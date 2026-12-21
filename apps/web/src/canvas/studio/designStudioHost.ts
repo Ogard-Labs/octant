@@ -87,6 +87,19 @@ export interface DesignStudioHost {
   /** The address the phone app opens the owning thread at. */
   readonly phoneLink?: string;
   /**
+   * Opens the Canvas's Export for these frames of a design alone, as PNGs or
+   * one PDF, approved like any export. Absent where the Canvas cannot export.
+   */
+  readonly exportFrames?: (request: {
+    readonly blockId: string;
+    readonly frameIds: ReadonlyArray<string>;
+  }) => void;
+  /** Copies one frame as a PNG the host draws; answers what happened. */
+  readonly copyFrame?: (request: {
+    readonly blockId: string;
+    readonly frameId: string;
+  }) => Promise<string>;
+  /**
    * The Project design system's component catalog, which the agent builds
    * into the design on request: the catalog names components, not markup.
    */

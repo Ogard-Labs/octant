@@ -115,6 +115,62 @@ describe("canvas export contracts", () => {
     expect(() => decodeCanvasExportApprovalCard({ ...card, replacesExisting: true })).toThrow();
   });
 
+  it("names chosen frames on a picture card and in the journal, and nowhere else", () => {
+    const frames = { blockId: "site", frameIds: ["pricing", "home"] };
+    const card = {
+      schemaVersion: 1,
+      kind: "canvas-export-approval",
+      approvalId,
+      canvasId,
+      versionId,
+      sequence: 1,
+      targetId: "folder-on-this-mac",
+      destinationLabel: "A folder on this computer",
+      format: "png",
+      title: "Launch plan",
+      files: [
+        { name: "Launch plan 1.png", byteLength: 10 },
+        { name: "Launch plan 2.png", byteLength: 10 },
+      ],
+      drawsDesignFrames: true,
+      payloadDigest: digest,
+      byteLength: 20,
+      expiresAt: "2026-08-01T21:10:00.000Z",
+    } as const;
+    expect(decodeCanvasExportApprovalCard({ ...card, frames }).frames).toEqual(frames);
+    // Chosen frames are always a design's frames, drawn as pictures.
+    expect(() =>
+      decodeCanvasExportApprovalCard({ ...card, drawsDesignFrames: undefined, frames }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasExportApprovalCard({
+        ...card,
+        format: "pptx",
+        files: [{ name: "Launch plan.pptx", byteLength: 20 }],
+        frames,
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasExportApprovalCard({ ...card, frames: { blockId: "site", frameIds: [] } }),
+    ).toThrow();
+    const recorded = decodeCanvasExportRecorded({
+      schemaVersion: 1,
+      kind: "canvas-export",
+      exportId,
+      canvasId,
+      versionId,
+      sequence: 1,
+      targetId: "folder-on-this-mac",
+      destinationLabel: "A folder on this computer",
+      format: "png",
+      payloadDigest: digest,
+      approvalId,
+      frames,
+      outcome: { kind: "receipt", receipt: { kind: "path", path: "/Users/example/a.png" } },
+    });
+    expect(recorded.frames).toEqual(frames);
+  });
+
   it("round-trips a journaled export that names the approval and the receipt", () => {
     const recorded = decodeCanvasExportRecorded({
       schemaVersion: 1,

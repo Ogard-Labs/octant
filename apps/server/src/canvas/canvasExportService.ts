@@ -30,6 +30,7 @@ import {
   CanvasExportApprovalId,
   CanvasExportRecordId,
   type CanvasExportApprovalCard,
+  type CanvasExportChosenFrames,
   type CanvasExportDecideResult,
   type CanvasExportDelivery,
   type CanvasExportFrameTheme,
@@ -418,21 +419,23 @@ export class CanvasExportService {
     // transform that loads only for one.
     await loadCanvasJsxTransform(document.blocks);
     const rendered = isCanvasExportPictureFormat(request.format)
-      ? await this.#renderPictures(document, request.format, frameTheme)
-      : renderText(
-          document,
-          request.format,
-          frameTheme,
-          this.#clock(),
-          request.format === "share-document" &&
-            document.definition !== undefined &&
-            this.#resolveShareImages !== undefined
-            ? await this.#resolveShareImages(document.definition)
-            : undefined,
-          request.format === "html"
-            ? await this.#resolveDocumentFonts(document, frameTheme)
-            : undefined,
-        );
+      ? await this.#renderPictures(document, request.format, frameTheme, request.frames)
+      : request.frames !== undefined
+        ? refused("malformed", "Only a PNG or PDF export chooses frames.")
+        : renderText(
+            document,
+            request.format,
+            frameTheme,
+            this.#clock(),
+            request.format === "share-document" &&
+              document.definition !== undefined &&
+              this.#resolveShareImages !== undefined
+              ? await this.#resolveShareImages(document.definition)
+              : undefined,
+            request.format === "html"
+              ? await this.#resolveDocumentFonts(document, frameTheme)
+              : undefined,
+          );
     if (rendered.kind === "refused") return decodeCanvasExportPrepareResult(rendered);
     const approvalId = decodeApprovalId(this.#uuid());
     let output: CanvasExportRenderedOutput;
@@ -688,6 +691,7 @@ export class CanvasExportService {
       format: pending.output.format,
       payloadDigest: pending.output.metadata.contentDigest,
       approvalId: pending.card.card.approvalId,
+      ...(pending.card.card.frames === undefined ? {} : { frames: pending.card.card.frames }),
     });
     // The intent is journaled before the destination is called, so a crash
     // mid-delivery leaves a trace startup settles. Without it, nothing is sent.
@@ -973,7 +977,11 @@ export class CanvasExportService {
     document: CanvasExportDocument,
     format: CanvasExportPictureFormat,
     frameTheme: CanvasExportFrameTheme | undefined,
+    frames: CanvasExportChosenFrames | undefined,
   ): Promise<Rendered | CanvasExportRefusal> {
+    if (frames !== undefined && format === "pptx") {
+      return refused("malformed", "Only a PNG or PDF export chooses frames.");
+    }
     const renderer = this.#renderer;
     if (renderer === undefined || !(await renderer.available())) {
       return refused(
@@ -982,7 +990,15 @@ export class CanvasExportService {
       );
     }
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-    const chosen = pictureSubject(document, frameTheme, designFonts);
+    // Chosen frames are the subject on their own: no deck, and no other
+    // design, is drawn beside them.
+    const chosen =
+      frames === undefined
+        ? pictureSubject(document, frameTheme, designFonts)
+        : chosenFramesSubject(document, frameTheme, designFonts, {
+            blockId: String(frames.blockId),
+            frameIds: frames.frameIds.map(String),
+          });
     if (chosen.kind === "refused") return chosen;
     // A PowerPoint file is a deck's slides alone; the designs it does not
     // place stay in the PNG and PDF forms.
@@ -1068,6 +1084,7 @@ export class CanvasExportService {
           (slides.some((slide) => slide.design) || (subject.frames?.length ?? 0) > 0))
           ? { drawsDesignFrames: true as const }
           : {}),
+        ...(frames === undefined ? {} : { frames }),
       },
     };
   }
@@ -1099,6 +1116,7 @@ type Rendered =
         readonly files: ReadonlyArray<{ readonly name: string; readonly byteLength: number }>;
         readonly pages?: number;
         readonly drawsDesignFrames?: true;
+        readonly frames?: CanvasExportChosenFrames;
       };
     };
 

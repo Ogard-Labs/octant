@@ -593,6 +593,101 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("exports only the chosen frames of one design, in its order, and journals which", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [
+          { frameId: "home", title: "Home", html: "<h1>Home</h1>" },
+          { frameId: "about", title: "About", html: "<h1>About</h1>" },
+          { frameId: "pricing", title: "Pricing", html: "<h1>Pricing</h1>" },
+        ],
+      },
+      {
+        blockId: "app",
+        schemaVersion: 26,
+        kind: "design",
+        title: "App",
+        size: "phone",
+        theme: "none",
+        runsScript: true,
+        frames: [{ frameId: "start", title: "Start", html: "<h1>Start</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const { folder, registration } = exportFolder();
+    const { service, eventStore, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests) },
+    );
+    const chosen = (format: "png" | "pdf", blockId: string, frameIds: ReadonlyArray<string>) =>
+      decodeCanvasExportPrepareRequest({
+        ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+        format,
+        frames: { blockId, frameIds },
+      });
+
+    const prepared = await service.prepare(chosen("png", "site", ["pricing", "home"]), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    // Drawn in the design's order, and nothing else on the Canvas beside them.
+    expect(subject.frames.map((frame) => frame.page.includes('id="home"'))).toEqual([true, false]);
+    expect(subject.frames[1]?.page).toContain('id="pricing"');
+    expect(subject.frames.some((frame) => frame.page.includes('id="about"'))).toBe(false);
+    expect(prepared.card.frames).toEqual({ blockId: "site", frameIds: ["pricing", "home"] });
+    expect(prepared.card.drawsDesignFrames).toBe(true);
+    expect(prepared.card.files).toHaveLength(2);
+
+    const exported = await service.decide({
+      canvasId,
+      approvalId: prepared.card.approvalId,
+      decision: "approved",
+      permitted: true,
+      actor: localActor,
+    });
+    expect(exported.kind).toBe("exported");
+    expect(readdirSync(folder)).toHaveLength(2);
+    expect(eventStore.replay()[0]?.frames).toEqual({
+      blockId: "site",
+      frameIds: ["pricing", "home"],
+    });
+
+    const pdf = await service.prepare(chosen("pdf", "site", ["about"]), true);
+    if (pdf.kind !== "approval") throw new Error("expected an approval");
+    expect(pdf.card.pages).toBe(1);
+
+    // A running design is one program, and a frame must be the design's own.
+    expect(await service.prepare(chosen("png", "app", ["start"]), true)).toMatchObject({
+      kind: "refused",
+      code: "refused",
+    });
+    expect(await service.prepare(chosen("png", "site", ["missing"]), true)).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    // Only a picture of frames chooses some.
+    expect(() =>
+      decodeCanvasExportPrepareRequest({
+        ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+        format: "html",
+        frames: { blockId: "site", frameIds: ["home"] },
+      }),
+    ).toThrow();
+    expect(() => chosen("png", "site", ["home", "home"])).toThrow();
+    connection.close();
+  });
+
   it("draws a deck block as one picture per slide, a design slide showing its named frame", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const doc: CanvasExportDocument = {

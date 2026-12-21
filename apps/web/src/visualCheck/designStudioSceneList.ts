@@ -18,6 +18,10 @@ export const DESIGN_STUDIO_EXPLORE_SCENE = "design-studio-explore";
 export const DESIGN_STUDIO_PHONE_SCENE = "design-studio-phone";
 /** An animation running on the desktop app's surface, offering to record it to a video. */
 export const DESIGN_RECORDING_SCENE = "design-recording";
+/** Studio with Hand off open: build, phone, copy as PNG, export, and print. */
+export const DESIGN_STUDIO_HANDOFF_MENU_SCENE = "design-studio-handoff-menu";
+/** Export opened from Studio on two chosen frames, offered as PNGs or one PDF. */
+export const DESIGN_STUDIO_EXPORT_FRAMES_SCENE = "design-studio-export-frames";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -52,4 +56,10 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   { id: DESIGN_STUDIO_EXPLORE_SCENE, waitFor: '[role="dialog"]', narrow: true },
   { id: DESIGN_STUDIO_PHONE_SCENE, waitFor: '[data-testid="design-studio-phone-qr"]' },
   { id: DESIGN_RECORDING_SCENE, waitFor: '[data-testid="design-record"]', narrow: true },
+  {
+    id: DESIGN_STUDIO_HANDOFF_MENU_SCENE,
+    open: '.design-studio__topbar-right button[aria-label="Hand off"]',
+    waitFor: '[role="menu"]',
+  },
+  { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, waitFor: '[data-testid="canvas-export-frames"]' },
 ];

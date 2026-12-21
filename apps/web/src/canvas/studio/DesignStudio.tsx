@@ -1099,6 +1099,20 @@ export function DesignStudio({
     }).then(setNotice);
   }, [activeFrameId, assetUrls, block, effectiveResolvedFonts, pickedFrameIds, theme]);
 
+  const handleExportFrames = useCallback(() => {
+    const frameIds = pickedFrameIds.length > 0 ? pickedFrameIds : [activeFrameId];
+    host?.exportFrames?.({ blockId: String(block.blockId), frameIds });
+  }, [activeFrameId, block.blockId, host, pickedFrameIds]);
+
+  const handleCopyFrame = useCallback(() => {
+    const copyFrame = host?.copyFrame;
+    if (copyFrame === undefined) return;
+    // One frame: the one picked, or else the one open.
+    const frameId =
+      pickedFrameIds.length === 1 ? (pickedFrameIds[0] ?? activeFrameId) : activeFrameId;
+    void copyFrame({ blockId: String(block.blockId), frameId }).then(setNotice);
+  }, [activeFrameId, block.blockId, host, pickedFrameIds]);
+
   const handleInsertAsset = useCallback(
     (html: string) => {
       const anchor = selectedLayer;
@@ -1260,13 +1274,28 @@ export function DesignStudio({
         value: "phone",
       });
     }
+    if (host?.copyFrame !== undefined) {
+      items.push({
+        label: "Copy as PNG",
+        description: pickedFrameIds.length === 1 ? "The picked frame" : "The open frame",
+        value: "copy-png",
+      });
+    }
+    // A running design is one program, so it exports whole, from the Canvas.
+    if (host?.exportFrames !== undefined && !running) {
+      items.push({
+        label: pickedFrameIds.length > 1 ? "Export chosen frames…" : "Export this frame…",
+        description: "PNGs or one PDF, to an export destination",
+        value: "export",
+      });
+    }
     items.push({
       label: pickedFrameIds.length > 1 ? "Print chosen frames…" : "Print this frame…",
       description: "Save as one PDF from the print dialog",
       value: "print",
     });
     return items;
-  }, [host, pickedFrameIds.length]);
+  }, [host, pickedFrameIds.length, running]);
 
   const draftCommittersRef = useRef(new Set<() => void>());
   const registerDraftCommitter = useCallback((commit: () => void) => {
@@ -1600,13 +1629,15 @@ export function DesignStudio({
               onValueChange={(value) => {
                 if (value === "build") handleBuildInCode();
                 else if (value === "phone") setAgentDialog("phone");
+                else if (value === "copy-png") handleCopyFrame();
+                else if (value === "export") handleExportFrames();
                 else if (value === "print") handlePrintFrames();
               }}
               selectionMode="action"
               trigger={<Code aria-hidden="true" size={16} />}
               triggerLabel="Hand off"
               triggerRef={handoffMenuRef}
-              triggerTooltip="Hand off: build, phone, print"
+              triggerTooltip="Hand off: build, phone, copy, export, print"
               value=""
             />
           )}

@@ -2730,7 +2730,13 @@ the Canvas's ground and puts the picture on the clipboard; small multiples
 copy as data only.
 Each reads "Copied" for a moment, or "Not copied" where the window offers no
 clipboard, as the app's other copy buttons do; neither keeps a live region,
-which would stay exposed beside an open dialog.
+which would stay exposed beside an open dialog. Design Studio's **Hand off**
+offers **Copy as PNG** for the picked frame, or else the open one: the host
+draws it from the version on screen through the `frame-png` form of the Canvas
+HTML file read ([Canvas export destinations](#canvas-export-destinations)),
+still and at its own size, and the clipboard is handed the picture while it is
+drawn, so the copy stays inside the click that asked. Studio's notice says
+whether it was copied.
 Nothing leaves the computer: the clipboard is the person's own.
 
 ## Verification
@@ -3446,7 +3452,16 @@ page: it is laid out at the width inside a landscape page's margins and only
 shrunk, never enlarged, to fit, a dashboard on a landscape page and a diagram
 on a page turned to its own shape. Beside its data or a second diagram it
 flows instead, since the rows or drawings would be too small to read on one
-page. A set is placed like a
+page. A PNG or PDF export may be limited to chosen frames of one design: the
+prepare request names `frames` (the design's block and up to 96 of its frame
+ids, each once), and only those frames are drawn, in the design's order, one
+sheet each at its own size, with no deck and no other block beside them. A
+running design is one program, so choosing its frames is refused (`refused`),
+and so is a frame the design does not hold or `frames` on any other form
+(`malformed`). The card names the same `frames` beside `drawsDesignFrames`,
+and the export's intent and record journal them, so the record says which
+frames left. A host from before chosen frames cannot decode such a record and
+skips it on replay, as it skips any frame that no longer decodes. A set is placed like a
 single file: the card names which files of the set are already there, approving
 it replaces exactly those, and any other file already taken, including one that
 appeared after the card, is numbered.
@@ -4661,9 +4676,13 @@ agent co-editing cues without widening frame isolation.
   a `data-octant-link` link that draws nothing of its own, a link inside
   another link or a button is refused, and removing the link unwraps it. **Hand
   off** prints the chosen frames (or the open one) as one PDF, one frame to a
-  sheet at its own size, with no script; starts a Code thread draft in the
-  Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
-  of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+  sheet at its own size, with no script; copies the picked or open frame with
+  **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
+  one) alone, as PNGs or one PDF approved like any export, for a design that
+  runs no script on the Canvas's current version; starts a Code thread draft
+  in the Canvas's Project with **Build in Code**; and shows **Open on phone**, a
+  QR code of the owning thread's `octant://hosts/…/threads/…` address for the
+  phone app.
 - **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
   element of static markup, and the style properties an instance may set
   (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an

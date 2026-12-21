@@ -315,8 +315,8 @@ any moment.
   out, so a picture per slide and imported images remain.
 - **Copy out (built for tables and charts).** **Copy as PNG** puts a chart on
   the clipboard, and **Copy data** puts a chart's or table's readings on the
-  clipboard as a Markdown table. Copy as PNG for a frame, slide, or diagram
-  remains.
+  clipboard as a Markdown table. Copy as PNG for a design frame is built, in
+  Design Studio's Hand off. Copy as PNG for a slide or diagram remains.
 
 ## Documents
 
@@ -714,10 +714,11 @@ clickable app and a handoff to code.
   Project with the design, its look or design system, and the chosen frames
   attached, so an agent implements it in the Project's own stack under Code's
   ordinary authority.
-- **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
-  copies one frame. HTML export and **Save mockups as TSX** stay as they are.
-  One PDF of the chosen frames, a sheet each at its own size, is built; PNGs of
-  chosen frames remain, because the journaled export names no frames yet.
+- **Export (built).** Selected frames export as one PDF or as PNGs, and
+  **Copy as PNG** copies one frame. HTML export and **Save mockups as TSX** stay
+  as they are. Studio prints the chosen frames as one PDF, a sheet each at its
+  own size, and opens Export on them alone: the journaled export names the
+  chosen frames on its request, its card, and its record.
 - **Brand on running designs** and the **library kit**, as above (built in
   phase 9).
 
@@ -870,15 +871,17 @@ that changes what people can do links a user guide PR.
     import reads with the parser the editor already uses, now a direct
     dependency of the domain. Quick starts in the Artifacts library header,
     composer commands, actions on a selection, suggestions, comments on several
-    parts, and Copy as PNG for frames, slides, and diagrams remain.
+    parts, and Copy as PNG for slides and diagrams remain. Copy as PNG for a
+    design frame is built since, in Design Studio.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,
     size presets, fragment links from the Prototype tab, the phone's QR code,
     Build in Code, and one PDF of chosen frames. No new dependency and no schema
-    change. A picture of the marks is built since, with no schema change.
-    Dragging to connect and flow transitions, sending to a paired phone, and
-    PNGs of chosen frames remain.
+    change. A picture of the marks, and PNGs and a PDF of chosen frames
+    through the journaled export, are built since, with no schema change.
+    Dragging to connect and flow transitions, and sending to a paired phone,
+    remain.
 12. **Design Studio, second part (built).** Components and instances at Canvas
     schema 43, and React prototypes with their pinned transform at Canvas
     schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the

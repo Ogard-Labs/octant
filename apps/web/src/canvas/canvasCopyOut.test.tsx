@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { canvasReadingsMarkdown, canvasTableMarkdown, copyCanvasText } from "./canvasCopyOut";
+import {
+  canvasReadingsMarkdown,
+  canvasTableMarkdown,
+  copyCanvasText,
+  copyPngToClipboard,
+} from "./canvasCopyOut";
 
 function table(markup: string): HTMLTableElement {
   const host = document.createElement("div");
@@ -60,6 +65,38 @@ describe("copying readings out of the Canvas", () => {
       Reflect.deleteProperty(navigator, "clipboard");
     } else {
       Object.defineProperty(navigator, "clipboard", original);
+    }
+  });
+
+  it("hands the clipboard a picture still on its way, and claims no copy when it never comes", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const originalItem = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
+    class FakeClipboardItem {
+      readonly items: Record<string, Promise<Blob>>;
+      constructor(items: Record<string, Promise<Blob>>) {
+        this.items = items;
+      }
+    }
+    Object.defineProperty(globalThis, "ClipboardItem", {
+      configurable: true,
+      value: FakeClipboardItem,
+    });
+    const write = vi.fn(async (items: ReadonlyArray<FakeClipboardItem>) => {
+      await items[0]?.items["image/png"];
+    });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    try {
+      const png = new Blob(["png"], { type: "image/png" });
+      expect(await copyPngToClipboard(Promise.resolve(png))).toBe(true);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(await copyPngToClipboard(Promise.reject(new Error("No picture.")))).toBe(false);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+      expect(await copyPngToClipboard(Promise.resolve(png))).toBe(false);
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", original);
+      if (originalItem === undefined) Reflect.deleteProperty(globalThis, "ClipboardItem");
+      else Object.defineProperty(globalThis, "ClipboardItem", originalItem);
     }
   });
 });

@@ -326,6 +326,43 @@ describe("Design Studio with the agent", () => {
     expect(onAdd).toHaveBeenCalledOnce();
   });
 
+  it("copies the open frame as a PNG and opens Export on it from Hand off", async () => {
+    const user = userEvent.setup();
+    const copyFrame = vi.fn(async () => "Copied Hero as a PNG.");
+    const exportFrames = vi.fn();
+    render(
+      withHost(
+        { copyFrame, exportFrames },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy as PNG" }));
+    expect(copyFrame).toHaveBeenCalledWith({ blockId: "site", frameId: "hero" });
+    expect(await screen.findByText("Copied Hero as a PNG.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export this frame…" }));
+    expect(exportFrames).toHaveBeenCalledWith({ blockId: "site", frameIds: ["hero"] });
+  });
+
+  it("chooses no frames of a running design to export, since it exports whole", async () => {
+    const user = userEvent.setup();
+    render(
+      withHost(
+        { copyFrame: vi.fn(async () => ""), exportFrames: vi.fn() },
+        <DesignStudio
+          assetUrls={new Map()}
+          block={running()}
+          onUpdateBlock={vi.fn()}
+          runView={<div />}
+        />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy as PNG" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Export this frame…" })).toBeNull();
+  });
+
   it("offers no agent menu where the Canvas cannot reach its thread", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();

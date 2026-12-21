@@ -471,6 +471,31 @@ export const CanvasExportLinkChoice = Schema.Struct({
 });
 export type CanvasExportLinkChoice = typeof CanvasExportLinkChoice.Type;
 
+/**
+ * The frames of one design a picture export is limited to. The host draws
+ * them in the design's own order, one sheet each at its own size. The
+ * request names them, the card shows them, and the journal keeps them with
+ * the export, so the record says which frames left.
+ */
+export const CanvasExportChosenFrames = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameIds: Schema.NonEmptyArray(CanvasDesignFrameId).check(
+    Schema.isMaxLength(CANVAS_EXPORT_PICTURE_FILES_MAX),
+    Schema.makeFilter((frameIds) => new Set(frameIds).size === frameIds.length, {
+      message: "Each chosen frame is named once.",
+    }),
+  ),
+});
+export type CanvasExportChosenFrames = typeof CanvasExportChosenFrames.Type;
+
+/** Only a picture of a design's frames, a PNG each or one PDF, can be limited to some. */
+function choosesFramesForPictures(value: {
+  readonly format: string;
+  readonly frames?: CanvasExportChosenFrames | undefined;
+}): boolean {
+  return value.frames === undefined || value.format === "png" || value.format === "pdf";
+}
+
 export const CanvasExportApprovalCard = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-export-approval"),
@@ -531,6 +556,8 @@ export const CanvasExportApprovalCard = Schema.Struct({
    * makes approving the card the person's acknowledgement.
    */
   drawsDesignFrames: Schema.optional(Schema.Literal(true)),
+  /** Present when the person chose which frames of one design to export. */
+  frames: Schema.optional(CanvasExportChosenFrames),
   /**
    * The rendered document the person is approving, for a text form. Not a
    * summary of it. A picture form has no text to show and names its files.
@@ -593,6 +620,14 @@ export const CanvasExportApprovalCard = Schema.Struct({
       message: "Only a share document's card shows images.",
     }),
   )
+  .check(
+    Schema.makeFilter(
+      (card) =>
+        choosesFramesForPictures(card) &&
+        (card.frames === undefined || card.drawsDesignFrames === true),
+      { message: "Only a card for PNGs or a PDF of design frames names chosen frames." },
+    ),
+  )
   .annotate(personDecides);
 export type CanvasExportApprovalCard = typeof CanvasExportApprovalCard.Type;
 
@@ -616,7 +651,13 @@ export const CanvasExportPrepareRequest = Schema.Struct({
   targetId: CanvasExportTargetId,
   format: CanvasExportFormat,
   frameTheme: Schema.optional(CanvasExportFrameTheme),
-});
+  /** Limits a PNG or PDF export to these frames of one design. */
+  frames: Schema.optional(CanvasExportChosenFrames),
+}).check(
+  Schema.makeFilter((request) => choosesFramesForPictures(request), {
+    message: "Only a PNG or PDF export chooses frames.",
+  }),
+);
 export type CanvasExportPrepareRequest = typeof CanvasExportPrepareRequest.Type;
 
 export const CanvasExportPrepareResult = Schema.Union([
@@ -783,6 +824,12 @@ const canvasExportRecordFields = {
   format: CanvasExportImplementedFormat,
   payloadDigest: CanvasExportPayloadDigest,
   approvalId: CanvasExportApprovalId,
+  /**
+   * The frames the person chose, when an export was limited to some. A host
+   * from before chosen frames cannot read such a record and skips it on
+   * replay, as it skips any frame that no longer decodes.
+   */
+  frames: Schema.optional(CanvasExportChosenFrames),
 };
 
 /**

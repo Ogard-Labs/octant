@@ -117,7 +117,7 @@ import type {
   CanvasExportPrepareRequest,
   CanvasExportPrepareResult,
 } from "@octant/contracts/canvas-export";
-import { CanvasExportPanel } from "./CanvasExportPanel";
+import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
 import { CanvasSharePanel } from "./CanvasSharePanel";
@@ -174,7 +174,9 @@ import {
   printCanvasHtml,
   saveCanvasHtmlFile,
 } from "./canvasHtmlFile";
+import { copyPngToClipboard } from "./canvasCopyOut";
 import { createCanvasTurnPictures } from "./canvasTurnPictures";
+import { studioExportFrames } from "./studio/studioExportFrames";
 import {
   stageStudioMarksPictures,
   studioMarksInk,
@@ -398,6 +400,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // on whichever destination is first ready. The revision re-reads the links
   // each time the Share dialog opens, so an export made meanwhile shows up.
   const [exportTargetId, setExportTargetId] = useState<string | undefined>(undefined);
+  // Studio opens Export on the frames the person chose; any other way in, and
+  // closing the dialog, exports the whole Canvas again.
+  const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
+  useEffect(() => {
+    if (dialog !== "export") setExportFrames(undefined);
+  }, [dialog]);
   const [publicLinksRevision, setPublicLinksRevision] = useState(0);
   useEffect(() => {
     if (dialog === "share") setPublicLinksRevision((value) => value + 1);
@@ -1941,6 +1949,64 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       activeBlockId: String(activeStudioPage.blockId),
       onSelectPage: setStudioPageId,
       ...(systemComponents === undefined ? {} : { systemComponents }),
+      // Export reads the Canvas's current version, so only Studio on it
+      // offers to export some of its frames.
+      ...(isHeadSelected &&
+      props.client?.prepareExport !== undefined &&
+      props.client.decideExport !== undefined
+        ? {
+            exportFrames: (request: {
+              readonly blockId: string;
+              readonly frameIds: ReadonlyArray<string>;
+            }) => {
+              const chosen = studioExportFrames(shownDefinition, request);
+              if (chosen === undefined) return;
+              void (async () => {
+                if (!(await flushStudio())) return;
+                await loadExportOffers();
+                setExportFrames(chosen);
+                setExportTargetId(undefined);
+                setDialog("export");
+              })();
+            },
+          }
+        : {}),
+      ...(htmlFile === undefined
+        ? {}
+        : {
+            copyFrame: (request: { readonly blockId: string; readonly frameId: string }) => {
+              const block = shownDefinition.blocks.find(
+                (entry): entry is CanvasDesignBlock =>
+                  entry.kind === "design" && String(entry.blockId) === request.blockId,
+              );
+              const frame = block?.frames.find(
+                (entry) => String(entry.frameId) === request.frameId,
+              );
+              if (block === undefined || frame === undefined) {
+                return Promise.resolve("That frame is no longer in the design.");
+              }
+              // The clipboard is handed the picture while the host still
+              // draws it, so the copy stays inside the click that asked.
+              const png = (async () => {
+                if (isHeadSelected && !(await flushStudio())) throw new Error("Not saved.");
+                const picture = await canvasFramePicture(htmlFile, {
+                  schemaVersion: 1,
+                  kind: "canvas-html-file",
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionIdRef.current ?? selectedVersionId,
+                  frame: { blockId: block.blockId, frameId: frame.frameId },
+                  frameTheme: readWorkspaceFrameTheme(document.documentElement),
+                });
+                if (picture === undefined) throw new Error("No picture.");
+                return picture;
+              })();
+              return copyPngToClipboard(png).then((copied) =>
+                copied
+                  ? `Copied ${frame.title} as a PNG.`
+                  : `${frame.title} could not be copied as a PNG.`,
+              );
+            },
+          }),
       ...(studioEditable
         ? {
             settle,
@@ -2061,7 +2127,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editStudio,
     expectedSequence,
     flushStudio,
+    isHeadSelected,
+    loadExportOffers,
     onStartCodeTask,
+    props.client,
     props.providerGroups,
     props.tab.canvasId,
     props.tab.mode,
@@ -3746,8 +3815,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             props.client?.prepareExport !== undefined &&
             props.client.decideExport !== undefined ? (
               <CanvasExportPanel
-                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}`}
+                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
+                {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
                 onClose={() => setDialog(undefined)}

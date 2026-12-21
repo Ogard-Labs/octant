@@ -127,8 +127,7 @@ export function standaloneSvgMarkup(svg: SVGSVGElement): {
  * when the host offers no image clipboard or refuses.
  */
 export async function copySvgAsPng(svg: SVGSVGElement, ground: string): Promise<boolean> {
-  const clipboard = globalThis.navigator?.clipboard;
-  if (typeof clipboard?.write !== "function" || typeof ClipboardItem === "undefined") return false;
+  if (pngClipboard() === undefined) return false;
   const { markup, width, height } = standaloneSvgMarkup(svg);
   if (markup === "") return false;
   const scale = 2;
@@ -151,6 +150,28 @@ export async function copySvgAsPng(svg: SVGSVGElement, ground: string): Promise<
     image.onerror = () => reject(new Error("The picture did not draw."));
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
   });
+  return copyPngToClipboard(png);
+}
+
+function pngClipboard(): Clipboard | undefined {
+  const clipboard = globalThis.navigator?.clipboard;
+  return typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined"
+    ? clipboard
+    : undefined;
+}
+
+/**
+ * Puts a PNG on the clipboard. The picture may still be on its way: the
+ * clipboard item waits for it, so the copy stays inside the click that asked
+ * for it. False when the host offers no image clipboard, refuses, or the
+ * picture never comes.
+ */
+export async function copyPngToClipboard(png: Promise<Blob>): Promise<boolean> {
+  const clipboard = pngClipboard();
+  if (clipboard === undefined) {
+    png.catch(() => undefined);
+    return false;
+  }
   try {
     await clipboard.write([new ClipboardItem({ "image/png": png })]);
     return true;

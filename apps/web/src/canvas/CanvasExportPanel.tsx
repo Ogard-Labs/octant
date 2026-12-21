@@ -3,6 +3,7 @@ import {
   CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS,
   CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS,
   type CanvasExportApprovalCard,
+  type CanvasExportChosenFrames,
   type CanvasExportDecideRequest,
   type CanvasExportDecideResult,
   type CanvasExportRecorded,
@@ -31,6 +32,9 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { CanvasExportFolderState } from "./useCanvasExportFolder";
 import "../styles/canvas.css";
 
+/** Frames of one design an export is limited to, and the words that name them. */
+export type CanvasExportPanelFrames = CanvasExportChosenFrames & { readonly label: string };
+
 export interface CanvasExportPanelProps {
   readonly offers: CanvasExportOfferList;
   readonly onPrepare: (request: CanvasExportPrepareRequest) => Promise<CanvasExportPrepareResult>;
@@ -47,6 +51,13 @@ export interface CanvasExportPanelProps {
   readonly initialTargetId?: string;
   /** Closes the dialog without exporting; absent, the form offers no Cancel. */
   readonly onClose?: () => void;
+  /** Limits the export to these frames, drawn as PNGs or one PDF. */
+  readonly frames?: CanvasExportPanelFrames;
+}
+
+/** The forms chosen frames are drawn in. */
+function picturesOfFrames(format: CanvasExportFormat): boolean {
+  return format === "png" || format === "pdf";
 }
 
 const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
@@ -101,13 +112,21 @@ function fileSize(byteLength: number): string {
  * card naming it is approved.
  */
 export function CanvasExportPanel(props: CanvasExportPanelProps) {
-  const ready = props.offers.targets.filter((target) => target.status === "ready");
+  const frames = props.frames;
+  // Chosen frames leave as pictures, so a destination that takes none is
+  // shown but cannot be picked.
+  const takes = (target: CanvasExportTargetOffer) =>
+    target.status === "ready" &&
+    (frames === undefined || target.formats.some((item) => picturesOfFrames(item)));
+  const ready = props.offers.targets.filter(takes);
   const initialTarget = ready.find(
     (target) => String(target.targetId) === props.initialTargetId,
   )?.targetId;
   const [targetId, setTargetId] = useState(initialTarget ?? ready[0]?.targetId ?? "");
   const selected = props.offers.targets.find((target) => String(target.targetId) === targetId);
-  const formats = selected?.formats ?? [];
+  const formats = (selected?.formats ?? []).filter(
+    (item) => frames === undefined || picturesOfFrames(item),
+  );
   const [format, setFormat] = useState(formats[0] ?? "markdown");
   const [card, setCard] = useState<CanvasExportApprovalCard | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
@@ -148,6 +167,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   const chosenFormat = formats.includes(format) ? format : formats[0];
+  const fallbackFormats: ReadonlyArray<CanvasExportFormat> =
+    frames === undefined ? ["markdown", "html"] : ["png", "pdf"];
   const folder = props.folder;
   // Narrowed once here: an optional property of an optional object loses its
   // narrowing inside a callback, which is where the picker is built.
@@ -155,7 +176,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   const folderBrowse = folder?.browse;
 
   async function prepare() {
-    if (selected === undefined || selected.status !== "ready" || chosenFormat === undefined) return;
+    if (selected === undefined || !takes(selected) || chosenFormat === undefined) return;
     setBusy(true);
     setMessage(undefined);
     try {
@@ -167,6 +188,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         expectedSequence: props.offers.sequence,
         targetId: selected.targetId,
         format: chosenFormat,
+        ...(frames === undefined
+          ? {}
+          : { frames: { blockId: frames.blockId, frameIds: frames.frameIds } }),
       });
       if (result.kind === "approval") {
         setCard(result.card);
@@ -257,6 +281,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         Send a rendered copy to a destination. Nothing leaves until you approve the payload and the
         destination.
       </p>
+      {frames === undefined ? null : (
+        <p className="canvas-export__note" data-testid="canvas-export-frames">
+          {`Exports only ${frames.label}, as PNGs or one PDF.`}
+        </p>
+      )}
       {folder === undefined || folderView === undefined ? null : (
         <div className="canvas-export__folder">
           <span className="canvas-export__folder-label">Folder</span>
@@ -319,8 +348,12 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               options={props.offers.targets.map((target) => ({
                 id: String(target.targetId),
                 label: destinationLabel(target),
-                disabled: target.status !== "ready",
-                ...(target.message === undefined ? {} : { disabledReason: target.message }),
+                disabled: !takes(target),
+                ...(target.message !== undefined
+                  ? { disabledReason: target.message }
+                  : target.status === "ready" && !takes(target)
+                    ? { disabledReason: "Takes no pictures of frames." }
+                    : {}),
               }))}
               value={targetId}
             />
@@ -347,13 +380,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 const next = formats.find((item) => item === value);
                 if (next !== undefined) setFormat(next);
               }}
-              options={(formats.length === 0 ? (["markdown", "html"] as const) : formats).map(
-                (item) => ({
-                  id: item,
-                  label: FORMAT_LABEL[item],
-                }),
-              )}
-              value={chosenFormat ?? "markdown"}
+              options={(formats.length === 0 ? fallbackFormats : formats).map((item) => ({
+                id: item,
+                label: FORMAT_LABEL[item],
+              }))}
+              value={chosenFormat ?? fallbackFormats[0] ?? "markdown"}
             />
           </label>
           <OctantDialogFooter>
@@ -363,7 +394,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               </OctantButton>
             )}
             <OctantButton
-              disabled={busy || selected?.status !== "ready" || chosenFormat === undefined}
+              disabled={
+                busy || selected === undefined || !takes(selected) || chosenFormat === undefined
+              }
               type="submit"
             >
               {busy ? "Preparing…" : "Review export"}

@@ -19,10 +19,16 @@ import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
 import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
+import { studioExportFrames } from "../canvas/studio/studioExportFrames";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
+import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
+import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import {
   DESIGN_RECORDING_SCENE,
   DESIGN_STUDIO_AGENT_MENU_SCENE,
+  DESIGN_STUDIO_EXPORT_FRAMES_SCENE,
+  DESIGN_STUDIO_HANDOFF_MENU_SCENE,
   DESIGN_STUDIO_ASK_SCENE,
   DESIGN_STUDIO_ASSETS_SCENE,
   DESIGN_STUDIO_COMPONENTS_SCENE,
@@ -90,7 +96,63 @@ const HOST: DesignStudioHost = {
   generateImage: sent,
   buildInCode: noop,
   phoneLink: "octant://hosts/studio/threads/work/00000000-0000-4000-8000-000000000901",
+  exportFrames: noop,
+  copyFrame: async () => "Copied Landing as a PNG.",
 };
+
+/** A folder that takes pictures, and a destination that takes text alone. */
+const EXPORT_OFFERS = decodeCanvasExportOfferList({
+  schemaVersion: 1,
+  kind: "canvas-export-offers",
+  canvasId: "00000000-0000-4000-8000-000000000911",
+  versionId: "00000000-0000-4000-8000-000000000912",
+  sequence: 4,
+  targets: [
+    {
+      targetId: "folder-on-this-mac",
+      label: "A folder on this computer",
+      formats: ["markdown", "html", "png", "pdf"],
+      status: "ready",
+    },
+    { targetId: "gist", label: "GitHub gist", formats: ["markdown"], status: "ready" },
+  ],
+});
+
+/** The landing and pricing frames, as Studio hands them to Export. */
+const EXPORT_FRAMES = studioExportFrames(
+  decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Trip planner",
+    provenance: chatProvenance,
+    sourceManifest: [],
+    blocks: [block()],
+  }),
+  { blockId: "trip-site", frameIds: ["landing", "pricing"] },
+);
+
+/** Export as Studio opens it on two chosen frames. */
+function ExportFramesScene() {
+  return (
+    <OctantDialog
+      className="canvas-workspace-tab__share-dialog"
+      describedBy="canvas-export-description"
+      label="Export canvas"
+      labelledBy="canvas-export-title"
+      onClose={noop}
+      open
+    >
+      <CanvasExportPanel
+        {...(EXPORT_FRAMES === undefined ? {} : { frames: EXPORT_FRAMES })}
+        offers={EXPORT_OFFERS}
+        onClose={noop}
+        onDecide={async () => ({ kind: "denied", message: "Not exported." }) as never}
+        onPrepare={async () =>
+          ({ kind: "refused", code: "unavailable", message: "Not prepared." }) as never
+        }
+      />
+    </OctantDialog>
+  );
+}
 
 function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runView?: ReactNode }) {
   return (
@@ -493,6 +555,12 @@ export const DESIGN_STUDIO_RENDERERS = [
     id: DESIGN_STUDIO_PHONE_SCENE,
     render: () => <StudioPhoneDialog link={HOST.phoneLink ?? ""} onClose={noop} />,
   },
+  {
+    id: DESIGN_STUDIO_HANDOFF_MENU_SCENE,
+    render: () => <StudioScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, render: () => <ExportFramesScene /> },
   {
     id: DESIGN_RECORDING_SCENE,
     render: () => {
