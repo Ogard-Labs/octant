@@ -3218,19 +3218,19 @@ Canvas whose defining block is such a design as a video. A share leaves
 `motion` behind and needs no new share version, because only a recording
 reads it.
 
-**Recording.** In the desktop app a running prototype is drawn on Octant's
-own canvas, and its controls hold **Record** beside **Stop**. Recording uses
-the runtime's own media recorder on that canvas, at no more than 30 frames a
-second, as MP4 where the runtime writes it and WebM otherwise, so it adds no
-dependency and no muxer. **Stop recording**, stopping the prototype, closing
-its block, or five minutes end it, and the video is saved through the window's
-download as `<title> recording.mp4`, with a line naming the file, or a line
-saying the window refused the save. A design with motion offers
-**Record video** instead, which runs it again from its start and records
+**Recording.** In the desktop app a running prototype is drawn on Octant's own
+canvas, and its controls hold **Record** beside **Stop**. Recording uses the
+runtime's own media recorder on that canvas, at no more than 30 frames a second,
+as MP4 where the runtime writes it and WebM otherwise, so it adds no dependency
+and no muxer. **Stop recording**, stopping the prototype, closing its block, or
+five minutes end it, and the video is saved through the window's download as
+`<title> recording.mp4`, or `.webm` when it recorded WebM, with a line naming
+the file, or a line saying the window refused the save. A design with motion
+offers **Record video** instead, which runs it again from its start and records
 exactly its `seconds`. While it records, the status beside the controls reads
 **Recording** in the danger role. A browser draws a running prototype in a
-sandboxed frame whose pixels the window cannot read, so recording is not
-offered there; a person records in the desktop app.
+sandboxed frame whose pixels the window cannot read, so recording is not offered
+there; a person records in the desktop app.
 
 **The Canvas's own data.** From Canvas schema version 47 (share version 28;
 `CANVAS_DESIGN_DATA_SCHEMA_VERSION` and
