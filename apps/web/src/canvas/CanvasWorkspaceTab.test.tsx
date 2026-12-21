@@ -4250,3 +4250,128 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     });
   });
 });
+
+describe("CanvasWorkspaceTab suggestions", () => {
+  const pending = {
+    suggestionId: "a6000000-0000-4000-8000-000000000001",
+    baseVersionId: quarterlyInventoryEntry.currentVersionId,
+    baseSequence: quarterlyInventoryEntry.currentSequence,
+    author: { kind: "agent", actorId: "a6000000-0000-4000-8000-000000000002" },
+    turnId: "turn-retitle",
+    prompt: "Retitle the report",
+    proposedAt: "2026-12-21T10:00:00.000Z",
+    definition: { ...canvasFixture, title: "Signed Q3 report, final" },
+    changes: [{ changeId: "canvas", kind: "canvas" }],
+    decisions: [],
+    stale: false,
+  } as const;
+
+  it("shows the agent's waiting suggestion, compares it with its base, and accepts it", async () => {
+    const user = userEvent.setup();
+    let waiting = true;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: waiting ? 1 : 2,
+      ...(waiting ? { suggestion: pending } : {}),
+    }));
+    const decideSuggestion = vi.fn(async () => {
+      waiting = false;
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: pending.suggestionId,
+        closed: true,
+        applied: { versionId: "a6000000-0000-4000-8000-000000000003", sequence: 3 },
+      };
+    });
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    expect(await screen.findByTestId("canvas-suggestion-notice")).toHaveTextContent(
+      "The agent suggests 1 change.",
+    );
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    expect(await within(review).findByText("Changes Title.")).toBeInTheDocument();
+    expect(client.get).toHaveBeenCalledWith(
+      quarterlyCanvasId,
+      String(quarterlyInventoryEntry.currentVersionId),
+    );
+
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    expect(decideSuggestion).toHaveBeenCalledWith({
+      kind: "canvas-suggestion-decide",
+      canvasId: quarterlyCanvasId,
+      suggestionId: pending.suggestionId,
+      scope: { kind: "all" },
+      decision: "accepted",
+      expectedSequence: quarterlyInventoryEntry.currentSequence,
+    });
+    await waitFor(() => expect(screen.queryByTestId("canvas-suggestion-notice")).toBeNull());
+    expect(screen.queryByTestId("canvas-suggestion-review")).toBeNull();
+  });
+
+  it("keeps the review open with the host's reason when it refuses a decision", async () => {
+    const user = userEvent.setup();
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: 1,
+      suggestion: pending,
+    }));
+    const decideSuggestion = vi.fn(async () => ({
+      kind: "denied" as const,
+      denialCode: "stale-head" as const,
+      message: "The Canvas changed after this suggestion. Only Reject all is left.",
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes Title.");
+    await user.click(within(review).getByRole("button", { name: "Accept: The Canvas itself" }));
+    expect(await within(review).findByRole("alert")).toHaveTextContent(
+      "The Canvas changed after this suggestion. Only Reject all is left.",
+    );
+    // A stale head asks the host again for the suggestion as it now stands.
+    await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("sets the head to have the agent suggest its changes", async () => {
+    const setAgentEdits = vi.fn(async () => ({
+      kind: "accepted" as const,
+      versionId: "a6000000-0000-4000-8000-000000000004",
+      sequence: 3,
+    }));
+    render(
+      <CanvasWorkspaceTab
+        tab={canvasTab}
+        client={createCanvasClient(readyVersion, undefined, {
+          setAgentEdits,
+        } as unknown as Partial<CanvasClient>)}
+      />,
+    );
+    await openCanvasTool("Have the agent suggest changes");
+    await waitFor(() =>
+      expect(setAgentEdits).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "canvas-agent-edits",
+          canvasId: quarterlyCanvasId,
+          agentEdits: "suggest",
+          expectedSequence: quarterlyInventoryEntry.currentSequence,
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("The agent's changes to this Canvas now wait for your review."),
+    ).toBeInTheDocument();
+  });
+});

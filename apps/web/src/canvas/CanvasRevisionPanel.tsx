@@ -21,7 +21,11 @@ export interface ReviseCanvasDraftProps {
     CanvasReviseRequest,
     "schemaVersion" | "kind" | "requestId" | "expectedSequence" | "prompt"
   >;
-  readonly onRevise: (request: CanvasReviseRequest) => Promise<boolean>;
+  /**
+   * True when the revision was saved, `"suggested"` when the Canvas holds
+   * the agent's revision as a suggestion for the person to review instead.
+   */
+  readonly onRevise: (request: CanvasReviseRequest) => Promise<boolean | "suggested">;
   /** Closes the dialog without revising; absent, the form offers no Cancel. */
   readonly onCancel?: () => void;
 }
@@ -51,6 +55,11 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
     };
     const accepted = await props.onRevise(request);
     setSubmitting(false);
+    if (accepted === "suggested") {
+      setPrompt("");
+      setMessage("Held as a suggestion. Review it above the Canvas.");
+      return;
+    }
     if (accepted) {
       setPrompt("");
       setMessage("Revision saved.");

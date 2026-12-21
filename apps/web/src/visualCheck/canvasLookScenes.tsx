@@ -43,6 +43,16 @@ import {
 } from "../canvas/selectionAsk/canvasSelectionAsk";
 import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
 import {
+  CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
+  CANVAS_SUGGESTION_REVIEW_TITLE_ID,
+  CanvasSuggestionNotice,
+  CanvasSuggestionReview,
+} from "../canvas/CanvasSuggestionReview";
+import {
+  decodeCanvasSuggestionView,
+  type CanvasSuggestionView,
+} from "@octant/contracts/canvas-suggestion";
+import {
   CANVAS_COMMENT_PARTS_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
@@ -62,6 +72,8 @@ import {
   CANVAS_SHEET_FORMAT_SCENE,
   CANVAS_FILE_REFERENCES_SCENE,
   CANVAS_SELECTION_ASK_SCENE,
+  CANVAS_SUGGESTION_NOTICES_SCENE,
+  CANVAS_SUGGESTION_REVIEW_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -689,6 +701,151 @@ function DocumentImportScene() {
   );
 }
 
+/**
+ * A plan the agent was asked to tighten: a passage reworded, a cost changed
+ * and a row added, a slide retitled, one added and one taken out, a closing
+ * heading added, and the title. The person rejected the title and accepted
+ * the passage so far.
+ */
+function suggestionDefinition(
+  title: string,
+  intro: string,
+  rows: ReadonlyArray<readonly [string, string, number]>,
+  slides: ReadonlyArray<readonly [string, string, string]>,
+  closing?: string,
+): CanvasDefinition {
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title,
+    provenance: chatProvenance,
+    sourceManifest: [],
+    blocks: [
+      { ...base, blockId: "intro", kind: "rich-text", text: intro },
+      { ...base, blockId: "goal", kind: "rich-text", text: "Two hundred sign-ups by May." },
+      { ...base, blockId: "crew", kind: "rich-text", text: "Ada, Bo, and Chen travel." },
+      {
+        ...base,
+        blockId: "budget",
+        kind: "spreadsheet",
+        title: "Launch budget",
+        sheets: [
+          {
+            sheetId: "costs",
+            name: "Costs",
+            columns: [
+              { id: "item", label: "Item", type: "text" },
+              { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+            ],
+            rows: rows.map(([id, item, cost]) => ({ id, cells: [item, cost] })),
+          },
+        ],
+      },
+      {
+        ...base,
+        blockId: "talk",
+        kind: "deck",
+        title: "Launch review",
+        slides: slides.map(([slideId, blockId, slideTitle]) => ({
+          slideId,
+          blockId,
+          title: slideTitle,
+        })),
+      },
+      ...(closing === undefined
+        ? []
+        : [{ ...base, blockId: "closing", kind: "heading", level: 2, text: closing }]),
+    ],
+  });
+}
+
+const SUGGESTION_BASE = suggestionDefinition(
+  "Launch plan",
+  "We launch in the spring with a small team and a careful budget for travel.",
+  [
+    ["r1", "Venue", 4_800],
+    ["r2", "Travel", 2_100],
+  ],
+  [
+    ["why", "intro", "Why we launch"],
+    ["goal", "goal", "What we aim for"],
+  ],
+);
+
+function suggestionView(stale: boolean): CanvasSuggestionView {
+  return decodeCanvasSuggestionView({
+    suggestionId: "a5000000-0000-4000-8000-000000000001",
+    baseVersionId: "a5000000-0000-4000-8000-000000000002",
+    baseSequence: 4,
+    author: { kind: "agent", actorId: "a5000000-0000-4000-8000-000000000003" },
+    turnId: "turn-tighten",
+    prompt: "Tighten the plan",
+    proposedAt: "2026-12-21T10:00:00.000Z",
+    definition: suggestionDefinition(
+      "Spring launch plan",
+      "We launch in April with a small team and a lean budget for travel.",
+      [
+        ["r1", "Venue", 5_200],
+        ["r2", "Travel", 2_100],
+        ["r3", "Printing", 650],
+      ],
+      [
+        ["why", "intro", "Why April"],
+        ["team", "crew", "Who goes"],
+      ],
+      "Next steps",
+    ),
+    changes: [
+      { changeId: "canvas", kind: "canvas" },
+      { changeId: "block:intro", kind: "changed", blockId: "intro" },
+      { changeId: "block:budget", kind: "changed", blockId: "budget" },
+      { changeId: "block:talk", kind: "changed", blockId: "talk" },
+      { changeId: "block:closing", kind: "added", blockId: "closing" },
+    ],
+    decisions: stale
+      ? []
+      : [
+          { changeId: "canvas", decision: "rejected" },
+          { changeId: "block:intro", decision: "accepted" },
+        ],
+    stale,
+  });
+}
+
+function SuggestionReviewScene() {
+  return (
+    <OctantDialog
+      className="canvas-suggestion-dialog"
+      describedBy={CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID}
+      label="Suggested changes"
+      labelledBy={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasSuggestionReview
+        base={SUGGESTION_BASE}
+        busy={false}
+        onClose={() => undefined}
+        onDecide={() => undefined}
+        suggestion={suggestionView(false)}
+      />
+    </OctantDialog>
+  );
+}
+
+/** The two lines as the Canvas tab's toolbar holds them, one under the other. */
+function SuggestionNoticesScene() {
+  return (
+    <div className="visual-check__suggestion-notices">
+      <header className="canvas-workspace-tab__toolbar" data-scene-part="waiting">
+        <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(false)} />
+      </header>
+      <header className="canvas-workspace-tab__toolbar" data-scene-part="stale">
+        <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(true)} />
+      </header>
+    </div>
+  );
+}
+
 /** Page setup as the Canvas tab opens it, on a letter page with a footer and numbers. */
 function PageSetupScene() {
   const chosenPaperRef = useRef<HTMLButtonElement>(null);
@@ -1149,6 +1306,16 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_PAGE_SETUP_SCENE,
     render: () => <PageSetupScene />,
     settled: drawn(".canvas-page-setup"),
+  },
+  {
+    id: CANVAS_SUGGESTION_REVIEW_SCENE,
+    render: () => <SuggestionReviewScene />,
+    settled: drawn(".canvas-suggestion-review__cells"),
+  },
+  {
+    id: CANVAS_SUGGESTION_NOTICES_SCENE,
+    render: () => <SuggestionNoticesScene />,
+    settled: drawn('[data-scene-part="stale"] .canvas-suggestion-notice'),
   },
   {
     id: CANVAS_IMAGE_PICKER_SCENE,

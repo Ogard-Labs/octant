@@ -3253,12 +3253,12 @@ Canvas schema version (threat model row T21).
 ### Suggestions from the agent
 
 The person can have a Canvas take the agent's changes as suggestions instead
-of new versions. **Agent suggests changes** in the Canvas tab's **More** menu
-turns it on and **Agent edits directly** turns it back off. The setting is
-the Canvas's `agentEdits: "suggest"`, which needs Canvas schema version 55;
-without it the agent edits directly, as before, and that stays the default.
-Only the person sets it, on the window or a person-paired Full device, as a
-`manual-edit` version.
+of new versions. **Have the agent suggest changes** in a Canvas's More menu,
+on its head, turns it on and **Let the agent edit directly** turns it back
+off. The setting is the Canvas's `agentEdits: "suggest"`, which needs Canvas
+schema version 55; without it the agent edits directly, as before, and that
+stays the default. Only the person sets it, on the window or a person-paired
+Full device, as a `manual-edit` version.
 
 With the setting on, the host holds the agent's revision rather than writing
 it. The revision passes every check a written one would, against the head it
@@ -3289,8 +3289,9 @@ and **Accept** and **Reject**:
   and after, and the rows or columns added or removed.
 - **A deck** lists each slide added, removed, or changed by its place and
   title.
-- **Any other block** names its kind and what changed. The order and the
-  Canvas's own fields each read as one change.
+- **Any other block** is named, with whether it was added, removed, or
+  changed. The order reads as the blocks before and after, and the Canvas's
+  own fields as the fields changed, with the title before and after.
 
 Marks pair the success or danger colour with a line and a word, so they read
 without colour. **Accept all** and **Reject all** decide every change at once,
@@ -3306,11 +3307,12 @@ checked on the host before anything is written (threat model row T22).
 Accepting needs the head the suggestion was made against, and the person's
 own edit or any other version leaves the suggestion stale. A stale suggestion
 can only be rejected: the review says the Canvas changed since and offers
-**Reject all**. Read-only and approve-and-steer devices, shares, public links,
-exports, the mirror, and artifact sync never read the suggestion aggregate,
-so they carry only what was accepted (threat model row A18). A replay rebuilds
-the pending suggestion from the journal, and each frame applies once. Erasing
-the Canvas erases its suggestions.
+**Reject all** alone. Letting the agent edit directly again leaves a waiting
+suggestion for the person to decide. Read-only and approve-and-steer devices,
+shares, public links, exports, the mirror, and artifact sync never read the
+suggestion aggregate, so they carry only what was accepted (threat model row
+A18). A replay rebuilds the pending suggestion from the journal, and each
+frame applies once. Erasing the Canvas erases its suggestions.
 
 ## Artifact library and tags
 
@@ -4774,8 +4776,13 @@ keeps an import from adding an unmarked channel to an agent's context.
   in `packages/domain/src/canvasSuggestionPolicy.test.ts`; holding, building
   on, accepting, rejecting, a stale head, who may decide, and a restart in
   `apps/server/src/canvas/canvasSuggestions.test.ts`; the routes and the
-  devices refused in `apps/server/src/canvasRoutes.test.ts` (`canvas
-suggestion routes`); and erasure in `threadPurge.test.ts`.
+  devices refused in `apps/server/src/canvasRoutes.test.ts`
+  (`canvas suggestion routes`); erasure in `threadPurge.test.ts`; the
+  comparisons and the review in
+  `apps/web/src/canvas/CanvasSuggestionReview.test.tsx`; the notice, the
+  review, and the setting in the tab in `CanvasWorkspaceTab.test.tsx`; and the
+  review and the notices in both schemes in the visual check's
+  `canvas-suggestion-review` and `canvas-suggestion-notices` scenes.
 
 ## Renderer loading
 

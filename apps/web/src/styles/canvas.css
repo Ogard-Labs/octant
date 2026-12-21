@@ -5551,6 +5551,205 @@
   color: var(--oct-muted);
 }
 
+/* The agent's suggestion waiting above the Canvas: one line and its Review,
+   on a line of its own under the toolbar. */
+.canvas-suggestion-notice {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-bottom: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-notice__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.octant-dialog__popup.canvas-suggestion-dialog {
+  --octant-dialog-width: 640px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Added and removed words take one strength of their own diff inks, as a
+   unified diff does, and keep a line and a hidden word, so they read without
+   colour. */
+.canvas-suggestion-review {
+  --canvas-suggestion-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
+  --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+:root[data-octant-theme-mode="dark"] .canvas-suggestion-review {
+  --canvas-suggestion-added: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
+  --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
+}
+
+/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+.canvas-suggestion-review__body {
+  min-height: 0;
+  flex: 1 1 auto;
+  margin: 0 -2px;
+  padding: var(--oct-space-1) 2px 2px;
+  overflow-y: auto;
+}
+
+.canvas-suggestion-review__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-suggestion-review__change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+}
+
+.canvas-suggestion-review__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+}
+
+.canvas-suggestion-review__kind {
+  min-width: 64px;
+  color: var(--oct-meta);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__change[data-change="added"] .canvas-suggestion-review__kind,
+.canvas-suggestion-review__slides [data-change="added"] .canvas-suggestion-review__kind {
+  color: var(--oct-success-fg);
+}
+
+.canvas-suggestion-review__change[data-change="removed"] .canvas-suggestion-review__kind,
+.canvas-suggestion-review__slides [data-change="removed"] .canvas-suggestion-review__kind {
+  color: var(--oct-danger-fg);
+}
+
+.canvas-suggestion-review__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-suggestion-review__decision {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--oct-space-1);
+}
+
+.canvas-suggestion-review__comparison {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.canvas-suggestion-review__words {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review ins {
+  background: var(--canvas-suggestion-added);
+  text-decoration: underline;
+  text-decoration-color: var(--oct-success-fg);
+}
+
+.canvas-suggestion-review del {
+  background: var(--canvas-suggestion-removed);
+  text-decoration: line-through;
+  text-decoration-color: var(--oct-danger-fg);
+}
+
+.canvas-suggestion-review__note {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review__cells {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-suggestion-review__cells th,
+.canvas-suggestion-review__cells td {
+  padding: 2px var(--oct-space-2) 2px 0;
+  border-bottom: 1px solid var(--oct-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review__cells thead th {
+  color: var(--oct-meta);
+  font-weight: inherit;
+}
+
+.canvas-suggestion-review__empty {
+  color: var(--oct-muted);
+}
+
+.canvas-suggestion-review__slides {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__slides > li {
+  display: flex;
+  min-width: 0;
+  gap: var(--oct-space-2);
+}
+
+.canvas-suggestion-review__message {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__count {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
 .canvas-version-history__title {
   font-size: var(--oct-text-sm);
   margin: 0 0 var(--oct-space-2);

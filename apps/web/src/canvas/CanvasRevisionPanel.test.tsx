@@ -68,6 +68,42 @@ describe("Canvas revision UI", () => {
     );
   });
 
+  it("says a revision the Canvas held as a suggestion waits for review", async () => {
+    const user = userEvent.setup();
+    render(
+      <ReviseCanvasDraft
+        expectedSequence={1}
+        requestBase={{
+          canvasId: "11111111-1111-4111-8111-111111111111" as never,
+          hostId: "local" as never,
+          mode: "chat",
+          workspace: { kind: "chat-virtual", projectId: null },
+          originThreadId: "99999999-9999-4999-8999-999999999999" as never,
+          actor: { kind: "agent", actorId: "88888888-8888-4888-8888-888888888888" as never },
+          providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+          modelId: "octant-test-model" as never,
+          requestedAuthority: {
+            filesystem: false,
+            shell: false,
+            git: false,
+            network: false,
+            tools: true,
+            subagents: false,
+            executionPolicy: "plan",
+            permissionPersistence: "current-session",
+          },
+        }}
+        onRevise={async () => "suggested"}
+      />,
+    );
+    await user.type(screen.getByLabelText("Revision prompt"), "Shorten the intro");
+    await user.click(screen.getByTestId("canvas-revise-submit"));
+    expect(
+      await screen.findByText("Held as a suggestion. Review it above the Canvas."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Revision prompt")).toHaveValue("");
+  });
+
   it("reads as a dialog: a title, the field's own error line, and Cancel beside Revise", async () => {
     const user = userEvent.setup();
     const onRevise = vi.fn(async () => true);

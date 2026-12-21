@@ -212,6 +212,17 @@ import {
   CanvasPageSetupPanel,
   canvasDocumentWithPage,
 } from "./CanvasPageSetupPanel";
+import type {
+  CanvasSuggestionDecision,
+  CanvasSuggestionScope,
+  CanvasSuggestionView,
+} from "@octant/contracts/canvas-suggestion";
+import {
+  CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
+  CANVAS_SUGGESTION_REVIEW_TITLE_ID,
+  CanvasSuggestionNotice,
+  CanvasSuggestionReview,
+} from "./CanvasSuggestionReview";
 import "../styles/canvas.css";
 
 const CANVAS_TOOL_DIALOGS = [
@@ -223,6 +234,7 @@ const CANVAS_TOOL_DIALOGS = [
   "page-setup",
   "save-template",
   "network",
+  "suggestions",
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
 /** Whose pictures a Canvas's thread holds, by the thread's mode. */
@@ -919,10 +931,140 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     owningThreadId !== undefined && props.runningThreadIds?.has(owningThreadId) === true;
   const isAgentEditing = props.agentEditing === true || ownerThreadRunning || recentAgentPulse;
 
+  // The agent's suggestion waiting on this Canvas. A suggestion writes no
+  // version, so the tab asks again whenever the head moves and whenever the
+  // agent's turn ends, which is when a suggestion arrives.
+  const [suggestion, setSuggestion] = useState<CanvasSuggestionView | undefined>(undefined);
+  const [suggestionBase, setSuggestionBase] = useState<
+    | {
+        readonly versionId: string;
+        readonly definition?: CanvasDefinition;
+        readonly error?: string;
+      }
+    | undefined
+  >(undefined);
+  const suggestionBaseRef = useRef(suggestionBase);
+  suggestionBaseRef.current = suggestionBase;
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [suggestionMessage, setSuggestionMessage] = useState<string | undefined>(undefined);
+  const suggestionToken = useRef(0);
+  const loadSuggestions = useCallback(async () => {
+    const read = props.client?.suggestions;
+    if (read === undefined) return;
+    const current = (suggestionToken.current += 1);
+    let outcome: Awaited<ReturnType<NonNullable<CanvasClient["suggestions"]>>>;
+    try {
+      outcome = await read(props.tab.canvasId);
+    } catch {
+      return;
+    }
+    if (suggestionToken.current !== current || !mountedRef.current) return;
+    setSuggestion(outcome.kind === "ready" ? outcome.suggestion : undefined);
+  }, [props.client, props.tab.canvasId]);
+  useEffect(() => {
+    void loadSuggestions();
+  }, [loadSuggestions, props.revisionKey, tipVersionId, ownerThreadRunning, props.agentEditing]);
+  useEffect(() => {
+    if (suggestion === undefined && dialog === "suggestions") setDialog(undefined);
+  }, [suggestion, dialog]);
+  // The review compares each change with the version the agent started from.
+  const suggestionBaseVersionId =
+    suggestion === undefined ? undefined : String(suggestion.baseVersionId);
+  useEffect(() => {
+    const client = props.client;
+    if (dialog !== "suggestions" || suggestionBaseVersionId === undefined || client === undefined) {
+      return;
+    }
+    const held = suggestionBaseRef.current;
+    if (held?.versionId === suggestionBaseVersionId && held.definition !== undefined) return;
+    let alive = true;
+    const versionId = suggestionBaseVersionId;
+    setSuggestionBase({ versionId });
+    const failed = { versionId, error: "The version the agent started from can't be read." };
+    client.get(props.tab.canvasId, versionId).then(
+      (outcome) => {
+        if (!alive) return;
+        setSuggestionBase(
+          outcome.kind === "ready" ? { versionId, definition: outcome.version.definition } : failed,
+        );
+      },
+      () => {
+        if (alive) setSuggestionBase(failed);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [dialog, props.client, props.tab.canvasId, suggestionBaseVersionId]);
+
+  const decideSuggestion = useCallback(
+    async (scope: CanvasSuggestionScope, decision: CanvasSuggestionDecision) => {
+      const decide = props.client?.decideSuggestion;
+      const pending = suggestion;
+      if (decide === undefined || pending === undefined) return;
+      setSuggestionBusy(true);
+      setSuggestionMessage(undefined);
+      let result: Awaited<ReturnType<NonNullable<CanvasClient["decideSuggestion"]>>>;
+      try {
+        result = await decide({
+          kind: "canvas-suggestion-decide",
+          canvasId: props.tab.canvasId,
+          suggestionId: pending.suggestionId,
+          scope,
+          decision,
+          expectedSequence: pending.baseSequence,
+        });
+      } catch {
+        if (!mountedRef.current) return;
+        setSuggestionBusy(false);
+        setSuggestionMessage("The decision didn't reach the host. Try again.");
+        return;
+      }
+      if (!mountedRef.current) return;
+      if (result.kind === "accepted") {
+        if (result.applied !== undefined) {
+          noteLocalVersionId(String(result.applied.versionId));
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
+        }
+        await loadSuggestions();
+        setSuggestionBusy(false);
+        if (result.closed) setDialog(undefined);
+        return;
+      }
+      setSuggestionBusy(false);
+      setSuggestionMessage(result.message);
+      if (
+        result.denialCode === "stale-head" ||
+        result.denialCode === "stale-version" ||
+        result.denialCode === "no-suggestion"
+      ) {
+        await loadSuggestions();
+      }
+    },
+    [
+      props.client,
+      props.tab.canvasId,
+      suggestion,
+      loadCanvas,
+      loadHistory,
+      loadExportOffers,
+      loadSuggestions,
+      noteLocalVersionId,
+    ],
+  );
+
   const handleRevise = useCallback(
-    async (request: CanvasReviseRequest) => {
+    async (request: CanvasReviseRequest): Promise<boolean | "suggested"> => {
       if (props.client?.revise === undefined) return false;
       const result = await props.client.revise(request);
+      if (result.kind === "suggested") {
+        await loadSuggestions();
+        return "suggested";
+      }
       if (result.kind !== "accepted") return false;
       const loaded = await loadCanvas();
       if (loaded.kind !== "unavailable") {
@@ -931,7 +1073,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       return true;
     },
-    [props.client, loadCanvas, loadExportOffers, loadHistory],
+    [props.client, loadCanvas, loadExportOffers, loadHistory, loadSuggestions],
   );
 
   // A drag is a version of the selected head only: editing an older version
@@ -1908,6 +2050,67 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     selectedVersionId,
   ]);
 
+  // The person's choice of how the agent's revisions arrive, a version of the
+  // head. The host takes it only from the person; the line under the
+  // toolbar says what it did.
+  const [agentEditsBusy, setAgentEditsBusy] = useState(false);
+  const toggleAgentEdits = useCallback(async () => {
+    const setAgentEdits = props.client?.setAgentEdits;
+    const current = definitionRef.current;
+    if (setAgentEdits === undefined || current === undefined) return;
+    const agentEdits = current.agentEdits === "suggest" ? "direct" : "suggest";
+    setAgentEditsBusy(true);
+    setHtmlFileMessage(undefined);
+    try {
+      const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+      noteLocalVersionId(String(nextVersionId));
+      const result = await setAgentEdits({
+        kind: "canvas-agent-edits",
+        canvasId: props.tab.canvasId,
+        versionId: nextVersionId,
+        actor: LOCAL_PERSON,
+        expectedSequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+        agentEdits,
+      });
+      if (result.kind === "accepted") {
+        noteLocalVersionId(String(result.versionId));
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
+        setHtmlFileMessage(
+          agentEdits === "suggest"
+            ? "The agent's changes to this Canvas now wait for your review."
+            : "The agent now edits this Canvas directly.",
+        );
+        return;
+      }
+      setHtmlFileMessage(result.message);
+      if (result.denialCode === "stale-version") {
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
+      }
+    } catch {
+      setHtmlFileMessage("The setting could not be saved. Try again.");
+    } finally {
+      setAgentEditsBusy(false);
+    }
+  }, [
+    expectedSequence,
+    loadCanvas,
+    loadExportOffers,
+    loadHistory,
+    noteLocalVersionId,
+    props.client,
+    props.tab.canvasId,
+  ]);
+
   const handleOpenShare = useCallback(
     async (request: CanvasShareAccessRequest) => {
       const accessShare = props.client?.accessShare;
@@ -2653,6 +2856,22 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     ...(documentEditRuntime === undefined || definition === undefined
       ? []
       : [{ label: "Page setup…", value: "page-setup" }]),
+    // How the agent's revisions arrive: a setting of the head, like a look.
+    ...(props.client?.setAgentEdits === undefined ||
+    definition === undefined ||
+    selectedVersionId === undefined ||
+    String(selectedVersionId) !== tipVersionId
+      ? []
+      : [
+          {
+            label:
+              definition.agentEdits === "suggest"
+                ? "Let the agent edit directly"
+                : "Have the agent suggest changes",
+            value: "agent-edits",
+            ...(agentEditsBusy ? { disabled: true, description: "Saving the setting…" } : {}),
+          },
+        ]),
     // The host keeps the head version, so an older one on screen offers none.
     ...(props.client?.changeLibrary === undefined ||
     definition === undefined ||
@@ -3338,6 +3557,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               void proposeDeck();
               return;
             }
+            if (value === "agent-edits") {
+              void toggleAgentEdits();
+              return;
+            }
             const chosen = CANVAS_TOOL_DIALOGS.find((candidate) => candidate === value);
             if (chosen === undefined) return;
             setExportTargetId(undefined);
@@ -3354,6 +3577,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   );
   const htmlFileNotice = (
     <>
+      {suggestion === undefined ? null : (
+        <CanvasSuggestionNotice
+          onReview={() => {
+            setSuggestionMessage(undefined);
+            setDialog("suggestions");
+          }}
+          suggestion={suggestion}
+        />
+      )}
       {hasUnrecordedProjectImages ? (
         <p
           className="canvas-workspace-tab__notice"
@@ -3789,6 +4021,38 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               results={imagePicker.results}
               scopeId={imagePicker.scopeId}
               threadKind={imagePicker.threadKind}
+            />
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "suggestions" && suggestion !== undefined ? (
+          <OctantDialog
+            className="canvas-suggestion-dialog"
+            describedBy={CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID}
+            label="Suggested changes"
+            labelledBy={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            <CanvasSuggestionReview
+              base={
+                suggestionBase?.versionId === String(suggestion.baseVersionId)
+                  ? suggestionBase.definition
+                  : undefined
+              }
+              baseError={
+                suggestionBase?.versionId === String(suggestion.baseVersionId)
+                  ? suggestionBase.error
+                  : undefined
+              }
+              busy={suggestionBusy}
+              message={suggestionMessage}
+              onClose={() => setDialog(undefined)}
+              onDecide={(scope, decision) => {
+                void decideSuggestion(scope, decision);
+              }}
+              suggestion={suggestion}
             />
           </OctantDialog>
         ) : null}
