@@ -165,6 +165,34 @@ describe("a public share document", () => {
     ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
   });
 
+  it("carries a range of cells in a format of its own only from share version 33", () => {
+    const sheet = {
+      blockId: "usage",
+      schemaVersion: 52,
+      kind: "spreadsheet",
+      title: "Usage",
+      sheets: [
+        {
+          sheetId: "usage",
+          name: "Usage",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "value", label: "Value", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["Hosting", 4250] }],
+          cellFormats: [{ range: "B1", format: "currency", currencyCode: "NOK" }],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks: [sheet] })
+        .blocks,
+    ).toEqual([sheet]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 32, blocks: [sheet] }),
+    ).toThrow("A format on a range of cells requires Canvas share version 33.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),
