@@ -344,7 +344,7 @@ describe("ServerProjectsSettings", () => {
 
     const list = await screen.findByRole("list", { name: "Server Projects" });
     expect(within(list).getByText("Website")).toBeVisible();
-    expect(within(list).getByText("Code · web-1:/srv/website")).toBeVisible();
+    expect(within(list).getByText("General threads · web-1:/srv/website")).toBeVisible();
   });
 
   it("binds a folder on the chosen server and shows the host's refusal as it arrived", async () => {
@@ -382,7 +382,7 @@ describe("ServerProjectsSettings", () => {
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
 
     await user.click(within(form).getByRole("combobox", { name: "Project kind" }));
-    await user.click(await screen.findByRole("option", { name: "Work" }));
+    await user.click(await screen.findByRole("option", { name: "Older folder threads" }));
     await user.type(within(form).getByLabelText("Project name"), "Notes");
     await user.type(within(form).getByLabelText("Folder on the server"), "/srv/notes");
     await user.click(within(form).getByRole("button", { name: "Bind folder" }));

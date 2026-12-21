@@ -382,7 +382,9 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("github")[0]).toBe("Integrations");
     expect(found("limits")[0]).toBe("Limits");
     expect(found("work")).toContain("Instructions & replies");
-    expect(found("work")).not.toContainEqual(expect.stringMatching(/^Switch to /));
+    for (const name of ["chat", "work", "code"]) {
+      expect(found(name)).not.toContainEqual(expect.stringMatching(/^Switch to /));
+    }
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.

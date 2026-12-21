@@ -134,8 +134,8 @@ export function RemoteSetupGuide(props: {
                   </li>
                   {intent === "server-command" ? (
                     <li>
-                      Ask a Work or Code thread to run a read-only check such as <code>pwd</code> on
-                      the registered server, then inspect the server and result.
+                      Ask a thread with command access to run a read-only check such as{" "}
+                      <code>pwd</code> on the registered server, then inspect the server and result.
                     </li>
                   ) : (
                     <li>
@@ -148,9 +148,9 @@ export function RemoteSetupGuide(props: {
                 {intent !== "server-folder" ? null : (
                   <p>
                     Saved actions, extra folders, Project-level guardrail/reviewer settings and some
-                    Work panes are unavailable for server Projects. Thread and account levels still
-                    apply. Other provider runtimes act on this computer and cannot run a server
-                    Project's thread.
+                    panes for older folder threads are unavailable for server Projects. Thread and
+                    account levels still apply. Other provider runtimes act on this computer and
+                    cannot run a server Project's thread.
                   </p>
                 )}
                 <p>

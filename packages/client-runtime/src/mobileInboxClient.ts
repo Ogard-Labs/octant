@@ -131,6 +131,8 @@ export interface MobileInboxRow {
   readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
+  /** Only the host's local window can send in this Chat. */
+  readonly toolsOff?: true;
   /** The provider that answers here; a row known only from an ask has none. */
   readonly providerInstanceId?: string;
   readonly pinned?: boolean;
@@ -326,6 +328,7 @@ function chatRow(
     status: thread.lifecycle,
     freshness: threadActivityTime(thread),
     providerInstanceId: String(thread.providerInstanceId),
+    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...restFields(thread),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     ...(live === undefined ? {} : { live }),
@@ -789,6 +792,7 @@ export function mobileRowsFromThreadList(
         ? {}
         : { providerInstanceId: row.providerInstanceId }),
       ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+      ...(row.mode === "chat" && row.toolsOff === true ? { toolsOff: true as const } : {}),
       ...(row.pinned === true ? { pinned: true } : {}),
       ...(row.awaitingInput === true
         ? { live: "needs-input" as const }

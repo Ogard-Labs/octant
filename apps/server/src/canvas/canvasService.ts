@@ -1551,7 +1551,7 @@ export class CanvasService {
         version,
         cardId: version.versionId,
         authority: admitted.receipt.effectiveAuthority,
-        request,
+        workspace: request.workspace,
       });
       return decodeCanvasCreateResult({
         kind: "accepted",
@@ -2394,6 +2394,11 @@ export class CanvasService {
       input.mode === "chat" && input.projectId !== null
         ? this.#projection.byThread({ mode: "chat", threadId: input.threadId, projectId: null })
         : [];
+    // Resolve the journaled owner's checkout once for the thread, as get() does
+    // for a document. Older cards remain readable when the checkout is unavailable.
+    const provenance = owned[0]?.currentVersion.definition.provenance;
+    const workspace =
+      provenance?.mode === "code" ? this.#resolveWorkspace?.(provenance) : undefined;
     return [...threadOwned, ...owned]
       .sort((left, right) =>
         left.updatedAt < right.updatedAt ? -1 : left.updatedAt > right.updatedAt ? 1 : 0,
@@ -2402,6 +2407,11 @@ export class CanvasService {
         projectThreadReferenceCardFromVersion({
           version: entry.currentVersion,
           cardId: entry.currentVersion.versionId,
+          ...(workspace?.kind === "code-worktree" &&
+          workspace.verified &&
+          workspace.projectId === entry.currentVersion.definition.provenance.projectId
+            ? { workspace }
+            : {}),
           ...(entry.versions[0] === undefined
             ? {}
             : { canvasCreatedAt: entry.versions[0].createdAt }),

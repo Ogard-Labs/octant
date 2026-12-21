@@ -25,6 +25,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
+import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { IntegrationServiceCard } from "./IntegrationServiceCard";
 import {
@@ -663,10 +664,8 @@ export function LinearConnectionSettings({
                   <SettingRow
                     description={
                       bindingUnavailable
-                        ? `${project.type === "code" ? "Code Project" : "Work Project"} · Bound account is disconnected`
-                        : project.type === "code"
-                          ? "Code Project"
-                          : "Work Project"
+                        ? `${THREAD_TYPE_LABELS[project.type]} · Bound account is disconnected`
+                        : THREAD_TYPE_LABELS[project.type]
                     }
                     focused={focusedId === `linear-project-${String(project.id)}`}
                     key={String(project.id)}
@@ -1125,7 +1124,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
                 ];
                 return (
                   <SettingRow
-                    description={project.type === "code" ? "Code Project" : "Work Project"}
+                    description={THREAD_TYPE_LABELS[project.type]}
                     focused={props.focusedId === `linear-project-${String(project.id)}`}
                     key={String(project.id)}
                     label={project.name}

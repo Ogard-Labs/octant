@@ -123,7 +123,7 @@ export function ComputerPullRequestSharing({
       {busy && <span role="status">Checking repository and account…</span>}
       {error && (
         <OctantAlert tone="warning">
-          Choose a connected Code Project with a signed-in repository account.
+          Choose a connected Project with a signed-in repository account.
         </OctantAlert>
       )}
       {mismatch ? (

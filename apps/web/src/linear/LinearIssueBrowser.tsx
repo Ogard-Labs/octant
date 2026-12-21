@@ -736,7 +736,6 @@ function IssueDetail(props: {
             <span className="oct-meta">{detail.identifier}</span>
             {props.onStartThread === undefined ? null : (
               <OctantButton
-                aria-label="Start a Code thread"
                 className="github-issue-browser__start"
                 onClick={props.onStartThread}
                 size="sm"

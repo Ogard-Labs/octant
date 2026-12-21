@@ -13,10 +13,17 @@ const id = "60000000-0000-4000-8000-000000000005";
 const held = vi.hoisted(() => ({
   session: undefined as unknown,
   kept: null as string | null,
+  knownToolsOff: false,
+  rows: [] as Array<{ hostId: string; mode: "chat"; threadId: string; toolsOff: true }>,
 }));
 vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => held.session }));
 vi.mock("../inbox/MobileThreadsContext", () => ({
-  useMobileThreads: () => ({ refresh: async () => undefined }),
+  useMobileThreads: () => ({
+    refresh: async () => undefined,
+    rows: held.rows,
+    knownToolsOff: (host: string, id: string) =>
+      held.knownToolsOff && host === "studio" && id === threadId,
+  }),
 }));
 
 type Answer = (body: Record<string, unknown>) => unknown;
@@ -79,6 +86,8 @@ beforeEach(() => {
   sent = [];
   answer = applied;
   held.kept = null;
+  held.knownToolsOff = false;
+  held.rows = [];
   store = new OutboxStore({
     load: async () => held.kept,
     keep: async (text) => {
@@ -93,6 +102,27 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 describe("a message written while its computer is out of reach", () => {
+  it("holds a message on reconnect when only the saved page identified Tools off", async () => {
+    const previous = message({ mode: "chat" });
+    held.kept = JSON.stringify({ messages: [previous] });
+    await render("unavailable");
+    held.knownToolsOff = true;
+    await render("ready");
+    expect(outbox.messages).toEqual([previous]);
+    expect(outbox.keep({ ...previous, id: "another" })).toContain("Tools off");
+    expect(sent).toEqual([]);
+  });
+
+  it("neither adds nor replays a message for a known Tools off Chat", async () => {
+    held.rows = [{ hostId: "studio", mode: "chat", threadId, toolsOff: true }];
+    const previous = message({ mode: "chat" });
+    held.kept = JSON.stringify({ messages: [previous] });
+    await render("ready");
+    expect(outbox.keep({ ...previous, id: "new" })).toContain("Tools off");
+    expect(outbox.messages).toEqual([previous]);
+    expect(sent).toEqual([]);
+  });
+
   it("keeps the phone queue visible across computers without mixing a replacement computer into a thread", async () => {
     held.kept = JSON.stringify({
       messages: [message({ attempted: true }), message({ id: "other", hostId: "laptop" })],

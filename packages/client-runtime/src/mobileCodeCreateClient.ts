@@ -1,4 +1,5 @@
 import { postWithTypedClaim } from "./typedClaim";
+import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
@@ -394,6 +395,8 @@ export async function createMobileCodeFromPrompt(input: {
    * turn that then fails to start still leaves a thread the caller can name.
    */
   readonly onCreated?: (row: MobileInboxRow) => void;
+  /** Upload under the confirmed thread's authority only when a first turn is still needed. */
+  readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
 }): Promise<MobileInboxRow> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -437,6 +440,9 @@ export async function createMobileCodeFromPrompt(input: {
     });
     if (prepared.kind !== "checkout-prepared") {
       throw new MobileInboxFailure("unavailable", "The repository checkout could not be prepared.");
+    }
+    if (input.project.origin === "scratch" && prepared.checkout.kind !== "plain-folder") {
+      throw new MobileInboxFailure("rejected", "The host did not prepare a private folder.");
     }
     const checkoutBranch = checkoutBaseBranch(prepared.checkout);
     const noWorktreeCheckout =
@@ -602,6 +608,15 @@ export async function createMobileCodeFromPrompt(input: {
   if (thread === undefined || checkout === undefined || deliveryTarget === undefined) {
     throw new MobileInboxFailure("unavailable", "The Code task could not be reconciled.");
   }
+  if (
+    String(thread.id) !== threadId ||
+    String(thread.projectId) !== input.project.projectId ||
+    thread.repositoryId !== checkout.repositoryId ||
+    thread.checkoutId !== checkout.id ||
+    (input.project.origin === "scratch" && checkout.kind !== "plain-folder")
+  ) {
+    throw new MobileInboxFailure("rejected", "The host returned a different thread or checkout.");
+  }
   const retry = { threadId: String(thread.id), deliveryTarget, operationId, sessionId };
   if (input.coordinator === true && thread.coordinator !== true) {
     try {
@@ -627,8 +642,10 @@ export async function createMobileCodeFromPrompt(input: {
     });
     if (reconciled.result !== undefined) {
       if (
-        reconciled.result.kind === "provider-turn-state" &&
-        (reconciled.result.state === "failed" || reconciled.result.state === "interrupted")
+        reconciled.result.kind !== "provider-turn-state" ||
+        reconciled.result.operationId !== operationId ||
+        reconciled.result.state === "failed" ||
+        reconciled.result.state === "interrupted"
       ) {
         throw new MobileCodeCreationFailure(
           "unavailable",
@@ -661,6 +678,13 @@ export async function createMobileCodeFromPrompt(input: {
       decodeHostAnswer(CodeEvidenceReference),
       "The Code task was created, but its prompt could not be staged.",
     );
+    const attachmentIds =
+      input.attach === undefined
+        ? undefined
+        : stagedCodeAttachmentIds(await input.attach(String(thread.id)));
+    if (attachmentIds?.length === 0) {
+      throw new MobileInboxFailure("rejected", "The host did not confirm the attachments.");
+    }
     const started = await requireJson(
       await postWithTypedClaim(
         {
@@ -670,6 +694,7 @@ export async function createMobileCodeFromPrompt(input: {
           checkoutId: checkout.id,
           sessionId,
           prompt: evidence,
+          ...(attachmentIds === undefined ? {} : { attachmentIds }),
           ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
         },
         (body) =>

@@ -64,6 +64,7 @@ vi.mock("../inbox/MobileThreadsContext", () => ({
       { ...row, mode: "code", title: "Wrong mode" },
       row,
       { ...row, title: "Design", hostId: "studio" },
+      { ...row, hostId: "studio", mode: "chat", toolsOff: true },
     ],
     hostLabel: (id: string) => (id === "studio" ? "Studio" : "Laptop"),
     lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
@@ -97,6 +98,7 @@ it("shows only a nonempty Outbox, links the exact thread and never retries an un
     expect(node.textContent).toBe("");
     outbox.messages = [
       refused,
+      waiting("tools-off", { mode: "chat", refused: "Cannot send here." }),
       waiting("behind"),
       waiting("maybe", { attempted: true, hostId: "laptop" }),
       waiting("later", { threadId: "two", hostId: "laptop" }),
@@ -120,6 +122,8 @@ it("shows only a nonempty Outbox, links the exact thread and never retries an un
     ])
       expect(node.textContent).toContain(text);
     expect(node.textContent).not.toContain("Wrong mode");
+    expect(node.textContent).toContain("This phone can only read this thread.");
+    expect(node.querySelector('[data-testid="mobile-outbox-retry-tools-off"]')).toBeNull();
     expect(node.querySelectorAll('[data-testid^="mobile-outbox-retry-"]')).toHaveLength(1);
     expect(outbox.tryAgain).not.toHaveBeenCalled();
     await click("mobile-outbox-open-replaced");

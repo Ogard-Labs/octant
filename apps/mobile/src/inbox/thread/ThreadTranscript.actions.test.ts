@@ -82,6 +82,68 @@ function render(
 }
 
 describe("message actions in a long thread", () => {
+  it("shows only committed Tools off text and paging without turn or retry actions", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const turnActionsFor = vi.fn(() => []);
+    const user = { contentId: "question", digest: "user" };
+    const reply = { contentId: "answer", digest: "assistant" };
+    const chat = {
+      view: {
+        thread: { id: "chat", toolsOff: true },
+        turns: [
+          {
+            id: "first",
+            userMessageRef: user,
+            attempts: [{ outcome: "completed", responseRefs: [reply] }],
+          },
+          {
+            id: "second",
+            userMessageRef: { contentId: "follow-up", digest: "next" },
+            attempts: [{ outcome: "failed", responseRefs: [{ contentId: "partial" }] }],
+          },
+        ],
+        contents: [
+          { ...reply, role: "assistant", body: "A clear sky" },
+          { ...user, role: "user", body: "What do you see?" },
+          { contentId: "follow-up", digest: "next", role: "user", body: "And now?" },
+          { contentId: "partial", role: "assistant", body: "Unfinished response" },
+        ],
+      },
+      retryableAttempt: { outcome: "failed" },
+    } as never;
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadTranscript, {
+            chat,
+            codeConversation: undefined,
+            workTurns: undefined,
+            allowProductMutations: true,
+            onContinueOnDesktop: vi.fn(),
+            turnActionsFor,
+            replyDetail: "low",
+            earlier: { state: "idle", onLoad: vi.fn() },
+            focus: { turnId: "first", message: { role: "assistant", contentId: "answer" } },
+          }),
+        ),
+      ),
+    );
+    expect(host.textContent).toMatch(/What do you see\?.*A clear sky.*And now\?/s);
+    expect(host.textContent).toContain("No reply was received.");
+    expect(host.textContent).not.toContain("Unfinished response");
+    expect(host.querySelector('[data-testid="mobile-thread-load-earlier"]')).not.toBeNull();
+    const focused = host.querySelector('[data-testid="mobile-thread-focused-message"]');
+    expect(focused?.textContent).toContain("A clear sky");
+    expect(host.querySelector('[aria-label^="Retry"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Continue on desktop"]')).toBeNull();
+    expect(turnActionsFor).not.toHaveBeenCalled();
+  });
+
   it("tightens the conversation with the device's row density and keeps the reply and controls at reading and touch size", () => {
     const gapAt = (density: string) => {
       preferences.threadDensity = density;

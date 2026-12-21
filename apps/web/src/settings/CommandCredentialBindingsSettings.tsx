@@ -147,7 +147,7 @@ export function CommandCredentialBindingsSettings(props: {
   return (
     <SettingsSection
       title="Credential commands"
-      description="Save a fixed command for a Code Project. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
+      description="Save a fixed command for a Project that supports general threads. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
       actions={
         <OctantButton
           disabled={busy}
@@ -183,7 +183,7 @@ export function CommandCredentialBindingsSettings(props: {
             key={binding.bindingId}
             label={binding.definition.label}
             meta={`${
-              props.projectNames.get(String(binding.definition.projectId)) ?? "Code Project"
+              props.projectNames.get(String(binding.definition.projectId)) ?? "Project"
             } · Account ${binding.definition.accountId} · op ${binding.credentialVersion}`}
           >
             <OctantButton
@@ -216,7 +216,7 @@ export function CommandCredentialBindingsSettings(props: {
         title="New credential command"
       >
         <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-project`}>Code Project</OctantFieldLabel>
+          <OctantFieldLabel htmlFor={`${id}-project`}>Project</OctantFieldLabel>
           <OctantSelectField
             {...(projectMissing ? { "aria-describedby": `${id}-project-error` } : {})}
             id={`${id}-project`}
@@ -225,11 +225,11 @@ export function CommandCredentialBindingsSettings(props: {
               setProject(value);
               setProjectMissing(false);
             }}
-            placeholder="Choose a Code Project"
+            placeholder="Choose a Project"
             options={[...props.projectNames].map(([id, label]) => ({ id, label }))}
           />
           {projectMissing ? (
-            <OctantFieldError id={`${id}-project-error`}>Choose a Code Project.</OctantFieldError>
+            <OctantFieldError id={`${id}-project-error`}>Choose a Project.</OctantFieldError>
           ) : null}
         </OctantField>
         <OctantField>

@@ -238,7 +238,7 @@ export async function clearMobileProjectGenerationChoice(
 
 /**
  * Ask the host for a private folder. The legacy command remains the default
- * for callers that need the Work binding, including first-message attachments.
+ * for callers that need a Work binding and for older hosts.
  */
 interface MobileScratchInput {
   readonly title: string;

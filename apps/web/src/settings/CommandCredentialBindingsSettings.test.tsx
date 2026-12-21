@@ -76,11 +76,11 @@ describe("reference binding Settings", () => {
     await user.click(screen.getByRole("button", { name: "New command…" }));
     // Save is never held grey: pressed with no Project, the field says so.
     await user.click(screen.getByRole("button", { name: "Save command binding" }));
-    expect(screen.getByRole("combobox")).toHaveAccessibleDescription("Choose a Code Project.");
+    expect(screen.getByRole("combobox")).toHaveAccessibleDescription("Choose a Project.");
     expect(client.execute).not.toHaveBeenCalled();
     await user.click(screen.getByRole("combobox"));
     await user.click(await screen.findByRole("option", { name: "Fixture Project" }));
-    expect(screen.queryByText("Choose a Code Project.")).toBeNull();
+    expect(screen.queryByText("Choose a Project.")).toBeNull();
     await user.type(screen.getByLabelText("Command name"), "Fixture");
     await user.type(screen.getByLabelText("Recipient executable"), "/usr/bin/client");
     await user.type(screen.getByLabelText("1Password account ID"), "a".repeat(26));
