@@ -4291,11 +4291,15 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
 
   async function openInsertMenu() {
     fireEvent.doubleClick(await screen.findByText("Intro."));
-    await screen.findByRole("toolbar", { name: "Formatting" });
+    // The editor loads lazily, and the first test to open it pays for the
+    // load, which under a loaded parallel run took longer than the one-second
+    // default. The wait stays below the tests' own budget, so a slow load
+    // still ends in this query's diagnostic rather than a bare test timeout.
+    await screen.findByRole("toolbar", { name: "Formatting" }, { timeout: 10_000 });
     // The bar draws before the editor holds its text, its tools disabled until
     // then; the first test to load the editor would otherwise press a disabled Bold.
     const bold = screen.getByRole("button", { name: "Bold" });
-    await waitFor(() => expect(bold).toBeEnabled());
+    await waitFor(() => expect(bold).toBeEnabled(), { timeout: 10_000 });
     fireEvent.click(bold);
     return screen.findByRole("listbox", { name: "Insert" });
   }
@@ -4355,7 +4359,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     const blocks = reviseDocument.mock.calls[0]?.[0].blocks ?? [];
     expect(blocks.map((block) => block.kind)).toEqual(["spreadsheet", "rich-text", "chart"]);
     expect(blocks[2]).toMatchObject({ sourceSheet: { blockId: "budget", sheetId: "costs" } });
-  });
+  }, 15_000);
 
   it("inserts a picture the Canvas's thread made from the / menu's picker", async () => {
     const attachmentId = "a3000000-0000-4000-8000-0000000000aa";
@@ -4404,7 +4408,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       generatedImageId: attachmentId,
       alt: "A harbour",
     });
-  });
+  }, 15_000);
 });
 
 describe("CanvasWorkspaceTab suggestions", () => {
