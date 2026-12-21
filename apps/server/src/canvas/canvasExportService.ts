@@ -82,7 +82,7 @@ import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactD
 import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import { renderCanvasDesignExportFrames, renderCanvasDesignPage } from "./canvasDesignPage";
-import { loadCanvasJsxTransform } from "./canvasDesignJsx";
+import { loadCanvasJsxTransform, transformCanvasJsx } from "./canvasDesignJsx";
 import { CanvasExportEventStore } from "./canvasExportEventStore";
 import type {
   CanvasExportPictureFrame,
@@ -1583,16 +1583,35 @@ function renderShareDocument(
     })
   | Exclude<ArtifactDocumentRender, { readonly kind: "rendered" }>
   | { readonly kind: "refused"; readonly message: string } {
-  let shared: CanvasPublicShareDocument;
-  try {
-    shared = buildCanvasPublicShareDocument({
+  // A running frame written in JSX leaves with the plain script the host's
+  // transform makes of it, so the link can run it; a share that holds too
+  // much with that beside it leaves without it, and the link says the frame
+  // needs Octant to run.
+  const build = (withScript: boolean) =>
+    buildCanvasPublicShareDocument({
       definition: exportedDefinition(document),
       publishedAt,
       // The card this body is shown on says the markup leaves as written, and
       // approving it is the acknowledgement; nothing is sent before that.
       markupAcknowledged: true,
       ...(shareImages === undefined ? {} : { images: shareImages }),
+      ...(withScript ? { jsxTransform: transformCanvasJsx } : {}),
     });
+  // The body is the text the card shows whole; the images leave beside it
+  // and the card shows each of them.
+  const bodyOf = (shared: CanvasPublicShareDocument) => {
+    const { images: _images, ...text } = shared;
+    return JSON.stringify(text, null, 2);
+  };
+  let shared: CanvasPublicShareDocument;
+  let body: string;
+  try {
+    shared = build(true);
+    body = bodyOf(shared);
+    if (canvasExportBodyByteLength(body) > CANVAS_EXPORT_BODY_MAX_BYTES) {
+      shared = build(false);
+      body = bodyOf(shared);
+    }
   } catch (error) {
     if (error instanceof CanvasSharePolicyRejected) {
       return {
@@ -1602,10 +1621,7 @@ function renderShareDocument(
     }
     throw error;
   }
-  // The body is the text the card shows whole; the images leave beside it
-  // and the card shows each of them.
-  const { images, ...text } = shared;
-  const body = JSON.stringify(text, null, 2);
+  const { images } = shared;
   if (canvasExportBodyByteLength(body) > CANVAS_EXPORT_BODY_MAX_BYTES) return { kind: "too-large" };
   return {
     kind: "rendered",

@@ -706,8 +706,8 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
  * undefined when it can. The service writes the library kit into a running
  * frame as the app does, pinned and checked, so a page that names a library
  * runs; one it cannot write says why rather than running without it. Only
- * the host turns JSX into script and writes a table's or a sheet's values
- * into a running page.
+ * the host turns JSX into script, which a share from version 36 carries
+ * beside it, and writes a table's or a sheet's values into a running page.
  */
 function runRefusal(
   block: Extract<Block, { readonly kind: "design" }>,

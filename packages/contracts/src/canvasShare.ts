@@ -80,6 +80,7 @@ import {
   CanvasDesignMarkup,
   CanvasDesignSize,
   CanvasDesignTheme,
+  canvasDesignMarkupHasJsx,
   CANVAS_DESIGN_KIT_LIBRARIES,
   CanvasDesignKitLibrary,
   CANVAS_MAX_DESIGN_DATA_SOURCES,
@@ -324,7 +325,14 @@ export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script
 // page it runs from its own pinned install, with the kit's stylesheet.
 export const CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION = 35;
 export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit requires Canvas share version ${String(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 35 as const;
+// Version 36 carries, with no Canvas version of its own, a running design's
+// frame written in JSX together with `runningHtml`: the same markup with each
+// JSX script turned into plain script by the host's pinned transform as the
+// share is built. A public link runs that; the share service transforms
+// nothing. It is carried only beside the JSX it stands for, and holds none.
+export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
+export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 36 as const;
 // The newest Canvas block version a share at this version names.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 53 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
@@ -362,6 +370,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   32,
   33,
   34,
+  35,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1381,10 +1390,17 @@ export const CanvasStaticExportBlock = Schema.Union([
       ),
     ),
     styles: Schema.optional(CanvasDesignMarkup),
-    frames: Schema.Array(CanvasDesignFrame).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(CANVAS_MAX_DESIGN_FRAMES),
-    ),
+    frames: Schema.Array(
+      Schema.Struct({
+        ...CanvasDesignFrame.fields,
+        /**
+         * From share version 36, a running frame written in JSX as it runs:
+         * its markup with each JSX script turned into plain script by the
+         * host's pinned transform. A public link runs this in place of `html`.
+         */
+        runningHtml: Schema.optional(CanvasDesignMarkup),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(CANVAS_MAX_DESIGN_FRAMES)),
     /**
      * From share version 18, the declared images the frames name as
      * `octant-asset:<assetId>`, each one of the document's `images`. A
@@ -1941,7 +1957,34 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareRevealKitIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_REVEAL_KIT_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
+    ),
   );
+
+/**
+ * Whether a share's blocks fit its version: a frame's JSX carried as plain
+ * script needs share version 36, and is carried only beside the JSX it stands
+ * for, in a design that runs script, holding no JSX itself.
+ */
+export function canvasShareJsxScriptIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return blocks.every(
+    (block) =>
+      block.kind !== "design" ||
+      block.frames.every(
+        (frame) =>
+          frame.runningHtml === undefined ||
+          (shareSchemaVersion >= CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION &&
+            block.runsScript === true &&
+            canvasDesignMarkupHasJsx(frame.html) &&
+            !canvasDesignMarkupHasJsx(frame.runningHtml)),
+      ),
+  );
+}
 
 /** Whether a share's blocks fit its version: reveal.js from the kit needs share version 35. */
 export function canvasShareRevealKitIsAdmitted(

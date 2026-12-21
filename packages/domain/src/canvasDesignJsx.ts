@@ -1,4 +1,7 @@
-import { canvasDesignMarkupHasJsx } from "@octant/contracts/canvas";
+import {
+  CANVAS_MAX_DESIGN_MARKUP_LENGTH,
+  canvasDesignMarkupHasJsx,
+} from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, designScriptElements } from "./canvasDesignPolicy";
 
 /**
@@ -70,4 +73,30 @@ export function rewriteDesignJsxScripts(
   return rewritten(html, () =>
     failedScript("the page it would write breaks a running design's rules."),
   );
+}
+
+/**
+ * Markup with each JSX script turned into a plain one, for a page that runs
+ * where nothing can transform it, as a public link does; `undefined` when a
+ * script does not transform, when the result still reads as JSX or is longer
+ * than a frame's markup may be, or when the design policy refuses the page it
+ * would write. A page left without it keeps saying that it needs Octant to
+ * run, rather than running a script that only throws.
+ */
+export function designJsxAsPlainScript(
+  html: string,
+  transform: CanvasJsxTransform,
+  assets: ReadonlySet<string> = new Set(),
+): string | undefined {
+  if (!canvasDesignMarkupHasJsx(html)) return undefined;
+  const refused: string[] = [];
+  const next = rewritten(html, (source) => {
+    const outcome = transform(source);
+    if (outcome.ok) return outcome.code;
+    refused.push(outcome.message);
+    return "";
+  });
+  if (refused.length > 0 || canvasDesignMarkupHasJsx(next)) return undefined;
+  if (next.length > CANVAS_MAX_DESIGN_MARKUP_LENGTH) return undefined;
+  return canvasDesignMarkupRefusal(next, assets, true) === undefined ? next : undefined;
 }

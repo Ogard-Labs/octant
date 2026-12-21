@@ -199,6 +199,13 @@ uses:
   `reveal` at share version 35. The libraries themselves never leave; the
   names tell the service which of its own pinned copies to write into the
   page;
+- beside a running design's frame written in JSX, the plain script the
+  host's pinned transform makes of it, at share version 36, as the frame's
+  `runningHtml`. It is read by the design policy again with the design's
+  declared assets and never itself reads as JSX; the service admits it
+  only beside JSX in a design that runs script. A frame whose JSX does not
+  transform, and a share whose body would pass its budget with it, leave
+  without it. The approval card shows it with the rest of the body;
 - a finished document's header (its subtitle, byline, date, and status),
   whether it begins with contents, each numbered block's label and caption,
   and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
@@ -532,8 +539,10 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   unchanged, so a library reaches nothing. A library the service lacks, or
   whose bytes differ, is never written: the viewer shows the design's title
   and a note that says why, offers no **Run**, and serves no running frame
-  for it. A script written as JSX is not run either, because only Octant's
-  host turns JSX into script; the viewer says so. A
+  for it. A script written as JSX runs from the plain script the host sent
+  beside it (share version 36); the service transforms nothing. A frame
+  that came without one, as in an earlier share, is not run, and the
+  viewer says only Octant turns JSX into script. A
   design drawn in the workspace theme is drawn in the share's look when it
   carries one, as it is in the app; a running one keeps its policy, which
   loads no font, so its text falls back to the look's generic families.
@@ -650,7 +659,9 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   slide runs nothing. A running page that names kit libraries carries the
   service's pinned copies ahead of its markup, reveal.js with its
   stylesheet, and a library the service
-  lacks or that differs, or a script written as JSX, keeps it from running. An image request reads
+  lacks or that differs, or a script written as JSX that came without the
+  host's plain script, keeps it from running; one that came with it runs
+  that. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.
 - The service's local end-to-end smoke (`bun apps/share/src/shareService.smoke.ts`)

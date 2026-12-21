@@ -147,17 +147,24 @@ export type ShareRunBlocker =
 
 /**
  * What keeps a running design from running here: a kit library this service
- * cannot write as pinned; a script written as JSX, which only Octant's host
- * turns into script; or the Canvas's tables and sheets, whose values only the
- * host writes into a page.
+ * cannot write as pinned; a script written as JSX that came without the plain
+ * script Octant's host made of it (share version 36), since this service
+ * transforms nothing; or the Canvas's tables and sheets, whose values only
+ * the host writes into a page.
  */
 export function shareRunBlocker(block: {
   readonly libraries?: ReadonlyArray<CanvasDesignKitLibrary> | undefined;
   readonly data?: ReadonlyArray<unknown> | undefined;
-  readonly frames: ReadonlyArray<{ readonly html: string }>;
+  readonly frames: ReadonlyArray<{ readonly html: string; readonly runningHtml?: string }>;
 }): ShareRunBlocker | undefined {
   if ((block.data?.length ?? 0) > 0) return { kind: "data" };
-  if (block.frames.some((frame) => canvasDesignMarkupHasJsx(frame.html))) return { kind: "jsx" };
+  if (
+    block.frames.some(
+      (frame) => frame.runningHtml === undefined && canvasDesignMarkupHasJsx(frame.html),
+    )
+  ) {
+    return { kind: "jsx" };
+  }
   const kit = loadShareKit(block.libraries);
   return kit.status === "refused"
     ? { kind: "kit", library: kit.library, reason: kit.reason }

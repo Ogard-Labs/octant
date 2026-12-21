@@ -1145,7 +1145,7 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(36);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(53);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
@@ -1918,6 +1918,62 @@ describe("a public link's payload", () => {
     });
     expect(payload.blocks[0]).not.toHaveProperty("assets");
     expect(JSON.stringify(payload)).not.toContain("screens/home.png");
+  });
+
+  it("carries a running frame's JSX as plain script beside it when the host's transform is given", () => {
+    const counter = {
+      blockId: "counter",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>',
+        },
+        { frameId: "plain", title: "Plain", html: "<p>Plain</p><script>go();</script>" },
+        {
+          frameId: "broken",
+          title: "Broken",
+          html: '<script type="text/jsx">broken(</script>',
+        },
+      ],
+    };
+    const transform = (source: string) =>
+      source.includes("broken")
+        ? ({ ok: false, message: "Unexpected token" } as const)
+        : ({ ok: true, code: 'render(React.createElement("b", null, "1"));' } as const);
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([counter]).definition,
+      publishedAt,
+      markupAcknowledged: true,
+      jsxTransform: transform,
+    });
+    expect(payload.shareSchemaVersion).toBe(36);
+    const shared = payload.blocks[0];
+    if (shared?.kind !== "design") throw new Error("expected the design");
+    const [start, plain, broken] = shared.frames;
+    // The author's JSX leaves as written, and beside it the script it runs as.
+    expect(start?.html).toContain('type="text/jsx"');
+    expect(start?.runningHtml).toBe(
+      '<div id="root"></div><script>render(React.createElement("b", null, "1"));</script>',
+    );
+    // A frame with no JSX, and JSX that does not transform, carry none.
+    expect(plain).not.toHaveProperty("runningHtml");
+    expect(broken).not.toHaveProperty("runningHtml");
+    // Without the transform nothing is carried beside the JSX.
+    const untransformed = buildCanvasPublicShareDocument({
+      definition: atVersion([counter]).definition,
+      publishedAt,
+      markupAcknowledged: true,
+    });
+    const kept = untransformed.blocks[0];
+    if (kept?.kind !== "design") throw new Error("expected the design");
+    expect(kept.frames.some((frame) => frame.runningHtml !== undefined)).toBe(false);
   });
 
   it("refuses an action block", () => {

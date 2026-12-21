@@ -374,7 +374,7 @@ version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 (share version 32) a picture on a whiteboard (see
 [Whiteboard block](#whiteboard-block)), and at version 52 (share version 34)
 a deck slide that shows a design that runs script (see
-[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit), so a
+[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit) (share version 36, with no Canvas version of its own, carries a running frame's JSX as plain script for a public link), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -4076,8 +4076,10 @@ runs a design that names libraries after **Run**. A library the service lacks
 or whose bytes differ refuses the page with the reason, and the link says so
 instead of offering Run
 ([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
-A script written as JSX does not run there, because only the host turns JSX
-into script, and the link says so.
+A script written as JSX runs there too from share version 36
+(`CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION`): the host turns it into plain
+script with its pinned transform as it builds the share, and the share
+carries that script beside the JSX; the service transforms nothing.
 
 **JSX.** From version 44 a running design that names `react` may write a
 script as `<script type="text/jsx">`; any other design that does is refused
@@ -4093,9 +4095,16 @@ containment. JSX that does not parse, or a page drawn before the transform has
 loaded, becomes a script that throws a `SyntaxError` saying why, which the
 bridge reports as the page's error; the design's own script never runs
 half-written. The written script is escaped so that no text in it ends its
-element or opens a comment. A share carries such a design from share version
-26; a public link does not run it, because only the host turns JSX into
-script, and says so.
+element or opens a comment. A share carries such a design from share version 26. From share version 36 a public link's share also carries, beside each
+frame written in JSX, the plain script the host's transform makes of it, as
+the frame's `runningHtml`: read by the design policy again with the design's
+declared assets, never itself reading as JSX, and no longer than a frame's
+markup may be. The link runs that, and draws a still frame from the JSX as
+written. A frame whose JSX does not transform, and a share whose body would
+pass its budget with the script beside it, leave without it, and the link
+says the design needs Octant to run, as a share before version 36 does. An
+authenticated snapshot carries the JSX alone, because the reader's host
+turns it into script.
 
 The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F23, F24) holds these rules. The `describe` guide for prototypes names the

@@ -12,6 +12,7 @@ import {
   CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
   CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
@@ -1255,6 +1256,39 @@ describe("Canvas share contracts", () => {
     ).toThrow("reveal.js in the kit requires Canvas share version 35.");
   });
 
+  it("carries a running frame's JSX as plain script from share version 36, only beside the JSX", () => {
+    const jsx = '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>';
+    const script = '<div id="root"></div><script>render(React.createElement("b"));</script>';
+    const prototype = {
+      blockId: "counter",
+      schemaVersion: 53,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [{ frameId: "start", title: "Start", html: jsx, runningHtml: script }],
+    };
+    expect(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION).toBe(36);
+    const at = (schemaVersion: number, block: Record<string, unknown>) =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion, blocks: [block] });
+    expect(at(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION, prototype).blocks).toEqual([prototype]);
+    const requirement =
+      "A running frame's JSX carried as plain script requires Canvas share version 36";
+    expect(() => at(35, prototype)).toThrow(requirement);
+    // Never beside a frame with no JSX, nor holding JSX itself, nor where
+    // nothing runs.
+    const frame = prototype.frames[0];
+    expect(() => at(36, { ...prototype, frames: [{ ...frame, html: "<p>Plain</p>" }] })).toThrow(
+      requirement,
+    );
+    expect(() => at(36, { ...prototype, frames: [{ ...frame, runningHtml: jsx }] })).toThrow(
+      requirement,
+    );
+    const { runsScript: _runs, libraries: _libraries, ...still } = prototype;
+    expect(() => at(36, still)).toThrow(requirement);
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1682,7 +1716,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(36);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

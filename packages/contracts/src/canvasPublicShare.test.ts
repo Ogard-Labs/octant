@@ -249,6 +249,34 @@ describe("a public share document", () => {
     ).toThrow("reveal.js in the kit requires Canvas share version 35.");
   });
 
+  it("carries a running frame's JSX as plain script from share version 36", () => {
+    const blocks = [
+      {
+        blockId: "counter",
+        schemaVersion: 53,
+        kind: "design",
+        title: "Counter",
+        size: "phone",
+        runsScript: true,
+        libraries: ["react"],
+        frames: [
+          {
+            frameId: "start",
+            title: "Start",
+            html: '<script type="text/jsx">render(<b>1</b>);</script>',
+            runningHtml: '<script>render(React.createElement("b"));</script>',
+          },
+        ],
+      },
+    ];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 36, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 35, blocks }),
+    ).toThrow("A running frame's JSX carried as plain script requires Canvas share version 36");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

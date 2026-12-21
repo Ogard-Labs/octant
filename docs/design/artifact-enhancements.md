@@ -2,12 +2,11 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, 3, the generator and library, 4, finished documents,
-5, the document editor, 6, sheets, 7, dashboards, and 13, whiteboards, more
-charts, data stories, and sheet tools, are built, and so are parts of 8 (the
-deck's PowerPoint export, PDF, and selectable slide text, and PDF for every
-other artifact), of 9 (the library kit with reveal.js, brand on
-running designs, interactive slides, kit pages on public links, and imported
-pages pointed at the kit), of 10
+5, the document editor, 6, sheets, 7, dashboards, 9, the library kit and
+interactive slides, and 13, whiteboards, more charts, data stories, and
+sheet tools, are built, and so are parts of 8 (the deck's PowerPoint
+export, PDF, and selectable slide text, and PDF for every other artifact),
+of 10
 (quick starts, imports, addressing comments, and copying out), of 11 and 12
 (Design Studio), and of 14 (motion, recording, and running designs that read
 the Canvas's own tables and sheets); nothing else here is.** [Canvas](canvas.md),
@@ -38,7 +37,7 @@ well it responds:
 | Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and data blocks, with the slide kit, typed slide layouts, builds, transitions, and a presenter view. Interactive slides run in Present after Run and show a still everywhere else. PNG, PDF, and PowerPoint exports, Copy as PNG for each slide, and the phone steps through the slides.                                                                                                                                                                                                                                                          | The PowerPoint file holds pictures, not editable text. A design's frames print as pictures.                                      |
 | Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                        | The share viewer offers no filters, and a metric or table has no rows to drill into.                                             |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                        | A diagram cannot be a slide, and nothing reveals it step by step.                                                                |
-| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, the person's Allow network switch, and the library kit (three.js, D3, anime.js, React, and reveal.js), which public links and imported pages use too.                                                                                                                                                                                                                                                                                                       | A script written as JSX does not run on a public link. reveal.js comes without its themes and plugins.                           |
+| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, the person's Allow network switch, and the library kit (three.js, D3, anime.js, React, and reveal.js), which public links and imported pages use too.                                                                                                                                                                                                                                                                                                       | reveal.js comes without its themes and plugins.                                                                                  |
 | Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that the desktop app records to video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Play is not recorded, and recording needs the desktop app.                                                                       |
 | Media and the rest     | Images (generated, Project, captured, kept) with a focus point, generated video with a poster moment, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks, all in the look's faces and roles.                                                                                                                                                                                                                                                                                                                                                                                                | Nothing this direction plans for them remains.                                                                                   |
 
@@ -279,8 +278,10 @@ becomes the design's `libraries`, and the public share service installs the
 same pinned packages and writes them into a running frame as the host does
 ([Canvas: HTML import](canvas.md#html-import),
 [Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
-A script written as JSX still does not run on a public link, because only the
-host turns JSX into script. reveal.js 6.0.2 (MIT) joined the kit at Canvas
+A script written as JSX runs on a public link from share version 36, with no
+Canvas schema change: the host turns it into plain script with its pinned
+transform as it builds the share, the share carries that script beside the
+JSX, and the service transforms nothing. reveal.js 6.0.2 (MIT) joined the kit at Canvas
 version 53 and share version 35, as its classic build with its stylesheet,
 which the kit pins as it pins a file and writes as one inline style before the
 page's own; its themes and plugins are not in the kit. An imported page that
@@ -892,8 +893,8 @@ that changes what people can do links a user guide PR.
    schema change: a sheet prints for paper, a dashboard on one landscape page,
    and a diagram on one page turned to its shape. Selectable text in a design's
    own frames remains.
-9. **The library kit, brand on running designs, and interactive slides,**
-   including Run on the public link, after the threat model update (the library
+9. **The library kit, brand on running designs, and interactive slides
+   (built),** including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
    spike. The threat model update, the spike, the library kit, brand on
    running designs, and interactive slides are built, the slides at Canvas
@@ -902,7 +903,8 @@ that changes what people can do links a user guide PR.
    public link, with no schema change, and reveal.js, at Canvas schema 53
    and share version 35, and so are the bridge's `next` and `previous` and
    the `preview` warning for motion under Reduce motion, with no schema
-   change.
+   change, and a script written as JSX on a public link, at share version 36
+   with no Canvas schema change.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
     Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
     addressing every open comment in one turn, and Copy data and Copy as PNG

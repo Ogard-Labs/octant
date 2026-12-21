@@ -1110,6 +1110,36 @@ describe("share service", () => {
     expect(jsx).not.toContain("?run=app");
     expect(await (await fetch(`${written.url}?run=app`)).text()).not.toContain("<iframe");
 
+    // From share version 36 the host sends the plain script it made of the
+    // JSX beside it, and the link runs that; the service transforms nothing.
+    const plain = await create(
+      createBody([
+        design({
+          blockId: "app",
+          schemaVersion: 53,
+          runsScript: true,
+          libraries: ["react"],
+          frames: [
+            {
+              frameId: "home",
+              title: "Home",
+              html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<p>Hi</p>);</script>',
+              runningHtml:
+                '<div id="root"></div><script>ReactDOM.createRoot(root).render(React.createElement("p", null, "Hi"));</script>',
+            },
+          ],
+        }),
+      ]),
+    );
+    const offered = await (await fetch(plain.url)).text();
+    expect(offered).not.toContain("writes its script as JSX");
+    expect(offered).toContain(`/s/${plain.shareId}?run=app#app`);
+    const ran = await (await fetch(`${plain.url}?run=app`)).text();
+    const ranSrc = (/<iframe[^>]*src="([^"]+)"/.exec(ran)?.[1] ?? "").replace(/&amp;/g, "&");
+    const ranPage = await (await fetch(ranSrc)).text();
+    expect(ranPage).toContain('React.createElement("p", null, "Hi")');
+    expect(ranPage).not.toContain("text/jsx");
+
     const reading = await create(
       createBody([
         {

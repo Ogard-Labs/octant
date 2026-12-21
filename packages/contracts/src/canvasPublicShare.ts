@@ -41,6 +41,8 @@ import {
   CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT,
   canvasShareRevealKitIsAdmitted,
   CANVAS_SHARE_REVEAL_KIT_REQUIREMENT,
+  canvasShareJsxScriptIsAdmitted,
+  CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -242,6 +244,10 @@ export const CanvasPublicShareDocument = Schema.Struct({
   Schema.makeFilter(
     (document) => canvasShareRevealKitIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_REVEAL_KIT_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

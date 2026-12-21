@@ -1,6 +1,7 @@
 import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
 import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
+import { designJsxAsPlainScript, type CanvasJsxTransform } from "./canvasDesignJsx";
 import {
   CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
   CANVAS_DOCUMENT_MAX_FOOTNOTES,
@@ -1069,6 +1070,14 @@ export function buildCanvasPublicShareDocument(input: {
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
   readonly images?: CanvasShareResolvedImages;
+  /**
+   * The host's pinned JSX transform. With it, a running frame written in JSX
+   * also leaves as plain script (share version 36), which a public link runs
+   * because the share service transforms nothing; without it, or where a
+   * script does not transform, the frame leaves as written and the link says
+   * it needs Octant to run.
+   */
+  readonly jsxTransform?: CanvasJsxTransform;
 }): CanvasPublicShareDocument {
   const definition = input.definition;
   const activeBlocks = activeShareBlocks(definition);
@@ -1098,13 +1107,18 @@ export function buildCanvasPublicShareDocument(input: {
       ),
     ),
   );
+  const transform = input.jsxTransform;
+  const runnable =
+    transform === undefined
+      ? blocks
+      : blocks.map((block) => withJsxAsPlainScript(block, activeBlocks, transform));
   const look = sharedLook(definition.designSystem);
   const documentSetup = sharedDocumentSetup(definition, prose);
   try {
     return decodeCanvasPublicShareDocument(
       publicShareFields(
         definition.title,
-        blocks,
+        runnable,
         String(input.publishedAt),
         images.images,
         look,
@@ -1114,6 +1128,34 @@ export function buildCanvasPublicShareDocument(input: {
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
   }
+}
+
+/**
+ * A shared running design whose frames write script as JSX, with each such
+ * frame's plain script beside it as `runningHtml`, checked against the design
+ * policy with the assets the design declares. Anything else is as it was.
+ */
+function withJsxAsPlainScript(
+  block: CanvasStaticExportBlock,
+  activeBlocks: ReadonlyArray<CanvasBlock>,
+  transform: CanvasJsxTransform,
+): CanvasStaticExportBlock {
+  if (block.kind !== "design" || block.runsScript !== true) return block;
+  const source = activeBlocks.find(
+    (candidate) =>
+      candidate.kind === "design" && String(candidate.blockId) === String(block.blockId),
+  );
+  const assets = new Set(
+    (source?.kind === "design" ? (source.assets ?? []) : []).map((asset) => String(asset.assetId)),
+  );
+  let changed = false;
+  const frames = block.frames.map((frame) => {
+    const runningHtml = designJsxAsPlainScript(frame.html, transform, assets);
+    if (runningHtml === undefined) return frame;
+    changed = true;
+    return { ...frame, runningHtml };
+  });
+  return changed ? { ...block, frames } : block;
 }
 
 function publicShareFields(

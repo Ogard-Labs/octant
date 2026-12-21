@@ -203,6 +203,11 @@ export interface RenderDesignFramePageOptions {
   readonly kitScripts?: ReadonlyArray<string>;
   /** The style elements' text of those libraries with stylesheets, before the page's own styles. */
   readonly kitStyles?: ReadonlyArray<string>;
+  /**
+   * The page runs: a frame written in JSX is drawn from the plain script the
+   * host made of it (share version 36), never from its JSX.
+   */
+  readonly running?: true;
 }
 
 /**
@@ -270,7 +275,8 @@ export function renderDesignFramePage(
   const frames = block.frames
     .map((frame) => {
       const id = String(frame.frameId);
-      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
+      const markup = options?.running === true ? (frame.runningHtml ?? frame.html) : frame.html;
+      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(markup, "html")}</div>`;
     })
     .join("");
   const builds = options?.builds;
@@ -406,8 +412,9 @@ export function handleFrame(
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
   // Nor one this service cannot run as Octant would: a kit library it cannot
-  // write as pinned, a script written as JSX, or the Canvas's tables and
-  // sheets, whose values only the host writes into a page.
+  // write as pinned, a script written as JSX that came without its plain
+  // script, or the Canvas's tables and sheets, whose values only the host
+  // writes into a page.
   if (mode === "running" && shareRunBlocker(block) !== undefined) {
     return plain(404, "Not found", refused);
   }
@@ -442,6 +449,7 @@ export function handleFrame(
       ...(builds === undefined ? {} : { builds }),
       ...(kit === undefined || kit.scripts.length === 0 ? {} : { kitScripts: kit.scripts }),
       ...(kit === undefined || kit.styles.length === 0 ? {} : { kitStyles: kit.styles }),
+      ...(mode === "running" ? { running: true as const } : {}),
     }),
     {
       status: 200,

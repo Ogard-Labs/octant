@@ -50,6 +50,17 @@ describe("the share service's library kit", () => {
         frames: [{ html: '<script type="text/jsx">render(<p />);</script>' }],
       }),
     ).toEqual({ kind: "jsx" });
+    // JSX that came with the plain script the host made of it runs.
+    expect(
+      shareRunBlocker({
+        frames: [
+          {
+            html: '<script type="text/jsx">render(<p />);</script>',
+            runningHtml: '<script>render(React.createElement("p"));</script>',
+          },
+        ],
+      }),
+    ).toBeUndefined();
     expect(shareRunBlocker({ frames: [{ html: "<script>go();</script>" }] })).toBeUndefined();
   });
 });
