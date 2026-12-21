@@ -22,6 +22,27 @@ lost reply during submission leaves the outcome unconfirmed. Read again
 before deciding whether to retry. No automatic retry, forwarded device
 session, credentials, local paths or raw forge response crosses the link.
 
+### Pull request descriptions
+
+For GitHub, **Suggest title and description** uses the first single-file
+template in the committed base tree. Octant checks
+`.github/pull_request_template.md`, `pull_request_template.md` at the root,
+then `docs/pull_request_template.md`, ignoring case. It ignores directories of
+templates, links, the index and working files. An invalid first file (over
+16 KiB, invalid UTF-8, NUL or a mismatched blob) means no template.
+
+Octant tries the local tracking refs for remotes whose fetch URL names the
+base repository, delivery remote first among matches. With no match it tries
+the delivery remote. The local base branch is last. The first ref that exists
+decides, even if it has no template. Octant never fetches. If the template is
+unavailable it still drafts from the branch diff when possible.
+
+The model receives the template as outside data. It keeps headings and
+checklists in order, drops HTML comments and writes “Not applicable” where
+the diff supplies no answer. Drafts include a `Fixes` line for each linked
+issue they do not already name. Create sends the person's edited text. Neither
+Create nor a push requests a draft. Commit messages read no template.
+
 ### Local actions
 
 **Git and pull requests.** Pull requests a thread delivers also feed the host's

@@ -174,6 +174,8 @@ import {
   type GitScopedDiffResult,
 } from "./gitObservationPort";
 import { GitService } from "./gitService";
+import { readPullRequestTemplate, type PullRequestTemplateRead } from "./pullRequestTemplate";
+import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -790,7 +792,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
-    Partial<Pick<GitObservationPort, "readCapturedFile">> &
+    Partial<Pick<GitObservationPort, "readCapturedFile" | "readCommittedTextFile">> &
     Partial<
       Pick<
         GitObservationPort,
@@ -1379,7 +1381,7 @@ export interface CodeOperationRuntimeOptions {
   /** Reads the `#thread` mentions a turn names, on that turn's own principal. */
   readonly resolveThreadMentionContext?: CodeOperationServiceOptions["resolveThreadMentionContext"];
   readonly resolveSideChatReturns?: CodeOperationServiceOptions["resolveSideChatReturns"];
-  readonly projectForge?: CodeOperationServiceOptions["projectForge"];
+  readonly projectForge?: (projectId: CodeThread["projectId"], lookup?: "local") => Promise<"gitlab" | undefined>;
   readonly gitlabMergeRequests?: CodeOperationServiceOptions["gitlabMergeRequests"];
   readonly resolvePullRequestLineNotesAuthorship?: CodeOperationServiceOptions["resolvePullRequestLineNotesAuthorship"];
   /** Reads the `@file` mentions a turn names against this thread's bound root. */
@@ -12125,7 +12127,10 @@ async function draftDeliveryText(
   if (driver === undefined) return { status: "unavailable" };
   const diff = boundedDiff(scoped.diff.text);
   const paths = scoped.paths;
-  return draftGitText(
+  const template = input.purpose === "pull-request"
+    ? await threadPullRequestTemplate(options, git, input)
+    : undefined;
+  const draft = await draftGitText(
     {
       driver,
       instanceId: input.thread.providerInstanceId,
@@ -12139,8 +12144,35 @@ async function draftDeliveryText(
       diff: diff.text,
       diffTruncated: diff.truncated || scoped.diff.truncated,
       paths,
+      ...(template?.status === "found" ? { template } : {}),
     },
   );
+  if (input.purpose !== "pull-request" || draft.status !== "drafted") return draft;
+  const issues = options.linkedIssues?.(input.thread.id) ?? [];
+  if (issues.length === 0) return draft;
+  const body = withLinkedIssueReferences({
+    body: draft.body ?? "",
+    issues,
+    baseRepository: input.thread.deliveryTarget.proposedBaseRepository,
+    baseHost: (await options.repositoryHost?.(input.thread.projectId)) ?? "github.com",
+  });
+  return body.length === 0 ? draft : { ...draft, body };
+}
+
+async function threadPullRequestTemplate(
+  options: CodeOperationRuntimeOptions,
+  git: GitService,
+  input: { readonly thread: CodeThread; readonly checkoutRoot: string },
+  signal?: AbortSignal,
+): Promise<PullRequestTemplateRead> {
+  // The usual tool lookup can contact GitLab. Template discovery stays local.
+  if ((await options.projectForge?.(input.thread.projectId, "local")) === "gitlab")
+    return { status: "unavailable", reason: "unreadable" };
+  return readPullRequestTemplate(git, {
+    checkoutRoot: input.checkoutRoot,
+    target: input.thread.deliveryTarget,
+    admittedHosts: options.admittedGithubHosts?.() ?? new Set(),
+  }, signal);
 }
 
 /**
