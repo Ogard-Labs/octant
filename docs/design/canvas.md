@@ -1042,7 +1042,9 @@ and the envelope, refused every sheet with a cell.
   value; an empty cell is not a zero. The first column without a total names
   the row in the word for the first total ("Total", "Average"). The row is
   drawn, not stored: a share, a Word file, HTML, and Markdown write it as a
-  last row of values, and an XLSX file writes it as formulas.
+  last row of values, and an XLSX file writes it as formulas. A share leaves
+  it off a sheet that a running design reads, so the design reads the same
+  rows from the share as it does in Octant and never counts the total again.
 - **Banding and data bars.** `banded` sets every other row on a faint band.
   `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
   sheet, on one scale from the least value or zero to the greatest, so a
@@ -3775,7 +3777,9 @@ sheet of this Canvas, a name used twice, and `data` on a design that runs no
 script (`design-data-refused`). The host reads the values when it issues the
 page's ticket, from the version the reader was just allowed to read (or the
 shared snapshot's own blocks), works a sheet's formulas out itself, and writes
-one script into the page after the kit and before the author's markup. The
+one script into the page after the kit and before the author's markup. A
+share carries a sheet a design reads without its totals row, so a design run
+from a snapshot reads the same rows as in Octant. The
 page reads `octant.data(name)`: a table as `{ kind: "table", columns, rows }`,
 each row an object keyed by column id, and a sheet as
 `{ kind: "sheet", title, sheets: [{ name, columns, rows }] }`; every value is

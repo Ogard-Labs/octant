@@ -355,19 +355,35 @@ function sharedBlockVersion(block: CanvasStaticExportBlock): CanvasStaticExportB
  * A sheet as a share carries it. Its validation, banding, and data bars are
  * the grid's tools, which the share version predates, so they stay on the
  * host; its totals leave as a last row of values, so a reader sees the sums
- * the grid draws. A sheet already at its row limit leaves without them.
+ * the grid draws. A sheet already at its row limit leaves without them, and
+ * so does a sheet a running design reads (`withTotals` false): the design
+ * reads only the sheet's own rows in Octant and must read the same rows from
+ * the share, not a sum it would count again.
  */
-function sharedSheet(sheet: CanvasSpreadsheetSheet): CanvasSpreadsheetSheet {
+function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): CanvasSpreadsheetSheet {
   const { banded: _banded, dataBars: _dataBars, ...rest } = sheet;
   const plain = ({ validation: _validation, total: _total, ...column }: CanvasSpreadsheetColumn) =>
     column;
   const [firstColumn, ...otherColumns] = rest.columns;
-  const totals = spreadsheetTotalsRowValues(sheet);
+  const totals = withTotals ? spreadsheetTotalsRowValues(sheet) : undefined;
   const rows =
     totals === undefined || sheet.rows.length >= CANVAS_MAX_SPREADSHEET_ROWS
       ? rest.rows
       : [...rest.rows, { id: totalsRowId(rest.rows), cells: totals }];
   return { ...rest, columns: [plain(firstColumn), ...otherColumns.map(plain)], rows };
+}
+
+/**
+ * The blocks a design in the share names in its `data`, which it reads with
+ * `octant.data` when it runs from the share.
+ */
+function blocksReadByDesigns(blocks: ReadonlyArray<CanvasBlock>): ReadonlySet<string> {
+  const read = new Set<string>();
+  for (const block of blocks) {
+    if (block.kind !== "design") continue;
+    for (const source of block.data ?? []) read.add(String(source.blockId));
+  }
+  return read;
 }
 
 function totalsRowId(rows: ReadonlyArray<CanvasSpreadsheetRow>): CanvasSpreadsheetRow["id"] {
@@ -448,6 +464,7 @@ function sanitizeBlock(
   block: CanvasBlock,
   markupAcknowledged: boolean,
   images: SharedImages,
+  readByDesigns: ReadonlySet<string>,
 ): CanvasStaticExportBlock {
   // Drop live source ids from reference-like blocks so the offline snapshot
   // cannot be used to re-resolve host-local authority later.
@@ -503,10 +520,11 @@ function sanitizeBlock(
       return rest as CanvasStaticExportBlock;
     }
     case "spreadsheet": {
+      const withTotals = !readByDesigns.has(String(block.blockId));
       const [first, ...rest] = block.sheets;
       const sheets: CanvasSpreadsheetBlock["sheets"] = [
-        sharedSheet(first),
-        ...rest.map(sharedSheet),
+        sharedSheet(first, withTotals),
+        ...rest.map((sheet) => sharedSheet(sheet, withTotals)),
       ];
       const shared = { ...block, sheets };
       assertNoSecretShape(shared, `block.${block.blockId}`);
@@ -757,9 +775,10 @@ export function canvasShareImagesFor(
   resolved: CanvasShareResolvedImages,
 ): ReadonlyArray<CanvasShareImage> {
   const images = new SharedImages(resolved);
+  const readByDesigns = blocksReadByDesigns(definition.blocks);
   for (const block of definition.blocks) {
     try {
-      sanitizeBlock(block, true, images);
+      sanitizeBlock(block, true, images, readByDesigns);
     } catch {
       // The share refuses this block; what it would have shown never leaves.
     }
@@ -874,8 +893,9 @@ export function buildCanvasStaticExportDocument(input: {
   const images = new SharedImages(input.images ?? new Map());
   const active = activeShareBlocks(definition);
   const prose = canvasDocumentProse(active);
+  const readByDesigns = blocksReadByDesigns(active);
   const blocks = documentShareBlocks(active, prose).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images)),
+    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
   );
   const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
@@ -965,8 +985,9 @@ export function buildCanvasPublicShareDocument(input: {
   assertNoSecretShape(definition.title, "title");
   const images = new SharedImages(input.images ?? new Map());
   const prose = canvasDocumentProse(activeBlocks);
+  const readByDesigns = blocksReadByDesigns(activeBlocks);
   const blocks = documentShareBlocks(activeBlocks, prose).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
+    sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images, readByDesigns)),
   );
   const look = sharedLook(definition.designSystem);
   const documentSetup = sharedDocumentSetup(definition, prose);

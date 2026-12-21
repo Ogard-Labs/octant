@@ -209,9 +209,11 @@ uses:
   No `octant:` address or id leaves, so this needs no share version of its
   own;
 - a sheet's totals, as a last row of values with the total's word in the
-  first column without one ([Working a sheet](canvas.md#working-a-sheet)). A
-  column's validation, banding, and data bars are the grid's tools and stay
-  on the host, so a sheet's tools need no share version of their own;
+  first column without one ([Working a sheet](canvas.md#working-a-sheet)),
+  except on a sheet a running design reads, which leaves without that row so
+  the design reads the rows it reads in Octant. A column's validation,
+  banding, and data bars are the grid's tools and stay on the host, so a
+  sheet's tools need no share version of their own;
 - a dashboard without its filters and a chart without its small multiples
   ([Charts and dashboards](canvas.md#charts-and-dashboards)). A share starts
   unfiltered and draws a chart's series together, so these need no share
