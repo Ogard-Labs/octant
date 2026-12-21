@@ -77,8 +77,14 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
   );
 }
 
+// The status is the thread's lifecycle. "Active" is every thread the sheet
+// lists unless it says otherwise, and beside the sidebar's "Working", which
+// means a turn is running, it read as a claim about the turn; only a thread
+// that is not active says so.
 function identityLabel(entry: ZenThreadCatalogEntry): string {
-  return `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel} · ${capitalize(entry.status)}`;
+  const parts = [entry.hostLabel, capitalize(entry.mode), entry.projectLabel];
+  if (entry.status !== "active") parts.push(capitalize(entry.status));
+  return parts.join(" · ");
 }
 
 function capitalize(value: string): string {

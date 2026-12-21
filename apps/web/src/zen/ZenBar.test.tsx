@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ZenBar } from "./ZenBar";
 
 describe("ZenBar", () => {
@@ -62,6 +63,32 @@ describe("ZenBar", () => {
       "Appearance",
       "Hide Navigator bar",
     ]);
+  });
+
+  it("names a glyph alone in a tooltip and gives a key that shows its name none", async () => {
+    const user = userEvent.setup();
+    render(
+      <ZenBar
+        collapsed={false}
+        onExit={() => undefined}
+        onHide={() => undefined}
+        onOpenAdd={() => undefined}
+        onOpenAppearance={() => undefined}
+        onOpenNavigator={() => undefined}
+        onOpenThreads={() => undefined}
+      />,
+    );
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Threads" })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Navigator" })).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Navigator");
+    // Back on Add, whose name is on the key: nothing above it says it again.
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
   });
 
   it("collapses to a small bar that still exits Zen", () => {

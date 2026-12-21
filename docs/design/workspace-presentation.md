@@ -2214,8 +2214,12 @@ reads its host, mode, Project, and the model that answers, in that order. It
 does not print a stored ISO timestamp or a provider instance id.
 
 Zen's own chrome is one dock and one sheet. The dock is a row of keys, each
-named in a tooltip and to assistive technology: Threads, Add, Navigator,
-Appearance, then Hide and Exit Zen after a divider. At most three of them are
+named to assistive technology: Threads, Add, Navigator,
+Appearance, then Hide and Exit Zen after a divider. A glyph alone is named in a
+tooltip too; a key that shows its name has none, since Threads' tooltip only
+said it again. The Threads sheet names a thread's lifecycle only when it is not
+active: "Active" on every row read beside the sidebar's "Working" as a claim
+about the turn. At most three of them are
 glyphs alone (Navigator, Appearance and Hide); the folded dock shows Show
 Navigator bar as a glyph and Exit Zen in words. Asking the Navigator lives
 in the Navigator panel, which shows the conversation as a thread under the

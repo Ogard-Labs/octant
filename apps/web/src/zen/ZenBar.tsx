@@ -80,29 +80,36 @@ function BarControl(props: {
   const Icon = props.icon;
   const named = props.showLabel === true;
   const deferred = props.deferrable === true && props.onClick === undefined;
-  return (
+  const button = (
+    <OctantButton
+      {...(deferred ? { "aria-disabled": true } : {})}
+      aria-label={props.label}
+      className={[
+        "zen-bar__button",
+        deferred ? "zen-bar__button--deferred" : "",
+        named ? "zen-bar__button--named" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={(event) => {
+        event.preventDefault();
+        props.onClick?.();
+      }}
+      size={named ? "sm" : "icon"}
+      type="button"
+      variant="ghost"
+    >
+      <Icon aria-hidden="true" size={16} />
+      {named ? <span aria-hidden="true">{props.label}</span> : null}
+    </OctantButton>
+  );
+  // A key that shows its name has no tooltip saying it again: Threads named
+  // itself twice, once on the key and once above it.
+  return named ? (
+    button
+  ) : (
     <OctantTooltip label={props.label} side="top">
-      <OctantButton
-        {...(deferred ? { "aria-disabled": true } : {})}
-        aria-label={props.label}
-        className={[
-          "zen-bar__button",
-          deferred ? "zen-bar__button--deferred" : "",
-          named ? "zen-bar__button--named" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        onClick={(event) => {
-          event.preventDefault();
-          props.onClick?.();
-        }}
-        size={named ? "sm" : "icon"}
-        type="button"
-        variant="ghost"
-      >
-        <Icon aria-hidden="true" size={16} />
-        {named ? <span aria-hidden="true">{props.label}</span> : null}
-      </OctantButton>
+      {button}
     </OctantTooltip>
   );
 }

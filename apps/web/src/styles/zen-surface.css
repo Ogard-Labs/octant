@@ -199,9 +199,11 @@
   align-content: start;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-3);
-  padding-block-end: var(--oct-space-6);
+  padding-block-end: var(--oct-space-12);
   overflow-y: auto;
-  mask-image: linear-gradient(black calc(100% - var(--oct-space-6)), transparent);
+  /* 48px, about half a row: over 24px the cut row's second line still read
+     whole, so the sheet looked cut rather than continued. */
+  mask-image: linear-gradient(black calc(100% - var(--oct-space-12)), transparent);
 }
 
 .zen-thread-picker__entry {
