@@ -8,10 +8,11 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
+import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
 import type { WorkThreadId } from "@octant/contracts/work-threads";
 import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
 import { Check, Folder, Search, SlidersHorizontal } from "../ui/icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
   ThreadBoardCardFinishedMark,
@@ -109,6 +110,7 @@ const DEFAULT_FILTERS: FilterState = {
 };
 
 export function WorkThreadBoard(props: WorkThreadBoardProps) {
+  const listedAt = useContext(ListedThreadActivityContext);
   const storage: BoardStorage | undefined = props.storage ?? defaultBoardStorage();
   const [grouping, setGrouping] = useState<WorkBoardGrouping>(
     () =>
@@ -392,7 +394,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
         }}
         groupCards={(cards) =>
           waitingColumnOldestFirst(
-            groupWorkBoardCards(cards, grouping, { projects: props.projects }),
+            groupWorkBoardCards(cards, grouping, { projects: props.projects, listedAt }),
             pending.oldestRequestedAt,
           )
         }
@@ -445,6 +447,8 @@ export function WorkBoardCardView(props: {
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
 }) {
   const { card } = props;
+  // The thread's own last move, as its sidebar row ages it.
+  const at = useThreadAgeAt(String(card.threadId), card.lastMeaningfulActivityAt);
   const statusLabel = workBoardStatusLabel(card.status);
   const waitingReason =
     props.request !== undefined &&
@@ -462,7 +466,7 @@ export function WorkBoardCardView(props: {
     >
       {props.layout === "card" ? (
         <ThreadBoardCardEyebrow
-          activity={card.lastMeaningfulActivityAt}
+          activity={at ?? null}
           projectId={String(card.projectId)}
           projectName={props.projectName}
         />
@@ -504,7 +508,7 @@ export function WorkBoardCardView(props: {
           made every task a wall of metadata with the same weight as its title. */}
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
         {(props.layout === "list"
-          ? cardFacts(card, props.projectName, props.providerLabel, props.request !== undefined)
+          ? cardFacts(card, props.projectName, props.providerLabel, props.request !== undefined, at)
           : cardSummary(card, waitingReason, props.request !== undefined)
         ).map((fact) => (
           <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
@@ -548,7 +552,7 @@ export function WorkBoardCardView(props: {
           summaryProps={{ "aria-label": `Details for ${card.title}` }}
         >
           <dl className="code-board__card-meta">
-            {cardDetailRows(card, props.projectName, props.providerLabel).map((row) => (
+            {cardDetailRows(card, props.projectName, props.providerLabel, at).map((row) => (
               <div key={row.label}>
                 <dt>{row.label}</dt>
                 <dd>{row.value}</dd>
@@ -579,6 +583,7 @@ function cardFacts(
   projectName: string | undefined,
   providerLabel: string | undefined,
   requestShown: boolean,
+  at: string | undefined,
 ): ReadonlyArray<CardFact<ReactNode>> {
   const facts: CardFact<ReactNode>[] = [];
   if (projectName !== undefined) facts.push({ key: "project", text: projectName });
@@ -644,9 +649,7 @@ function cardFacts(
   if (card.staleEvidence) {
     facts.push({ key: "stale", text: "Stale evidence" });
   }
-  if (card.lastMeaningfulActivityAt !== null) {
-    facts.push({ key: "activity", text: activityLabel(card.lastMeaningfulActivityAt) });
-  }
+  if (at !== undefined) facts.push({ key: "activity", text: activityLabel(at) });
   return facts;
 }
 
@@ -687,6 +690,7 @@ function cardDetailRows(
   card: WorkBoardCard,
   projectName: string | undefined,
   providerLabel: string | undefined,
+  at: string | undefined,
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> {
   const rows: Array<{ readonly label: string; readonly value: string }> = [];
   if (projectName !== undefined) rows.push({ label: "Project", value: projectName });
@@ -715,11 +719,8 @@ function cardDetailRows(
   if (card.childRuns.latestSummary !== undefined) {
     rows.push({ label: "Latest child run", value: card.childRuns.latestSummary });
   }
-  if (card.lastMeaningfulActivityAt !== null) {
-    rows.push({
-      label: "Last activity",
-      value: absoluteTimeFormatter.format(new Date(String(card.lastMeaningfulActivityAt))),
-    });
+  if (at !== undefined) {
+    rows.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(at)) });
   }
   return rows;
 }

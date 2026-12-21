@@ -1062,7 +1062,7 @@
       }
     },
     "thread-list": {
-      "bytes": 1445309,
+      "bytes": 1501309,
       "statements": 97,
       "plans": {
         "24839e35aa7f": {

@@ -44,6 +44,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { Journal } from "./journal";
@@ -199,8 +200,15 @@ export class CodeProjection implements Projection {
         assertEnvelope(String(frame.operationId) === String(event.aggregateId));
         // The operation aggregate is per turn, so its version says nothing about
         // the thread. The journal's global sequence is what orders one thread's
-        // turns against each other, and it only ever grows.
-        upsertThreadActivity(connection, frame.threadId, event.globalSequence);
+        // turns against each other, and it only ever grows. Every operation
+        // event moves it, a read of the checkout included, so when the thread's
+        // conversation last moved is kept beside it.
+        upsertThreadActivity(
+          connection,
+          frame.threadId,
+          event.globalSequence,
+          codeOperationEventIsTurnActivity(frame.event) ? frame.occurredAt : null,
+        );
         return;
       }
       case "code.follow-up-updated@1": {
@@ -390,21 +398,31 @@ export function countPendingCodePlannerProposals(
   return row?.pending ?? 0;
 }
 
+/**
+ * The position of the thread's latest operation event and, apart from it, the
+ * time of its latest event that was a turn moving (`turnAt`, null for any
+ * other event). Events arrive in journal order, so an event the row already
+ * counted changes nothing, and a rebuild ends on the same row.
+ */
 function upsertThreadActivity(
   connection: SqliteConnection,
   threadId: CodeThreadId,
   globalSequence: number,
+  turnAt: string | null,
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_thread_activity_projection (thread_id, schema_version, last_sequence)
-      VALUES (?, ?, ?)
+      INSERT INTO code_thread_activity_projection (
+        thread_id, schema_version, last_sequence, last_turn_at
+      )
+      VALUES (?, ?, ?, ?)
       ON CONFLICT (thread_id) DO UPDATE SET
         schema_version = excluded.schema_version,
-        last_sequence = excluded.last_sequence
+        last_sequence = excluded.last_sequence,
+        last_turn_at = coalesce(excluded.last_turn_at, code_thread_activity_projection.last_turn_at)
       WHERE excluded.last_sequence > code_thread_activity_projection.last_sequence
     `)
-    .run(threadId, CODE_PROJECTION_SCHEMA_VERSION, globalSequence);
+    .run(threadId, CODE_PROJECTION_SCHEMA_VERSION, globalSequence, turnAt);
 }
 
 function upsertFollowUp(
@@ -863,6 +881,7 @@ export function readCodeThreadActivity(
     return decodeCodeThreadActivity({
       threadId: row.thread_id,
       lastSequence: row.last_sequence,
+      ...(row.last_turn_at === null ? {} : { lastTurnAt: row.last_turn_at }),
     });
   });
 }

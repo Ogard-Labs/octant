@@ -23,6 +23,7 @@ import {
   withThreadPin,
   withoutThreadPin,
   threadActivityTime,
+  lastTurnTimes,
   threadSettledFrom,
   settleUndoActivityTime,
   reopenMayMarkSettleUndo,
@@ -542,6 +543,35 @@ describe("threadActivityTime", () => {
       quietUpdate: { at: later, activityAt: threadActivityTime(pinned) },
     };
     expect(threadActivityTime(renamed)).toBe(earlier);
+  });
+
+  it("follows a Code thread's last turn, which its record stands still through", () => {
+    // Three turns after the thread was made: the record still says when.
+    expect(threadActivityTime({ updatedAt: earlier, lastTurnAt: later })).toBe(later);
+    // A pin after the last turn leaves the row at that turn.
+    const pinned = {
+      updatedAt: later,
+      quietUpdate: { at: later, activityAt: earlier },
+      lastTurnAt: now,
+    };
+    expect(threadActivityTime(pinned)).toBe(now);
+  });
+
+  it("keeps the record's time when the thread moved after its last turn, or never ran one", () => {
+    // A wake, a move or a Settle stamps the record after the turn.
+    expect(threadActivityTime({ updatedAt: later, lastTurnAt: now })).toBe(later);
+    expect(threadActivityTime({ updatedAt: now, lastTurnAt: undefined })).toBe(now);
+  });
+});
+
+describe("lastTurnTimes", () => {
+  it("lists the threads that ran a turn, and no others", () => {
+    const times = lastTurnTimes([
+      { threadId: "ran", lastTurnAt: now },
+      { threadId: "only-read" },
+      { threadId: "older-host", lastTurnAt: undefined },
+    ]);
+    expect([...times]).toEqual([["ran", now]]);
   });
 });
 

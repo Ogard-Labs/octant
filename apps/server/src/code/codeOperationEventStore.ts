@@ -66,6 +66,7 @@ import {
   threadMessagesSteeredInto,
 } from "../messageQueue/threadMessageSteeredRecord";
 import { foldCodeTurnUsage } from "@octant/domain";
+import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import {
@@ -329,7 +330,8 @@ export type ThreadSummaryRead =
  * journal order. Each of those readers folds "latest wins" facts, so a frame a
  * later frame supersedes for every reader is dropped:
  *
- * - the frame with the newest `occurredAt` (last activity);
+ * - the frame with the newest `occurredAt`, and the newest of the frames
+ *   that are a turn moving (last activity);
  * - per child, its last `child-activity` frame, the last of those with the
  *   newest `occurredAt` (latest summary), and every frame carrying a provider
  *   child observation, which observation history folds whole;
@@ -353,6 +355,7 @@ export function summarizeThreadHistory(
 ): ReadonlyArray<HistoryFrame> {
   const keep = new Set<number>();
   let newestActivity: number | undefined;
+  let newestTurnActivity: number | undefined;
   let newestChildSummary: number | undefined;
   const lastPerChild = new Map<string, number>();
   let lastReview: number | undefined;
@@ -369,6 +372,10 @@ export function summarizeThreadHistory(
     const newest = newestActivity === undefined ? undefined : frames[newestActivity];
     if (newest === undefined || frame.occurredAt >= newest.occurredAt) newestActivity = index;
     const event = frame.event;
+    if (codeOperationEventIsTurnActivity(event)) {
+      const turn = newestTurnActivity === undefined ? undefined : frames[newestTurnActivity];
+      if (turn === undefined || frame.occurredAt >= turn.occurredAt) newestTurnActivity = index;
+    }
     if (event.kind === "child-activity") {
       lastPerChild.set(event.childId, index);
       const summary = newestChildSummary === undefined ? undefined : frames[newestChildSummary];
@@ -433,6 +440,7 @@ export function summarizeThreadHistory(
 
   for (const index of [
     newestActivity,
+    newestTurnActivity,
     newestChildSummary,
     lastReview,
     lastState,

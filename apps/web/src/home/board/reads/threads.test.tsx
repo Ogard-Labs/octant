@@ -484,6 +484,76 @@ describe("Pinned threads on Home", () => {
     expect(onOpenCard).toHaveBeenCalledExactlyOnceWith(boardCard);
   });
 
+  it("gives a pinned Code thread one age in Recent work and in Pinned threads, the sidebar row's", async () => {
+    const base = boardSources();
+    const threeDaysAgo = new Date(NOW - 3 * 24 * 60 * 60_000 - 60_000).toISOString();
+    // The board's time moved when the host last looked at the thread's checkout;
+    // the thread itself last moved three days ago, which is what its row says.
+    const boardCard = {
+      threadId: "code-1",
+      projectId: "proj-1",
+      title: "Keep the list position",
+      status: "waiting",
+      executing: false,
+      lastMeaningfulActivityAt: new Date(NOW - 20_000).toISOString(),
+      changedFiles: { kind: "unavailable" },
+      worktree: { kind: "available", head: { kind: "branch", name: "main" } },
+    } as unknown as CodeBoardCard;
+    const sources: HomeBoardSources = {
+      ...base,
+      recentWork: {
+        ...base.recentWork,
+        continueCards: { kind: "ready", cards: [boardCard], running: [], runningTotal: 0 },
+        threads: [
+          {
+            mode: "code",
+            thread: {
+              threadId: "code-1",
+              title: "Keep the list position",
+              activity: "idle",
+              pinned: true,
+              updatedAt: threeDaysAgo,
+            },
+          },
+        ],
+        projectNames: new Map([["proj-1", "Octant"]]),
+      },
+      pinnedThreads: {
+        threads: [
+          {
+            threadId: "code-1",
+            title: "Keep the list position",
+            projectId: "proj-1",
+            pinned: true,
+            lifecycle: "active",
+            branch: "main",
+            updatedAt: threeDaysAgo,
+          },
+        ],
+        projectNames: new Map([["proj-1", "Octant"]]),
+        onOpenThread: vi.fn(),
+        onOpenList: vi.fn(),
+      },
+    };
+    render(
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        placements={[
+          { id: "recent-work", size: "small" },
+          { id: "pinned-threads", size: "small" },
+        ]}
+        pullRequestsPart={false}
+        sources={sources}
+      />,
+    );
+
+    const recent = await findWidget("Recent work");
+    const pinned = await findWidget("Pinned threads");
+    expect(recent.querySelector(".home-tile__row-meta")?.textContent).toBe("Octant · main · 3d");
+    expect(pinned.querySelector(".home-tile__row-meta")?.textContent).toBe("Octant · main · 3d");
+  });
+
   it("words a thread's age as its sidebar row does, in weeks past six days", async () => {
     const base = boardSources();
     renderWidget("pinned-threads", "small", {

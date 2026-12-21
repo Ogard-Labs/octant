@@ -29,30 +29,30 @@ function time(connection: Reader, sql: string, threadId: string): UtcTimestamp |
 }
 
 /**
- * When each Code thread last journaled a turn event, in one statement for the
- * whole host. The activity projection keeps the global sequence of that event,
- * which the journal turns into a time; a thread that never ran a turn is absent.
+ * When each Code thread's last turn moved, in one statement for the whole
+ * host. The activity projection keeps that time beside the sequence of the
+ * thread's latest operation event, which also moves when a window only reads
+ * the thread's checkout; a thread that never ran a turn is absent.
  */
 export function readCodeThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
   return times(
     connection,
-    `SELECT activity.thread_id AS thread_id, journal.occurred_at AS occurred_at
-       FROM code_thread_activity_projection AS activity
-       JOIN event_journal AS journal ON journal.global_sequence = activity.last_sequence`,
+    `SELECT thread_id, last_turn_at AS occurred_at
+       FROM code_thread_activity_projection
+      WHERE last_turn_at IS NOT NULL`,
   );
 }
 
-/** When one Code thread last journaled a turn event, if it ever did. */
+/** When one Code thread's last turn moved, if it ever ran one. */
 export function readCodeThreadActivityTime(
   connection: Reader,
   threadId: string,
 ): UtcTimestamp | undefined {
   return time(
     connection,
-    `SELECT journal.occurred_at AS occurred_at
-       FROM code_thread_activity_projection AS activity
-       JOIN event_journal AS journal ON journal.global_sequence = activity.last_sequence
-      WHERE activity.thread_id = ?`,
+    `SELECT last_turn_at AS occurred_at
+       FROM code_thread_activity_projection
+      WHERE thread_id = ?`,
     threadId,
   );
 }

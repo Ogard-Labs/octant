@@ -29,6 +29,7 @@ import {
   type DeliveryPullRequestEvidence,
   type DeliveryTargetEvidence,
 } from "@octant/domain/delivery-target-policy";
+import { latestCodeTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLinkService";
 
 /**
@@ -205,8 +206,10 @@ export class CodeThreadMetadataService {
     const childAgents = historyFresh
       ? summarizeChildAgents(history.frames)
       : (previous?.childAgents ?? emptyChildAgents());
+    // The thread's turns only. Every frame used to count, so a window that
+    // reopened a thread and read its checkout made the card read "now".
     const lastMeaningfulActivityAt = historyFresh
-      ? latestActivity(history.frames)
+      ? (latestCodeTurnActivity(history.frames) ?? null)
       : (previous?.lastMeaningfulActivityAt ?? null);
     const investigationDelivered = historyFresh ? hasCompletedProviderTurn(history.frames) : false;
 
@@ -573,14 +576,6 @@ export function runningProviderChild(
 
 function emptyChildAgents(): CodeThreadChildAgentSummary {
   return { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 };
-}
-
-function latestActivity(frames: readonly CodeOperationEventFrame[]): ActivityTimestamp | null {
-  let latest: ActivityTimestamp | null = null;
-  for (const frame of frames) {
-    if (latest === null || frame.occurredAt > latest) latest = frame.occurredAt;
-  }
-  return latest;
 }
 
 /**

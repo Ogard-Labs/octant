@@ -979,6 +979,35 @@ describe("CodeThreadMetadataService recovery and rebuild", () => {
     expect(metadata.lastMeaningfulActivityAt).toBe(later);
   });
 
+  it("dates a thread by its last turn, not by what a window read after it", async () => {
+    const fixture = serviceFixture({
+      history: () => ({
+        status: "ok",
+        frames: [
+          frame(
+            { kind: "child-activity", childId: "c1", state: "completed", summary: "Done" },
+            now,
+            1,
+          ),
+          // What every tool beside the thread reports through, journaled when
+          // a window reopened the thread and read its checkout.
+          frame({ kind: "operation-state", state: "completed" }, later, 2),
+        ],
+      }),
+    });
+    const view = await fixture.service.project([input()]);
+    expect(view.threads[0]!.lastMeaningfulActivityAt).toBe(now);
+
+    const onlyRead = serviceFixture({
+      history: () => ({
+        status: "ok",
+        frames: [frame({ kind: "operation-state", state: "completed" }, later, 1)],
+      }),
+    });
+    const unread = await onlyRead.service.project([input()]);
+    expect(unread.threads[0]!.lastMeaningfulActivityAt).toBeNull();
+  });
+
   it("rebuilds cleanly from the journal when a prior projection entry is missing or invalid", async () => {
     const fixture = serviceFixture();
 
@@ -1304,6 +1333,17 @@ describe("Code thread history summary", () => {
           state,
         },
       }) as never;
+    // The thread's last turn frame, which nothing else keeps: the board dates
+    // the thread by it, whatever the tools beside it journal afterwards.
+    events.push([
+      {
+        kind: "tool-activity",
+        toolCallId: "call-9",
+        toolName: "Read",
+        state: "completed",
+      } as never,
+      at(13),
+    ]);
     events.splice(5, 0, [repositoryTest("91000000-0000-4000-8000-000000000001", "running"), at(5)]);
     events.splice(9, 0, [
       repositoryTest("91000000-0000-4000-8000-000000000002", "interrupted"),
@@ -1345,6 +1385,7 @@ describe("Code thread history summary", () => {
         }).service.project([input({ thread: thread({ outcomeKind: "investigation-result" }) })])
       ).threads;
     const whole = await project({ status: "ok", frames });
+    expect(whole[0]!.lastMeaningfulActivityAt).toBe(at(13));
     expect(await project({ status: "ok", frames: summary })).toEqual(whole);
   });
 });

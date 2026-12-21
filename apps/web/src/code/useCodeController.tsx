@@ -54,7 +54,7 @@ import {
 } from "@octant/contracts";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { prependEarlierTurns } from "@octant/domain";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
@@ -2828,6 +2828,7 @@ export function useCodeController(options: CodeControllerOptions) {
     }
     return byThread;
   }, [bootstrap]);
+  const lastTurnByThread = useMemo(() => lastTurnTimes(bootstrap?.activity ?? []), [bootstrap]);
   // A first look at this host starts with nothing to review: the threads it
   // already has read as read, and only what moves after reads as unread. The
   // store ignores this once the host has a baseline. A host that listed no
@@ -3009,8 +3010,13 @@ export function useCodeController(options: CodeControllerOptions) {
               : {}),
             ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             // The row is ordered and aged by when the thread last moved, which
-            // a pin, a rename or a snooze leaves alone.
-            updatedAt: threadActivityTime(thread),
+            // a pin, a rename or a snooze leaves alone. A turn is journaled
+            // beside the thread, so its last turn comes from the activity list.
+            updatedAt: threadActivityTime({
+              updatedAt: thread.updatedAt,
+              quietUpdate: thread.quietUpdate,
+              lastTurnAt: lastTurnByThread.get(String(thread.id)),
+            }),
           };
         })
         // Pinned threads lead, and the order inside each group is the host's.
@@ -3023,6 +3029,7 @@ export function useCodeController(options: CodeControllerOptions) {
       bootstrap,
       followUps,
       hostReadByThread,
+      lastTurnByThread,
       markedUnreadThreads,
       plannerThreadIds,
       readBaseline,

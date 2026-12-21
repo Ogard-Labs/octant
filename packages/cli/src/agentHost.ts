@@ -1,6 +1,7 @@
 import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
+  lastTurnTimes,
   threadActivityTime,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
@@ -590,6 +591,9 @@ export async function listAgentNavigation(
       }
     }
   }
+  // A Code turn is journaled beside its thread, so its last turn is listed
+  // apart. Work lists none, so a Work thread still counts from its record.
+  const lastTurns = lastTurnTimes<string>("activity" in view ? view.activity : []);
   return view.threads
     .filter((thread) => thread.lifecycle === "active")
     .map((thread) => {
@@ -599,7 +603,11 @@ export async function listAgentNavigation(
         title: thread.title,
         mode,
         projectId: String(thread.projectId),
-        updatedAt: threadActivityTime(thread),
+        updatedAt: threadActivityTime<string>({
+          updatedAt: thread.updatedAt,
+          quietUpdate: thread.quietUpdate,
+          lastTurnAt: lastTurns.get(String(thread.id)),
+        }),
         executing: runtime?.executing === true,
         awaitingInput: runtime?.awaitingInput === true,
         readyForReview: reviewIds.has(String(thread.id)),

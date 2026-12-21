@@ -47,6 +47,16 @@ afterEach(() => {
   }
 });
 
+/**
+ * A store from before the upgrade that drops the Full access column. Today's
+ * views write the turns such a test puts in it, so the store also takes the one
+ * later migration the Code view needs for its own table. The upgrade then
+ * applies the rest.
+ */
+const BEFORE_FULL_ACCESS_COLUMN_DROPPED = MIGRATIONS.filter(
+  (migration) => migration.version <= 110 || migration.name === "record_code_thread_last_turn",
+);
+
 function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
   connection: SqliteConnection;
   journal: Journal;
@@ -573,9 +583,7 @@ describe("UsageProjection", () => {
   it("keeps a store's Code usage through the upgrade that drops the Full access column, and rebuilds it", () => {
     // A store from before the column was dropped, holding rows that recorded
     // the level, as the build that wrote it did.
-    const { connection, journal } = openDatabase(
-      MIGRATIONS.filter((migration) => migration.version <= 110),
-    );
+    const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const turn = (operationId: string, executionPolicy: string) =>
       journal.append({
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
@@ -650,9 +658,7 @@ describe("UsageProjection", () => {
   });
 
   it("remembers which unreported turns ran below Full access when the upgrade drops the level, through a rebuild", () => {
-    const { connection, journal } = openDatabase(
-      MIGRATIONS.filter((migration) => migration.version <= 110),
-    );
+    const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const unreportedTurn = (operationId: string, executionPolicy: string) =>
       journal.append({
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
@@ -706,9 +712,7 @@ describe("UsageProjection", () => {
   });
 
   it("keeps a guarded Code turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
-    const { connection, journal } = openDatabase(
-      MIGRATIONS.filter((migration) => migration.version <= 110),
-    );
+    const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const event = (operationId: string, cursor: number, body: Record<string, unknown>) =>
       pending("code.operation-event-recorded@1", {
         threadId: ids.aggregate,

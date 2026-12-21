@@ -47,6 +47,8 @@ export interface CodeThreadActivityProjectionRow {
   readonly thread_id: string;
   readonly schema_version: number;
   readonly last_sequence: number;
+  /** When the thread's last turn moved; null until it runs one. */
+  readonly last_turn_at: string | null;
 }
 
 export interface CodeCheckoutProjectionRow {
