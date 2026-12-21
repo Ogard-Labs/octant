@@ -2325,16 +2325,15 @@ textarea.settings-view__text-input {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Theme is the shared 28px tray of 24px segments, as every tray on the page
+   is; with a hairline frame, 4px of padding and 32px segments it stood 42px
+   tall beside the 28px trays of the preview and Density. */
 .settings-scheme {
   max-width: 100%;
-  padding: var(--oct-space-1);
-  border: 1px solid var(--oct-hairline);
-  background: transparent;
 }
 
 .settings-scheme [role="radio"] {
   padding-inline: clamp(4px, 2cqi, 12px);
-  min-height: var(--oct-nav-row-h);
 }
 
 .settings-view__slider-field {
