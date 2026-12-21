@@ -24,6 +24,10 @@ export const DESIGN_STUDIO_HANDOFF_MENU_SCENE = "design-studio-handoff-menu";
 export const DESIGN_STUDIO_EXPORT_FRAMES_SCENE = "design-studio-export-frames";
 /** Send to phone from Studio: the phones paired with this computer, for one design. */
 export const DESIGN_STUDIO_SEND_TO_PHONE_SCENE = "design-studio-send-to-phone";
+/** Prototype: a link drawn from the selected button's handle to the frame under the pointer. */
+export const DESIGN_STUDIO_CONNECT_SCENE = "design-studio-connect";
+/** Prototype: a button linked to a frame that pushes in, named on the frame and in the panel. */
+export const DESIGN_STUDIO_TRANSITION_SCENE = "design-studio-transition";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -65,4 +69,12 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   },
   { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, waitFor: '[data-testid="canvas-export-frames"]' },
   { id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE, waitFor: ".continuation-dialog__input-choice" },
+  {
+    id: DESIGN_STUDIO_CONNECT_SCENE,
+    open: '[data-testid="design-studio-connect-handle"]',
+    waitFor: '[data-connect="candidate"]',
+    // The pointer over the pricing frame, so the line runs to it and it takes the accent.
+    hover: '[data-testid="design-studio-overlay-pricing"]',
+  },
+  { id: DESIGN_STUDIO_TRANSITION_SCENE, waitFor: '[data-testid="design-studio-link-motion"]' },
 ];

@@ -16,11 +16,13 @@ import {
   type CanvasDesignFont,
   type CanvasDesignFontFaceResolution,
   type CanvasDesignFrame,
+  type CanvasFlowTransition,
 } from "@octant/contracts/canvas";
 import { Schema } from "effect";
 import {
   applyDesignFrameLayerOps,
   designComponentInstanceHtml,
+  designFrameEntrances,
   designInstanceId,
   designLayerInstance,
   detachDesignInstance,
@@ -65,6 +67,7 @@ import {
   DesignArtboard,
   readComputedLayerPosition,
   type StudioComputedPosition,
+  type StudioPrototypeConnect,
 } from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
@@ -1206,10 +1209,41 @@ export function DesignStudio({
   );
 
   const handleLinkLayer = useCallback(
-    (layerId: string, frameId: string | null) => {
-      commitFrameOps(activeFrameId, [{ op: "link", targetId: layerId, frameId }]);
+    (layerId: string, frameId: string | null, transition?: CanvasFlowTransition | null) => {
+      commitFrameOps(activeFrameId, [
+        {
+          op: "link",
+          targetId: layerId,
+          frameId,
+          ...(transition === undefined ? {} : { transition }),
+        },
+      ]);
     },
     [activeFrameId, commitFrameOps],
+  );
+
+  // While Prototype is open, a link is drawn from the selected layer to a
+  // frame on the artboard, and each frame names the motion a link enters it with.
+  const prototypeOpen = inspectorOpen && stage === "design" && !readOnly && sideTab === "prototype";
+  const entrances = useMemo(
+    () =>
+      designFrameEntrances(
+        block.frames.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
+      ),
+    [block.frames],
+  );
+  const prototypeConnect = useMemo<StudioPrototypeConnect | undefined>(
+    () =>
+      prototypeOpen
+        ? {
+            entrances,
+            onLink: (frameId, layerId, toFrameId) => {
+              setSelection({ frameId, layerId });
+              commitFrameOps(frameId, [{ op: "link", targetId: layerId, frameId: toFrameId }]);
+            },
+          }
+        : undefined,
+    [commitFrameOps, entrances, prototypeOpen],
   );
 
   const toggleSide = useCallback(
@@ -1915,6 +1949,7 @@ export function DesignStudio({
                 : { resolvedFonts: effectiveResolvedFonts })}
               {...(theme === undefined ? {} : { theme })}
               {...(host?.ask === undefined ? {} : { onPick: handlePick, onMark: handleMark })}
+              {...(prototypeConnect === undefined ? {} : { prototype: prototypeConnect })}
             />
           )}
 

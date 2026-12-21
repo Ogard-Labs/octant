@@ -6,19 +6,19 @@ import {
   type CanvasDesignBlock,
   type CanvasFrameTheme,
 } from "@octant/contracts/canvas";
-import { redrawDesignComponentInstances } from "@octant/domain";
+import { designFrameEntrances, redrawDesignComponentInstances } from "@octant/domain";
 import { useCallback, useState, type ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { designDocument } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { DesignArtboard } from "../canvas/studio/DesignArtboard";
+import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
-import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
+import { StudioAssetsPanel, StudioPrototypePanel } from "../canvas/studio/StudioSidePanels";
 import { studioExportFrames } from "../canvas/studio/studioExportFrames";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
@@ -33,11 +33,13 @@ import {
   DESIGN_STUDIO_ASK_SCENE,
   DESIGN_STUDIO_ASSETS_SCENE,
   DESIGN_STUDIO_COMPONENTS_SCENE,
+  DESIGN_STUDIO_CONNECT_SCENE,
   DESIGN_STUDIO_EXPLORE_SCENE,
   DESIGN_STUDIO_PHONE_SCENE,
   DESIGN_STUDIO_RESPONSIVE_SCENE,
   DESIGN_STUDIO_RUN_SCENE,
   DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
+  DESIGN_STUDIO_TRANSITION_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
 import { drawn } from "./surfaceScenes";
@@ -262,6 +264,75 @@ function AskScene() {
               tool="mark"
             />
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Two frames small enough to sit side by side, as Prototype links between them. */
+const PROTOTYPE_SIZE = { width: 880, height: 560 } as const;
+/** Both frames and the gap the artboard keeps between them. */
+const PROTOTYPE_STAGE = { width: PROTOTYPE_SIZE.width * 2 + 48, height: PROTOTYPE_SIZE.height };
+
+function prototypeDesign(landing: string): CanvasDesignBlock {
+  return block({
+    frames: [
+      { frameId: "landing", title: "Landing", customSize: PROTOTYPE_SIZE, html: landing },
+      { frameId: "pricing", title: "Pricing", customSize: PROTOTYPE_SIZE, html: PRICING },
+    ],
+  });
+}
+
+/** The landing page's button, unlinked, as a link is drawn from it. */
+const CONNECT_DESIGN = prototypeDesign(LANDING.replace(' href="#pricing"', ""));
+/** The landing page's button linked to Pricing, which it pushes in. */
+const TRANSITION_DESIGN = prototypeDesign(
+  LANDING.replace('href="#pricing"', 'href="#pricing" data-octant-transition="push"'),
+);
+
+/**
+ * The artboard with Prototype open and the page's button selected: its link
+ * handle, and the motion each frame is entered with on its caption. A side
+ * panel, when given, stands beside it as Studio places it.
+ */
+function PrototypeScene(props: { readonly design: CanvasDesignBlock; readonly panel?: ReactNode }) {
+  const [view, setView] = useState(() => computeFitView(undefined, PROTOTYPE_STAGE));
+  const fit = useCallback(
+    (size: { readonly width: number; readonly height: number }) =>
+      setView(computeFitView(size, PROTOTYPE_STAGE)),
+    [],
+  );
+  const [prototype] = useState<StudioPrototypeConnect>(() => ({
+    entrances: designFrameEntrances(
+      props.design.frames.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
+    ),
+    onLink: noop,
+  }));
+  return (
+    <div className="visual-check__tool">
+      <div className="design-studio design-studio--inline" data-testid="design-studio">
+        <div className="design-studio__workspace">
+          <div className="design-studio__center">
+            <DesignArtboard
+              assetUrls={NO_ASSET_URLS}
+              block={props.design}
+              onCommitInlineText={noop}
+              onHoverLayer={noop}
+              onInsertElementAt={noop}
+              onPanChange={noop}
+              onResizeLayer={noop}
+              onSelect={noop}
+              onViewportSize={fit}
+              onZoomChange={noop}
+              pan={view.pan}
+              prototype={prototype}
+              selection={{ frameId: "landing", layerId: "cta" }}
+              tool="select"
+              zoom={view.zoom}
+            />
+          </div>
+          {props.panel}
         </div>
       </div>
     </div>
@@ -525,6 +596,8 @@ const desktopRun: DesignRunRuntime = {
 
 /** The landing frame once its page has loaded and its layers were measured. */
 const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
+/** Both frames measured, and the selected button's link handle drawn from its box. */
+const PROTOTYPE_MEASURED = `body:has([data-studio-frame="pricing"] [data-measured="true"]):has(${LANDING_MEASURED} [data-testid="design-studio-connect-handle"])`;
 
 export const DESIGN_STUDIO_RENDERERS = [
   {
@@ -589,6 +662,29 @@ export const DESIGN_STUDIO_RENDERERS = [
         view="conversation"
       />
     ),
+  },
+  {
+    id: DESIGN_STUDIO_CONNECT_SCENE,
+    render: () => <PrototypeScene design={CONNECT_DESIGN} />,
+    settled: drawn(PROTOTYPE_MEASURED),
+  },
+  {
+    id: DESIGN_STUDIO_TRANSITION_SCENE,
+    render: () => (
+      <PrototypeScene
+        design={TRANSITION_DESIGN}
+        panel={
+          <StudioPrototypePanel
+            activeFrameId="landing"
+            block={TRANSITION_DESIGN}
+            onLink={noop}
+            onSelectLayer={noop}
+            selectedLayerId="cta"
+          />
+        }
+      />
+    ),
+    settled: drawn(PROTOTYPE_MEASURED),
   },
   {
     id: DESIGN_RECORDING_SCENE,

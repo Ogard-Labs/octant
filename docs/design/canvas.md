@@ -4713,7 +4713,20 @@ agent co-editing cues without widening frame isolation.
   **Prototype** links the selected layer to another frame with the `link`
   layer edit: an `<a>` takes the fragment `href`, any other layer is wrapped in
   a `data-octant-link` link that draws nothing of its own, a link inside
-  another link or a button is refused, and removing the link unwraps it. **Hand
+  another link or a button is refused, and removing the link unwraps it. Once
+  linked, **Moves in with** sets the motion Play enters the frame with (Cut,
+  Fade, or Push), written as the link's `data-octant-transition` (see
+  [Flow blocks](#flow-blocks)). While Prototype is open the selected layer
+  carries a link handle beyond its right edge: dragged to a frame and released,
+  it writes the same `link` edit; pressed or chosen with the keyboard, it rings
+  every other frame and gives each a **Link here** button, and Esc or a press
+  elsewhere ends the choice. A dashed line runs from the handle to the pointer,
+  the frame under it takes the accent, and each frame a link with motion
+  reaches names that motion on its caption ("Push in"). A running design links
+  frames in its own script, so it carries no handle. Studio links a layer to a
+  frame of its own design only; a flow's edges between screens are set by the
+  agent and drawn on the flow's board, because a design a flow places is drawn
+  by that flow and never opens in Studio. **Hand
   off** prints the chosen frames (or the open one) as one PDF, one frame to a
   sheet at its own size, with no script; copies the picked or open frame with
   **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open

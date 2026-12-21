@@ -14,8 +14,10 @@ import type {
   CanvasDesignBlock,
   CanvasDesignFontFaceResolution,
   CanvasDesignFrame,
+  CanvasFlowTransition,
 } from "@octant/contracts/canvas";
-import { ensureDesignLayerIds } from "@octant/domain";
+import { canvasFlowTransitionName, ensureDesignLayerIds } from "@octant/domain";
+import { Link } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import {
@@ -217,6 +219,42 @@ export function readComputedLayerPosition(
   };
 }
 
+/**
+ * Prototype's connections while its tab is open: the selected layer carries a
+ * handle that is dragged to the frame a click on it opens, or pressed and then
+ * the frame chosen, and each frame a link with motion reaches names that
+ * motion in its caption.
+ */
+export interface StudioPrototypeConnect {
+  /** How each frame a link with motion reaches enters it (`designFrameEntrances`). */
+  readonly entrances: ReadonlyMap<string, CanvasFlowTransition>;
+  /** Links a layer of one frame to another frame, with the `link` layer edit. */
+  readonly onLink: (frameId: string, layerId: string, toFrameId: string) => void;
+}
+
+/** A link being drawn from a layer: where its line starts and where the pointer is. */
+interface StudioConnecting {
+  readonly frameId: string;
+  readonly layerId: string;
+  /** The handle's centre and the pointer, in the viewport's pixels. */
+  readonly start: StudioPoint;
+  readonly pointer?: StudioPoint;
+  /** The frame under the pointer that a release would link to. */
+  readonly target?: string;
+  /** Set once the pointer moved while pressed, so a release decides. */
+  readonly dragging: boolean;
+}
+
+/** The frame of the artboard under a point, other than the one a link starts in. */
+function studioFrameAt(clientX: number, clientY: number, from: string): string | undefined {
+  if (typeof document.elementsFromPoint !== "function") return undefined;
+  for (const element of document.elementsFromPoint(clientX, clientY)) {
+    const frameId = element.closest("[data-studio-frame]")?.getAttribute("data-studio-frame");
+    if (frameId !== null && frameId !== undefined) return frameId === from ? undefined : frameId;
+  }
+  return undefined;
+}
+
 export interface DesignArtboardProps {
   readonly block: CanvasDesignBlock;
   readonly theme?: DesignFrameThemeValues;
@@ -269,6 +307,8 @@ export interface DesignArtboardProps {
   readonly onMark?: (mark: StudioMark) => void;
   /** Widths the selected frame is also shown at, beside it. */
   readonly responsiveWidths?: ReadonlyArray<number>;
+  /** Prototype's connections, while its tab is open. */
+  readonly prototype?: StudioPrototypeConnect;
 }
 
 type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
@@ -440,8 +480,109 @@ export function DesignArtboard({
   onPick,
   onMark,
   responsiveWidths = NO_WIDTHS,
+  prototype,
 }: DesignArtboardProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const connectMarker = useId();
+  const [connecting, setConnecting] = useState<StudioConnecting | undefined>(undefined);
+  const connectingRef = useRef(connecting);
+  connectingRef.current = connecting;
+  // Where the handle was pressed, so a press that never moves chooses by click.
+  const connectPressRef = useRef<StudioPoint | undefined>(undefined);
+  const swallowClickRef = useRef(false);
+  const linkFrom = prototype?.onLink;
+  const canConnect =
+    linkFrom !== undefined && !readOnly && block.runsScript !== true && tool === "select";
+  const viewportPoint = (clientX: number, clientY: number): StudioPoint => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    return rect === undefined
+      ? { x: clientX, y: clientY }
+      : { x: clientX - rect.left, y: clientY - rect.top };
+  };
+  const beginConnect = (
+    frameId: string,
+    layerId: string,
+    handle: HTMLElement,
+    pressedAt?: StudioPoint,
+  ) => {
+    const box = handle.getBoundingClientRect();
+    connectPressRef.current = pressedAt;
+    setConnecting({
+      frameId,
+      layerId,
+      start: viewportPoint(box.left + box.width / 2, box.top + box.height / 2),
+      dragging: false,
+    });
+  };
+  const finishConnect = (target: string | undefined) => {
+    const current = connectingRef.current;
+    connectPressRef.current = undefined;
+    setConnecting(undefined);
+    if (current !== undefined && target !== undefined) {
+      linkFrom?.(current.frameId, current.layerId, target);
+    }
+  };
+  // Leaving Prototype, or the select tool, ends a link half drawn.
+  useEffect(() => {
+    if (!canConnect) setConnecting(undefined);
+  }, [canConnect]);
+  // Escape ends it before Studio reads the key as clearing the selection.
+  const isConnecting = connecting !== undefined;
+  useEffect(() => {
+    if (!isConnecting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      connectPressRef.current = undefined;
+      setConnecting(undefined);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isConnecting]);
+  const moveConnect = (event: PointerEvent<HTMLElement>): boolean => {
+    const current = connectingRef.current;
+    if (current === undefined) return false;
+    const pressedAt = connectPressRef.current;
+    const dragging =
+      current.dragging ||
+      (pressedAt !== undefined &&
+        (event.buttons & 1) === 1 &&
+        Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) >= 4);
+    const target = studioFrameAt(event.clientX, event.clientY, current.frameId);
+    setConnecting({
+      frameId: current.frameId,
+      layerId: current.layerId,
+      start: current.start,
+      pointer: viewportPoint(event.clientX, event.clientY),
+      dragging,
+      ...(target === undefined ? {} : { target }),
+    });
+    return true;
+  };
+  const releaseConnect = (event: PointerEvent<HTMLElement>) => {
+    const current = connectingRef.current;
+    connectPressRef.current = undefined;
+    if (current === undefined) return;
+    // A press that never moved waits for a frame to be chosen.
+    if (!current.dragging) return;
+    swallowClickRef.current = true;
+    finishConnect(studioFrameAt(event.clientX, event.clientY, current.frameId));
+  };
+  // While a frame is being chosen, a press on one links to it and a press
+  // anywhere else ends the choice; neither reaches the frame beneath.
+  const handleViewportPointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
+    // A click swallowed after one press never outlives the next press.
+    swallowClickRef.current = false;
+    const current = connectingRef.current;
+    if (current === undefined) return;
+    const pressed = event.target instanceof Element ? event.target : null;
+    if (pressed?.closest("[data-connect-handle], [data-connect-here]") !== null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    swallowClickRef.current = true;
+    finishConnect(studioFrameAt(event.clientX, event.clientY, current.frameId));
+  };
   const [spacePressed, setSpacePressed] = useState(false);
   const [altPressed, setAltPressed] = useState(false);
   const [isPanningDrag, setIsPanningDrag] = useState(false);
@@ -527,6 +668,7 @@ export function DesignArtboard({
   );
 
   const handleViewportPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (moveConnect(event)) return;
     if (panDrag.current === null) return;
     const next = {
       x: panDrag.current.originX + (event.clientX - panDrag.current.startX),
@@ -591,9 +733,17 @@ export function DesignArtboard({
       data-pan-active={isPanningDrag ? "true" : "false"}
       data-panning={panningMode ? "true" : "false"}
       data-testid="design-studio-artboard"
+      data-connecting={connecting === undefined ? undefined : "true"}
       data-tool={tool}
+      onClickCapture={(event) => {
+        if (!swallowClickRef.current) return;
+        swallowClickRef.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onPointerCancel={handleViewportPointerUp}
       onPointerDown={handleViewportPointerDown}
+      onPointerDownCapture={handleViewportPointerDownCapture}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={handleViewportPointerUp}
       ref={viewportRef}
@@ -623,6 +773,15 @@ export function DesignArtboard({
             const inThisCopy = isSelectedFrame && selection.width === width;
             const frameSelectedLayerId = inThisCopy ? selection.layerId : undefined;
             const frameHoveredLayerId = inThisCopy ? hoveredLayerId : undefined;
+            const entrance = width === undefined ? prototype?.entrances.get(frameId) : undefined;
+            const connectRole =
+              connecting === undefined || width !== undefined
+                ? undefined
+                : connecting.frameId === frameId
+                  ? ("source" as const)
+                  : connecting.target === frameId
+                    ? ("target" as const)
+                    : ("candidate" as const);
             return (
               <StudioFrameCanvas
                 agentEditing={agentEditing}
@@ -660,11 +819,72 @@ export function DesignArtboard({
                 {...(registerDraftCommitter === undefined ? {} : { registerDraftCommitter })}
                 {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
                 {...(theme === undefined ? {} : { theme })}
+                {...(entrance === undefined ? {} : { entrance })}
+                {...(connectRole === undefined ? {} : { connectRole })}
+                {...(connectRole === "candidate" || connectRole === "target"
+                  ? { onConnectHere: () => finishConnect(frameId) }
+                  : {})}
+                {...(canConnect && width === undefined
+                  ? {
+                      onConnectStart: (
+                        layerId: string,
+                        handle: HTMLElement,
+                        pressedAt?: StudioPoint,
+                        fromKey?: boolean,
+                      ) => {
+                        // The click that follows a press keeps the choice open;
+                        // the key that pressed the handle again ends it.
+                        const current = connectingRef.current;
+                        if (
+                          pressedAt === undefined &&
+                          current?.frameId === frameId &&
+                          current.layerId === layerId
+                        ) {
+                          if (fromKey === true) finishConnect(undefined);
+                          return;
+                        }
+                        beginConnect(frameId, layerId, handle, pressedAt);
+                      },
+                      onConnectRelease: releaseConnect,
+                    }
+                  : {})}
               />
             );
           });
         })}
       </div>
+      {connecting === undefined ? null : (
+        <>
+          <p className="design-studio__connect-hint" role="status">
+            {`Link #${connecting.layerId} to a frame: drop it on one, or choose Link here. Esc cancels.`}
+          </p>
+          {connecting.pointer === undefined ? null : (
+            <svg aria-hidden="true" className="design-studio__connect-line">
+              <defs>
+                <marker
+                  id={connectMarker}
+                  markerHeight={8}
+                  markerWidth={8}
+                  orient="auto-start-reverse"
+                  refX={9}
+                  refY={5}
+                  viewBox="0 0 10 10"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" />
+                </marker>
+              </defs>
+              <circle cx={connecting.start.x} cy={connecting.start.y} r={4} />
+              <line
+                markerEnd={`url(#${connectMarker})`}
+                x1={connecting.start.x}
+                x2={connecting.pointer.x}
+                y1={connecting.start.y}
+                y2={connecting.pointer.y}
+              />
+            </svg>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -698,6 +918,11 @@ function StudioFrameCanvas({
   onPick,
   onMark,
   widthOverride,
+  entrance,
+  connectRole,
+  onConnectHere,
+  onConnectStart,
+  onConnectRelease,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: CanvasDesignFrame;
@@ -746,6 +971,20 @@ function StudioFrameCanvas({
   readonly onMark?: (mark: StudioMark) => void;
   /** Draws this frame at a responsive width instead of its own. */
   readonly widthOverride?: number;
+  /** How a link with motion moves to this frame, named in its caption. */
+  readonly entrance?: CanvasFlowTransition;
+  /** This frame's part in a link being drawn: where it starts, or where it may go. */
+  readonly connectRole?: "source" | "candidate" | "target";
+  /** Links the layer being connected to this frame. */
+  readonly onConnectHere?: () => void;
+  /** Starts a link from the selected layer; `pressedAt` is set when the pointer pressed. */
+  readonly onConnectStart?: (
+    layerId: string,
+    handle: HTMLElement,
+    pressedAt?: StudioPoint,
+    fromKey?: boolean,
+  ) => void;
+  readonly onConnectRelease?: (event: PointerEvent<HTMLElement>) => void;
 }) {
   const frameId = String(frame.frameId);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -1308,6 +1547,7 @@ function StudioFrameCanvas({
       ]
         .filter(Boolean)
         .join(" ")}
+      data-connect={connectRole}
       data-studio-frame={widthOverride === undefined ? frameId : undefined}
       data-studio-responsive-width={widthOverride}
       data-picked={picks.some((pick) => pick.kind === "frame") ? "true" : undefined}
@@ -1338,6 +1578,27 @@ function StudioFrameCanvas({
             {`${String(dims.width)} × ${String(dims.height)}`}
           </span>
         </OctantButton>
+        {entrance === undefined ? null : (
+          <span
+            className="design-studio__frame-entrance"
+            data-testid={`design-studio-entrance-${frameId}`}
+          >
+            {`${canvasFlowTransitionName(entrance)} in`}
+          </span>
+        )}
+        {onConnectHere === undefined ? null : (
+          <OctantButton
+            aria-label={`Link to ${frame.title}`}
+            className="design-studio__connect-here"
+            data-connect-here=""
+            onClick={onConnectHere}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Link here
+          </OctantButton>
+        )}
       </div>
       <div
         className="design-studio__frame-surface"
@@ -1413,6 +1674,45 @@ function StudioFrameCanvas({
               <span className="design-studio__size-pill">
                 {`${String(Math.round(activeBox.width))} × ${String(Math.round(activeBox.height))}`}
               </span>
+              {onConnectStart === undefined ||
+              moveDraft !== undefined ||
+              resizeDraft !== undefined ? null : (
+                <OctantButton
+                  aria-label={`Link #${selectedLayerId} to a frame`}
+                  aria-pressed={connectRole === "source"}
+                  className="design-studio__connect-handle"
+                  data-connect-handle=""
+                  data-testid="design-studio-connect-handle"
+                  onClick={(event) => {
+                    // The frame beneath never reads the handle's click as a new selection.
+                    event.stopPropagation();
+                    onConnectStart(
+                      selectedLayerId,
+                      event.currentTarget,
+                      undefined,
+                      event.detail === 0,
+                    );
+                  }}
+                  onPointerDown={(event) => {
+                    // The handle draws a link; it never moves or selects the layer.
+                    event.stopPropagation();
+                    if (event.button !== 0) return;
+                    if (typeof event.currentTarget.setPointerCapture === "function") {
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }
+                    onConnectStart(selectedLayerId, event.currentTarget, {
+                      x: event.clientX,
+                      y: event.clientY,
+                    });
+                  }}
+                  onPointerUp={onConnectRelease}
+                  size="icon-sm"
+                  type="button"
+                  variant="bare"
+                >
+                  <Link aria-hidden="true" size={12} />
+                </OctantButton>
+              )}
               {readOnly || !selectedResizable
                 ? null
                 : RESIZE_HANDLES.map((handle) => (
