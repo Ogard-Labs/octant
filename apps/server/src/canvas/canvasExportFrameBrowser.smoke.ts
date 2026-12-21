@@ -78,6 +78,7 @@ function inScript(value: string): string {
 
 const hostile = `
 document.getElementById("marker").textContent = "ran";
+console.log("octant-marker:" + document.getElementById("marker").textContent);
 fetch(${inScript(`${origin}/fetch`)}).catch(() => undefined);
 try { const x = new XMLHttpRequest(); x.open("GET", ${inScript(`${origin}/xhr`)}); x.send(); } catch (_) {}
 try { new WebSocket(${inScript(`ws://127.0.0.1:${String(beacon.port)}/ws`)}); } catch (_) {}
@@ -123,10 +124,14 @@ let marker = "unread";
 let stillThere = "unread";
 try {
   const page = await browser.newPage();
+  // The frame says what its marker reads on the console: evaluating inside
+  // it races its own refused self-navigation, which replaces the frame with
+  // an error page on a slow runner.
+  page.on("console", (message) => {
+    const text = message.text();
+    if (text.startsWith("octant-marker:")) marker = text.slice("octant-marker:".length);
+  });
   await page.goto(`file://${file}`);
-  await page.waitForTimeout(150);
-  const frame = page.frames()[1];
-  marker = (await frame?.evaluate(() => document.getElementById("marker")?.textContent)) ?? "none";
   // Past the self-navigation, and long enough for a request to arrive.
   await page.waitForTimeout(1_200);
   stillThere = await page.title();
