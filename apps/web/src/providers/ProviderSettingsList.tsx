@@ -891,7 +891,13 @@ function ProviderRow(props: ProviderRowProps) {
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(props.needsAttention);
   const [renameSaved, setRenameSaved] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  // An edit belongs to the name field as it is drawn now. Closing Configure, or
+  // a newer name from the host, draws the field afresh from the saved name, and
+  // a Save left from the earlier field would stand beside a name nobody changed.
+  const [renamingAt, setRenamingAt] = useState<{
+    readonly version: typeof props.instance.version;
+  }>();
+  const renaming = renamingAt !== undefined && renamingAt.version === props.instance.version;
   const [locating, setLocating] = useState(false);
   const [signInRequest, setSignInRequest] = useState(0);
   const [located, setLocated] = useState<Exclude<LocateBinaryOutcome, { kind: "cancelled" }>>();
@@ -1441,7 +1447,10 @@ function ProviderRow(props: ProviderRowProps) {
                 aria-controls={`provider-configuration-${props.instance.id}`}
                 aria-expanded={configurationOpen}
                 aria-label={`Configure ${props.instance.displayName}`}
-                onClick={() => setConfigurationOpen((current) => !current)}
+                onClick={() => {
+                  setConfigurationOpen((current) => !current);
+                  setRenamingAt(undefined);
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -1497,7 +1506,7 @@ function ProviderRow(props: ProviderRowProps) {
                     .then((ok) => {
                       if (!ok) return;
                       setRenameSaved(true);
-                      setRenaming(false);
+                      setRenamingAt(undefined);
                     });
                 }}
               >
@@ -1528,7 +1537,11 @@ function ProviderRow(props: ProviderRowProps) {
                       name="displayName"
                       onChange={(event) => {
                         setRenameSaved(false);
-                        setRenaming(event.currentTarget.value !== props.instance.displayName);
+                        setRenamingAt(
+                          event.currentTarget.value === props.instance.displayName
+                            ? undefined
+                            : { version: props.instance.version },
+                        );
                       }}
                       required
                     />

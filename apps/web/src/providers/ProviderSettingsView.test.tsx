@@ -492,6 +492,21 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
   });
 
+  it("withdraws the name's Save when Configure closes on an unsaved edit", async () => {
+    const user = userEvent.setup();
+    renderExpanded(<ProviderSettingsView {...fixture()} />);
+
+    const save = { name: "Save name for Existing CLI" };
+    await user.type(screen.getByLabelText("Display name for Existing CLI"), " 2");
+    expect(screen.getByRole("button", save)).toBeInTheDocument();
+    const configure = screen.getByRole("button", { name: "Configure Existing CLI" });
+    await user.click(configure);
+    await user.click(configure);
+
+    expect(screen.getByLabelText("Display name for Existing CLI")).toHaveValue("Existing CLI");
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+  });
+
   it("leaves rename feedback empty when saving fails", async () => {
     const user = userEvent.setup();
     const props = fixture({ onRename: vi.fn(async () => false) });
