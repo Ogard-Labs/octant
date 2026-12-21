@@ -38,7 +38,7 @@ import {
   type ThreadListRow,
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
 import { refreshChatTail } from "./chatWindowJoin";
 import { remoteRefusalCopy } from "./remoteConnection";
@@ -384,6 +384,7 @@ function codeRow(
   lastSequence?: number,
   planner?: boolean,
   readState?: MobileHostReadState,
+  lastTurnAt?: string,
 ): MobileInboxRow {
   return {
     hostId,
@@ -391,7 +392,12 @@ function codeRow(
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: threadActivityTime(thread),
+    // A turn is journaled beside the thread, so its last turn is listed apart.
+    freshness: threadActivityTime<string>({
+      updatedAt: thread.updatedAt,
+      quietUpdate: thread.quietUpdate,
+      lastTurnAt,
+    }),
     providerInstanceId: String(thread.providerInstanceId),
     projectId: String(thread.projectId),
     ...restFields(thread),
@@ -421,6 +427,8 @@ interface MobileInboxBootstrapRows {
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
   readonly workActivity?: ReadonlyMap<string, number>;
+  /** When each Code thread's last turn moved; its record does not follow a turn. */
+  readonly codeLastTurns?: ReadonlyMap<string, string>;
   /** What the computer says its person has read, by thread id; empty from one that sends none. */
   readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
@@ -453,6 +461,7 @@ export function normalizeMobileInbox(input: {
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
   readonly workActivity?: ReadonlyMap<string, number>;
+  readonly codeLastTurns?: ReadonlyMap<string, string>;
   readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
@@ -515,6 +524,7 @@ export function normalizeMobileInbox(input: {
           input.codeActivity?.get(String(thread.id)),
           input.codePlannerThreadIds?.has(String(thread.id)) === true,
           input.codeReadState?.get(String(thread.id)),
+          input.codeLastTurns?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -612,6 +622,7 @@ async function fetchMobileInboxBootstrapRows(
     codeActivity: new Map(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
+    codeLastTurns: lastTurnTimes<string>(code?.activity ?? []),
     workActivity: new Map(
       (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),

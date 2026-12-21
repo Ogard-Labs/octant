@@ -3,6 +3,7 @@ import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/activ
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import { threadBoardStatusReasonLabel } from "../threadBoard/threadBoardGrouping";
 import { ActiveWorkView, type ActiveWorkViewProps } from "./ActiveWorkView";
 import type { ActiveWorkHost } from "./useActiveWork";
@@ -229,6 +230,41 @@ describe("the active-work overview", () => {
     expect(onOpen).toHaveBeenCalledWith(mini, code);
     expect(screen.queryByRole("button", { name: /Elsewhere/ })).toBeNull();
     expect(screen.getByText("mini · Open it on mini")).toBeVisible();
+  });
+
+  it("ages a thread the window lists by its own last move, as its sidebar row does, and orders by it", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-25T10:00:00.000Z"), toFake: ["Date"] });
+    try {
+      render(
+        <ListedThreadActivityContext value={new Map([[id("21"), "2026-11-22T09:00:00.000Z"]])}>
+          {view([
+            host({
+              hostId: "studio",
+              client: client(
+                answered([
+                  // The host's time moved when it last looked at the checkout.
+                  row({ title: "Parser thread", updatedAt: "2026-11-25T09:59:50.000Z" }),
+                  row({
+                    title: "Notes thread",
+                    threadId: id("23"),
+                    updatedAt: "2026-11-25T08:00:00.000Z",
+                  }),
+                ]),
+              ),
+            }),
+          ])}
+        </ListedThreadActivityContext>,
+      );
+      const listed = await screen.findByRole("button", { name: /Parser thread/ });
+      const unlisted = screen.getByRole("button", { name: /Notes thread/ });
+      expect(listed.querySelector("time")).toHaveTextContent(/^3d$/);
+      expect(unlisted.querySelector("time")).toHaveTextContent(/^2h$/);
+      expect(
+        unlisted.compareDocumentPosition(listed) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("calls a subagent whose task the reader may not see only a subagent", async () => {

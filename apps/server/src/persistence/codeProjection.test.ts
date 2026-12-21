@@ -254,6 +254,62 @@ describe("CodeProjection", () => {
     }
   });
 
+  it("keeps when a thread's last turn moved apart from its latest operation event", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      appendFixture(journal);
+      let expected: string | null = null;
+      TURN_AND_OTHER_EVENTS.forEach(([event, turn], index) => {
+        const occurredAt = `2026-07-${10 + index}T09:00:00.000Z`;
+        const before = readCodeThreadActivity(connection)[0]?.lastSequence ?? 0;
+        appendOperationEvent(journal, index + 1, "running", event, occurredAt);
+        if (turn) expected = occurredAt;
+        // Every operation event moves the sequence a read cursor compares
+        // against; only a turn moving sets the time a list ages the thread by.
+        const [activity] = readCodeThreadActivity(connection);
+        expect(activity?.lastSequence).toBeGreaterThan(before);
+        expect(activity?.lastTurnAt ?? null).toBe(expected);
+      });
+      expect(expected).toBe("2026-07-18T09:00:00.000Z");
+
+      const rows = projectedRows(connection);
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(projectedRows(connection)).toEqual(rows);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("fills an existing thread's last turn from the journal as the projection would", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      const migration = MIGRATIONS.find(({ name }) => name === "record_code_thread_last_turn");
+      if (migration === undefined) throw new Error("migration missing");
+      const backfill = migration.sql.slice(
+        migration.sql.indexOf("UPDATE code_thread_activity_projection"),
+      );
+      TURN_AND_OTHER_EVENTS.forEach(([event], index) => {
+        appendOperationEvent(
+          journal,
+          index + 1,
+          "running",
+          event,
+          `2026-07-${10 + index}T09:00:00.000Z`,
+        );
+        // What the projection keeps as it applies each event is what the
+        // migration writes for a store that journaled them before it.
+        const projected = lastTurnAtOf(connection);
+        connection.exec("UPDATE code_thread_activity_projection SET last_turn_at = NULL");
+        connection.exec(backfill);
+        expect(lastTurnAtOf(connection)).toBe(projected);
+      });
+      expect(lastTurnAtOf(connection)).toBe("2026-07-18T09:00:00.000Z");
+    } finally {
+      connection.close();
+    }
+  });
+
   it("rebuilds the same rows from a journal whose asks were settled after their turn ended", () => {
     const { connection, journal, projection } = openStore();
     try {
@@ -1197,28 +1253,76 @@ function appendOperationEvent(
   cursor: number,
   state: "running" | "completed",
   event: Record<string, unknown> = { kind: "operation-state", state },
+  occurredAt: string = now,
 ): void {
   journal.append({
     aggregate: { aggregateType: "code-operation", aggregateId: ids.operation },
     expectedVersion: cursor - 1,
     events: [
       {
-        eventId: `8100000b-0000-4000-8000-00000000000${cursor}`,
+        eventId: `8100000b-0000-4000-8000-${String(cursor).padStart(12, "0")}`,
         eventName: "code.operation-event-recorded@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
-        occurredAt: now,
+        occurredAt,
         payload: {
           threadId: ids.thread,
           operationId: ids.operation,
           cursor,
-          occurredAt: now,
+          occurredAt,
           event,
         },
       },
     ],
   });
+}
+
+/** One event of each kind this file can journal, with whether it is a turn moving. */
+const TURN_AND_OTHER_EVENTS: ReadonlyArray<readonly [Record<string, unknown>, boolean]> = [
+  // The state every tool beside the thread reports through.
+  [{ kind: "operation-state", state: "running" }, false],
+  [{ kind: "runtime-turn-started", trigger: "person-message" }, true],
+  [{ kind: "tool-activity", toolCallId: "call-1", toolName: "Read", state: "started" }, true],
+  [{ kind: "turn-stall-noticed", idleMs: 60_000 }, false],
+  [{ kind: "input-settled", ask: "question", requestId: "asked", resolution: "answered" }, true],
+  // The host settles an ask nobody answered; that is not the thread moving.
+  [{ kind: "input-settled", ask: "question", requestId: "left", resolution: "unanswered" }, false],
+  [{ kind: "task-list", taskIds: [] }, true],
+  [{ kind: "conversation-turn-stop-requested" }, true],
+  [
+    {
+      kind: "operation-result",
+      result: { kind: "provider-turn-state", operationId: ids.operation, state: "completed" },
+    },
+    true,
+  ],
+  [{ kind: "operation-state", state: "completed" }, false],
+  // The end the host writes at a restart for a turn it never sent.
+  [
+    {
+      kind: "operation-result",
+      result: {
+        kind: "provider-turn-state",
+        operationId: ids.operation,
+        state: "failed",
+        failure: {
+          category: "failed",
+          message: "Octant restarted before this turn reached its provider.",
+          cause: "restart",
+        },
+      },
+    },
+    false,
+  ],
+];
+
+function lastTurnAtOf(connection: ReturnType<typeof openSqlite>): string | null | undefined {
+  return (
+    connection
+      .prepare("SELECT last_turn_at FROM code_thread_activity_projection WHERE thread_id = ?")
+      .get(ids.thread) as { readonly last_turn_at: string | null } | undefined
+  )?.last_turn_at;
 }
 
 function projectedRows(connection: ReturnType<typeof openSqlite>) {

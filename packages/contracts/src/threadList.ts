@@ -60,6 +60,12 @@ export const ThreadListRow = Schema.Struct({
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
   ...ThreadTurnProgressFields,
   lastSequence: Schema.optional(GlobalSequence),
+  /**
+   * A Code thread's last turn, which its record's `updatedAt` does not follow;
+   * a reader ages and orders the row by the later of the two. Absent for a
+   * thread that never ran a turn, for Chat and Work, and from an older host.
+   */
+  lastTurnAt: Schema.optional(UtcTimestamp),
   waitingSince: Schema.optional(UtcTimestamp),
   ...ThreadLimitedFields,
   ...ThreadTurnFailedFields,

@@ -54,6 +54,21 @@ failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
+Code navigation and Code bootstrap list each thread's journaled activity in
+`activity`: its latest operation position (`lastSequence`, what unread marks
+follow) and, when the thread has run a turn, `lastTurnAt`, the time its last
+turn moved. A Code turn is journaled beside its thread and leaves the thread's
+`updatedAt` alone, so a client ages and orders a Code row by the later of the
+thread's activity time and `lastTurnAt`
+([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
+A row of the [thread list for paired devices](#thread-list-for-paired-devices)
+carries the same `lastTurnAt` for a Code thread. The field is absent for a
+thread with no turn and from a host that predates it; the row then ages from
+the thread's record. Chat rows carry none, since a Chat turn stamps its
+thread as it starts. Work rows carry none either, although a Work turn leaves
+an active thread's record alone: a Work row still ages from its record, and
+its board card from its turns.
+
 A running reply grows on the phone without a thread read. Chat asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
 from each frame with the applier the desktop uses (`chatStreamFrames`, shared in

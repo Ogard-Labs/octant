@@ -29,6 +29,7 @@ import {
 import {
   fullAccessSandboxSupported,
   threadAccessOf,
+  lastTurnTimes,
   threadActivityTime,
   validateQuestionnaireAnswer,
   workThreadAccessOfMode,
@@ -1222,13 +1223,22 @@ async function projectThreads(
     method: "GET",
   });
   if (response.status !== 200) return [];
-  const threads =
+  const view =
     mode === "code"
-      ? decodeHostAnswer(CodeNavigation)(response.body).threads
-      : decodeHostAnswer(WorkThreadBootstrap)(response.body).threads;
-  return threads
+      ? decodeHostAnswer(CodeNavigation)(response.body)
+      : decodeHostAnswer(WorkThreadBootstrap)(response.body);
+  // A Code turn is journaled beside its thread, so its last turn is listed
+  // apart. Work lists none, so a Work thread still counts from its record.
+  const lastTurns = lastTurnTimes<string>(view.activity ?? []);
+  const movedAt = (thread: (typeof view.threads)[number]) =>
+    threadActivityTime<string>({
+      updatedAt: thread.updatedAt,
+      quietUpdate: thread.quietUpdate,
+      lastTurnAt: lastTurns.get(String(thread.id)),
+    });
+  return view.threads
     .filter((thread) => String(thread.projectId) === projectId && thread.lifecycle === "active")
-    .toSorted((a, b) => threadActivityTime(b).localeCompare(threadActivityTime(a)))
+    .toSorted((a, b) => movedAt(b).localeCompare(movedAt(a)))
     .map((thread) => ({ id: String(thread.id), title: thread.title }));
 }
 
