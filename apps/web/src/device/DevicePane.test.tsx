@@ -104,7 +104,9 @@ describe("DevicePane", () => {
       },
       devices: [],
     });
-    expect(screen.getByRole("toolbar")).toHaveTextContent("Not set up");
+    // The card says nothing is set up, so no strip repeats it above.
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByText("Not set up")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("Add one in Xcode › Settings › Components.")).toBeVisible();
     // With nothing set up the bar offers none of the device's buttons.

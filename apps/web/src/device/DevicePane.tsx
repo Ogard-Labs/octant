@@ -209,6 +209,7 @@ export function DevicePane(props: DevicePaneProps) {
       ref={rootRef}
     >
       <DeviceToolbar
+        resting={view.kind === "setup"}
         controls={{
           device: view.kind !== "checking" && view.kind !== "setup" && view.kind !== "pick",
           hardware,
