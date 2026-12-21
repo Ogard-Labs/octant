@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
@@ -2806,7 +2807,7 @@ export function wireWork(deps: WorkDependencies) {
       chat: {
         read: (threadId) => {
           try {
-            return chatService.read(decodeChatThreadId(threadId));
+            return readToolEnabledChatView(persistence, decodeChatThreadId(threadId), chatService);
           } catch {
             return undefined;
           }
@@ -2861,6 +2862,15 @@ export function wireWork(deps: WorkDependencies) {
         },
       },
       hostExport: {
+        chat: {
+          read: (threadId) => {
+            try {
+              return chatService.read(decodeChatThreadId(threadId));
+            } catch {
+              return undefined;
+            }
+          },
+        },
         work: {
           read: async (threadId) => {
             try {
@@ -3244,7 +3254,8 @@ export function wireWork(deps: WorkDependencies) {
     // a reply; the service's read stamps the head version, as the queue does.
     const readChatThreadHead = (threadId: string) => {
       try {
-        return chatService.read(decodeChatThreadId(threadId)).thread;
+        return readToolEnabledChatView(persistence, decodeChatThreadId(threadId), chatService)
+          ?.thread;
       } catch {
         return undefined;
       }
@@ -3658,19 +3669,17 @@ export function wireWork(deps: WorkDependencies) {
       codeStore: codeAttachments,
       workStore: workAttachments,
       readChatAttachment: (threadId, attachmentId) =>
-        persistence
-          .readChatThreadView(decodeChatThreadId(threadId))
-          ?.attachments.find((attachment) => String(attachment.id) === String(attachmentId)),
+        readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.attachments.find(
+          (attachment) => String(attachment.id) === String(attachmentId),
+        ),
       discardChatAttachment: (threadId, attachmentId) =>
         chatService.discardAttachment(threadId, attachmentId).then(() => undefined),
       isTurnOwned: (mode, threadId, attachmentId) => {
         if (mode === "chat")
           return (
-            persistence
-              .readChatThreadView(decodeChatThreadId(threadId))
-              ?.turns.some((turn) =>
-                turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
-              ) ?? false
+            readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns.some((turn) =>
+              turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
+            ) ?? false
           );
         if (mode === "work")
           return workTurnProjection
@@ -3708,6 +3717,11 @@ export function wireWork(deps: WorkDependencies) {
       readonly turnKey?: string;
       readonly actor?: EventActor;
     }): boolean => {
+      if (
+        input.mode === "chat" &&
+        readToolEnabledChatThread(persistence, decodeChatThreadId(input.threadId)) === undefined
+      )
+        return false;
       const turnKey =
         input.turnKey ??
         (input.mode === "chat"
@@ -3858,7 +3872,7 @@ export function wireWork(deps: WorkDependencies) {
     yield* Effect.promise(() => threadMessageQueue.recover());
     const sideTaskForkPorts = {
       chatTurns: (threadId: string) =>
-        persistence.readChatThreadView(decodeChatThreadId(threadId))?.turns,
+        readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns,
       workTurns: (threadId: string) =>
         workTurnProjection.listForThread(decodeWorkThreadId(threadId)),
       codeTurns: (threadId: string) =>

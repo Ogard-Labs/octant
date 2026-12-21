@@ -436,9 +436,7 @@ describe("WorkComposerAdapter interactions", () => {
     await user.keyboard("{Enter}");
 
     expect(onCreateThread).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Pick a Project before sending. Work stays inside its Project folder.",
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a Project before sending.");
 
     rerender(
       <WorkComposerAdapter

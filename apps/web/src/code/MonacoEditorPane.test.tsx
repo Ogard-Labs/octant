@@ -1392,7 +1392,7 @@ describe("MonacoEditorPane language services", () => {
 
   it("says when language services are off, refused, or on another platform, and keeps the editor", async () => {
     for (const [reason, text] of [
-      ["turned-off", "Language services are off. Turn them on in Settings › Code."],
+      ["turned-off", "Language services are off. Turn them on in Settings › Threads & files."],
       [
         "unsupported-platform",
         "Language services are not available here: they run on macOS and Linux, and on Windows outside Strict.",

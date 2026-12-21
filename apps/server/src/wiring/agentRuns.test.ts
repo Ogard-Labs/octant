@@ -26,6 +26,7 @@ const ids = {
 
 function authority(input: {
   readonly workspace?: WindowWorkspace;
+  readonly toolsOff?: true;
   readonly projectLifecycle?: "active" | "archived";
 }) {
   return createAgentRunRouteAuthority({
@@ -34,7 +35,9 @@ function authority(input: {
       readWindowWorkspace: () =>
         input.workspace === undefined ? undefined : { workspace: input.workspace },
       readChatThread: (threadId: unknown) =>
-        String(threadId) === String(ids.chat) ? { id: ids.chat, projectId: undefined } : undefined,
+        String(threadId) === String(ids.chat)
+          ? { id: ids.chat, projectId: undefined, toolsOff: input.toolsOff }
+          : undefined,
       readCodeThread: (threadId: unknown) =>
         String(threadId) === String(ids.code)
           ? { id: ids.code, projectId: ids.project }
@@ -83,6 +86,18 @@ function chatWorkspaceHoldingTheChat(): WindowWorkspace {
 }
 
 describe("AgentRun route authority", () => {
+  it("keeps a Tools off parent out of agent routes for both its window and a Full device", async () => {
+    const routes = authority({ workspace: chatWorkspaceHoldingTheChat(), toolsOff: true });
+    for (const windowId of [ids.window, ids.fullDevice]) {
+      expect(
+        await routes.authorizeParentThread({
+          parentThreadId: decodeAgentRunParentThreadId(String(ids.chat)),
+          windowId: String(windowId),
+        }),
+      ).toBe(false);
+    }
+  });
+
   it("lets the person's Full device read and stop the subagents of a thread whose Project is active here", async () => {
     const routes = authority({});
     for (const threadId of [String(ids.code), String(ids.chat)]) {

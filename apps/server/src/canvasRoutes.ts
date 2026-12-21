@@ -3,6 +3,11 @@ import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
 import type { EventActor } from "@octant/contracts";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
+import {
+  CANVAS_DOCUMENT_IMPORT_MAX_CHARS,
+  decodeCanvasDocumentImportRequest,
+  decodeCanvasDocumentImportResult,
+} from "@octant/contracts/canvas-document-import";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
   canvasImageBlockAssets,
@@ -22,6 +27,7 @@ import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
   buildCanvasDocx,
   buildCanvasSpreadsheetXlsx,
+  canvasDesignPageData,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
@@ -177,6 +183,7 @@ import {
   type CanvasConnectorAppRunGrant,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
+import { loadCanvasJsxTransform } from "./canvas/canvasDesignJsx";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
 import {
   canvasNetworkPreflightResponse,
@@ -461,6 +468,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "action-cancel" &&
       route !== "create" &&
       route !== "import-html" &&
+      route !== "import-document" &&
       route !== "recipes" &&
       route !== "share" &&
       route !== "share-revoke" &&
@@ -1929,6 +1937,71 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         return jsonResponse(decodeCanvasHtmlImportResult(result), 200, origin);
       }
 
+      // A Word document, Markdown file, or PowerPoint file, imported into a
+      // new Canvas. Authorized exactly as a page import is; the file is read
+      // within its format's bounds on the host, before anything is journaled.
+      if (route === "import-document" && request.method === "POST") {
+        const body = await readJson(request, CANVAS_DOCUMENT_IMPORT_MAX_CHARS);
+        if (body.kind === "too-large") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "refused",
+              reason: "too-large",
+              message: "This file is larger than 20 MB, the most Octant imports.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (body.kind === "invalid") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas import request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const pairedPerson =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal);
+        const context = pairedPerson
+          ? await resolveNamedDocumentImportContext(dependencies, authenticatedWindowId, body.value)
+          : await resolveCreateContext(
+              dependencies,
+              authenticatedWindowId,
+              requestedWorkspaceProjectId(body.value),
+            );
+        if (context.kind !== "ok") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "denied",
+              denialCode: context.kind,
+              message:
+                context.kind === "unavailable"
+                  ? context.reason
+                  : "Canvas create is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const result = dependencies.canvasService.importDocument(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+          pairedPerson ? eventActorForPrincipal(principal) : undefined,
+        );
+        return jsonResponse(decodeCanvasDocumentImportResult(result), 200, origin);
+      }
+
       if (route === "share" && request.method === "GET") {
         const shareService = dependencies.canvasShareService;
         if (shareService === undefined) {
@@ -3023,6 +3096,20 @@ async function resolveNamedImportContext(
   return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
 }
 
+async function resolveNamedDocumentImportContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  requestInput: unknown,
+): Promise<AuthorizedCanvasContext> {
+  let request;
+  try {
+    request = decodeCanvasDocumentImportRequest(requestInput);
+  } catch {
+    return { kind: "unauthorized" };
+  }
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
+}
+
 async function resolveThreadReferenceCards(
   dependencies: CanvasRouteDependencies,
   reader: CanvasReader,
@@ -3736,6 +3823,9 @@ async function renderCanvasHtmlFileForReader(
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
+  // A running design's JSX is written as script, so the transform loads
+  // before the file is drawn, as on every other path that draws one.
+  await loadCanvasJsxTransform(definition.blocks);
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(frameTheme === undefined ? {} : { frameTheme }),
@@ -3806,6 +3896,9 @@ async function issueDesignRun(
     startFrameId: String(startFrameId),
     block,
     provenance: definition.provenance,
+    // The tables and sheets it reads come from this same version, which the
+    // reader was just allowed to read.
+    ...(block.data === undefined ? {} : { data: canvasDesignPageData(block, definition.blocks) }),
     // A paired device's page never carries the mark, whatever the switch says:
     // the proxy answers on this machine's loopback host, for a frame here.
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
@@ -4137,6 +4230,7 @@ async function serveDesignPage(
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
       : undefined;
+  await loadCanvasJsxTransform([grant.block]);
   return new Response(
     renderCanvasDesignPage(
       grant.block,
@@ -4145,6 +4239,7 @@ async function serveDesignPage(
       networkBase,
       fonts,
       grant.frameTheme,
+      grant.data,
     ),
     {
       status: 200,

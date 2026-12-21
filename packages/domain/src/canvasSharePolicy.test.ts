@@ -3,16 +3,24 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasVersion,
+  type CanvasBlock,
 } from "@octant/contracts/canvas";
 import { decodeCanvasComment } from "@octant/contracts/canvas-board";
 import {
   CANVAS_SHARE_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+  CANVAS_SHARE_MAX_FOOTNOTE_LENGTH,
+  CANVAS_SHARE_MAX_FOOTNOTES,
   CANVAS_SHARE_SCHEMA_VERSION,
   decodeCanvasStaticExportDocument,
   decodeCanvasStaticExportRequest,
+  type CanvasStaticExportBlock,
 } from "@octant/contracts/canvas-share";
 import { describe, expect, it } from "vitest";
+import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+} from "./canvasDocumentPolicy";
 import { barListExamples } from "./canvasBarListExamples";
 import {
   chartExamples,
@@ -22,6 +30,7 @@ import {
 } from "./canvasChartExamples";
 import { comparisonMatrixExamples } from "./canvasComparisonMatrixExamples";
 import { opsDashboardExample } from "./canvasDashboardExamples";
+import { canvasDesignPageData, canvasSharedDesignPageData } from "./canvasDesignData";
 import { mathExamples } from "./canvasMathExamples";
 import {
   cartPrototypeExample,
@@ -276,6 +285,94 @@ describe("Canvas share policy", () => {
         ],
       },
     ]);
+  });
+
+  it("shares a finished document's header, numbered figures, and notes as plain text", () => {
+    const chart = {
+      blockId: "growth",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+      figure: { caption: "Signups by quarter" },
+    } as const;
+    const text = {
+      blockId: "intro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      // A Canvas and a thread named inline leave as their names alone.
+      text: "Signups grew ([the chart](#block-growth)), as [the plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b) set out.[^fx]\n\n[^fx]: At constant rates, per [the review](octant:thread/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
+    } as const;
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          document: {
+            subtitle: "What changed",
+            status: { label: "Draft", tone: "info" },
+            contents: true,
+            page: { size: "a4", cover: true, header: "Private header" },
+          },
+          blocks: [text, chart],
+        },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    // The page setup is for paper on this host; the share carries the reading.
+    expect(receipt.document.document).toEqual({
+      subtitle: "What changed",
+      status: { label: "Draft", tone: "info" },
+      contents: true,
+      figures: [{ blockId: "growth", label: "Figure 1", caption: "Signups by quarter" }],
+      notes: [{ number: 1, text: "At constant rates, per the review." }],
+    });
+    const { figure: _figure, ...plainChart } = chart;
+    expect(receipt.document.blocks).toEqual([
+      {
+        ...text,
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        text: "Signups grew (Figure 1), as the plan set out.[1]",
+      },
+      { ...plainChart, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION },
+    ]);
+  });
+
+  it("holds a document's notes to the bounds the write policy holds them to", () => {
+    expect(CANVAS_DOCUMENT_MAX_FOOTNOTES).toBe(CANVAS_SHARE_MAX_FOOTNOTES);
+    expect(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH).toBe(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH);
+  });
+
+  it("shares an older block's notes within the share's bounds", () => {
+    // A block written before the finished-document version is not held to the
+    // note bounds when it is saved, so the share holds it instead.
+    const older = {
+      blockId: "intro",
+      schemaVersion: 38,
+      kind: "rich-text",
+      text: `One[^a] two[^b]\n\n[^a]:\n[^b]: ${"long ".repeat(1_000).trim()}`,
+    } as const;
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [older],
+        },
+      }),
+      context,
+    });
+    const notes = receipt.document.document?.notes ?? [];
+    expect(notes.map((note) => note.number)).toEqual([2]);
+    expect(notes[0]?.text).toHaveLength(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH);
+    expect(notes[0]?.text.endsWith("…")).toBe(true);
   });
 
   it("shares a funnel, a radar, and a sankey with every stage, axis, and flow", () => {
@@ -795,6 +892,7 @@ describe("Canvas share policy", () => {
       brand: { "color-primary": "#1a73e8", "radius-card": "8px" },
       frames: [{ ...onboardingFlowExample.frames[0], notes: "Open with the demo." }],
       assets: [{ assetId: "shot", source: { kind: "browser-capture", captureId } }],
+      components: [{ componentId: "chip", name: "Chip", html: '<span class="chip">New</span>' }],
     };
     const diagram = {
       blockId: "arch",
@@ -827,9 +925,12 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(35);
-    const { assets: _assets, ...withoutAssets } = design;
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(47);
+    // A share names blocks up to the newest Canvas version.
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
+    // A design's instances leave as drawn, so its components stay behind.
+    const { assets: _assets, components: _components, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {
         ...withoutAssets,
@@ -840,6 +941,139 @@ describe("Canvas share policy", () => {
     ]);
     expect(JSON.stringify(receipt.document)).not.toContain(captureId);
     expect(JSON.stringify(receipt.document)).not.toContain("Open with the demo.");
+    expect(JSON.stringify(receipt.document)).not.toContain('class=\\"chip\\"');
+  });
+
+  it("shares the tables a running design reads and leaves its motion behind", () => {
+    const sales = {
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const teaser = {
+      ...onboardingFlowExample,
+      runsScript: true,
+      motion: { seconds: 8 },
+      data: [{ name: "sales", blockId: "sales" }],
+    };
+    const receipt = exportStaticDocument({
+      request: {
+        ...request,
+        consent: { ...request.consent, acknowledgedMarkupSharedAsWritten: true },
+      },
+      current: {
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          provenance: { ...current.definition.provenance, mode: "work" },
+          blocks: [sales, teaser],
+        },
+      },
+      context,
+    });
+    const document = decodeCanvasStaticExportDocument(receipt.document);
+    expect(document.blocks[1]).toMatchObject({
+      kind: "design",
+      runsScript: true,
+      data: [{ name: "sales", blockId: "sales" }],
+    });
+    expect(document.blocks[1]).not.toHaveProperty("motion");
+  });
+
+  it("gives a running design the same rows from a share as in Octant, without a totals row", () => {
+    const sheet = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "amount", label: "Amount", type: "number", total: "sum" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Rent", 100] },
+            { id: "r2", cells: ["Food", 200] },
+          ],
+        },
+      ],
+    });
+    const calculator = {
+      ...onboardingFlowExample,
+      runsScript: true,
+      data: [{ name: "budget", blockId: "budget" }],
+    };
+    const version = {
+      ...current,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      definition: {
+        ...current.definition,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        provenance: { ...current.definition.provenance, mode: "work" },
+        blocks: [sheet("budget"), calculator, sheet("summary")],
+      },
+    };
+    const receipt = exportStaticDocument({
+      request: {
+        ...request,
+        consent: { ...request.consent, acknowledgedMarkupSharedAsWritten: true },
+      },
+      current: version,
+      context,
+    });
+    const live = decodeCanvasVersion(version).definition.blocks;
+    const liveDesign = live.find(
+      (block): block is Extract<CanvasBlock, { readonly kind: "design" }> =>
+        block.kind === "design",
+    );
+    const sharedDesign = receipt.document.blocks.find(
+      (block): block is Extract<CanvasStaticExportBlock, { readonly kind: "design" }> =>
+        block.kind === "design",
+    );
+    if (liveDesign === undefined || sharedDesign === undefined) {
+      throw new Error("Expected the design in the Canvas and in its share.");
+    }
+    const inOctant = canvasDesignPageData(liveDesign, live);
+    expect(inOctant.sources.budget).toMatchObject({
+      sheets: [
+        {
+          rows: [
+            { item: "Rent", amount: 100 },
+            { item: "Food", amount: 200 },
+          ],
+        },
+      ],
+    });
+    expect(canvasSharedDesignPageData(sharedDesign, receipt.document.blocks)).toEqual(inOctant);
+    const rowIds = (blocks: ReadonlyArray<{ readonly blockId: unknown }>, blockId: string) => {
+      const block = blocks.find((candidate) => String(candidate.blockId) === blockId) as
+        | {
+            readonly blockId: unknown;
+            readonly sheets: ReadonlyArray<{
+              readonly rows: ReadonlyArray<{ readonly id: unknown }>;
+            }>;
+          }
+        | undefined;
+      return block?.sheets[0]?.rows.map((row) => String(row.id));
+    };
+    // A sheet no design reads still carries its totals as a last row.
+    expect(rowIds(receipt.document.blocks, "summary")).toEqual(["r1", "r2", "totals"]);
+    expect(rowIds(receipt.document.blocks, "budget")).toEqual(["r1", "r2"]);
+    // A public link leaves the sheet the same way.
+    const payload = buildCanvasPublicShareDocument({
+      definition: decodeCanvasVersion(version).definition,
+      publishedAt: "2026-10-20T10:00:00.000Z",
+      markupAcknowledged: true,
+    });
+    expect(rowIds(payload.blocks, "budget")).toEqual(["r1", "r2"]);
+    expect(rowIds(payload.blocks, "summary")).toEqual(["r1", "r2", "totals"]);
   });
 
   it("refuses a brand value that could load something, and never lets private notes block or leave with a share", () => {
@@ -1521,6 +1755,118 @@ describe("a public link's payload", () => {
         schemaVersion: Math.min(CANVAS_SCHEMA_VERSION, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION),
       },
     ]);
+  });
+
+  it("leaves a sheet's rules, banding, and bars on the host and carries its totals as a row", () => {
+    const sheet = {
+      blockId: "budget",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            {
+              id: "team",
+              label: "Team",
+              type: "text" as const,
+              validation: { kind: "list" as const, values: ["Design", "Platform"] },
+            },
+            { id: "cost", label: "Cost", type: "number" as const, total: "sum" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", 120] },
+            { id: "totals", cells: ["Platform", 80] },
+          ],
+          banded: true,
+          dataBars: [{ ruleId: "bars", range: "B1:B2" }],
+        },
+      ],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.blocks).toEqual([
+      {
+        ...sheet,
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        sheets: [
+          {
+            sheetId: "plan",
+            name: "Plan",
+            columns: [
+              { id: "team", label: "Team", type: "text" },
+              { id: "cost", label: "Cost", type: "number" },
+            ],
+            rows: [
+              { id: "r1", cells: ["Design", 120] },
+              { id: "totals", cells: ["Platform", 80] },
+              { id: "totals-2", cells: ["Total", 200] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("starts a dashboard unfiltered and draws a chart's series together", () => {
+    const sheet = {
+      blockId: "orders",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" as const },
+            { id: "north", label: "North", type: "number" as const },
+            { id: "south", label: "South", type: "number" as const },
+          ],
+          rows: [{ id: "r1", cells: ["Jan", 3, 4] }],
+        },
+      ],
+    };
+    const chart = {
+      blockId: "by-month",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      smallMultiples: true as const,
+      series: [],
+      sourceSheet: {
+        blockId: "orders",
+        sheetId: "q1",
+        categoryRange: "A1:A1",
+        series: [
+          { label: "North", valueRange: "B1:B1" },
+          { label: "South", valueRange: "C1:C1" },
+        ],
+      },
+    };
+    const board = {
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "dashboard" as const,
+      title: "Orders",
+      cells: [{ blockId: "by-month" }],
+      filters: ["month"],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet, chart, board]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    const shared = (blockId: string) =>
+      payload.blocks.find((block) => String(block.blockId) === blockId);
+    expect(shared("by-month")).not.toHaveProperty("smallMultiples");
+    expect(shared("board")).not.toHaveProperty("filters");
+    expect(shared("board")).toMatchObject({ cells: [{ blockId: "by-month" }] });
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {

@@ -594,6 +594,10 @@ export type ChatThreadBranchOrigin = typeof ChatThreadBranchOrigin.Type;
 
 export const ChatThread = Schema.Struct({
   id: ChatThreadId,
+  /** Creation-only. A missing field preserves ordinary Chat authority. */
+  toolsOff: Schema.optional(Schema.Literal(true)),
+  /** Host fingerprint of a direct text endpoint. Older restricted rows stay on local Ollama. */
+  toolsOffEndpointDigest: Schema.optional(ContentDigest),
   projectId: Schema.optional(ProjectId),
   title: NonEmptyTrimmedString,
   lifecycle: Schema.Literals(["active", "archived", "deleting", "deleted"]),
@@ -666,7 +670,28 @@ export const ChatThread = Schema.Struct({
   updatedAt: UtcTimestamp,
 })
 
-  .check(Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id));
+  .check(
+    Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id),
+    Schema.makeFilter(
+      (thread) => thread.toolsOffEndpointDigest === undefined || thread.toolsOff === true,
+    ),
+    Schema.makeFilter(
+      (thread) =>
+        thread.toolsOff === undefined ||
+        (thread.projectId === undefined &&
+          thread.branchedFrom === undefined &&
+          thread.researchEnabled === false &&
+          thread.researchRouting === "automatic" &&
+          thread.offeredExtensionIds === undefined &&
+          thread.modelOptionValues === undefined &&
+          thread.multiModelPool === undefined &&
+          thread.handoffWarning === undefined &&
+          thread.usageResume === undefined &&
+          thread.usageLimitHandoff === undefined &&
+          thread.releasedStopId === undefined &&
+          thread.restartContinuationOff === true),
+    ),
+  );
 export type ChatThread = typeof ChatThread.Type;
 
 /**
@@ -714,6 +739,28 @@ const ChatThreadCommandFields = {
 } as const;
 
 const PromptText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000_000));
+
+// Neither input extends an ordinary Chat command. An older host must reject
+// the new kind even if it ignores unknown fields on familiar commands.
+const ToolsOffChatCreation = Schema.Struct({
+  toolsOff: Schema.Literal(true),
+  title: NonEmptyTrimmedString,
+  providerInstanceId: ProviderInstanceId,
+  modelId: ProviderModelId,
+});
+const ToolsOffChatMessage = Schema.Struct({
+  ...ChatThreadCommandFields,
+  submissionId: ChatSubmissionId,
+  prompt: PromptText,
+});
+export const decodeToolsOffChatCreation = Schema.decodeUnknownSync(
+  ToolsOffChatCreation,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeToolsOffChatMessage = Schema.decodeUnknownSync(
+  ToolsOffChatMessage,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const CreateChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-chat-thread"),
@@ -1243,6 +1290,23 @@ export const ChatCommand = Schema.Union([
   ThreadFollowUpCommand,
 ]);
 export type ChatCommand = typeof ChatCommand.Type;
+
+// Only the authenticated route accepts the extra kinds. Internal senders
+// (routines, agents, retries) keep the ordinary ChatCommand decoder.
+export const decodeChatRouteCommand = Schema.decodeUnknownSync(
+  Schema.Union([
+    ChatCommand,
+    Schema.Struct({
+      kind: Schema.Literal("create-tools-off-chat-thread"),
+      ...ToolsOffChatCreation.fields,
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("send-tools-off-chat-turn"),
+      ...ToolsOffChatMessage.fields,
+    }),
+  ]),
+  STRICT_DECODE_OPTIONS,
+);
 
 export const ChatFailureCategory = Schema.Literals([
   "unavailable",

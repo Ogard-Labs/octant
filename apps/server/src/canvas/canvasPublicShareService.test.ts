@@ -12,6 +12,7 @@ import {
 import { decodeCanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import {
   decodeCanvasPublicShareDocument,
+  decodeCanvasPublicShareRecord,
   decodeCanvasPublicShareServiceUrl,
   decodeCanvasPublicShareCreated,
   type CanvasPublicShareDocument,
@@ -366,6 +367,42 @@ describe("public links", () => {
     }
     expect(h.service.calls[0]?.input.expiry).toEqual({ kind: "days", days: 30 });
   });
+
+  it.each(["-", "_", "A"])(
+    "journals the complete link when the share id begins with %s",
+    async (first) => {
+      const h = harness();
+      h.turnOn();
+      const publicShareId = `${first}bCdEfGhIjKlMnOpQrSt_Q`;
+      const url = `${serviceUrl}/s/${publicShareId}`;
+      vi.spyOn(h.links, "publish").mockResolvedValue({
+        kind: "published",
+        record: decodeCanvasPublicShareRecord({
+          publicShareId,
+          canvasId,
+          url,
+          serviceUrl,
+          versionId,
+          sequence: 1,
+          publishedAt: now,
+          updatedAt: now,
+          expiresAt: null,
+          passwordProtected: false,
+          status: "active",
+        }),
+      });
+
+      const { decided } = await publish(h);
+      if (decided.kind !== "exported") throw new Error("Expected a recorded export.");
+      expect(decided.record.outcome).toEqual({
+        kind: "receipt",
+        receipt: { kind: "link", href: url, ...(first === "A" ? { remoteId: publicShareId } : {}) },
+      });
+      expect(JSON.parse(h.journalText())).toContainEqual(
+        expect.objectContaining({ eventName: "canvas.export@1", payload: decided.record }),
+      );
+    },
+  );
 
   it("shows every generated image on the card and sends exactly those images with the document", async () => {
     const imageId = "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a";

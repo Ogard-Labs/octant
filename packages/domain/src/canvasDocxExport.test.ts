@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { buildCanvasDocx } from "./canvasDocxExport";
 
-function sampleDocument(blocks: ReadonlyArray<unknown>) {
+function sampleDocument(blocks: ReadonlyArray<unknown>, document?: unknown) {
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Q3 Launch Plan",
     blocks,
+    ...(document === undefined ? {} : { document }),
     sourceManifest: [],
     provenance: {
       hostId: "33333333-3333-4333-8333-333333333333",
@@ -134,5 +135,117 @@ describe("buildCanvasDocx", () => {
     expect(text).not.toContain("sk-1234567890abcdefghijklmnop");
     expect(text).not.toContain("/Users/alice/private/key.pem");
     expect(text).toContain("[redacted]");
+  });
+
+  it("writes a finished document: header, contents field, numbered captions, Word footnotes, and the page", () => {
+    const text = new TextDecoder().decode(
+      buildCanvasDocx(
+        sampleDocument(
+          [
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "heading",
+              blockId: "h1",
+              level: 2,
+              text: "Summary",
+            },
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "rich-text",
+              blockId: "p1",
+              text: "Costs fell ([the table](#block-t1)).[^ops]\n\n[^ops]: Operations only.",
+            },
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "heading",
+              blockId: "h2",
+              level: 3,
+              text: "Detail",
+            },
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "table",
+              blockId: "t1",
+              columns: [{ id: "team", label: "Team", type: "text" }],
+              rows: [{ id: "r1", cells: ["Ops"] }],
+              figure: { caption: "Costs by team" },
+            },
+          ],
+          {
+            subtitle: "What changed",
+            byline: "Finance",
+            date: "2026-10-04",
+            status: { label: "Draft", tone: "info" },
+            contents: true,
+            page: {
+              size: "letter",
+              margins: "narrow",
+              cover: true,
+              header: "Board pack",
+              pageNumbers: true,
+            },
+          },
+        ),
+      ),
+    );
+    expect(text).toContain('<w:pStyle w:val="Subtitle"/>');
+    expect(text).toContain("Finance · 4 October 2026 · Draft");
+    expect(text).toContain('<w:br w:type="page"/>');
+    expect(text).toContain('TOC \\o "1-4" \\h \\z \\u');
+    // The reference reads as the table's number, and the call is Word's own footnote.
+    expect(text).toContain("Costs fell (Table 1).");
+    expect(text).toContain('<w:footnoteReference w:id="1"/>');
+    expect(text).toContain("word/footnotes.xml");
+    expect(text).toContain("Operations only.");
+    expect(text).not.toContain("[^ops]");
+    expect(text).toContain('w:instr=" SEQ Table \\* ARABIC "');
+    expect(text).toContain("<w:tblHeader/>");
+    expect(text).toContain('<w:tblStyle w:val="CanvasTable"/>');
+    // Letter paper inside narrow margins, a running header, page numbers, and no running text on the cover.
+    expect(text).toContain('<w:pgSz w:w="12240" w:h="15840"/>');
+    expect(text).toContain('w:top="680"');
+    expect(text).toContain("<w:titlePg/>");
+    expect(text).toContain("word/header1.xml");
+    expect(text).toContain("Board pack");
+    expect(text).toContain("NUMPAGES");
+    expect(text).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+    );
+  });
+
+  it("writes a plain document as it always was, with no parts it does not need", () => {
+    const text = new TextDecoder().decode(
+      buildCanvasDocx(
+        sampleDocument([
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            blockId: "p1",
+            text: "Plain.",
+          },
+        ]),
+      ),
+    );
+    expect(text).toContain("<w:sectPr/>");
+    expect(text).not.toContain("word/footnotes.xml");
+    expect(text).not.toContain("word/header1.xml");
+  });
+
+  it("writes a Canvas or a thread named inline as its name", () => {
+    const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    const text = new TextDecoder().decode(
+      buildCanvasDocx(
+        sampleDocument([
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            blockId: "p1",
+            text: `As [the plan](octant:canvas/${id}) and [the review](octant:thread/${id}) say.`,
+          },
+        ]),
+      ),
+    );
+    expect(text).toContain("As the plan and the review say.");
+    expect(text).not.toContain("octant:");
   });
 });

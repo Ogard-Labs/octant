@@ -102,12 +102,12 @@ export function CodeOverview(props: CodeOverviewProps) {
   if (props.controller.status === "disconnected") {
     return (
       <OctantEmpty
-        action={{ label: "Retry Code", onClick: props.controller.retry }}
-        eyebrow="Code workspace"
-        message={props.controller.errorMessage ?? "The local Code service is unavailable."}
+        action={{ label: "Retry", onClick: props.controller.retry }}
+        eyebrow="Workspace"
+        message={props.controller.errorMessage ?? "The local thread service is unavailable."}
         role="alert"
         state="disconnected"
-        title="Code is disconnected"
+        title="Connection lost"
       />
     );
   }
@@ -117,8 +117,8 @@ export function CodeOverview(props: CodeOverviewProps) {
       <OctantEmpty
         {...(unavailable === undefined
           ? {}
-          : { action: { label: "Retry Code", onClick: props.controller.retry } })}
-        eyebrow="Code workspace"
+          : { action: { label: "Retry", onClick: props.controller.retry } })}
+        eyebrow="Workspace"
         {...(props.controller.errorMessage === undefined
           ? {}
           : { message: props.controller.errorMessage })}
@@ -126,20 +126,20 @@ export function CodeOverview(props: CodeOverviewProps) {
         state={unavailable === undefined ? "loading" : "warning"}
         title={
           unavailable !== undefined
-            ? "Code thread unavailable"
+            ? "Thread unavailable"
             : props.controller.status === "conflict-reload"
-              ? "Reloading Code thread"
-              : "Loading Code thread"
+              ? "Reloading thread"
+              : "Loading thread"
         }
       />
     );
   }
   const { checkout, thread } = view;
   return (
-    <section aria-label="Code overview" className="project-overview code-overview">
+    <section aria-label="Thread overview" className="project-overview code-overview">
       <header className="project-overview__toolbar code-overview__toolbar">
         <div className="project-overview__identity code-overview__identity">
-          <span className="project-overview__type">Code thread</span>
+          <span className="project-overview__type">Thread</span>
           <h1 className="project-overview__name">{thread.title}</h1>
           <div className="code-overview__meta">
             <span className="code-overview__lifecycle">
@@ -182,7 +182,7 @@ export function CodeOverview(props: CodeOverviewProps) {
         </span>
       </section>
 
-      <section aria-label="Code status summary" className="code-overview__summary">
+      <section aria-label="Thread status summary" className="code-overview__summary">
         <article className="code-overview__card code-overview__card--delivery">
           <div>
             <span className="code-overview__eyebrow">Delivery</span>
@@ -236,7 +236,7 @@ export function CodeOverview(props: CodeOverviewProps) {
         </div>
       </section>
       {props.onOpenReview === undefined && props.onOpenSurface === undefined ? null : (
-        <nav aria-label="Code workspace surfaces" className="project-overview__actions">
+        <nav aria-label="Thread tools" className="project-overview__actions">
           {props.onOpenReview === undefined ? null : (
             <OctantButton
               className="project-button"
@@ -418,7 +418,7 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
   const coordination = onProjectPage ? <CodeProjectCoordination {...props} /> : null;
 
   return (
-    <section aria-label="Code Project Overview" className="code-project-overview">
+    <section aria-label="Project overview" className="code-project-overview">
       {sessions}
       {!onProjectPage ? (
         <>
@@ -535,7 +535,7 @@ function CodeProjectSessions(props: {
           .filter(Boolean)
           .join(" · ");
   return (
-    <section aria-label="Code sessions" className="code-project-overview__sessions">
+    <section aria-label="Project threads" className="code-project-overview__sessions">
       <header className="code-project-overview__section-header">
         <h2>Threads</h2>
         {count === undefined ? null : <span className="code-project-overview__count">{count}</span>}
@@ -615,7 +615,7 @@ function CodeProjectThreadRow(props: {
     <article className="code-project-thread">
       {renaming && props.onRename !== undefined ? (
         <ThreadRenameField
-          label="Rename Code thread"
+          label="Rename thread"
           onCancel={() => setRenaming(false)}
           onRename={(title) => {
             setRenaming(false);
@@ -1006,9 +1006,9 @@ function CodeProjectQuickStart(props: {
   });
   const onChangeNewThreadWorkspace = props.onChangeNewThreadWorkspace;
   return (
-    <section aria-label="Code quick start" className="code-project-overview__quick-start">
+    <section aria-label="Project quick start" className="code-project-overview__quick-start">
       <header className="code-project-overview__section-header">
-        <h2>Start a Code thread</h2>
+        <h2>Start a new thread</h2>
       </header>
       {props.onCreateThread === undefined ? (
         <p className="code-project-overview__note" role="status">

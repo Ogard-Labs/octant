@@ -171,14 +171,12 @@ tool (its Computer card), under
 
 ## Navigation and Projects
 
-The window is mode-first: the Work and Code icon buttons among the window's own
-controls (Work presents the Chat and Work domains together; see
-[architecture](../architecture.md#modes-chat-work-and-code)), a persistent left
-sidebar with mode-aware destinations, Projects and threads, and settings (the
-sidebar's anatomy is in [Sidebar](workspace-presentation.md#sidebar)); an
-a central workspace on one sheet whose top row is its columns' headers; and an
-optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
-never the navigation grammar.
+The desktop opens conversations from one persistent sidebar. Its
+[header](workspace-presentation.md#sidebar) contains **New thread** and
+**Search threads**. The rail, sheet, pane headers and optional right dock
+keep their places. The server retains the thread kinds and their layouts
+([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
+row activates its original route and permissions.
 
 **Continue from phone** appears in the receiving desktop window’s notice
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
@@ -197,13 +195,10 @@ If the file has left the comparison, Review says so and never substitutes a
 finished run’s diff. An expired or inaccessible location leaves the workspace
 alone and the window says it could not open it.
 
-**Home** leads the places: first in the icon rail, above Inbox, and among the
-sidebar's own actions when no rail stands beside it. It closes any reader and
-puts the active pane back on its mode's start screen (Code Home in Code), and
-it is current while that start screen shows. The `home` keybinding
-(Mod+Shift+H by default) does the same. A New thread draft shares the start
-screen's composer scope, so its unsent text comes back with it. Before Home,
-the start screen had no way back once a person left it.
+**Home** leads the icon rail above Inbox. It also appears in the sidebar
+when the rail is hidden. Home and Mod+Shift+H open the same
+[page](#new-thread-and-home) over whichever conversation or draft is in
+front. Back returns to the workspace with an unsent draft intact.
 
 **A new thread takes the whole window.** Started while the window shows a split,
 New thread (the sidebar header's or the window controls' button, the key, the palette, a Project's own
@@ -220,7 +215,7 @@ whose tooltip names the `new-thread` key. The list holds no row for it: a row un
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
 (`command-palette`, Mod+K by default; thread search keeps its own key,
 `thread-search`, Mod+Shift+K) lists, besides threads, the pages the rail and sidebar open (Home,
-Inbox, Agents, Artifacts, Projects, and in Work and Code Board and Automations),
+Inbox, Agents, Artifacts, Projects, Board and, for Work and Code, Automations),
 every Settings page that needs no native capability, New thread, Show or hide
 the sidebar, and the dock tools the thread can open. The palette also lists
 the focused pane's named bar controls — every button, menu row and view
@@ -479,18 +474,25 @@ than the column on each side, and it keeps
 **Manage** button on each of them repeated one word down the page until
 December 2026. Settings
 rows split into **Context** (Memory, Instructions ([Octant instructions](octant-instructions.md#settings)), Design system on a Work or Code Project ([Project design systems](design-systems.md#the-design-system-panel)), Brand kit, Canvases) and **Access and
-limits** (Provider access, Guardrail level, Developer tools on a Work
-Project, Disposable desktop, Status file, Spend ceiling); a group with no
-rows is not drawn. **Guardrail level** shows the level the Project's threads
-start at and where it came from, changeable in one click, and is the same row
-in Work and Code. **Developer tools** is the Work Project's switch for
-showing developer surfaces (Git panels, pull request and review surfaces,
-issue-tracker integrations, and the worktree and checkout pickers), off by
-default, set only by a person. Its row says it changes what the Project shows,
-not what its threads may do: a Work thread has the same shell, Git, and tools
-as a Code thread at the same level either way
-([Modes](../architecture.md#modes-chat-work-and-code)). Built today it shows
-Project actions. A local Work Project's terminal shows whatever the switch says
+limits** (Provider access, Guardrail level, Developer tools, Disposable
+desktop, Status file, Spend ceiling). A group with no rows is omitted.
+**Guardrail level** shows the level the Project's threads start at and
+where it came from. The same row changes it in Work and Code.
+
+For a Code Project, **Developer tools** is a display preference on this
+device, on by default. When the person hides developer tools, the
+overview shows **Folders** and keeps the same Git repository. It omits
+Project actions and review settings. Drafts omit routine branch controls.
+Environment hides checkout details, changes and pull requests.
+The dock stops suggesting Review, Pull requests, Tests, Debug and simulator
+tools. An explicit branch or managed worktree choice remains visible so the
+person can see where the work will run. Open tabs and sessions keep running.
+The setting grants or revokes no permission and leaves other devices alone.
+
+A Work Project keeps its existing host setting, off by default, set only
+by a person. It controls saved Project actions. The thread's tools still
+follow the [guardrail level](approvals.md#guardrail-levels-and-strict).
+A local Work Project's terminal remains available either way
 ([Project terminals](#project-and-provider-terminals)). On a server Work Project its
 existing Settings → Permissions → Servers row instead offers the same default-off
 presentation choice for saved actions; that row offers the person's Project
@@ -500,18 +502,18 @@ Only this window's bound Work Project offers **Open terminal** in that row;
 the shell has Full remote SSH access and closes when the panel or that
 presentation closes. Saved action authority remains separate. No general
 tools pane is enabled ([Server Projects](server-projects.md#threads)).
-Code Projects have no such row, since Code always shows them. Over an application ground the cards keep the
+Over an application ground the cards keep the
 opaque card step even under Glass, and the header's text takes the start
 screen's page-colour glow: set straight on the ground, the overview's rows
 read through the ground's letters (October 2026).
-Work's sidebar lists Chat and Work Projects only, with Work Projects bound to a
-folder on a registered server beside them under **On your servers**
-([Server Projects](server-projects.md)). When it has none and Code
-has at least one, the empty Projects line says the Projects are in Code and
-offers Switch to Code; a host with no Projects in any mode keeps "No Projects
-yet."
+The desktop lists active Projects from each enabled kind. A folder on a
+registered server stays under **On your servers**
+([Server Projects](server-projects.md)). A Project action opens a draft for
+that binding, including older Chat and Work bindings.
 
-The Add folder browser reads one directory at a time from the confined home root.
+**Add folder** opens the folder picker even with an older Chat thread in
+front. The folder browser reads one directory at a time from the confined
+home root.
 Because a filesystem call on a cloud-synced or network-mounted entry can block
 indefinitely, the host checks a few entries at a time, bounds each entry's checks
 and the whole listing, and lists an entry it cannot verify within the budget as a
@@ -527,21 +529,20 @@ The Project tree places each active thread under its listed Project or under
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
-group's collapse as it was. The sidebar arranges a mode's threads in two
-ways, **List** and **Project tree**, which are alternative views of the same
-threads; the list is never shown as a duplicate beneath the Project tree.
+group's collapse as it was. The sidebar arranges threads from all enabled
+kinds in one **List** or **Project tree**. Both show the same conversations.
 **Folders** stands beside them behind its own setting
 ([Sidebar thread folders](#sidebar-thread-folders)). There is no third
 arrangement that groups the same rows by day (maintainer decision,
 2026-12-20). The Activity feed was one: it drew the list's rows over the
 list's foot and differed only in its headings (Pinned, Priority, Today,
 Yesterday, a weekday, Earlier, with Earlier folded). The day headings are
-what its removal gives up, and every row already shows its age. **List** is
-each mode's default until a person
-picks another arrangement, and each mode keeps its own pick. The pick is
-stored under the words it was first saved with: `status` for the list, `off`
-for the Project tree and `folders`; a stored `on`, the feed's word, reads as
-the list, so a window that had chosen the feed opens on the list. By default
+what its removal gives up, and every row already shows its age. The sidebar
+keeps one arrangement across conversations. Until the person chooses one,
+read the first saved arrangement from Work, Code and Chat in that order.
+Leave those older choices intact. Use **List** if there is no saved choice.
+The stored values are `status` for List, `off` for Project tree and `folders`
+for Folders. Treat an older `on` as List. By default
 the list has no status headings. While any thread is pinned or a coordinator
 is listed, they stand first under a **Pinned** heading and the rest follows
 with no heading of its own, in the order a person acts on it: the threads
@@ -631,11 +632,10 @@ state on its own; in the middle of a long list it moved rows around and could
 scroll out of sight. Each
 heading is a fold button (`aria-expanded`) with its count and a chevron;
 folded, it keeps the count and still shows the thread the workspace has open,
-and a search shows every match. The window remembers each mode's folded
-headings across a reload, as session storage, so other windows keep their own.
-A mode with no threads at all shows a short first-run note in the list
-instead of an empty one: "No threads yet" in the secondary ink, then
-"Start one from the composer. Your threads gather here." A search or filter
+and a search shows every match. Session storage keeps folded headings
+across a reload in this window. With no threads in any enabled kind, the
+list shows “No threads yet” in secondary ink, followed by
+“Start one from the composer. Your threads gather here.” A search or filter
 that matched nothing keeps its own message, which says nothing was deleted.
 When every listed thread is snoozed, the list says **All
 threads are snoozed**. If the shelf is closed, a secondary button, **Show
@@ -694,15 +694,14 @@ the row opens the thread, whose card answers it. The arrangement belongs to the
 local list above them, and giving the server group the answers would mean
 moving it out of that list for one group.
 
-Chat, Work, and Code keep the active mode's sidebar current with projection-only
+Chat, Work and Code keep the shared sidebar current with projection-only
 navigation reads ([routes](host-reads-and-commands.md#sidebar-navigation-reads)).
 Work bootstrap still validates Project roots, while
 the Work navigation read uses only active Work Project and thread projections plus
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
 recover them; available and unavailable checkouts are not re-probed, and the
-sidebar timer never walks the checkout tree. Inactive modes and hidden windows
-pause those refreshes so background ticks do not contend with the next
-interaction.
+sidebar timer never walks the checkout tree. Hidden windows pause refreshes
+so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
 
@@ -1096,10 +1095,10 @@ across Projects (maintainer decisions, 2026-12-12). They start off
 registers no folder agent tools, serves no sidebar folder fetches, and keeps any
 previously saved folder data intact on disk until the setting is turned back on.
 
-- **Scope and cardinality:** Folders are global across Projects and persisted
-  separately per mode (`chat`, `work`, `code`, with the visible Work sidebar
-  using `work` and Code using `code`). Each thread belongs to at most one folder
-  at a time so folder counts stay honest.
+- **Scope and cardinality.** Folders span Projects. Storage remains scoped
+  to the original kind. A move uses the dragged thread's identity and
+  waits for its matching folder list, even if the active pane changes.
+  Each thread belongs to at most one folder at a time.
 - **Persistence:** Folders, thread memberships, and folder rules live locally in
   the host event journal and its rebuildable SQLite projection beside shell
   settings, with zero cloud sync or telemetry.
@@ -1768,10 +1767,9 @@ thread always opens beside it, so the row keeps the way back to the
 conversation.
 
 A thread row drags out of the sidebar the same way from either arrangement,
-the list or the Project tree. Chat and Work threads share that list but not a
-layout, so a row is dragged as the kind of thread it is, and a row of the
-other mode dropped on a pane opens the way its click does, the window
-following it to that mode, where the host would refuse to place it.
+the list or the Project tree. The row retains its original thread kind.
+Dropping a different kind on a pane opens the thread in its own layout,
+following the same host checks as a click.
 
 **Moving tabs and showing them side by side.** A tab drags the way a pane's
 title row does, through the same drop rules: dropped on another pane's edge it
@@ -2127,6 +2125,25 @@ binaries show the read-only notice. A server Code Project's thread places only a
 path relative to its folder, since an absolute one could name either machine. A
 refusal is one line above the viewer, naming the path and the host's reason.
 
+### Threads in a paired browser
+
+The paired browser lists authorized conversations from one computer.
+Pinned threads come first, then the most recently updated threads.
+A continuation link or row selects both the kind and thread id on that
+computer. The list omits private Project conversations and withholds
+[Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+rows from sessions that cannot read them. A failed read leaves the
+other available conversations usable.
+
+**New thread** offers the available Projects on that computer. A writable
+session acting as the host's person can also select an existing Work
+Project, or **No project** when the host permits a plain folder. A new
+thread with **No project** gets its own folder on Send. Its **Turn into project**
+action promotes the same binding. Changing Projects keeps the draft.
+A missing Project or incompatible model requires a new choice before
+sending. The read-only view omits creation. All actions remain subject to
+[device access](remote-client-authority.md#remote-client-authority-and-pairing).
+
 ### Thread tools in a paired browser
 
 A paired browser's Code thread shows its tools in one row above the
@@ -2165,28 +2182,25 @@ a cited file outside it.
 
 ## New thread and Home
 
-A person starts from two screens, in every mode (maintainer decisions,
-2026-12-03 and 2026-12-04). These are the rules; each widget's rows, wording
-and reads are specified in [Start screen](start-screen.md).
+The desktop has two starting points. [Start screen](start-screen.md)
+specifies each widget's rows, wording and reads.
 
-- **New thread** holds only what starts a thread: the question, the composer
-  and the row under its box, the mode's suggestions as one row of plain chips,
+- **New thread** holds the question, composer, a row of suggestions
   and a foot line ("2 threads need you · 3 working · Home"). No list, card,
   tile or activity panel stands on it. The column starts a fixed distance below
   the sheet's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
-- **New thread starts from a list of Projects.** The compose button, Mod+N and
-  the palette open a palette-shaped list of the mode's Projects (search, each
-  with its computer and folder, a folder named as its Project said once, by the
-  name; the current one first and marked, Mod+1 to Mod+9 in the palette's
-  keycaps, No project where the mode allows it). Enter picks a Project.
-  Escape opens an ordinary draft directly. **New coordinator** requires a Code
-  Project and Escape cancels. Each action resumes a draft of its own kind
-  that holds words. Switching kinds keeps the words in Drafts before starting
-  fresh. Reopening the current draft preserves its kind. Saved content carries
-  no coordinator designation or worker settings.
-- **Drafts.** A draft with words is kept, on this client only, until it is sent
+- **New thread** from the sidebar, Mod+N, menu bar, search or palette
+  returns to an unsent draft or opens the [Project list](start-screen.md#new-thread).
+  An active folder opens its existing adapter. **No project** opens an
+  unbound Code draft. **New coordinator** asks for a Code Project.
+  Draft selection and saved views are independent. Changing a folder resets
+  its branch and worktree choices, preserving the prompt and explicit access
+  choice. A coordinator designation stays with the open draft only.
+- **Drafts.** An unsent [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+  draft stays in the window and cannot be saved as an ordinary draft.
+  An ordinary draft with words is kept on this client until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
   **Save draft** beside Send, Mod+S in the draft or **New draft** in the
   collapsible heading keeps the current draft before starting another.
@@ -2224,8 +2238,11 @@ and reads are specified in [Start screen](start-screen.md).
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
   and Back returns to the workspace. Chat, Work and Code open the same board. The
-  default overview presents decisions first. See
-  [Start screen: Home](start-screen.md#home).
+  default overview presents decisions first. Needs you, Working now,
+  Recent work, the running count and To review use the enabled conversations
+  this window may read, independent of the open pane and saved view. Match
+  a thread by its kind and id on its own computer. A request on another
+  computer opens there. See [Home](start-screen.md#home).
 - **What opens at launch.** A window that puts back no thread opens Home when
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
@@ -2545,17 +2562,13 @@ thread's own card floating alone.
 
 ## Active work
 
-Agents opens on **Active work**: everything that is not Done on every computer
-this window already reaches, in one list, so nobody has to open the right
-Project, computer, or thread to learn what is running and why something is
-stuck. It is a view of the Agents page rather than a page of its own because
-Agents is already in the rail in every mode, cannot be switched off, and spans
-Projects. The Board is per mode and a plugin a person may turn off; Home's In
-progress holds five rows of one mode pair; the sidebar's Working shelf is one
-mode's threads; the Inbox holds only what asks for an answer. Those all keep
-working as they do. Active work follows the sidebar's Environments filter: narrowed to
-some computers, it reads, lists and names only those (maintainer decision,
-2026-11-26).
+Agents opens on **Active work**. It lists unfinished work across Projects
+and computers this window already reaches. Agents stays available even
+when the Board plugin is off. The Board covers one host's delivery cards.
+Home and the sidebar surface running threads. Inbox holds requests that
+need an answer. Active work follows the sidebar's Environments filter.
+When the person selects computers, it reads, lists and names only those
+(maintainer decision, 2026-11-26).
 
 - **Rows** stand under the Board's own headings, Waiting, In progress and Ready,
   newest first, and say the Board's own state: the same derivation, and for a
@@ -2606,21 +2619,29 @@ some computers, it reads, lists and names only those (maintainer decision,
 
 ## Boards and integrations
 
-Work and Code have server-authoritative thread boards
-(Ready / In progress / Waiting / Done) that cannot be dragged between columns;
-Chat has no board. A Code card may show one plan-progress count computed at
-read time, absent with no live plan and never on Work cards. The boards are the bundled Board plugin. Switching it off
-is a presentation switch only: the Work and Code board views, the sidebar
-Board row, and every other way to open them (the Running tile and cards on the
-start screen, back and forward, keyboard and
-command palette) are gone, and a board that is open closes. Running tiles and
-cards open the sidebar's list instead, whose foot holds the running threads
-under **Working**, as they do in Chat. Nothing is
+The desktop **Board** combines the host's Work and Code cards in one
+set of Ready, In progress, Waiting and Done columns. The same Board opens
+over an older Chat. Chat threads have no delivery state and appear in
+Home, Inbox and To review as applicable. The host decides each card's
+status. Dragging cannot move a thread between columns. Only Code cards
+with a live plan show a plan progress count, calculated on read.
+
+Search, status, Project and follow-up filters apply across the available
+cards. Each host query receives only filters it supports. The Coordinator
+filter lists eligible workers only. Grouping by Project or status changes
+the layout without changing a card's status. The card keeps its original
+Project and thread id. Its kind distinguishes matching ids for unread
+marks, pending questions, approval commands and opening a row. A failed
+read of one source leaves the other visible with a warning.
+
+Switching off the bundled Board plugin closes the page and removes its
+openers, including the sidebar, palette and history. Running tiles and
+cards open the sidebar's **Working** list instead. Nothing is
 deleted, and the host keeps deriving the board data and status policy
 ([`threadBoardPolicy`](../../packages/domain/src/threadBoardPolicy.ts)) because the
 thread rows, the dock overview, the planner board read, the sibling-thread
 tools and side tasks read the same projections. Turning the plugin on again
-brings the boards back with no migration. A person marks a Work thread Done with **Mark done** in the
+brings the Board back with no migration. A person marks a Work thread Done with **Mark done** in the
 add menu under attach, with no confirmation, and the card moves to Done and
 stays there until **Reopen** undoes it in one click (with **Settle threads
 automatically** and its **When you mark it Done** rule on, the default, the thread also settles and leaves the
@@ -2899,11 +2920,11 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty board says so once above its columns ("No Code threads yet"). The
-columns stay. A ready, unfiltered Code board offers **New thread** when the
-window can open the usual draft. It sends nothing. A filtered board offers
-**Clear filters** instead. Clearing the filters returns focus to **Search
-threads** in both Work and Code. **Filters** opens a bar under the toolbar
+An empty Board says “No threads yet” once above its columns. The columns
+stay. A ready, unfiltered Board offers **New thread** when the window can
+open the usual draft. It sends nothing. A filtered Board offers **Clear
+filters** instead. Clearing the filters returns focus to **Search threads**.
+**Filters** opens a bar under the toolbar
 that pushes the lanes down, with focus on its first status chip; Escape in it
 closes it and returns focus to Filters. As a popover it covered the first
 lanes' cards. Each status chip keeps one dot form, on or off, and a check marks
@@ -3612,6 +3633,12 @@ search. The embedded Browser page (its picture, accessibility mirror and text
 input) loads when a page is first shown, and the paired-device control client
 on its first call; a page that cannot load says so in its own slot, with
 Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
+The Canvas contract (`packages/contracts/src/canvas.ts`), which holds every
+block and definition schema, loads with the Canvas client and views, never at
+start-up: the card and comment schemas the window decodes at start-up live in
+modules of their own, and the host export's schemas and assembly load with the
+first export. `bun run renderer:check` fails when the contract is in
+the first load (maintainer decision, 2026-12-20).
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
@@ -3636,7 +3663,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. On 2026-12-09 drawing every icon from Fluent System Icons raised the gzip budget to 1,185,650 B, 7,274 B above the 1,178,376 B that change measured. The shell redesign (the icon rail, one flat thread list and panes that share one header) measures 1,159,688 B gzipped and sets the gzip budget to 1,166,962 B, keeping the 7,274 B of headroom its icon layer had; the main entry and CSS budgets are unchanged (2026-12-09). The maintainer raised it to 1,178,000 B (maintainer decision, 2026-12-14). Twenty pull requests were then open for thread reads at scale, triage, settling, read state, push, thread history and the phone. Merged together on main 689ac8033, which measured 1,162,176 B, they measured 1,174,510 B. The rest, about 3.5 KB, leaves room for main's own growth while they land. Automatic compaction that never makes a turn wait (why a thread compacted, said in its divider, the notice for a Claude thread compacted on return, the composer's meter and one Compaction page in Settings) brings the gzipped graph to 1,178,321 B, 417 B more than main b207c7295, which measured 1,177,904 B, and the gzip budget to 1,178,500 B; the main entry and CSS budgets are unchanged (maintainer decision, 2026-12-15). The faster launch, with a reply's first words shown as soon as they are journaled, needed up to 429 B more while it waited to land. Together with automatic compaction and the forge-neutral pull-request identity it measured 1,179,007 B on main b207c7295, so the maintainer let each of the three set the gzip budget to what it measures on main when it lands, never above 1,179,010 B (maintainer decision, 2026-12-15). Scripted workflows' switch and four limits in the shared settings bring the gzipped graph to 1,178,605 B, 112 B more than main 9cd46321f, which measured 1,178,493 B, 7 B under its budget; the maintainer raised the gzip budget to 1,179,500 B so the next small start-up change does not meet it at once (maintainer decision, 2026-12-15); the main entry and CSS budgets are unchanged. The faster launch then brings the gzipped graph to 1,179,027 B, 422 B more than main 626a5a05b's 1,178,605 B and within the 1,179,500 B budget, which stays as it is; the main entry and CSS budgets are unchanged. The Workflows page, a waiting run's rows under Needs you, Open run on a step's thread and the wiring that loads them on first use bring the gzipped graph to 1,179,899 B, 608 B more than main 273e3c81c's 1,179,291 B and 399 B over its budget, after the run views, their client and the question commands had moved to load when first used; the maintainer raised the gzip budget to 1,180,500 B (maintainer decision, 2026-12-16); the main entry and CSS budgets are unchanged. Hiding account emails and usernames on screen then set the gzip budget to 1,181,000 B on main 26b3076d9, which measures 1,179,087 B (2026-12-16). Merged onto main 18cdf820d, which measures 1,171,380 B, the Workflows page measures 1,171,990 B, 610 B more and within the 1,181,000 B gzip budget, which stays as it is; the main entry and CSS budgets are unchanged. A thread row that keeps the ending of a title only where another starts alike, "Finished" on a thread's row, card and Project page, and Retry beside a Linear issue that could not be read bring the gzipped graph to 1,180,965 B, 264 B more than main 8460199bb's 1,180,701 B and 35 B under its budget; with 299 B left on main and more start-up changes waiting, the maintainer raised the gzip budget to 1,184,000 B (maintainer decision, 2026-12-19); the main entry and CSS budgets are unchanged. The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. On 2026-12-09 drawing every icon from Fluent System Icons raised the gzip budget to 1,185,650 B, 7,274 B above the 1,178,376 B that change measured. The shell redesign (the icon rail, one flat thread list and panes that share one header) measures 1,159,688 B gzipped and sets the gzip budget to 1,166,962 B, keeping the 7,274 B of headroom its icon layer had; the main entry and CSS budgets are unchanged (2026-12-09). The maintainer raised it to 1,178,000 B (maintainer decision, 2026-12-14). Twenty pull requests were then open for thread reads at scale, triage, settling, read state, push, thread history and the phone. Merged together on main 689ac8033, which measured 1,162,176 B, they measured 1,174,510 B. The rest, about 3.5 KB, leaves room for main's own growth while they land. Automatic compaction that never makes a turn wait (why a thread compacted, said in its divider, the notice for a Claude thread compacted on return, the composer's meter and one Compaction page in Settings) brings the gzipped graph to 1,178,321 B, 417 B more than main b207c7295, which measured 1,177,904 B, and the gzip budget to 1,178,500 B; the main entry and CSS budgets are unchanged (maintainer decision, 2026-12-15). The faster launch, with a reply's first words shown as soon as they are journaled, needed up to 429 B more while it waited to land. Together with automatic compaction and the forge-neutral pull-request identity it measured 1,179,007 B on main b207c7295, so the maintainer let each of the three set the gzip budget to what it measures on main when it lands, never above 1,179,010 B (maintainer decision, 2026-12-15). Scripted workflows' switch and four limits in the shared settings bring the gzipped graph to 1,178,605 B, 112 B more than main 9cd46321f, which measured 1,178,493 B, 7 B under its budget; the maintainer raised the gzip budget to 1,179,500 B so the next small start-up change does not meet it at once (maintainer decision, 2026-12-15); the main entry and CSS budgets are unchanged. The faster launch then brings the gzipped graph to 1,179,027 B, 422 B more than main 626a5a05b's 1,178,605 B and within the 1,179,500 B budget, which stays as it is; the main entry and CSS budgets are unchanged. The Workflows page, a waiting run's rows under Needs you, Open run on a step's thread and the wiring that loads them on first use bring the gzipped graph to 1,179,899 B, 608 B more than main 273e3c81c's 1,179,291 B and 399 B over its budget, after the run views, their client and the question commands had moved to load when first used; the maintainer raised the gzip budget to 1,180,500 B (maintainer decision, 2026-12-16); the main entry and CSS budgets are unchanged. Hiding account emails and usernames on screen then set the gzip budget to 1,181,000 B on main 26b3076d9, which measures 1,179,087 B (2026-12-16). Merged onto main 18cdf820d, which measures 1,171,380 B, the Workflows page measures 1,171,990 B, 610 B more and within the 1,181,000 B gzip budget, which stays as it is; the main entry and CSS budgets are unchanged. A thread row that keeps the ending of a title only where another starts alike, "Finished" on a thread's row, card and Project page, and Retry beside a Linear issue that could not be read bring the gzipped graph to 1,180,965 B, 264 B more than main 8460199bb's 1,180,701 B and 35 B under its budget; with 299 B left on main and more start-up changes waiting, the maintainer raised the gzip budget to 1,184,000 B (maintainer decision, 2026-12-19); the main entry and CSS budgets are unchanged. Keeping the Canvas contract off the first load brings the gzipped graph to 1,169,910 B and the main entry to 1,336,581 B, 13,598 B and 4,115 B less than main 5441f841f, which measured 1,183,508 B and 1,340,696 B; the CSS is unchanged, and the budgets stay as they are, so the freed bytes are headroom (2026-12-20). The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 Host list and thread reads have their own budgets, recorded in
@@ -4030,10 +4057,11 @@ fixed native roles; embedded browser frames cannot contribute workspace menus.
 
 ## Default Projects and folders
 
-A Work or Code thread started without a chosen Project lands in the mode's
-**default Project**: the host provisions `<default folder>/Work` or
-`<default folder>/Code` on first use, binds it as an ordinary Project marked
-`origin: "default-folder"`, and reuses it after. The default folder is the
+An explicit `ensure-default-project` request provisions a reusable
+**default Project** at `<default folder>/Work` or `<default folder>/Code`
+on first use. The host marks it with the `default-folder` origin.
+**No project** instead selects a fresh [scratch folder](#scratch-folders).
+The default folder is the
 `defaultFolder` shell setting (`~/Octant` unless changed, always inside the
 user's home, and stored by its real path when chosen; see
 [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
@@ -4070,15 +4098,31 @@ default Project, which is the one combination the single choice cannot keep.
 
 ### Scratch folders
 
-A thread started with **No project** runs in a **scratch folder**: a new folder
-the host makes for that one thread, bound as a Work Project marked
-`origin: "scratch"`. The command is `create-scratch-project` (a title, no
-path); it journals the existing `project.created@1`. The thread is an ordinary
-Work thread rooted at its folder: the same file and shell tools at its level and
-nothing wider. Git branch, worktree and diff controls stay hidden for it, and
-lists group these threads under the one **No Project** row rather than offering
-their folders where real Projects are. Existing threads in the default Work
-Project stay where they are; `ensure-default-project` is unchanged.
+A thread started with **No project** runs in a **scratch folder** the host makes
+for that one thread. `create-scratch-project` takes a title and a new Project id.
+Only the host chooses the path. The command journals `project.created@1` with
+`origin: "scratch"`. Omitting `projectType` keeps the existing Work flow. The
+host also accepts an explicit `projectType: "code"` for a tool-enabled thread.
+The local desktop uses this request on first send after checking provider
+availability, destination and Git policy. It waits for the new window binding
+before preparing the plain checkout. It offers no worktree fan-out.
+[Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+instead creates a conversation without a working folder.
+Neither choice uses `ensure-default-project` or changes a default Project.
+
+The thread keeps the tools and permissions of its own mode. A Code scratch
+Project starts with a `plain-folder` checkout, no Git head, current-session
+access persistence and cross-Project thread reads off. Git features require a
+repository. The desktop's
+[Thread repositories](code-worktrees.md#repository-identity) dialog lets
+the person attach Git roots and their linked worktrees for the thread.
+The owner can review and stage changes on ordinary roots. Agent access
+starts off and has its own persistent Read or Edit choice per checkout.
+Bootstrap retains the binding and revision so the host can resolve
+the checkout and reopen history. Project search, Active work labels, the
+artifact library's Project filter and Work promotion targets omit the private
+Code Project. Provider folder scans and imports exclude its folder and
+descendants even after archival. Lists group scratch threads under **No Project**.
 
 - **Where.** `~/.octant/scratch/<date>-<slug>-<id>` on macOS and Linux while
   the data directory is the platform's usual one (maintainer decision,
@@ -4106,25 +4150,36 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   effect; a phone or web client never exceeds what the person allowed on the
   host" ([architecture](../architecture.md#hard-lines)): a linked or shared
   root, or a folder an agent made itself, would bind a folder nobody chose.
-  On the phone, New thread in Work mode offers **No project** for host-person
-  sessions (calling `create-scratch-project`), scratch-Project Work threads
-  group under **No Project** while staying hidden from Project pickers, and
-  thread actions offer **Turn into project** (`promote-scratch-project`).
-  Work switched off refuses, as for any Work Project. A scratch root inside a
-  Git repository protects no hard line, so only Strict (Work's Settings
-  default) refuses it; otherwise the thread starts and the result carries a
-  warning New thread shows. A folder an agent replaced with a symbolic link
+  The [paired browser](#threads-in-a-paired-browser) and
+  [phone](mobile-maturity.md#the-phone-stays-a-remote-client) can request
+  **No project** and **Turn into project** for a writable session acting
+  as the host's person. A text start uses a Code scratch checkout.
+  A phone start with first-message files uses the established Work upload
+  path. Existing scratch folders stay out of Project pickers.
+  The host checks the requested mode before making a folder. Work switched off
+  refuses Work. Code refuses when **Code needs a Git repository** is on. A
+  scratch root inside a Git repository triggers a warning in Work or a refusal
+  with Work's Strict default on. Code always refuses that location because Git
+  would resolve a checkout outside the private folder. Until promotion, the
+  host also refuses relinking a Code scratch Project, adding Project-wide extra
+  folders, enabling cross-Project reads or accepting delegated Code work there.
+  These checks protect the same host authority boundary even with Strict off.
+  Choosing a private thread gives no other thread or Project access to it.
+  A folder an agent replaced with a symbolic link
   is refused at the next turn, as for every bound root
   ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
-- **Turn into project.** `promote-scratch-project` turns the Project into an
-  ordinary Work Project where it stands: the folder, binding, threads, trust,
-  hooks and access stay; the scratch mark goes and the Project takes the new
-  name, journaled as `project.scratch-promoted@1`. With **Initialise Git** the
-  host runs `git init` in the bound folder first and journals nothing if that
-  fails. The Project and its threads stay Work (kinds never convert); the
-  window then turns the Project's Developer tools on so Git panels show.
-- **Retention.** Deleting the thread leaves its folder. The person's worktree
-  cleanup choices for inactivity and settled threads (off by default) also
+- **Turn into project.** `promote-scratch-project` removes the scratch mark
+  and assigns the new name in `project.scratch-promoted@1`. The Project and
+  thread kinds, folder, binding revision, history, trust, hooks and access stay
+  the same. The host rechecks the Code folder before promotion. Only an explicit
+  **Initialise Git** runs `git init` in the verified bound folder first. A
+  failure journals nothing. In Work the window then turns the Project's
+  Developer tools on so Git panels show.
+- **Retention.** Deleting the thread leaves its folder. The Work cleanup timer
+  reads only Work activity, so it leaves Code folders alone. It cannot treat
+  the absence of a Work thread as proof that a Code folder is idle.
+  For Work, the person's worktree cleanup choices for inactivity and settled
+  threads (off by default) also
   remove scratch folders nobody uses. A folder qualifies when every thread is
   deleted, or inactive or settled past the count as the
   [worktree cleanup](code-worktrees.md#rebinding-and-managing-worktrees)
@@ -4166,7 +4221,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   run after a failure; any other staged name is left alone. Each removal,
   partial removal, leftover and keep for a reason other than recent use or
   rules off goes to the host's own log by Project id, with one line per pass
-  counting the rest. Relinking a scratch
+  counting the rest. Relinking a Work scratch
   Project drops its scratch mark, as Turn into project does, since a folder
   the person chose is never the host's to remove; a promoted Project is never
   a candidate. The number of scratch folders is not capped.

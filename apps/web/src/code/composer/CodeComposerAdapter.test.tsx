@@ -592,6 +592,56 @@ describe("CodeComposerAdapter", () => {
     expect(second).not.toHaveProperty("modelOptionValues");
   });
 
+  it("keeps a scratch start on the primary model even with extra models in the draft", async () => {
+    const user = userEvent.setup();
+    const group = twoModelGroup();
+    const drafts = createNewTaskDrafts();
+    drafts.writeCodeCheckout("code:pane", {
+      projectId: String(defaultProps.projectId),
+      baseBranch: "fix/login",
+      baseBranchChosen: true,
+      workspaceOverride: "managed-worktree",
+      worktreeRemote: "upstream",
+      startFromOriginOverride: true,
+      fanOutModels: [
+        { providerInstanceId: group.instance.id, modelId: decodeProviderModelId("model-two") },
+      ],
+    });
+    const onCreateThread = vi.fn((_input: CodeComposerSubmitInput) => true);
+    const execute = vi.fn();
+    render(
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:pane">
+          <CodeComposerAdapter
+            allowNoProject
+            defaultPermissionMode="ask-first"
+            defaultPermissionPersistence="current-session"
+            providerGroups={[group]}
+            selectedProviderInstanceId={group.instance.id}
+            selectedModelId={decodeProviderModelId("model-one")}
+            onSelectProvider={vi.fn()}
+            onCreateThread={onCreateThread}
+            onCancel={vi.fn()}
+            execute={execute}
+            startsInBackground
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>,
+    );
+    expect(screen.queryByText(/Starts 2 threads/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Make a demo");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({
+      prompt: "Make a demo",
+      providerSelection: { modelId: "model-one" },
+      workspace: "current-checkout",
+      worktreeSource: { startFromOrigin: false },
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("keeps a reviewed proposal exact and names the create-and-start decision", async () => {
     const onCreateThread = vi.fn();
     render(
@@ -1808,12 +1858,7 @@ describe("CodeComposerAdapter interactions", () => {
     container.remove();
   });
 
-  /**
-   * A Code thread belongs to a Project. Enter must not start a
-   * first turn while no Project is chosen, or the thread would run against a
-   * root nobody picked.
-   */
-  it("refuses to start the first turn until a Project is chosen, and says why", async () => {
+  it("requires a Project when the host cannot create a scratch folder", async () => {
     const onCreateThread = vi.fn();
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -1838,9 +1883,7 @@ describe("CodeComposerAdapter interactions", () => {
     });
 
     expect(onCreateThread).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(
-      "Choose a Project first. A Code thread works in a folder.",
-    );
+    expect(container.textContent).toContain("Choose a Project before sending.");
     root.unmount();
     container.remove();
   });

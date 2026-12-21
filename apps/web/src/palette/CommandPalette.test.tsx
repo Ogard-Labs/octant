@@ -20,10 +20,12 @@ import {
 } from "./pendingRequests.test-fixtures";
 import { usePendingRequests } from "./usePendingRequests";
 
+const projectNames = new Map([[pendingIds.project, "Library"]]);
+
 function harness(commands: ReadonlyArray<OctantCommand>, needsYou?: NeedsYouSource) {
   return render(
     <OctantCommandProvider commands={commands}>
-      <NeedsYouProvider source={needsYou}>
+      <NeedsYouProvider projectNames={projectNames} source={needsYou}>
         <input aria-label="Opener" />
         <CommandPalette />
       </NeedsYouProvider>
@@ -31,16 +33,16 @@ function harness(commands: ReadonlyArray<OctantCommand>, needsYou?: NeedsYouSour
   );
 }
 
-const openChat = vi.fn();
+const newThread = vi.fn();
 const openSettings = vi.fn();
 
 function hostCommands(): ReadonlyArray<OctantCommand> {
   return [
     {
-      id: "mode:chat",
-      title: "Switch to Chat",
-      group: "Modes",
-      action: { kind: "run", run: openChat },
+      id: "thread:new",
+      title: "New thread",
+      group: "Threads",
+      action: { kind: "run", run: newThread },
     },
     {
       id: "settings:open",
@@ -66,6 +68,7 @@ function LivePendingPalette(props: {
   return (
     <OctantCommandProvider commands={hostCommands()}>
       <NeedsYouProvider
+        projectNames={projectNames}
         source={{
           requests: pending.requests,
           workflowQuestions: pending.workflowQuestions,
@@ -148,7 +151,7 @@ describe("CommandPalette", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("option", { name: /Switch to Chat/ })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: /New thread/ })).toHaveAttribute(
       "aria-selected",
       "false",
     );
@@ -156,7 +159,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
-    expect(openChat).not.toHaveBeenCalled();
+    expect(newThread).not.toHaveBeenCalled();
   });
 
   it("leaves Ctrl+K to macOS text editing and opens on Ctrl+K everywhere else", async () => {
@@ -203,12 +206,29 @@ describe("CommandPalette", () => {
     }
   });
 
+  it("shows the saved shortcut on New thread and runs its callback", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      "octant.keybindings.v1",
+      JSON.stringify({ "new-thread": "Mod+Alt+J" }),
+    );
+    try {
+      harness(hostCommands());
+      await openPalette(user);
+      expect(screen.getByRole("option", { name: /New thread/ })).toHaveTextContent("⌘⌥J");
+      await user.keyboard("{Enter}");
+      expect(newThread).toHaveBeenCalledOnce();
+    } finally {
+      window.localStorage.removeItem("octant.keybindings.v1");
+    }
+  });
+
   it("runs the row it marks active when grouping reorders the ranked results", async () => {
     const user = userEvent.setup();
     const openChatProject = vi.fn();
     const openTeamChatProject = vi.fn();
     const openChatLog = vi.fn();
-    const searchChatThreads = vi.fn();
+    const openChatArchive = vi.fn();
     // Ranked order interleaves the groups: the Project titled "Chat" wins on a
     // title prefix, the two thread rows match on a word start, and the second
     // Project ties with them but was built later. Grouping then lifts that
@@ -227,10 +247,10 @@ describe("CommandPalette", () => {
         action: { kind: "run", run: openChatLog },
       },
       {
-        id: "thread:search",
-        title: "Search chat threads",
+        id: "thread:archive",
+        title: "Open chat archive",
         group: "Threads",
-        action: { kind: "run", run: searchChatThreads },
+        action: { kind: "run", run: openChatArchive },
       },
       {
         id: "project:team",
@@ -267,7 +287,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(openChatLog).toHaveBeenCalledOnce();
-    expect(searchChatThreads).not.toHaveBeenCalled();
+    expect(openChatArchive).not.toHaveBeenCalled();
   });
 
   it("shows the bound chord on a command that shares a keybinding", async () => {
@@ -371,10 +391,10 @@ describe("CommandPalette", () => {
 
     expect(refresh).toHaveBeenCalledOnce();
     const groups = screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Needs you", "Modes", "Settings"]);
+    expect(groups).toEqual(["Needs you", "Threads", "Settings"]);
     const row = screen.getByRole("option", { name: /^Fix the parser/ });
     expect(row).toHaveAttribute("aria-selected", "true");
-    expect(row).toHaveTextContent("Code · waiting on approval and your answer");
+    expect(row).toHaveTextContent("Library · waiting on approval and your answer");
 
     await user.keyboard("{Enter}");
 
@@ -423,7 +443,7 @@ describe("CommandPalette", () => {
 
     await openPalette(user);
     const row = screen.getByRole("option", { name: /^Fix the parser/ });
-    expect(row).toHaveTextContent("Code · waiting on your decision");
+    expect(row).toHaveTextContent("Library · waiting on your decision");
     await user.keyboard("{Enter}");
     expect(onOpenThread).toHaveBeenCalledOnce();
     expect(onAnswerDecision).not.toHaveBeenCalled();
@@ -516,17 +536,17 @@ describe("CommandPalette", () => {
 
     const firstCommands: ReadonlyArray<OctantCommand> = [
       {
-        id: "mode:chat",
-        title: "Switch to Chat",
-        group: "Modes",
+        id: "thread:new",
+        title: "New thread",
+        group: "Threads",
         action: { kind: "run", run: firstRun },
       },
     ];
     const secondCommands: ReadonlyArray<OctantCommand> = [
       {
-        id: "mode:chat",
-        title: "Switch to Chat",
-        group: "Modes",
+        id: "thread:new",
+        title: "New thread",
+        group: "Threads",
         action: { kind: "run", run: secondRun },
       },
     ];

@@ -1,8 +1,10 @@
 import "../styles/preview.css";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { Pencil } from "../ui/icons";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { PaneBar } from "./PaneBar";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
 import { useEffect, useState } from "react";
 import { useCodeFileChangeWatch, noticeTouches } from "../code/useCodeFileChangeWatch";
@@ -15,13 +17,14 @@ export interface DockDocumentToolProps {
   readonly checkoutId?: CodeCheckoutId;
   /** Checkout-relative path of the document the thread wrote. */
   readonly path: string;
+  readonly onOpenFile: (path: CodeRelativePath) => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
 }
 
 type DocumentLoad =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly text: string }
+  | { readonly kind: "ready"; readonly path: CodeRelativePath; readonly text: string }
   | { readonly kind: "unavailable"; readonly message: string };
 
 const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set(["md", "markdown", "mdx"]);
@@ -61,7 +64,7 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
       setLoad({ kind: "unavailable", message: "This thread has no checkout to read from." });
       return;
     }
-    let relativePath;
+    let relativePath: CodeRelativePath;
     try {
       relativePath = decodeCodeRelativePath(path);
     } catch {
@@ -89,6 +92,7 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
         try {
           return {
             kind: "ready" as const,
+            path: relativePath,
             text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
           };
         } catch {
@@ -122,6 +126,9 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
         <span className="dock-document-tool__path oct-meta oct-meta--mono">
           <MiddleTruncatedText value={path} />
         </span>
+        <OctantIconButton label="Open in editor" onClick={() => props.onOpenFile(load.path)}>
+          <Pencil aria-hidden="true" size={16} />
+        </OctantIconButton>
       </PaneBar>
       {isMarkdownPath(path) ? (
         <div className="preview-viewer preview-viewer--markdown dock-document-tool__body">

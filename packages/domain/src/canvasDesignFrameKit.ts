@@ -443,6 +443,521 @@ pre {
   display: block;
 }
 
+/* ── slides ──
+   A slide is drawn at 1920x1080 and scaled as one picture, so the kit lays
+   it out in fixed pixels: safe margins, a 12-column grid, and a type ramp
+   whose body never drops below 32px. The header and footer repeat on every
+   slide, and the footer's count reads the --oct-slide-label token the host
+   writes into each slide's page, so it counts without script. */
+
+:root {
+  --oct-slide-margin-x: 96px;
+  --oct-slide-margin-y: 72px;
+  --oct-slide-gap: 48px;
+  --oct-slide-display: 120px;
+  --oct-slide-title: 72px;
+  --oct-slide-subtitle: 44px;
+  --oct-slide-body: 36px;
+  --oct-slide-caption: 26px;
+  --oct-slide-number: 240px;
+  --oct-build-duration: var(--oct-motion-panel, 300ms);
+  --oct-build-ease: var(--oct-ease-motion, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.oct-slide {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: var(--oct-slide-gap);
+  row-gap: 32px;
+  width: 1920px;
+  height: 1080px;
+  padding: var(--oct-slide-margin-y) var(--oct-slide-margin-x);
+  overflow: hidden;
+  background: var(--oct-bg);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-slide-body);
+  line-height: 1.3;
+}
+
+.oct-slide :where(h1, h2, h3, p, ul, ol, blockquote, figure) {
+  margin: 0;
+}
+
+.oct-slide__header,
+.oct-slide__footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-slide-gap);
+  color: var(--oct-meta);
+  font-size: var(--oct-slide-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.oct-slide__header {
+  grid-row: 1;
+}
+
+.oct-slide__footer {
+  grid-row: 3;
+}
+
+.oct-slide__count::after {
+  content: var(--oct-slide-label, "");
+}
+
+.oct-slide__body {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-content: center;
+  row-gap: 32px;
+  min-height: 0;
+}
+
+.oct-slide__body > * {
+  grid-column: 1 / -1;
+}
+
+.oct-slide__eyebrow {
+  color: var(--oct-accent-fg);
+  font-size: var(--oct-slide-caption);
+  font-weight: var(--oct-weight-medium);
+  letter-spacing: var(--oct-tracking-wide);
+  text-transform: uppercase;
+}
+
+.oct-slide__display,
+.oct-slide__title {
+  font-family: var(--oct-font-heading);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-tight);
+  text-wrap: balance;
+}
+
+.oct-slide__display {
+  font-size: var(--oct-slide-display);
+  line-height: 1.04;
+}
+
+.oct-slide__title {
+  font-size: var(--oct-slide-title);
+  line-height: 1.1;
+}
+
+.oct-slide__subtitle,
+.oct-slide__takeaway {
+  color: var(--oct-muted);
+  font-size: var(--oct-slide-subtitle);
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+
+.oct-slide__text {
+  font-size: var(--oct-slide-body);
+  text-wrap: pretty;
+}
+
+.oct-slide__caption {
+  color: var(--oct-meta);
+  font-size: var(--oct-slide-caption);
+}
+
+.oct-slide__list {
+  display: grid;
+  gap: 24px;
+  padding-left: 1.2em;
+}
+
+.oct-slide__figure {
+  min-width: 0;
+  min-height: 0;
+}
+
+.oct-slide__figure > :where(img, svg, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Title: the deck's name low on the slide, its subtitle under it. */
+.oct-slide--title .oct-slide__body {
+  align-content: end;
+}
+
+.oct-slide--title .oct-slide__body > * {
+  grid-column: 1 / span 10;
+}
+
+/* Section: a divider, the section's name large against an accent rule. */
+.oct-slide--section .oct-slide__body > * {
+  grid-column: 1 / span 9;
+}
+
+.oct-slide--section .oct-slide__title {
+  padding-left: 40px;
+  border-left: 12px solid var(--oct-accent);
+  font-size: var(--oct-slide-display);
+}
+
+/* Statement: one sentence, large, and nothing else. */
+.oct-slide--statement .oct-slide__body > * {
+  grid-column: 2 / span 10;
+}
+
+.oct-slide--statement .oct-slide__display {
+  text-align: center;
+}
+
+/* Agenda: the sections in order, numbered, in two columns past five. */
+.oct-slide--agenda .oct-slide__list {
+  counter-reset: oct-agenda;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--oct-slide-gap);
+  padding: 0;
+  list-style: none;
+}
+
+.oct-slide--agenda .oct-slide__list > li {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+  padding-top: 16px;
+  border-top: 1px solid var(--oct-border);
+  counter-increment: oct-agenda;
+}
+
+.oct-slide--agenda .oct-slide__list > li::before {
+  min-width: 2ch;
+  color: var(--oct-accent-fg);
+  content: counter(oct-agenda, decimal-leading-zero);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+}
+
+/* Split: the words beside a figure, the figure taking the larger half. */
+.oct-slide--split .oct-slide__body {
+  align-items: center;
+}
+
+.oct-slide--split .oct-slide__body > .oct-slide__text-column {
+  display: grid;
+  grid-column: 1 / span 5;
+  gap: 32px;
+}
+
+.oct-slide--split .oct-slide__body > .oct-slide__figure {
+  grid-column: 6 / -1;
+  height: 100%;
+}
+
+/* Headline: the title over the figure, the takeaway under it. */
+.oct-slide--headline .oct-slide__body {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+
+.oct-slide--headline .oct-slide__figure {
+  height: 100%;
+}
+
+/* Full bleed: the figure fills the slide and the words sit on a scrim of the
+   page's own ground, so they read over any picture. */
+.oct-slide--full-bleed .oct-slide__figure {
+  position: absolute;
+  inset: 0;
+}
+
+.oct-slide--full-bleed .oct-slide__figure > :where(img, video) {
+  object-fit: cover;
+}
+
+.oct-slide--full-bleed .oct-slide__header,
+.oct-slide--full-bleed .oct-slide__footer,
+.oct-slide--full-bleed .oct-slide__body {
+  position: relative;
+}
+
+.oct-slide--full-bleed .oct-slide__body {
+  align-content: end;
+}
+
+.oct-slide__scrim {
+  grid-column: 1 / span 8;
+  display: grid;
+  gap: 16px;
+  padding: 40px 48px;
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in srgb, var(--oct-bg) 88%, transparent);
+}
+
+/* Big number: one figure, very large, with what it means beside it. */
+.oct-slide--big-number .oct-slide__body > * {
+  grid-column: 1 / span 10;
+}
+
+.oct-slide__number {
+  color: var(--oct-accent-fg);
+  font-family: var(--oct-font-heading);
+  font-size: var(--oct-slide-number);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: 1;
+}
+
+/* Comparison: two or three columns of equal weight. */
+.oct-slide__columns {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--oct-slide-gap);
+}
+
+.oct-slide__column {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  padding: 40px;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.oct-slide__column > h3 {
+  font-family: var(--oct-font-heading);
+  font-size: var(--oct-slide-subtitle);
+  font-weight: var(--oct-weight-strong);
+}
+
+/* Quote: the words large, the speaker under them. */
+.oct-slide--quote .oct-slide__body > * {
+  grid-column: 2 / span 10;
+}
+
+.oct-slide--quote blockquote {
+  font-family: var(--oct-font-heading);
+  font-size: var(--oct-slide-title);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.oct-slide--quote blockquote::before {
+  display: block;
+  color: var(--oct-accent-fg);
+  content: "\\201C";
+  font-size: 1.6em;
+  line-height: 0.6;
+}
+
+.oct-slide--quote cite {
+  color: var(--oct-meta);
+  font-size: var(--oct-slide-caption);
+  font-style: normal;
+}
+
+/* Builds: what a slide reveals step by step arrives with one of these. The
+   host hides each anchor until Present reaches its step; without a step, as
+   in a picture or a share, everything is shown. Under Reduce motion every
+   entrance is an appear. */
+
+@keyframes oct-build-appear {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes oct-build-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes oct-build-rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@keyframes oct-build-scale {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes oct-build-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --oct-build-duration: 0s;
+  }
+}
+
+:root[data-octant-reduced-motion="true"] {
+  --oct-build-duration: 0s;
+}
+
+/* ── page sections ──
+   A landing page's sections in the same rhythm a deck has: a hero, a feature
+   grid, a testimonial, pricing, questions, and a footer. Tokens only. */
+
+.oct-section {
+  padding: var(--oct-space-8) 0;
+}
+
+.oct-hero {
+  display: grid;
+  gap: var(--oct-space-4);
+  padding: calc(var(--oct-space-8) * 2) 0;
+}
+
+.oct-hero__title {
+  margin: 0;
+  font-family: var(--oct-font-heading);
+  font-size: calc(var(--oct-text-3xl) * 1.6);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: var(--oct-leading-tight);
+  text-wrap: balance;
+}
+
+.oct-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-3);
+}
+
+.oct-button {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--oct-space-2) var(--oct-space-4);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+  text-decoration: none;
+}
+
+.oct-button--primary {
+  border-color: var(--oct-accent);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
+}
+
+.oct-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--oct-space-6);
+}
+
+.oct-feature {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-2);
+}
+
+.oct-feature__title {
+  margin: 0;
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+}
+
+.oct-testimonial {
+  margin: 0;
+  padding: var(--oct-space-6);
+  border-left: 3px solid var(--oct-accent);
+  background: var(--oct-surface);
+}
+
+.oct-testimonial blockquote {
+  margin: 0 0 var(--oct-space-3);
+  font-family: var(--oct-font-heading);
+  font-size: var(--oct-text-xl);
+  line-height: var(--oct-leading-snug);
+  text-wrap: balance;
+}
+
+.oct-testimonial figcaption {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+}
+
+.oct-pricing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--oct-space-4);
+}
+
+.oct-plan {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-6);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.oct-plan--featured {
+  border: 2px solid var(--oct-accent);
+}
+
+.oct-plan__price {
+  font-family: var(--oct-font-heading);
+  font-size: var(--oct-text-3xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+}
+
+.oct-faq {
+  display: grid;
+  border-top: 1px solid var(--oct-border);
+}
+
+.oct-faq > details {
+  padding: var(--oct-space-3) 0;
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.oct-faq > details > summary {
+  cursor: pointer;
+  font-weight: var(--oct-weight-medium);
+}
+
+.oct-faq > details > :not(summary) {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-muted);
+}
+
+.oct-site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-6) 0;
+  border-top: 1px solid var(--oct-border);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+}
+
 /* Forced colours replace every fill, so a tone keeps its meaning through its
    border and words (a callout's dot turns to the text colour), and the chosen
    tab through a system highlight. */
@@ -461,6 +976,17 @@ pre {
 
   .oct-tabs > input:checked + label {
     border-bottom-color: Highlight;
+  }
+
+  .oct-slide__scrim,
+  .oct-slide__column,
+  .oct-plan {
+    border: 1px solid CanvasText;
+  }
+
+  .oct-slide--section .oct-slide__title,
+  .oct-testimonial {
+    border-left-color: Highlight;
   }
 }
 `;

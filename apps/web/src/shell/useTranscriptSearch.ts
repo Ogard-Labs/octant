@@ -1,4 +1,7 @@
-import { MAX_THREAD_SEARCH_PROJECTS } from "@octant/contracts/thread-transcript-search";
+import {
+  MAX_THREAD_SEARCH_PROJECTS,
+  type ThreadSearchScope,
+} from "@octant/contracts/thread-transcript-search";
 import type {
   ThreadSearchClient,
   ThreadSearchRead,
@@ -81,14 +84,13 @@ export function useTranscriptSearch(options: TranscriptSearchOptions): Transcrip
 }
 
 /**
- * The host's search in the modes the sidebar shows, narrowed to its Project
- * scope: absent searches every Project, an empty scope holds nothing to
- * search. The host narrows before its hit cap; a scope larger than it accepts
- * is searched whole and narrowed here, after the cap.
+ * Full search uses the enabled thread kinds. The sidebar can narrow that
+ * further to the Projects in its view. An empty scope holds nothing to search.
+ * The host narrows before its hit cap. A scope larger than it accepts is
+ * searched whole and narrowed here, after the cap.
  *
- * Chat and Work share one list, so that list's search asks for both and keeps
- * the host's order across them: titles, then messages, then tool text, each
- * newest thread first.
+ * Keep one host search and its ranking when all kinds are enabled. Otherwise
+ * ask only for the enabled kinds and merge those answers in the same order.
  */
 export async function searchThreadsInScope(
   client: ThreadSearchClient,
@@ -99,16 +101,19 @@ export async function searchThreadsInScope(
     readonly signal: AbortSignal;
   },
 ): Promise<TranscriptSearchAnswer> {
-  const { projectIds } = request;
+  const { modes, projectIds } = request;
   if (projectIds !== undefined && projectIds.length === 0) return { hits: [], truncated: false };
   const narrowOnHost = projectIds !== undefined && projectIds.length <= MAX_THREAD_SEARCH_PROJECTS;
+  const scopes: ReadonlyArray<ThreadSearchScope> =
+    modes.includes("chat") && modes.includes("work") && modes.includes("code") ? ["all"] : modes;
   const answers = await Promise.all(
-    request.modes.map(async (mode) =>
+    scopes.map(async (scope) =>
       threadSearchAnswer(
-        await client.search(request.query, mode, {
+        await client.search(request.query, scope, {
           ...(narrowOnHost ? { projectIds } : {}),
           signal: request.signal,
         }),
+        scope,
       ),
     ),
   );
@@ -143,11 +148,16 @@ function hitBand(hit: ThreadSearchContentHit): number {
  * throws, so the overlay says message search is unavailable rather than
  * showing an empty result as if nothing matched.
  */
-export function threadSearchAnswer(read: ThreadSearchRead): TranscriptSearchAnswer {
+function threadSearchAnswer(
+  read: ThreadSearchRead,
+  scope: ThreadSearchScope,
+): TranscriptSearchAnswer {
   if (read.status !== "ready") throw new Error(`Search is ${read.status}.`);
+  const { hits, truncated } = read.search;
+  const matches = scope === "all" ? hits : hits.filter((hit) => hit.mode === scope);
   return {
-    truncated: read.search.truncated,
-    hits: read.search.hits.map((hit): ThreadSearchContentHit => {
+    truncated,
+    hits: matches.map((hit): ThreadSearchContentHit => {
       const turnId = hit.mode === "code" ? hit.operationId : hit.turnId;
       return {
         mode: hit.mode,

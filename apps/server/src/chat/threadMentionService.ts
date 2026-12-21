@@ -903,6 +903,7 @@ export function createChatThreadMentionDirectory(input: {
   readonly bootstrap: () => Promise<{
     readonly threads: ReadonlyArray<{
       readonly id: ChatThreadId;
+      readonly toolsOff?: true | undefined;
       readonly title: string;
       readonly lifecycle: string;
       readonly updatedAt: UtcTimestamp;
@@ -913,7 +914,7 @@ export function createChatThreadMentionDirectory(input: {
     }>;
   }>;
   readonly read: (threadId: ChatThreadId) => {
-    readonly thread?: { readonly version: AggregateVersion };
+    readonly thread?: { readonly version: AggregateVersion; readonly toolsOff?: true | undefined };
     readonly turns: ReadonlyArray<{
       readonly id: string;
       readonly supersedes?: string | undefined;
@@ -936,7 +937,7 @@ export function createChatThreadMentionDirectory(input: {
     async listOpenable() {
       const bootstrap = await input.bootstrap();
       return bootstrap.threads
-        .filter((thread) => thread.lifecycle === "active")
+        .filter((thread) => thread.lifecycle === "active" && thread.toolsOff !== true)
         .map((thread) => ({
           threadId: decodeMentionableThreadId(String(thread.id)),
           mode: "chat" as const,
@@ -956,6 +957,7 @@ export function createChatThreadMentionDirectory(input: {
       } catch {
         return undefined;
       }
+      if (view.thread?.toolsOff === true) return undefined;
       if (view.thread?.version !== undefined)
         options?.observeVersion?.({
           kind: "aggregate",

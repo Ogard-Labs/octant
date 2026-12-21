@@ -54,20 +54,18 @@ function useWorkingNowRows(source: WorkingThreadsReadSource): ReadonlyArray<Work
 
 function busyThreadIds(threads: ReadonlyArray<WorkingNowThread>): ReadonlySet<string> {
   return new Set(
-    threads.flatMap(({ thread }) => {
+    threads.flatMap(({ mode, thread }) => {
       const activity = threadRowActivity(thread);
       return activity === "working" || activity === "attention" || thread.awaitingKind !== undefined
-        ? [thread.threadId]
+        ? [threadListId(thread.threadId, mode)]
         : [];
     }),
   );
 }
 
 /**
- * The threads to pick back up: Code's from its board, with where each stands;
- * elsewhere the latest of the threads the window lists, newest first. Threads
- * that are running or waiting on the person are left out: they are on Home
- * already.
+ * Merge the host's delivery cards and the other visible conversations by
+ * activity. A running thread or one waiting on the person is already on Home.
  */
 export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetReading {
   const source = sources.recentWork;
@@ -75,39 +73,19 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
   return useMemo(() => {
     const busy = busyThreadIds(source.threads);
     const { continueCards } = source;
-    if (continueCards !== undefined) {
-      if (continueCards.kind === "loading") return LOADING;
-      // Code's board falls back to idle when its first read fails.
-      if (continueCards.kind === "idle") {
-        return { status: "failed", sentence: "Octant could not read your Code threads." };
-      }
-      return readyReading(
-        continueCards.cards
-          .filter((card) => !card.executing && !busy.has(String(card.threadId)))
-          .map((card) =>
-            boardRowOf(
-              continueListRow({
-                card,
-                badge: continueBadge(card),
-                projectName: source.projectNames.get(String(card.projectId)),
-                now,
-                onOpen: () => source.onOpenCard(card),
-              }),
-            ),
-          ),
-      );
-    }
     const rows = source.threads
-      .filter(({ thread }) => thread.shelf === undefined && !busy.has(thread.threadId))
-      .toSorted((left, right) =>
-        (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
+      .filter(
+        ({ mode, thread }) =>
+          (continueCards === undefined || mode !== "code") &&
+          thread.shelf === undefined &&
+          !busy.has(threadListId(thread.threadId, mode)),
       )
       .map((entry): HomeBoardRow => {
         const { thread } = entry;
         const project =
           thread.projectId === undefined ? undefined : source.projectNames.get(thread.projectId);
         return {
-          id: threadListId(thread.threadId),
+          id: threadListId(thread.threadId, entry.mode),
           glyph: "thread",
           tone: "neutral",
           label: "Thread",
@@ -117,7 +95,29 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           onOpen: () => source.onOpenThread(entry),
         };
       });
-    return readyReading(rows);
+    if (continueCards?.kind === "ready") {
+      for (const card of continueCards.cards) {
+        if (card.executing || busy.has(threadListId(String(card.threadId)))) continue;
+        rows.push(
+          boardRowOf(
+            continueListRow({
+              card,
+              badge: continueBadge(card),
+              projectName: source.projectNames.get(String(card.projectId)),
+              now,
+              onOpen: () => source.onOpenCard(card),
+            }),
+          ),
+        );
+      }
+    } else if (rows.length === 0 && continueCards !== undefined) {
+      return continueCards.kind === "loading"
+        ? LOADING
+        : { status: "failed", sentence: "Octant could not read your recent threads." };
+    }
+    return readyReading(
+      rows.toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
+    );
   }, [now, source]);
 }
 
@@ -196,7 +196,7 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           const { at: _boardAt, ...rest } = row;
           return {
             ...rest,
-            id: `pinned:${entry.threadId}`,
+            id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
             meta: [...row.meta.slice(0, 2), age],
             wholeAge: true,
             ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
@@ -204,7 +204,7 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
         }
         const state = pinnedThreadState(entry);
         return {
-          id: `pinned:${entry.threadId}`,
+          id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
           glyph: state.glyph,
           tone: state.tone,
           label: state.label,

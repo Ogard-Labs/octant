@@ -67,6 +67,65 @@ const thread = {
 } as const;
 
 describe("Code identity and path contracts", () => {
+  it("requires a checkout and both versions without accepting a root or implicit permission", () => {
+    const target = {
+      threadId: ids.thread,
+      expectedVersion: 1,
+      expectedSelectionVersion: 2,
+      checkoutId: ids.checkout,
+    };
+    const requests = [
+      { ...target, kind: "set-code-thread-repository-access", fileAccess: "edit" },
+      { ...target, kind: "open-code-thread-repository-file", relativePath: "src/app.ts" },
+      {
+        ...target,
+        kind: "save-code-thread-repository-file",
+        relativePath: "src/app.ts",
+        text: "",
+        expectedIdentity: { device: "1", inode: "2" },
+        expectedDigest: "f".repeat(64),
+      },
+      { ...target, kind: "read-code-thread-repository-diff", scope: "staged" },
+      { ...target, kind: "set-code-thread-repository-agent-access", agentAccess: "read" },
+      {
+        ...target,
+        kind: "update-code-thread-repository-index",
+        scope: "unstaged",
+        indexReceipt: "A".repeat(43),
+      },
+    ];
+    for (const request of requests) {
+      expect(decodeCodeCommand(request)).toEqual(request);
+      for (const extra of [
+        { canonicalRoot: "/other" },
+        { checkoutId: undefined },
+        { expectedVersion: undefined },
+        { expectedSelectionVersion: undefined },
+      ])
+        expect(() => decodeCodeCommand({ ...request, ...extra })).toThrow();
+    }
+    expect(() => decodeCodeCommand({ ...requests[0], fileAccess: "full-access" })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[1], relativePath: "../other" })).toThrow();
+    for (const text of ["\0", "\ud800", "ü".repeat(262_145)]) {
+      expect(() => decodeCodeCommand({ ...requests[2], text })).toThrow();
+    }
+    expect(() => decodeCodeCommand({ ...requests[2], expectedDigest: undefined })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[4], agentAccess: "full-access" })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[5], indexReceipt: undefined })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[5], scope: "branch" })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[3], scope: "branch" })).toThrow();
+    expect(() =>
+      decodeCodeCommand({
+        kind: "select-code-thread-repository",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        expectedSelectionVersion: 0,
+        receiptId: ids.receipt,
+        fileAccess: "edit",
+      }),
+    ).toThrow();
+  });
+
   it("accepts only the repository identity format", () => {
     expect(decodeCodeRepositoryId(repositoryId)).toBe(repositoryId);
     expect(() => decodeCodeRepositoryId("repo_short")).toThrow();

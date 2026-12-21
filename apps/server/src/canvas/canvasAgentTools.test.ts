@@ -83,6 +83,7 @@ describe("createCanvasAgentTools", () => {
       "create",
       "revise",
       "preview",
+      "comment",
     ]);
     for (const word of ["export", "share", "publish", "public-link"]) {
       expect(schema).not.toContain(`"${word}"`);
@@ -371,9 +372,9 @@ describe("createCanvasAgentTools", () => {
       // Every definition serialized to about 15,250 bytes while it carried each
       // block kind's guidance. That guidance is answered by describe now; the
       // budget catches it growing back into every turn's tool prefix. The
-      // designEdits input added about 250 bytes to it, and the look and
-      // template guides about 150.
-      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_425);
+      // designEdits input added about 250 bytes to it, the look and template
+      // guides about 150, and a finished document's guide and setup 114.
+      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_539);
     }
   });
 
@@ -411,6 +412,10 @@ describe("createCanvasAgentTools", () => {
     ["metric", "target"],
     ["image", "keeps a copy"],
     ["image", "columns block"],
+    ["spreadsheet", "totals row"],
+    ["spreadsheet", "#NAME?"],
+    ["chart", "smallMultiples"],
+    ["dashboard", "filters may name"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {
@@ -491,6 +496,10 @@ describe("createCanvasAgentTools", () => {
     expect(design.brandKit).toEqual(brandKit);
     expect(design.guidance?.design).toContain('"theme": "brand"');
     expect(design.guidance?.design).toContain("--brand-");
+    // Components and React prototypes are taught where a design is.
+    expect(design.guidance?.design).toContain('data-octant-component="card"');
+    expect(design.guidance?.design).toContain('<script type="text/jsx">');
+    expect(design.guidance?.design).toContain('"react" (React 19.3.1');
 
     const overview = (
       await set.execute({
@@ -698,6 +707,75 @@ describe("createCanvasAgentTools", () => {
     });
   });
 
+  it("teaches a finished document, carries its setup on create, and changes it alone on revise", async () => {
+    const { create, set } = tools();
+    const guide = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "document" }),
+      })
+    ).result as { documentGuide?: string; example?: { document?: unknown } };
+    expect(guide.documentGuide).toContain("numbered figures");
+    expect(guide.documentGuide).toContain("octant:canvas/<canvasId>");
+    expect(guide.example?.document).toMatchObject({ contents: true });
+
+    const setup = {
+      subtitle: "What changed",
+      date: "2026-10-04",
+      page: { size: "a4", pageNumbers: true },
+    };
+    const note = {
+      blockId: "a",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "A",
+    };
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", document: setup, blocks: [note] }),
+    });
+    expect(created.isError).not.toBe(true);
+    expect(create.mock.calls[0]?.[8]).toEqual(setup);
+
+    const refused = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        document: { date: "4 October", page: { size: "a5" } },
+        blocks: [note],
+      }),
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.result as { error: string }).error).toMatch(/guide "document"/);
+
+    const revise = vi.fn((..._args: ReadonlyArray<unknown>) => ({
+      kind: "accepted" as const,
+      receipt: { versionId: "version-3", sequence: 3 },
+    }));
+    const get = vi.fn(() => ({
+      kind: "ready" as const,
+      version: { sequence: 2, definition: { title: "Report", blocks: [note] } },
+    }));
+    const revising = tools({
+      canvas: { create: vi.fn(), revise, get },
+      markReader: vi.fn(() => ({ status: "nothing-to-mark" as const })),
+    });
+    const changed = await revising.set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: "77777777-7777-4777-8777-777777777777",
+        expectedSequence: 2,
+        document: { ...setup, status: { label: "Final", tone: "success" } },
+      }),
+    });
+    expect(changed.isError).not.toBe(true);
+    // The setup alone changes; the blocks stay as they stand, in one version.
+    expect(revise).toHaveBeenCalledOnce();
+    expect(revise.mock.calls[0]?.[3]).toEqual([note]);
+    expect(revise.mock.calls[0]?.[7]).toMatchObject({ status: { label: "Final" } });
+  });
+
   it("lets its own look name a face it declares, and hands that face to brand designs", async () => {
     const { create, set } = tools();
     const editorial = canvasLookDesignSystem("editorial", "light")!;
@@ -768,6 +846,85 @@ describe("createCanvasAgentTools", () => {
       "dashboard",
       "sheet",
     ]);
+  });
+
+  it("teaches deck craft, the slide kit, and builds on demand, with an example the host admits", async () => {
+    const { create, set } = tools();
+    const guide = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "deck" }),
+      })
+    ).result as {
+      deckGuide: string;
+      slides: string;
+      builds: string;
+      kit: { slide: string; parts: string; examples: ReadonlyArray<string> };
+      example: Record<string, unknown>;
+      checks: string;
+    };
+    expect(guide.deckGuide).toContain("takeaway");
+    expect(guide.deckGuide).toContain("One idea per slide");
+    expect(guide.slides).toContain("big-number only for a metric");
+    expect(guide.builds).toContain("Reduce motion");
+    expect(guide.kit.slide).toContain("oct-slide--title");
+    expect(guide.kit.slide).toContain("--big-number");
+    expect(guide.kit.parts).toContain("oct-slide__count");
+    expect(guide.checks).toContain("32px");
+    const refused = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "describe", guide: "deck", blockKinds: ["deck"] }),
+    });
+    expect(refused.isError).toBe(true);
+
+    // The example deck, with the blocks it names, is admitted as written.
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        title: "Platform review",
+        blocks: [
+          {
+            blockId: "slides",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "design",
+            title: "Slides",
+            size: "slide",
+            theme: "brand",
+            frames: [{ frameId: "title", title: "Title", html: guide.kit.examples[0] }],
+          },
+          {
+            blockId: "architecture",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "diagram",
+            nodes: [
+              { nodeId: "web", label: "Web" },
+              { nodeId: "api", label: "API" },
+              { nodeId: "db", label: "Database" },
+            ],
+            edges: [
+              { edgeId: "web-api", source: "web", target: "api" },
+              { edgeId: "api-db", source: "api", target: "db" },
+            ],
+            groups: [
+              { groupId: "clients", label: "Clients", nodeIds: ["web"] },
+              { groupId: "services", label: "Services", nodeIds: ["api"] },
+              { groupId: "data", label: "Data", nodeIds: ["db"] },
+            ],
+          },
+          {
+            blockId: "arr",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "metric",
+            label: "Annual revenue",
+            value: 12,
+          },
+          { ...guide.example, schemaVersion: CANVAS_SCHEMA_VERSION },
+        ],
+      }),
+    });
+    expect(created.isError).not.toBe(true);
+    expect(create).toHaveBeenCalled();
   });
 
   it("offers several looks as choice options only for Canvases this thread made", async () => {
@@ -1977,6 +2134,133 @@ describe("createCanvasAgentTools", () => {
     expect((strayed.result as { warning: string }).warning).toContain("title");
   });
 
+  it("keeps the owning thread's critique as the agent's comments anchored to layers it draws", async () => {
+    const canvasId = "77777777-7777-4777-8777-777777777778";
+    const design = {
+      blockId: "landing",
+      schemaVersion: 1,
+      kind: "design",
+      title: "Landing",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="hero"><h1 data-octant-id="title">Plan</h1></section>',
+        },
+      ],
+    };
+    const ownedCanvas = (owner: string) => ({
+      create: vi.fn(),
+      revise: vi.fn(),
+      get: vi.fn(() => ({
+        kind: "ready",
+        version: {
+          sequence: 5,
+          definition: {
+            title: "Landing",
+            blocks: [design],
+            presentation: "sidebar",
+            provenance: { mode: "chat", threadId: owner },
+          },
+        },
+      })),
+    });
+    const addAgentComments = vi.fn((input: { readonly comments: ReadonlyArray<unknown> }) => ({
+      kind: "accepted" as const,
+      commentIds: input.comments.map((_, index) => `comment-${String(index)}`),
+    }));
+    const { set } = tools({ canvas: ownedCanvas(threadId), addAgentComments });
+    const findings = [
+      {
+        anchor: { kind: "frame", blockId: "landing", frameId: "home", elementId: "title" },
+        body: "Hierarchy: the title is no larger than the body; set it to 64px.",
+      },
+      {
+        anchor: { kind: "frame", blockId: "landing", frameId: "home" },
+        body: "Spacing: 8px rhythm.",
+      },
+      { anchor: { kind: "block", blockId: "landing" }, body: "Contrast passes." },
+    ];
+    const kept = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "comment", canvasId, comments: findings }),
+    });
+    expect(kept.isError).not.toBe(true);
+    expect(kept.result).toEqual({ canvasId, sequence: 5, commented: 3 });
+    expect(addAgentComments).toHaveBeenCalledOnce();
+    expect(addAgentComments.mock.calls[0]?.[0]).toMatchObject({
+      author: { kind: "agent" },
+      comments: findings,
+    });
+
+    const refusedWith = async (comments: unknown, owner = threadId) => {
+      const calls = addAgentComments.mock.calls.length;
+      const outcome = await tools({ canvas: ownedCanvas(owner), addAgentComments }).set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "comment", canvasId, comments }),
+      });
+      expect(outcome.isError).toBe(true);
+      expect(addAgentComments.mock.calls.length).toBe(calls);
+      return (outcome.result as { error: string }).error;
+    };
+    // A layer the frame does not draw, a frame the design does not hold, a
+    // block the version does not hold, and an anchor kind an agent may not use.
+    expect(
+      await refusedWith([
+        {
+          anchor: { kind: "frame", blockId: "landing", frameId: "home", elementId: "cta" },
+          body: "Make it bigger",
+        },
+      ]),
+    ).toContain("layer cta");
+    expect(
+      await refusedWith([
+        { anchor: { kind: "frame", blockId: "landing", frameId: "pricing" }, body: "Tighten" },
+      ]),
+    ).toContain("frame pricing");
+    expect(
+      await refusedWith([{ anchor: { kind: "block", blockId: "gone" }, body: "Remove" }]),
+    ).toContain("block gone");
+    expect(
+      await refusedWith([
+        {
+          anchor: { kind: "region", blockId: "landing", x: 0, y: 0, width: 10, height: 10 },
+          body: "Here",
+        },
+      ]),
+    ).toMatch(/anchor/);
+    expect(
+      await refusedWith([{ anchor: { kind: "block", blockId: "landing" }, body: " " }]),
+    ).toContain("body");
+    expect(await refusedWith([])).toContain("one to 12");
+    expect(
+      await refusedWith(
+        Array.from({ length: 13 }, () => ({
+          anchor: { kind: "block", blockId: "landing" },
+          body: "Again",
+        })),
+      ),
+    ).toContain("one to 12");
+    // A thread that can read the Canvas but did not make it does not annotate it.
+    expect(
+      await refusedWith(
+        [{ anchor: { kind: "block", blockId: "landing" }, body: "Mine now" }],
+        "99999999-9999-4999-8999-999999999999",
+      ),
+    ).toContain("Only the thread that made this Canvas");
+
+    // A host without comments refuses rather than pretending to keep them.
+    const without = await tools({ canvas: ownedCanvas(threadId) }).set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "comment", canvasId, comments: findings }),
+    });
+    expect(without).toMatchObject({
+      isError: true,
+      result: { error: "Comments are unavailable on this host." },
+    });
+  });
+
   it("refuses a revision that does not say which version it read", async () => {
     const { revise, set } = tools();
 
@@ -2141,6 +2425,19 @@ describe("createCanvasAgentTools", () => {
       properties: Record<string, unknown>;
     };
     expect(definition.properties).toHaveProperty("designEdits");
+  });
+
+  it("teaches an agent to make an animation and to read the Canvas's tables from a prototype", async () => {
+    const { set } = tools();
+    const described = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "describe", blockKinds: ["design"] }),
+    });
+    const { guidance } = described.result as { guidance: Record<string, string> };
+    expect(guidance.design).toContain('"motion": {"seconds": 8}');
+    expect(guidance.design).toContain("prefers-reduced-motion");
+    expect(guidance.design).toContain('octant.data("sales")');
+    expect(guidance.design).toContain("the page cannot change them");
   });
 
   it("reports a refusal from the Canvas service rather than a silent success", async () => {

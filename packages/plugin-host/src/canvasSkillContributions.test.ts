@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas-identity";
 import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import {
   admitCanvasSkillContribution,
@@ -217,7 +218,7 @@ describe("looks and templates from admitted skills", () => {
       ],
       templates: [
         { ...template("future"), blocks: [{ blockId: "x", schemaVersion: 1, kind: "hologram" }] },
-        { ...template("newer"), schemaVersion: 37 },
+        { ...template("newer"), schemaVersion: CANVAS_SCHEMA_VERSION + 1 },
         template("brief"),
       ],
     };

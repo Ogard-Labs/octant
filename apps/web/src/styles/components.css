@@ -2121,11 +2121,6 @@ html[data-octant-increased-contrast="true"] .turn-actions {
   padding-right: 2px;
 }
 
-.thread-search__modes {
-  flex-wrap: wrap;
-  padding: var(--oct-space-2) var(--oct-space-3) 0;
-}
-
 /* A pane's one toolbar row (see PaneBar): 36px, the 12px inset, a hairline. */
 .pane-bar {
   display: flex;

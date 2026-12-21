@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
   decodeChatThreadId,
@@ -96,7 +97,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const chatId = decoded(decodeChatThreadId, threadId);
       const chat = chatId === undefined ? undefined : persistence.readChatThread(chatId);
       if (chat !== undefined) {
-        if (!modes.includes("chat") || chatHiddenThreadIds().has(threadId)) return undefined;
+        if (
+          chat.toolsOff === true ||
+          !modes.includes("chat") ||
+          chatHiddenThreadIds().has(threadId)
+        )
+          return undefined;
         if (chat.lifecycle === "deleting" || chat.lifecycle === "deleted") return undefined;
         const projectName = projectNameFor(
           chat.projectId === undefined ? undefined : String(chat.projectId),
@@ -428,7 +434,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           } else {
             status = observedOutcomes.get(id)?.status;
           }
-          if (status === undefined) continue;
+          if (
+            status === undefined ||
+            readToolEnabledChatThread(persistence, thread.id) === undefined
+          )
+            continue;
           byThreadId.set(id, {
             threadId: id,
             mode: "chat",

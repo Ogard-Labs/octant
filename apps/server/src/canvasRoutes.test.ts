@@ -1,4 +1,5 @@
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
+import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import {
   CanvasRefreshReceiptRecorded,
   CanvasVersionAppended,
   decodeCanvasActionResult,
+  decodeCanvasBlock,
   decodeCanvasHistoryOutcome,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportResult,
@@ -58,9 +60,11 @@ import {
   type CanvasDesignAssetVersionContext,
 } from "./canvas/canvasDesignAssets";
 import { liveWorkFilesystem } from "./work/workFilesystemPort";
+import { writeWorkZip } from "./work/workZipPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
 import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";
+import { transformCanvasJsx } from "./canvas/canvasDesignJsx";
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
@@ -1214,7 +1218,10 @@ describe("canvas routes", () => {
     expect(body.workspace).toEqual({ kind: "chat-virtual", projectId: null });
   });
 
-  it("hands an authorized window its Canvas as one HTML file with its images, and another Project's window nothing", async () => {
+  it("hands an authorized window its Canvas as one HTML file with its images and its JSX as script, and another Project's window nothing", async () => {
+    // Nothing in this file has loaded the JSX transform yet, so the file is
+    // drawn by a server that has not.
+    expect(transformCanvasJsx("<b />").ok).toBe(false);
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
@@ -1250,6 +1257,22 @@ describe("canvas routes", () => {
                   frameId: "home" as never,
                   title: "Home",
                   html: '<img src="octant-asset:hero" alt="">',
+                },
+              ],
+            },
+            {
+              blockId: "counter" as never,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Counter",
+              size: "phone",
+              runsScript: true,
+              libraries: ["react"],
+              frames: [
+                {
+                  frameId: "start" as never,
+                  title: "Start",
+                  html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(document.getElementById("root")).render(<b>Hi</b>);</script>',
                 },
               ],
             },
@@ -1346,6 +1369,11 @@ describe("canvas routes", () => {
     expect(html).toContain("<h1>Quarterly summary</h1>");
     expect(html).toContain('sandbox=""');
     expect(html).toContain("data:image/png;base64,iVBORw0KGgo=");
+    // The running design's JSX is written as script, not as a page that
+    // throws because the transform had not loaded.
+    expect(html).toContain("React.createElement(");
+    expect(html).not.toContain("text/jsx");
+    expect(html).not.toContain("has not loaded");
     // The file is the reader's; none of the host's identities travel in it.
     for (const leak of [
       String(projectId),
@@ -2263,6 +2291,14 @@ describe("canvas routes", () => {
       ],
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
+    // The table the prototype reads, from this same version.
+    const sales = decodeCanvasBlock({
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "offer", label: "Offer", type: "text" }],
+      rows: [["Spring sale"]],
+    });
     const inlineVisual = {
       blockId: "inline-visual" as never,
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -2285,7 +2321,15 @@ describe("canvas routes", () => {
         ...current,
         versionId: versionId as never,
         sequence: 2,
-        definition: { ...current.definition, blocks: [checkout, still, inlineVisual] },
+        definition: {
+          ...current.definition,
+          blocks: [
+            { ...checkout, data: [{ name: "sales", blockId: "sales" as never }] },
+            still,
+            inlineVisual,
+            sales,
+          ],
+        },
       },
     });
     const store = new WindowAuthorityStore();
@@ -2399,6 +2443,10 @@ describe("canvas routes", () => {
     expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="');
     expect(html).not.toContain("octant-asset:");
     expect(html).toMatch(/id="done" data-start/);
+    // The table it reads is written in as values, ahead of its own script.
+    expect(html).toContain('Object.defineProperty(window, "octant"');
+    expect(html.indexOf("Spring sale")).toBeGreaterThan(-1);
+    expect(html.indexOf("Spring sale")).toBeLessThan(html.indexOf("function pay()"));
     expect(resolveDesignAssets).toHaveBeenCalledWith(
       expect.objectContaining({ blockId: "checkout" }),
       expect.objectContaining({ mode: "chat", projectId, threadId }),
@@ -2917,12 +2965,21 @@ describe("canvas routes", () => {
     const deck = body.version.definition.blocks.find(
       (block: { kind: string }) => block.kind === "deck",
     );
-    expect(deck.slides.map((slide: { blockId: string }) => slide.blockId)).toEqual([
-      "signups",
-      "churn",
+    // The seeded diagram leads, in the order the document reads, and each
+    // slide takes the layout its kind suits.
+    expect(
+      deck.slides.map((slide: { blockId: string; layout?: string }) => [
+        slide.blockId,
+        slide.layout,
+      ]),
+    ).toEqual([
+      ["board-1", "headline"],
+      ["signups", "big-number"],
+      ["churn", "big-number"],
     ]);
 
-    // The two readings now sit in the deck, so a second proposal has nothing to present.
+    // The diagram and the two readings now sit in the deck, so a second
+    // proposal has nothing to present.
     const again = await propose(
       command({ versionId: "55555555-5555-4555-8555-555555555555", expectedSequence: 2 }),
     );
@@ -3704,6 +3761,153 @@ describe("canvas routes", () => {
       const refused = await post(workWindow, "/api/canvas/import-html", importBody("<p>Hi</p>"));
       expect(decodeCanvasHtmlImportResult(JSON.parse(await refused.text())).kind).toBe("denied");
       expect(projection.byProject(projectId)).toHaveLength(before);
+    });
+  });
+
+  describe("importing a Word, Markdown, or PowerPoint file", () => {
+    const headers = {
+      "content-type": "application/json",
+      "x-octant-window-capability": windowCapability,
+    };
+    const importBody = (
+      format: "markdown" | "word" | "powerpoint",
+      content: string,
+      overrides: Record<string, unknown> = {},
+    ) => {
+      const {
+        intent: _intent,
+        prompt: _prompt,
+        sourceManifest: _sources,
+        title: _title,
+        ...scope
+      } = createBody();
+      return { ...scope, kind: "canvas-document-import", format, content, ...overrides };
+    };
+    const post = async (route: ReturnType<typeof createRevisionRoute>, body: unknown) => {
+      const response = await route(
+        new Request("http://127.0.0.1/api/canvas/import-document", {
+          method: "POST",
+          headers,
+          body: typeof body === "string" ? body : JSON.stringify(body),
+        }),
+      );
+      if (response === undefined) throw new Error("expected the import to answer");
+      expect(response.status).toBe(200);
+      return decodeCanvasDocumentImportResult(JSON.parse(await response.text()));
+    };
+    const encoder = new TextEncoder();
+    const word = (body: string, rels = "") =>
+      Buffer.from(
+        writeWorkZip([
+          {
+            name: "word/document.xml",
+            data: encoder.encode(
+              `<w:document xmlns:w="w" xmlns:r="r"><w:body>${body}</w:body></w:document>`,
+            ),
+          },
+          {
+            name: "word/styles.xml",
+            data: encoder.encode(
+              '<w:styles><w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>',
+            ),
+          },
+          {
+            name: "word/_rels/document.xml.rels",
+            data: encoder.encode(`<Relationships>${rels}</Relationships>`),
+          },
+        ]),
+      ).toString("base64");
+
+    it("lands a Word document as typed blocks named by its file, carrying outside content", async () => {
+      let journal: Journal | undefined;
+      const route = createRevisionRoute(new CanvasProjection(), {
+        journal: (opened) => {
+          journal = opened;
+        },
+      });
+      const result = await post(
+        route,
+        importBody(
+          "word",
+          word(
+            '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Board update</w:t></w:r></w:p>' +
+              '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Revenue</w:t></w:r><w:r><w:t xml:space="preserve"> rose.</w:t></w:r></w:p>' +
+              "<w:p><w:r><w:drawing/></w:r></w:p>",
+          ),
+          { fileName: "Board update.docx" },
+        ),
+      );
+      if (result.kind !== "imported") throw new Error(`expected an import, got ${result.kind}`);
+      // Named by its file, not by the document's own heading.
+      expect(result.card.title).toBe("Board update");
+      expect(result.leftOut).toEqual({ images: 1, markup: 0, truncated: false });
+
+      const got = await route(
+        new Request(`http://127.0.0.1/api/canvas/get?canvasId=${String(result.card.canvasId)}`, {
+          method: "GET",
+          headers: { "x-octant-window-capability": windowCapability },
+        }),
+      );
+      const outcome = JSON.parse(await (got ?? new Response("{}")).text());
+      expect(outcome.version.definition.blocks).toEqual([
+        expect.objectContaining({ kind: "heading", level: 1, text: "Board update" }),
+        expect.objectContaining({ kind: "rich-text", text: "**Revenue** rose." }),
+      ]);
+      if (journal === undefined) throw new Error("expected the journal");
+      expect(canvasOutsideContentWriters(journal, String(result.card.canvasId))).toEqual([
+        `imported-page:${String(result.card.versionId)}`,
+      ]);
+    });
+
+    it("lands a Markdown file and says what it left out", async () => {
+      const route = createRevisionRoute();
+      const result = await post(
+        route,
+        importBody(
+          "markdown",
+          "# Notes\n\nHello <b>there</b> ![chart](https://pictures.test/a.png)",
+          {
+            title: "Typed title",
+            fileName: "notes.md",
+          },
+        ),
+      );
+      if (result.kind !== "imported") throw new Error(`expected an import, got ${result.kind}`);
+      expect(result.card.title).toBe("Typed title");
+      expect(result.leftOut).toEqual({ images: 1, markup: 2, truncated: false });
+    });
+
+    it("refuses a file that draws on files outside it, is not its format, or is empty, and writes no Canvas", async () => {
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection);
+      const before = projection.byProject(projectId).length;
+      const refusal = async (body: unknown) => {
+        const result = await post(route, body);
+        if (result.kind !== "refused") throw new Error(`expected a refusal, got ${result.kind}`);
+        return result.reason;
+      };
+      const linked =
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://pictures.test/a.png" TargetMode="External"/>';
+      expect(
+        await refusal(importBody("word", word("<w:p><w:r><w:t>Hi</w:t></w:r></w:p>", linked))),
+      ).toBe("external-reference");
+      expect(await refusal(importBody("word", "not base64!"))).toBe("unreadable");
+      expect(
+        await refusal(importBody("powerpoint", Buffer.from("# Notes").toString("base64"))),
+      ).toBe("unreadable");
+      expect(await refusal(importBody("markdown", "<!-- nothing -->"))).toBe("empty");
+      expect(projection.byProject(projectId)).toHaveLength(before);
+    });
+
+    it("refuses an import into a Project the window could not create a Canvas in", async () => {
+      const route = createRevisionRoute();
+      const result = await post(
+        route,
+        importBody("markdown", "# Hi", {
+          workspace: { kind: "chat-virtual", projectId: String(otherProjectId) },
+        }),
+      );
+      expect(result).toMatchObject({ kind: "denied", denialCode: "scope-mismatch" });
     });
   });
 

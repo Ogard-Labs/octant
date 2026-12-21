@@ -5,7 +5,7 @@ import {
   type ThreadWorkingFolderChoice,
 } from "@octant/contracts";
 import { ChevronDown, FolderTree } from "../ui/icons";
-import { useId, useState, useEffect } from "react";
+import { useId, useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -26,25 +26,15 @@ export function ApprovedWorkingFolderControl(props: {
    * already the popup, instead of a chip that opens them.
    */
   readonly inline?: boolean;
-  readonly onValidityChange?: (valid: boolean) => void;
+  readonly rejected: string | undefined;
+  readonly onReject: (path: string) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [valid, setValid] = useState(true);
-  // A subfolder the host would refuse stays in the field and on the chip
-  // until it is corrected: closing the popup must not quietly swap it for the
-  // last accepted one and send the task somewhere the person did not type.
-  const [rejected, setRejected] = useState<string>();
-  useEffect(() => {
-    props.onValidityChange?.(valid);
-  }, [valid, props.onValidityChange]);
-  const updateValidity = (next: boolean) => {
-    setValid(next);
-    props.onValidityChange?.(next);
-  };
+  const valid = props.rejected === undefined;
   const selected = props.folders.find((folder) => folder.id === props.value.workingFolderId);
   const subfolder = String(props.value.workingDirectory);
-  const shown = rejected ?? subfolder;
+  const shown = props.rejected ?? subfolder;
   const chipLabel =
     selected === undefined
       ? "Folder unavailable"
@@ -59,10 +49,10 @@ export function ApprovedWorkingFolderControl(props: {
       : selected === undefined
         ? "Working folder unavailable. Choose a current Project folder."
         : selected.kind === "extra" && props.code
-          ? "Shared folder, outside the agent's worktree. Git, changed files and Review cover the Code checkout only."
-          : props.inline === true
+          ? "This folder is shared. Git, changed files and Review cover only the main checkout."
+          : props.inline === true || props.code
             ? "Use . for the whole folder, or a path inside it."
-            : "Provider, terminal, saved actions and new Work artifacts use this folder. Choose another root in a new thread.";
+            : "Provider, terminal, saved actions and new artifacts use this folder. Choose another root in a new thread.";
   const fields = (
     <div className="working-directory-control">
       {props.inline === true && props.folders.length < 2 ? null : (
@@ -73,8 +63,6 @@ export function ApprovedWorkingFolderControl(props: {
           onValueChange={(value) => {
             const folder = props.folders.find((candidate) => candidate.id === value);
             if (folder === undefined) return;
-            updateValidity(true);
-            setRejected(undefined);
             props.onChange({
               workingFolderId: folder.id,
               workingDirectory: decodeThreadWorkingDirectory("."),
@@ -93,12 +81,9 @@ export function ApprovedWorkingFolderControl(props: {
           try {
             const directory = decodeThreadWorkingDirectory(event.currentTarget.value);
             props.onChange({ ...props.value, workingDirectory: directory });
-            updateValidity(true);
-            setRejected(undefined);
             event.currentTarget.setCustomValidity("");
           } catch {
-            updateValidity(false);
-            setRejected(event.currentTarget.value);
+            props.onReject(event.currentTarget.value);
             event.currentTarget.setCustomValidity("Use . or a relative subfolder without ..");
           }
         }}

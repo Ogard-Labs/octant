@@ -56,9 +56,20 @@ import {
   CANVAS_MAX_TABLE_ROWS,
   CANVAS_PRESENTATION_SCHEMA_VERSION,
   CANVAS_LOOKS_SCHEMA_VERSION,
+  CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
+  CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_RUNNING_KIT_SCHEMA_VERSION,
+  CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION,
+  CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
+  CANVAS_WHITEBOARD_SCHEMA_VERSION,
+  CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
+  CANVAS_DESIGN_DATA_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
+  CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
@@ -80,11 +91,13 @@ import {
   decodeCanvasVersionAppended,
   canvasBrandScheme,
   canvasBrandUsesLookFields,
+  canvasBlockUsesDeckKit,
   canvasImageBlockAssets,
   canvasImageBlockDrawsPicture,
   canvasTableRowCells,
   canvasTableRowId,
 } from "./canvas";
+import { CANVAS_INLINE_REFERENCE_HREF } from "./canvasInlineReference";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -2387,7 +2400,419 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBeGreaterThan(CANVAS_LOOKS_SCHEMA_VERSION);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION);
+    // The deck kit and the running kit follow the choice candidates, in turn;
+    // then the finished document, inline references, sheet tools, and
+    // dashboard tools; then design components, React prototypes, whiteboards,
+    // a design's motion, and a design's data, and the newest is the current
+    // version.
+    expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION + 1);
+    expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(CANVAS_DECK_KIT_SCHEMA_VERSION + 1);
+    expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(40);
+    expect(CANVAS_SHEET_TOOLS_SCHEMA_VERSION).toBe(41);
+    expect(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION).toBe(42);
+    expect(CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION).toBe(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION + 1);
+    expect(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION).toBe(
+      CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION + 1,
+    );
+    expect(CANVAS_WHITEBOARD_SCHEMA_VERSION).toBe(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION + 1);
+    expect(CANVAS_DESIGN_MOTION_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION + 1);
+    expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION);
+  });
+
+  it("gates a design's motion at version 46 and its data at version 47", () => {
+    const running = {
+      blockId: "teaser",
+      kind: "design",
+      title: "Teaser",
+      size: "desktop",
+      runsScript: true,
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Hello</h1>" }],
+    };
+    const sales = {
+      blockId: "sales",
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const document = (blocks: ReadonlyArray<Record<string, unknown>>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: blocks.map((block) => ({ ...block, schemaVersion })),
+    });
+    const animated = { ...running, motion: { seconds: 12 } };
+    expect(decodeCanvasDefinition(document([animated], 46)).blocks[0]).toMatchObject({
+      motion: { seconds: 12 },
+    });
+    expect(() => decodeCanvasDefinition(document([animated], 45))).toThrow(
+      "A design's motion requires Canvas schema version 46.",
+    );
+    for (const seconds of [0, 61, 2.5]) {
+      expect(() =>
+        decodeCanvasDefinition(document([{ ...running, motion: { seconds } }], 46)),
+      ).toThrow();
+    }
+    const reading = { ...running, data: [{ name: "sales", blockId: "sales" }] };
+    expect(decodeCanvasDefinition(document([sales, reading], 47)).blocks[1]).toMatchObject({
+      data: [{ name: "sales", blockId: "sales" }],
+    });
+    expect(() => decodeCanvasDefinition(document([sales, reading], 46))).toThrow(
+      "A design that reads the Canvas's tables and sheets requires Canvas schema version 47.",
+    );
+    for (const name of ["Sales", "1st", "sales data", ""]) {
+      expect(() =>
+        decodeCanvasDefinition(
+          document([sales, { ...running, data: [{ name, blockId: "sales" }] }], 47),
+        ),
+      ).toThrow();
+    }
+  });
+
+  it("gates a running design's brand and kit libraries at version 38", () => {
+    const running = {
+      blockId: "scene",
+      schemaVersion: 38,
+      kind: "design",
+      title: "Scene",
+      size: "desktop",
+      runsScript: true,
+      frames: [{ frameId: "start", title: "Start", html: "<canvas></canvas>" }],
+    };
+    const document = (block: Record<string, unknown>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: [{ ...block, schemaVersion }],
+    });
+    for (const block of [
+      { ...running, libraries: ["three", "d3", "anime"] },
+      { ...running, theme: "brand", brand: { "color-primary": "#1a73e8" } },
+    ]) {
+      expect(decodeCanvasDefinition(document(block, 38)).blocks[0]).toMatchObject(block);
+      expect(() => decodeCanvasDefinition(document(block, 37))).toThrow(
+        "Running brands and kit libraries require Canvas schema version 38.",
+      );
+    }
+    expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 38))).toThrow();
+    expect(() =>
+      decodeCanvasDefinition(document({ ...running, libraries: ["jquery"] }, 38)),
+    ).toThrow();
+    // A static design with a brand keeps its earlier floor.
+    const { runsScript: _runsScript, ...still } = running;
+    expect(() =>
+      decodeCanvasDefinition(
+        document({ ...still, theme: "brand", brand: { "color-primary": "#1a73e8" } }, 37),
+      ),
+    ).not.toThrow();
+  });
+
+  it("gates design components at version 43 and React prototypes at version 44", () => {
+    const site = {
+      blockId: "site",
+      schemaVersion: 43,
+      kind: "design",
+      title: "Site",
+      size: "desktop",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const document = (block: Record<string, unknown>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: [{ ...block, schemaVersion }],
+    });
+    const components = {
+      ...site,
+      components: [
+        { componentId: "card", name: "Card", html: "<article>Card</article>", exposes: ["color"] },
+      ],
+    };
+    expect(decodeCanvasDefinition(document(components, 43)).blocks[0]).toMatchObject(components);
+    expect(() => decodeCanvasDefinition(document(components, 42))).toThrow(
+      "Design components require Canvas schema version 43.",
+    );
+    expect(() =>
+      decodeCanvasDefinition(
+        document(
+          { ...components, components: [{ ...components.components[0], exposes: ["Color"] }] },
+          43,
+        ),
+      ),
+    ).toThrow();
+    const running = { ...site, runsScript: true };
+    for (const block of [
+      { ...running, libraries: ["react"] },
+      {
+        ...running,
+        libraries: ["d3"],
+        frames: [
+          {
+            frameId: "home",
+            title: "Home",
+            html: '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>',
+          },
+        ],
+      },
+    ]) {
+      expect(decodeCanvasDefinition(document(block, 44)).blocks[0]).toMatchObject({
+        ...block,
+        schemaVersion: 44,
+      });
+      expect(() => decodeCanvasDefinition(document(block, 43))).toThrow(
+        "React in the kit and scripts written as JSX require Canvas schema version 44.",
+      );
+    }
+    // The other kit libraries keep their earlier floor.
+    expect(() =>
+      decodeCanvasDefinition(document({ ...running, libraries: ["three"] }, 43)),
+    ).not.toThrow();
+  });
+
+  it("recognises an inline reference to a Canvas or a thread, and nothing else", () => {
+    const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    expect(CANVAS_INLINE_REFERENCE_HREF.exec(`octant:canvas/${id}`)?.slice(1)).toEqual([
+      "canvas",
+      id,
+    ]);
+    expect(CANVAS_INLINE_REFERENCE_HREF.exec(`octant:thread/${id}`)?.slice(1)).toEqual([
+      "thread",
+      id,
+    ]);
+    for (const href of [
+      `octant:file/${id}`,
+      `octant:canvas/${id.toUpperCase()}`,
+      `octant:canvas/${id}/extra`,
+      "octant:canvas/not-an-id",
+      `https://example.com/octant:canvas/${id}`,
+    ]) {
+      expect(CANVAS_INLINE_REFERENCE_HREF.test(href)).toBe(false);
+    }
+  });
+
+  describe("finished documents at version 39", () => {
+    const chart = {
+      blockId: "growth",
+      schemaVersion: 39,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+      figure: { caption: "Signups by quarter" },
+    };
+    const setup = {
+      subtitle: "What changed",
+      byline: "Finance",
+      date: "2026-10-04",
+      status: { label: "Draft", tone: "info" as const },
+      contents: true as const,
+      page: {
+        size: "a4" as const,
+        margins: "wide" as const,
+        cover: true as const,
+        footer: "Internal",
+        pageNumbers: true as const,
+      },
+    };
+
+    it("carries a document setup and a figure caption", () => {
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 39,
+        document: setup,
+        blocks: [chart],
+      });
+      expect(decoded.document).toEqual(setup);
+      expect(decoded.blocks[0]).toEqual(chart);
+    });
+
+    it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
+      // canvasPolicy.test.ts refuses both under version 38; the decode floor
+      // table does not hold them.
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 38,
+        document: setup,
+        blocks: [{ ...chart, schemaVersion: 38 }],
+      });
+      expect(decoded.document).toEqual(setup);
+      expect(decoded.blocks).toHaveLength(1);
+    });
+
+    it("refuses a date that is not a calendar date and a figure on a block that cannot be one", () => {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 39,
+          document: { date: "4 October" },
+          blocks: [],
+        }),
+      ).toThrow();
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 39,
+          document: { date: "2026-02-30" },
+          blocks: [],
+        }),
+      ).toThrow(/real calendar date/);
+      expect(() =>
+        decodeCanvasDefinition({
+          ...definition,
+          schemaVersion: 39,
+          blocks: [
+            {
+              blockId: "p",
+              schemaVersion: 39,
+              kind: "rich-text",
+              text: "Body",
+              figure: { caption: "Not a figure" },
+            },
+          ],
+        }),
+      ).toThrow();
+    });
+  });
+
+  describe("sheet tools at version 41", () => {
+    const budget = (schemaVersion: number, sheet: Record<string, unknown> = {}) => ({
+      blockId: "budget",
+      schemaVersion,
+      kind: "spreadsheet" as const,
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "costs",
+          name: "Costs",
+          columns: [
+            {
+              id: "team",
+              label: "Team",
+              type: "text" as const,
+              validation: { kind: "list" as const, values: ["Design", "Platform"] },
+            },
+            {
+              id: "cost",
+              label: "Cost",
+              type: "number" as const,
+              validation: { kind: "range" as const, minimum: 0 },
+              total: "sum" as const,
+            },
+          ],
+          rows: [{ id: "r1", cells: ["Design", 120] }],
+          banded: true,
+          dataBars: [{ ruleId: "cost-bars", range: "B1:B1" }],
+          ...sheet,
+        },
+      ],
+    });
+
+    it("carries a column's validation and total and a sheet's banding and data bars", () => {
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 41,
+        blocks: [budget(41)],
+      });
+      expect(decoded.blocks[0]).toEqual(budget(41));
+    });
+
+    it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
+      // canvasPolicy.test.ts refuses each of them under version 40; the decode
+      // floor table does not hold them.
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 40,
+        blocks: [budget(40)],
+      });
+      expect(decoded.blocks).toHaveLength(1);
+    });
+
+    it("refuses an empty list, a list past the cap, too many bars, and an unknown total", () => {
+      const withRule = (validation: unknown) => ({
+        ...budget(41),
+        sheets: [
+          {
+            sheetId: "costs",
+            name: "Costs",
+            columns: [{ id: "cost", label: "Cost", type: "number" as const, validation }],
+            rows: [],
+          },
+        ],
+      });
+      const decode = (block: unknown) =>
+        decodeCanvasDefinition({ ...definition, schemaVersion: 41, blocks: [block] });
+      // A range's bounds are the policy's to check (canvasPolicy.test.ts).
+      expect(() => decode(withRule({ kind: "list", values: [] }))).toThrow();
+      expect(() =>
+        decode(
+          withRule({
+            kind: "list",
+            values: Array.from({ length: 65 }, (_, index) => `Value ${String(index)}`),
+          }),
+        ),
+      ).toThrow();
+      expect(decode(withRule({ kind: "range", maximum: 10 })).blocks).toHaveLength(1);
+      expect(() =>
+        decode(
+          budget(41, {
+            dataBars: Array.from({ length: 9 }, (_, index) => ({
+              ruleId: `bars-${String(index)}`,
+              range: "B1:B1",
+            })),
+          }),
+        ),
+      ).toThrow();
+      expect(() =>
+        decode(
+          budget(41, {
+            columns: [{ id: "cost", label: "Cost", type: "number" as const, total: "median" }],
+          }),
+        ),
+      ).toThrow();
+    });
+  });
+
+  describe("dashboard filters and small multiples at version 42", () => {
+    const chart = (schemaVersion: number, fields: Record<string, unknown> = {}) => ({
+      blockId: "regions",
+      schemaVersion,
+      kind: "chart" as const,
+      chartType: "line" as const,
+      title: "Every region grew",
+      series: [
+        { seriesId: "north", label: "North", points: [{ x: "Q1", y: 1 }] },
+        { seriesId: "south", label: "South", points: [{ x: "Q1", y: 2 }] },
+      ],
+      ...fields,
+    });
+    const board = (schemaVersion: number, fields: Record<string, unknown> = {}) => ({
+      blockId: "board",
+      schemaVersion,
+      kind: "dashboard" as const,
+      title: "Regions",
+      cells: [{ blockId: "regions" }],
+      ...fields,
+    });
+    const decode = (schemaVersion: number, blocks: ReadonlyArray<unknown>) =>
+      decodeCanvasDefinition({ ...definition, schemaVersion, blocks });
+
+    it("carries a chart's small multiples and a dashboard's filters", () => {
+      const blocks = [
+        chart(42, { smallMultiples: true }),
+        board(42, { filters: ["region", "month"] }),
+      ];
+      expect(decode(42, blocks).blocks).toEqual(blocks);
+    });
+
+    it("leaves refusing them under an older version to the domain policy", () => {
+      // canvasPolicy.test.ts refuses each under version 41.
+      expect(decode(41, [chart(41, { smallMultiples: true })]).blocks).toHaveLength(1);
+      expect(decode(41, [chart(41), board(41)]).blocks).toHaveLength(2);
+    });
+
+    it("refuses no filters, more than three, and small multiples set to false", () => {
+      expect(() => decode(42, [chart(42), board(42, { filters: [] })])).toThrow();
+      expect(() => decode(42, [chart(42), board(42, { filters: ["a", "b", "c", "d"] })])).toThrow();
+      expect(() => decode(42, [chart(42, { smallMultiples: false })])).toThrow();
+    });
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
@@ -3216,6 +3641,86 @@ describe("map block at version 34", () => {
   });
 });
 
+describe("whiteboard block at version 45", () => {
+  const board = {
+    blockId: "retro",
+    schemaVersion: CANVAS_WHITEBOARD_SCHEMA_VERSION,
+    kind: "whiteboard" as const,
+    title: "Sprint retro",
+    items: [
+      { itemId: "kept", type: "note" as const, text: "Pairing on reviews", x: 40, y: 80 },
+      {
+        itemId: "change",
+        type: "note" as const,
+        text: "Fewer status meetings",
+        x: 420,
+        y: 80,
+        tone: "accent" as const,
+      },
+      {
+        itemId: "heading",
+        type: "text" as const,
+        text: "What next",
+        x: 40,
+        y: 0,
+        size: "title" as const,
+      },
+      {
+        itemId: "goal",
+        type: "shape" as const,
+        shape: "diamond" as const,
+        label: "Ship weekly",
+        x: 260,
+        y: 320,
+        width: 160,
+        height: 120,
+      },
+    ],
+    connectors: [{ connectorId: "to-goal", from: "kept", to: "goal", label: "leads to" }],
+    sections: [
+      { sectionId: "went-well", label: "Went well", x: 0, y: 40, width: 360, height: 240 },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_WHITEBOARD_SCHEMA_VERSION,
+    title: "Retro board",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a whiteboard at version 45 and refuses it at version 44", () => {
+    const decoded = decodeCanvasDefinition({ ...document, blocks: [board] });
+    expect(decoded.blocks).toEqual([board]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 44,
+        blocks: [{ ...board, schemaVersion: 44 }],
+      }),
+    ).toThrow(/45/);
+  });
+
+  it("refuses an empty board, a fractional position, a shape without a size, and a warning tint", () => {
+    expect(() => decodeCanvasBlock({ ...board, items: [] })).toThrow();
+    expect(() =>
+      decodeCanvasBlock({ ...board, items: [{ ...board.items[0], x: 12.5 }] }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasBlock({
+        ...board,
+        items: [{ itemId: "box", type: "shape", shape: "rectangle", x: 0, y: 0 }],
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasBlock({ ...board, items: [{ ...board.items[0], x: 20_001 }] }),
+    ).toThrow();
+    // A tint groups notes; the warning role reads as amber, so a board has none.
+    expect(() =>
+      decodeCanvasBlock({ ...board, items: [{ ...board.items[0], tone: "warning" }] }),
+    ).toThrow();
+  });
+});
+
 describe("looks at version 35", () => {
   const document = {
     schemaVersion: CANVAS_LOOKS_SCHEMA_VERSION,
@@ -3290,5 +3795,164 @@ describe("looks at version 35", () => {
       blocks: [{ ...deck, schemaVersion: CANVAS_MAP_SCHEMA_VERSION, brand }],
     });
     expect(decoded.schemaVersion).toBe(CANVAS_MAP_SCHEMA_VERSION);
+  });
+});
+
+describe("the deck kit at version 37", () => {
+  const document = {
+    schemaVersion: CANVAS_DECK_KIT_SCHEMA_VERSION,
+    title: "Platform review",
+    provenance,
+    sourceManifest: [],
+  } as const;
+  const at = (version: number) => ({ schemaVersion: version });
+  const system = (version: number) => ({
+    ...at(version),
+    blockId: "system",
+    kind: "diagram",
+    nodes: [
+      { nodeId: "web", label: "Web" },
+      { nodeId: "api", label: "API" },
+    ],
+    edges: [{ edgeId: "web-api", source: "web", target: "api" }],
+  });
+  const arr = (version: number) => ({
+    ...at(version),
+    blockId: "arr",
+    kind: "metric",
+    label: "ARR",
+    value: 12,
+  });
+  const deck = (version: number, extra: Record<string, unknown> = {}) => ({
+    ...at(version),
+    blockId: "deck",
+    kind: "deck",
+    title: "Platform review",
+    slides: [
+      { slideId: "a", blockId: "arr" },
+      { slideId: "b", blockId: "arr" },
+    ],
+    ...extra,
+  });
+
+  it("decodes a slide's title, takeaway, layout, and builds, and a deck's transition and frame", () => {
+    const dressed = deck(CANVAS_DECK_KIT_SCHEMA_VERSION, {
+      transition: "push",
+      header: "Platform review",
+      footer: "Octant",
+      slides: [
+        {
+          slideId: "a",
+          blockId: "system",
+          title: "Two tiers carry every request",
+          takeaway: "The API is the only door.",
+          layout: "split",
+          builds: [{ anchor: "web" }, { anchor: "api", entrance: "fade" }],
+        },
+        { slideId: "b", blockId: "arr", layout: "big-number" },
+      ],
+    });
+    const decoded = decodeCanvasDefinition({
+      ...document,
+      blocks: [
+        system(CANVAS_DECK_KIT_SCHEMA_VERSION),
+        arr(CANVAS_DECK_KIT_SCHEMA_VERSION),
+        dressed,
+      ],
+    });
+    expect(decoded.blocks[2]).toEqual(dressed);
+  });
+
+  it("decodes an image's focus and aspect and a video's poster moment", () => {
+    const image = {
+      ...at(CANVAS_DECK_KIT_SCHEMA_VERSION),
+      blockId: "hero",
+      kind: "image",
+      keptImage: { sha256: "c".repeat(64), byteLength: 48_213 },
+      alt: "A team at a whiteboard",
+      focus: { x: 30, y: 60 },
+      aspect: "16:9",
+    };
+    const decoded = decodeCanvasDefinition({ ...document, blocks: [image] });
+    expect(decoded.blocks[0]).toMatchObject({ focus: { x: 30, y: 60 }, aspect: "16:9" });
+    expect(() =>
+      decodeCanvasDefinition({ ...document, blocks: [{ ...image, focus: { x: 101, y: 0 } }] }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasDefinition({ ...document, blocks: [{ ...image, aspect: "2:1" }] }),
+    ).toThrow();
+  });
+
+  it("refuses a build anchor that is not a token and an entrance or transition it does not know", () => {
+    const blocks = (extra: Record<string, unknown>, slide: Record<string, unknown> = {}) => [
+      system(CANVAS_DECK_KIT_SCHEMA_VERSION),
+      arr(CANVAS_DECK_KIT_SCHEMA_VERSION),
+      deck(CANVAS_DECK_KIT_SCHEMA_VERSION, {
+        ...extra,
+        slides: [
+          { slideId: "a", blockId: "system", ...slide },
+          { slideId: "b", blockId: "arr" },
+        ],
+      }),
+    ];
+    expect(() =>
+      decodeCanvasDefinition({ ...document, blocks: blocks({}, { builds: [{ anchor: 'a"]' }] }) }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        blocks: blocks({}, { builds: [{ anchor: "web", entrance: "bounce" }] }),
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasDefinition({ ...document, blocks: blocks({ transition: "cube" }) }),
+    ).toThrow();
+  });
+
+  it("refuses the kit's fields and the new slide kinds in a document that declares version 36", () => {
+    const older = { ...document, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION };
+    expect(() =>
+      decodeCanvasDefinition({
+        ...older,
+        blocks: [arr(36), deck(36, { transition: "fade" })],
+      }),
+    ).toThrow(/37/);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...older,
+        blocks: [
+          system(36),
+          arr(36),
+          deck(36, {
+            slides: [
+              { slideId: "a", blockId: "system" },
+              { slideId: "b", blockId: "arr" },
+            ],
+          }),
+        ],
+      }),
+    ).toThrow(/37/);
+    // A version 36 deck of the kinds it always showed still decodes.
+    expect(decodeCanvasDefinition({ ...older, blocks: [arr(36), deck(36)] }).schemaVersion).toBe(
+      36,
+    );
+  });
+
+  it("says which blocks carry the kit", () => {
+    const blocks = [system(37), arr(37)] as never;
+    expect(canvasBlockUsesDeckKit(deck(37) as never, blocks)).toBe(false);
+    expect(canvasBlockUsesDeckKit(deck(37, { footer: "Octant" }) as never, blocks)).toBe(true);
+    expect(
+      canvasBlockUsesDeckKit(
+        deck(37, {
+          slides: [
+            { slideId: "a", blockId: "system" },
+            { slideId: "b", blockId: "arr" },
+          ],
+        }) as never,
+        blocks,
+      ),
+    ).toBe(true);
+    expect(canvasBlockUsesDeckKit(arr(37) as never, blocks)).toBe(false);
   });
 });

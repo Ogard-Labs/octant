@@ -6,11 +6,12 @@ import type {
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasDocumentImportRequest } from "@octant/contracts/canvas-document-import";
 import type {
   CanvasContributedTemplateSummary,
   CanvasLibraryTemplateSummary,
 } from "@octant/contracts/canvas-library";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
   type CanvasCreationContext,
@@ -20,6 +21,11 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasHtmlImport } from "./CanvasHtmlImport";
 import { useCanvasGenerator } from "./canvasGeneratorContext";
+
+// Loaded when the person asks to import a document, not with the panel.
+const CanvasDocumentImport = lazy(() =>
+  import("./CanvasDocumentImport").then((module) => ({ default: module.CanvasDocumentImport })),
+);
 
 export interface CanvasCreatePanelProps {
   readonly client: CanvasClient;
@@ -34,6 +40,11 @@ export interface CanvasCreatePanelProps {
   readonly onImported?: (
     result: Extract<CanvasHtmlImportResult, { readonly kind: "imported" }>,
   ) => void;
+  /**
+   * After a Word document, Markdown file, or PowerPoint file became a new
+   * Canvas. The panel stays open on what the import left out.
+   */
+  readonly onDocumentImported?: (card: CanvasThreadReferenceCard) => void;
   /** Present when the panel stands in a dialog: closes it without creating. */
   readonly onCancel?: () => void;
 }
@@ -51,6 +62,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   // pressed, the import form takes the create form's place until it is
   // cancelled, so the dialog holds one form at a time.
   const [importing, setImporting] = useState(false);
+  const [importingDocument, setImportingDocument] = useState(false);
   const createdCard = useRef<CanvasThreadReferenceCard | null>(null);
   const generator = useCanvasGenerator();
   const panelRef = useRef<HTMLElement>(null);
@@ -63,6 +75,11 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       ? undefined
       : (request: CanvasHtmlImportRequest) =>
           client.importHtml?.(request) ?? Promise.reject(new Error("Import is unavailable."));
+  const importDocument =
+    client.importDocument === undefined
+      ? undefined
+      : (request: CanvasDocumentImportRequest) =>
+          client.importDocument?.(request) ?? Promise.reject(new Error("Import is unavailable."));
 
   // A host without the recipe route, or one whose list fails to load, still
   // offers a blank Canvas; the chooser simply does not appear.
@@ -116,9 +133,9 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    if (panel === null || importing) return;
+    if (panel === null || importing || importingDocument) return;
     return fitTemplateFrame(panel);
-  }, [recipes, libraryTemplates, skillTemplates, importing]);
+  }, [recipes, libraryTemplates, skillTemplates, importing, importingDocument]);
 
   if (create === undefined && importHtml === undefined) return null;
 
@@ -131,7 +148,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     >
       {/* Offer the create draft only where the client carries plain create,
           rather than a form every submit of which the host would refuse. */}
-      {create === undefined || importing ? null : (
+      {create === undefined || importing || importingDocument ? null : (
         <CreateCanvasDraft
           context={props.context}
           libraryTemplates={libraryTemplates}
@@ -144,7 +161,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}
           {...(props.onCancel === undefined ? {} : { onCancel: props.onCancel })}
-          {...(importHtml === undefined && generator === undefined
+          {...(importHtml === undefined && importDocument === undefined && generator === undefined
             ? {}
             : {
                 leadingAction: (
@@ -157,6 +174,16 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
                         variant="ghost"
                       >
                         Import HTML…
+                      </OctantButton>
+                    )}
+                    {importDocument === undefined ? null : (
+                      <OctantButton
+                        data-testid="canvas-import-document-open"
+                        onClick={() => setImportingDocument(true)}
+                        type="button"
+                        variant="ghost"
+                      >
+                        Import document…
                       </OctantButton>
                     )}
                     {generator === undefined ? null : (
@@ -206,6 +233,16 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
           {...(create === undefined ? {} : { startOpen: true, onClose: () => setImporting(false) })}
           {...(props.onImported === undefined ? {} : { onImported: props.onImported })}
         />
+      )}
+      {importDocument === undefined || !importingDocument ? null : (
+        <Suspense fallback={null}>
+          <CanvasDocumentImport
+            context={props.context}
+            onClose={() => setImportingDocument(false)}
+            onImport={importDocument}
+            onImported={(result) => props.onDocumentImported?.(result.card)}
+          />
+        </Suspense>
       )}
     </section>
   );

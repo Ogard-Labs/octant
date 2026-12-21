@@ -24,10 +24,13 @@ import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
+import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
+  decodeCanvasBlock,
   decodeCanvasBlockId,
+  decodeCanvasNodeId,
   decodeCanvasPlanTaskId,
   decodeCanvasVersionId,
   type CanvasBlock,
@@ -104,6 +107,8 @@ import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueu
 import {
   canvasCommentAgentPrompt,
   canvasCommentAttemptKey,
+  canvasCommentsAgentPrompt,
+  canvasCommentsAttemptKey,
   enqueueCanvasCommentTurn,
 } from "./canvasCommentAgentTurn";
 import type {
@@ -137,9 +142,23 @@ import {
   branchCanvasDirection,
   setCanvasDirectionStatus,
   type DirectionAdoptScope,
+  type PickerGroup,
 } from "@octant/domain";
+import { DesignStudioHostContext } from "./studio/designStudioHost";
+import {
+  buildDesignStudioHost,
+  designStudioNewPage,
+  designStudioPages,
+} from "./studio/designStudioHostValue";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
+import type { RichTextBlockInsert } from "./editor/RichTextEditor";
+import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
+import {
+  useCanvasInlineReferences,
+  useInlineReferenceSearch,
+  type CanvasOpenRequest,
+} from "./references/useCanvasInlineReferences";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
   readWorkspaceFrameTheme,
@@ -151,6 +170,8 @@ import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtm
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
+import type { CanvasWhiteboardAgentRuntime } from "./blocks/WhiteboardBlock";
+import { whiteboardSectionPrompt } from "./whiteboardSectionTurn";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -235,6 +256,32 @@ export interface CanvasWorkspaceTabProps {
     readonly projectId: ProjectId;
     readonly prompt: string;
   }) => void;
+  /**
+   * The models a Design Studio direction may run on: the Canvas's mode's own
+   * providers. Absent, Studio offers no directions.
+   */
+  readonly providerGroups?: ReadonlyArray<PickerGroup>;
+  /** Opens a Canvas the document names, once the host has said this window may. */
+  readonly onOpenCanvas?: ((request: CanvasOpenRequest) => void) | undefined;
+}
+
+/** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
+function starterBlock(kind: RichTextBlockInsert): CanvasBlock {
+  const blockId = `${kind}-${globalThis.crypto.randomUUID()}`;
+  return decodeCanvasBlock(
+    kind === "callout"
+      ? { blockId, schemaVersion: CANVAS_SCHEMA_VERSION, kind, tone: "info", text: "Note" }
+      : {
+          blockId,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind,
+          columns: [
+            { id: "column-1", label: "Column 1", type: "text" },
+            { id: "column-2", label: "Column 2", type: "text" },
+          ],
+          rows: [[null, null]],
+        },
+  );
 }
 
 /** Hands the tool's own toolbar up to the bar that hosts it; it never folds. */
@@ -299,10 +346,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  // Reading view sets a long document at a wider measure and larger type. It
+  // is this tab's view and changes nothing the Canvas stores.
+  const [readingView, setReadingView] = useState(false);
   const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
     DEFAULT_CANVAS_PREVIEW_STRESS,
   );
   const [activeDirectionId, setActiveDirectionId] = useState<string | undefined>(undefined);
+  const [studioPageId, setStudioPageId] = useState<string | undefined>(undefined);
+  // The version the last save from here made, so a Studio turn sent right
+  // after a save names the version the agent will read.
+  const lastCommitRef = useRef<
+    { readonly versionId: CanvasVersionId; readonly sequence: number } | undefined
+  >(undefined);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [directionsOpen, setDirectionsOpen] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -1297,6 +1353,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         issuedAt: decodeUtcTimestamp(new Date().toISOString()),
       });
       if (result.kind === "accepted") {
+        lastCommitRef.current = { versionId: result.versionId, sequence: result.sequence };
         await reloadOrReconcileAcceptedVersion({
           client: commitClient,
           canvasId: commitCanvasId,
@@ -1325,6 +1382,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     void loadExportOffers();
   }, [editSession.discard, loadCanvas, loadExportOffers, loadHistory]);
 
+  const inlineReferences = useCanvasInlineReferences(props.client, props.onOpenCanvas);
+  const searchReferences = useInlineReferenceSearch(
+    props.client,
+    props.tab.projectId,
+    String(props.tab.canvasId),
+  );
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
     return {
@@ -1361,6 +1424,27 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           };
         });
       },
+      onInsertBlockAfter: (blockId, kind) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const next = [...current.blocks];
+          next.splice(index + 1, 0, starterBlock(kind));
+          return { ...current, blocks: next };
+        });
+      },
+      onAddBlockAfter: (blockId, added) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const next = [...current.blocks];
+          next.splice(index + 1, 0, added);
+          return { ...current, blocks: next };
+        });
+      },
+      ...(searchReferences === undefined ? {} : { searchReferences }),
       onMoveBlock: (blockId, direction) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -1393,6 +1477,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.tab.mode,
     reviseBase,
     reviseDocument,
+    searchReferences,
   ]);
 
   const headSequence = history.reduce(
@@ -1735,6 +1820,184 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setDialog(undefined);
   }, [dialog, shares, versionSettled, sharingHead]);
 
+  // The definition on screen: the selected historical snapshot verbatim when
+  // browsing history, or the head with any unsaved Studio or editor draft.
+  // Studio's pages and host are worked out before the loading return below,
+  // so the hooks run in the same order on every render.
+  const shownDefinition =
+    definition === undefined
+      ? undefined
+      : isHeadSelected
+        ? (editSession.draft ?? definition)
+        : definition;
+  const studioPages = useMemo(
+    () => (shownDefinition === undefined ? undefined : designStudioPages(shownDefinition)),
+    [shownDefinition],
+  );
+  const activeStudioPage =
+    studioPages?.find((block) => String(block.blockId) === studioPageId) ?? studioPages?.[0];
+  // Design Studio reaches the Canvas's owning thread the way a comment does:
+  // as the person's ordinary message in that thread's queue, run under the
+  // thread's own authority. Pages, directions, and hand-off ride along.
+  const studioQueue = props.queueClient;
+  const studioEditable = documentEditRuntime !== undefined;
+  const studioCanSend =
+    studioQueue !== undefined &&
+    reviseBase !== null &&
+    selectedVersionId !== undefined &&
+    isHeadSelected &&
+    expectedSequence >= headSequence;
+  const studioProjectId = props.tab.projectId;
+  const onStartCodeTask = props.onStartPlanTask;
+  const editStudio = editSession.edit;
+  const flushStudio = editSession.flush;
+  // The Project design system's component catalog, read once a Studio opens
+  // on a Canvas with a Project, so Assets can offer its components.
+  const [systemComponents, setSystemComponents] = useState<
+    | {
+        readonly systemName: string;
+        readonly components: ReadonlyArray<DesignSystemComponentEntry>;
+      }
+    | undefined
+  >(undefined);
+  const listStudioSystems = props.client?.listDesignSystems;
+  const studioOpen = studioPages !== undefined;
+  useEffect(() => {
+    if (!studioOpen || studioProjectId === null || listStudioSystems === undefined) return;
+    let alive = true;
+    listStudioSystems(String(props.tab.canvasId))
+      .then((listed) => {
+        const primary = listed.systems.find((system) => system.primary);
+        if (!alive) return;
+        setSystemComponents(
+          primary?.components === undefined || primary.components.length === 0
+            ? undefined
+            : { systemName: primary.name, components: primary.components },
+        );
+      })
+      .catch(() => {
+        if (alive) setSystemComponents(undefined);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [listStudioSystems, props.tab.canvasId, studioOpen, studioProjectId]);
+  const studioHost = useMemo(() => {
+    if (shownDefinition === undefined) return undefined;
+    if (studioPages === undefined || activeStudioPage === undefined) return undefined;
+    if (selectedVersionId === undefined) return undefined;
+    const settle = async () => {
+      const saved = await flushStudio();
+      if (!saved) {
+        return {
+          ok: false as const,
+          message: "Studio could not save your changes, so the thread was not asked. Try again.",
+        };
+      }
+      const committed = lastCommitRef.current;
+      return committed !== undefined && committed.sequence > expectedSequence
+        ? { ok: true as const, ...committed }
+        : { ok: true as const, versionId: selectedVersionId, sequence: expectedSequence };
+    };
+    return buildDesignStudioHost({
+      definition: shownDefinition,
+      canvasId: props.tab.canvasId,
+      versionId: selectedVersionId,
+      sequence: expectedSequence,
+      mode: reviseBase?.mode ?? props.tab.mode,
+      activeBlockId: String(activeStudioPage.blockId),
+      onSelectPage: setStudioPageId,
+      ...(systemComponents === undefined ? {} : { systemComponents }),
+      ...(studioEditable
+        ? {
+            settle,
+            onAddPage: () => {
+              const added = designStudioNewPage(shownDefinition, activeStudioPage);
+              if (!added.ok) {
+                setHtmlFileMessage(added.message);
+                return;
+              }
+              editStudio((current) =>
+                current === undefined ? current : { ...current, blocks: added.blocks },
+              );
+              setStudioPageId(String(added.page.blockId));
+            },
+            branchDirections: async (blockId, named) => {
+              let next = shownDefinition;
+              const made: Array<{ readonly directionId: string; readonly blockId: string }> = [];
+              for (const entry of named) {
+                const branched = branchCanvasDirection({
+                  definition: next,
+                  sourceBlockIds: [blockId],
+                  directionId: entry.directionId,
+                  name: entry.name,
+                  originVersionId: selectedVersionId,
+                  originSequence: expectedSequence,
+                  createdAt: decodeUtcTimestamp(new Date().toISOString()),
+                  rationale: entry.brief,
+                });
+                if (!branched.ok) return { ok: false as const, message: branched.message };
+                const copy = branched.direction.blockIds[0];
+                if (copy === undefined) {
+                  return { ok: false as const, message: "A direction could not copy the design." };
+                }
+                next = branched.definition;
+                made.push({ directionId: entry.directionId, blockId: String(copy) });
+              }
+              const branchedDefinition = next;
+              editStudio(() => branchedDefinition);
+              const head = await settle();
+              return head.ok ? { ...head, directions: made } : head;
+            },
+          }
+        : {}),
+      ...(studioCanSend && studioQueue !== undefined && reviseBase !== null
+        ? {
+            send: async (turn) => {
+              const [first, ...more] = turn.selections;
+              if (first === undefined) {
+                return { status: "refused" as const, message: "The design is not on the Canvas." };
+              }
+              return enqueueCanvasCommentTurn(studioQueue, {
+                mode: reviseBase.mode,
+                threadId: String(reviseBase.originThreadId),
+                prompt: turn.prompt,
+                attemptKey: turn.attemptKey,
+                canvasSelection: first,
+                moreSelections: more,
+              });
+            },
+            phoneLink: `octant://hosts/${encodeURIComponent(String(reviseBase.hostId))}/threads/${reviseBase.mode}/${encodeURIComponent(String(reviseBase.originThreadId))}`,
+            ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
+          }
+        : {}),
+      ...(onStartCodeTask === undefined || studioProjectId === null || props.tab.mode === "chat"
+        ? {}
+        : {
+            startCodeThread: (prompt: string) =>
+              onStartCodeTask({ mode: "code", projectId: studioProjectId, prompt }),
+          }),
+    });
+  }, [
+    activeStudioPage,
+    shownDefinition,
+    editStudio,
+    expectedSequence,
+    flushStudio,
+    onStartCodeTask,
+    props.providerGroups,
+    props.tab.canvasId,
+    props.tab.mode,
+    studioQueue,
+    reviseBase,
+    selectedVersionId,
+    studioCanSend,
+    studioEditable,
+    studioPages,
+    studioProjectId,
+    systemComponents,
+  ]);
+
   if (definition === undefined) {
     return (
       <>
@@ -1760,13 +2023,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // A Canvas whose sole content is a visual static `design` block opens
   // straight into the inline Design Studio pan/zoom artboard rather than
   // making the person click through a modal first.
-  const soleBlock =
-    displayedDefinition.blocks.length === 1 ? displayedDefinition.blocks[0] : undefined;
-  const isStudioDocument =
-    soleBlock !== undefined &&
-    soleBlock.kind === "design" &&
-    soleBlock.runsScript !== true &&
-    soleBlock.size !== "document";
+  // Several such designs are the pages of one Studio, shown one at a time,
+  // and a running design opens there too, with Run beside Design.
+  const isStudioDocument = studioPages !== undefined;
+  const canvasViewInput =
+    studioPages !== undefined && studioPages.length > 1 && activeStudioPage !== undefined
+      ? { ...displayedDefinition, blocks: [activeStudioPage] }
+      : displayedDefinition;
 
   const selectedEntry = history.find(
     (entry) => String(entry.versionId) === String(selectedVersionId),
@@ -1829,7 +2092,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   target: {
                     kind: "node" as const,
                     blockId: anchor.blockId,
-                    nodeId: String(anchor.nodeId),
+                    nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
                     label: anchorLabel,
                   },
                 };
@@ -1847,6 +2110,107 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 },
               };
             })(),
+          });
+          return sent.status === "sent"
+            ? ({ status: "sent", canvasSequence: expectedSequence } as const)
+            : sent;
+        };
+
+  // A whiteboard section is turned into another kind by the Canvas's own
+  // thread, as the person's ordinary message, the way a comment is sent. What
+  // the person moved on the board is saved first, so the agent reads it.
+  const whiteboardRuntime: CanvasWhiteboardAgentRuntime | undefined =
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined ||
+    !isHeadSelected ||
+    expectedSequence < headSequence
+      ? undefined
+      : {
+          turnSection: async ({ blockId, sectionId, into }) => {
+            const saved = await flushStudio();
+            if (!saved) {
+              return {
+                status: "refused",
+                message: "The board could not save your changes, so the thread was not asked.",
+              };
+            }
+            const committed = lastCommitRef.current;
+            const head =
+              committed !== undefined && committed.sequence > expectedSequence
+                ? committed
+                : { versionId: selectedVersionId, sequence: expectedSequence };
+            const board = (shownDefinition ?? definition).blocks.find(
+              (candidate) => String(candidate.blockId) === blockId,
+            );
+            const section =
+              board?.kind === "whiteboard"
+                ? board.sections?.find((candidate) => String(candidate.sectionId) === sectionId)
+                : undefined;
+            if (board?.kind !== "whiteboard" || section === undefined) {
+              return { status: "refused", message: "That section is no longer on the board." };
+            }
+            return enqueueCanvasCommentTurn(queueClient, {
+              mode: reviseBase.mode,
+              threadId: String(reviseBase.originThreadId),
+              prompt: whiteboardSectionPrompt({
+                title: definition.title,
+                canvasId: String(props.tab.canvasId),
+                sequence: head.sequence,
+                block: board,
+                sectionId,
+                into,
+              }),
+              attemptKey: [
+                "whiteboard-section",
+                String(props.tab.canvasId),
+                String(head.sequence),
+                blockId,
+                sectionId,
+                into,
+              ].join("\n"),
+              canvasSelection: {
+                canvasId: props.tab.canvasId,
+                versionId: head.versionId,
+                sequence: head.sequence,
+                displayName: definition.title,
+                scope: "element",
+                target: { kind: "block", blockId: board.blockId, label: section.label },
+              },
+            });
+          },
+        };
+
+  // Every open comment in one turn, with the whole Canvas as its context.
+  const onAddressComments =
+    onSendToAgent === undefined ||
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined
+      ? undefined
+      : async (
+          threads: ReadonlyArray<{
+            readonly thread: CanvasCommentThread;
+            readonly anchorLabel: string;
+          }>,
+        ) => {
+          const sent = await enqueueCanvasCommentTurn(queueClient, {
+            mode: reviseBase.mode,
+            threadId: String(reviseBase.originThreadId),
+            prompt: canvasCommentsAgentPrompt({
+              definition,
+              canvasId: String(props.tab.canvasId),
+              sequence: expectedSequence,
+              threads,
+            }),
+            attemptKey: canvasCommentsAttemptKey(threads.map(({ thread }) => thread.comment)),
+            canvasSelection: {
+              canvasId: props.tab.canvasId,
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              displayName: definition.title,
+              scope: "whole-canvas" as const,
+            },
           });
           return sent.status === "sent"
             ? ({ status: "sent", canvasSequence: expectedSequence } as const)
@@ -2658,6 +3022,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Outline
         </OctantButton>
       ) : null}
+      {!isStudioDocument &&
+      displayedDefinition.blocks.some((block) => block.kind === "rich-text") ? (
+        <OctantButton
+          aria-pressed={readingView}
+          onClick={() => setReadingView((on) => !on)}
+          type="button"
+          variant={readingView ? "secondary" : "ghost"}
+        >
+          Reading view
+        </OctantButton>
+      ) : null}
       {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
         <div className="canvas-workspace-tab__edit-controls">
           <OctantButton
@@ -2858,6 +3233,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
+        data-reading={readingView && !isStudioDocument ? "true" : undefined}
         data-column={
           displayedDefinition.blocks.every((block) => PROSE_COLUMN_KINDS.has(block.kind))
             ? "prose"
@@ -2965,71 +3341,76 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           onPick={openCommentsOnPick}
           tool={activeTool}
         >
-          <CanvasView
-            input={displayedDefinition}
-            {...(actionRuntime === undefined ? {} : { actionRuntime })}
-            {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-            {...(planRuntime === undefined ? {} : { planRuntime })}
-            {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-            {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-            {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-            {...(videoRuntime === undefined ? {} : { videoRuntime })}
-            {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-            {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-            agentEditing={isAgentEditing}
-            {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-            {...(htmlFile === undefined
-              ? {}
-              : {
-                  onQuickExport: (format) => {
-                    void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                  },
-                })}
-            previewStress={previewStress}
-            {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-              ? {
-                  onAttachElement: ((target) => {
-                    props.onAttachContext?.(
-                      decodeCanvasContextSelection({
-                        id: globalThis.crypto.randomUUID(),
-                        canvasId: props.tab.canvasId,
-                        versionId: selectedVersionId,
-                        sequence: expectedSequence,
-                        displayName: definition.title,
-                        scope: "element",
-                        target:
-                          target.kind === "node"
-                            ? {
-                                kind: "node",
-                                blockId: target.blockId,
-                                nodeId: target.nodeId,
-                                label: target.label,
-                              }
-                            : {
-                                kind: "frame",
-                                blockId: target.blockId,
-                                frameId: target.frameId,
-                                label: target.label,
-                              },
-                      }),
-                    );
-                  }) satisfies CanvasAttachElementCallback,
-                }
-              : {})}
-            choiceRuntime={choiceRuntime}
-            {...(pinToHome === undefined ? {} : { pinToHome })}
-            {...(commentsAvailable
-              ? {
-                  comments: {
-                    openCounts,
-                    openRowCounts,
-                    openNodeCounts,
-                    marks,
-                    onOpen: openCommentsOn,
-                  },
-                }
-              : {})}
-          />
+          <DesignStudioHostContext.Provider value={studioHost}>
+            <CanvasInlineReferencesContext.Provider value={inlineReferences}>
+              <CanvasView
+                input={canvasViewInput}
+                {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                {...(planRuntime === undefined ? {} : { planRuntime })}
+                {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                agentEditing={isAgentEditing}
+                {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                {...(htmlFile === undefined
+                  ? {}
+                  : {
+                      onQuickExport: (format) => {
+                        void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                      },
+                    })}
+                previewStress={previewStress}
+                {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                  ? {
+                      onAttachElement: ((target) => {
+                        props.onAttachContext?.(
+                          decodeCanvasContextSelection({
+                            id: globalThis.crypto.randomUUID(),
+                            canvasId: props.tab.canvasId,
+                            versionId: selectedVersionId,
+                            sequence: expectedSequence,
+                            displayName: definition.title,
+                            scope: "element",
+                            target:
+                              target.kind === "node"
+                                ? {
+                                    kind: "node",
+                                    blockId: target.blockId,
+                                    nodeId: target.nodeId,
+                                    label: target.label,
+                                  }
+                                : {
+                                    kind: "frame",
+                                    blockId: target.blockId,
+                                    frameId: target.frameId,
+                                    label: target.label,
+                                  },
+                          }),
+                        );
+                      }) satisfies CanvasAttachElementCallback,
+                    }
+                  : {})}
+                choiceRuntime={choiceRuntime}
+                {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                {...(pinToHome === undefined ? {} : { pinToHome })}
+                {...(commentsAvailable
+                  ? {
+                      comments: {
+                        openCounts,
+                        openRowCounts,
+                        openNodeCounts,
+                        marks,
+                        onOpen: openCommentsOn,
+                      },
+                    }
+                  : {})}
+              />
+            </CanvasInlineReferencesContext.Provider>
+          </DesignStudioHostContext.Provider>
           {homePinStatus === undefined ? null : (
             <p className="sr-only" role="status">
               {homePinStatus}
@@ -3084,6 +3465,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               }}
               onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
               {...(onSendToAgent === undefined ? {} : { onSendToAgent })}
+              {...(onAddressComments === undefined ? {} : { onAddressComments })}
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}

@@ -46,7 +46,9 @@ export function createPersistedExtensionActivationPolicy(
           const thread = records.readChatThread(decodeChatThreadId(scope.threadId));
           return {
             allowed:
-              thread?.lifecycle === "active" && (thread.projectId ?? null) === scope.projectId,
+              thread?.lifecycle === "active" &&
+              thread.toolsOff !== true &&
+              (thread.projectId ?? null) === scope.projectId,
             revision: Number(thread?.version ?? 0),
           };
         }

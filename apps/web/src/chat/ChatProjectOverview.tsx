@@ -225,19 +225,19 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
 
   return (
     <section
-      aria-label="Chat Project Overview"
+      aria-label="Project overview"
       className={
         homeOnly ? "chat-project-overview chat-project-overview--home" : "chat-project-overview"
       }
     >
-      <section aria-label="Chat quick start" className="chat-project-overview__quick-start">
-        <h2>Start the next Chat in this Project</h2>
+      <section aria-label="Project quick start" className="chat-project-overview__quick-start">
+        <h2>Start a new thread</h2>
         <p className="chat-project-overview__scope">
-          Starts an ordinary Chat thread in this Project.
+          Threads here can use approved memory. This Project has no working folder.
         </p>
         <form noValidate onSubmit={(event) => void submit(event)}>
           <label className="sr-only" htmlFor={inputId}>
-            Start a new Chat thread
+            Start a new thread
           </label>
           <ThreadComposer
             stash={{ ...stash, submission: stashSubmission }}
@@ -248,7 +248,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
                     {
                       key: "unavailable",
                       tone: "neutral",
-                      text: "Chat thread creation is unavailable for this Project.",
+                      text: "Thread creation is unavailable for this Project.",
                     },
                   ]
             }
@@ -268,7 +268,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
                 onSelect={(event) => {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
-                placeholder="Describe the next Chat thread…"
+                placeholder="Start a new thread…"
                 ref={input}
                 renderModelChip={atMenu.renderModelChip}
                 value={draft}
@@ -390,14 +390,14 @@ function useChatProjectOverviewModel(props: ChatProjectOverviewProps): ChatProje
     if (props.controller.bootstrap === undefined) {
       setModel(
         props.controller.status === "disconnected"
-          ? unavailableModel("Chat data is unavailable while the connection is offline.")
+          ? unavailableModel("Project information is unavailable offline.")
           : loadingModel(),
       );
       return;
     }
     if (props.controller.status !== "ready") {
       setModel((current) =>
-        staleModel(current, "Chat data may be out of date while the connection is offline."),
+        staleModel(current, "Project information may be out of date while offline."),
       );
       return;
     }
@@ -418,7 +418,7 @@ function useChatProjectOverviewModel(props: ChatProjectOverviewProps): ChatProje
         detail: "Active",
         pinned: thread.pinned === true,
       })),
-      "No Chat threads in this Project yet.",
+      "No threads in this Project yet.",
       "Project threads",
       "project-threads",
     );
@@ -744,7 +744,7 @@ function SectionBody(
           archivedItems.length === 0 ? (
             <p role="status">{props.section.message ?? "Nothing to show yet."}</p>
           ) : (
-            <p role="status">No active Chat threads in this Project.</p>
+            <p role="status">No active threads in this Project.</p>
           )
         ) : (
           <OverviewItemList
@@ -907,7 +907,7 @@ function withArchivedThreads(
     threads: {
       ...active,
       status: active.status === "empty" ? "ready" : active.status,
-      ...(active.status === "empty" ? { message: "No active Chat threads in this Project." } : {}),
+      ...(active.status === "empty" ? { message: "No active threads in this Project." } : {}),
       ...(archive.unreadable === true
         ? { archivedMessage: "Archived threads could not be read." }
         : { archivedItems: archive.items }),

@@ -147,7 +147,7 @@ import {
   resolveThreadArrangement,
   writeThreadArrangement,
   type SidebarThreadArrangement,
-  type SidebarActivityMode,
+  type SidebarListScope,
   type SidebarActivityThread,
   type SidebarActivityView,
 } from "../shell/activityViewModel";
@@ -156,7 +156,11 @@ import {
   rollUpSidebarProjectStatus,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
-import { groupThreadsByProject, nestFollowUpThreads } from "./projectThreadGrouping";
+import {
+  groupThreadsByProject,
+  nestFollowUpThreads,
+  projectThreadRowKey,
+} from "./projectThreadGrouping";
 import { listedProjects } from "./scratchProject";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { lineageParentTitle } from "./threadLineage";
@@ -164,7 +168,6 @@ import {
   ProjectThreadList,
   ThreadRowInfoPopup,
   ProjectThreadRows,
-  ProjectThreadStatus,
   threadRowAgeFact,
   hasInlineActions,
   ThreadRowContextMenu,
@@ -179,6 +182,13 @@ import {
   similarTitles,
 } from "./SidebarThreadRowContent";
 import { threadRowMenuIsEmpty, type ThreadRowActions } from "./ThreadRowMenu";
+import {
+  mergeThreadRowActions,
+  selectThreadFromRow,
+  type SelectSidebarThread,
+  type ThreadListActions,
+} from "./mergeThreadRowActions";
+import { ThreadRenameField } from "./ThreadRenameField";
 import {
   createSidebarSelectionStore,
   SidebarSelectionContext,
@@ -222,7 +232,6 @@ const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
 
 type ThreadGroupId = "recents" | "all" | "unfiled";
 
-/** Work-only empty-state hint when the other visible mode already has Projects. */
 const ProjectActionsMenuItems = lazy(() =>
   import("./ProjectActionsMenuItems").then((module) => ({
     default: module.ProjectActionsMenuItems,
@@ -268,12 +277,6 @@ const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   statusLabel: THREAD_STATUS_NAME,
   ThreadListViewGroup,
 };
-
-interface OtherModeProjectsHint {
-  readonly message: string;
-  readonly actionLabel: string;
-  readonly onSwitch: () => void;
-}
 
 /** Thread rows a Project or the Chats group shows before folding behind Show more. */
 const SIDEBAR_THREAD_LIMIT = 8;
@@ -380,18 +383,18 @@ export interface ProjectSidebarSectionProps {
   readonly onOpenArchive?: () => void;
   readonly addProjectLabel?: "chat-project" | "folder";
   readonly onProjectOpen: (project: ProjectSummary) => void;
-  readonly onSelectThread?: (threadId: string) => void;
+  readonly onSelectThread?: SelectSidebarThread;
   /** What a thread row offers on right-click. Absent leaves the rows without a menu. */
-  readonly threadActions?: ThreadRowActions;
+  readonly threadActions?: ThreadListActions;
   /** Absent when the host cannot accept a thread rename, which hides the affordance. */
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads?: ReadonlyArray<ChatThreadNavigationItem>;
   readonly threadGroups?: Readonly<Record<ThreadGroupId, ReadonlyArray<ChatThreadNavigationItem>>>;
-  readonly threadStatus?: "loading" | "ready" | "unavailable";
-  readonly threadErrorMessage?: string;
-  readonly onRetryThreads?: () => void;
+  /** Ready sources stay visible while the other lists load or offer a retry. */
+  readonly threadsPending?: boolean;
+  readonly threadNotices?: ReactNode;
   readonly projectViewsEnabled?: boolean;
   readonly projectViewsMode?: ProjectViewMode;
   readonly sharedViews?: SharedProjectViews;
@@ -430,7 +433,7 @@ export interface ProjectSidebarSectionProps {
   /** Authoritative host catalog; only these names appear in the filter. */
   readonly projectViewEnvironmentOptions?: ReadonlyArray<ProjectViewEnvironment>;
   readonly now?: Date;
-  readonly activityMode?: SidebarActivityMode;
+  readonly activityMode?: SidebarListScope;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
   /**
    * Reports which Projects the active view shows, so the sidebar's search
@@ -447,12 +450,6 @@ export interface ProjectSidebarSectionProps {
     readonly view: "working" | "completed";
     readonly sequence: number;
   }>;
-  /**
-   * Work-only: when this sidebar has no Projects of its own but another mode
-   * does, replace the blank "No Projects yet" line. The section does not
-   * count the other mode's Projects; the window already holds that fact.
-   */
-  readonly otherModeProjectsHint?: OtherModeProjectsHint;
   /**
    * Whether the list groups its rows under status headings (Settings ›
    * Sidebar). Absent or off, it is one run of rows under its pins.
@@ -599,7 +596,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const unfiledThreadsId = useId();
   const unfiledExpanded = !unfiledCollapsed;
   const onSelectThread = props.onSelectThread;
-  // Scratch-folder Work Projects are never shown as Project rows; omitting them
+  // Scratch Projects are never shown as Project rows; omitting them
   // here lets their threads group cleanly under the single No Project row.
   const listedActiveProjects = useMemo(() => listedProjects(props.projects), [props.projects]);
   const listedArchivedProjects = useMemo(
@@ -647,7 +644,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       (currentFilters.environmentIds.length > 0 ||
         (currentFilters.statuses?.length ?? 0) > 0 ||
         currentFilters.activity !== "all"));
-  const threadsReady = props.threadStatus === undefined || props.threadStatus === "ready";
+  const threadsReady = !props.threadsPending;
   // A saved view can filter and order on what threads are doing, so the rows it
   // reads carry their status facts alongside their timestamps. Rows keep every
   // field they already had, so everything downstream still reads them as rows.
@@ -655,6 +652,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // without anything in the list changing.
   const minute = Math.floor(useMinuteClock() / 60_000);
   const allProjectsView = projectViewState?.activeViewId === ALL_CODE_PROJECTS_VIEW_ID;
+  const includeUnfiled =
+    allProjectsView &&
+    currentFilters?.lifecycle !== "archived" &&
+    (currentFilters === undefined ||
+      currentFilters.environmentIds.length === 0 ||
+      currentFilters.environmentIds.includes("local"));
   const { threads, visibleProjects } = useMemo(() => {
     if (
       props.projectViewsEnabled !== true ||
@@ -690,7 +693,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     // they showed under Active and Archived alike and read as archived threads.
     const threads = filtered?.filter((thread) =>
       thread.projectId === undefined || !knownIds.has(thread.projectId)
-        ? allProjectsView && currentFilters.lifecycle !== "archived"
+        ? includeUnfiled
         : visibleIds.has(thread.projectId),
     );
     return { threads, visibleProjects };
@@ -703,14 +706,14 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     allProjectsPreferences,
     props.projectViewEnvironments,
     props.projectViewsEnabled,
-    allProjectsView,
+    includeUnfiled,
     props.now,
     minute,
   ]);
   // The sidebar's search looks where the list looks. Reported by value, so a
   // render that rebuilt the same Projects asks for no new search.
   const searchScopeKey =
-    projectViewState === undefined || allProjectsView
+    projectViewState === undefined || includeUnfiled
       ? undefined
       : visibleProjects.map((project) => String(project.id)).join(",");
   const onSearchScopeChange = props.onSearchScopeChange;
@@ -990,9 +993,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {...(options.allowAdd === true && !projectViewsAvailable
           ? { onSortChange: setProjectSort }
           : {})}
-        {...(options.allowAdd === true && props.otherModeProjectsHint !== undefined
-          ? { otherModeProjectsHint: props.otherModeProjectsHint }
-          : {})}
         onToggleProject={toggleProject}
         {...(props.onSelectThread === undefined ? {} : { onSelectThread: props.onSelectThread })}
         {...(effectiveThreadActions === undefined ? {} : { threadActions: effectiveThreadActions })}
@@ -1008,7 +1008,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
 
   const rowPropertyView: SidebarRowPropertyView = activityView ? "activity" : "projects";
-  const effectiveThreadActions = useMemo<ThreadRowActions | undefined>(() => {
+  const effectiveThreadActions = useMemo<ThreadListActions | undefined>(() => {
     const binding = props.threadFolders;
     if (binding === undefined) return props.threadActions;
     const folderIdByThreadId = new Map(
@@ -1016,6 +1016,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     );
     return {
       ...props.threadActions,
+      folderMode: binding.controller.state.mode,
       folderMove: {
         folders: binding.controller.state.folders.map((folder) => ({
           id: String(folder.id),
@@ -1063,7 +1064,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // those; a group the list does not show yet stands in as a slot while the
   // row is dragged, so Pinned and Settled can always be reached.
   const draggingRow = drag?.draggingRow ?? null;
-  const pinTarget = props.threadActions?.onPinThread !== undefined;
+  const pinTarget =
+    props.threadActions?.onPinThread !== undefined ||
+    (props.threadActions?.byMode !== undefined &&
+      Object.values(props.threadActions.byMode).some(
+        (actions) => actions.onPinThread !== undefined,
+      ));
   const showPinSlot =
     draggingRow !== null &&
     pinTarget &&
@@ -1125,9 +1131,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         open={
           (shelf.key === "completed" && completedShelfOpen) ||
           (props.activeThreadId !== undefined &&
-            shelf.threads.some(
-              (thread) => (thread.navigationId ?? thread.threadId) === props.activeThreadId,
-            ))
+            shelf.threads.some((thread) => projectThreadRowKey(thread) === props.activeThreadId))
             ? true
             : undefined
         }
@@ -1148,7 +1152,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       >
         <div className="project-threads">
           <ProjectThreadRows
-            {...(props.threadActions === undefined ? {} : { actions: props.threadActions })}
+            {...(effectiveThreadActions === undefined ? {} : { actions: effectiveThreadActions })}
             {...(props.activeThreadId === undefined
               ? {}
               : { activeThreadId: props.activeThreadId })}
@@ -1352,15 +1356,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   </LazyPartBoundary>
                 )}
               </OctantDialogPresence>
-              {props.threadStatus === "loading" || props.threadStatus === "unavailable" ? (
-                <ProjectThreadStatus
-                  {...(props.threadErrorMessage === undefined
-                    ? {}
-                    : { errorMessage: props.threadErrorMessage })}
-                  {...(props.onRetryThreads === undefined ? {} : { onRetry: props.onRetryThreads })}
-                  status={props.threadStatus}
-                />
-              ) : null}
+              {props.threadNotices}
               {props.threadFolders !== undefined &&
               props.threadFolders.controller.undoNotice !== undefined ? (
                 <OctantToast
@@ -1532,6 +1528,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                             ? {}
                             : { openThreadIds: props.openThreadIds })}
                           actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
+                          onRenameThread={props.onRenameThread}
                           pinTarget={pinTarget}
                           // Only the upper list goes flat. The groups at the
                           // foot keep their headings, counts and folds.
@@ -1567,10 +1564,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                       </Suspense>
                     </LazyPartBoundary>
                   ) : null}
-                  {/* Grouping builds no sections when this mode has no Projects, so
-                the empty affordance — and the Code-mode hint — would disappear.
-                A saved view can hide every Project while the mode still has
-                some; that is not "No Projects yet." */}
+                  {/* An empty catalog needs an Add action even when the grouping
+                      produces no sections. A filtered catalog can still have Projects. */}
                   {viewGrouping === "project" || listedActiveProjects.length === 0
                     ? [
                         renderProjectGroup("Pinned", pinned),
@@ -1693,6 +1688,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           ? {}
                           : { activeThreadId: props.activeThreadId })}
                         actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
+                        onRenameThread={props.onRenameThread}
                         {...(props.openThreadIds === undefined
                           ? {}
                           : { openThreadIds: props.openThreadIds })}
@@ -1769,9 +1765,8 @@ function ProjectGroup(props: {
   ) => void;
   readonly onProjectOpen: (project: ProjectSummary) => void;
   readonly onSortChange?: (sort: ProjectSort) => void;
-  readonly otherModeProjectsHint?: OtherModeProjectsHint;
-  readonly onSelectThread?: (threadId: string) => void;
-  readonly threadActions?: ThreadRowActions;
+  readonly onSelectThread?: SelectSidebarThread;
+  readonly threadActions?: ThreadListActions;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onToggleProject: (projectId: ProjectId) => void;
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
@@ -1846,33 +1841,18 @@ function ProjectGroup(props: {
       </div>
       {props.projects.length === 0 ? (
         <p className="project-nav__empty" role="status">
-          {props.otherModeProjectsHint === undefined ? (
+          No Projects yet.
+          {props.onAddProject === undefined ? null : (
             <>
-              No Projects yet.
-              {props.onAddProject === undefined ? null : (
-                <>
-                  {" "}
-                  <OctantButton onClick={props.onAddProject} type="button" variant="link">
-                    {props.addProjectLabel === "chat-project" ? "Start one" : "Add a folder"}
-                  </OctantButton>
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              {props.otherModeProjectsHint.message}{" "}
-              <OctantButton
-                onClick={props.otherModeProjectsHint.onSwitch}
-                type="button"
-                variant="link"
-              >
-                {props.otherModeProjectsHint.actionLabel}
+              {" "}
+              <OctantButton onClick={props.onAddProject} type="button" variant="link">
+                {props.addProjectLabel === "chat-project" ? "Start one" : "Add a folder"}
               </OctantButton>
             </>
           )}
         </p>
       ) : null}
-      {props.projects.map((project, index) => {
+      {props.projects.map((project) => {
         // Two Projects with one name ("brev" twice) could only be told apart
         // by opening them; each names the folder it lives in instead. The
         // whole list counts, not this section: one pinned and one not sit in
@@ -1894,8 +1874,17 @@ function ProjectGroup(props: {
           contextHealth === undefined || contextHealth === "healthy" ? undefined : contextHealth;
         const nestedThreads = props.threadsByProjectId?.get(String(project.id)) ?? [];
         const hiddenWorkers = props.hiddenProjectWorkers?.get(String(project.id));
-        const previousProject = props.projects[index - 1];
-        const nextProject = props.projects[index + 1];
+        // The host ranks Projects within one kind, lifecycle and pin lane.
+        // The adjacent row in a mixed view may be in a different lane.
+        const lane = props.projects.filter(
+          (other) =>
+            other.type === project.type &&
+            other.lifecycle === project.lifecycle &&
+            other.pinned === project.pinned,
+        );
+        const position = lane.indexOf(project);
+        const previousProject = lane[position - 1];
+        const nextProject = lane[position + 1];
         const showNested =
           props.onSelectThread !== undefined && props.threadsByProjectId !== undefined;
         const expanded = !props.collapsedProjects.has(project.id);
@@ -1910,8 +1899,7 @@ function ProjectGroup(props: {
               data-active={
                 props.activeProjectId === project.id &&
                 !nestedThreads.some(
-                  (thread) =>
-                    String(thread.navigationId ?? thread.threadId) === String(props.activeThreadId),
+                  (thread) => projectThreadRowKey(thread) === props.activeThreadId,
                 )
                   ? "true"
                   : "false"
@@ -1964,10 +1952,12 @@ function ProjectGroup(props: {
               )}
               <ProjectActionsMenu
                 canMoveDown={
-                  (props.sort === undefined || props.sort === "manual") &&
-                  index < props.projects.length - 1
+                  (props.sort === undefined || props.sort === "manual") && nextProject !== undefined
                 }
-                canMoveUp={(props.sort === undefined || props.sort === "manual") && index > 0}
+                canMoveUp={
+                  (props.sort === undefined || props.sort === "manual") &&
+                  previousProject !== undefined
+                }
                 onArchive={props.onArchive}
                 {...(props.onColorChange === undefined
                   ? {}
@@ -2010,12 +2000,14 @@ function ProjectGroup(props: {
                 {...(props.activeThreadId === undefined
                   ? {}
                   : { activeThreadId: props.activeThreadId })}
+                {...(props.openThreadIds === undefined
+                  ? {}
+                  : { openThreadIds: props.openThreadIds })}
                 {...(props.onRenameThread === undefined
                   ? {}
                   : { onRenameThread: props.onRenameThread })}
                 collapsedLimit={SIDEBAR_THREAD_LIMIT}
-                // Only Code threads carry a checkout or a coordinator, so Chat
-                // and Work Projects never split.
+                // Checkouts are Code-only. Work and Code can both carry coordinators.
                 groupByCheckout
                 groupCoordinators
                 id={projectThreadListId(project.id)}
@@ -2241,13 +2233,14 @@ function ThreadListViewMenu(props: {
 
 function ActivityThreadList(props: {
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly actions: ThreadRowActions;
+  readonly actions: ThreadListActions;
+  readonly onRenameThread: ProjectSidebarSectionProps["onRenameThread"];
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly groups: SidebarActivityView["groups"];
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   /** Whose folded groups this window remembers. */
-  readonly mode?: SidebarActivityMode;
+  readonly mode?: SidebarListScope;
   /** The Pinned group takes a dragged row to pin it, where the host has list pins. */
   readonly pinTarget?: boolean;
   /**
@@ -2258,6 +2251,14 @@ function ActivityThreadList(props: {
    */
   readonly headings?: boolean;
 }) {
+  const [renamingRowKey, setRenamingRowKey] = useState<string>();
+  const actions = useMemo<ThreadListActions>(
+    () =>
+      props.onRenameThread === undefined
+        ? props.actions
+        : { ...props.actions, onStartRenameThread: setRenamingRowKey },
+    [props.actions, props.onRenameThread],
+  );
   // Every headed group folds. "Idle" alone held sixteen threads under a
   // "Finished" group of one and left no way to put them aside; the window
   // remembers each fold, so a reload or a switch back from the tree keeps it.
@@ -2293,25 +2294,44 @@ function ActivityThreadList(props: {
         // group, as it does in a folded Project list.
         const threads = shown
           ? group.threads
-          : group.threads.filter((thread) => thread.navigationId === props.activeThreadId);
-        const row = (thread: SidebarActivityThread) => (
-          <ActivityThreadButton
-            // Only a row under the Pinned heading leaves Pinned when it is
-            // dragged out. A pinned row with no group to leave was unpinned
-            // by a drag aimed at a pane that ended over the list, or by one
-            // dropped back where it started.
-            {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
-            {...(headed && group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
-            actions={props.actions}
-            isOpen={openThreadSet?.has(thread.navigationId) === true}
-            key={thread.navigationId}
-            lineageThreads={props.lineageThreads}
-            onSelectThread={props.onSelectThread}
-            selected={props.activeThreadId === thread.navigationId}
-            {...(similar.has(thread.title) ? { similarTitle: true } : {})}
-            thread={thread}
-          />
-        );
+          : group.threads.filter((thread) => projectThreadRowKey(thread) === props.activeThreadId);
+        const row = (thread: SidebarActivityThread) => {
+          const commands = mergeThreadRowActions(thread, actions);
+          if (
+            renamingRowKey === projectThreadRowKey(thread) &&
+            commands.onStartRenameThread !== undefined
+          ) {
+            return (
+              <ThreadRenameField
+                key={projectThreadRowKey(thread)}
+                title={thread.title}
+                onCancel={() => setRenamingRowKey(undefined)}
+                onRename={(title) => {
+                  setRenamingRowKey(undefined);
+                  props.onRenameThread?.(thread.navigationId, title);
+                }}
+              />
+            );
+          }
+          return (
+            <ActivityThreadButton
+              // Only a row under the Pinned heading leaves Pinned when it is
+              // dragged out. A pinned row with no group to leave was unpinned
+              // by a drag aimed at a pane that ended over the list, or by one
+              // dropped back where it started.
+              {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
+              {...(headed && group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
+              actions={commands}
+              isOpen={openThreadSet?.has(projectThreadRowKey(thread)) === true}
+              key={projectThreadRowKey(thread)}
+              lineageThreads={props.lineageThreads}
+              onSelectThread={props.onSelectThread}
+              selected={props.activeThreadId === projectThreadRowKey(thread)}
+              {...(similar.has(thread.title) ? { similarTitle: true } : {})}
+              thread={thread}
+            />
+          );
+        };
         return (
           <section
             aria-label={group.label}
@@ -2341,7 +2361,8 @@ function ActivityThreadList(props: {
               {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
                 <VirtualThreadRows
                   activeId={props.activeThreadId}
-                  id={(thread) => thread.navigationId}
+                  keptId={renamingRowKey}
+                  id={projectThreadRowKey}
                   items={threads}
                   row={row}
                 />
@@ -2358,7 +2379,7 @@ function ActivityThreadList(props: {
 
 /**
  * Hands the list's own controls, the Project scope and the view button, up into
- * the second row of the sidebar's head, before the mode switch, when the list
+ * the second row of the sidebar's head, under Search, when the list
  * stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
  * The sidebar sets its slot before the first paint, so the controls are never
  * seen in one place and then in the other.
@@ -2376,7 +2397,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly actions: ThreadRowActions;
   readonly selected: boolean;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   readonly thread: SidebarActivityThread;
@@ -2391,7 +2412,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   // A Status row drags into the workspace exactly as a Project tree row does.
   // Only the tree's rows offered themselves, so in Status, the arrangement the
   // sidebar opens on, a thread could be opened by a click and never placed.
-  const drag = useContext(SidebarThreadDragContext);
+  const dragTargets = useContext(SidebarThreadDragContext);
+  const drag = props.thread.toolsOff === true ? null : dragTargets;
   const rowId = props.thread.navigationId;
   const parentTitle = lineageParentTitle(props.thread, props.lineageThreads);
   const selected = props.selected;
@@ -2481,7 +2503,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   // finds the thread under Needs you and can still answer it there.
   const pendingRequests = useContext(SidebarPendingRequestsContext);
   const onScreen = pendingRequests?.shows(rowId) ?? (selected || props.isOpen);
-  const answersHere = props.thread.activity === "attention" && !onScreen;
+  const answersHere =
+    props.thread.toolsOff !== true && props.thread.activity === "attention" && !onScreen;
   const listWaiting = pendingRequests?.listWaiting;
   const waitingThreadId = props.thread.threadId;
   const movedAt = props.thread.updatedAt;
@@ -2496,7 +2519,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
-    props.onSelectThread(props.thread.navigationId);
+    selectThreadFromRow(props.thread, props.onSelectThread);
   };
   const hasMenu = !threadRowMenuIsEmpty(props.actions);
   const inlineActions = hasInlineActions(props.actions);
@@ -2524,19 +2547,18 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         props.thread.activity === "idle" && rowState.state === undefined ? "true" : undefined
       }
       data-thread-id={props.thread.threadId}
+      data-thread-mode={props.thread.mode}
       onClick={() => {
         // The click that ends a drag belongs to the drop, not to the row.
         if (drag?.consumeThreadClickSuppression(rowId) === true) return;
-        tabs?.openAsPreview(props.thread.threadId);
-        props.onSelectThread(props.thread.navigationId);
+        openThread();
       }}
       onDoubleClick={() => tabs?.keep(props.thread.threadId)}
       {...threadRowFileDrop(
-        () => {
-          tabs?.openAsPreview(props.thread.threadId);
-          props.onSelectThread(props.thread.navigationId);
-        },
-        drag === null ? undefined : (files) => drag.offerFiles(props.thread.threadId, files),
+        openThread,
+        drag === null
+          ? undefined
+          : (files) => drag.offerFiles(props.thread.threadId, files, props.thread.mode),
       )}
       {...(drag === null
         ? {}
@@ -2545,6 +2567,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
             onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
               drag.beginThreadDrag(event, {
                 rowId,
+                ...(props.thread.mode === undefined ? {} : { mode: props.thread.mode }),
                 threadId: props.thread.threadId,
                 title: props.thread.title,
                 ...(props.thread.projectId === undefined

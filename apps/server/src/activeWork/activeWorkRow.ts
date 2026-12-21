@@ -30,7 +30,7 @@ export interface ActiveWorkProject {
 export function activeWorkProject(project: ProjectSummary | undefined): {
   readonly project?: ActiveWorkProject;
 } {
-  if (project === undefined || (project.type === "work" && project.origin === "scratch")) return {};
+  if (project === undefined || (project.type !== "chat" && project.origin === "scratch")) return {};
   return {
     project: {
       id: String(project.id),

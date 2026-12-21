@@ -1,4 +1,3 @@
-import type { OctantMode } from "@octant/contracts/modes";
 import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
@@ -6,7 +5,7 @@ import type {
 import type { WindowNotice } from "../shell/windowNotice";
 import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
-import type { CommandThread } from "./buildOctantCommands";
+import { commandThreadDetail, type CommandThread } from "./buildOctantCommands";
 import {
   approvedOnlyInThread,
   childRequestHeadline,
@@ -26,6 +25,7 @@ export type DecisionPendingRequest = Extract<ThreadPendingRequest, { readonly ki
  */
 export interface NeedsYouSources {
   readonly requests: ReadonlyArray<ThreadPendingRequest>;
+  readonly projectNames: ReadonlyMap<string, string>;
   /** Wall clock for the wait shown beside each thread. */
   readonly nowMs: number;
   readonly onOpenThread: (thread: CommandThread) => void;
@@ -60,8 +60,6 @@ export interface NeedsYouWorkflowQuestions {
   readonly questions: ReadonlyArray<WorkflowQuestionPendingRequest>;
   readonly commands: typeof workflowQuestionCommands;
 }
-
-export const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
 
 /** A palette row is one line; the full request stays in the thread. */
 const MAX_TEXT_CHARACTERS = 64;
@@ -98,12 +96,13 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       mode: first.mode,
       ...(first.projectId === undefined ? {} : { projectId: String(first.projectId) }),
     };
+    const project = commandThreadDetail(thread, sources.projectNames);
     commands.push({
       id: `needs-you:thread:${key}`,
       title: first.threadTitle,
       group: "Needs you",
       detail: [
-        MODE_LABEL[first.mode],
+        project,
         waitingOn(requests),
         waited(sources.nowMs - Date.parse(first.requestedAt)),
       ].join(" · "),
@@ -134,7 +133,7 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
           id: `needs-you:child:${key}:${String(request.child.runId)}:${request.kind}:${request.requestedAt}`,
           title: `Review request: ${request.threadTitle}`,
           group: "Needs you",
-          detail: `${MODE_LABEL[request.mode]} · ${childRequestHeadline(request)} · ${shorten(request.text)}`,
+          detail: `${project} · ${childRequestHeadline(request)} · ${shorten(request.text)}`,
           keywords: [
             "review request",
             "subagent",
@@ -147,7 +146,7 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
         continue;
       }
       if (request.kind === "decision") {
-        const detail = `${MODE_LABEL[request.mode]} · ${shorten(request.text)}`;
+        const detail = `${project} · ${shorten(request.text)}`;
         request.options.forEach((option, index) => {
           commands.push({
             id: `needs-you:decision:${key}:${String(index)}`,
@@ -167,7 +166,7 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       // An approval to enter or leave Plan is only the thread's row, like the
       // agent's own approval: its card shows the plan and the level it sets.
       if (request.kind !== "approval" || approvedOnlyInThread(request)) continue;
-      const detail = `${MODE_LABEL[request.mode]} · ${shorten(request.text)}`;
+      const detail = `${project} · ${shorten(request.text)}`;
       for (const decision of ["approved", "denied"] as const) {
         const verb = decision === "approved" ? "Approve" : "Deny";
         commands.push({

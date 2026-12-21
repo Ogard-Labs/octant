@@ -228,6 +228,17 @@ const beforeMoveDependencies = makeDependencies({ root: "/old/repo" });
 const afterMoveDependencies = makeDependencies({ root: "/moved/repo" });
 
 describe("observeRepositoryIdentity", () => {
+  it("can inspect a selected root without resolving other worktrees in its inventory", async () => {
+    expect(
+      await observeRepositoryIdentity(
+        "/repo",
+        prunableOperationalDependencies,
+        signal,
+        "selected-root",
+      ),
+    ).toMatchObject({ status: "available", worktrees: [{ canonicalPath: "/repo" }] });
+  });
+
   it("observes the selected checkout while preserving missing prunable entries", async () => {
     expect(
       await observeRepositoryIdentity("/moved/repo", availableDependencies, signal),

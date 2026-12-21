@@ -43,8 +43,10 @@ this sense too.
   slugged (`onPrimary` becomes `color-on-primary`); `chart-1` to `chart-6`
   under `colors` are its chart palette; a typography entry may be a
   family stack or an object naming `fontFamily`; a bare number in a radius or
-  spacing scale means pixels. Other keys (components, motion, and so on) stay
-  for people and agents to read and are listed as not used by Canvas.
+  spacing scale means pixels. A `components` catalog (each an id, a name, a
+  description, up to 8 states, and up to 12 props; up to 32) is read for
+  Design Studio. Other keys (motion and so on) stay for people and agents to
+  read and are listed as not used by Canvas.
 - **Prose.** Everything after the front matter. Its level-two headings are
   shown as the system's sections. A file with no front matter is still a design
   system: turns follow its text, and Canvas draws without tokens from it.
@@ -85,9 +87,10 @@ this sense too.
   tokens as `brand`) when the Project's own `DESIGN.md` carries at least one
   token, with guidance to author every design with `theme: "brand"` and those
   tokens: documents, slide decks and the deck block that presents them,
-  websites, app screens, UI kits, and flow screens. A design that runs script
-  cannot take a brand theme, so the agent writes the same values into its own
-  stylesheet. A design keeps its own copy of the tokens, so shares, public
+  websites, app screens, UI kits, and flow screens. From Canvas schema
+  version 38 a design that runs script takes the brand the same way, and the
+  host writes it into the running page
+  ([Canvas: The library kit](canvas.md#the-library-kit)). A design keeps its own copy of the tokens, so shares, public
   links, and exports draw them identically.
 - **Canvas typed blocks.** A Canvas may follow a design system
   (`designSystem` on its definition: a name, the path a person reads, and the
@@ -132,6 +135,13 @@ this sense too.
   device as they do a local window (maintainer decision, 2026-11-12; the
   server refuses hub-introduced devices). A browser the host's own person paired
   offers the switch on a Canvas; any other paired browser does not.
+- **Design Studio components.** The Canvas listing of the Project's design
+  systems carries the primary system's `components` catalog. Design Studio
+  lists it under **Components** in **Assets**. The catalog names components
+  but holds no markup, so choosing one asks the owning thread's agent, as the
+  person's ordinary message, to define it in the design's own `components`
+  in the system's tokens and place one instance after the selected layer
+  ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
 - **Precedence.** A design system with tokens takes the place of the
   Project's brand kit: code and documents then share one palette. A Project
   whose design system carries no tokens, that has none, or that turned them
@@ -183,7 +193,7 @@ existing folder, and refuses to replace a file that exists.
   parsing (up to 32 components, 8 states, 12 props), the primary file, and the
   turn rule.
 - `apps/server/src/designSystemRoutes.test.ts`: listing (with a skipped
-  dependency tree), create, stale saves, linked directories, unlent folders,
+  dependency tree, and the primary system's component catalog), create, stale saves, linked directories, unlent folders,
   bad paths, Chat Projects, and missing capability, on a real folder.
 - `apps/server/src/work/workTurnService.test.ts` and
   `apps/server/src/code/codeOperationRuntime.test.ts`: the keyed context and

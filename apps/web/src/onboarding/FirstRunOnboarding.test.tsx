@@ -186,6 +186,7 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
     await openHandoff(user);
+    expect(screen.getByText(/Start with a draft\. Nothing is sent/)).toBeVisible();
     await user.click(screen.getByText("Choose a first message"));
     const choices = screen.getByRole("group", { name: "First message for octant" });
     expect(within(choices).getAllByRole("button")).toHaveLength(3);
@@ -640,25 +641,48 @@ describe("FirstRunOnboarding", () => {
     const props = mount();
 
     await user.click(railStep("Project"));
-    expect(screen.getByRole("radio", { name: "Code" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("radiogroup", { name: "First thread workspace" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(props.onCreateProject).toHaveBeenLastCalledWith("code");
 
-    await user.click(screen.getByRole("radio", { name: "Work" }));
-    await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
-    expect(props.onCreateProject).toHaveBeenLastCalledWith("work");
     // Opening Project create is a prerequisite round-trip, not an answer.
     expect(props.controller.complete).not.toHaveBeenCalled();
     expect(props.controller.skip).not.toHaveBeenCalled();
   });
 
-  it("offers only Code when Work is turned off", async () => {
+  it("opens an existing document folder with its original model and binding", async () => {
     const user = userEvent.setup();
-    const props = mount({ workEnabled: false });
+    const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" as ProjectId;
+    const props = mount({
+      ...readyHandoff(),
+      projects: [codeProject, { ...codeProject, id, name: "Notes", type: "work" }],
+      workModelGroups: groupsFor([readyModel()]),
+    });
+    await user.click(railStep("Project"));
+    await user.click(screen.getByRole("radio", { name: "Notes" }));
+    await user.click(railStep("Model"));
+    await user.click(screen.getByRole("option", { name: /Llama Test/ }));
+    expect(props.onSelectModel).toHaveBeenCalledWith("work", {
+      providerInstanceId: instanceId,
+      modelId,
+    });
+    await openHandoff(user);
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() =>
+      expect(props.onStartThread).toHaveBeenCalledWith({ mode: "work", projectId: id }),
+    );
+  });
+
+  it("excludes existing Work folders when Work is turned off", async () => {
+    const user = userEvent.setup();
+    const props = mount({
+      workEnabled: false,
+      projects: [{ ...codeProject, name: "Notes", type: "work" }],
+    });
 
     await user.click(railStep("Project"));
 
-    expect(screen.queryByRole("radiogroup", { name: "First task mode" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Notes" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
   });
@@ -895,7 +919,7 @@ describe("FirstRunOnboarding", () => {
 
     await openHandoff(user);
     expect(screen.getByText("octant")).toBeVisible();
-    expect(screen.getByText("Llama Test on Ollama, for new Code threads")).toBeVisible();
+    expect(screen.getByText("Llama Test on Ollama, for your first thread")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
@@ -1005,13 +1029,13 @@ describe("FirstRunOnboarding", () => {
     render(<Harness />);
 
     await openHandoff(user);
-    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
+    expect(screen.getByText("No folder selected yet.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Close setup" }));
     expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
-    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
+    expect(screen.getByText("No folder selected yet.")).toBeVisible();
   });
 
   it("pre-selects Auto, marked Recommended, where the provider has a reviewer, and records it on Continue", async () => {
@@ -1255,8 +1279,8 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.getByText("No provider is ready yet")).toBeVisible();
-    expect(screen.getByText("No Project for a Code thread yet.")).toBeVisible();
-    expect(screen.getByText("No model this computer can use in Code yet.")).toBeVisible();
+    expect(screen.getByText("No folder selected yet.")).toBeVisible();
+    expect(screen.getByText("No model available for this thread yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
@@ -1344,7 +1368,7 @@ describe("FirstRunOnboarding", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: new RegExp(`import ${String(total)} code projects`, "i"),
+        name: new RegExp(`import ${String(total)} projects`, "i"),
       }),
     );
 
@@ -1364,7 +1388,7 @@ describe("FirstRunOnboarding", () => {
     releaseFirstBatch?.();
 
     expect(
-      await screen.findByText(new RegExp(`imported ${String(total)} code projects`, "i")),
+      await screen.findByText(new RegExp(`imported ${String(total)} projects`, "i")),
     ).toBeInTheDocument();
     expect(batchSizes).toEqual([MAX_IMPORTED_PROVIDER_FOLDERS, 1]);
     expect(scan).toHaveBeenCalledTimes(1);

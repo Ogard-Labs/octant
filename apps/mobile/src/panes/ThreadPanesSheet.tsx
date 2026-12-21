@@ -91,6 +91,7 @@ export interface ThreadPanesContentProps {
   readonly workProjectId?: string | undefined;
   /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
   readonly codeThread: CodeThread | undefined;
+  readonly hasGitCheckout: boolean;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
   readonly onOpenView: (view: RemoteThreadSurfaceKind) => void;
@@ -140,7 +141,10 @@ const TOOL_ROWS: Readonly<
  * width) or directly inside a wide-screen inspector column.
  */
 export function ThreadPanesContent(props: ThreadPanesContentProps) {
-  const panes = useMemo(() => listMobileThreadPanes(props.mode), [props.mode]);
+  const panes = useMemo(
+    () => listMobileThreadPanes(props.mode, props.hasGitCheckout),
+    [props.mode, props.hasGitCheckout],
+  );
   const [uncontrolledPane, setUncontrolledPane] = useState<MobileThreadPaneId>(
     panes[0]?.id ?? "context",
   );
@@ -284,7 +288,10 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
  * open the device's own tools in sheets of their own.
  */
 export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
-  const panes = useMemo(() => listMobileThreadPanes(props.mode), [props.mode]);
+  const panes = useMemo(
+    () => listMobileThreadPanes(props.mode, props.hasGitCheckout),
+    [props.mode, props.hasGitCheckout],
+  );
   const active =
     props.activePane !== undefined && panes.some((entry) => entry.id === props.activePane)
       ? props.activePane

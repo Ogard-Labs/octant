@@ -1,13 +1,14 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isApplePlatform } from "../platform";
+import type { SidebarThreadTarget } from "./navigationModel";
 import { useThreadSequenceShortcuts } from "./useThreadSequenceShortcuts";
 
 function Shortcuts(props: {
-  readonly currentThreadId?: string;
-  readonly open: (threadId: string) => void;
+  readonly current?: SidebarThreadTarget;
+  readonly open: (thread: SidebarThreadTarget) => void;
 }) {
-  useThreadSequenceShortcuts({ currentThreadId: props.currentThreadId, open: props.open });
+  useThreadSequenceShortcuts({ currentThread: props.current, open: props.open });
   return null;
 }
 
@@ -15,14 +16,27 @@ function Sidebar(props: { readonly ids: ReadonlyArray<string> }) {
   return (
     <div data-octant-sidebar-content>
       {props.ids.map((id) => (
-        <button data-thread-id={id} key={id} type="button" />
+        <button data-thread-id={id} data-thread-mode="work" key={id} type="button" />
       ))}
       <details className="project-shelf">
         <summary>Settled</summary>
-        <button data-thread-id="settled-one" type="button" />
+        <button data-thread-id="settled-one" data-thread-mode="work" type="button" />
       </details>
     </div>
   );
+}
+
+function installDesktopHost() {
+  Object.defineProperty(window, "octantHost", {
+    configurable: true,
+    value: {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+    },
+  });
 }
 
 function press(
@@ -59,27 +73,40 @@ describe("moving between threads from the keyboard", () => {
     render(
       <>
         <Sidebar ids={["a", "b", "c"]} />
-        <Shortcuts currentThreadId="b" open={open} />
+        <Shortcuts current={{ mode: "work", threadId: "b" }} open={open} />
       </>,
     );
 
     const event = press("ArrowDown", { alt: true });
 
-    expect(open).toHaveBeenCalledExactlyOnceWith("c");
+    expect(open).toHaveBeenCalledExactlyOnceWith({ mode: "work", threadId: "c" });
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it("steps and jumps by kind, skipping only duplicates of the same row", () => {
+    installDesktopHost();
+    const open = vi.fn();
+    const work = { mode: "work" as const, threadId: "shared" };
+    const code = { mode: "code" as const, threadId: "shared" };
+    render(
+      <>
+        <div data-octant-sidebar-content>
+          <button data-thread-id="shared" data-thread-mode="work" type="button" />
+          <button data-thread-id="shared" data-thread-mode="work" type="button" />
+          <button data-thread-id="shared" data-thread-mode="code" type="button" />
+          <button data-thread-id="last" data-thread-mode="chat" type="button" />
+        </div>
+        <Shortcuts current={code} open={open} />
+      </>,
+    );
+    press("ArrowUp", { alt: true });
+    press("ArrowDown", { alt: true });
+    press("2");
+    expect(open.mock.calls).toEqual([[work], [{ mode: "chat", threadId: "last" }], [code]]);
+  });
+
   it("opens the third visible row on Mod+3 in the desktop app and nothing with fewer rows", () => {
-    Object.defineProperty(window, "octantHost", {
-      configurable: true,
-      value: {
-        setProviderCredential: () => undefined,
-        providerCredentialStatus: () => undefined,
-        clearProviderCredential: () => undefined,
-        listProviderApiKeys: () => undefined,
-        addProviderApiKey: () => undefined,
-      },
-    });
+    installDesktopHost();
     const open = vi.fn();
     const { rerender } = render(
       <>
@@ -88,7 +115,7 @@ describe("moving between threads from the keyboard", () => {
       </>,
     );
     press("3");
-    expect(open).toHaveBeenCalledExactlyOnceWith("c");
+    expect(open).toHaveBeenCalledExactlyOnceWith({ mode: "work", threadId: "c" });
 
     open.mockClear();
     rerender(
@@ -117,16 +144,7 @@ describe("moving between threads from the keyboard", () => {
   });
 
   it("does not answer inside a dialog or when another surface already took the press", () => {
-    Object.defineProperty(window, "octantHost", {
-      configurable: true,
-      value: {
-        setProviderCredential: () => undefined,
-        providerCredentialStatus: () => undefined,
-        clearProviderCredential: () => undefined,
-        listProviderApiKeys: () => undefined,
-        addProviderApiKey: () => undefined,
-      },
-    });
+    installDesktopHost();
     const open = vi.fn();
     const view = render(
       <>

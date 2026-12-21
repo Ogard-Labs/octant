@@ -1,4 +1,4 @@
-import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
+import type { CanvasBlock, CanvasStatusTone, CanvasWhiteboardTone } from "@octant/contracts/canvas";
 import {
   layoutCanvasEr,
   layoutCanvasMindmap,
@@ -19,6 +19,13 @@ import {
   treemapMeasureDomain,
 } from "@octant/domain/canvas-treemap-layout";
 import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
+import {
+  layoutCanvasWhiteboard,
+  WHITEBOARD_PADDING,
+  WHITEBOARD_SECTION_LABEL_BAND,
+  WHITEBOARD_TYPE,
+  type WhiteboardPlacedItem,
+} from "@octant/domain/canvas-whiteboard-layout";
 import { chartScaleRoleId, chartScaleStep, DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import {
   EXPORT_INK,
@@ -623,5 +630,155 @@ export function drawCanvasExportMap(block: Block<"map">, label: Label): CanvasEx
     width,
     height,
     markup: parts.join(""),
+  };
+}
+
+/** The ink each whiteboard tint draws its lines and labels in. */
+function whiteboardInk(tone: CanvasWhiteboardTone | undefined): string {
+  switch (tone) {
+    case "accent":
+      return DEFAULT_LIGHT_TOKENS["accent-text"] ?? EXPORT_INK;
+    case "success":
+      return DEFAULT_LIGHT_TOKENS["success-text"] ?? EXPORT_INK;
+    case "danger":
+      return DEFAULT_LIGHT_TOKENS["danger-text"] ?? EXPORT_INK;
+    case "neutral":
+    case undefined:
+      return EXPORT_SECONDARY;
+  }
+}
+
+/** `ink` mixed into the surface, as a share of `amount`; a non-hex ink falls back to the fill. */
+function tint(ink: string, amount: number): string {
+  const parse = (hex: string) =>
+    /^#[0-9a-f]{6}$/i.test(hex)
+      ? [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
+      : undefined;
+  const from = parse(ink);
+  const to = parse(SURFACE);
+  if (from === undefined || to === undefined) return FILL;
+  return `#${from
+    .map((channel, index) =>
+      Math.round(channel * amount + (to[index] ?? 255) * (1 - amount))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+/** The widest an exported board is drawn; a wider board is scaled down whole. */
+const WHITEBOARD_EXPORT_WIDTH = 760;
+
+function whiteboardItemMarkup(placed: WhiteboardPlacedItem, label: Label): string {
+  const { item, box: area, lines, role } = placed;
+  const type = WHITEBOARD_TYPE[role];
+  const parts: string[] = [];
+  if (item.type === "note") {
+    const fill =
+      item.tone === undefined || item.tone === "neutral"
+        ? FILL
+        : tint(whiteboardInk(item.tone), 0.16);
+    parts.push(box(area.x, area.y, area.width, area.height, { radius: 4, fill }));
+    lines.forEach((line, index) => {
+      parts.push(
+        svgText(
+          area.x + WHITEBOARD_PADDING,
+          area.y + WHITEBOARD_PADDING + type.lineHeight * index + type.fontSize,
+          label(line),
+          { fill: EXPORT_INK, size: type.fontSize },
+        ),
+      );
+    });
+    return parts.join("");
+  }
+  if (item.type === "text") {
+    lines.forEach((line, index) => {
+      parts.push(
+        svgText(area.x, area.y + type.lineHeight * index + type.fontSize, label(line), {
+          fill: EXPORT_INK,
+          size: type.fontSize,
+          ...(role === "title" ? { weight: 600 } : {}),
+        }),
+      );
+    });
+    return parts.join("");
+  }
+  const ink = whiteboardInk(item.tone);
+  const stroke = `fill="${SURFACE}" stroke="${ink}" stroke-width="1.5"`;
+  const cx = area.x + area.width / 2;
+  const cy = area.y + area.height / 2;
+  if (item.shape === "ellipse") {
+    parts.push(
+      `<ellipse cx="${round(cx)}" cy="${round(cy)}" rx="${round(area.width / 2)}" ry="${round(area.height / 2)}" ${stroke}/>`,
+    );
+  } else if (item.shape === "diamond") {
+    parts.push(
+      `<path d="M${round(cx)} ${round(area.y)} L${round(area.x + area.width)} ${round(cy)} L${round(cx)} ${round(area.y + area.height)} L${round(area.x)} ${round(cy)} Z" ${stroke}/>`,
+    );
+  } else {
+    parts.push(
+      `<rect x="${round(area.x)}" y="${round(area.y)}" width="${round(area.width)}" height="${round(area.height)}" rx="6" ${stroke}/>`,
+    );
+  }
+  const top = cy - (lines.length * type.lineHeight) / 2;
+  lines.forEach((line, index) => {
+    parts.push(
+      svgText(cx, top + type.lineHeight * index + type.fontSize - 2, label(line), {
+        anchor: "middle",
+        fill: EXPORT_INK,
+        size: type.fontSize,
+      }),
+    );
+  });
+  return parts.join("");
+}
+
+/**
+ * A whiteboard as the board draws it: sections behind, then connectors, then
+ * notes, text, and shapes, from the same layout and wrapping. A board wider
+ * than the export is scaled down whole; the outline written beside the
+ * picture carries every word.
+ */
+export function drawCanvasExportWhiteboard(
+  block: Block<"whiteboard">,
+  label: Label,
+): CanvasExportDrawing {
+  const layout = layoutCanvasWhiteboard(block);
+  const { bounds } = layout;
+  const scale = Math.min(1, WHITEBOARD_EXPORT_WIDTH / Math.max(1, bounds.width));
+  const parts: string[] = [];
+  for (const { section, box: area } of layout.sections) {
+    const ink = whiteboardInk(section.tone);
+    parts.push(
+      `<rect x="${round(area.x)}" y="${round(area.y)}" width="${round(area.width)}" height="${round(area.height)}" rx="10" fill="${tint(ink, 0.06)}" stroke="${tint(ink, 0.45)}" stroke-width="1"/>`,
+      svgText(
+        area.x + WHITEBOARD_PADDING,
+        area.y + WHITEBOARD_SECTION_LABEL_BAND - 9,
+        fit(label(section.label), Math.floor((area.width - WHITEBOARD_PADDING * 2) / 7)),
+        { fill: ink, size: 13, weight: 600 },
+      ),
+    );
+  }
+  for (const { connector, from, to, mid } of layout.connectors) {
+    const points = [from, to];
+    parts.push(polyline(points, connector.style === "dashed"));
+    if (connector.style !== "line") parts.push(arrowhead(points));
+    if (connector.label !== undefined) {
+      const words = fit(label(connector.label), 28);
+      const halfWidth = (words.length * 6.4) / 2 + 4;
+      parts.push(
+        `<rect x="${round(mid.x - halfWidth)}" y="${round(mid.y - 9)}" width="${round(halfWidth * 2)}" height="16" rx="3" fill="${SURFACE}"/>`,
+        svgText(mid.x, mid.y + 3, words, { anchor: "middle", fill: EXPORT_SECONDARY, size: 11 }),
+      );
+    }
+  }
+  for (const placed of layout.items) parts.push(whiteboardItemMarkup(placed, label));
+  const notes = block.items.filter((item) => item.type === "note").length;
+  const title = block.title === undefined ? "Whiteboard" : label(block.title);
+  return {
+    label: `${title} (${String(notes)} ${notes === 1 ? "note" : "notes"})`,
+    width: Math.ceil(bounds.width * scale),
+    height: Math.ceil(bounds.height * scale),
+    markup: `<g transform="scale(${String(Math.round(scale * 10_000) / 10_000)}) translate(${round(-bounds.x)} ${round(-bounds.y)})">${parts.join("")}</g>`,
   };
 }

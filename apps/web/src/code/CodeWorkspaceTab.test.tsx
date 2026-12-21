@@ -1,10 +1,13 @@
 import { decodeUtcTimestamp, type CodeFileChangeNotice } from "@octant/contracts";
+import { decodeCodeCheckoutId, type CodeRelativePath } from "@octant/contracts/code";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { useState } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
+import DocumentModule from "../dockModules/DocumentModule";
 import { codeClient, ids } from "./CodeDeliveryPane.test-fixtures";
 import CodeWorkspaceTab from "./CodeWorkspaceTab";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
@@ -296,6 +299,75 @@ describe("CodeWorkspaceTab code files", () => {
 
     expect(await screen.findByLabelText("Code editor for src/index.ts")).toBeVisible();
     expect(client.openFile).toHaveBeenCalledWith(ids.thread, ids.checkout, "src/index.ts");
+  });
+
+  it("edits and reopens a Markdown itinerary from a thread without Git", async () => {
+    const user = userEvent.setup();
+    const client = codeClient();
+    const path = "travel/itinerary.md";
+    const original = "# Oslo\n\nDinner at six.";
+    const revision = "# Oslo\n\nDinner at ten.";
+    const digest = "d".repeat(64);
+    const saved = openedFile(reloadedContentId, "e".repeat(64));
+    let savedText = "";
+    vi.mocked(client.openFile).mockResolvedValue(openedFile(ids.content, digest));
+    vi.mocked(client.content).mockImplementation(async (id) =>
+      new TextEncoder().encode(id === reloadedContentId ? savedText : original),
+    );
+    vi.mocked(client.save).mockImplementation(async ({ text }) => {
+      savedText = text;
+      vi.mocked(client.openFile).mockResolvedValue(saved);
+      return { status: "completed" as const, metadata: saved.metadata };
+    });
+
+    // No project starts with a plain checkout. Follow the Document dock's
+    // requested path into the file tab just as the window does.
+    const workspace = controller(client, undefined, "full-access", "available", "plain-folder");
+    function WritingThread() {
+      const [relativePath, openFile] = useState<CodeRelativePath>();
+      return relativePath === undefined ? (
+        <DocumentModule
+          codeClient={client}
+          onOpenFile={openFile}
+          subject={{
+            mode: "code",
+            threadId: ids.thread,
+            checkoutId: decodeCodeCheckoutId(ids.checkout),
+          }}
+          writtenDocumentPath={path}
+        />
+      ) : (
+        <CodeWorkspaceTab
+          controller={workspace}
+          tab={{ ...testTab(), kind: "code-file", title: relativePath, relativePath }}
+        />
+      );
+    }
+
+    const mounted = render(<WritingThread />);
+    expect(await screen.findByRole("heading", { name: "Oslo" })).toBeVisible();
+    expect(screen.getByText("Dinner at six.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open in editor" }));
+    expect(await screen.findByText("# Oslo Dinner at six.")).toBeVisible();
+    expect(screen.getByText("Project folder")).toBeVisible();
+    act(() => editor.change?.(revision));
+    await user.click(await screen.findByRole("button", { name: `Save ${path}` }));
+    expect(await screen.findByText("Saved")).toBeVisible();
+    expect(client.save).toHaveBeenCalledExactlyOnceWith({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      path,
+      expectedIdentity: { device: "1", inode: "2" },
+      expectedDigest: digest,
+      text: revision,
+    });
+    mounted.unmount();
+
+    render(<WritingThread />);
+    expect(await screen.findByText("Dinner at ten.")).toBeVisible();
+    expect(client.openFile).toHaveBeenLastCalledWith(ids.thread, ids.checkout, path);
+    expect(client.content).toHaveBeenLastCalledWith(reloadedContentId);
+    expect(client.executeOperation).not.toHaveBeenCalled();
   });
 
   it("keeps the file honestly unavailable when the host refuses to open it", async () => {
@@ -642,6 +714,7 @@ function controller(
   editorDrafts?: ReturnType<typeof draftStore>,
   executionPolicy: "full-access" | "plan" = "full-access",
   availability: "available" | "unavailable" = "available",
+  checkoutKind: "existing-worktree" | "plain-folder" = "existing-worktree",
 ) {
   return {
     client,
@@ -652,9 +725,12 @@ function controller(
       checkout: {
         id: ids.checkout,
         repositoryId: "c0000000-0000-4000-8000-000000000001",
-        kind: "existing-worktree",
+        kind: checkoutKind,
         availability,
-        head: { kind: "branch", name: "feature/tests", oid: "a".repeat(40) },
+        head:
+          checkoutKind === "plain-folder"
+            ? { kind: "none" }
+            : { kind: "branch", name: "feature/tests", oid: "a".repeat(40) },
         observedAt: "2026-08-15T08:00:00.000Z",
       },
       thread: {

@@ -117,6 +117,67 @@ describe("sidebar thread folders arrangement fallback", () => {
 });
 
 describe("ThreadFolderList", () => {
+  it.each(["work", "code"] as const)(
+    "keeps %s membership scoped and ignores ID-only drops when two rows share an ID",
+    (folderMode) => {
+      const work = makeThread({ mode: "work", threadId: "shared", title: "Plan" });
+      const code = makeThread({ mode: "code", threadId: "shared", title: "Build" });
+      const props = baseProps({
+        folders: [makeFolder({ id: FOLDER_A, name: "Release prep", mode: folderMode })],
+        memberships: [
+          { threadId: "shared", folderId: FOLDER_A, assignedBy: "manual", assignedAt: NOW },
+        ],
+        threads: [work, code],
+        threadActions: { byMode: { work: {}, code: {}, chat: {} }, folderMode },
+      });
+      render(<ThreadFolderList {...props} />);
+      const folder = screen.getByRole("region", { name: "Release prep" });
+      const loose = screen.getByRole("region", { name: "Not in a folder" });
+      expect(within(folder).getByRole("button", { name: "Release prep, 1 thread" })).toBeVisible();
+      const filed = folderMode === "work" ? work : code;
+      const unfiled = folderMode === "work" ? code : work;
+      expect(within(folder).getByText(filed.title)).toBeVisible();
+      expect(within(loose).getByText(unfiled.title)).toBeVisible();
+
+      const dataTransfer = {
+        getData: (type: string) => (type === "application/x-octant-thread-id" ? "shared" : ""),
+      };
+      fireEvent.drop(folder, { dataTransfer });
+      fireEvent.drop(loose, { dataTransfer });
+      expect(props.onAssignThread).not.toHaveBeenCalled();
+      expect(props.onUnassignThread).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts a folder drop only for a visible writable row of the folder kind", () => {
+    const props = baseProps({
+      folders: [makeFolder({ id: FOLDER_A, name: "Release prep", mode: "work" })],
+      threads: [
+        makeThread({ mode: "chat", threadId: "read", title: "Read only", toolsOff: true }),
+        makeThread({ mode: "code", threadId: "build", title: "Build" }),
+        makeThread({ mode: "work", threadId: "plan", title: "Plan" }),
+        makeThread({ mode: "chat", threadId: "ask", title: "Ask" }),
+      ],
+      threadActions: { byMode: { work: {}, code: {}, chat: {} }, folderMode: "work" },
+    });
+    render(<ThreadFolderList {...props} />);
+    const folder = screen.getByRole("region", { name: "Release prep" });
+    const loose = screen.getByRole("region", { name: "Not in a folder" });
+    for (const id of ["unknown", "read", "build", "plan", "ask"]) {
+      const dataTransfer = {
+        getData: (type: string) => (type === "application/x-octant-thread-id" ? id : ""),
+      };
+      fireEvent.drop(folder, { dataTransfer });
+      fireEvent.drop(loose, { dataTransfer });
+    }
+    expect(props.onAssignThread).toHaveBeenCalledTimes(2);
+    expect(props.onAssignThread).toHaveBeenCalledWith("plan", FOLDER_A);
+    expect(props.onAssignThread).toHaveBeenCalledWith("ask", FOLDER_A);
+    expect(props.onUnassignThread).toHaveBeenCalledTimes(2);
+    expect(props.onUnassignThread).toHaveBeenCalledWith("plan");
+    expect(props.onUnassignThread).toHaveBeenCalledWith("ask");
+  });
+
   it("explains the feature and offers Ask an agent to organize and New folder when there are no folders", () => {
     const onAsk = vi.fn();
     render(<ThreadFolderList {...baseProps({ onAskAgentToOrganize: onAsk })} />);

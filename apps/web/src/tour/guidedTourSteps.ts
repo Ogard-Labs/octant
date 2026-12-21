@@ -30,8 +30,8 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     id: "new-thread",
     topic: "New thread",
     title: "Start work in a new thread",
-    body: "New chat or New thread opens a thread in Chat, Work or Code. Pick the agent and model before you send.",
-    targets: ['button[aria-label="New chat"]', 'button[aria-label="New thread"]'],
+    body: "Choose a Project or start with No project. Pick the agent and model before you send.",
+    targets: ['button[aria-label="New thread"]'],
     // The button ends the sidebar's top row: below it the card covered the
     // thread rows it introduces, so it stands beside the sidebar instead.
     sides: ["right", "below"],
@@ -64,7 +64,7 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     id: "composer",
     topic: "Composer",
     title: "Say what you need",
-    body: "Attach files, choose the mode, and see what the agent may do before it does it.",
+    body: "Write your request and check what the agent can do before you send.",
     // The surface the person types in: the whole composer also holds the
     // queued messages over it, which the ring took in though the words
     // speak only of the box.

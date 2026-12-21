@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeThreadRetentionThreadId,
+  decodeProjectId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
@@ -12,6 +13,7 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CODE_SETTINGS_AGGREGATE_ID,
+  codeProjectHasThreadHistory,
   readCodeCheckout,
   readCodeCheckouts,
   readCodeFileReference,
@@ -66,6 +68,29 @@ afterEach(() => {
 });
 
 describe("CodeProjection", () => {
+  it("keeps a private folder reserved when only the erased thread's tombstone remains", () => {
+    const { connection, journal } = openStore();
+    try {
+      const id = decodeProjectId(ids.project);
+      expect(codeProjectHasThreadHistory(connection, id)).toBe(false);
+      appendFixture(journal);
+      expect(codeProjectHasThreadHistory(connection, id)).toBe(true);
+      erasePurgedThread({
+        connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(ids.thread),
+      });
+      connection
+        .prepare(`INSERT INTO thread_purge_tombstone
+        (mode, thread_id, project_id, purged_at, last_sequence) VALUES ('code', ?, ?, ?, 1)`)
+        .run(ids.thread, ids.project, now);
+      expect(readCodeThreads(connection)).toEqual([]);
+      expect(codeProjectHasThreadHistory(connection, id)).toBe(true);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("projects strict metadata-only Code state and exposes typed reads", () => {
     const { connection, journal } = openStore();
     try {

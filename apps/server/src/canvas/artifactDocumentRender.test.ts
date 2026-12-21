@@ -10,6 +10,7 @@ import {
   launchGanttExample,
   layoutCanvasDiagram,
   notificationStatesExampleBlock,
+  onboardingWorkshopWhiteboardExample,
   opsDashboardExampleBlocks,
   settingsScreenExampleBlock,
 } from "@octant/domain";
@@ -18,7 +19,7 @@ import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import { drawCanvasExportMindmap } from "./canvasExportDiagrams";
+import { drawCanvasExportMindmap, drawCanvasExportWhiteboard } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
   renderArtifactHtml,
@@ -96,6 +97,113 @@ describe("rendering a canvas as a document", () => {
     const style = html.body.slice(HTML_HEAD.length, html.body.length - HTML_BODY.length);
     // One stylesheet and nothing else: no markup, and no address it could load.
     expect(style).not.toMatch(/[<>]|url\(|@import/);
+  });
+
+  it("writes a finished document's header, contents, captions, references, notes, and code language", () => {
+    const v = CANVAS_SCHEMA_VERSION;
+    const blocks = [
+      decodeCanvasBlock({
+        blockId: "s",
+        schemaVersion: v,
+        kind: "heading",
+        level: 2,
+        text: "Summary",
+      }),
+      decodeCanvasBlock({
+        blockId: "p",
+        schemaVersion: v,
+        kind: "rich-text",
+        text: "Costs fell ([the table](#block-costs)).[^ops]\n\n[^ops]: Operations only.",
+      }),
+      decodeCanvasBlock({
+        blockId: "d",
+        schemaVersion: v,
+        kind: "heading",
+        level: 3,
+        text: "Detail",
+      }),
+      decodeCanvasBlock({
+        blockId: "costs",
+        schemaVersion: v,
+        kind: "table",
+        columns: [{ id: "team", label: "Team", type: "text" }],
+        rows: [{ id: "r1", cells: ["Ops"] }],
+        figure: { caption: "Costs by team" },
+      }),
+      decodeCanvasBlock({
+        blockId: "code",
+        schemaVersion: v,
+        kind: "code-excerpt",
+        language: "typescript",
+        code: "const total = 1;",
+      }),
+    ];
+    const source = {
+      title: "Quarterly review",
+      blocks,
+      document: {
+        subtitle: "What changed",
+        byline: "Finance",
+        date: "2026-10-04",
+        status: { label: "Draft", tone: "info" as const },
+        contents: true as const,
+        page: { size: "a4" as const, cover: true as const, footer: "Internal" },
+      },
+    };
+    const markdown = renderArtifactMarkdown(source);
+    expect(markdown.kind).toBe("rendered");
+    if (markdown.kind !== "rendered") return;
+    expect(markdown.body).toContain(
+      "# Quarterly review\n\n*What changed*\n\nFinance · 4 October 2026 · Draft\n",
+    );
+    expect(markdown.body).toContain("## Contents\n\n- Summary\n  - Detail");
+    expect(markdown.body).toContain("Costs fell (Table 1).[1]");
+    expect(markdown.body).toContain("**Table 1.** Costs by team");
+    expect(markdown.body).toContain("```typescript\nconst total = 1;\n```");
+    expect(markdown.body).toContain("## Notes\n\n1. Operations only.");
+    expect(markdown.body).not.toContain("[^ops]");
+    expect(markdown.body).not.toContain("#block-");
+
+    const html = renderArtifactHtml(source);
+    expect(html.kind).toBe("rendered");
+    if (html.kind !== "rendered") return;
+    expect(html.body).toContain(
+      '<header class="cover"><h1>Quarterly review</h1><p class="subtitle">What changed</p><p class="byline"><span>Finance · 4 October 2026</span><span class="status">Draft</span></p></header>',
+    );
+    expect(html.body).toContain('<p class="caption"><strong>Table 1.</strong> Costs by team</p>');
+    expect(html.body).toContain(
+      '<figure class="code"><figcaption>typescript</figcaption><pre>const total = 1;</pre></figure>',
+    );
+    expect(html.body).toContain(
+      '@media print{@page { size: A4; margin: 20mm; @bottom-left { content: "Internal";',
+    );
+  });
+
+  it("reads a page's running header and footer as every other line it writes", () => {
+    const html = renderArtifactHtml({
+      title: "Quarterly review",
+      blocks: [
+        decodeCanvasBlock({
+          blockId: "p",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          text: "Costs fell.",
+        }),
+      ],
+      document: {
+        page: {
+          size: "a4" as const,
+          header: "Draft from /Users/someone/Private/plan.md",
+          footer: "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        },
+      },
+    });
+    expect(html.kind).toBe("rendered");
+    if (html.kind !== "rendered") return;
+    expect(html.body).toContain('@top-center { content: "[redacted]";');
+    expect(html.body).toContain('@bottom-left { content: "[redacted]";');
+    expect(html.body).not.toContain("/Users/someone");
+    expect(html.body).not.toContain("ghp_");
   });
 
   it("draws a callout as an even hairline box with a dot in its tone's ink before its first line", () => {
@@ -968,6 +1076,40 @@ describe("rendering a canvas as a document", () => {
     expect(note?.[1]).toBeDefined();
     expect(fill).toBeDefined();
     expect(contrastRatio(note?.[1] ?? "", fill ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("writes a whiteboard as its sections' notes in reading order, then its connections, beside its drawing", () => {
+    const board = onboardingWorkshopWhiteboardExample();
+    const markdown = renderArtifactMarkdown(definition([board]));
+    const html = renderArtifactHtml(definition([board]));
+
+    expect(markdown.kind).toBe("rendered");
+    expect(html.kind).toBe("rendered");
+    if (markdown.kind !== "rendered" || html.kind !== "rendered") return;
+    expect(markdown.body).toContain("## Onboarding workshop");
+    expect(markdown.body).toContain("### Where people stall");
+    expect(markdown.body.indexOf("Setup asks for a Project")).toBeLessThan(
+      markdown.body.indexOf("Nobody finds the import button"),
+    );
+    expect(markdown.body).toContain("### Elsewhere on the board");
+    expect(markdown.body).toContain("### Connections");
+    expect(markdown.body).toContain("Start from a sample Project \u2192 Test with five people");
+    expect(html.body).toContain("<svg");
+    expect(html.body).not.toContain("<script");
+  });
+
+  it("draws a whiteboard's notes, a diamond, and a dashed connector, scaled to the export's width", () => {
+    const { markup, label, width } = drawCanvasExportWhiteboard(
+      onboardingWorkshopWhiteboardExample(),
+      (value) => value,
+    );
+
+    expect(label).toBe("Onboarding workshop (7 notes)");
+    expect(width).toBeLessThanOrEqual(760);
+    expect(markup).toContain("Nobody finds the");
+    expect(markup).toContain('stroke-dasharray="5 3"');
+    expect(markup).toMatch(/<path d="M730 58 L820 128 L730 198 L640 128 Z"/);
+    expect(markup).toMatch(/<g transform="scale\(0\.\d+\)/);
   });
 
   it("sets an exported document's text in the reading ink and its headings in the strong ink", () => {

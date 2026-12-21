@@ -90,4 +90,25 @@ describe("a one-line read of a Canvas", () => {
       canvasDigest(withBlocks([{ kind: "design", size: "document", frames: [{ html: "" }] }])),
     ).toEqual({ kind: "document", label: "Document", facts: [] });
   });
+
+  it("counts a whiteboard's notes and sections", () => {
+    const digest = canvasDigest(
+      withBlocks([
+        {
+          kind: "whiteboard",
+          items: [
+            { type: "note", text: "One" },
+            { type: "note", text: "Two" },
+            { type: "shape", shape: "diamond" },
+          ],
+          sections: [{ label: "Ideas" }],
+        },
+      ]),
+    );
+    expect(digest).toEqual({
+      kind: "diagram",
+      label: "Whiteboard",
+      facts: ["2 notes", "1 section"],
+    });
+  });
 });

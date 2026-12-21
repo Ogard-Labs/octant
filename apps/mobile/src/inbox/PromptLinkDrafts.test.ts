@@ -134,6 +134,10 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileWorkProjects: workProjects,
   fetchMobileCodeProjects: codeProjects,
   createMobileChatWithFirstTurn: createChatMock,
+  createMobileScratchProject: async () => ({
+    status: "created",
+    project: { projectId: "scratch", root: "/tmp/scratch", origin: "scratch" },
+  }),
   createMobileCodeFromPrompt: createCodeMock,
 }));
 vi.mock("./thread/uploadThreadAttachment", async (importOriginal) => ({
@@ -301,7 +305,7 @@ describe("prompt links in NewThreadContext", () => {
     await mount(createElement(Harness));
     expect(page).toBeDefined();
 
-    // User types a draft and attaches an image in Chat.
+    // The unbound draft can carry a first-message attachment.
     await act(async () => {
       page?.onChangePrompt("My unsent local draft");
       attachControls.onPasteImage?.();
@@ -358,7 +362,7 @@ describe("prompt links in NewThreadContext", () => {
       page?.savedDrafts[0]?.onRestore();
     });
     expect(page?.prompt).toBe("My unsent local draft");
-    expect(page?.mode).toBe("chat");
+    expect(page?.projectLabel).toBe("No project");
     expect(page?.attachments.held).toHaveLength(1);
     expect(page?.savedDrafts[0]?.prompt).toBe("Linked prompt from URL");
   });
@@ -860,7 +864,8 @@ describe("prompt links in NewThreadContext", () => {
       modelOptionValues: { reasoningEffort: "high" },
     });
 
-    // Starting a normal draft afterward must use the untouched usual model with empty shared option values.
+    // Starting a normal draft afterward uses the untouched usual model.
+    createCodeMock.mockResolvedValueOnce({ mode: "code", hostId, threadId: "new" });
     await act(async () => {
       actions?.openNewThread();
       page?.onChangePrompt("Ordinary follow-up");
@@ -872,7 +877,8 @@ describe("prompt links in NewThreadContext", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(sentPayloads[1]?.modelOptionValues).toBeUndefined();
+    expect(createCodeMock).toHaveBeenCalledWith(expect.objectContaining({ modelId: "gpt-5" }));
+    expect(createCodeMock.mock.calls[0]?.[0].modelOptionValues).toBeUndefined();
   });
 
   it("applies prompt-link hints for prompt-less links on an empty composer and when prompt text already matches", async () => {
@@ -896,11 +902,11 @@ describe("prompt links in NewThreadContext", () => {
     }
 
     await mount(createElement(Harness));
-    expect(page?.mode).toBe("chat");
+    expect(page?.projectLabel).toBe("No project");
     expect(page?.prompt).toBe("");
     expect(page?.modelLabel).toBe("GPT-5");
 
-    // Prompt-less link on an empty composer in the same mode must still apply its model hint.
+    // A prompt-less link on an empty composer still applies its model hint.
     await act(async () => {
       triggerLink?.({
         mode: "chat",
@@ -990,7 +996,7 @@ describe("prompt links in NewThreadContext", () => {
       });
     });
     expect(page?.selectedProjectId).toBe(projectBId);
-    expect(page?.draftNotice).toContain("no Code Project connected to that repository");
+    expect(page?.draftNotice).toContain("no Project connected to that repository");
 
     // Explicit github.com host matches the default-host Project too.
     await act(async () => {
@@ -1012,6 +1018,6 @@ describe("prompt links in NewThreadContext", () => {
         repo: "git.other.example/ogard-labs/beta",
       });
     });
-    expect(page?.draftNotice).toContain("no Code Project connected to that repository");
+    expect(page?.draftNotice).toContain("no Project connected to that repository");
   });
 });

@@ -451,7 +451,7 @@ describe("reading the host's artifact library", () => {
     expect(onlyVideos.videos?.map((item) => item.prompt)).toEqual(["Checkout demo clip"]);
   });
 
-  it("omits scratch Projects from the library Project filter and leaves their artifacts without a Project name", () => {
+  it.each(["work", "code"] as const)("omits %s scratch Project labels and filters", (type) => {
     const scratchProjectId = "20000000-0000-4000-8000-000000000099" as never;
     const service = new ArtifactLibraryService({
       projection: {
@@ -468,7 +468,7 @@ describe("reading the host's artifact library", () => {
                     title: "Scratch diagram",
                     blocks: [{ kind: "markdown", markdown: "Hello" }],
                     provenance: {
-                      mode: "work",
+                      mode: type,
                       projectId: scratchProjectId,
                     },
                   },
@@ -484,7 +484,7 @@ describe("reading the host's artifact library", () => {
         {
           id: scratchProjectId,
           name: "Draft diagram",
-          type: "work",
+          type,
           lifecycle: "active",
           origin: "scratch",
         },

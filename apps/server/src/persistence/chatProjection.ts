@@ -328,7 +328,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(event.aggregateType === "chat-thread");
     const thread = decodeProjection(() => decodeChatThreadCreated(event.payload).thread);
     assertEnvelope(String(thread.id) === String(event.aggregateId));
-    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence);
+    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence, true);
     upsertSearch(connection).run(
       thread.id,
       CHAT_PROJECTION_SCHEMA_VERSION,
@@ -840,7 +840,23 @@ export class ChatProjection implements Projection {
     thread: ChatThread,
     aggregateVersion: number,
     lastSequence: number,
+    creating = false,
   ): void {
+    // An update or a rewind carries a whole thread snapshot. Even an older
+    // writer which omits the restriction must never turn it back into Chat
+    // with tools. The same rule applies on replay and to a repeated create.
+    const prior = readStoredThread(connection, thread.id);
+    if (prior !== undefined) {
+      assertEnvelope(
+        prior.toolsOff === thread.toolsOff &&
+          (prior.toolsOff !== true ||
+            (prior.providerInstanceId === thread.providerInstanceId &&
+              prior.modelId === thread.modelId &&
+              prior.toolsOffEndpointDigest === thread.toolsOffEndpointDigest)),
+      );
+    } else if (thread.toolsOff === true) {
+      assertEnvelope(creating && aggregateVersion === 1 && thread.version === 1);
+    }
     upsertThread(connection).run(
       thread.id,
       thread.projectId ?? null,
@@ -983,6 +999,7 @@ export function readArchivedChatThreads(
   connection: SqliteConnection,
   options: {
     readonly excludeIds?: ReadonlyArray<string>;
+    readonly excludeToolsOff?: boolean;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: { readonly updatedAt: string; readonly id: string };
     /** Only one Project's threads, for a Chat Project's page. */
@@ -993,6 +1010,9 @@ export function readArchivedChatThreads(
   const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
   if (options.projectId !== undefined) {
     where.push({ sql: "t.project_id = ?", values: [options.projectId] });
+  }
+  if (options.excludeToolsOff) {
+    where.push({ sql: "json_type(t.thread_json, '$.toolsOff') IS NULL", values: [] });
   }
   if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
     where.push({
@@ -1065,6 +1085,7 @@ export function readChatNavigation(
   options: {
     readonly threadIds?: ReadonlyArray<string>;
     readonly excludeIds?: ReadonlyArray<string>;
+    readonly excludeToolsOff?: boolean;
     readonly executingOnly?: boolean;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: { readonly updatedAt: string; readonly id: string };
@@ -1083,6 +1104,9 @@ export function readChatNavigation(
       sql: "thread.thread_id NOT IN (SELECT value FROM json_each(?))",
       values: [JSON.stringify(options.excludeIds)],
     });
+  }
+  if (options.excludeToolsOff) {
+    where.push({ sql: "json_type(thread.thread_json, '$.toolsOff') IS NULL", values: [] });
   }
   if (options.executingOnly === true) {
     where.push({
@@ -2013,6 +2037,11 @@ export function readPendingChatPurges(
 }
 
 function readRawThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
+  const thread = readStoredThread(connection, threadId);
+  return thread === undefined ? undefined : hydrateThreadUsageResume(connection, thread);
+}
+
+function readStoredThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
   const row = connection
     .prepare(`
       SELECT thread_id, aggregate_version, schema_version, thread_json
@@ -2021,7 +2050,7 @@ function readRawThread(connection: SqliteConnection, threadId: string): ChatThre
     `)
     .get(threadId) as ChatThreadJsonRow | undefined;
   if (row === undefined) return undefined;
-  return hydrateThreadUsageResume(connection, decodeKeptChatThreadRow(connection, row));
+  return decodeKeptChatThreadRow(connection, row);
 }
 
 interface ChatThreadJsonRow {

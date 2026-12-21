@@ -1,3 +1,10 @@
+import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  NewTaskDraftScopeContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
@@ -5,8 +12,11 @@ import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
+import { CANVAS_DECK_RENDERERS } from "./canvasDeckScenes";
 import { CANVAS_LOOK_RENDERERS } from "./canvasLookScenes";
 import { CANVAS_MAKING_RENDERERS } from "./canvasMakingScenes";
+import { CANVAS_WHITEBOARD_RENDERERS } from "./canvasWhiteboardScenes";
+import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
@@ -288,6 +298,31 @@ function NewThreadScene(props: { readonly prompt?: string }) {
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
       />
     </PlanUsageProvider>
+  );
+}
+
+function FolderlessDraftScene() {
+  const [drafts] = useState(() => createNewTaskDrafts());
+  const groups = modelPickerGroups();
+  return (
+    <NewTaskDraftsContext.Provider value={drafts}>
+      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+        <ToolsOffStartContext.Provider
+          value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
+        >
+          <DraftThreadWorkspace
+            codeScratchFolders
+            mode="code"
+            projects={[CODE_PROJECT]}
+            providerGroups={groups}
+            onCancel={noop}
+            onSelectProvider={noop}
+            onCreateThread={noop}
+            onCreateCodeThread={noop}
+          />
+        </ToolsOffStartContext.Provider>
+      </NewTaskDraftScopeContext.Provider>
+    </NewTaskDraftsContext.Provider>
   );
 }
 
@@ -783,6 +818,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-no-project", render: () => <FolderlessDraftScene /> },
+  { id: "new-thread-tools-off", render: () => <FolderlessDraftScene /> },
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
   { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
@@ -1320,7 +1357,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
+  ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,
+  ...DESIGN_STUDIO_RENDERERS,
+  ...CANVAS_WHITEBOARD_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the

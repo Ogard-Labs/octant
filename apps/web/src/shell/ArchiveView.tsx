@@ -223,7 +223,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     work.pages.nextCursor !== undefined ||
     chat.pages.nextCursor !== undefined;
   // A read that failed is not an empty archive: the empty line says so
-  // instead of "Nothing archived", and the status lines stay for a list.
+  // instead of "Nothing archived", and a partial list keeps its status line.
   const archiveUnreadable =
     code.pages.status === "unavailable" ||
     work.pages.status === "unavailable" ||
@@ -331,7 +331,6 @@ export function ArchiveView(props: ArchiveViewProps) {
                     {projectNames.get(entry.projectId ?? "") ?? "No Project"}
                   </span>
                 </span>
-                <span className="oct-meta">{modeLabel(entry.mode)}</span>
               </OctantButton>
               {onRestoreThread === undefined ? null : (
                 <span className="surface-row__control">
@@ -355,24 +354,11 @@ export function ArchiveView(props: ArchiveViewProps) {
         <div className="archive-view__more">{showOlder}</div>
       ) : null}
 
-      {entries.length > 0 &&
-      (code.pages.status === "unavailable" || work.pages.status === "unavailable") ? (
+      {entries.length > 0 && archiveUnreadable ? (
         <p className="oct-meta" role="status">
-          Some Work or Code archive is unavailable for now.
-        </p>
-      ) : null}
-
-      {entries.length > 0 && chat.pages.status === "unavailable" ? (
-        <p className="oct-meta" role="status">
-          Chat archive is unavailable for now. Work and Code results still show.
+          Some archived threads are unavailable for now.
         </p>
       ) : null}
     </Surface>
   );
-}
-
-function modeLabel(mode: OctantMode): string {
-  if (mode === "chat") return "Chat";
-  if (mode === "work") return "Work";
-  return "Code";
 }

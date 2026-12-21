@@ -64,6 +64,7 @@ import {
   EnvironmentRow,
   EnvironmentTile,
 } from "./EnvironmentGroup";
+import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
 import {
   EnvironmentThreadPullRequests,
@@ -94,6 +95,9 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
 import type { MoveToWorktreeAnswer } from "./MoveToWorktreeDialog";
+import type { RepositoryControls } from "./ThreadRepositoriesDialog";
+
+const ThreadRepositoriesDialog = lazy(() => import("./ThreadRepositoriesDialog"));
 
 // Moving is rare, so its dialog loads only when the person opens it.
 const MoveToWorktreeDialog = lazy(() =>
@@ -134,6 +138,7 @@ export interface CodeThreadEnvironmentProps {
    * the host is still the one that would refuse.
    */
   readonly checkoutKind?: CodeCheckoutIdentity["kind"] | undefined;
+  readonly repositoryControls?: RepositoryControls;
   readonly project?: ProjectSummary | undefined;
   /**
    * Every Project the window knows, for the Project row's move affordance:
@@ -302,7 +307,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   });
   const projectName = props.project?.name ?? "Code";
-  const pullRequestClient = props.pullRequestClient;
+  const developerControls = useProjectDeveloperControls(props.project?.id);
+  const showGit = developerControls && props.checkoutKind !== "plain-folder";
+  const pullRequestClient = showGit ? props.pullRequestClient : undefined;
   const projection = deriveCodeEnvironmentProjection({
     observation: controller.observation,
     projectName,
@@ -438,6 +445,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
+  const [repositoryThread, setRepositoryThread] = useState<CodeThreadId>();
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
   const fetchLocalRefs = useCallback(async (): Promise<ReadonlyArray<CodeWorktreeRef>> => {
@@ -713,6 +721,28 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     threadId: String(props.tab.threadId),
   });
 
+  const threadDetails = (
+    <>
+      <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
+      {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (
+        <EnvironmentRow
+          icon={Link}
+          label={`Linked issues (${String(props.linkedIssues?.length ?? 0)})`}
+          onClick={() => setLinkedIssuesOpen(true)}
+        />
+      ) : null}
+      {props.goalClient === undefined ? null : (
+        <EnvironmentGoal
+          client={props.goalClient}
+          refreshKey={
+            props.latestSettledTurn === undefined ? undefined : String(props.latestSettledTurn)
+          }
+          threadId={String(props.tab.threadId)}
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="code-thread-environment">
       <ThreadEnvironmentPanel
@@ -733,7 +763,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         {...(moveToProjectAvailable && props.onMoveToProject !== undefined
           ? { projectAction: props.onMoveToProject }
           : {})}
-        {...(branchMenu.length === 0 || readyObservation === undefined
+        {...(!showGit || branchMenu.length === 0 || readyObservation === undefined
           ? {}
           : {
               branchRow: (
@@ -825,7 +855,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 the checkout.
               </p>
             ) : null}
-            {readyObservation === undefined ? null : (
+            {!showGit || readyObservation === undefined ? null : (
               <CheckoutDetails
                 observation={readyObservation}
                 projectRoot={
@@ -836,175 +866,174 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             <EnvironmentExtraFolders
               folders={props.project?.type === "code" ? props.project.extraFolders : undefined}
             />
+            {props.repositoryControls === undefined ||
+            props.repositoryControls.unavailable ? null : (
+              <EnvironmentRow
+                icon={FolderOpen}
+                label="Thread repositories"
+                detail="Manage"
+                onClick={() => setRepositoryThread(props.tab.threadId)}
+              />
+            )}
           </>
         }
         changes={
-          <EnvironmentCard
-            caption="Changes"
-            className="environment-checkout"
-            groupId="changes"
-            {...(changesMenu.length === 0
-              ? {}
-              : {
-                  titleAction: (
-                    <OctantMenu
-                      items={changesMenu.map(({ value, label, icon }) => ({ value, label, icon }))}
-                      onValueChange={(value) =>
-                        changesMenu.find((entry) => entry.value === value)?.run()
-                      }
-                      selectionMode="action"
-                      trigger={<Ellipsis aria-hidden="true" size={16} />}
-                      triggerClassName="environment-menu-trigger"
-                      triggerLabel="More for changes"
-                      value=""
-                    />
-                  ),
-                })}
-          >
-            <EnvironmentGitGroup
-              {...(freshThreadAction === undefined ? {} : { action: freshThreadAction })}
-              {...(controller.errorMessage === undefined
+          !showGit ? null : (
+            <EnvironmentCard
+              caption="Changes"
+              className="environment-checkout"
+              groupId="changes"
+              {...(changesMenu.length === 0
                 ? {}
-                : { errorMessage: controller.errorMessage })}
-              {...(controller.observation === undefined
-                ? {}
-                : { observation: controller.observation })}
-              {...(props.onOpenChanges === undefined ? {} : { onOpenChanges: props.onOpenChanges })}
-              connecting={props.checkoutAvailability === "waiting"}
-              failureRef={failure}
-              status={controller.status}
-            />
-            {/* The row is its action, as every row that opens a tool is: a
+                : {
+                    titleAction: (
+                      <OctantMenu
+                        items={changesMenu.map(({ value, label, icon }) => ({
+                          value,
+                          label,
+                          icon,
+                        }))}
+                        onValueChange={(value) =>
+                          changesMenu.find((entry) => entry.value === value)?.run()
+                        }
+                        selectionMode="action"
+                        trigger={<Ellipsis aria-hidden="true" size={16} />}
+                        triggerClassName="environment-menu-trigger"
+                        triggerLabel="More for changes"
+                        value=""
+                      />
+                    ),
+                  })}
+            >
+              <EnvironmentGitGroup
+                {...(freshThreadAction === undefined ? {} : { action: freshThreadAction })}
+                {...(controller.errorMessage === undefined
+                  ? {}
+                  : { errorMessage: controller.errorMessage })}
+                {...(controller.observation === undefined
+                  ? {}
+                  : { observation: controller.observation })}
+                {...(props.onOpenChanges === undefined
+                  ? {}
+                  : { onOpenChanges: props.onOpenChanges })}
+                connecting={props.checkoutAvailability === "waiting"}
+                failureRef={failure}
+                status={controller.status}
+              />
+              {/* The row is its action, as every row that opens a tool is: a
                 text button at its end was the one row action not drawn as the
                 rows' ghost icon control. */}
-            {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
-              <EnvironmentRow
-                icon={Upload}
-                label={`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
-                onClick={props.onOpenGit}
-              />
-            ) : offersCommitOrPush ? (
-              <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
-            ) : null}
-            {commitsBehind !== undefined ? (
-              <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={Download} />
-                <span className="environment-row__title">
-                  {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
-                </span>
-                {onPull === undefined ? null : (
-                  <OctantButton
-                    className="environment-row__inline-action window-no-drag"
-                    disabled={pulling || props.threadPolicy === "plan"}
-                    onClick={() => void pull()}
-                    size="xs"
-                    type="button"
-                    variant="outline"
-                  >
-                    Pull
-                  </OctantButton>
-                )}
-              </div>
-            ) : null}
-            {pullMessage === undefined ? null : (
-              <p className="environment-row__note" role="status">
-                {pullMessage}
-              </p>
-            )}
-            {backgroundFetchStopped === "auth-failed" ||
-            backgroundFetchStopped === "timeout" ||
-            backgroundFetchStopped === "no-remote-branch" ? (
-              // A row like the ones around it, the reason as its detail: as a
-              // loose caption it sat between two rows at a third weight. The
-              // label stays short: "Background fetch paused" was cut beside its
-              // reason in the 328px panel.
-              <EnvironmentRow
-                detail={
-                  backgroundFetchStopped === "auth-failed"
-                    ? "Credentials refused"
-                    : backgroundFetchStopped === "timeout"
-                      ? "Took too long"
-                      : "Remote not found"
-                }
-                icon={CloudOff}
-                label="Fetch paused"
-                muted
-                title={
-                  backgroundFetchStopped === "auth-failed"
-                    ? "The remote refused Git's credentials."
-                    : backgroundFetchStopped === "timeout"
-                      ? "The last fetch took too long."
-                      : "The remote could not be found."
-                }
-              />
-            ) : null}
-            <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
-            {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (
-              <EnvironmentRow
-                icon={Link}
-                label={`Linked issues (${String(props.linkedIssues?.length ?? 0)})`}
-                onClick={() => setLinkedIssuesOpen(true)}
-              />
-            ) : null}
-            {props.goalClient === undefined ? null : (
-              <EnvironmentGoal
-                client={props.goalClient}
-                refreshKey={
-                  props.latestSettledTurn === undefined
-                    ? undefined
-                    : String(props.latestSettledTurn)
-                }
-                threadId={String(props.tab.threadId)}
-              />
-            )}
-            {props.deliveryOutcome === undefined ||
-            threadVersion === undefined ||
-            props.onExecute === undefined ? null : (
-              <OctantMenu
-                items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
-                  value: option.id,
-                  label: option.label,
-                  description: option.detail,
-                  icon: <option.icon aria-hidden="true" size={16} />,
-                }))}
-                onValueChange={(value) => {
-                  const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
-                    (option) => option.id === value,
-                  )?.id;
-                  if (outcomeKind === undefined) return;
-                  void props.onExecute?.({
-                    kind: "confirm-code-delivery-outcome",
-                    threadId: props.tab.threadId,
-                    expectedVersion: threadVersion,
-                    outcomeKind,
-                  });
-                }}
-                trigger={
-                  <>
-                    <EnvironmentTile icon={Target} />
-                    <span className="environment-row__title">Delivers</span>
-                    <span className="environment-row__detail">
-                      {deliveryOutcomeLabel(props.deliveryOutcome)}
-                    </span>
-                    <EnvironmentMenuMark />
-                  </>
-                }
-                triggerClassName="environment-row environment-link"
-                triggerLabel={`Delivers, ${deliveryOutcomeLabel(props.deliveryOutcome)}`}
-                value={props.deliveryOutcome}
-              />
-            )}
-            {offersPullRequest ? (
-              <EnvironmentRow
-                icon={GitPullRequest}
-                label="Create pull request"
-                onClick={props.onCreatePullRequest}
-              />
-            ) : null}
-          </EnvironmentCard>
+              {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
+                <EnvironmentRow
+                  icon={Upload}
+                  label={`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
+                  onClick={props.onOpenGit}
+                />
+              ) : offersCommitOrPush ? (
+                <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
+              ) : null}
+              {commitsBehind !== undefined ? (
+                <div className="environment-row environment-row--with-action">
+                  <EnvironmentTile icon={Download} />
+                  <span className="environment-row__title">
+                    {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
+                  </span>
+                  {onPull === undefined ? null : (
+                    <OctantButton
+                      className="environment-row__inline-action window-no-drag"
+                      disabled={pulling || props.threadPolicy === "plan"}
+                      onClick={() => void pull()}
+                      size="xs"
+                      type="button"
+                      variant="outline"
+                    >
+                      Pull
+                    </OctantButton>
+                  )}
+                </div>
+              ) : null}
+              {pullMessage === undefined ? null : (
+                <p className="environment-row__note" role="status">
+                  {pullMessage}
+                </p>
+              )}
+              {backgroundFetchStopped === "auth-failed" ||
+              backgroundFetchStopped === "timeout" ||
+              backgroundFetchStopped === "no-remote-branch" ? (
+                // A row like the ones around it, the reason as its detail: as a
+                // loose caption it sat between two rows at a third weight. The
+                // label stays short: "Background fetch paused" was cut beside its
+                // reason in the 328px panel.
+                <EnvironmentRow
+                  detail={
+                    backgroundFetchStopped === "auth-failed"
+                      ? "Credentials refused"
+                      : backgroundFetchStopped === "timeout"
+                        ? "Took too long"
+                        : "Remote not found"
+                  }
+                  icon={CloudOff}
+                  label="Fetch paused"
+                  muted
+                  title={
+                    backgroundFetchStopped === "auth-failed"
+                      ? "The remote refused Git's credentials."
+                      : backgroundFetchStopped === "timeout"
+                        ? "The last fetch took too long."
+                        : "The remote could not be found."
+                  }
+                />
+              ) : null}
+              {threadDetails}
+              {props.deliveryOutcome === undefined ||
+              threadVersion === undefined ||
+              props.onExecute === undefined ? null : (
+                <OctantMenu
+                  items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
+                    value: option.id,
+                    label: option.label,
+                    description: option.detail,
+                    icon: <option.icon aria-hidden="true" size={16} />,
+                  }))}
+                  onValueChange={(value) => {
+                    const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
+                      (option) => option.id === value,
+                    )?.id;
+                    if (outcomeKind === undefined) return;
+                    void props.onExecute?.({
+                      kind: "confirm-code-delivery-outcome",
+                      threadId: props.tab.threadId,
+                      expectedVersion: threadVersion,
+                      outcomeKind,
+                    });
+                  }}
+                  trigger={
+                    <>
+                      <EnvironmentTile icon={Target} />
+                      <span className="environment-row__title">Delivers</span>
+                      <span className="environment-row__detail">
+                        {deliveryOutcomeLabel(props.deliveryOutcome)}
+                      </span>
+                      <EnvironmentMenuMark />
+                    </>
+                  }
+                  triggerClassName="environment-row environment-link"
+                  triggerLabel={`Delivers, ${deliveryOutcomeLabel(props.deliveryOutcome)}`}
+                  value={props.deliveryOutcome}
+                />
+              )}
+              {offersPullRequest ? (
+                <EnvironmentRow
+                  icon={GitPullRequest}
+                  label="Create pull request"
+                  onClick={props.onCreatePullRequest}
+                />
+              ) : null}
+            </EnvironmentCard>
+          )
         }
         pullRequests={
-          !showPullRequestsGroup ? null : (
+          !showGit || !showPullRequestsGroup ? null : (
             <EnvironmentCard
               caption="Pull requests"
               {...(prCount > 0 ? { count: prCount } : {})}
@@ -1105,6 +1134,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         }
         context={
           <>
+            {showGit ? null : threadDetails}
             {props.usageDashboardClient === undefined &&
             props.spendCeilingClient === undefined ? null : (
               <ThreadUsagePanel
@@ -1150,8 +1180,11 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         }
         mode="code"
         summary={{
-          identity: projection.identity,
-          ...(readyObservation === undefined
+          identity:
+            !showGit && readyObservation !== undefined
+              ? { ...projection.identity, detail: projection.identity.label }
+              : projection.identity,
+          ...(!showGit || readyObservation === undefined
             ? {}
             : {
                 branch:
@@ -1164,7 +1197,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               }),
           ...(folderSummary === undefined ? {} : { workingLocation: folderSummary }),
           ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
-          ...(showPullRequestsGroup ? { pullRequests: prCount } : {}),
+          ...(showGit && showPullRequestsGroup ? { pullRequests: prCount } : {}),
         }}
       />
       <div className="code-thread-environment__content">
@@ -1177,6 +1210,22 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {props.children}
         </CodeCheckoutProvider>
       </div>
+      {repositoryThread === props.tab.threadId && props.repositoryControls !== undefined ? (
+        <Suspense fallback={null}>
+          <ThreadRepositoriesDialog
+            key={JSON.stringify([
+              repositoryThread,
+              props.repositoryControls.bindingRevisionId,
+              props.repositoryControls.checkoutId,
+            ])}
+            {...props.repositoryControls}
+            {...(props.tab.hostId === undefined ? {} : { hostId: String(props.tab.hostId) })}
+            threadId={repositoryThread}
+            plan={props.threadPolicy === "plan"}
+            onClose={() => setRepositoryThread(undefined)}
+          />
+        </Suspense>
+      ) : null}
       {linkedIssuesOpen && props.onLinkIssue !== undefined && props.onUnlinkIssue !== undefined ? (
         <Suspense fallback={null}>
           <LinkedIssuesDialog

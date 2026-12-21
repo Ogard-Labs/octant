@@ -21,13 +21,18 @@ import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-netwo
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
+  canvasDesignDataScript,
+  canvasSharedDesignPageData,
   defaultWorkspaceFrameTheme,
   designBrandStyleTags,
   designDeclaredFamilies,
   renderWorkspaceThemeStyleTags,
+  type CanvasDesignPageData,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
+import { canvasDesignWithoutJsx } from "./canvasDesignJsx";
+import { loadCanvasLibraryKit } from "./canvasLibraryKit";
 
 /**
  * The page a running design is served as, and the tickets that open it.
@@ -116,6 +121,12 @@ export interface CanvasDesignRunGrant {
    * image, since the reader's authority is the snapshot's, not the thread's.
    */
   readonly sharedAssets?: ReadonlyArray<CanvasDesignAssetResolution>;
+  /**
+   * The values of the tables and sheets the design reads, taken when the
+   * ticket was issued from the same version (or snapshot) the reader was
+   * allowed to read. The page holds them and asks for nothing more.
+   */
+  readonly data?: CanvasDesignPageData;
   /**
    * A local window asked for this page while its Canvas's **Allow network**
    * switch was on. Only such a ticket can be served with a proxy path; a
@@ -265,6 +276,10 @@ export function issueSharedDesignRun(
       // page draws them from the bytes the snapshot carries.
       block: block as CanvasDesignBlock,
       sharedAssets,
+      // A shared design reads the snapshot's own tables and sheets, as shared.
+      ...(block.data === undefined
+        ? {}
+        : { data: canvasSharedDesignPageData(block, document.blocks) }),
       ...(issuedTo === undefined ? {} : { issuedTo }),
     }),
   );
@@ -556,19 +571,44 @@ function renderDesignFontFaceStyles(
 }
 
 /**
+ * The script that gives a design reading the Canvas's tables and sheets their
+ * values, written after the kit and before the author's markup. A design
+ * handed no values still gets the reader, which finds none, so its script
+ * meets a missing source rather than a missing reader.
+ */
+function designDataScripts(
+  block: CanvasDesignBlock,
+  data: CanvasDesignPageData | undefined,
+): ReadonlyArray<string> {
+  const declared = block.data ?? [];
+  if (block.runsScript !== true || declared.length === 0) return [];
+  const written = data ?? { sources: {}, leftOut: declared.map((source) => source.name) };
+  return [`<script>${canvasDesignDataScript(written)}</script>`];
+}
+
+/**
  * The page for one running design. Declared images the host resolved are
  * written in as `data:` images, and any other is a placeholder, so the page
  * requests nothing, unless it is handed a `networkBase`: then its script may
- * ask the host to fetch through that path.
+ * ask the host to fetch through that path. A design in its brand gets the
+ * brand's checked tokens and the frame kit ahead of its own stylesheet, as a
+ * static brand frame does. The kit libraries it names are written in after
+ * the bridge and before its markup, each matched to its pin; when one cannot
+ * be, the page says so in place of the design, whose script never runs
+ * without the library it was written for. The tables and sheets it reads
+ * follow the kit, as values, and count toward the page's cap.
  */
 export function renderCanvasDesignPage(
-  block: CanvasDesignBlock,
+  design: CanvasDesignBlock,
   startFrameId: string,
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
   frameTheme?: DesignFrameThemeValues,
+  data?: CanvasDesignPageData,
 ): string {
+  // Scripts written as JSX are written into the page as plain script.
+  const block = canvasDesignWithoutJsx(design);
   const isDocument = block.size === "document";
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
@@ -588,36 +628,52 @@ export function renderCanvasDesignPage(
         : assetPlaceholder(id, outcome?.reason),
     );
   }
-  const budget = new PageAssetBudget(urls);
-  const frames = block.frames
-    .map((frame) => {
-      const id = String(frame.frameId);
-      const start = id === startFrameId ? " data-start" : "";
-      return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
-    })
-    .join("");
+  // The frames and then the stylesheet, each image reference drawn from
+  // `addresses`, in the order the page is charged for them.
+  const drawn = (addresses: AssetAddresses) => {
+    const frames = block.frames
+      .map((frame) => {
+        const id = String(frame.frameId);
+        const start = id === startFrameId ? " data-start" : "";
+        return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, addresses)}</div>`;
+      })
+      .join("");
+    // The host refuses a stylesheet that closes its element; this keeps that
+    // true for a document that reached the host some other way.
+    const styles = withAssets(block.styles ?? "", addresses).replace(/<\/style/gi, "<\\/style");
+    return [`<style>${styles}</style>`, `</head><body>${frames}</body></html>`].join("");
+  };
+  const kit = loadCanvasLibraryKit(block.libraries);
+  if (kit.status === "refused") return canvasLibraryKitRefusalPage(kit.library, kit.reason);
   const pageThemeStyles =
     block.theme === "workspace"
       ? renderWorkspaceThemeStyleTags(frameTheme ?? defaultWorkspaceFrameTheme("dark"), {
           transparentRoot: isDocument,
           inlineVisualGutter: isDocument && String(block.blockId) === "inline-visual",
         })
-      : `<style>${UNTHEMED_PAGE}</style>`;
+      : block.theme === "brand" && block.brand !== undefined
+        ? designBrandStyleTags(block.brand, designDeclaredFamilies(block.fonts))
+        : `<style>${UNTHEMED_PAGE}</style>`;
   const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
     `<script>${BRIDGE_SCRIPT}</script>`,
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
+    ...kit.scripts.map((script) => `<script>${script}</script>`),
+    ...designDataScripts(block, data),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     pageThemeStyles,
   ].join("");
-  const afterFonts = [
-    // The host refuses a stylesheet that closes its element; this keeps that
-    // true for a document that reached the host some other way.
-    `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
-    `</head><body>${frames}</body></html>`,
-  ].join("");
+  // Images get what the page leaves of the cap once everything else is in,
+  // the kit's libraries included, so a page that carries them gives up image
+  // data rather than arriving cut short. Each reference is first weighed as
+  // the empty image it falls back to.
+  const withoutImages =
+    Buffer.byteLength(beforeFonts, "utf8") + Buffer.byteLength(drawn(EMPTY_IMAGES), "utf8");
+  const afterFonts = drawn(
+    new PageAssetBudget(urls, Math.min(PAGE_ASSET_BUDGET, DESIGN_PAGE_MAX_BYTES - withoutImages)),
+  );
   const remainingFontBytes = Math.max(
     0,
     DESIGN_PAGE_MAX_BYTES -
@@ -625,7 +681,13 @@ export function renderCanvasDesignPage(
       Buffer.byteLength(afterFonts, "utf8"),
   );
   const fontStyles = renderDesignFontFaceStyles(fonts, remainingFontBytes);
-  return `${beforeFonts}${fontStyles}${afterFonts}`;
+  const page = `${beforeFonts}${fontStyles}${afterFonts}`;
+  // Only markup and libraries too large to share the cap with anything reach
+  // here; such a page is refused whole rather than served cut short.
+  if (Buffer.byteLength(page, "utf8") > DESIGN_PAGE_MAX_BYTES) {
+    return canvasDesignTooLargePage(block.libraries !== undefined);
+  }
+  return page;
 }
 
 /**
@@ -671,11 +733,14 @@ export interface CanvasDesignExportFrame {
  * has no host to report to.
  */
 export function renderCanvasDesignExportFrames(
-  block: CanvasDesignBlock,
+  design: CanvasDesignBlock,
   theme?: DesignFrameThemeValues,
   images?: CanvasExportImages,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  data?: CanvasDesignPageData,
 ): ReadonlyArray<CanvasDesignExportFrame> | undefined {
+  // An exported page runs where no host can turn its JSX into script later.
+  const block = canvasDesignWithoutJsx(design);
   const chosen = block.theme ?? (block.size === "document" ? "workspace" : "none");
   const themed = chosen === "workspace";
   if (themed && theme === undefined) return undefined;
@@ -696,6 +761,9 @@ export function renderCanvasDesignExportFrames(
   const viewportOf = (frame?: CanvasDesignBlock["frames"][number]) =>
     frame?.customSize ?? defaultViewport;
   const running = block.runsScript === true;
+  // An exported page has no host to read the kit from later, so it carries the
+  // libraries it names, as the served page does.
+  const kit = running ? loadCanvasLibraryKit(block.libraries) : undefined;
   const page = (
     frames: CanvasDesignBlock["frames"],
     startFrameId: string,
@@ -715,6 +783,8 @@ export function renderCanvasDesignExportFrames(
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
+      ...(kit?.status === "ready" ? kit.scripts.map((script) => `<script>${script}</script>`) : []),
+      ...designDataScripts(block, data),
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
       ...(fontStyles.length === 0 ? [] : [fontStyles]),
@@ -732,7 +802,10 @@ export function renderCanvasDesignExportFrames(
         sandbox: "allow-scripts",
         width: firstViewport?.width,
         height: firstViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
-        page: page(block.frames, first, firstViewport),
+        page:
+          kit?.status === "refused"
+            ? canvasLibraryKitRefusalPage(kit.library, kit.reason, false)
+            : page(block.frames, first, firstViewport),
       },
     ];
   }
@@ -768,6 +841,50 @@ function withOwnAddress(html: string): string {
   return html.replace(/([\s/"'](?:xlink:)?href\s*=\s*["']?\s*)#/gi, "$1about:srcdoc#");
 }
 
+/**
+ * The page a running design gets in place of its own when a kit library it
+ * names cannot be written: a line saying why. A served page also carries the
+ * bridge and reports the line as its error, so the frame lists it and is not
+ * taken for one that stopped responding; an exported one runs nothing.
+ */
+export function canvasLibraryKitRefusalPage(
+  library: string,
+  reason: string,
+  served = true,
+): string {
+  return designRefusalPage(
+    `This prototype uses ${library} from Octant's library kit, which could not be written in. ${reason}`,
+    served,
+  );
+}
+
+/**
+ * The page a running design gets when its markup, with the kit libraries it
+ * names, would pass the size a page is served at even with no image in it.
+ */
+export function canvasDesignTooLargePage(usesKit: boolean): string {
+  return designRefusalPage(
+    usesKit
+      ? "This prototype is too large to draw with its kit libraries. Use fewer libraries or less markup."
+      : "This prototype is too large to draw. Use less markup.",
+    true,
+  );
+}
+
+function designRefusalPage(message: string, served: boolean): string {
+  const inScript = JSON.stringify(message).replace(/[<>&\u2028\u2029]/g, (character) => {
+    return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  });
+  return [
+    "<!doctype html>",
+    '<html><head><meta charset="utf-8"><title>Prototype not available</title>',
+    ...(served
+      ? [`<script>${BRIDGE_SCRIPT}</script>`, `<script>throw new Error(${inScript});</script>`]
+      : []),
+    `</head><body><p>${message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p></body></html>`,
+  ].join("");
+}
+
 /** The page a refused or spent ticket gets: a line of text that runs nothing. */
 export function canvasDesignPageRefusal(): string {
   return [
@@ -800,28 +917,38 @@ const PAGE_ASSET_BUDGET = Math.ceil(CANVAS_DESIGN_ASSETS_MAX_BYTES / 3) * 4 + 12
 
 /**
  * The address each reference is drawn from, charged against the page budget.
- * Each declared image's first reference is reserved up front, so a repeat
- * early in the page cannot crowd out a different image later. A repeat that
- * would pass the budget draws the placeholder, and past that an empty image.
+ * Each declared image's first reference is reserved up front, in the order
+ * the design declares them and while they fit, so a repeat early in the page
+ * cannot crowd out a different image later. An image whose first reference
+ * does not fit, and a repeat that would pass the budget, draws the
+ * placeholder, and past that an empty image.
  */
 class PageAssetBudget {
   readonly #urls: ReadonlyMap<string, string>;
+  readonly #cap: number;
+  readonly #reserved = new Set<string>();
   readonly #drawn = new Set<string>();
   #spent = 0;
 
-  constructor(urls: ReadonlyMap<string, string>) {
+  constructor(urls: ReadonlyMap<string, string>, cap: number = PAGE_ASSET_BUDGET) {
     this.#urls = urls;
-    for (const url of urls.values()) this.#spent += url.length;
+    this.#cap = Math.max(0, cap);
+    for (const [id, url] of urls) {
+      if (this.#spent + url.length > this.#cap) continue;
+      this.#spent += url.length;
+      this.#reserved.add(id);
+    }
   }
 
   address(id: string): string {
     const url = this.#urls.get(id);
-    if (url !== undefined && !this.#drawn.has(id)) {
+    const reserved = this.#reserved.has(id);
+    if (url !== undefined && reserved && !this.#drawn.has(id)) {
       this.#drawn.add(id);
       return url;
     }
-    for (const candidate of [url, assetPlaceholder(id)]) {
-      if (candidate !== undefined && this.#spent + candidate.length <= PAGE_ASSET_BUDGET) {
+    for (const candidate of [reserved ? url : undefined, assetPlaceholder(id)]) {
+      if (candidate !== undefined && this.#spent + candidate.length <= this.#cap) {
         this.#spent += candidate.length;
         return candidate;
       }
@@ -834,6 +961,9 @@ class PageAssetBudget {
 interface AssetAddresses {
   address(id: string): string;
 }
+
+/** Every reference as the empty image it falls back to, for weighing a page. */
+const EMPTY_IMAGES: AssetAddresses = { address: () => "data:," };
 
 /**
  * The declared images one exported file writes in, across every design it

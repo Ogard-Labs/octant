@@ -1,7 +1,7 @@
 import { decodeWindowId, GlobalSequence, UtcTimestamp } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
-import type { ThreadListPage } from "@octant/contracts/thread-list";
+import { THREAD_LIST_SETTLED_NEWEST, type ThreadListPage } from "@octant/contracts/thread-list";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { describe, expect, it } from "vitest";
 import {
@@ -34,6 +34,7 @@ interface Seed {
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
+  readonly coordinator?: boolean;
 }
 
 /** Indexes 52 to 99 and 100 to 5,899 are settled. */
@@ -133,18 +134,28 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
           .map((seed) => ({ ...runtime(seed), id: seed.id, lastSequence: sequence(9) })),
     },
     work: {
+      listSearchableThreads: () => ofMode("work").map(thread),
       bootstrap: async () => ({
-        threads: ofMode("work").map(thread),
+        threads: ofMode("work")
+          .filter((seed) => seed.lifecycle !== "archived")
+          .map(thread),
         runtime: ofMode("work").map(runtime),
-        coordinatorThreadIds: [],
+        coordinatorThreadIds: ofMode("work")
+          .filter((seed) => seed.coordinator)
+          .map((seed) => seed.id),
       }),
     },
     code: {
+      listSearchableThreads: () => ofMode("code").map(thread),
       navigation: async () => ({
-        threads: ofMode("code").map(thread),
+        threads: ofMode("code")
+          .filter((seed) => seed.lifecycle !== "archived")
+          .map(thread),
         runtime: ofMode("code").map(runtime),
         activity: ofMode("code").map((seed) => ({ threadId: seed.id, lastSequence: sequence(7) })),
-        plannerThreadIds: [],
+        plannerThreadIds: ofMode("code")
+          .filter((seed) => seed.coordinator)
+          .map((seed) => seed.id),
       }),
       queryBoard: async () => {
         if (board === "fails") throw new Error("board unavailable");
@@ -317,10 +328,54 @@ describe("thread list", () => {
     expect(pages).toBe(Math.ceil((SETTLED - 300) / 300));
   });
 
+  it("keeps identities, read positions and coordinator filters across a tied page boundary", async () => {
+    const newer: Seed[] = Array.from({ length: THREAD_LIST_SETTLED_NEWEST - 1 }, (_, index) => ({
+      id: `newer-${index}`,
+      mode: "work",
+      lifecycle: "active",
+      updatedAt: iso(NOW - 60 * HOUR),
+      completedAt: iso(NOW - 60 * HOUR),
+    }));
+    const tied = MODES.map(
+      (mode): Seed => ({
+        id: "same",
+        mode,
+        coordinator: mode !== "chat",
+        lifecycle: "active",
+        updatedAt: iso(NOW - 61 * HOUR),
+        completedAt: iso(NOW - 61 * HOUR),
+      }),
+    );
+    const handler = route(
+      [...newer, ...tied],
+      undefined,
+      (mode) =>
+        new Map([
+          ["same", { readThrough: MODES.indexOf(mode) + 1, markedUnread: mode === "work" }],
+        ]),
+    );
+    const phone = device({ admittedBy: "host-person" });
+    for (const request of [localRequest, (query = "") => deviceRequest(phone, query)]) {
+      const first = await read(await handler(request()));
+      const boundary = first.olderSettled;
+      if (!boundary) throw new Error("Expected the tied rows to span two pages");
+      expect(boundary.count).toBe(2);
+      const rest = await read(await handler(request(`?shelf=settled&before=${boundary.before}`)));
+      expect(rest.next).toBeUndefined();
+      const same = [...first.rows, ...rest.rows].filter((row) => row.threadId === "same");
+      expect(same).toMatchObject([
+        { mode: "chat", readThrough: 1 },
+        { mode: "work", readThrough: 2, markedUnread: true, coordinator: true },
+        { mode: "code", readThrough: 3, coordinator: true },
+      ]);
+    }
+  });
+
   it("pages archived threads only on their own shelf and narrows by mode", async () => {
     const handler = route(seedSixThousand());
     const archived = await read(await handler(localRequest("?shelf=archived")));
     expect(archived.rows).toHaveLength(100);
+    expect(new Set(archived.rows.map((row) => row.mode))).toEqual(new Set(MODES));
     expect(archived.rows.every((row) => row.lifecycle === "archived")).toBe(true);
     const codeOnly = await read(await handler(localRequest("?modes=code")));
     expect(codeOnly.rows.every((row) => row.mode === "code")).toBe(true);

@@ -184,6 +184,7 @@ import {
   CodeSettingsUpdated,
   CodeThreadCreated,
   CodeProjectConversationBound,
+  CodeThreadRepositoriesSelected,
   CodeThreadUpdated,
   PersistedCodeThreadCreated,
   PersistedCodeThreadUpdated,
@@ -916,6 +917,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("chat.deleted@1", 1, ChatDeleted)
     .register("code.settings-updated@1", 1, CodeSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
+    .register("code.thread-repositories-selected@1", 1, CodeThreadRepositoriesSelected)
     .register("code.thread-created@1", 1, CodeThreadCreated, {
       persistedSchema: PersistedCodeThreadCreated,
     })

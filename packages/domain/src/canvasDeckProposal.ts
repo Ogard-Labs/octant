@@ -1,16 +1,20 @@
 import {
   CANVAS_MAX_DECK_SLIDES,
   type CanvasBlock,
+  type CanvasDeckSlideLayout,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { canvasReadingOrder, isCanvasDeckSlideKind } from "./canvasDashboardLayout";
+import { canvasDeckDefaultLayout } from "./canvasDeckKit";
 
 /**
  * A deck proposed from the document itself: every screen and reading the
  * document already holds, in the order a person would present them — every
  * static design's frames with their notes, then every mockup at each of its
- * variants, then the data blocks — and nothing a flow, deck, tab, column, or
- * dashboard already places, because a block is placed by one block. Pure, so
+ * variants, then the data blocks, diagrams, pictures, maps, plans, and math,
+ * each in the slide layout its kind suits — and nothing a flow, deck, tab,
+ * column, or dashboard already places, because a block is placed by one
+ * block. Prose stays in the document: a paragraph is not a slide. Pure, so
  * the host action that journals it and an agent that asks for one propose the
  * same deck, and the proposal passes the same policy a hand-written deck does.
  */
@@ -22,6 +26,8 @@ export interface CanvasProposedDeckSlide {
   readonly frameId?: string;
   readonly variantId?: string;
   readonly notes?: string;
+  /** The layout a typed slide is drawn in; a design slide lays itself out. */
+  readonly layout?: CanvasDeckSlideLayout;
 }
 
 export interface CanvasProposedDeck {
@@ -75,8 +81,9 @@ export function proposeCanvasDeck(
       for (const variant of block.variants ?? []) {
         mockups.push({ blockId, variantId: String(variant.variantId) });
       }
-    } else if (isCanvasDeckSlideKind(block.kind)) {
-      readings.push({ blockId });
+    } else if (block.kind !== "rich-text" && isCanvasDeckSlideKind(block.kind)) {
+      const layout = canvasDeckDefaultLayout(block.kind);
+      readings.push(layout === undefined ? { blockId } : { blockId, layout });
     }
   }
   const ordered = [...designs, ...mockups, ...readings];

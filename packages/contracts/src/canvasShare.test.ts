@@ -6,8 +6,14 @@ import {
   CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION,
   CANVAS_SHARE_FLOW_SCHEMA_VERSION,
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
+  CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+  CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
+  CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
+  CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
+  CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -735,6 +741,14 @@ describe("Canvas share contracts", () => {
     const refusedKinds = new Set(["action"]);
     const flattened = new Set([
       "deck.slides[].notes",
+      // A share draws each slide as its last step shows it.
+      "deck.slides[].builds",
+      "deck.slides[].builds[].anchor",
+      "deck.slides[].builds[].entrance",
+      // A public link moves between slides by its links, without motion.
+      "deck.transition",
+      // The moment a poster shows is of video bytes that never leave.
+      "video.posterAt",
       "table.rows[].id",
       "table.rows[].cells",
       "chart.title",
@@ -746,6 +760,12 @@ describe("Canvas share contracts", () => {
       /(?:^|\.)sourceIds?$/.test(path) ||
       flattened.has(`${kind}.${path}`) ||
       (kind === "design" && /^(?:assets|fonts)(?:$|\[|\.)/.test(path)) ||
+      // A design's frames hold its instances as drawn, so a share leaves
+      // without the components they were drawn from.
+      (kind === "design" && /^components(?:$|\[|\.)/.test(path)) ||
+      // A design's motion is the length a recording takes, and a reader of a
+      // share records nothing.
+      (kind === "design" && /^motion(?:$|\.)/.test(path)) ||
       // A generated image or video, a kept copy, and a Browser capture
       // resolve only under this host's authority; the picture leaves as one
       // of the share's images, and a title and badge fold into the caption.
@@ -758,11 +778,24 @@ describe("Canvas share contracts", () => {
         /^(?:orientation|scale|unit|referenceLines|valueLabels)(?:$|\[|\.)/.test(path)) ||
       (kind === "metric" && path === "target") ||
       (kind === "video" && path === "generatedVideoJobId") ||
+      // A figure's caption leaves resolved, with its number, in the share's
+      // document setup, so a shared block carries none of its own.
+      /^figure(?:$|\.)/.test(path) ||
       // An option that stands for a look or a template names a Canvas of
       // this host, so a shared choice leaves without that link.
       (kind === "choice" && /^candidates(?:$|\[|\.)/.test(path)) ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
+      // A sheet's validation rules, banding, and data bars are the grid's
+      // tools and stay on the host; its totals leave as a last row of values.
+      (kind === "spreadsheet" &&
+        /^sheets\[\]\.(?:banded|dataBars|columns\[\]\.(?:validation|total))(?:$|\[|\.)/.test(
+          path,
+        )) ||
+      // Filters and small multiples are drawn on the host; a share starts
+      // unfiltered and draws a chart's series together.
+      (kind === "dashboard" && path === "filters") ||
+      (kind === "chart" && path === "smallMultiples") ||
       // Interactive flow state-machine metadata degrades to static links in shares.
       (kind === "flow" &&
         /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(
@@ -784,6 +817,143 @@ describe("Canvas share contracts", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("carries a running design's brand and kit libraries from share version 24", () => {
+    const prototype = {
+      blockId: "scene",
+      schemaVersion: 18,
+      kind: "design",
+      title: "Scene",
+      size: "desktop",
+      runsScript: true,
+      theme: "brand",
+      brand: { "color-primary": "#1a73e8" },
+      libraries: ["three", "anime"],
+      frames: [{ frameId: "start", title: "Start", html: "<canvas></canvas>" }],
+    };
+    expect(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION).toBe(24);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
+      blocks: [prototype],
+    });
+    expect(shared.blocks).toEqual([prototype]);
+    const { libraries: _libraries, ...branded } = prototype;
+    const { theme: _theme, brand: _brand, ...kitted } = prototype;
+    for (const block of [branded, kitted]) {
+      expect(() =>
+        decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [block] }),
+      ).toThrow("Running brands and kit libraries require Canvas share version 24.");
+    }
+    // A static design's brand keeps its earlier floor.
+    const { runsScript: _runsScript, ...still } = branded;
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [still] }),
+    ).not.toThrow();
+  });
+
+  it("carries a whiteboard from share version 27", () => {
+    const board = {
+      blockId: "retro",
+      schemaVersion: 45,
+      kind: "whiteboard",
+      items: [
+        { itemId: "kept", type: "note", text: "Pairing on reviews", x: 40, y: 80 },
+        { itemId: "goal", type: "shape", shape: "ellipse", x: 300, y: 80, width: 120, height: 80 },
+      ],
+      connectors: [{ connectorId: "next", from: "kept", to: "goal" }],
+      sections: [{ sectionId: "kept", label: "Went well", x: 0, y: 40, width: 260, height: 200 }],
+    };
+    expect(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION).toBe(27);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
+      blocks: [board],
+    });
+    expect(shared.blocks).toEqual([board]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 26, blocks: [board] }),
+    ).toThrow("Whiteboard blocks require Canvas share version 27.");
+  });
+
+  it("carries the tables and sheets a running design reads from share version 28", () => {
+    const sales = {
+      blockId: "sales",
+      schemaVersion: 47,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const calculator = {
+      blockId: "calculator",
+      schemaVersion: 47,
+      kind: "design",
+      title: "Calculator",
+      size: "phone",
+      runsScript: true,
+      data: [{ name: "sales", blockId: "sales" }],
+      frames: [{ frameId: "start", title: "Start", html: "<output></output>" }],
+    };
+    expect(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION).toBe(28);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION,
+      blocks: [sales, calculator],
+    });
+    expect(shared.blocks).toEqual([sales, calculator]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 27,
+        blocks: [sales, calculator],
+      }),
+    ).toThrow(
+      "A design that reads the Canvas's tables and sheets requires Canvas share version 28.",
+    );
+  });
+
+  it("carries React from the kit from share version 26", () => {
+    const prototype = {
+      blockId: "counter",
+      schemaVersion: 44,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<b>1</b>);</script>',
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION).toBe(26);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
+      blocks: [prototype],
+    });
+    expect(shared.blocks).toEqual([prototype]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 25, blocks: [prototype] }),
+    ).toThrow("React in the kit requires Canvas share version 26.");
+    // The other kit libraries keep their earlier floor.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 25,
+        blocks: [
+          {
+            ...prototype,
+            libraries: ["three"],
+            frames: [{ ...prototype.frames[0], html: "<canvas></canvas>" }],
+          },
+        ],
+      }),
+    ).not.toThrow();
   });
 
   it("carries a design's frames from share version 10 and refuses them under an earlier one", () => {
@@ -1169,7 +1339,8 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
+    expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
@@ -1193,6 +1364,124 @@ describe("Canvas share contracts", () => {
         look: { "color-primary": "#7dd3fc" },
       }),
     ).toThrow(/scheme/);
+  });
+
+  it("carries a document's header, figures, and notes from share version 25 and refuses them earlier", () => {
+    const setup = {
+      subtitle: "What changed",
+      byline: "Finance",
+      date: "2026-10-04",
+      status: { label: "Draft", tone: "info" },
+      contents: true,
+      figures: [{ blockId: "growth", label: "Figure 1", caption: "Signups by quarter" }],
+      notes: [{ number: 1, text: "At constant exchange rates." }],
+    };
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
+      blocks: [],
+      document: setup,
+    });
+    expect(shared.document).toEqual(setup);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+        blocks: [],
+        document: setup,
+      }),
+    ).toThrow(/25/);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
+        blocks: [],
+        document: { notes: [{ number: 1, text: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" }] },
+      }),
+    ).toThrow();
+  });
+});
+
+describe("the deck kit in a share", () => {
+  const metric = (blockId: string, version = 37) => ({
+    blockId,
+    schemaVersion: version,
+    kind: "metric",
+    label: "ARR",
+    value: 12,
+  });
+  const deck = (extra: Record<string, unknown> = {}, version = 37) => ({
+    blockId: "deck",
+    schemaVersion: version,
+    kind: "deck",
+    title: "Review",
+    slides: [
+      { slideId: "a", blockId: "one" },
+      { slideId: "b", blockId: "two" },
+    ],
+    ...extra,
+  });
+
+  it("carries a slide's title, takeaway, and layout and a deck's frame from share version 23", () => {
+    const dressed = deck({
+      header: "Platform review",
+      footer: "Octant",
+      slides: [
+        { slideId: "a", blockId: "one", title: "Revenue doubled", layout: "big-number" },
+        { slideId: "b", blockId: "two", takeaway: "Twelve million a year." },
+      ],
+    });
+    expect(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION).toBe(23);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+      blocks: [metric("one"), metric("two"), dressed],
+    });
+    expect(shared.blocks[2]).toEqual(dressed);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+        blocks: [metric("one", 35), metric("two", 35), { ...dressed, schemaVersion: 35 }],
+      }),
+    ).toThrow(/23/);
+  });
+
+  it("refuses a slide's builds and a deck's transition, which stay on the host", () => {
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+        blocks: [metric("one"), metric("two"), deck({ transition: "fade" })],
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+        blocks: [
+          metric("one"),
+          metric("two"),
+          deck({
+            slides: [
+              { slideId: "a", blockId: "one", builds: [{ anchor: "x" }] },
+              { slideId: "b", blockId: "two" },
+            ],
+          }),
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("refuses a slide of a kind decks learned at version 23 in an earlier share", () => {
+    const words = { blockId: "two", schemaVersion: 35, kind: "rich-text", text: "Why now" };
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+        blocks: [metric("one", 35), words, deck({}, 35)],
+      }),
+    ).toThrow(/23/);
   });
 });
 

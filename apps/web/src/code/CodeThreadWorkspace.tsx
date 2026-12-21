@@ -1423,14 +1423,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const harnessAsks = useThreadHarnessAsksPerson();
   if (connectionLost && view === undefined) {
     return (
-      <section aria-label="Code thread" className="code-thread-workspace">
+      <section aria-label="Thread conversation" className="code-thread-workspace">
         <OctantEmpty
-          action={{ label: "Retry Code", onClick: props.controller.retry }}
-          eyebrow="Code workspace"
-          message={props.controller.errorMessage ?? "The local Code service is unavailable."}
+          action={{ label: "Retry", onClick: props.controller.retry }}
+          eyebrow="Workspace"
+          message={props.controller.errorMessage ?? "The local thread service is unavailable."}
           role="alert"
           state="disconnected"
-          title="Code is disconnected"
+          title="Connection lost"
         />
       </section>
     );
@@ -1439,12 +1439,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   if (view === undefined) {
     const unavailable = props.controller.errorCategory;
     return (
-      <section aria-label="Code thread" className="code-thread-workspace">
+      <section aria-label="Thread conversation" className="code-thread-workspace">
         <OctantEmpty
           {...(unavailable === undefined
             ? {}
-            : { action: { label: "Retry Code", onClick: props.controller.retry } })}
-          eyebrow="Code workspace"
+            : { action: { label: "Retry", onClick: props.controller.retry } })}
+          eyebrow="Workspace"
           {...(props.controller.errorMessage === undefined
             ? {}
             : { message: props.controller.errorMessage })}
@@ -1452,10 +1452,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           state={unavailable === undefined ? "loading" : "warning"}
           title={
             unavailable !== undefined
-              ? "Code thread unavailable"
+              ? "Thread unavailable"
               : props.controller.status === "conflict-reload"
-                ? "Reloading Code thread"
-                : "Loading Code thread"
+                ? "Reloading thread"
+                : "Loading thread"
           }
         />
       </section>
@@ -2594,7 +2594,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     <ThreadTranscriptScope thread={{ mode: "code", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
         <section
-          aria-label="Code thread"
+          aria-label="Thread conversation"
           className="code-thread-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
@@ -4854,7 +4854,7 @@ function previousAssistantMessage(
  */
 function forkTitle(sourceTitle: string): string {
   const base = sourceTitle.replace(/ \(fork(?: \d+)?\)$/, "").trim();
-  const title = `${base.length === 0 ? "Code thread" : base} (fork)`;
+  const title = `${base.length === 0 ? "Thread" : base} (fork)`;
   return title.length > MAX_CODE_THREAD_TITLE_LENGTH
     ? `${title.slice(0, MAX_CODE_THREAD_TITLE_LENGTH - 7).trimEnd()} (fork)`
     : title;

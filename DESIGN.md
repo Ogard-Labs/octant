@@ -66,9 +66,9 @@ same stylesheets and described in
    composer) grows away from it instead of pushing it. Data still on its way
    never places what is already drawn: New thread's column stands a fixed
    distance from the sheet's top whatever is under it, Home loads with sections in their
-   reading order and preserves the position of pending decisions, and a mode switch
-   draws the target mode's list whole on its first frame, its pictures asked for
-   before any row shows them. A placeholder stays until its content can paint, in the
+   reading order and preserves the position of pending decisions. The sidebar
+   keeps the same list when a thread opens, with pictures requested before
+   any row shows them. A placeholder stays until its content can paint, in the
    same box: a first read is never drawn as an empty section, and the content
    replaces the placeholder without a frame of neither. A popup opens at its final size and keeps it: data
    arriving, a choice made inside it or a toggle that reveals detail never
@@ -841,7 +841,43 @@ interface size.
   `width: min(100% - 40px, measure)`. Welcome composers share a 768px maximum.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
   sets its typed text on the frame kit's article ladder at 72ch instead
-  ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)).
+  ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)). A
+  Canvas tab's **Reading view** sets typed text at `--oct-text-base` on
+  `--oct-leading-reading` and widens prose to 54rem; it is view state.
+- **A finished document's header** is its title, then a subtitle in secondary
+  ink at the base size, then the byline and date in meta ink at the extra-small
+  size with the status in the badge a Canvas status block wears, in its tone:
+  document content, drawn in the look, not an interface chip. In print a cover sets
+  the header on a first page of its own, the title at `--oct-text-2xl`
+  ([Canvas](docs/design/canvas.md#finished-documents)).
+- **The document editor** keeps the reader's prose recipe, so editing text
+  and reading it set the same lines. Its formatting bar is a tool's own row:
+  28px ghost icon and text buttons, as every control in a header is, on the
+  surface colour with a hairline, sticky over the text; the `/` and `@` menus
+  are the composer's typeahead float under the caret, at the menu row's 28px. A
+  Canvas or a thread named in text is an inline reference
+  ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
+- **A sheet** reads like the Canvas's tables: the header row on the Canvas
+  ground over a rule, each column's letter in meta ink before its name, row
+  numbers in meta mono, and figures on the right edge in tabular numerals. The
+  selection is the accent at 12% over the ground and the active cell an accent
+  frame, with the shared focus edge over it under the keyboard. A band is the
+  foreground at 3% over the ground. The totals row is strong over a firmer rule
+  and stays at the foot of the grid. A data bar sits behind its value at 35%,
+  in the fourth of the sequential scale's five steps, or the diverging scale's
+  first for a negative value. A value outside its column's rule takes a 3px edge in
+  the warning tone at its leading side and keeps its own text. Under forced
+  colours each mark is drawn in system colours
+  ([Canvas](docs/design/canvas.md#working-a-sheet)).
+- **A dashboard's filters** sit under its title as labelled pickers, the label
+  in muted ink beside each, and wrap rather than squeeze. A cell the filters
+  do not reach says so in a line of meta ink under it. **The rows behind a
+  category** open under the chart over a soft rule, captioned in muted ink
+  with a ghost Close, as a table whose row numbers are meta ink in tabular
+  numerals; a chart that opens them takes the pointer over its marks. **Small
+  multiples** are a grid of equal charts, each titled by its series in muted
+  ink and drawn in its series colour on one shared value axis
+  ([Canvas](docs/design/canvas.md#charts-and-dashboards)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 
@@ -1124,6 +1160,15 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   row or a control, no decorative entrance on content and no sound. `ui:check`
   refuses the spring anywhere else, and refuses a reading of it that is not
   behind both Reduce motion switches (maintainer decision, 2026-11-28).
+- **Present is the one place content enters**, and only as a deck's author
+  chose: a slide's builds (`appear`, `fade`, `rise`, `scale`, `wipe`) and the
+  deck's transition between slides (`fade` or `push`, in the direction
+  Present moved). Each runs once per step over `--oct-motion-panel` on the
+  standard curves, never the spring. The document's thumbnails and an export
+  draw each slide finished, and so does a public link's deck, which runs no
+  script and moves between slides with neither builds nor a transition. Both
+  Reduce motion switches cut them: a build shows at once and a slide replaces
+  the last.
 - **Pointer answers are instant.** Hover, focus and press change a fill, ink,
   border, shadow or underline in the same frame, with no `transition`: a
   fill that fades in over 150 to 200ms reads as a web page (seen 2026-11-16).
@@ -1363,9 +1408,8 @@ it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
 ([Workspace](docs/design/workspace-presentation.md#icon-rail-and-window-controls)). While
 the sidebar is hidden, Search and New thread follow Forward in that order,
-because the list whose head offers them is away; mode switching stays in the
-expanded sidebar header and command palette rather than floating in a collapsed
-top bar (maintainer request, 2026-12-11).
+because the list whose head offers them is away. Both controls keep the same
+scope when the sidebar is hidden.
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
@@ -1471,8 +1515,7 @@ it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
 A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
 tucked cleanly inside the face's top right (`top: 4px; right: 4px`) with no opaque ground cutout ring so hovered, selected, and translucent faces never show a mismatched halo, while the exact count stays in the hover tooltip and accessible name. The
-rail holds no mode switch: Home is its first face, and the switch stands in the
-list's head. The foot is Navigator over a divider, then the person's
+rail starts with Home. The foot is Navigator over a divider, then the person's
 account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
@@ -1490,14 +1533,10 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row pairs the mode switch with Search,
-labelled when a rail stands beside the list, and, when none does, Home, with
-Search as its icon there: its word pushed the head onto a second row at 900. The
-**New thread** icon button (**New chat** in Work) ends the row, after
-**New coordinator** in Code. Work and Code have this one head, so Search and
-the new-thread control stand in the same places in both modes; a full-width
-New chat row under Work's switch put them in two places (review, 2026-12-18).
-The mode dropdown keeps its label and chevron.
+the thread rows under them. The top row holds Search and **New thread**.
+When the rail is hidden, Home joins the row and Search uses just its icon
+to keep the row on one line. **New coordinator** is available alongside
+**New thread** when supported. Opening a conversation keeps this head in place.
 Search opens an inline field. While it is open the trigger gives way to
 Close search for an empty field, then Clear in the populated field. Escape
 on an empty field returns to the trigger. Results put Project and state
@@ -1545,7 +1584,7 @@ usage and next reset when reported.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
-window's controls. Its head is the mode switch, as its title, then the two rows above. The list ends with its own
+window's controls. Its head holds the actions and saved views described above. The list ends with its own
 rows and no strip under them: the app's name stands in Settings, Keyboard
 shortcuts is a Settings page, and Settings leads the account menu (maintainer
 decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px

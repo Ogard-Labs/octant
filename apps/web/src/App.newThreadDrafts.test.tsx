@@ -20,10 +20,11 @@ import {
   type WorkProject,
 } from "@octant/contracts/projects";
 import type { ShellBootstrap } from "@octant/contracts/shell";
-import { decodeWindowId } from "@octant/contracts/shell";
+import { decodeWindowId, decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
+  backFromLaunchHome,
   bootstrap,
   chatShellBootstrap,
   chats,
@@ -246,6 +247,25 @@ function codeHomeShellBootstrap(): ShellBootstrap {
   };
 }
 
+/** An unfiled Chat draft restored from a previous window. */
+function chatDraftShellBootstrap(): ShellBootstrap {
+  const value = chatShellBootstrap();
+  return {
+    ...value,
+    workspace: applyWorkspaceOperation(value.workspace, {
+      kind: "open-surface",
+      mode: "chat",
+      paneId: value.workspace.activePaneIds.chat,
+      surface: {
+        kind: "draft-thread",
+        id: decodeWorkspaceTabId("00000000-0000-4000-8000-000000000810"),
+        mode: "chat",
+        title: "New thread",
+      },
+    }),
+  };
+}
+
 const planningProjectId = decodeProjectId("00000000-0000-4000-8000-000000000808");
 const siteProjectId = decodeProjectId("00000000-0000-4000-8000-000000000809");
 
@@ -324,10 +344,8 @@ describe("New thread's drafts", () => {
         shellClient={client(chatShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
-    await user.click(await screen.findByRole("textbox", { name: "First message" }));
-    await user.keyboard("{Escape}");
     const welcome = within(await screen.findByRole("region", { name: "Chat welcome" }));
     const prompt = welcome.getByRole("textbox", { name: "First message" });
     const text = "Plan the launch. ".repeat(9) + "Book Oslo";
@@ -359,6 +377,7 @@ describe("New thread's drafts", () => {
 
   it("distinguishes identical drafts by Project and moves between compatible drafts by keyboard", async () => {
     const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     const savedAt = Date.now();
     for (const id of [planningProjectId, "missing-project", siteProjectId]) {
       disk.saved.set(id, {
@@ -384,12 +403,8 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
-    await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
-        name: /Planning/,
-      }),
-    );
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Saved drafts" }));
     const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
     const list = within(dialog);
@@ -455,7 +470,7 @@ describe("New thread's drafts", () => {
 
   it("keeps a draft and lists it until it is sent", async () => {
     const user = userEvent.setup();
-    const shell = client(chatShellBootstrap());
+    const shell = client(chatDraftShellBootstrap());
     const chatApi = chats();
     const first = render(
       <App
@@ -467,8 +482,8 @@ describe("New thread's drafts", () => {
         shellClient={shell}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Plan the offsite",
@@ -540,11 +555,11 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(chatDraftShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Plan the offsite");
     await waitFor(() => expect(disk.recovered.size).toBe(1));
@@ -571,7 +586,7 @@ describe("New thread's drafts", () => {
 
   it("keeps a newer draft started while an earlier Chat send is still in flight", async () => {
     const user = userEvent.setup();
-    writeThreadArrangement("projects", undefined, globalThis, "work");
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     const base = chats();
     let resolveCreate: (() => void) | undefined;
     const chatApi = {
@@ -598,12 +613,8 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
-    await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
-        name: /Planning/,
-      }),
-    );
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
     await user.type(await screen.findByRole("textbox", { name: "First message" }), "First prompt");
     await waitFor(() =>
       expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain("First prompt"),
@@ -614,7 +625,7 @@ describe("New thread's drafts", () => {
     await waitFor(() => expect(resolveCreate).toBeDefined());
 
     // While the first create is pending, start a fresh draft from another Project's row.
-    await user.click(screen.getByRole("button", { name: "New chat in Site" }));
+    await user.click(screen.getByRole("button", { name: "New thread in Site" }));
     const secondComposer = await screen.findByRole("textbox", { name: "First message" });
     await waitFor(() => expect(secondComposer).toHaveValue(""));
     await user.type(secondComposer, "Second prompt");
@@ -1068,8 +1079,9 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
-  it("opens a coordinator's draft from New coordinator while an ordinary draft holds words, and keeps those words as a saved draft", async () => {
+  it("keeps the ordinary draft when starting a coordinator and resumes the coordinator with New thread", async () => {
     const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     render(
       <App
         isNarrow={false}
@@ -1112,21 +1124,23 @@ describe("New thread's drafts", () => {
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Coordinate work");
 
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
     await pressCompose(user, "New thread");
-    await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
-        name: /Octant/,
-      }),
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Coordinate work");
+
+    await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "New coordinator" })).toBeNull(),
     );
-    await screen.findByRole("button", { name: "Project: Octant" });
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Coordinate work");
   });
 
   it("keeps a draft started from a Project's row in that Project", async () => {
     const user = userEvent.setup();
-    // The sidebar lists its Projects as rows, each with its own New chat (Chat
-    // keeps its arrangement with Work's).
-    writeThreadArrangement("projects", undefined, globalThis, "work");
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     render(
       <App
         chatClient={chats()}
@@ -1138,16 +1152,11 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    // An earlier draft was started in Planning from the list.
-    await pressCompose(user, "New chat");
-    await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
-        name: /Planning/,
-      }),
-    );
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
     await screen.findByRole("button", { name: "Project: Planning" });
 
-    await user.click(await screen.findByRole("button", { name: "New chat in Site" }));
+    await user.click(await screen.findByRole("button", { name: "New thread in Site" }));
     await screen.findByRole("button", { name: "Project: Site" });
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix X");
 
@@ -1169,7 +1178,7 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Fix X");
 
     // Leaving it for another Project's row keeps it under its own.
-    await user.click(screen.getByRole("button", { name: "New chat in Planning" }));
+    await user.click(screen.getByRole("button", { name: "New thread in Planning" }));
     await waitFor(() =>
       expect(
         [...disk.saved.values()].map((entry) => [entry.draft.text, entry.source.projectId]),
@@ -1186,11 +1195,11 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(chatDraftShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Plan the offsite",
@@ -1230,11 +1239,11 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(chatDraftShellBootstrap())}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    await pressCompose(user, "New chat");
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Plan the offsite",
@@ -1311,7 +1320,7 @@ describe("New thread's drafts", () => {
     );
     await user.click(
       within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
-        name: /No Project/,
+        name: /No project/,
       }),
     );
 
@@ -1609,7 +1618,7 @@ describe("Work scratch folders and Turn into project", () => {
 
   it("starts a Work thread with No project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
     const user = userEvent.setup();
-    writeThreadArrangement("projects", undefined, globalThis, "work");
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     const activeProjects: ProjectBootstrap["active"][number][] = [workProjectSummary({})];
     const scratchWarning = "Scratch root sits inside a Git repository; Work will ignore Git here.";
     const createScratchProject = vi.fn(
@@ -1691,10 +1700,12 @@ describe("Work scratch folders and Turn into project", () => {
     );
     await act(() => vi.dynamicImportSettled());
 
-    // Open New thread list and pick No project.
-    await pressCompose(user, "New thread");
-    const projectDialog = await screen.findByRole("dialog", { name: "Start a thread in" });
-    await user.click(within(projectDialog).getByRole("option", { name: /No project/i }));
+    // Leave the folder from a Work draft so this still exercises Work's scratch path.
+    await user.click(await screen.findByRole("button", { name: "New thread in Strategy Docs" }));
+    await user.click(await screen.findByRole("button", { name: "Project: Strategy Docs" }));
+    const options = await screen.findByRole("listbox", { name: "Project options" });
+    await user.click(within(options).getByRole("option", { name: /No project/ }));
+    await screen.findByRole("button", { name: "Project: No project" });
 
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Plan offsite agenda");
@@ -1727,7 +1738,7 @@ describe("Work scratch folders and Turn into project", () => {
 
   it("groups scratch-Project threads under No Project, keeps default-folder Projects intact, promotes via Turn into project with Git, and surfaces promotion refusals without mutating state", async () => {
     const user = userEvent.setup();
-    writeThreadArrangement("projects", undefined, globalThis, "work");
+    writeThreadArrangement("projects", undefined, globalThis, "all");
     const defaultFolderProject = workProjectSummary({
       id: defaultWorkProjectId,
       name: "Work",

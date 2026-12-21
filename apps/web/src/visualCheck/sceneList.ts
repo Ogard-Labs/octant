@@ -4,8 +4,11 @@
  * a stylesheet.
  */
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
+import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
+import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -119,6 +122,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },
+  { id: "new-thread-no-project", narrow: true },
+  {
+    id: "new-thread-tools-off",
+    narrow: true,
+    open: 'button[aria-label="Tools off"]',
+    waitFor: 'button[aria-label="Tools off"][aria-pressed="true"]',
+  },
   {
     id: "new-thread-environment",
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
@@ -153,8 +163,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_SHEET_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
+  // A deck's slides in its layouts, and Present open on one.
+  ...CANVAS_DECK_SCENES,
   // Getting a look or a template made, and keeping it.
   ...CANVAS_MAKING_SCENES,
+  // Design Studio's agent, responsive widths, assets, Run, and hand-off.
+  ...DESIGN_STUDIO_SCENES,
+  // A whiteboard being worked on: a note's words, and a section to turn.
+  ...CANVAS_WHITEBOARD_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },

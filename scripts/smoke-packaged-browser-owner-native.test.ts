@@ -7,22 +7,17 @@ import { describe, expect, it } from "vitest";
 import {
   accountMenuName,
   assertFixedFolderStageReceipt,
+  codeFolderDialogReady,
   controlName,
   endpointContinueReady,
   endpointNextReady,
   hasNamedControl,
-  workFolderOptionShown,
-  workModeEntryReady,
-  workProjectPickerName,
+  newThreadEntryReady,
+  noProjectPickerReady,
+  ownedProjectBindingEvidence,
+  projectFolderOptionShown,
+  windowButtonsOnly,
 } from "./smoke-packaged-browser-owner-native";
-
-// Rows as the packaged app's accessibility tree gave them: Settings lists its
-// Work section by title, and the app's Work button is named by its aria-label,
-// which Electron 43 gave as the description alone and Electron 45 gives as the
-// title too.
-const settingsWorkRow = "AXButton | Work |  | ";
-const appWorkRow = "AXButton |  | Work | ";
-const appWorkRowElectron45 = "AXButton | Work | Work | ";
 
 // The macOS job builds several Swift helpers at once, and on 2026-12-15 a cold
 // typecheck of this controller ran past 30 s there while they compiled.
@@ -94,29 +89,23 @@ const pickerGoReceipt = (overrides?: Readonly<Record<string, unknown>>): string 
   });
 
 describe("packaged Browser owner native smoke", () => {
-  it("keeps waiting while Settings is open with a Work section of its own", () => {
-    expect(
-      workModeEntryReady(["AXButton |  | Close Settings | ", settingsWorkRow].join("\n")),
-    ).toBe(false);
-    expect(workModeEntryReady(["AXButton | Back to app |  | ", settingsWorkRow].join("\n"))).toBe(
-      false,
-    );
+  it("waits for Settings to leave before using New thread in either Electron shape", () => {
+    for (const row of ["AXButton |  | New thread | ", "AXButton | New thread | New thread | "]) {
+      expect(newThreadEntryReady(`${row}\nAXButton |  | Close Settings | `)).toBe(false);
+      expect(newThreadEntryReady(`${row}\nAXButton | Close Settings | Close Settings | `)).toBe(
+        false,
+      );
+      expect(newThreadEntryReady(`${row}\nAXButton | Back to app |  | `)).toBe(false);
+      expect(newThreadEntryReady(`${row}\nAXButton | New coordinator |  | `)).toBe(true);
+      expect(newThreadEntryReady(`${row}\n${row}`)).toBe(false);
+    }
   });
 
-  it("waits for Settings to leave while the app's Work button is already drawn behind it", () => {
-    expect(
-      workModeEntryReady(
-        [appWorkRow, "AXButton |  | Close Settings | ", settingsWorkRow].join("\n"),
-      ),
-    ).toBe(false);
-  });
-
-  it("keeps waiting once Settings is gone until the app's Work button is drawn", () => {
-    expect(workModeEntryReady("AXButton |  | Code | ")).toBe(false);
-  });
-
-  it("finds the app's Work button once Settings is gone", () => {
-    expect(workModeEntryReady([appWorkRow, "AXButton |  | Code | "].join("\n"))).toBe(true);
+  it("requires the exact New thread button", () => {
+    expect(newThreadEntryReady("AXButton | Work |  | ")).toBe(false);
+    expect(newThreadEntryReady("AXButton |  | New thread options | ")).toBe(false);
+    expect(newThreadEntryReady("AXPopUpButton |  | New thread | ")).toBe(false);
+    expect(newThreadEntryReady("AXButton | New chat | New thread | ")).toBe(false);
   });
 
   it("finds the account menu whether its name is read as the description alone or as the title too", () => {
@@ -138,23 +127,22 @@ describe("packaged Browser owner native smoke", () => {
     );
   });
 
-  it("finds the app's Work button once Settings is gone when its name is read as the title too", () => {
-    expect(workModeEntryReady([appWorkRowElectron45, "AXButton | Code | Code | "].join("\n"))).toBe(
-      true,
-    );
-    expect(
-      workModeEntryReady(
-        [appWorkRowElectron45, "AXButton | Close Settings | Close Settings | "].join("\n"),
-      ),
-    ).toBe(false);
+  it("recognizes only the three anonymous window buttons as a missing renderer after Skip setup", () => {
+    const windowRows = Array<string>(3).fill("AXButton |  |  | ").join("\n");
+    expect(windowButtonsOnly(windowRows)).toBe(true);
+    expect(accountMenuName(windowRows)).toBeUndefined();
+    expect(windowButtonsOnly("")).toBe(false);
+    expect(windowButtonsOnly(`${windowRows}\nAXButton | Skip setup |  | `)).toBe(false);
+    expect(windowButtonsOnly(`${windowRows}\nAXPopUpButton |  | Account menu, Ada | `)).toBe(false);
+    expect(windowButtonsOnly(windowRows.replace("AXButton |  |", "AXButton | Home |"))).toBe(false);
   });
 
   it("reads one name from a row whether it is the title, the description, or both", () => {
     // A name from content is the title; an aria-label was the description alone
     // in Electron 43 and is both in Electron 45.
-    expect(controlName("AXCheckBox | In a folder |  | ")).toBe("In a folder");
-    expect(controlName("AXButton |  | Work | ")).toBe("Work");
-    expect(controlName("AXButton | Work | Work | ")).toBe("Work");
+    expect(controlName("AXButton | Choose a folder |  | ")).toBe("Choose a folder");
+    expect(controlName("AXButton |  | New thread | ")).toBe("New thread");
+    expect(controlName("AXButton | New thread | New thread | ")).toBe("New thread");
     expect(controlName("AXButton |  |  | ")).toBe(undefined);
     expect(controlName("AXPopUpButton | Settings | Account menu, Set your name | ")).toBe(
       undefined,
@@ -163,17 +151,13 @@ describe("packaged Browser owner native smoke", () => {
 
   it("finds a named control only under its own role and exact name, in either shape", () => {
     for (const row of [
-      "AXCheckBox | In a folder |  | ",
-      "AXCheckBox |  | In a folder | ",
-      "AXCheckBox | In a folder | In a folder | ",
+      "AXButton | New thread |  | ",
+      "AXButton |  | New thread | ",
+      "AXButton | New thread | New thread | ",
     ])
-      expect(hasNamedControl(`AXButton | Chat |  | \n${row}`, "AXCheckBox", "In a folder")).toBe(
-        true,
-      );
-    expect(hasNamedControl("AXButton | In a folder |  | ", "AXCheckBox", "In a folder")).toBe(
-      false,
-    );
-    expect(hasNamedControl("AXCheckBox | In a folder now |  | ", "AXCheckBox", "In a folder")).toBe(
+      expect(hasNamedControl(`AXButton | Home |  | \n${row}`, "AXButton", "New thread")).toBe(true);
+    expect(hasNamedControl("AXCheckBox | New thread |  | ", "AXButton", "New thread")).toBe(false);
+    expect(hasNamedControl("AXButton | New thread options |  | ", "AXButton", "New thread")).toBe(
       false,
     );
     // The endpoint fields' row title is their associated label.
@@ -206,74 +190,85 @@ describe("packaged Browser owner native smoke", () => {
     expect(endpointNextReady("AXButton | Continue |  |  | readiness:true")).toBe(false);
   });
 
-  it("finds Work's Project picker as No Project or Choose a Project in either Electron shape", () => {
-    for (const name of ["Project: No Project", "Project: Choose a Project"]) {
-      // Electron 43 left the title empty for an aria-label; Electron 45 repeats it there.
-      expect(
-        workProjectPickerName(`AXCheckBox | In a folder |  | \nAXPopUpButton |  | ${name} | `),
-      ).toBe(name);
-      expect(
-        workProjectPickerName(
-          `AXCheckBox | In a folder |  | \nAXPopUpButton | ${name} | ${name} | `,
-        ),
-      ).toBe(name);
+  it("waits for a single No project picker after Chat's starter ideas leave", () => {
+    for (const row of [
+      "AXPopUpButton |  | Project: No project | ",
+      "AXPopUpButton | Project: No project | Project: No project | ",
+    ]) {
+      expect(noProjectPickerReady(`${row}\nAXButton | Write |  | `)).toBe(false);
+      expect(noProjectPickerReady(`${row}\nAXButton | Create thread |  | `)).toBe(true);
+      expect(noProjectPickerReady(`${row}\n${row}`)).toBe(false);
+      expect(noProjectPickerReady(`${row}\nAXPopUpButton |  | Project: Alpha | `)).toBe(false);
     }
   });
 
-  it("ignores Chat's starter draft, other pop-ups, and wrong roles when looking for Work's Project picker", () => {
-    expect(
-      workProjectPickerName(
-        "AXPopUpButton | Project: No Project | Project: No Project | \nAXButton | Write |  | ",
-      ),
-    ).toBe(undefined);
-    expect(
-      workProjectPickerName("AXPopUpButton |  | Project: No Project | \nAXButton | Write |  | "),
-    ).toBe(undefined);
-    expect(workProjectPickerName("AXPopUpButton | More destinations | More destinations | ")).toBe(
-      undefined,
-    );
-    expect(workProjectPickerName("AXPopUpButton | Project: Alpha | Project: Alpha | ")).toBe(
-      undefined,
-    );
-    expect(workProjectPickerName("AXButton | Project: No Project | Project: No Project | ")).toBe(
-      undefined,
-    );
-    expect(workProjectPickerName("AXButton |  | Project: Choose a Project | ")).toBe(undefined);
-    expect(workProjectPickerName("AXPopUpButton | Project | Project: No Project | ")).toBe(
-      undefined,
-    );
-    expect(
-      workProjectPickerName(
-        "AXPopUpButton | Project: No Project | Project: No Project | \nAXPopUpButton | Project: Choose a Project | Project: Choose a Project | ",
-      ),
-    ).toBe(undefined);
+  it("rejects other Project states, wrong roles and conflicting picker names", () => {
+    for (const row of [
+      "AXPopUpButton | More destinations | More destinations | ",
+      "AXPopUpButton | Project: Alpha | Project: Alpha | ",
+      "AXPopUpButton |  | Project: No Project | ",
+      "AXPopUpButton |  | Project: Choose a Project | ",
+      "AXButton | Project: No project | Project: No project | ",
+      "AXPopUpButton | Project | Project: No project | ",
+    ])
+      expect(noProjectPickerReady(row)).toBe(false);
   });
 
   it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {
     const option = "New Project from folder…";
-    expect(
-      workFolderOptionShown(
-        `AXPopUpButton |  | Project: Choose a Project | \nAXMenuItem | ${option} |  | `,
-      ),
-    ).toBe(true);
-    expect(
-      workFolderOptionShown(
-        `AXPopUpButton | Project: Choose a Project | Project: Choose a Project | \nAXStaticText | ${option} |  | `,
-      ),
-    ).toBe(true);
-    expect(workFolderOptionShown(`AXButton | ${option} |  | `)).toBe(false);
-    expect(
-      workFolderOptionShown(
-        "AXPopUpButton | Project: Choose a Project | Project: Choose a Project | ",
-      ),
-    ).toBe(false);
+    const picker = "AXPopUpButton | Project: No project | Project: No project | ";
+    expect(projectFolderOptionShown(`${picker}\nAXMenuItem | ${option} |  | `)).toBe(true);
+    expect(projectFolderOptionShown(`${picker}\nAXStaticText | ${option} |  | `)).toBe(true);
+    expect(projectFolderOptionShown(`AXButton | ${option} |  | `)).toBe(false);
+    expect(projectFolderOptionShown(picker)).toBe(false);
+  });
+
+  it("requires the Code folder dialog before requesting the native chooser", () => {
+    const fields = "AXTextField | Project name |  | \nAXButton | Choose a folder |  | ";
+    const git = "AXCheckBox | Initialize as a Git repository |  | ";
+    expect(codeFolderDialogReady(fields)).toBe(false);
+    expect(codeFolderDialogReady(git)).toBe(false);
+    expect(codeFolderDialogReady(`${fields}\n${git}`)).toBe(true);
+  });
+
+  it("waits for exactly one Code Project with the owned name and root and omits raw values", () => {
+    const root = "/fixture/home/owned-browser-project";
+    const row = {
+      project_type: "code",
+      project_name: "owned-browser-project",
+      root,
+      global_sequence: 42,
+    };
+    expect(ownedProjectBindingEvidence([], root)).toBeUndefined();
+    expect(ownedProjectBindingEvidence([row], root)).toEqual({
+      projectType: "code",
+      exactOwnedRootMatched: true,
+      expectedNameMatched: true,
+      eventCount: 1,
+      globalSequence: 42,
+      journalReadOnly: true,
+      rawValueCaptured: false,
+    });
+    for (const rows of [
+      [row, row],
+      [{ ...row, project_type: "work" }],
+      [{ ...row, project_name: "other" }],
+      [{ ...row, root: `${root}/other` }],
+      [{ ...row, global_sequence: 0 }],
+    ])
+      expect(() => ownedProjectBindingEvidence(rows, root)).toThrow("no effect replay");
   });
 
   it.runIf(process.platform === "darwin")(
-    "reads the create row from a list box under either Electron's role, once, and clicks Create Project without an AXPress action",
+    "reveals New thread, reads the create row once in either Electron and clicks Create Project without AXPress",
     async () => {
       expect(
         await runSwiftHelperHarness(String.raw`
+expect(revealTitles.contains("New thread"), "the sidebar's New thread button must be revealable")
+expect(revealTitles.contains("Choose a folder"), "the Code folder button must be revealable")
+expect(revealTitles.isDisjoint(with: ["Work", "In a folder", "New thread options"]),
+    "the former mode controls and the options menu must stay out of the reveal list")
+
 let option = "New Project from folder…"
 var valueReads = 0
 func counted(_ text: String) -> String { valueReads += 1; return text }

@@ -120,6 +120,7 @@ import { promptsToRecall, sentPromptsNewestFirst, type SentPrompt } from "../com
 import { useThreadCheckpoints } from "../checkpoints/useThreadCheckpoints";
 import { ThreadWorkShelf } from "./ThreadWorkShelf";
 import type { ChatController } from "./useChatController";
+import { ToolsOffConversation } from "./ToolsOffConversation";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
@@ -319,8 +320,49 @@ const ACTIVE_TOOL_APPROVAL_POLL_MS = 500;
 const IDLE_TOOL_APPROVAL_POLL_MS = 5_000;
 
 export function ChatWorkspace(props: ChatWorkspaceProps) {
-  const readOnly = props.readOnly === true;
   const view = props.controller.activeView;
+  if (view === undefined) {
+    return (
+      <section aria-label="Chat workspace" className="chat-workspace">
+        <div className="chat-workspace__load-state">
+          <OctantEmpty
+            action={{ label: "Retry chat", onClick: props.controller.retry }}
+            {...(props.controller.errorMessage !== undefined
+              ? { message: props.controller.errorMessage }
+              : props.controller.status === "disconnected"
+                ? { message: "The connection to this computer is unavailable." }
+                : {})}
+            role={props.controller.status === "disconnected" ? "alert" : "status"}
+            state={props.controller.status === "disconnected" ? "disconnected" : "loading"}
+            title={
+              props.controller.status === "disconnected"
+                ? "Chat is disconnected"
+                : "Loading conversation"
+            }
+          />
+        </div>
+      </section>
+    );
+  }
+  if (view.thread.toolsOff === true) {
+    return (
+      <ToolsOffConversation
+        key={view.thread.id}
+        controller={props.controller}
+        view={view}
+        readOnly={props.readOnly === true || onAnotherComputer(props.hostId)}
+        revealTurnId={props.revealTurnId}
+        onTurnRevealed={props.onTurnRevealed}
+      />
+    );
+  }
+  return <OrdinaryChatWorkspace {...props} view={view} />;
+}
+
+// Load context and tool integrations only after the host identifies ordinary Chat.
+function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: ChatThreadView }) {
+  const readOnly = props.readOnly === true;
+  const view = props.view;
   const archiveRestore = useArchivedThreadRestore();
   const continuation = useContinuationInputPolicy(
     "chat",
@@ -832,29 +874,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   }, [queueSnapshot, replyRunning, refreshOpenThread]);
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
-  if (view === undefined) {
-    return (
-      <section aria-label="Chat workspace" className="chat-workspace">
-        <div className="chat-workspace__load-state">
-          <OctantEmpty
-            action={{ label: "Retry chat", onClick: props.controller.retry }}
-            {...(props.controller.errorMessage !== undefined
-              ? { message: props.controller.errorMessage }
-              : props.controller.status === "disconnected"
-                ? { message: "The connection to this computer is unavailable." }
-                : {})}
-            role={props.controller.status === "disconnected" ? "alert" : "status"}
-            state={props.controller.status === "disconnected" ? "disconnected" : "loading"}
-            title={
-              props.controller.status === "disconnected"
-                ? "Chat is disconnected"
-                : "Loading conversation"
-            }
-          />
-        </div>
-      </section>
-    );
-  }
   const thread = view.thread;
   // An archived thread is read here and takes no turn until it is restored.
   // Restore goes to this window's own host, so another computer's thread
@@ -2012,6 +2031,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         // The panel stays open after an import, on what was taken out
                         // of the page; the thread shows the new Canvas meanwhile.
                         onImported={() => setCanvasRefreshKey((current) => current + 1)}
+                        onDocumentImported={() => setCanvasRefreshKey((current) => current + 1)}
                       />
                     )}
                     <CanvasThreadReferenceCardList

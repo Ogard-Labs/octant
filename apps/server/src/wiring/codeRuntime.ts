@@ -1,3 +1,5 @@
+import { selectedThreadRepositories } from "../code/threadRepositorySelections";
+import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
@@ -1120,6 +1122,35 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       serverCodeToolContributors.push(contributor);
     };
     contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
+    contributeCodeTools(({ windowId, thread, readThread, agentRepositoryRevision, askPerson }) => {
+      const attended = () =>
+        !isRoutineHostScope(windowId) &&
+        !deps.isPairedDeviceScope(windowId) &&
+        !deps.isRestrictedDeviceScope(windowId) &&
+        deps.windowAuthorityStore.listWindowIds().includes(windowId) &&
+        canAccessCodeProject(windowId, thread.projectId) &&
+        readThread()?.lifecycle === "active";
+      if (agentRepositoryRevision === undefined || !builtCodeService || !attended())
+        return undefined;
+      const scope = builtCodeService.repositoryAgentScope(
+        windowId,
+        thread,
+        agentRepositoryRevision,
+        attended,
+      );
+      return createThreadRepositoryTools({
+        ...scope,
+        thread,
+        readThread,
+        askPerson,
+        uuid: randomUUID,
+        authority: () => browserAuthority.resolve(decodeBrowserThreadId(String(thread.id)), "code"),
+        externalContentIngested: () =>
+          readThreadExternalContentTaint(persistence.connection, String(thread.id))
+            .externalContentIngested,
+        recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+      });
+    });
     // A routine's turn has nobody at a window to answer the image card, so it
     // is offered the tool only where its Project keeps a choice.
     contributeCodeTools(({ windowId, thread, readThread, folders, routineRun }) => {
@@ -1837,6 +1868,26 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
+        readAgentRepositoryRevision: (thread) => {
+          if (persistence.readCodeCheckout(thread.checkoutId)?.kind !== "plain-folder")
+            return undefined;
+          const live = persistence.readCodeThread(thread.id);
+          if (
+            !live ||
+            live.projectId !== thread.projectId ||
+            live.checkoutId !== thread.checkoutId ||
+            live.bindingRevisionId !== thread.bindingRevisionId
+          )
+            return undefined;
+          const selection = selectedThreadRepositories(live, (key) =>
+            persistence.journal.latestAggregateEvent(key),
+          );
+          return selection.repositories.some(
+            (entry) => entry.agentAccess === "read" || entry.agentAccess === "edit",
+          )
+            ? selection.version
+            : undefined;
+        },
         // A turn a workflow run claimed is settled only by that run.
         operationOwnership: ({ threadId, operationId }) =>
           scriptedWorkflowTurnOwner(

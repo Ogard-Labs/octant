@@ -51,6 +51,10 @@ import { ProjectBrandKitSection } from "./ProjectBrandKitSection";
 import { ProjectDesignSystemSection } from "./ProjectDesignSystemSection";
 import { ProjectHooksSection } from "./ProjectHooksSection";
 import type { ProjectHooks } from "@octant/contracts";
+import {
+  setProjectDeveloperControls,
+  useProjectDeveloperControls,
+} from "./projectDeveloperControls";
 import { ProjectActionsSection } from "./ProjectActionsSection";
 import { ProjectFoldersSection } from "./ProjectFoldersSection";
 import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
@@ -295,6 +299,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               ]
             : []),
         ];
+  const developerControls = useProjectDeveloperControls(props.project.id);
   const contextAddToAnotherComputer = useContext(AddRepositoryToComputerContext);
   const onAddToAnotherComputer = props.onAddToAnotherComputer ?? contextAddToAnotherComputer;
   const canAddToAnotherComputer =
@@ -534,13 +539,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </h1>
               </form>
-              {/* The folder is said once, in the Repository (Folders) card
-                  beside the list; the line under the name keeps the kind. */}
-              {props.project.type === "chat" ? null : (
-                <p className="project-overview__type">
-                  <span>{label(props.project.type)} Project</span>
-                </p>
-              )}
             </div>
           </div>
           <div className="project-overview__actions" aria-label="Project actions">
@@ -555,7 +553,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {props.onNewThread === undefined || archived || connectionStale ? null : (
               <OctantButton onClick={props.onNewThread} type="button" variant="solid">
                 <SquarePen aria-hidden="true" size={16} />
-                {props.project.type === "chat" ? "New chat" : "New thread"}
+                New thread
               </OctantButton>
             )}
             {canRelink && unavailable ? (
@@ -606,7 +604,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           >
             <header className="project-overview__card-header">
               <h2 className="project-overview__card-title">
-                {props.project.type === "code" ? "Repository" : "Folders"}
+                {props.project.type === "code" && developerControls ? "Repository" : "Folders"}
               </h2>
               <div className="flex items-center gap-2">
                 {canAddToAnotherComputer ? (
@@ -929,8 +927,16 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                       />
                     );
                   })}
-              {props.project.type === "work" && props.onWorkDeveloperToolsChange !== undefined ? (
-                <WorkDeveloperToolsSetting
+              {props.project.type === "code" ? (
+                <DeveloperToolsSetting
+                  disabled={false}
+                  enabled={developerControls}
+                  local
+                  onChange={(enabled) => setProjectDeveloperControls(props.project.id, enabled)}
+                />
+              ) : props.project.type === "work" &&
+                props.onWorkDeveloperToolsChange !== undefined ? (
+                <DeveloperToolsSetting
                   disabled={archived || connectionStale}
                   enabled={props.project.developerTools?.enabled === true}
                   onChange={(enabled) =>
@@ -938,7 +944,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   }
                 />
               ) : null}
-              {(props.project.type === "code" ||
+              {((props.project.type === "code" && developerControls) ||
                 (props.project.type === "work" &&
                   props.project.developerTools?.enabled === true)) &&
               props.onActionsChange !== undefined ? (
@@ -986,8 +992,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               {props.project.type !== "chat" && props.onPermissionModeChange !== undefined ? (
                 <ProjectOverviewInspector
                   key={`${String(props.project.id)}-mode`}
-                  label="Default mode"
-                  summary="The mode this Project's new threads start in"
+                  label="Default access"
+                  summary="Access for new threads in this Project"
                 >
                   <ProjectPermissionModeSection
                     {...(props.onOpenSandboxRestrictions === undefined
@@ -1020,7 +1026,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </ProjectOverviewInspector>
               ) : null}
-              {props.project.type === "code" && props.pullRequestReviewClient !== undefined ? (
+              {props.project.type === "code" &&
+              developerControls &&
+              props.pullRequestReviewClient !== undefined ? (
                 <ProjectOverviewInspector
                   key={`${String(props.project.id)}-pr-reviewer`}
                   label="Pull request reviewer"
@@ -1034,14 +1042,18 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </ProjectOverviewInspector>
               ) : null}
-              {props.project.type === "code" && props.onOwnToolchainChange !== undefined ? (
+              {props.project.type === "code" &&
+              developerControls &&
+              props.onOwnToolchainChange !== undefined ? (
                 <OwnToolchainSetting
                   disabled={archived || connectionStale}
                   enabled={props.project.ownToolchain === "enabled"}
                   onChange={(enabled) => props.onOwnToolchainChange?.(props.project.id, enabled)}
                 />
               ) : null}
-              {props.project.type === "code" && props.onCodeIssueUpdatesChange !== undefined ? (
+              {props.project.type === "code" &&
+              developerControls &&
+              props.onCodeIssueUpdatesChange !== undefined ? (
                 <LinkedIssueSettings
                   agentsMayUpdate={props.project.agentsMayUpdateIssues !== false}
                   disabled={archived || connectionStale}
@@ -1342,12 +1354,8 @@ function LinkedIssueSettings(props: {
   );
 }
 
-/**
- * A Work Project's Developer tools switch: its actions appear when on. Its
- * terminal shows either way, and Work threads keep the shell and Git at their
- * level, so the switch says that it only changes what the Project shows.
- */
-function WorkDeveloperToolsSetting(props: {
+function DeveloperToolsSetting(props: {
+  readonly local?: boolean;
   readonly disabled: boolean;
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
@@ -1359,9 +1367,13 @@ function WorkDeveloperToolsSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Developer tools</h3>
-          <p title={DEVELOPER_TOOLS_RULE}>Show this Project&apos;s actions.</p>
+          <p title={props.local ? undefined : DEVELOPER_TOOLS_RULE}>
+            {props.local
+              ? "Show Git, review and Project actions on this device. Permissions stay the same."
+              : "Show this Project’s actions."}
+          </p>
           <span className="sr-only" id={descriptionId}>
-            {DEVELOPER_TOOLS_RULE}
+            {props.local ? "This changes visibility on this device only." : DEVELOPER_TOOLS_RULE}
           </span>
         </div>
         <OctantSwitch
@@ -1391,10 +1403,6 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
   );
 }
 
-function label(type: ProjectSummary["type"]): string {
-  return type === "chat" ? "Chat" : type === "work" ? "Work" : "Code";
-}
-
 /**
  * The host's reason for a Project it cannot reach, unless it only repeats the
  * notice's title: it sends "Relink required." under a title that already says
@@ -1413,5 +1421,5 @@ function authorityCopy(type: ProjectSummary["type"]): string {
   if (type === "chat")
     return "A virtual organization with approved memory. No automatic access to this computer.";
   if (type === "work") return "Stays inside the Project's folders.";
-  return "New Code work asks before it changes files or runs commands.";
+  return "Each thread’s access setting controls file changes and commands.";
 }

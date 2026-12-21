@@ -178,18 +178,23 @@ export class CodeFileService {
   }
 
   async open(
-    input: CodeFileLocation & Readonly<{ signal?: AbortSignal }>,
+    input: CodeFileLocation & Readonly<{ signal?: AbortSignal; maximumBytes?: number }>,
   ): Promise<CodeFileOpenResult> {
+    const limit = Math.min(
+      input.maximumBytes ?? MAX_EDITABLE_CODE_FILE_BYTES,
+      MAX_EDITABLE_CODE_FILE_BYTES,
+    );
+    if (!Number.isSafeInteger(limit) || limit < 1) return invalidFailure("invalid-limit");
     const prepared = prepareLocation(input);
     if ("failure" in prepared) return prepared;
 
     const inspected = await this.#inspect(prepared.location, input.signal);
     if (inspected.status === "failed") return readFailure(inspected.code);
-    if (inspected.value.byteLength > MAX_EDITABLE_CODE_FILE_BYTES) {
+    if (inspected.value.byteLength > limit) {
       return { status: "read-only", metadata: inspected.value, reason: "too-large" };
     }
 
-    const read = await this.#readAll(prepared.location, MAX_EDITABLE_CODE_FILE_BYTES, input.signal);
+    const read = await this.#readAll(prepared.location, limit, input.signal);
     if (read.status === "failed") return readFailure(read.code);
     if (read.status === "too-large") {
       return { status: "read-only", metadata: read.metadata, reason: "too-large" };
@@ -517,9 +522,10 @@ function validSearchQuery(query: string): boolean {
 }
 
 function encodeValidUtf8(value: string): Uint8Array | undefined {
-  if (typeof value !== "string") return undefined;
-  const bytes = encoder.encode(value);
-  return decodeUtf8(bytes) === value ? bytes : undefined;
+  // A UTF-8 decoder normally removes a leading byte order mark. A valid
+  // editor buffer can contain one and must round-trip without changing it.
+  if (typeof value !== "string" || !value.isWellFormed() || value.includes("\0")) return undefined;
+  return encoder.encode(value);
 }
 
 function decodeUtf8(bytes: Uint8Array): string | undefined {

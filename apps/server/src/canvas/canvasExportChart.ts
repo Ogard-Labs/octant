@@ -8,6 +8,10 @@ import {
   formatCanvasChartReading,
   layoutCanvasHorizontalBars,
 } from "@octant/domain/canvas-chart-readings";
+import {
+  canvasChartDrawsSmallMultiples,
+  layoutCanvasSmallMultiples,
+} from "@octant/domain/canvas-chart-small-multiples";
 import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import { layoutCanvasSankey } from "@octant/domain/canvas-sankey-layout";
@@ -223,6 +227,7 @@ export function drawCanvasExportChart(
     case "stacked-bar":
     case "grouped-bar":
     case "bar-line":
+      if (canvasChartDrawsSmallMultiples(block)) return smallMultiples(block, label, palette);
       return block.orientation === "horizontal"
         ? horizontalBars(block, label, palette)
         : cartesian(block, label, palette);
@@ -275,11 +280,61 @@ function seriesLegend(
   });
 }
 
-function cartesian(
+/** How tall a small chart's series name stands above it. */
+const SMALL_MULTIPLE_TITLE = 18;
+
+/**
+ * A line, area, or bar chart drawn as one small chart per series, in the grid
+ * the screen lays out, at the export's width: each in its series' colour,
+ * under its series' name, on the value axis of the whole chart.
+ */
+function smallMultiples(
   block: ChartBlock,
   label: Label,
   palette: ExportPalette,
 ): CanvasExportDrawing | undefined {
+  const layout = layoutCanvasSmallMultiples({ count: block.series.length, width: WIDTH });
+  const axisValues = canvasChartAxisValues(block);
+  const panels = layout.cells.flatMap((cell) => {
+    const series = block.series[cell.seriesIndex];
+    if (series === undefined) return [];
+    const drawing = cartesian(
+      { ...block, series: [series] },
+      label,
+      [seriesColor(cell.seriesIndex, palette)],
+      { width: layout.cellWidth, axisValues },
+    );
+    return drawing === undefined ? [] : [{ cell, series, drawing }];
+  });
+  if (panels.length === 0) return undefined;
+  const panelHeight = Math.max(...panels.map((panel) => panel.drawing.height));
+  const rowHeight = SMALL_MULTIPLE_TITLE + panelHeight + layout.gap;
+  const markup = panels.map(({ cell, series, drawing }) => {
+    const top = cell.row * rowHeight;
+    return `${svgText(cell.x + GUTTER_LEFT, top + 12, fit(label(series.label), Math.floor((layout.cellWidth - GUTTER_LEFT) / 7)), { fill: EXPORT_INK, weight: 600 })}<g transform="translate(${round(cell.x)},${round(top + SMALL_MULTIPLE_TITLE)})">${drawing.markup}</g>`;
+  });
+  const legend = legendFor(block, label, palette);
+  return {
+    label: chartLabel(block, label),
+    width: WIDTH,
+    height: layout.rows * rowHeight - layout.gap,
+    markup: markup.join(""),
+    ...(legend.length === 0 ? {} : { legend }),
+  };
+}
+
+function cartesian(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+  frame: {
+    /** The picture's width, narrower than the export's for a small chart. */
+    readonly width?: number;
+    /** The readings the value axis spans, when small charts share it. */
+    readonly axisValues?: ReadonlyArray<number>;
+  } = {},
+): CanvasExportDrawing | undefined {
+  const frameWidth = frame.width ?? WIDTH;
   const first = block.series[0];
   if (first === undefined) return undefined;
   const stacked = block.chartType === "stacked-bar";
@@ -309,14 +364,14 @@ function cartesian(
         target: CHART_GRID_LINE_COUNT,
       })
     : canvasChartValueAxis({
-        values: canvasChartAxisValues(block),
+        values: frame.axisValues ?? canvasChartAxisValues(block),
         scale: block.scale,
         includeZero: block.chartType !== "line" && block.chartType !== "scatter",
         target: CHART_GRID_LINE_COUNT,
       });
   const references = block.referenceLines ?? [];
   const left = GUTTER_LEFT;
-  const right = WIDTH - GUTTER_RIGHT;
+  const right = frameWidth - GUTTER_RIGHT;
   const top = GUTTER_TOP + (references.length > 0 || block.valueLabels === true ? 12 : 0);
   const bottom = top + PLOT_HEIGHT;
   const y = (value: number) => bottom - canvasChartAxisShare(axis, value) * (bottom - top);
@@ -519,7 +574,7 @@ function cartesian(
   const legend = legendFor(block, label, palette);
   return {
     label: chartLabel(block, label),
-    width: WIDTH,
+    width: frameWidth,
     height: bottom + GUTTER_BOTTOM,
     markup: parts.join(""),
     ...(legend.length === 0 ? {} : { legend }),

@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import {
   storedUsageLimitDefaultRecords,
   UsageLimitDefaults,
@@ -232,8 +233,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       clock: () => new Date(),
       uuid: randomUUID,
       chat: {
-        readThread: (threadId) => persistence.readChatThread(threadId),
-        readThreadView: (threadId) => persistence.readChatThreadView(threadId),
+        readThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
+        readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
         execute: (input, executionContext) => chatService.execute(input, executionContext),
         compacting: (threadId) =>
           contextHarness.compactionRunning(
@@ -403,7 +404,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       providerInstanceOf: (mode, threadId) => {
         const providerInstanceId =
           mode === "chat"
-            ? persistence.readChatThread(decodeChatThreadId(threadId))?.providerInstanceId
+            ? readToolEnabledChatThread(persistence, decodeChatThreadId(threadId))
+                ?.providerInstanceId
             : mode === "work"
               ? workThreadProjection.read(decodeWorkThreadId(threadId))?.providerInstanceId
               : persistence.readCodeThread(decodeCodeThreadId(threadId))?.providerInstanceId;
@@ -415,7 +417,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         const stopId = stop.attemptId ?? stop.turnId;
         const current =
           stop.mode === "chat"
-            ? persistence.readChatThread(decodeChatThreadId(stop.threadId))
+            ? readToolEnabledChatThread(persistence, decodeChatThreadId(stop.threadId))
             : stop.mode === "work"
               ? workThreadProjection.read(decodeWorkThreadId(stop.threadId))
               : persistence.readCodeThread(decodeCodeThreadId(stop.threadId));
@@ -460,7 +462,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
     const newestTurnKey = (mode: string, threadId: string): string | undefined => {
       const key =
         mode === "chat"
-          ? persistence.readChatThreadView(decodeChatThreadId(threadId))?.turns.at(-1)?.id
+          ? readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns.at(-1)?.id
           : mode === "work"
             ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
             : mode === "code"
@@ -512,7 +514,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
       ports: {
         chat: createChatAgentResultDeliveryPort({
-          readThread: (threadId) => persistence.readChatThread(threadId),
+          readThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
           chat: chatService,
         }),
         work: createWorkAgentResultDeliveryPort({
@@ -631,7 +633,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       },
       ports: {
         chat: createChatHelperQuestionDeliveryPort({
-          readThread: (threadId) => persistence.readChatThread(threadId),
+          readThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
           chat: chatService,
         }),
         work: createWorkHelperQuestionDeliveryPort({
@@ -731,8 +733,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       ports: {
         chat: noteRunningParent(
           createChatSideTaskReportDeliveryPort({
-            readThread: (threadId) => persistence.readChatThread(threadId),
-            readThreadView: (threadId) => persistence.readChatThreadView(threadId),
+            readThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
+            readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
             chat: chatService,
           }),
           (threadId) =>
@@ -801,8 +803,9 @@ export function wireContinuation(deps: ContinuationDependencies) {
     );
     const reportFailureWake = new SideTaskReportFailureWake({
       chatTurnMark: (threadId, turnId) =>
-        persistence.readChatThreadView(threadId)?.turns.find((turn) => String(turn.id) === turnId)
-          ?.delivery,
+        readToolEnabledChatView(persistence, threadId)?.turns.find(
+          (turn) => String(turn.id) === turnId,
+        )?.delivery,
       workTurnMark: (requestId) => workTurnProjection.lookup(requestId)?.delivery,
       codeTurnMark: (threadId, operationId) => {
         // A turn journals its start before anything its provider does.

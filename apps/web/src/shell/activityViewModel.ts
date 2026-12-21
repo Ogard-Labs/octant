@@ -12,7 +12,9 @@ export const ACTIVITY_VIEW_STORAGE_KEY = "octant.sidebar.activity-view.v1";
 export const ALL_ACTIVITY_VIEW_MODES = ["chat", "work", "code"] as const;
 export type SidebarActivityMode = (typeof ALL_ACTIVITY_VIEW_MODES)[number];
 
-function activityViewStorageKey(mode: SidebarActivityMode = "chat"): string {
+export type SidebarListScope = SidebarActivityMode | "all";
+
+function activityViewStorageKey(mode: SidebarListScope = "chat"): string {
   return `${ACTIVITY_VIEW_STORAGE_KEY}.${mode}`;
 }
 
@@ -130,13 +132,21 @@ export function resolveThreadArrangement(
 export function readThreadArrangement(
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarActivityMode = "chat",
+  mode: SidebarListScope = "chat",
 ): SidebarThreadArrangement {
   try {
     const resolved = resolveStorage(storage, storageHolder);
     if (resolved === undefined) return "status";
     migrateLegacyActivityView(resolved);
-    return STORED_ARRANGEMENT[resolved.getItem(activityViewStorageKey(mode)) ?? ""] ?? "status";
+    // The unified list has one arrangement. Reuse an existing choice until
+    // the person changes it here, leaving the earlier preferences intact.
+    const scopes: ReadonlyArray<SidebarListScope> =
+      mode === "all" ? ["all", "work", "code", "chat"] : [mode];
+    for (const scope of scopes) {
+      const saved = resolved.getItem(activityViewStorageKey(scope));
+      if (saved !== null) return STORED_ARRANGEMENT[saved] ?? "status";
+    }
+    return "status";
   } catch {
     return "status";
   }
@@ -146,7 +156,7 @@ export function writeThreadArrangement(
   arrangement: SidebarThreadArrangement,
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   storageHolder: { readonly localStorage?: Storage } = globalThis,
-  mode: SidebarActivityMode = "chat",
+  mode: SidebarListScope = "chat",
 ): void {
   try {
     const resolved = resolveStorage(storage, storageHolder);
@@ -165,7 +175,7 @@ const FOLDED_STATUS_GROUPS_STORAGE_KEY = "octant.sidebar.folded-status-groups.v1
  * per window, as a folded Project is, and across a reload of that window.
  */
 export function readFoldedStatusGroups(
-  mode: SidebarActivityMode = "chat",
+  mode: SidebarListScope = "chat",
   storageHolder: { readonly sessionStorage?: Storage } = globalThis,
 ): ReadonlySet<string> {
   try {
@@ -182,7 +192,7 @@ export function readFoldedStatusGroups(
 
 export function writeFoldedStatusGroups(
   folded: ReadonlySet<string>,
-  mode: SidebarActivityMode = "chat",
+  mode: SidebarListScope = "chat",
   storageHolder: { readonly sessionStorage?: Storage } = globalThis,
 ): void {
   try {
@@ -356,13 +366,13 @@ export function buildSidebarStatusView(input: {
     { id: "idle", label: "Idle", holds: () => true },
   ];
   const working = rows.filter(isDockedWorking);
-  const placed = new Set<string>(working.map((thread) => thread.navigationId));
+  // Navigation IDs can repeat across kinds. Bucket the actual rows so
+  // placing one never removes a different thread from the shared list.
+  const placed = new Set(working);
   const groups: SidebarActivityGroup[] = [];
   for (const bucket of buckets) {
-    const threads = rows.filter(
-      (thread) => !placed.has(thread.navigationId) && bucket.holds(thread),
-    );
-    for (const thread of threads) placed.add(thread.navigationId);
+    const threads = rows.filter((thread) => !placed.has(thread) && bucket.holds(thread));
+    for (const thread of threads) placed.add(thread);
     if (threads.length > 0) groups.push({ id: bucket.id, label: bucket.label, threads });
   }
   return { groups, working };

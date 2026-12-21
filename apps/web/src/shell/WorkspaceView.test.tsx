@@ -7,6 +7,7 @@ import {
 import {
   decodeLayoutNodeId,
   decodePaneId,
+  decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type WorkspaceTab,
 } from "@octant/contracts/shell";
@@ -70,7 +71,7 @@ const codeTabs: ReadonlyArray<
     { readonly role: string; readonly name: string },
   ]
 > = [
-  ["code-overview", "Overview", undefined, { role: "region", name: "Code thread" }],
+  ["code-overview", "Overview", undefined, { role: "region", name: "Thread conversation" }],
   ["code-terminal", "Terminal", "xterm", { role: "heading", name: "No terminal attached" }],
   ["code-test", "Tests", undefined, { role: "text", name: "Repository test approval unavailable" }],
   ["code-git", "Git", undefined, { role: "text", name: "Git mutation approval unavailable" }],
@@ -187,7 +188,7 @@ describe("WorkspaceView welcome", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
     );
-    expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Code thread", project.id);
+    expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Thread", project.id);
   });
 
   it("uses the shared Code composer when the only Code Project is archived", async () => {
@@ -662,7 +663,7 @@ describe("WorkspaceView Code tab registration", () => {
   it("keeps utility launching out of the main thread pane", async () => {
     const base = propsFor(codeTab("code-overview", "A very long Code thread title"));
     render(<WorkspaceView {...base} />);
-    await screen.findByRole("region", { name: "Code thread" });
+    await screen.findByRole("region", { name: "Thread conversation" });
     expect(screen.queryByRole("button", { name: "Open utility" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: A very long Code thread title" }),
@@ -927,7 +928,7 @@ describe("WorkspaceView Code tab registration", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread conversation" })).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(inspectThread).not.toHaveBeenCalled();
   });
@@ -1620,13 +1621,9 @@ describe("WorkspaceView concurrent Code threads", () => {
     render(<WorkspaceView {...base} codeControllers={createCodeThreadControllers()} />);
 
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "Preparing this Code thread" },
-        { timeout: 5_000 },
-      ),
+      await screen.findByRole("heading", { name: "Preparing this thread" }, { timeout: 5_000 }),
     ).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Code thread" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Thread conversation" })).not.toBeInTheDocument();
   });
 });
 
@@ -2872,7 +2869,7 @@ describe("WorkspaceView Work overview", () => {
       />,
     );
 
-    const composer = await screen.findByRole("region", { name: "Work quick start" });
+    const composer = await screen.findByRole("region", { name: "Project quick start" });
     expect(within(composer).getByRole("textbox", { name: "Start a new thread" })).toBeDisabled();
   });
 
@@ -2910,7 +2907,7 @@ describe("WorkspaceView Work overview", () => {
       />,
     );
 
-    const composer = await screen.findByRole("region", { name: "Work quick start" });
+    const composer = await screen.findByRole("region", { name: "Project quick start" });
     await user.type(
       within(composer).getByRole("textbox", { name: "Start a new thread" }),
       "Prepare the brief",
@@ -3283,6 +3280,26 @@ describe("WorkspaceView Work thread tab", () => {
 });
 
 describe("WorkspaceView Chat surfaces", () => {
+  it("loads a Side Chat tab without opening an ordinary thread when access is unavailable", async () => {
+    const tab = decodeWorkspaceTab({
+      id: ids.tab,
+      kind: "side-chat",
+      mode: "code",
+      title: "Side Chat about Composition",
+      sourceThreadId: ids.thread,
+    });
+    const { projectWindowCapability: _capability, ...props } = propsFor(tab);
+    render(<WorkspaceView {...props} />);
+    // Only the tab's lazy module is needed for the unavailable state.
+    await act(async () => {
+      await import("../chat/SideChatWorkspaceTab");
+    });
+
+    expect(await screen.findByText("Side Chat is not available on this computer.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Thread conversation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Chat workspace" })).not.toBeInTheDocument();
+  });
+
   it("mounts Chat quick start in the existing Project workspace tab", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000912",
@@ -3324,8 +3341,8 @@ describe("WorkspaceView Chat surfaces", () => {
       />,
     );
 
-    const quickStart = await screen.findByRole("region", { name: "Chat quick start" });
-    fireEvent.change(within(quickStart).getByRole("textbox", { name: "Start a new Chat thread" }), {
+    const quickStart = await screen.findByRole("region", { name: "Project quick start" });
+    fireEvent.change(within(quickStart).getByRole("textbox", { name: "Start a new thread" }), {
       target: { value: "Prepare launch brief" },
     });
     fireEvent.click(within(quickStart).getByRole("button", { name: "Start thread" }));
@@ -3400,7 +3417,7 @@ describe("WorkspaceView Chat surfaces", () => {
     };
 
     const rendered = render(view(tab, 1));
-    expect(await screen.findByRole("region", { name: "Chat quick start" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("Abandoned brief");
 
     rendered.rerender(
@@ -3485,7 +3502,7 @@ describe("WorkspaceView Chat surfaces", () => {
     };
 
     const rendered = render(view(tab, 1));
-    expect(await screen.findByRole("region", { name: "Chat quick start" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Project quick start" })).toBeVisible();
 
     rendered.rerender(view(welcome, 1));
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
@@ -3707,10 +3724,8 @@ describe("WorkspaceView Chat surfaces", () => {
       />,
     );
 
-    const quickStart = await screen.findByRole("region", { name: "Chat quick start" });
-    expect(
-      within(quickStart).getByRole("textbox", { name: "Start a new Chat thread" }),
-    ).toBeDisabled();
+    const quickStart = await screen.findByRole("region", { name: "Project quick start" });
+    expect(within(quickStart).getByRole("textbox", { name: "Start a new thread" })).toBeDisabled();
     expect(within(quickStart).getByRole("button", { name: "Start thread" })).toBeDisabled();
   });
 

@@ -194,6 +194,10 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
     importHtml: callOptional("importHtml", "HTML import is unavailable.") as NonNullable<
       CanvasClient["importHtml"]
     >,
+    importDocument: callOptional(
+      "importDocument",
+      "Document import is unavailable.",
+    ) as NonNullable<CanvasClient["importDocument"]>,
     recipes: callOptional("recipes", "Canvas recipes are unavailable.") as NonNullable<
       CanvasClient["recipes"]
     >,

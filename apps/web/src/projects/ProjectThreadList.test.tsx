@@ -15,7 +15,6 @@ import {
   threadRowAgeFact,
   threadRowShortAge,
 } from "./ProjectThreadList";
-import { mergeThreadRowActions } from "./mergeThreadRowActions";
 import { notePointer } from "./pointerRest";
 import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
@@ -744,7 +743,10 @@ describe("ProjectThreadRows", () => {
     // The rows a server's Projects and a Project's overview draw.
     render(
       <SidebarThreadDragContext.Provider value={drag}>
-        <ProjectThreadRows onSelectThread={onSelectThread} threads={[thread]} />
+        <ProjectThreadRows
+          onSelectThread={onSelectThread}
+          threads={[{ ...thread, mode: "work" }]}
+        />
       </SidebarThreadDragContext.Provider>,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
@@ -754,8 +756,8 @@ describe("ProjectThreadRows", () => {
     expect(row).toHaveAttribute("data-file-drop-over", "true");
     fireEvent.drop(row, { dataTransfer });
 
-    expect(onSelectThread).toHaveBeenCalledWith("thread-one");
-    expect(drag.offerFiles).toHaveBeenCalledWith("thread-one", [file]);
+    expect(onSelectThread).toHaveBeenCalledWith("thread-one", "work");
+    expect(drag.offerFiles).toHaveBeenCalledWith("thread-one", [file], "work");
     expect(row).not.toHaveAttribute("data-file-drop-over");
   });
 
@@ -2635,11 +2637,11 @@ describe("coordinator threads in a thread row's menu", () => {
     const work = { onSetMessageWake: vi.fn(), onSetRestartContinuation: vi.fn() };
     render(
       <ProjectThreadRows
-        actions={mergeThreadRowActions((id) => id === "chat-one", chat, work)}
+        actions={{ byMode: { chat, work, code: {} } }}
         onSelectThread={vi.fn()}
         threads={[
-          { ...thread, threadId: "work-one", title: "Work brief" },
-          { ...thread, threadId: "chat-one", title: "Chat question" },
+          { ...thread, mode: "work", threadId: "work-one", title: "Work brief" },
+          { ...thread, mode: "chat", threadId: "chat-one", title: "Chat question" },
         ]}
       />,
     );

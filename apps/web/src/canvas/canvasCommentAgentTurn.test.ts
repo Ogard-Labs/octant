@@ -5,6 +5,8 @@ import {
   canvasCommentAgentPrompt,
   canvasCommentAgentState,
   canvasCommentAttemptKey,
+  canvasCommentsAgentPrompt,
+  canvasCommentsAttemptKey,
   enqueueCanvasCommentTurn,
 } from "./canvasCommentAgentTurn";
 import { canvasFixture } from "./test-fixtures";
@@ -46,6 +48,48 @@ function version(sequence: number, by: "agent" | "local-user") {
     modelId: "octant-test-model" as never,
   };
 }
+
+describe("canvasCommentsAgentPrompt", () => {
+  it("numbers every comment with what it is on and asks for one answer line per comment", () => {
+    const other: CanvasCommentThread = {
+      comment: {
+        ...thread.comment,
+        commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never,
+        anchor: { kind: "block", blockId: "chart-1" as never },
+        body: "Start the axis at zero.",
+      },
+      replies: [],
+    };
+    const prompt = canvasCommentsAgentPrompt({
+      definition: canvasFixture,
+      canvasId,
+      sequence: 4,
+      threads: [
+        { thread, anchorLabel: "Board · Report" },
+        { thread: other, anchorLabel: "Chart" },
+      ],
+    });
+    expect(prompt).toContain(`canvasId ${canvasId}, version 4) to address its open comments.`);
+    expect(prompt).toContain(
+      '1. Comment on Board · Report (node "b" in the diagram block "diagram-1"): Should Report be a queue?',
+    );
+    expect(prompt).toContain("   Reply: Yes, a queue.");
+    expect(prompt).toContain(
+      '2. Comment on Chart (the chart block "chart-1"): Start the axis at zero.',
+    );
+    expect(prompt).toContain("one line per comment, by its number");
+  });
+
+  it("names the same send for the same comments in any order", () => {
+    const other = { ...thread.comment, commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never };
+    expect(canvasCommentsAttemptKey([thread.comment, other])).toBe(
+      canvasCommentsAttemptKey([other, thread.comment]),
+    );
+    expect(canvasCommentsAttemptKey([thread.comment])).not.toBe(
+      canvasCommentsAttemptKey([thread.comment, other]),
+    );
+  });
+});
 
 describe("canvasCommentAgentPrompt", () => {
   it("names the anchored node, its block, the comment, and its replies, and asks to change nothing else", () => {
@@ -262,6 +306,42 @@ describe("enqueueCanvasCommentTurn", () => {
         }),
       ],
     });
+  });
+
+  it("carries the further parts a Studio turn points at, each under its own stable id, within the composer's limit", async () => {
+    const execute = vi.fn(async (command) => ({
+      status: "applied" as const,
+      requestId: command.requestId,
+      snapshot: snapshot("work"),
+    }));
+    const layer = (index: number) => ({
+      ...selection,
+      scope: "element" as const,
+      target: {
+        kind: "frame" as const,
+        blockId: "design" as never,
+        frameId: "home" as never,
+        elementId: `layer-${String(index)}`,
+        label: `Home #layer-${String(index)}`,
+      },
+    });
+    const turn = {
+      attemptKey: "studio",
+      mode: "work" as const,
+      threadId,
+      prompt: "Tighten the hero",
+      canvasSelection: selection,
+      moreSelections: Array.from({ length: 20 }, (_, index) => layer(index)),
+    };
+    const client = { read: async () => snapshot("work"), execute };
+    await enqueueCanvasCommentTurn(client, turn);
+    await enqueueCanvasCommentTurn(client, turn);
+    const [first, retry] = execute.mock.calls.map(([command]) => command);
+    const sent = first?.payload.canvasSelections ?? [];
+    expect(sent).toHaveLength(16);
+    expect(sent[1]).toMatchObject({ target: { elementId: "layer-0" } });
+    expect(new Set(sent.map((entry: { readonly id: string }) => entry.id)).size).toBe(16);
+    expect(retry).toEqual(first);
   });
 
   it("reports a refused or unreachable queue instead of claiming the comment was sent", async () => {

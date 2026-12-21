@@ -7,7 +7,8 @@ import type { WorkspaceWiring } from "./workspace";
  * Whether a thread is one an authenticated window's sidebar already lists: a
  * live, active Chat, Code, or Work thread, in an active Project when it has
  * one. A sidebar follow-up and a Full paired device's harness session both
- * need this check without requiring a pane open on the host.
+ * need this check without requiring a pane open on the host. Neither can
+ * use a Tools off thread, even when the person can see it in the sidebar.
  */
 export function createThreadIsListed(deps: {
   readonly persistence: PersistenceService;
@@ -39,7 +40,7 @@ export function createThreadIsListed(deps: {
       return work.lifecycle === "active" && projectService.hasActiveProject(work.projectId, "work");
     }
     const chat = read(() => persistence.readChatThread(decodeChatThreadId(threadId)));
-    if (chat === undefined || chat.lifecycle !== "active") return false;
+    if (chat === undefined || chat.lifecycle !== "active" || chat.toolsOff) return false;
     // A Chat in an archived Project keeps its own lifecycle, but the sidebar
     // shows an archived Project's name without its threads.
     return chat.projectId === undefined || projectService.hasActiveProject(chat.projectId, "chat");

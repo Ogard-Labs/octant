@@ -295,8 +295,8 @@ export function summarizeFirstRunReadiness(
       headline: readyHeadline(usable, usableCount === readyCount),
       detail:
         usableCount === readyCount
-          ? "You can start a Chat message now."
-          : "You can start a Chat message now. A provider marked degraded still answers, with reduced capability.",
+          ? "A provider is ready to answer."
+          : "A provider is ready to answer. A provider marked degraded still answers, with reduced capability.",
     };
   }
   const computer = thisComputerName(input.hostPlatform);
@@ -334,7 +334,7 @@ export function summarizeFirstRunReadiness(
     overall: "action-required",
     headline: "No provider is ready yet",
     detail:
-      "Every configured provider needs attention before Chat can answer. Each one below says what it needs.",
+      "Each configured provider needs attention. Check the list below to see what each provider needs.",
   };
 }
 

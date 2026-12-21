@@ -59,6 +59,10 @@ import {
   PublishedSnapshotRunOutcome,
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
+import {
+  CanvasDocumentImportResult,
+  type CanvasDocumentImportRequest,
+} from "@octant/contracts/canvas-document-import";
 import { DesignSystemList } from "@octant/contracts/design-systems";
 import { CanvasLibraryResult, type CanvasLibraryCommand } from "@octant/contracts/canvas-library";
 import type {
@@ -340,6 +344,11 @@ export interface CanvasClient {
    * the route omits it, and no import is offered.
    */
   importHtml?(request: CanvasHtmlImportRequest): Promise<CanvasHtmlImportResult>;
+  /**
+   * A new Canvas from a Word document, Markdown file, or PowerPoint file the
+   * person chose. A host without the route omits it, and no import is offered.
+   */
+  importDocument?(request: CanvasDocumentImportRequest): Promise<CanvasDocumentImportResult>;
   /**
    * The recipes a person may start a Canvas from. A host without the route
    * omits it, and the chooser then offers only a blank Canvas.
@@ -1032,6 +1041,18 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasHtmlImportResult),
+      );
+    },
+    importDocument(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/import-document", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDocumentImportResult),
       );
     },
     recipes() {

@@ -187,7 +187,44 @@ uses:
   A face the look declares, a cached Google face or a Project file, is not
   carried: its family leaves the look's stacks, and a brand design's declared
   families leave its brand, so each stack falls back to the faces after it.
-  A design system without a scheme is not carried, as before.
+  A design system without a scheme is not carried, as before;
+- a deck's slides as the Canvas draws them at share version 23: each slide's
+  title, takeaway, and layout and the deck's header and footer, and an
+  image's focus and aspect. A slide's builds, the deck's transition, a
+  video's poster moment, and the presenter's notes never leave;
+- a running design's brand and the names of the kit libraries it uses, at
+  share version 24, and `react` among those names at share version 26. The
+  libraries themselves never leave; the names only tell the viewer what it
+  cannot run;
+- a finished document's header (its subtitle, byline, date, and status),
+  whether it begins with contents, each numbered block's label and caption,
+  and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
+  They leave as plain text, each checked for secret-shaped values as a block's
+  text is. A block leaves without its own `figure`, and a prose block's
+  references and footnote calls leave written out ("Figure 2", "[1]"), so the
+  service draws them without reading either. The page setup stays behind: the
+  public link is drawn for the screen;
+- a Canvas or a thread the text names inline, as its name alone
+  ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
+  No `octant:` address or id leaves, so this needs no share version of its
+  own;
+- a sheet's totals, as a last row of values with the total's word in the
+  first column without one ([Working a sheet](canvas.md#working-a-sheet)),
+  except on a sheet a running design reads, which leaves without that row so
+  the design reads the rows it reads in Octant. A column's validation,
+  banding, and data bars are the grid's tools and stay on the host, so a
+  sheet's tools need no share version of their own;
+- a dashboard without its filters and a chart without its small multiples
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). A share starts
+  unfiltered and draws a chart's series together, so these need no share
+  version of their own;
+- a whiteboard's notes, text, shapes, connectors, and sections at share
+  version 27, as typed data the service draws as SVG without script, with the
+  board as a list under it;
+- the names and block ids of the tables and sheets a running design reads, at
+  share version 28. The service writes no values into a page, so it draws such
+  a design as its title and a note that the link cannot run it. A design's
+  motion never leaves.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
@@ -351,6 +388,7 @@ the operator's reverse proxy.
 | `GET /s/<id>`, `POST /s/<id>`      | password form for a protected link         | the viewer page, or 404 / 410 / 401 / 429 |
 | `POST /s/<id>/report`              | the viewer's report form (no script)       | a thank-you page                          |
 | `GET /s/<id>/look.css`             | the link's password grant when it has one  | the share's look as a stylesheet, or 404  |
+| `GET /s/<id>/slides.css`           | the link's password grant when it has one  | its design slides' own sizes, or 404      |
 | `GET /static/fonts/<file>`         | none                                       | one bundled face a look may name, or 404  |
 | `GET /f/<id>/<blockId>?t=<token>`  | user-content origin only                   | one design's frames                       |
 | `GET /f/fonts/<file>`              | user-content origin only                   | one bundled face, for a frame, or 404     |
@@ -385,6 +423,21 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   do, and a static frame that draws a brand adds only that path to `font-src`.
 - Typed blocks are drawn by the service as escaped HTML, using the domain's
   number format and reading order. Text is never interpreted as markup.
+- **Decks** are drawn without script. A deck lists its slides as links and
+  draws them in order on a stage, each slide a fragment (`#<deck>--<slide>`)
+  with Previous, All slides, and Next links; **Present** links to the first
+  slide, and the stylesheet shows only the slide the address names
+  (`:target`), scaled from 1920 by 1080 to the page's width. A design slide is
+  its frame in a static `sandbox=""` frame, laid out at the frame's own size
+  and fitted whole and centred on the slide, as Present draws it; the sizes
+  come from a stylesheet the share serves at `/s/<id>/slides.css` under the
+  page's own rules, since the viewer admits no style attribute. A running
+  design slide shows a note in its place until interactive slides arrive. A typed slide is its
+  block in its layout with the deck's header and footer and its position.
+  Every slide is drawn finished and there is no motion between slides. An
+  image crops about its focus at its aspect, written as the viewer's own
+  classes rather than a style attribute, so `style-src 'self'` holds. When
+  printed, every slide prints on its own page.
 - A design's frames are drawn only from the user-content origin, in an
   `iframe` whose `sandbox` never holds both `allow-same-origin` and
   `allow-scripts`. A static design is `sandbox=""` under the static frame
@@ -398,8 +451,14 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   public origin only, and a frame address carries a short-lived token the
   service signs for one link and revision, so a protected link's frames are
   not open without its password. The token also names whether it opens the
-  static or the running policy. A static brand design is drawn in its
-  brand, on its scheme's base, with the frame kit, as the app draws it. A
+  static or the running policy. A brand design is drawn in its brand, on
+  its scheme's base, with the frame kit, as the app draws it; from share
+  version 24 a running design carries its brand too, and its running frame
+  writes the same tokens under the running policy, which loads no font, so
+  its faces fall back to their generic families. A design that names
+  [kit libraries](canvas.md#the-library-kit) cannot run here, because the
+  service holds no kit: the viewer shows its title and a note to open it in
+  Octant, offers no **Run**, and serves no running frame for it. A
   design drawn in the workspace theme is drawn in the share's look when it
   carries one, as it is in the app; a running one keeps its policy, which
   loads no font, so its text falls back to the look's generic families.

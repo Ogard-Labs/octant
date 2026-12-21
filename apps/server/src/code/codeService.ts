@@ -1,5 +1,16 @@
+import { basename } from "node:path";
+import type { RepositoryAgentAction } from "./threadRepositoryTools";
+import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import { projectConversationId } from "./projectConversationBinding";
+import {
+  executeThreadRepositoryCommand,
+  isThreadRepositoryCommand,
+  selectedThreadRepositories,
+  REPOSITORIES_SELECTED,
+  REPOSITORY_SELECTION_STREAM,
+  type ThreadRepositoryPorts,
+} from "./threadRepositorySelections";
 import { isExternalLinkedWorktreeCheckout } from "./codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
 import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore";
@@ -97,6 +108,8 @@ import {
   UtcTimestamp,
   decodeUtcTimestamp,
   decodeCodeCommand,
+  decodeEventActor,
+  type CodeThreadRepositoryCommand,
   decodeCodeThreadActivity,
   decodeCodeCheckoutHead,
   decodeCodeCheckoutIdentity,
@@ -198,7 +211,11 @@ import {
   snapshotProfileThreadContext,
   type ProfileThreadContextSnapshot,
 } from "@octant/domain/agent-profile-policy";
-import { ACCESS_POSTURE_RANK, authorizeCodeOperation } from "@octant/domain/code-policy";
+import {
+  ACCESS_POSTURE_RANK,
+  authorizeCodeOperation,
+  clampTurnAccessPosture,
+} from "@octant/domain/code-policy";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
@@ -917,6 +934,8 @@ export interface CodeRepositoryTestDiscoveryPort {
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface CodeServiceExecutionContext {
+  /** Recheck the owner's authenticated route after any asynchronous observation. */
+  readonly ownerAdmissionCurrent?: () => boolean;
   /** Final Browser CAS and journal write run without yielding; never decoded from HTTP. */
   readonly commitBrowserProfile?: (persist: () => void) => boolean;
   /**
@@ -1051,6 +1070,8 @@ export interface CodeServiceOptions {
   readonly coordinatorsPerProject?: () => number;
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
+  readonly threadRepositories?: ThreadRepositoryPorts;
+  readonly hasThreadHistory?: (projectId: ProjectId) => boolean;
   readonly roots: CodeFileRootAuthorityPort;
   /**
    * Whether Strict holds for a thread now. Absent, the thread's own choice,
@@ -1641,6 +1662,9 @@ export class CodeService {
   readonly #coordinatorsPerProject: (() => number) | undefined;
   readonly #access: CodeWindowAccessPort;
   readonly #checkouts: CodeCheckoutObservationPort;
+  readonly #repositoryActivity = new ThreadRepositoryActivity();
+  readonly #threadRepositories: ThreadRepositoryPorts | undefined;
+  readonly #hasThreadHistory: CodeServiceOptions["hasThreadHistory"];
   readonly #roots: CodeFileRootAuthorityPort;
   readonly #gitHistory: CodeServiceOptions["gitHistory"];
   readonly #lineAttribution: CodeServiceOptions["lineAttribution"];
@@ -1759,6 +1783,8 @@ export class CodeService {
     this.#coordinatorsPerProject = options.coordinatorsPerProject;
     this.#access = options.access;
     this.#checkouts = options.checkouts;
+    this.#threadRepositories = options.threadRepositories;
+    this.#hasThreadHistory = options.hasThreadHistory;
     this.#roots = options.roots;
     this.#resolveThreadExtraFolders = options.resolveThreadExtraFolders;
     this.#threadStrict = options.threadStrict;
@@ -3149,6 +3175,7 @@ export class CodeService {
     const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
     if (
       project?.type !== "code" ||
+      project.origin === "scratch" ||
       project.lifecycle !== "active" ||
       revision === undefined ||
       revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
@@ -3313,6 +3340,189 @@ export class CodeService {
     } as const;
   }
 
+  /** Only the runtime can supply an attended turn. No window command accepts this scope. */
+  repositoryAgentScope(
+    windowId: WindowId,
+    turn: CodeThread,
+    revision: number,
+    admitted: () => boolean,
+  ) {
+    const liveSelection = () => {
+      const ports = this.#threadRepositories;
+      const live = this.#persistence.readCodeThread(turn.id);
+      if (
+        !ports ||
+        !live ||
+        !admitted() ||
+        !ports.canAccess(windowId, turn.projectId) ||
+        live.lifecycle !== "active" ||
+        live.completedAt ||
+        live.markedDoneAt ||
+        live.checkoutId !== turn.checkoutId ||
+        live.projectId !== turn.projectId ||
+        live.bindingRevisionId !== turn.bindingRevisionId ||
+        this.#moveHeld?.(turn.id) ||
+        this.#repositoryActivity.stopping(turn.id)
+      )
+        return undefined;
+      const selection = selectedThreadRepositories(live, ports.latest);
+      if (
+        selection.version !== revision ||
+        !selection.repositories.some(
+          (entry) => entry.agentAccess === "read" || entry.agentAccess === "edit",
+        )
+      )
+        return undefined;
+      return { live, repositories: selection.repositories };
+    };
+    const current = () => liveSelection() !== undefined;
+    return {
+      current,
+      list: () =>
+        liveSelection()?.repositories.flatMap((entry) =>
+          entry.agentAccess === "read" || entry.agentAccess === "edit"
+            ? [
+                {
+                  checkoutId: entry.checkoutId,
+                  name: basename(entry.canonicalRoot),
+                  agentAccess: entry.agentAccess,
+                  worktree: entry.worktreeOf !== undefined,
+                },
+              ]
+            : [],
+        ) ?? [],
+      execute: async (request: RepositoryAgentAction, signal: AbortSignal) => {
+        const live = liveSelection()?.live;
+        if (!live) throw this.#failure("unauthorized", "The agent's repository access changed.");
+        await this.#authorizeThread(windowId, live);
+        const command = decodeCodeCommand({
+          ...request,
+          threadId: live.id,
+          expectedVersion: live.version,
+          expectedSelectionVersion: revision,
+        });
+        if (!isThreadRepositoryCommand(command))
+          throw this.#failure("invalid", "Invalid repository action.");
+        return this.#repositoryCommand(
+          windowId,
+          live,
+          command,
+          signal,
+          decodeEventActor({
+            kind: "agent",
+            actorId: this.#uuid(),
+            providerInstanceId: turn.providerInstanceId,
+            threadId: turn.id,
+          }),
+          current,
+          { revision, posture: turn.executionPolicy },
+        );
+      },
+    };
+  }
+
+  async #repositoryCommand(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CodeThreadRepositoryCommand,
+    signal: AbortSignal | undefined,
+    actor: EventActor | undefined,
+    admitted: () => boolean,
+    agent?: { readonly revision: number; readonly posture: CodeThread["executionPolicy"] },
+  ) {
+    const ports = this.#threadRepositories;
+    if (ports === undefined)
+      throw this.#failure("unavailable", "This host cannot verify selected repositories.");
+    const expectedVersion = command.expectedVersion;
+    return await executeThreadRepositoryCommand({
+      localOwner: actor?.kind === "local-user",
+      ...(agent === undefined ? {} : { agentRevision: agent.revision }),
+      activity: this.#repositoryActivity,
+      save: (request, selected, files) =>
+        this.#saveResolvedFile(
+          current,
+          request,
+          {
+            fileId: deriveCodeFileId(current.id, selected.checkoutId, request.relativePath),
+            rootPath: selected.canonicalRoot,
+            rootIdentity: { device: selected.device, inode: selected.inode },
+          },
+          undefined,
+          actor,
+          files,
+        ),
+      thread: current,
+      windowId: authenticatedWindowId,
+      command,
+      ports,
+      signal: signal ?? new AbortController().signal,
+      now: () => Date.parse(this.#clock()),
+      failure: (category, message) => this.#failure(category, message),
+      current: () => {
+        if (
+          signal?.aborted ||
+          isRoutineHostScope(authenticatedWindowId) ||
+          !admitted() ||
+          !ports.canAccess(authenticatedWindowId, current.projectId)
+        )
+          throw this.#failure("unauthorized", "Only the owner can select thread repositories.");
+        const live = this.#persistence.readCodeThread(current.id);
+        const project = this.#persistence.readProject?.(current.projectId);
+        const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
+        if (
+          live?.version !== expectedVersion ||
+          live.version !== current.version ||
+          live.projectId !== current.projectId ||
+          live.bindingRevisionId !== current.bindingRevisionId ||
+          live.checkoutId !== current.checkoutId ||
+          this.#moveHeld?.(current.id) ||
+          project?.type !== "code" ||
+          project.lifecycle !== "active" ||
+          project.bindingHistory.at(-1)?.revisionId !== current.bindingRevisionId ||
+          project.bindingHistory.at(-1)?.currentBinding.canonicalRoot !==
+            project.binding.canonicalRoot
+        )
+          throw this.#failure("stale", "This thread or its folder changed. Reload the thread.");
+        if (
+          live.lifecycle !== "active" ||
+          live.markedDoneAt !== undefined ||
+          live.completedAt !== undefined ||
+          checkout?.kind !== "plain-folder" ||
+          checkout.availability !== "available" ||
+          checkout.repositoryId !== live.repositoryId
+        )
+          throw this.#failure(
+            "unavailable",
+            "Select repositories on an active plain-folder thread.",
+          );
+        const effective = this.#sessionAuthority.effectiveThread(authenticatedWindowId, live);
+        return {
+          project,
+          strict: this.#isThreadStrict(live),
+          posture:
+            agent === undefined
+              ? effective.executionPolicy
+              : clampTurnAccessPosture({
+                  thread: live.executionPolicy,
+                  requested: clampTurnAccessPosture({
+                    thread: effective.executionPolicy,
+                    requested: agent.posture,
+                  }),
+                }),
+        };
+      },
+      commit: (version, snapshot) =>
+        this.#append(
+          REPOSITORY_SELECTION_STREAM,
+          current.id,
+          version,
+          REPOSITORIES_SELECTED,
+          snapshot,
+          actor,
+        ),
+    });
+  }
+
   async execute(
     authenticatedWindowId: WindowId,
     input: unknown,
@@ -3440,6 +3650,7 @@ export class CodeService {
         if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
           throw this.#failure("unauthorized", "Managed Code thread creation is unauthorized.");
         }
+        this.#assertScratchStart(command.projectId, authenticatedWindowId);
         if (this.#persistence.readCodeThread(command.threadId) !== undefined) {
           throw this.#failure("conflict", "Code thread already exists.");
         }
@@ -3806,6 +4017,11 @@ export class CodeService {
         if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
           throw this.#failure("unauthorized", "Code Project checkout is unauthorized.");
         }
+        const checkScratch = this.#assertScratchStart(
+          command.projectId,
+          authenticatedWindowId,
+          executionContext,
+        );
         let prepared;
         try {
           prepared = await this.#checkouts.observe(authenticatedWindowId, command.projectId);
@@ -3817,6 +4033,7 @@ export class CodeService {
               : "The bound Code repository is unavailable.",
           );
         }
+        checkScratch?.();
         if (
           !repeatsJournaledCheckout(
             this.#persistence.readCodeCheckout(prepared.checkout.id),
@@ -4135,6 +4352,12 @@ export class CodeService {
       }
       if (command.kind === "create-code-thread") {
         await this.#authorizeThread(authenticatedWindowId, command.thread);
+        const checkScratch = this.#assertScratchStart(
+          command.thread.projectId,
+          authenticatedWindowId,
+          executionContext,
+          command.thread,
+        );
         // Choosing Claude artifacts turns on the runtime's telemetry, so only
         // the change command, which a paired device cannot send with it, may
         // make that choice; a create carrying it would skip that refusal.
@@ -4321,6 +4544,7 @@ export class CodeService {
               "This provider cannot keep the sandbox at Full access.",
             );
         }
+        checkScratch?.();
         executionContext?.onCreationBoundary?.();
         if (openingConversation) {
           const { projectId } = thread;
@@ -4430,6 +4654,18 @@ export class CodeService {
       const current = this.#persistence.readCodeThread(command.threadId);
       if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
       await this.#authorizeThread(authenticatedWindowId, current);
+      if (isThreadRepositoryCommand(command)) {
+        return await this.#repositoryCommand(
+          authenticatedWindowId,
+          current,
+          command,
+          signal,
+          actor,
+          () =>
+            (actor?.kind === "local-user" || actor?.kind === "remote-device") &&
+            executionContext?.ownerAdmissionCurrent?.() === true,
+        );
+      }
       const gitlabRefusal = await this.#gitlabPullRequestRefusal(current, command);
       if (gitlabRefusal !== undefined) throw this.#failure("invalid", gitlabRefusal);
       if (
@@ -6357,6 +6593,7 @@ export class CodeService {
    * after the authority that opened it is gone.
    */
   revokeWindow(windowId: WindowId): void {
+    this.#repositoryActivity.revokeWindow(windowId);
     const open = this.#openWatches.get(String(windowId));
     if (open === undefined) return;
     this.#openWatches.delete(String(windowId));
@@ -6859,10 +7096,21 @@ export class CodeService {
           );
     if (root === undefined)
       throw this.#failure("unavailable", "Code file authority is unavailable.");
+    return this.#saveResolvedFile(thread, input, root, server, actor);
+  }
+
+  async #saveResolvedFile(
+    thread: CodeThread,
+    input: CodeSaveFileInput,
+    root: CodeFileRootResolution | { readonly fileId: CodeFileId },
+    server: CodeServerCheckoutPort | undefined,
+    actor: EventActor | undefined,
+    selectedFiles?: Pick<CodeFileService, "save">,
+  ): Promise<CodeFileSaveResultEnvelope> {
     const existingFile = this.#persistence.readCodeFileReference(root.fileId);
     if (
       existingFile !== undefined &&
-      (existingFile.threadId !== thread.id || existingFile.checkoutId !== checkout.id)
+      (existingFile.threadId !== thread.id || existingFile.checkoutId !== input.checkoutId)
     ) {
       throw this.#failure("invalid", "Code file identity is invalid.");
     }
@@ -6878,8 +7126,9 @@ export class CodeService {
     const saving = decodeCodeFileReference({
       id: root.fileId,
       threadId: thread.id,
-      checkoutId: checkout.id,
-      relativePath: input.relativePath,
+      checkoutId: input.checkoutId,
+      // A selected file never resolves relative to the primary checkout.
+      ...(selectedFiles === undefined ? { relativePath: input.relativePath } : {}),
       digest: attemptedDigest,
       byteLength: attemptedBytes.byteLength,
       state: "saving",
@@ -6910,7 +7159,7 @@ export class CodeService {
               expectedDigest: input.expectedDigest,
             })
           : "rootPath" in root
-            ? await this.#files.save({
+            ? await (selectedFiles ?? this.#files).save({
                 rootPath: root.rootPath,
                 rootIdentity: root.rootIdentity,
                 path: pathInResolvedRoot(root, input.relativePath),
@@ -7030,6 +7279,12 @@ export class CodeService {
     }
     if (destination.type !== "code") {
       throw this.#failure("invalid", THREAD_MOVE_REFUSALS["different-mode"]);
+    }
+    if (source.origin === "scratch" || destination.origin === "scratch") {
+      throw this.#failure(
+        "invalid",
+        "Turn the private folder into a Project before moving threads.",
+      );
     }
     if (
       this.#isProviderModelAllowed?.({
@@ -8153,6 +8408,50 @@ export class CodeService {
     if (this.#persistence.readThreadIdModes(String(threadId)).length > 0) {
       throw this.#failure("conflict", THREAD_ID_IN_USE_MESSAGE);
     }
+  }
+
+  /** An archived thread still owns its private folder. Recheck after preparation before writing. */
+  #assertScratchStart(
+    projectId: ProjectId,
+    windowId: WindowId,
+    context?: CodeServiceExecutionContext,
+    thread?: CodeThread,
+  ): (() => void) | undefined {
+    const project = this.#persistence.readProject?.(projectId);
+    if (project?.type !== "code" || project.origin !== "scratch") return undefined;
+    const check = () => {
+      if (
+        isRoutineHostScope(windowId) ||
+        context?.ownerAdmissionCurrent?.() !== true ||
+        (context.actor?.kind !== "local-user" && context.actor?.kind !== "remote-device") ||
+        context.coordinatorThreadId !== undefined ||
+        thread?.forkedFrom !== undefined ||
+        thread?.linkedCheckouts !== undefined ||
+        this.#access.canAccessProject(windowId, projectId) !== true
+      ) {
+        throw this.#failure(
+          "unauthorized",
+          "Only the owner can start a thread in a private folder.",
+        );
+      }
+      const live = this.#persistence.readProject?.(projectId);
+      if (
+        live?.type !== "code" ||
+        live.origin !== "scratch" ||
+        live.version !== project.version ||
+        live.lifecycle !== "active" ||
+        this.#persistence.readCodeSettings()?.settings.requireGitRepository ||
+        (thread !== undefined &&
+          (this.#persistence.readCodeCheckout(thread.checkoutId)?.kind !== "plain-folder" ||
+            live.bindingHistory.at(-1)?.revisionId !== thread.bindingRevisionId))
+      ) {
+        throw this.#failure("stale", "The private folder changed. Choose No project again.");
+      }
+      if (this.#hasThreadHistory?.(projectId) !== false)
+        throw this.#failure("conflict", "This private folder already has a thread.");
+    };
+    check();
+    return check;
   }
 
   #mapFailure(error: unknown): CodeServiceError {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CANVAS_SCHEMA_VERSION } from "./canvasIdentity";
 import {
   CANVAS_SKILL_MAX_LOOKS,
   CANVAS_SKILL_MAX_TEMPLATES,
@@ -280,7 +281,7 @@ describe("CanvasSkillContribution contract", () => {
         })),
       },
       { looks: [{ ...look, brand: { ...look.brand, "colour-primary": "#000000" } }, look] },
-      { templates: [{ ...template, schemaVersion: 37 }, template] },
+      { templates: [{ ...template, schemaVersion: CANVAS_SCHEMA_VERSION + 1 }, template] },
     ]) {
       const decoded = decodeCanvasSkillContribution({ ...contribution, ...extra });
       expect(decoded.layouts).toEqual(whole.layouts);
@@ -294,7 +295,7 @@ describe("CanvasSkillContribution contract", () => {
     for (const entry of [
       { ...template, blocks: [] },
       { ...template, sourceManifest: [] },
-      { ...template, schemaVersion: 37 },
+      { ...template, schemaVersion: CANVAS_SCHEMA_VERSION + 1 },
       { ...template, blocks: [{ blockId: "x", schemaVersion: 1, kind: "hologram" }] },
     ]) {
       expect(() => decodeCanvasSkillTemplate(entry)).toThrow();

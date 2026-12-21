@@ -138,6 +138,21 @@ describe("canvasRecipeStarterBlocks", () => {
     expect(() => validateCanvasDefinition(definitionWith([block]))).not.toThrow();
   });
 
+  it("opens a whiteboard slot as a board with one note to write over", () => {
+    const board = decodeCanvasDocumentRecipe({
+      id: "workshop-board",
+      title: "Workshop board",
+      whenToUse: "When someone wants to brainstorm.",
+      skeleton: [{ kind: "whiteboard", role: "Notes clustered in sections." }],
+    });
+    const [block] = canvasRecipeStarterBlocks(board);
+    expect(block).toMatchObject({ kind: "whiteboard", title: "Workshop board" });
+    if (block?.kind !== "whiteboard") throw new Error("Expected a whiteboard block.");
+    expect(block.items).toHaveLength(1);
+    expect(block.items[0]).toMatchObject({ type: "note", x: 0, y: 0 });
+    expect(() => validateCanvasDefinition(definitionWith([block]))).not.toThrow();
+  });
+
   it("is a valid document at the current Canvas schema", () => {
     expect(() =>
       decodeCanvasDefinition({

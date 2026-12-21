@@ -14,6 +14,8 @@ export interface CodeBlockProps {
   readonly code: string;
   /** The fence's language tag, when the author gave one. */
   readonly language?: string | undefined;
+  /** Draws the code with no copy control, as a slide does. */
+  readonly still?: boolean | undefined;
 }
 
 type CopyState = "idle" | "copied" | "refused";
@@ -38,37 +40,45 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
     return () => clearTimeout(timer);
   }, [state]);
 
+  const language =
+    props.language === undefined ? null : (
+      <span className="code-block__language">{props.language}</span>
+    );
   return (
     <div className="code-block">
-      <div className="code-block__header">
-        {props.language === undefined ? null : (
-          <span className="code-block__language">{props.language}</span>
-        )}
-        <OctantButton
-          aria-label={
-            state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy code"
-          }
-          className="code-block__copy"
-          onClick={() => {
-            void copyToClipboard(props.code).then((copied) =>
-              setState(copied ? "copied" : "refused"),
-            );
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          {state === "copied" ? (
-            <Check aria-hidden="true" size={16} />
-          ) : (
-            <Copy aria-hidden="true" size={16} />
-          )}
-          <span>{copyLabel(state)}</span>
-        </OctantButton>
-        <span className="sr-only" role="status">
-          {state === "copied" ? "Code copied" : state === "refused" ? "Could not copy code" : ""}
-        </span>
-      </div>
+      {props.still === true ? (
+        language === null ? null : (
+          <div className="code-block__header">{language}</div>
+        )
+      ) : (
+        <div className="code-block__header">
+          {language}
+          <OctantButton
+            aria-label={
+              state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy code"
+            }
+            className="code-block__copy"
+            onClick={() => {
+              void copyToClipboard(props.code).then((copied) =>
+                setState(copied ? "copied" : "refused"),
+              );
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {state === "copied" ? (
+              <Check aria-hidden="true" size={16} />
+            ) : (
+              <Copy aria-hidden="true" size={16} />
+            )}
+            <span>{copyLabel(state)}</span>
+          </OctantButton>
+          <span className="sr-only" role="status">
+            {state === "copied" ? "Code copied" : state === "refused" ? "Could not copy code" : ""}
+          </span>
+        </div>
+      )}
       <pre className="code-block__pre">
         <code>
           {display === undefined ? (
@@ -94,7 +104,7 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
   );
 });
 
-interface ColorizedDisplay {
+export interface ColorizedDisplay {
   readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   /** Plain text appended after the last highlighted prefix while streaming. */
   readonly tail: string;
@@ -114,7 +124,7 @@ const STREAM_COLORIZE_DELAY_MS = 150;
  * painted with the uncolored trailing delta appended after it and re-colorizes
  * on a brief debounce so each streaming tick never flashes plain text.
  */
-function useColorizedLines(
+export function useColorizedLines(
   code: string,
   language: string | undefined,
   colors: EditorColorProjection,

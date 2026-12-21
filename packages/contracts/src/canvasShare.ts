@@ -15,6 +15,13 @@ import {
   CANVAS_MAX_FLOW_EDGES,
   CANVAS_MAX_FLOW_LABEL_LENGTH,
   CANVAS_MAX_DECK_SLIDES,
+  CANVAS_MAX_DECK_LABEL_LENGTH,
+  CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH,
+  CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH,
+  CANVAS_DECK_LEGACY_SLIDE_KINDS,
+  CanvasDeckSlideLayout,
+  CanvasImageAspect,
+  CanvasImageFocus,
   CANVAS_MAX_FLOW_ANNOTATIONS,
   CANVAS_MAX_FLOW_ANNOTATION_LENGTH,
   CANVAS_MAX_FLOW_SCREENS,
@@ -57,6 +64,12 @@ import {
   CanvasBlock,
   CanvasSpreadsheetCurrencyCode,
   CanvasSpreadsheetErrorCode,
+  CanvasWhiteboardConnector,
+  CanvasWhiteboardItem,
+  CanvasWhiteboardSection,
+  CANVAS_MAX_WHITEBOARD_CONNECTORS,
+  CANVAS_MAX_WHITEBOARD_ITEMS,
+  CANVAS_MAX_WHITEBOARD_SECTIONS,
   CanvasDesignBrand,
   canvasBrandScheme,
   canvasBrandUsesLookFields,
@@ -65,6 +78,10 @@ import {
   CanvasDesignMarkup,
   CanvasDesignSize,
   CanvasDesignTheme,
+  CANVAS_DESIGN_KIT_LIBRARIES,
+  CanvasDesignKitLibrary,
+  CANVAS_MAX_DESIGN_DATA_SOURCES,
+  CanvasDesignDataSource,
   CanvasDiagramLayoutKind,
   canvasChoiceUsesDecisionForm,
   canvasFlowUsesAnnotations,
@@ -103,6 +120,11 @@ import {
   CANVAS_MAX_DESIGN_ASSETS,
   CanvasDesignAssetId,
   CanvasDesignAssetMediaType,
+  CANVAS_MAX_DOCUMENT_BYLINE_LENGTH,
+  CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH,
+  CANVAS_MAX_FIGURE_CAPTION_LENGTH,
+  CanvasDocumentSetup,
+  CanvasDocumentStatus,
   type CanvasDefinition,
   type CanvasVersion,
 } from "./canvas";
@@ -206,9 +228,46 @@ export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
 // Canvas's look (its design system's brand, when that names its scheme) as
 // `look`, and a design's brand may name its scheme and the bundled faces.
 export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
-export const CANVAS_SHARE_SCHEMA_VERSION = 22 as const;
+// Version 23 accompanies Canvas schema version 37: a shared deck carries each
+// slide's title, takeaway, and layout, the deck's header and footer, and an
+// image its focus and aspect. A slide's builds and the deck's transition stay
+// behind: a share draws each slide as its last step shows it, and a public
+// link moves between slides by its links without motion. A video's poster
+// moment stays too, with the video bytes it names.
+export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
+export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
+// Version 24 accompanies Canvas schema version 38: a shared running design
+// carries its brand, which a running frame on the share is drawn in, and the
+// kit libraries it names. The public share service does not hold the kit, so
+// it says such a design cannot run there rather than running it without.
+export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
+export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
+// Version 25 accompanies Canvas schema version 39: a share carries the
+// document's header (subtitle, byline, date, and status), whether it begins
+// with a contents list, its numbered figures' captions, and its footnotes,
+// each resolved by the host so the service draws them without numbering
+// anything itself.
+export const CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION = 25;
+// Version 26 accompanies Canvas schema version 44: a shared running design may
+// name React from the kit. Its JSX leaves as written, as the rest of its
+// markup does, and a design's components stay behind, because their
+// instances are already drawn in its frames.
+export const CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION = 26;
+export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requires Canvas share version ${String(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION)}.`;
+// Version 27 accompanies Canvas schema version 45: a shared whiteboard, which
+// leaves as drawn data, the same as a diagram.
+export const CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION = 27;
+export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION)}.`;
+// Version 28 accompanies Canvas schema version 47: a shared running design
+// names the tables and sheets it reads, which leave with the share as blocks
+// of their own, so the authenticated viewer writes the share's own values
+// into its page. A design's motion (Canvas version 46) stays behind: a share
+// runs the page, and only a recording needs to know how long it plays.
+export const CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION = 28;
+export const CANVAS_SHARE_DESIGN_DATA_REQUIREMENT = `A design that reads the Canvas's tables and sheets requires Canvas share version ${String(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 28 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 35 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 47 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -231,9 +290,64 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   19,
   20,
   21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
+
+const shareSafeText = (maximum: number) =>
+  boundedNonEmptyText(maximum).check(
+    Schema.makeFilter((value) => isCanvasShareSafeText(value), {
+      message: "Shared document text must not contain secrets or host paths.",
+    }),
+  );
+
+/** One numbered figure or table as a share draws it: its number and caption. */
+export const CanvasShareFigure = Schema.Struct({
+  blockId: boundedToken("CanvasBlockId"),
+  label: shareSafeText(32),
+  caption: shareSafeText(CANVAS_MAX_FIGURE_CAPTION_LENGTH),
+});
+export type CanvasShareFigure = typeof CanvasShareFigure.Type;
+
+/**
+ * The most notes a share carries and the longest one reads. The host's write
+ * policy holds a document's footnotes to the same numbers, so what it admits
+ * it can share.
+ */
+export const CANVAS_SHARE_MAX_FOOTNOTES = 512;
+export const CANVAS_SHARE_MAX_FOOTNOTE_LENGTH = 4_000;
+
+/** One footnote, numbered across the document, as plain text. */
+export const CanvasShareFootnote = Schema.Struct({
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_SHARE_MAX_FOOTNOTES })),
+  text: shareSafeText(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH),
+});
+export type CanvasShareFootnote = typeof CanvasShareFootnote.Type;
+
+/**
+ * The finished-document parts a share draws, from share version 25, resolved
+ * by the host: the header under the title, whether a contents list leads,
+ * each figure's number and caption, and the footnotes. The page setup is
+ * the printer's and stays on the host.
+ */
+export const CanvasShareDocumentSetup = Schema.Struct({
+  subtitle: Schema.optional(shareSafeText(CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH)),
+  byline: Schema.optional(shareSafeText(CANVAS_MAX_DOCUMENT_BYLINE_LENGTH)),
+  date: Schema.optional(CanvasDocumentSetup.fields.date),
+  status: Schema.optional(CanvasDocumentStatus),
+  contents: Schema.optional(Schema.Literal(true)),
+  figures: Schema.optional(Schema.Array(CanvasShareFigure).check(Schema.isMaxLength(128))),
+  notes: Schema.optional(
+    Schema.Array(CanvasShareFootnote).check(Schema.isMaxLength(CANVAS_SHARE_MAX_FOOTNOTES)),
+  ),
+});
+export type CanvasShareDocumentSetup = typeof CanvasShareDocumentSetup.Type;
 
 export const CanvasExportId = brandedUuid("CanvasExportId");
 export type CanvasExportId = typeof CanvasExportId.Type;
@@ -1112,6 +1226,10 @@ export const CanvasStaticExportBlock = Schema.Union([
     caption: Schema.optional(ExportText),
     /** The picture, from share version 18: one of the document's `images`. */
     imageRef: Schema.optional(CanvasShareImageRef),
+    /** What stays in frame when a slide crops it, from share version 23. */
+    focus: Schema.optional(CanvasImageFocus),
+    /** The aspect a slide draws it at, from share version 23. */
+    aspect: Schema.optional(CanvasImageAspect),
   }), // Layout groups carry only block ids and short pane labels, so they leave
   // as the author wrote them; the blocks they name are shared beside them.
   Schema.Struct({
@@ -1152,6 +1270,20 @@ export const CanvasStaticExportBlock = Schema.Union([
     theme: Schema.optional(CanvasDesignTheme),
     brand: Schema.optional(CanvasDesignBrand),
     runsScript: Schema.optional(Schema.Literal(true)),
+    /** From share version 24, the kit libraries a running design names. */
+    libraries: Schema.optional(
+      Schema.Array(CanvasDesignKitLibrary).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(CANVAS_DESIGN_KIT_LIBRARIES.length),
+      ),
+    ),
+    /** From share version 28, the tables and sheets a running design reads. */
+    data: Schema.optional(
+      Schema.Array(CanvasDesignDataSource).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(CANVAS_MAX_DESIGN_DATA_SOURCES),
+      ),
+    ),
     styles: Schema.optional(CanvasDesignMarkup),
     frames: Schema.Array(CanvasDesignFrame).check(
       Schema.isMinLength(1),
@@ -1172,17 +1304,29 @@ export const CanvasStaticExportBlock = Schema.Union([
       ).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
     ),
   }), // A deck carries references and the presenter's notes never leave, so a
-  // shared deck walks its slides without the notes panel.
+  // shared deck walks its slides without the notes panel. From share version
+  // 23 a slide carries its title, takeaway, and layout and the deck its
+  // running header and footer; builds and the transition stay behind, because
+  // a share draws each slide as its last step shows it.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("deck"),
     title: ExportLabel,
+    header: Schema.optional(ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_LABEL_LENGTH))),
+    footer: Schema.optional(ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_LABEL_LENGTH))),
     slides: Schema.Array(
       Schema.Struct({
         slideId: boundedToken("CanvasNodeId"),
         blockId: boundedToken("CanvasBlockId"),
         frameId: Schema.optional(CanvasDesignFrameId),
         variantId: Schema.optional(boundedToken("CanvasMockupVariantId")),
+        title: Schema.optional(
+          ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH)),
+        ),
+        takeaway: Schema.optional(
+          ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH)),
+        ),
+        layout: Schema.optional(CanvasDeckSlideLayout),
       }),
     ).check(Schema.isMinLength(2), Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES)),
   }), // A choice leaves as its questions. It carries no answer, and the reader
@@ -1425,6 +1569,26 @@ export const CanvasStaticExportBlock = Schema.Union([
         Schema.isBetween({ minimum: CANVAS_MIN_MAP_HEIGHT, maximum: CANVAS_MAX_MAP_HEIGHT }),
       ),
     ),
+  }), // A shared whiteboard is the live block as it stands: positions, closed
+  // sets, and bounded text, none of which resolves against the host. The share
+  // policy runs the secret filter over its text.
+  Schema.Struct({
+    ...exportBlockFields,
+    kind: Schema.Literal("whiteboard"),
+    title: Schema.optional(ExportNonEmptyText.check(Schema.isMaxLength(160))),
+    items: Schema.NonEmptyArray(CanvasWhiteboardItem).check(
+      Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_ITEMS),
+    ),
+    connectors: Schema.optional(
+      Schema.Array(CanvasWhiteboardConnector).check(
+        Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_CONNECTORS),
+      ),
+    ),
+    sections: Schema.optional(
+      Schema.Array(CanvasWhiteboardSection).check(
+        Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_SECTIONS),
+      ),
+    ),
   }),
 ]);
 export type CanvasStaticExportBlock = typeof CanvasStaticExportBlock.Type;
@@ -1457,6 +1621,8 @@ export const CanvasStaticExportDocument = Schema.Struct({
   ),
   /** The Canvas's look, from share version 22. */
   look: Schema.optional(CanvasDesignBrand),
+  /** The document's header, figures, and notes, from share version 25. */
+  document: Schema.optional(CanvasShareDocumentSetup),
   threatModelId: Schema.Literals([
     "canvas-share-static-export-v1",
     "canvas-share-authenticated-snapshot-v1",
@@ -1477,7 +1643,13 @@ export const CanvasStaticExportDocument = Schema.Struct({
     Schema.makeFilter((document) => canvasShareLookIsAdmitted(document, document.schemaVersion), {
       message:
         "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
-    }), // Same version gate as the live definition: mockup blocks are declared by
+    }),
+    Schema.makeFilter(
+      (document) =>
+        document.schemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
+        document.document === undefined,
+      { message: "A shared document header, figures, or notes require Canvas share version 25." },
+    ), // Same version gate as the live definition: mockup blocks are declared by
     // share version 2, which accompanies Canvas schema version 3. A v1
     // document carrying one is refused at decode, not partially rendered.
     Schema.makeFilter(
@@ -1581,7 +1753,118 @@ export const CanvasStaticExportDocument = Schema.Struct({
           "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, video or spreadsheet blocks require Canvas share version 19, and map blocks require Canvas share version 21.",
       },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareDeckKitIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DECK_KIT_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareRunningKitIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_RUNNING_KIT_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareReactPrototypesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareWhiteboardIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_WHITEBOARD_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareDesignDataIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DESIGN_DATA_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
+export function canvasShareRunningKitIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) =>
+        block.kind === "design" &&
+        (block.libraries !== undefined || (block.runsScript === true && block.brand !== undefined)),
+    )
+  );
+}
+
+/** Whether a share's blocks fit its version: a design that reads data needs share version 28. */
+export function canvasShareDesignDataIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.data !== undefined)
+  );
+}
+
+/** Whether a share's blocks fit its version: a whiteboard needs share version 27. */
+export function canvasShareWhiteboardIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "whiteboard")
+  );
+}
+
+/** Whether a share's blocks fit its version: React from the kit needs share version 26. */
+export function canvasShareReactPrototypesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.libraries?.includes("react") === true)
+  );
+}
+
+/** Whether a share's blocks fit its version: the deck kit needs share version 23. */
+export function canvasShareDeckKitIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) =>
+        canvasShareBlockUsesDeckKit(block) || canvasShareBlockShowsNewSlideKind(block, blocks),
+    )
+  );
+}
+
+/** Whether a shared block carries a field share version 23 introduced. */
+export function canvasShareBlockUsesDeckKit(block: CanvasStaticExportBlock): boolean {
+  if (block.kind === "image") return block.focus !== undefined || block.aspect !== undefined;
+  if (block.kind !== "deck") return false;
+  return (
+    block.header !== undefined ||
+    block.footer !== undefined ||
+    block.slides.some(
+      (slide) =>
+        slide.title !== undefined || slide.takeaway !== undefined || slide.layout !== undefined,
+    )
+  );
+}
+
+const SHARE_LEGACY_SLIDE_KINDS: ReadonlySet<string> = new Set(CANVAS_DECK_LEGACY_SLIDE_KINDS);
+
+/** Whether a shared deck shows a block of a kind decks learned at share version 23. */
+function canvasShareBlockShowsNewSlideKind(
+  block: CanvasStaticExportBlock,
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+): boolean {
+  if (block.kind !== "deck") return false;
+  const kinds = new Map(blocks.map((candidate) => [String(candidate.blockId), candidate.kind]));
+  return block.slides.some((slide) => {
+    const kind = kinds.get(String(slide.blockId));
+    return kind !== undefined && !SHARE_LEGACY_SLIDE_KINDS.has(kind);
+  });
+}
 export type CanvasStaticExportDocument = typeof CanvasStaticExportDocument.Type;
 
 /**

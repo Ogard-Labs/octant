@@ -26,6 +26,7 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
+import { ProjectThreadStatus } from "./ProjectThreadList";
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 
@@ -160,68 +161,35 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.queryByText("Archive")).toBeNull();
   });
 
-  it("tells Work when the only Projects are Code Projects", async () => {
+  it("lists Projects together but reorders only against a Project of the same kind", async () => {
     const user = userEvent.setup();
-    const onSwitch = vi.fn();
+    const onReorder = vi.fn();
+    const code = {
+      ...chatProjectA,
+      id: "33333333-3333-4333-8333-333333333333" as ProjectId,
+      type: "code",
+      name: "Desktop",
+      binding: { canonicalRoot: "/desktop" },
+    } as ProjectSummary;
     render(
       <ProjectSidebarSection
-        addProjectLabel="folder"
+        activityMode="all"
         archivedProjects={[]}
         availabilityByProject={new Map()}
-        onAddProject={vi.fn()}
         onArchive={vi.fn()}
         onMove={vi.fn()}
         onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
+        onReorder={onReorder}
         onRestore={vi.fn()}
-        otherModeProjectsHint={{
-          actionLabel: "Switch to Code",
-          message: "Your Projects are in Code.",
-          onSwitch,
-        }}
-        projects={[]}
+        projects={[chatProjectA, code, chatProjectB]}
       />,
     );
 
-    expect(screen.getByText(/Your Projects are in Code\./)).toBeVisible();
-    expect(screen.queryByText(/No Projects yet\./)).toBeNull();
-    expect(screen.getByRole("button", { name: "Add folder" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Switch to Code" }));
-    expect(onSwitch).toHaveBeenCalledOnce();
-  });
-
-  it("still tells Work the Projects are in Code when the saved view groups by something else", () => {
-    window.localStorage.clear();
-    chooseProjectTree();
-    window.localStorage.setItem(
-      "octant.work.project-view-preferences.v1",
-      JSON.stringify({ filters: { grouping: "none" } }),
-    );
-
-    render(
-      <ProjectSidebarSection
-        addProjectLabel="folder"
-        archivedProjects={[]}
-        availabilityByProject={new Map()}
-        onAddProject={vi.fn()}
-        onArchive={vi.fn()}
-        onMove={vi.fn()}
-        onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
-        onRestore={vi.fn()}
-        otherModeProjectsHint={{
-          actionLabel: "Switch to Code",
-          message: "Your Projects are in Code.",
-          onSwitch: vi.fn(),
-        }}
-        projectViewsEnabled
-        projectViewsMode="work"
-        projects={[]}
-      />,
-    );
-
-    expect(screen.getByText(/Your Projects are in Code\./)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Switch to Code" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project actions for Desktop" })).toBeVisible();
+    screen.getByRole("button", { name: "Project actions for Test" }).focus();
+    await user.keyboard("{ArrowDown}");
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    expect(onReorder).toHaveBeenCalledWith(chatProjectA.id, false, undefined, chatProjectB.id);
   });
 
   it("does not say No Projects yet when a saved view hides every Project in the mode", () => {
@@ -253,11 +221,6 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        otherModeProjectsHint={{
-          actionLabel: "Switch to Code",
-          message: "Your Projects are in Code.",
-          onSwitch: vi.fn(),
-        }}
         projectViewsEnabled
         projectViewsMode="work"
         projects={[chatProjectA]}
@@ -668,6 +631,8 @@ describe("ProjectSidebarSection chat thread nesting", () => {
   it("keeps an unavailable thread list actionable without hiding Projects", async () => {
     const user = userEvent.setup();
     const onRetryThreads = vi.fn();
+    const onRetryOther = vi.fn();
+    const onRetryLoading = vi.fn();
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -677,19 +642,36 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        onRetryThreads={onRetryThreads}
         projects={[chatProjectA]}
-        threadErrorMessage="Unfiled threads are unavailable."
-        threadStatus="unavailable"
+        threadsPending
+        threadNotices={
+          <ProjectThreadStatus
+            sources={[
+              {
+                status: "unavailable",
+                errorMessage: "The host refused the list.",
+                onRetry: onRetryThreads,
+              },
+              {
+                status: "unavailable",
+                errorMessage: "The host refused the list.",
+                onRetry: onRetryOther,
+              },
+              { status: "loading", onRetry: onRetryLoading },
+            ]}
+          />
+        }
       />,
     );
 
     expect(screen.getByRole("button", { name: "Collapse Test" })).toBeVisible();
     expect(screen.getByRole("status", { name: "Thread list status" })).toHaveTextContent(
-      "Unfiled threads are unavailable.",
+      /^The host refused the list\.\s*Retry threads$/,
     );
     await user.click(screen.getByRole("button", { name: "Retry threads" }));
     expect(onRetryThreads).toHaveBeenCalledOnce();
+    expect(onRetryOther).toHaveBeenCalledOnce();
+    expect(onRetryLoading).not.toHaveBeenCalled();
   });
 });
 
@@ -1362,7 +1344,7 @@ describe("ProjectSidebarSection activity view", () => {
       onDrop: (source, destination) => {
         const row = rows.current.get(source.dragKey);
         if (row !== undefined && destination.kind === "sidebar") {
-          runSidebarRowDrop(destination.action, row.rowId, props.handlers);
+          runSidebarRowDrop(destination.action, row, props.handlers);
         }
       },
     });
@@ -1602,6 +1584,69 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
+  it.each(["status", "off", "on"])(
+    "routes the mixed list by row and protects Tools off threads in arrangement %s",
+    (arrangement) => {
+      window.localStorage.clear();
+      window.localStorage.setItem("octant.sidebar.activity-view.v1.all", arrangement);
+      const drag = sidebarDrag();
+      const select = vi.fn();
+      const pin = vi.fn();
+      const file = new File(["notes"], "notes.md", { type: "text/markdown" });
+      const dataTransfer = { types: ["Files"], files: [file], dropEffect: "none" };
+      render(
+        <SidebarThreadDragContext.Provider value={drag}>
+          <ProjectSidebarSection
+            activityMode="all"
+            archivedProjects={[]}
+            availabilityByProject={new Map()}
+            onArchive={vi.fn()}
+            onMove={vi.fn()}
+            onProjectOpen={vi.fn()}
+            onReorder={vi.fn()}
+            onRestore={vi.fn()}
+            onSelectThread={select}
+            projects={[]}
+            threadActions={{
+              byMode: { chat: { onPinThread: pin }, code: {}, work: { onPinThread: pin } },
+            }}
+            threads={[
+              { mode: "chat", threadId: "read", title: "Read only", toolsOff: true },
+              { mode: "work", threadId: "work", title: "Work notes" },
+              { mode: "code", threadId: "code", title: "Code notes" },
+            ]}
+            unfiledLabel="No Project"
+          />
+        </SidebarThreadDragContext.Provider>,
+      );
+      const read = screen.getByRole("button", { name: /Read only/ });
+      fireEvent.pointerDown(read, { button: 0, pointerId: 1 });
+      fireEvent.dragOver(read, { dataTransfer });
+      fireEvent.drop(read, { dataTransfer });
+      expect(read).not.toHaveAttribute("data-file-drop-over");
+      expect(drag.beginThreadDrag).not.toHaveBeenCalled();
+      expect(drag.offerFiles).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      fireEvent.click(read);
+      expect(select).toHaveBeenCalledWith("read", "chat");
+      fireEvent.click(screen.getByRole("button", { name: /Code notes/ }));
+      expect(select).toHaveBeenCalledWith("code", "code");
+      // Only Work offers the pin here. The Tools off conversation has no row menu.
+      fireEvent.click(screen.getByRole("button", { name: "Pin thread" }));
+      expect(pin).toHaveBeenCalledExactlyOnceWith("work", true);
+      const work = screen.getByRole("button", { name: /Work notes/ });
+      fireEvent.pointerDown(work, { button: 0, pointerId: 2 });
+      expect(drag.beginThreadDrag).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ threadId: "work", mode: "work" }),
+      );
+      fireEvent.drop(work, { dataTransfer });
+      expect(select).toHaveBeenCalledWith("work", "work");
+      expect(drag.offerFiles).toHaveBeenCalledWith("work", [file], "work");
+      window.localStorage.clear();
+    },
+  );
+
   it("opens the thread and attaches files dropped on its row", () => {
     window.localStorage.clear();
     const drag = sidebarDrag();
@@ -1611,6 +1656,7 @@ describe("ProjectSidebarSection activity view", () => {
         drag,
         [
           {
+            mode: "code",
             projectId: String(chatProjectA.id),
             threadId: "thread-a",
             title: "Release notes",
@@ -1626,8 +1672,8 @@ describe("ProjectSidebarSection activity view", () => {
       expect(row).toHaveAttribute("data-file-drop-over", "true");
       fireEvent.drop(row, { dataTransfer });
 
-      expect(onSelectThread).toHaveBeenCalledWith("thread-a");
-      expect(drag.offerFiles).toHaveBeenCalledWith("thread-a", [file]);
+      expect(onSelectThread).toHaveBeenCalledWith("thread-a", "code");
+      expect(drag.offerFiles).toHaveBeenCalledWith("thread-a", [file], "code");
       expect(row).not.toHaveAttribute("data-file-drop-over");
 
       // A drag that carries no files, such as text, passes over the row.
@@ -4873,6 +4919,81 @@ describe("ProjectSidebarSection selecting several threads", () => {
 
   const rows = () => [...document.querySelectorAll<HTMLElement>("button[data-thread-id]")];
 
+  it.each(["status", "off"])(
+    "selects rows with the same id in different kinds independently in arrangement %s",
+    async (arrangement) => {
+      window.localStorage.setItem("octant.sidebar.activity-view.v1.all", arrangement);
+      const settleCode = vi.fn();
+      const settleWork = vi.fn();
+      const rename = vi.fn();
+      render(
+        <ProjectSidebarSection
+          activeThreadId="work:shared"
+          openThreadIds={["work:shared"]}
+          onRenameThread={rename}
+          activityMode="all"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[]}
+          threadActions={{
+            byMode: {
+              chat: {},
+              code: { onCompleteThread: settleCode },
+              work: { onCompleteThread: settleWork },
+            },
+            folderMode: "code",
+            folderMove: {
+              folders: [{ id: "f", name: "Releases" }],
+              folderIdForThread: vi.fn(),
+              onAssignFolder: vi.fn(),
+              onRemoveFromFolder: vi.fn(),
+            },
+          }}
+          threads={[
+            { mode: "code", threadId: "shared", title: "Code notes" },
+            { mode: "work", threadId: "shared", title: "Work notes" },
+          ]}
+          unfiledLabel="No Project"
+        />,
+      );
+      const [first, second] = rows();
+      if (!first || !second) throw new Error("Expected both threads in the sidebar.");
+      const active = rows().filter((row) => row.getAttribute("aria-current") === "page");
+      expect(active.map((row) => row.dataset.threadMode)).toEqual(["work"]);
+      act(() => first.focus());
+      fireEvent.click(first, { metaKey: true });
+      expect(first).toHaveAttribute("data-selected", "true");
+      expect(second).not.toHaveAttribute("data-selected");
+      fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+      expect(document.activeElement).toBe(second);
+      expect(second).toHaveAttribute("data-selected", "true");
+
+      fireEvent.contextMenu(second);
+      const menu = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+      expect(within(menu).queryByRole("menuitem", { name: /Move to folder/ })).toBeNull();
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Settle" }));
+      expect(settleCode).toHaveBeenCalledExactlyOnceWith("shared");
+      expect(settleWork).toHaveBeenCalledExactlyOnceWith("shared");
+
+      const code = rows().find((row) => row.dataset.threadMode === "code");
+      if (code === undefined) throw new Error("Expected the Code row.");
+      fireEvent.contextMenu(code);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+      const field = screen.getByRole("textbox", { name: "Rename thread" });
+      expect(field).toHaveValue("Code notes");
+      expect(screen.getByText("Work notes")).toBeVisible();
+      fireEvent.change(field, { target: { value: "Release notes" } });
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(rename).toHaveBeenCalledExactlyOnceWith("shared", "Release notes");
+    },
+  );
+
   it("selects the run of rows from the focused one to the one Shift-clicked and announces each as selected", () => {
     renderList({ onCompleteThread: vi.fn() });
     const drawn = rows();
@@ -5177,13 +5298,13 @@ describe("ProjectSidebarSection long Status list", () => {
   });
 
   it("Mod+1 to Mod+9 still find the list's first nine threads after it is scrolled", () => {
-    const threads = manyThreads(400);
+    const threads = manyThreads(400).map((thread) => ({ ...thread, mode: "chat" as const }));
     const list = renderInViewport(threads);
     try {
       list.scrollTo(200 * (ROW + 2));
       expect(list.drawnRows().length).toBeLessThan(40);
       expect(readSidebarThreadOrder().slice(0, 9)).toEqual(
-        threads.slice(0, 9).map((thread) => thread.threadId),
+        threads.slice(0, 9).map(({ mode, threadId }) => ({ mode, threadId })),
       );
     } finally {
       list.done();

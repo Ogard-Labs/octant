@@ -82,7 +82,7 @@ jobs:
 
       # Both smokes clone the fresh bundle into separate temporary directories.
       # An earlier smoke failure must still let the other one collect evidence.
-      - name: Bind only the owned fixture folder through normal Work Project UI
+      - name: Bind only the owned fixture folder from New thread
         if: ${{ !cancelled() && steps.package.outcome == 'success' && env.RUN_BROWSER == 'true' }}
         timeout-minutes: 5
         env:

@@ -1,5 +1,6 @@
 import {
   CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_DATA_BARS,
   CANVAS_MAX_SPREADSHEET_ROWS,
   CANVAS_MAX_SPREADSHEET_SHEETS,
   CANVAS_SCHEMA_VERSION,
@@ -9,12 +10,41 @@ import {
   type CanvasSpreadsheetBlock,
   type CanvasSpreadsheetCellValue,
   type CanvasSpreadsheetColumn,
+  type CanvasSpreadsheetDataBars,
   type CanvasSpreadsheetRow,
   type CanvasSpreadsheetSheet,
+  type CanvasSpreadsheetTotal,
 } from "@octant/contracts/canvas";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
+import {
+  ooxmlAttribute,
+  ooxmlEachElement,
+  ooxmlTags,
+  ooxmlText,
+  ooxmlTexts,
+} from "./canvasOoxmlArchive";
+import { spreadsheetSheetTotals, spreadsheetTotalsLabel } from "./canvasSpreadsheetSheetTools";
+import {
+  escapeXlsxText,
+  excelSerialToIsoDate,
+  isoDateToExcelSerial,
+  readXlsxSheetParts,
+  readXlsxStyleClasses,
+  readXlsxTotalsRows,
+  xlsxColsXml,
+  xlsxConditionalFormattingXml,
+  xlsxDataValidationsXml,
+  xlsxFormulaWithoutPrefixes,
+  xlsxFormulaWithPrefixes,
+  xlsxSheetViewXml,
+  xlsxStyleBook,
+  xlsxTotalFormula,
+  xlsxTotalOfFormula,
+  xlsxTotalsDefinedName,
+  type XlsxFormatClass,
+} from "./canvasSpreadsheetXlsxParts";
 import {
   columnLettersToIndex,
   evaluateCanvasSpreadsheet,
@@ -37,23 +67,7 @@ function redactCellText(raw: string): string {
   return isCanvasShareSafeText(raw) ? raw : "[redacted]";
 }
 
-function escapeXml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-function unescapeXml(text: string): string {
-  return text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
-}
+const escapeXml = escapeXlsxText;
 
 function csvCell(raw: string): string {
   const safe = redactCellText(raw);
@@ -269,40 +283,17 @@ export function parseCanvasSpreadsheetCsv(
 }
 
 /**
- * Build a zero-dependency OOXML `.xlsx` archive from a `spreadsheet` block
- * using stored ZIP entries (`buildSupportBundleZip`). Redacts secrets/host
- * paths and shifts formula row refs by +1 to account for row 1 headers.
- */
-/**
- * A workbook's styles for a look: body cells in its face and text ink, and the
- * header row (style 1) bold in its heading face on its band, ruled beneath.
- */
-function xlsxStylesXml(look: CanvasPaperLook): string {
-  const font = (face: string | undefined, ink: string | undefined, bold: boolean) =>
-    `<font>${bold ? "<b/>" : ""}<sz val="11"/>${ink === undefined ? "" : `<color rgb="FF${ink}"/>`}<name val="${escapeXml(face ?? "Calibri")}"/></font>`;
-  const band =
-    look.band === undefined
-      ? ""
-      : `<fill><patternFill patternType="solid"><fgColor rgb="FF${look.band}"/><bgColor indexed="64"/></patternFill></fill>`;
-  const rule =
-    look.rule === undefined
-      ? ""
-      : `<border><left/><right/><top/><bottom style="thin"><color rgb="FF${look.rule}"/></bottom><diagonal/></border>`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="2">${font(look.bodyFont, look.text, false)}${font(look.headingFont ?? look.bodyFont, look.heading, true)}</fonts>
-  <fills count="${band === "" ? "2" : "3"}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${band}</fills>
-  <borders count="${rule === "" ? "1" : "2"}"><border><left/><right/><top/><bottom/><diagonal/></border>${rule}</borders>
-  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="${band === "" ? "0" : "2"}" borderId="${rule === "" ? "0" : "1"}" xfId="0" applyFont="1" applyFill="${band === "" ? "0" : "1"}" applyBorder="${rule === "" ? "0" : "1"}"/></cellXfs>
-  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`;
-}
-
-/**
- * Write a spreadsheet block as an XLSX workbook. A look that lends faces or
- * colours adds a styles part; with none, the workbook carries values only, as
- * it always has.
+ * Write a spreadsheet block as an XLSX workbook, in stored ZIP entries
+ * (`buildSupportBundleZip`), with secrets and host paths redacted and formula
+ * rows moved down one for the header row.
+ *
+ * The workbook carries the sheet as the grid draws it: the header held in
+ * place with the sheet's frozen rows and columns, column widths, each
+ * column's number format (dates as real dates), banding and data bars as
+ * conditional formats, validation as data validation, and the totals row,
+ * marked with a hidden name so the importer reads it back as totals. A look
+ * lends its faces and colours. A workbook with no look and nothing to format
+ * carries values only, as it always has.
  */
 export function buildCanvasSpreadsheetXlsx(
   block: CanvasSpreadsheetBlock,
@@ -311,8 +302,8 @@ export function buildCanvasSpreadsheetXlsx(
 ): Uint8Array {
   const evaluated = evaluateCanvasSpreadsheet(block);
   const entries: Array<{ readonly path: string; readonly contents: string }> = [];
-  const styled = Object.keys(look).length > 0;
-  const headerStyle = styled ? ' s="1"' : "";
+  const book = xlsxStyleBook(look, evaluated.sheets);
+  const styled = book.stylesXml !== undefined;
 
   const sheetOverrides =
     evaluated.sheets
@@ -370,9 +361,23 @@ export function buildCanvasSpreadsheetXlsx(
     )
     .join("");
 
+  const totalsNames = evaluated.sheets.flatMap((sheet, idx) =>
+    sheet.rows.length > 0 && spreadsheetSheetTotals(sheet) !== undefined
+      ? [
+          xlsxTotalsDefinedName(
+            idx,
+            exportedSheetNames[idx] ?? `Sheet ${String(idx + 1)}`,
+            sheet.columns.length,
+            sheet.rows.length + 2,
+          ),
+        ]
+      : [],
+  );
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>${workbookSheetsXml}</sheets>
+  <bookViews><workbookView/></bookViews>
+  <sheets>${workbookSheetsXml}</sheets>${totalsNames.length === 0 ? "" : `\n  <definedNames>${totalsNames.join("")}</definedNames>`}
 </workbook>`;
 
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -393,7 +398,14 @@ export function buildCanvasSpreadsheetXlsx(
   entries.push({ path: "_rels/.rels", contents: rootRelsXml });
   entries.push({ path: "xl/workbook.xml", contents: workbookXml });
   entries.push({ path: "xl/_rels/workbook.xml.rels", contents: workbookRelsXml });
-  if (styled) entries.push({ path: "xl/styles.xml", contents: xlsxStylesXml(look) });
+  if (book.stylesXml !== undefined)
+    entries.push({ path: "xl/styles.xml", contents: book.stylesXml });
+
+  const formulaXml = (formula: string): string | undefined => {
+    if (!isCanvasShareSafeText(formula)) return undefined;
+    const renamed = rewriteFormulaSheetNames(formula, exportedRenames);
+    return escapeXml(xlsxFormulaWithPrefixes(shiftFormulaRowRefs(renamed, 1).slice(1)));
+  };
 
   evaluated.sheets.forEach((sheet, sheetIdx) => {
     const rowXmls: string[] = [];
@@ -401,7 +413,7 @@ export function buildCanvasSpreadsheetXlsx(
     const headerCells = sheet.columns
       .map((col, cIdx) => {
         const ref = `${indexToColumnLetters(cIdx)}1`;
-        return `<c r="${ref}"${headerStyle} t="inlineStr"><is><t>${escapeXml(redactCellText(col.label))}</t></is></c>`;
+        return `<c r="${ref}"${book.header} t="inlineStr"><is><t>${escapeXml(redactCellText(col.label))}</t></is></c>`;
       })
       .join("");
     rowXmls.push(`<row r="1">${headerCells}</row>`);
@@ -409,16 +421,16 @@ export function buildCanvasSpreadsheetXlsx(
     sheet.rows.forEach((row, rIdx) => {
       const excelRow = rIdx + 2;
       const cellXmls = sheet.columns
-        .map((_, cIdx) => {
+        .map((column, cIdx) => {
           const ref = `${indexToColumnLetters(cIdx)}${String(excelRow)}`;
+          const style = book.body(sheetIdx, cIdx);
           const cell = row.cells[cIdx];
           if (cell === undefined || cell === null) return "";
           if (isFormulaCell(cell)) {
-            if (!isCanvasShareSafeText(cell.formula)) {
+            const formula = formulaXml(cell.formula);
+            if (formula === undefined) {
               return `<c r="${ref}" t="inlineStr"><is><t>[redacted]</t></is></c>`;
             }
-            const renamed = rewriteFormulaSheetNames(cell.formula, exportedRenames);
-            const shifted = shiftFormulaRowRefs(renamed, 1).slice(1);
             const cachedXml =
               cell.error !== undefined
                 ? `<v>${escapeXml(cell.error)}</v>`
@@ -437,24 +449,52 @@ export function buildCanvasSpreadsheetXlsx(
                   : typeof cell.cached === "boolean"
                     ? ' t="b"'
                     : "";
-            return `<c r="${ref}"${typeAttr}><f>${escapeXml(shifted)}</f>${cachedXml}</c>`;
+            return `<c r="${ref}"${style}${typeAttr}><f>${formula}</f>${cachedXml}</c>`;
           }
           if (typeof cell === "number") {
-            return `<c r="${ref}"><v>${String(cell)}</v></c>`;
+            return `<c r="${ref}"${style}><v>${String(cell)}</v></c>`;
           }
           if (typeof cell === "boolean") {
-            return `<c r="${ref}" t="b"><v>${cell ? "1" : "0"}</v></c>`;
+            return `<c r="${ref}"${style} t="b"><v>${cell ? "1" : "0"}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(redactCellText(cell))}</t></is></c>`;
+          const serial = column.type === "date" ? isoDateToExcelSerial(cell) : undefined;
+          if (serial !== undefined) {
+            return `<c r="${ref}"${style}><v>${String(serial)}</v></c>`;
+          }
+          return `<c r="${ref}"${style} t="inlineStr"><is><t>${escapeXml(redactCellText(cell))}</t></is></c>`;
         })
         .filter((chunk) => chunk.length > 0)
         .join("");
       rowXmls.push(`<row r="${String(excelRow)}">${cellXmls}</row>`);
     });
 
+    const totals = sheet.rows.length === 0 ? undefined : spreadsheetSheetTotals(sheet);
+    if (totals !== undefined) {
+      const excelRow = sheet.rows.length + 2;
+      const label = spreadsheetTotalsLabel(sheet);
+      const cellXmls = sheet.columns
+        .map((column, cIdx) => {
+          const ref = `${indexToColumnLetters(cIdx)}${String(excelRow)}`;
+          const style = book.total(sheetIdx, cIdx);
+          if (column.total === undefined) {
+            return label?.col === cIdx
+              ? `<c r="${ref}"${style} t="inlineStr"><is><t>${escapeXml(label.text)}</t></is></c>`
+              : "";
+          }
+          const total = totals[cIdx];
+          const cached =
+            typeof total === "number" && Number.isFinite(total) ? `<v>${String(total)}</v>` : "";
+          return `<c r="${ref}"${style}><f>${xlsxTotalFormula(column.total, cIdx, sheet.rows.length)}</f>${cached}</c>`;
+        })
+        .filter((chunk) => chunk.length > 0)
+        .join("");
+      rowXmls.push(`<row r="${String(excelRow)}">${cellXmls}</row>`);
+    }
+
     const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetData>${rowXmls.join("")}</sheetData>
+  ${xlsxSheetViewXml(sheet)}${xlsxColsXml(sheet)}
+  <sheetData>${rowXmls.join("")}</sheetData>${xlsxConditionalFormattingXml(sheet, book.bandStyle, book.barColor)}${xlsxDataValidationsXml(sheet)}
 </worksheet>`;
     entries.push({
       path: `xl/worksheets/sheet${String(sheetIdx + 1)}.xml`,
@@ -463,6 +503,13 @@ export function buildCanvasSpreadsheetXlsx(
   });
 
   return buildSupportBundleZip(entries, timestamp);
+}
+
+/** One cell as the importer read it, with the number format its style names. */
+interface ParsedCell {
+  readonly cell: CanvasSpreadsheetCellValue;
+  readonly hasFormula: boolean;
+  readonly format: XlsxFormatClass | undefined;
 }
 
 export type ZipInflateRaw = (compressed: Uint8Array, maxOutputBytes: number) => Uint8Array;
@@ -552,26 +599,32 @@ function rejectUnsafeXml(xml: string): boolean {
   return /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml);
 }
 
+/**
+ * The workbook's shared strings, each its runs' text joined, read in the
+ * scanner's one pass, so a string that never closes costs its length once
+ * rather than once for every string that follows it.
+ */
 function parseSharedStrings(xml: string): ReadonlyArray<string> {
   const result: string[] = [];
-  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  let match: RegExpExecArray | null;
-  while ((match = siRegex.exec(xml)) !== null) {
-    const body = match[1] ?? "";
-    const parts: string[] = [];
-    const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
-    let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRegex.exec(body)) !== null) {
-      parts.push(unescapeXml(tMatch[1] ?? ""));
-    }
-    result.push(parts.join(""));
+  for (const item of ooxmlEachElement(xml, "si")) {
+    result.push(ooxmlTexts(item.inner, "t").join(""));
   }
   return result;
 }
 
-function parseXmlAttr(tag: string, attr: string): string | undefined {
-  const match = new RegExp(`\\b${attr}="([^"]*)"`).exec(tag);
-  return match?.[1] === undefined ? undefined : unescapeXml(match[1]);
+/** Each start tag named `name` in `xml`, whole, in order, read in one pass. */
+function* xmlStartTags(xml: string, name: string): Generator<string, void, undefined> {
+  for (const tag of ooxmlTags(xml)) {
+    if (tag.name === name && tag.kind !== "close") yield xml.slice(tag.start, tag.end);
+  }
+}
+
+/** What a cell's first `name` element holds, as written, or undefined when it has none. */
+function cellPart(body: string, name: string): string | undefined {
+  for (const element of ooxmlEachElement(body, name)) {
+    if (!element.startTag.endsWith("/>")) return element.inner;
+  }
+  return undefined;
 }
 
 /**
@@ -658,12 +711,9 @@ export function parseCanvasSpreadsheetXlsx(
   }
   const relsXml = xmlFiles.get("xl/_rels/workbook.xml.rels") ?? "";
   const relTargets = new Map<string, string>();
-  const relRegex = /<Relationship\b([^>]*)\/?>/g;
-  let relMatch: RegExpExecArray | null;
-  while ((relMatch = relRegex.exec(relsXml)) !== null) {
-    const attrs = relMatch[1] ?? "";
-    const id = parseXmlAttr(attrs, "Id");
-    const target = parseXmlAttr(attrs, "Target");
+  for (const relationship of xmlStartTags(relsXml, "Relationship")) {
+    const id = ooxmlAttribute(relationship, "Id");
+    const target = ooxmlAttribute(relationship, "Target");
     if (id !== undefined && target !== undefined) {
       const resolvedTarget = target.startsWith("/")
         ? target.replace(/^\/+/, "")
@@ -676,15 +726,14 @@ export function parseCanvasSpreadsheetXlsx(
 
   const sharedStringsXml = xmlFiles.get("xl/sharedStrings.xml");
   const sharedStrings = sharedStringsXml === undefined ? [] : parseSharedStrings(sharedStringsXml);
+  const styleClasses = readXlsxStyleClasses(xmlFiles.get("xl/styles.xml"));
+  const totalsRows = readXlsxTotalsRows(workbookXml);
 
   const warnings: string[] = [];
   const sheetSpecs: Array<{ readonly name: string; readonly path: string }> = [];
-  const sheetTagRegex = /<sheet\b([^>]*)\/?>/g;
-  let sheetMatch: RegExpExecArray | null;
-  while ((sheetMatch = sheetTagRegex.exec(workbookXml)) !== null) {
-    const attrs = sheetMatch[1] ?? "";
-    const name = parseXmlAttr(attrs, "name") ?? `Sheet ${String(sheetSpecs.length + 1)}`;
-    const rId = parseXmlAttr(attrs, "r:id");
+  for (const sheetTag of xmlStartTags(workbookXml, "sheet")) {
+    const name = ooxmlAttribute(sheetTag, "name") ?? `Sheet ${String(sheetSpecs.length + 1)}`;
+    const rId = ooxmlAttribute(sheetTag, "r:id");
     const path =
       (rId === undefined ? undefined : relTargets.get(rId)) ??
       `xl/worksheets/sheet${String(sheetSpecs.length + 1)}.xml`;
@@ -702,13 +751,12 @@ export function parseCanvasSpreadsheetXlsx(
   interface ParsedRawSheet {
     readonly sIdx: number;
     readonly name: string;
-    readonly grid: Map<
-      number,
-      Map<number, { readonly cell: CanvasSpreadsheetCellValue; readonly hasFormula: boolean }>
-    >;
+    readonly grid: Map<number, Map<number, ParsedCell>>;
     readonly maxRow: number;
     readonly colCount: number;
     readonly hasHeaderRow: boolean;
+    readonly totals: ReadonlyMap<number, CanvasSpreadsheetTotal>;
+    readonly parts: ReturnType<typeof readXlsxSheetParts>;
   }
 
   const parsedRawSheets: ParsedRawSheet[] = [];
@@ -717,10 +765,7 @@ export function parseCanvasSpreadsheetXlsx(
   for (const [sIdx, spec] of sheetSpecs.slice(0, CANVAS_MAX_SPREADSHEET_SHEETS).entries()) {
     const sheetXml = xmlFiles.get(spec.path);
     if (sheetXml === undefined) continue;
-    const grid = new Map<
-      number,
-      Map<number, { readonly cell: CanvasSpreadsheetCellValue; readonly hasFormula: boolean }>
-    >();
+    const grid = new Map<number, Map<number, ParsedCell>>();
     let maxRow = -1;
     let maxCol = -1;
 
@@ -746,7 +791,7 @@ export function parseCanvasSpreadsheetXlsx(
       const tagEnd = sheetXml.indexOf(">", openIdx + 2);
       if (tagEnd === -1) break;
       const selfClosing = sheetXml[tagEnd - 1] === "/";
-      const attrs = sheetXml.slice(openIdx + 2, selfClosing ? tagEnd - 1 : tagEnd);
+      const startTag = sheetXml.slice(openIdx, tagEnd + 1);
       let body = "";
       if (selfClosing) {
         cellPos = tagEnd + 1;
@@ -756,43 +801,48 @@ export function parseCanvasSpreadsheetXlsx(
         body = sheetXml.slice(tagEnd + 1, closeIdx);
         cellPos = closeIdx + 4;
       }
-      const refAttr = parseXmlAttr(attrs, "r");
+      const refAttr = ooxmlAttribute(startTag, "r");
       if (refAttr === undefined) continue;
       const refParts = /^([A-Za-z]{1,3})(\d{1,6})$/.exec(refAttr);
       if (refParts === null) continue;
       const col = columnLettersToIndex(refParts[1] ?? "");
       const row = Number.parseInt(refParts[2] ?? "0", 10) - 1;
       if (col < 0 || row < 0) continue;
-      if (col >= CANVAS_MAX_SPREADSHEET_COLUMNS || row > CANVAS_MAX_SPREADSHEET_ROWS) continue;
+      if (col >= CANVAS_MAX_SPREADSHEET_COLUMNS || row > CANVAS_MAX_SPREADSHEET_ROWS + 1) continue;
+
+      const type = ooxmlAttribute(startTag, "t");
+      const styleIndex = Number.parseInt(ooxmlAttribute(startTag, "s") ?? "", 10);
+      const format = Number.isInteger(styleIndex) ? styleClasses[styleIndex] : undefined;
+      // The cell's parts are read in the scanner's one pass, so a part that
+      // never closes costs the cell's length once.
+      const formulaText = cellPart(body, "f");
+      const valueText = cellPart(body, "v");
+      const inlineText = cellPart(body, "is");
+
+      let scalar: CanvasScalar = null;
+      if (type === "inlineStr" && inlineText !== undefined) {
+        scalar = ooxmlTexts(inlineText, "t").join("").slice(0, 512);
+      } else if (type === "s" && valueText !== undefined) {
+        const idx = Number.parseInt(valueText, 10);
+        scalar = (sharedStrings[idx] ?? "").slice(0, 512);
+      } else if (type === "b" && valueText !== undefined) {
+        scalar = valueText.trim() === "1";
+      } else if (type === "str" && valueText !== undefined) {
+        scalar = ooxmlText(valueText).slice(0, 512);
+      } else if (type === "e" && valueText !== undefined) {
+        scalar = ooxmlText(valueText).slice(0, 32);
+      } else if (valueText !== undefined) {
+        const rawNum = Number(valueText.trim());
+        scalar = Number.isFinite(rawNum) ? rawNum : ooxmlText(valueText).slice(0, 512);
+      }
+      if (scalar === null && formulaText === undefined) continue;
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);
 
-      const type = parseXmlAttr(attrs, "t");
-      const formulaMatch = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(body);
-      const valueMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body);
-      const inlineMatch = /<is\b[^>]*>[\s\S]*?<t\b[^>]*>([\s\S]*?)<\/t>[\s\S]*?<\/is>/.exec(body);
-
-      let scalar: CanvasScalar = null;
-      if (type === "inlineStr" && inlineMatch !== null) {
-        scalar = unescapeXml(inlineMatch[1] ?? "").slice(0, 512);
-      } else if (type === "s" && valueMatch !== null) {
-        const idx = Number.parseInt(valueMatch[1] ?? "-1", 10);
-        scalar = (sharedStrings[idx] ?? "").slice(0, 512);
-      } else if (type === "b" && valueMatch !== null) {
-        scalar = (valueMatch[1] ?? "").trim() === "1";
-      } else if (type === "str" && valueMatch !== null) {
-        scalar = unescapeXml(valueMatch[1] ?? "").slice(0, 512);
-      } else if (type === "e" && valueMatch !== null) {
-        scalar = unescapeXml(valueMatch[1] ?? "").slice(0, 32);
-      } else if (valueMatch !== null) {
-        const rawNum = Number((valueMatch[1] ?? "").trim());
-        scalar = Number.isFinite(rawNum) ? rawNum : unescapeXml(valueMatch[1] ?? "").slice(0, 512);
-      }
-
       let cellValue: CanvasSpreadsheetCellValue = scalar;
       let hasFormula = false;
-      if (formulaMatch !== null && (formulaMatch[1] ?? "").trim().length > 0) {
-        const rawFormula = `=${unescapeXml(formulaMatch[1] ?? "").trim()}`;
+      if (formulaText !== undefined && formulaText.trim().length > 0) {
+        const rawFormula = `=${xlsxFormulaWithoutPrefixes(ooxmlText(formulaText).trim())}`;
         if (!isValidSpreadsheetFormulaSyntax(rawFormula)) {
           warnings.push(
             `Sheet "${spec.name}" cell ${refAttr}: unsupported formula syntax replaced with its cached value.`,
@@ -813,12 +863,30 @@ export function parseCanvasSpreadsheetXlsx(
         }
       }
 
-      const rowMap = grid.get(row) ?? new Map();
-      rowMap.set(col, { cell: cellValue, hasFormula });
+      const rowMap = grid.get(row) ?? new Map<number, ParsedCell>();
+      rowMap.set(col, { cell: cellValue, hasFormula, format });
       grid.set(row, rowMap);
     }
 
+    // A row the workbook names as this sheet's totals, when it is the last
+    // row and its formulas are totals Octant reads, becomes the columns'
+    // totals rather than a row of data.
+    const totals = new Map<number, CanvasSpreadsheetTotal>();
+    const totalsRow = totalsRows.get(sIdx);
+    if (totalsRow !== undefined && totalsRow - 1 === maxRow && maxRow >= 1) {
+      for (const [col, entry] of grid.get(maxRow) ?? new Map<number, ParsedCell>()) {
+        if (!entry.hasFormula || !isFormulaCell(entry.cell)) continue;
+        const total = xlsxTotalOfFormula(entry.cell.formula);
+        if (total !== undefined) totals.set(col, total);
+      }
+      if (totals.size > 0) {
+        grid.delete(maxRow);
+        maxRow = Math.max(-1, ...grid.keys());
+      }
+    }
+
     if (maxCol < 0 || maxRow < 0) continue;
+    if (maxRow > CANVAS_MAX_SPREADSHEET_ROWS) maxRow = CANVAS_MAX_SPREADSHEET_ROWS;
     const colCount = Math.min(maxCol + 1, CANVAS_MAX_SPREADSHEET_COLUMNS);
     // Treat row 0 as headers when row 0 has no formulas and row 1 exists
     const row0 = grid.get(0);
@@ -832,7 +900,16 @@ export function parseCanvasSpreadsheetXlsx(
     const rowOffset = hasHeaderRow ? -1 : 0;
     sheetHeaderOffsetByName.set(spec.name.trim().toLowerCase(), rowOffset);
     sheetHeaderOffsetByName.set(sheetName.toLowerCase(), rowOffset);
-    parsedRawSheets.push({ sIdx, name: sheetName, grid, maxRow, colCount, hasHeaderRow });
+    parsedRawSheets.push({
+      sIdx,
+      name: sheetName,
+      grid,
+      maxRow,
+      colCount,
+      hasHeaderRow,
+      totals,
+      parts: readXlsxSheetParts(sheetXml),
+    });
   }
 
   const importedSheets: CanvasSpreadsheetSheet[] = [];
@@ -844,13 +921,13 @@ export function parseCanvasSpreadsheetXlsx(
       if (refSheet === undefined) return ownOffset;
       return sheetHeaderOffsetByName.get(refSheet.trim().toLowerCase()) ?? 0;
     };
+    const lastDataRow = Math.min(rawSheet.maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
+    const formats = Array.from({ length: rawSheet.colCount }, (_, c) =>
+      sharedColumnFormat(rawSheet.grid, c, dataStartRow, lastDataRow),
+    );
 
     const rows: CanvasSpreadsheetRow[] = [];
-    for (
-      let r = dataStartRow;
-      r <= Math.min(rawSheet.maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
-      r += 1
-    ) {
+    for (let r = dataStartRow; r <= lastDataRow; r += 1) {
       const rowMap = rawSheet.grid.get(r);
       const cells: CanvasSpreadsheetCellValue[] = Array.from(
         { length: rawSheet.colCount },
@@ -863,31 +940,63 @@ export function parseCanvasSpreadsheetXlsx(
               formula: shiftFormulaRowRefs(entry.cell.formula, resolveSheetOffset),
             };
           }
+          if (formats[c]?.kind === "date" && typeof entry.cell === "number") {
+            return excelSerialToIsoDate(entry.cell) ?? entry.cell;
+          }
           return entry.cell;
         },
       );
       rows.push({ id: `r${String(rows.length + 1)}` as CanvasSpreadsheetRow["id"], cells });
     }
 
+    const { parts } = rawSheet;
     const columns: CanvasSpreadsheetColumn[] = Array.from({ length: rawSheet.colCount }, (_, c) => {
       const headerCell = rawSheet.hasHeaderRow ? row0?.get(c)?.cell : undefined;
       const label =
         typeof headerCell === "string" && headerCell.trim().length > 0
           ? headerCell.trim().slice(0, 120)
           : indexToColumnLetters(c);
+      const widthPx = parts.widths.get(c);
+      const validation = parts.validations.find(
+        (each) => each.col === c && each.firstRow === dataStartRow,
+      )?.rule;
+      const total = rawSheet.totals.get(c);
       return {
         id: `c${String(c + 1)}` as CanvasSpreadsheetColumn["id"],
         label,
-        type: inferColumnType(rows.map((r) => r.cells[c] ?? null)),
+        ...columnTypeOf(
+          formats[c],
+          rows.map((r) => r.cells[c] ?? null),
+        ),
+        ...(widthPx === undefined ? {} : { widthPx }),
+        ...(validation === undefined ? {} : { validation }),
+        ...(total === undefined ? {} : { total }),
       };
     });
     const firstCol = columns[0];
     if (firstCol === undefined) continue;
+    const headerRows = rawSheet.hasHeaderRow ? 1 : 0;
+    const frozenRows = Math.min(10, Math.max(0, parts.frozenRows - headerRows));
+    const frozenColumns = Math.min(6, parts.frozenColumns);
+    const dataBars = parts.dataBars
+      .flatMap((sqref) => {
+        const range = sheetRangeFromWorkbook(sqref, headerRows);
+        return range === undefined ? [] : [range];
+      })
+      .slice(0, CANVAS_MAX_SPREADSHEET_DATA_BARS)
+      .map((range, index) => ({
+        ruleId: `bars-${String(index + 1)}` as CanvasSpreadsheetDataBars["ruleId"],
+        range,
+      }));
     importedSheets.push({
       sheetId: `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"],
       name: rawSheet.name,
       columns: [firstCol, ...columns.slice(1)],
       rows,
+      ...(frozenRows > 0 ? { frozenRows } : {}),
+      ...(frozenColumns > 0 ? { frozenColumns } : {}),
+      ...(parts.banded ? { banded: true } : {}),
+      ...(dataBars.length > 0 ? { dataBars } : {}),
     });
   }
 
@@ -907,4 +1016,61 @@ export function parseCanvasSpreadsheetXlsx(
   } catch {
     return { ok: false, message: "Imported XLSX workbook could not be validated." };
   }
+}
+
+function sameFormat(left: XlsxFormatClass, right: XlsxFormatClass): boolean {
+  if (left.kind !== right.kind) return false;
+  if (left.kind === "currency" && right.kind === "currency") return left.code === right.code;
+  if (left.kind === "number" && right.kind === "number") return left.format === right.format;
+  return true;
+}
+
+/**
+ * The number format every number in a column wears, when they all wear the
+ * same one and the column holds no text; otherwise none, and the column's
+ * type is read from its values alone.
+ */
+function sharedColumnFormat(
+  grid: ReadonlyMap<number, ReadonlyMap<number, ParsedCell>>,
+  col: number,
+  firstRow: number,
+  lastRow: number,
+): XlsxFormatClass | undefined {
+  let shared: XlsxFormatClass | undefined;
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    const entry = grid.get(row)?.get(col);
+    if (entry === undefined || entry.hasFormula || entry.cell === null) continue;
+    if (typeof entry.cell !== "number" || entry.format === undefined) return undefined;
+    if (shared === undefined) shared = entry.format;
+    else if (!sameFormat(shared, entry.format)) return undefined;
+  }
+  return shared;
+}
+
+function columnTypeOf(
+  format: XlsxFormatClass | undefined,
+  cells: ReadonlyArray<CanvasSpreadsheetCellValue>,
+): Pick<CanvasSpreadsheetColumn, "type" | "format" | "currencyCode"> {
+  switch (format?.kind) {
+    case "date":
+      return { type: "date" };
+    case "percent":
+      return { type: "percent" };
+    case "currency":
+      return { type: "currency", currencyCode: format.code };
+    case "number":
+      return { type: "number", format: format.format };
+    default:
+      return { type: inferColumnType(cells) };
+  }
+}
+
+/** A workbook range, header row included, as the sheet counts it from its first data row. */
+function sheetRangeFromWorkbook(sqref: string, headerRows: number): string | undefined {
+  const match = /^([A-Z]{1,3})(\d{1,7})(?::([A-Z]{1,3})(\d{1,7}))?$/u.exec(sqref);
+  if (match === null) return undefined;
+  const row = (text: string | undefined) => Math.max(1, Number(text) - headerRows);
+  const start = `${match[1] ?? "A"}${String(row(match[2]))}`;
+  const end = `${match[3] ?? match[1] ?? "A"}${String(row(match[4] ?? match[2]))}`;
+  return `${start}:${end}`;
 }

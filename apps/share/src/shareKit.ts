@@ -5,9 +5,11 @@
 export { CANVAS_DESIGN_VIEWPORT, CanvasDesignAssetMediaType } from "@octant/contracts/canvas";
 export {
   CANVAS_SHARE_SCHEMA_VERSION,
+  type CanvasShareDocumentSetup,
   type CanvasShareImage,
   type CanvasStaticExportBlock,
 } from "@octant/contracts/canvas-share";
+export { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 export {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES,
@@ -37,6 +39,7 @@ export {
   withDrawnDesignAssetAddresses,
 } from "@octant/domain/canvas-design-frame-kit";
 export { CANVAS_LOOK_FACE_FILES, canvasLookFaceRules } from "@octant/domain/canvas-looks";
+export { CANVAS_LIBRARY_KIT } from "@octant/domain/canvas-library-kit";
 export { layoutCanvasBarList } from "@octant/domain/canvas-bar-list-layout";
 export {
   COMPARISON_MATRIX_GLYPH_LABEL,
@@ -58,6 +61,13 @@ export {
 } from "@octant/domain/canvas-mockup-outline";
 export { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 export { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
+export {
+  layoutCanvasWhiteboard,
+  whiteboardOutline,
+  WHITEBOARD_PADDING,
+  WHITEBOARD_SECTION_LABEL_BAND,
+  WHITEBOARD_TYPE,
+} from "@octant/domain/canvas-whiteboard-layout";
 export {
   treemapChildren,
   treemapRootId,

@@ -23,6 +23,7 @@ import {
   type CanvasVersion,
   type CanvasVersionId,
   type CanvasDesignSystem,
+  type CanvasDocumentSetup,
 } from "@octant/contracts/canvas";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import { effectiveCanvasPresentation } from "./canvasPresentationPolicy";
@@ -290,6 +291,8 @@ export interface BuildCreateVersionInput {
   readonly presentation?: CanvasPresentation;
   /** The design system its Project follows, stamped by the host. */
   readonly designSystem?: CanvasDesignSystem;
+  /** The header and page setup the author gave the document. */
+  readonly document?: CanvasDocumentSetup;
 }
 
 export function buildCreateVersion(input: BuildCreateVersionInput): CanvasVersion {
@@ -325,6 +328,9 @@ export function buildCreateVersion(input: BuildCreateVersionInput): CanvasVersio
     sourceManifest: input.request.sourceManifest,
     ...(input.presentation === undefined ? {} : { presentation: input.presentation }),
     ...(input.designSystem === undefined ? {} : { designSystem: input.designSystem }),
+    ...(input.document === undefined || Object.keys(input.document).length === 0
+      ? {}
+      : { document: input.document }),
     blocks,
   };
   const version = decodeCanvasVersion({

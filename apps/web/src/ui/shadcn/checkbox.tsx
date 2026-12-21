@@ -1,6 +1,10 @@
 import type { ComponentProps } from "react";
 import { cn } from "./utils";
 
+/** The checkbox's look, for a box drawn outside React, such as one inside a text editor. */
+export const checkboxClassName =
+  "octant-checkbox size-(--oct-icon-sm) shrink-0 cursor-default appearance-none border border-(--octant-divider-strong) bg-transparent outline-none checked:border-primary checked:bg-primary disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive";
+
 /*
  * A styled native checkbox rather than the style's Base UI composition.
  *
@@ -17,10 +21,7 @@ import { cn } from "./utils";
 export function Checkbox({ className, ...props }: ComponentProps<"input">) {
   return (
     <input
-      className={cn(
-        "octant-checkbox size-(--oct-icon-sm) shrink-0 cursor-default appearance-none border border-(--octant-divider-strong) bg-transparent outline-none checked:border-primary checked:bg-primary disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive",
-        className,
-      )}
+      className={cn(checkboxClassName, className)}
       data-slot="checkbox"
       type="checkbox"
       {...props}

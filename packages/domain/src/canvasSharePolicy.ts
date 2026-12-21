@@ -2,12 +2,21 @@ import { trimTrailingUrlPunctuation } from "./trimTrailing";
 import { designBrandTokenRefusal, withDrawnDesignAssetAddresses } from "./canvasDesignFrameKit";
 import { canvasBrandWithoutFaces } from "./canvasLibraryPolicy";
 import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+  canvasDocumentProse,
+  canvasPlainProse,
+  canvasPlainReading,
+  type CanvasDocumentProse,
+} from "./canvasDocumentPolicy";
+import {
   CANVAS_SHARE_IMAGES_MAX_BYTES,
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_IMAGES,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasShareImageRef,
   decodeCanvasStaticExportRequest,
+  type CanvasShareDocumentSetup,
   type CanvasShareImage,
   type CanvasRedactedProvenance,
   type CanvasStaticExportBlock,
@@ -15,9 +24,12 @@ import {
   type CanvasStaticExportRequest,
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
+import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 import {
+  CANVAS_MAX_SPREADSHEET_ROWS,
   canvasBrandScheme,
   canvasImageBlockAssets,
+  decodeCanvasBlockId,
   canvasTableRowCells,
   type CanvasBarListRow,
   type CanvasChartPoint,
@@ -25,6 +37,10 @@ import {
   type CanvasDefinition,
   type CanvasRichTextBlock,
   type CanvasDesignAsset,
+  type CanvasSpreadsheetBlock,
+  type CanvasSpreadsheetColumn,
+  type CanvasSpreadsheetRow,
+  type CanvasSpreadsheetSheet,
   type CanvasVersion,
 } from "@octant/contracts/canvas";
 import type { UtcTimestamp } from "@octant/contracts/events";
@@ -336,6 +352,48 @@ function sharedBlockVersion(block: CanvasStaticExportBlock): CanvasStaticExportB
 }
 
 /**
+ * A sheet as a share carries it. Its validation, banding, and data bars are
+ * the grid's tools, which the share version predates, so they stay on the
+ * host; its totals leave as a last row of values, so a reader sees the sums
+ * the grid draws. A sheet already at its row limit leaves without them, and
+ * so does a sheet a running design reads (`withTotals` false): the design
+ * reads only the sheet's own rows in Octant and must read the same rows from
+ * the share, not a sum it would count again.
+ */
+function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): CanvasSpreadsheetSheet {
+  const { banded: _banded, dataBars: _dataBars, ...rest } = sheet;
+  const plain = ({ validation: _validation, total: _total, ...column }: CanvasSpreadsheetColumn) =>
+    column;
+  const [firstColumn, ...otherColumns] = rest.columns;
+  const totals = withTotals ? spreadsheetTotalsRowValues(sheet) : undefined;
+  const rows =
+    totals === undefined || sheet.rows.length >= CANVAS_MAX_SPREADSHEET_ROWS
+      ? rest.rows
+      : [...rest.rows, { id: totalsRowId(rest.rows), cells: totals }];
+  return { ...rest, columns: [plain(firstColumn), ...otherColumns.map(plain)], rows };
+}
+
+/**
+ * The blocks a design in the share names in its `data`, which it reads with
+ * `octant.data` when it runs from the share.
+ */
+function blocksReadByDesigns(blocks: ReadonlyArray<CanvasBlock>): ReadonlySet<string> {
+  const read = new Set<string>();
+  for (const block of blocks) {
+    if (block.kind !== "design") continue;
+    for (const source of block.data ?? []) read.add(String(source.blockId));
+  }
+  return read;
+}
+
+function totalsRowId(rows: ReadonlyArray<CanvasSpreadsheetRow>): CanvasSpreadsheetRow["id"] {
+  const taken = new Set(rows.map((row) => String(row.id)));
+  let id = "totals";
+  for (let suffix = 2; taken.has(id); suffix += 1) id = `totals-${String(suffix)}`;
+  return id as CanvasSpreadsheetRow["id"];
+}
+
+/**
  * A design as it leaves: its frames, as written. The secret filter reads
  * values, and markup is not one, so only what a pattern can still recognise
  * anywhere in text is refused here: a token or key in a known shape. Host
@@ -347,7 +405,10 @@ function sharedDesign(
 ): CanvasStaticExportBlock {
   // A share carries no declared face, so a brand that names one falls back
   // to the faces after it in each stack, as a reader without it would see.
-  const { assets: declared, fonts, ...unfaced } = block;
+  // Components stay behind: their instances are already drawn in the frames.
+  // Motion stays behind too: it says how long a recording lasts, and a reader
+  // of a share records nothing.
+  const { assets: declared, fonts, components: _components, motion: _motion, ...unfaced } = block;
   const design =
     unfaced.brand === undefined || fonts === undefined
       ? unfaced
@@ -403,6 +464,7 @@ function sanitizeBlock(
   block: CanvasBlock,
   markupAcknowledged: boolean,
   images: SharedImages,
+  readByDesigns: ReadonlySet<string>,
 ): CanvasStaticExportBlock {
   // Drop live source ids from reference-like blocks so the offline snapshot
   // cannot be used to re-resolve host-local authority later.
@@ -451,14 +513,22 @@ function sanitizeBlock(
     }
     case "video": {
       // A generated video's job id is host authority and raw video bytes never
-      // leave the host in a static export or public share.
-      const { generatedVideoJobId: _generatedVideoJobId, ...rest } = block;
+      // leave the host in a static export or public share, nor the moment of
+      // them a poster shows.
+      const { generatedVideoJobId: _generatedVideoJobId, posterAt: _posterAt, ...rest } = block;
       assertNoSecretShape(rest, `block.${block.blockId}`);
       return rest as CanvasStaticExportBlock;
     }
     case "spreadsheet": {
-      assertNoSecretShape(block, `block.${block.blockId}`);
-      return block as CanvasStaticExportBlock;
+      const withTotals = !readByDesigns.has(String(block.blockId));
+      const [first, ...rest] = block.sheets;
+      const sheets: CanvasSpreadsheetBlock["sheets"] = [
+        sharedSheet(first, withTotals),
+        ...rest.map((sheet) => sharedSheet(sheet, withTotals)),
+      ];
+      const shared = { ...block, sheets };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared as CanvasStaticExportBlock;
     }
     case "choice": {
       // An option that stands for a look or a template names a Canvas of
@@ -493,9 +563,12 @@ function sanitizeBlock(
       }
       return sharedDesign(block, images);
     case "deck": {
-      // A deck's notes are the presenter's, which never leave the host.
-      const slides = block.slides.map(({ notes: _notes, ...slide }) => slide);
-      const shared = { ...block, slides };
+      // A deck's notes are the presenter's, which never leave the host. Its
+      // builds and transition stay too: a share draws each slide as its last
+      // step shows it, and moves between slides without motion.
+      const { transition: _transition, ...rest } = block;
+      const slides = block.slides.map(({ notes: _notes, builds: _builds, ...slide }) => slide);
+      const shared = { ...rest, slides };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
     }
@@ -509,9 +582,10 @@ function sanitizeBlock(
       // Share version 11 predates a chart's title, subtitle, and point
       // callouts, and the share service refuses a format it does not know, so
       // a shared chart leaves as its readings and the Canvas around it names it.
-      // An orientation, scale, unit, reference lines, and value labels
-      // arrived after the share service last changed, so they stay behind
-      // too and the shared chart draws its readings upright on a linear axis.
+      // An orientation, scale, unit, reference lines, value labels, and small
+      // multiples arrived after the share service last changed, so they stay
+      // behind too and the shared chart draws its readings upright on a
+      // linear axis, its series together in one chart.
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
       const {
@@ -523,6 +597,7 @@ function sanitizeBlock(
         unit: _unit,
         referenceLines: _referenceLines,
         valueLabels: _valueLabels,
+        smallMultiples: _smallMultiples,
         ...rest
       } = block;
       const shared = {
@@ -535,6 +610,13 @@ function sanitizeBlock(
           };
         }),
       };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared;
+    }
+    case "dashboard": {
+      // Filters arrived after the share service last changed, and a share
+      // starts unfiltered, so a shared dashboard leaves without them.
+      const { filters: _filters, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
@@ -693,9 +775,10 @@ export function canvasShareImagesFor(
   resolved: CanvasShareResolvedImages,
 ): ReadonlyArray<CanvasShareImage> {
   const images = new SharedImages(resolved);
+  const readByDesigns = blocksReadByDesigns(definition.blocks);
   for (const block of definition.blocks) {
     try {
-      sanitizeBlock(block, true, images);
+      sanitizeBlock(block, true, images, readByDesigns);
     } catch {
       // The share refuses this block; what it would have shown never leaves.
     }
@@ -724,6 +807,80 @@ function activeShareBlocks(
   return definition.blocks.filter((block) => !discardedBlockIds.has(String(block.blockId)));
 }
 
+/**
+ * The blocks a share draws, each as the document reads it: a figure's caption
+ * leaves the block for the share's document part, and prose has its
+ * references written as their numbers ("Figure 2"), its footnote calls as
+ * `[n]`, and each Canvas or thread it names inline as the name alone, its
+ * notes drawn at the end. Prose that held only footnotes is left
+ * out, as it draws nothing.
+ */
+function documentShareBlocks(
+  blocks: ReadonlyArray<CanvasBlock>,
+  prose: CanvasDocumentProse,
+): ReadonlyArray<CanvasBlock> {
+  const out: CanvasBlock[] = [];
+  for (const block of blocks) {
+    let shared: CanvasBlock = block;
+    if ("figure" in shared && shared.figure !== undefined) {
+      const { figure: _figure, ...rest } = shared;
+      shared = rest as CanvasBlock;
+    }
+    if (shared.kind === "rich-text" || shared.kind === "callout") {
+      const text = canvasPlainProse(String(shared.blockId), shared.text, prose);
+      if (text.trim().length === 0) continue;
+      shared = { ...shared, text };
+    }
+    out.push(shared);
+  }
+  return out;
+}
+
+/**
+ * The document part of a share: its header, whether a contents list leads,
+ * each figure's number and caption, and its footnotes as plain text. Absent
+ * when the Canvas carries none of them, so an older share keeps its shape.
+ */
+function clippedNote(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) return trimmed;
+  return `${trimmed.slice(0, CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH - 1).trimEnd()}…`;
+}
+
+function sharedDocumentSetup(
+  definition: Pick<CanvasDefinition, "document">,
+  prose: CanvasDocumentProse,
+): CanvasShareDocumentSetup | undefined {
+  const setup = definition.document;
+  const figures = [...prose.figures.values()].map((figure) => ({
+    blockId: decodeCanvasBlockId(figure.blockId),
+    label: figure.label,
+    caption: canvasPlainReading(figure.caption, prose),
+  }));
+  // The write policy holds notes to these bounds from the finished-document
+  // version on; a block written before it is held here, so an older Canvas
+  // still shares: a note with nothing to read is left out, a long one is cut.
+  const notes = prose.footnotes.notes
+    .slice(0, CANVAS_DOCUMENT_MAX_FOOTNOTES)
+    .map((note) => ({
+      number: note.number,
+      text: clippedNote(canvasPlainReading(note.text, prose)),
+    }))
+    .filter((note) => note.text.length > 0);
+  const shared: CanvasShareDocumentSetup = {
+    ...(setup?.subtitle === undefined ? {} : { subtitle: setup.subtitle }),
+    ...(setup?.byline === undefined ? {} : { byline: setup.byline }),
+    ...(setup?.date === undefined ? {} : { date: setup.date }),
+    ...(setup?.status === undefined ? {} : { status: setup.status }),
+    ...(setup?.contents === true ? { contents: true as const } : {}),
+    ...(figures.length === 0 ? {} : { figures }),
+    ...(notes.length === 0 ? {} : { notes }),
+  };
+  if (Object.keys(shared).length === 0) return undefined;
+  assertNoSecretShape(shared, "document");
+  return shared;
+}
+
 export function buildCanvasStaticExportDocument(input: {
   readonly request: CanvasStaticExportRequest;
   readonly current: CanvasVersion;
@@ -734,9 +891,13 @@ export function buildCanvasStaticExportDocument(input: {
   const definition = input.current.definition;
   const markupAcknowledged = input.request.consent.acknowledgedMarkupSharedAsWritten === true;
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = activeShareBlocks(definition).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images)),
+  const active = activeShareBlocks(definition);
+  const prose = canvasDocumentProse(active);
+  const readByDesigns = blocksReadByDesigns(active);
+  const blocks = documentShareBlocks(active, prose).map((block) =>
+    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
   );
+  const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
   const exportedAtRaw = String(input.exportedAt);
   if (
@@ -764,6 +925,7 @@ export function buildCanvasStaticExportDocument(input: {
     blocks,
     ...(images.images.length === 0 ? {} : { images: images.images }),
     ...(look === undefined ? {} : { look }),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
     threatModelId: "canvas-share-static-export-v1",
   };
 }
@@ -801,7 +963,10 @@ function sharedLook(
  * markup leaves as written; without it a design refuses the whole payload.
  */
 export function buildCanvasPublicShareDocument(input: {
-  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions" | "designSystem">;
+  readonly definition: Pick<
+    CanvasDefinition,
+    "title" | "blocks" | "directions" | "designSystem" | "document"
+  >;
   readonly publishedAt: UtcTimestamp | string;
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
@@ -819,13 +984,23 @@ export function buildCanvasPublicShareDocument(input: {
   }
   assertNoSecretShape(definition.title, "title");
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = activeBlocks.map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
+  const prose = canvasDocumentProse(activeBlocks);
+  const readByDesigns = blocksReadByDesigns(activeBlocks);
+  const blocks = documentShareBlocks(activeBlocks, prose).map((block) =>
+    sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images, readByDesigns)),
   );
   const look = sharedLook(definition.designSystem);
+  const documentSetup = sharedDocumentSetup(definition, prose);
   try {
     return decodeCanvasPublicShareDocument(
-      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images, look),
+      publicShareFields(
+        definition.title,
+        blocks,
+        String(input.publishedAt),
+        images.images,
+        look,
+        documentSetup,
+      ),
     );
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
@@ -838,6 +1013,7 @@ function publicShareFields(
   publishedAt: string,
   images: readonly CanvasShareImage[],
   look?: Readonly<Record<string, string>>,
+  documentSetup?: CanvasShareDocumentSetup,
 ) {
   const summary = publicShareSummary(blocks);
   return {
@@ -850,6 +1026,7 @@ function publicShareFields(
     blocks,
     ...(images.length === 0 ? {} : { images }),
     ...(look === undefined ? {} : { look }),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
   };
 }
 

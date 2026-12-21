@@ -142,7 +142,7 @@ describe("SidebarNavigation", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "New chat" }));
+    await user.click(screen.getByRole("button", { name: "New thread" }));
 
     expect(createChat).toHaveBeenCalledOnce();
     expect(createChat).toHaveBeenCalledWith();
@@ -251,7 +251,7 @@ describe("SidebarNavigation", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "New chat" })).toHaveClass("sidebar-item");
+    expect(screen.getByRole("button", { name: "New thread" })).toHaveClass("sidebar-item");
     expect(screen.queryByRole("button", { name: "Plugins" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /thread board/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Recent chats" })).not.toBeInTheDocument();

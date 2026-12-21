@@ -46,6 +46,7 @@ import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 import { Fragment, useContext, useId, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
+import { projectThreadRowKey } from "./projectThreadGrouping";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
 /*
@@ -163,7 +164,7 @@ export function ThreadRowMenu(props: {
             <OctantContextMenuItem
               className="thread-row-context-menu__item"
               label="Rename"
-              onClick={() => props.actions.onStartRenameThread?.(threadId)}
+              onClick={() => props.actions.onStartRenameThread?.(projectThreadRowKey(props.thread))}
             >
               <MenuContent icon={Rename}>Rename</MenuContent>
             </OctantContextMenuItem>

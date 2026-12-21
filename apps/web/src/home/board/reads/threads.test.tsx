@@ -33,6 +33,54 @@ function client(items: ReadonlyArray<unknown>): AgentRunClient {
   } as unknown as AgentRunClient;
 }
 
+describe("Recent work on Home", () => {
+  it("merges older conversations with board cards and opens the original kinds even with identical ids", async () => {
+    const user = userEvent.setup();
+    const openCard = vi.fn();
+    const openThread = vi.fn();
+    const base = boardSources();
+    const chat = {
+      mode: "chat" as const,
+      thread: thread(1, { title: "Trip", activity: "idle" }).thread,
+    };
+    const work = {
+      mode: "work" as const,
+      thread: thread(3, { title: "Brief", activity: "idle", threadId: "thread-1" }).thread,
+    };
+    const code = {
+      threadId: "thread-1",
+      projectId: "project-2",
+      title: "Build",
+      status: "ready",
+      executing: false,
+      lastMeaningfulActivityAt: new Date(NOW - 2 * 60_000).toISOString(),
+      changedFiles: { kind: "unavailable" },
+      worktree: { kind: "unavailable" },
+    } as unknown as CodeBoardCard;
+
+    renderWidget("recent-work", "wide", {
+      ...base,
+      recentWork: {
+        ...base.recentWork,
+        threads: [work, thread(1, { title: "Build", activity: "idle" }), chat],
+        continueCards: { kind: "ready", cards: [code], running: [], runningTotal: 0 },
+        onOpenCard: openCard,
+        onOpenThread: openThread,
+      },
+    });
+    const tile = await findWidget("Recent work");
+    expect([...tile.querySelectorAll(".home-tile__row-title")].map((el) => el.textContent)).toEqual(
+      ["Trip", "Build", "Brief"],
+    );
+    await user.click(within(tile).getByRole("button", { name: /Trip/ }));
+    await user.click(within(tile).getByRole("button", { name: /Build/ }));
+    await user.click(within(tile).getByRole("button", { name: /Brief/ }));
+    expect(openThread).toHaveBeenNthCalledWith(1, chat);
+    expect(openThread).toHaveBeenNthCalledWith(2, work);
+    expect(openCard).toHaveBeenCalledExactlyOnceWith(code);
+  });
+});
+
 describe("Working now on Home", () => {
   it("keeps its box while nothing is running and says so in one sentence", async () => {
     renderWidget("working-now", "small", working({ threads: [thread(1, { activity: "idle" })] }));
@@ -564,7 +612,7 @@ describe("Handovers on Home", () => {
       handovers,
       recentWork: {
         ...base.recentWork,
-        threads: [thread(4), entry],
+        threads: [thread(4), entry, { ...entry, mode: "work" as const }],
         onOpenThread: opened,
       },
     };

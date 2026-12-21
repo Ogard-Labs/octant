@@ -25,7 +25,10 @@ export type ThreadReadAuthority = (
  * open the thread.
  */
 export interface ThreadReadPorts {
-  readonly chat: (threadId: ChatThreadId) => { readonly projectId?: ProjectId | undefined };
+  readonly chat: (threadId: ChatThreadId) => {
+    readonly projectId?: ProjectId | undefined;
+    readonly toolsOff?: true | undefined;
+  };
   readonly work: (
     scopeId: WindowId,
     threadId: WorkThreadId,
@@ -48,6 +51,7 @@ export function createThreadReadAuthority(ports: ThreadReadPorts): ThreadReadAut
     try {
       if (thread.mode === "chat") {
         const read = ports.chat(decodeChatThreadId(thread.threadId));
+        if (read.toolsOff === true) return { kind: "refused" };
         return { kind: "readable", projectId: read.projectId ?? null };
       }
       const read =

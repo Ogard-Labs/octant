@@ -1,3 +1,4 @@
+import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
@@ -1858,7 +1859,7 @@ export function wireHarness(deps: HarnessDependencies) {
     journal: {
       transcripts: nativeHarnessTranscripts,
       latestChatSession: (threadId) =>
-        newestChatAttemptSession(persistence.readChatThreadView(threadId)?.turns ?? []),
+        newestChatAttemptSession(readToolEnabledChatView(persistence, threadId)?.turns ?? []),
       latestWorkSession: (threadId) => {
         const latest = workTurnProjection.latestForThread(threadId);
         return latest === undefined

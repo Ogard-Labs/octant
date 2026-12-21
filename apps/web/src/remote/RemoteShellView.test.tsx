@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DEFAULT_AGENT_GRANT_LIMITS } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -18,11 +18,17 @@ import {
   ORIGIN,
   TICKET_ID,
 } from "../../../../packages/client-runtime/src/remoteConnectionFixtures";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { continuationLink } from "../continuity/continuationLink";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
+
+// The Canvas these tests open holds code, which colours itself through the
+// editor's engine. The engine does not run in jsdom, and starting it can
+// outlive the test and query a missing OS theme.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
 
 const hostId = decodeStableHostId(HOST_ID);
 const now = "2026-08-03T00:00:00.000Z";
@@ -723,9 +729,7 @@ describe("RemoteShellView", () => {
       <RemoteShellView pairedDesktop bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />,
     );
     try {
-      expect(
-        await screen.findByRole("navigation", { name: "Chat thread list" }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole("navigation", { name: "Thread list" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "End remote session" })).toBeNull();
       expect(screen.queryByRole("note", { name: "Only on that computer" })).toBeNull();
     } finally {
@@ -761,7 +765,7 @@ describe("RemoteShellView", () => {
     try {
       // This fake host keeps no sign-ins, so the screen says the one named is not waiting.
       expect(await screen.findByText("This sign-in is not waiting")).toBeInTheDocument();
-      expect(screen.queryByRole("navigation", { name: "Chat thread list" })).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Thread list" })).toBeNull();
     } finally {
       page.unmount();
       bridge.disconnect();
@@ -856,7 +860,7 @@ describe("RemoteShellView", () => {
     expect(await screen.findByText("This Mac")).toBeInTheDocument();
     expect(mapBridgeStateToHostHealth(bridge.getState())).toBe("healthy");
 
-    const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+    const list = await screen.findByRole("navigation", { name: "Thread list" });
     await user.click(await within(list).findByRole("button", { name: "Planning from the phone" }));
 
     const composer = await screen.findByRole("textbox", { name: /message/i }, { timeout: 5000 });
@@ -977,7 +981,7 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge([], false, false, true, true, "read-only");
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
-      const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+      const list = await screen.findByRole("navigation", { name: "Thread list" });
       await user.click(await within(list).findByRole("button", { name: chatThread.title }));
 
       expect(await screen.findByRole("region", { name: "Conversation" })).toBeInTheDocument();
@@ -985,9 +989,9 @@ describe("RemoteShellView", () => {
       expect(screen.queryByRole("button", { name: "New thread" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Code" }));
-      const code = await screen.findByRole("navigation", { name: "Code thread list" });
-      expect(within(code).queryByRole("button", { name: "Start thread" })).not.toBeInTheDocument();
+      expect(
+        within(list).queryByRole("textbox", { name: "First message" }),
+      ).not.toBeInTheDocument();
     } finally {
       bridge.disconnect();
     }
@@ -1007,7 +1011,7 @@ describe("RemoteShellView", () => {
       );
       try {
         const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
-        const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+        const list = await screen.findByRole("navigation", { name: "Thread list" });
         await user.click(await within(list).findByRole("button", { name: chatThread.title }));
         await screen.findByRole("region", { name: "Conversation" });
         await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1030,7 +1034,7 @@ describe("RemoteShellView", () => {
     const sessionId = server.issuedSessionId();
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
-      const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+      const list = await screen.findByRole("navigation", { name: "Thread list" });
       await user.click(await within(list).findByRole("button", { name: chatThread.title }));
       await screen.findByRole("region", { name: "Conversation" });
       expect(screen.queryByRole("textbox", { name: /message/i })).not.toBeInTheDocument();
@@ -1082,7 +1086,7 @@ describe("RemoteShellView", () => {
     const { bridge, server } = await readyBridge(seen, true);
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
-      const threads = await screen.findByRole("navigation", { name: "Chat thread list" });
+      const threads = await screen.findByRole("navigation", { name: "Thread list" });
       await user.click(await within(threads).findByRole("button", { name: chatThread.title }));
       await user.click(await screen.findByRole("button", { name: "Thread actions" }));
       // The thread has a Canvas, so the menu shows it rather than a create form.
@@ -1121,18 +1125,25 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("lists Work threads and explains an empty Code inventory instead of offering probe buttons", async () => {
+  it("shows ordinary conversations in one list without a mode switch or separate Chat entry", async () => {
     const user = userEvent.setup();
-    const { bridge } = await readyBridge();
+    const { bridge } = await readyBridge([], false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
-
-    await user.click(await screen.findByRole("button", { name: "Work" }));
-    const work = await screen.findByRole("navigation", { name: "Work thread list" });
-    expect(await within(work).findByRole("button", { name: "Remote Work" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Code" }));
-    await screen.findByRole("navigation", { name: "Code thread list" });
-    expect(await screen.findByText(/No Code threads on this computer yet/i)).toBeInTheDocument();
+    const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
+    const oldChat = await list.findByRole("button", { name: chatThread.title });
+    const oldWork = await list.findByRole("button", { name: "Remote Work" });
+    expect(screen.queryByRole("button", { name: /^(Chat|Work|Code)$/ })).toBeNull();
+    const newThread = await list.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(newThread).toBeEnabled());
+    await user.click(newThread);
+    const draft = await list.findByRole("textbox", { name: "First message" });
+    await user.type(draft, "Plan a trip");
+    await user.click(oldChat);
+    expect(oldChat).toHaveAttribute("aria-current", "true");
+    await user.click(oldWork);
+    expect(oldChat).not.toHaveAttribute("aria-current");
+    expect(oldWork).toHaveAttribute("aria-current", "true");
+    expect(draft).toHaveValue("Plan a trip");
     expect(screen.queryByRole("button", { name: /read code bootstrap/i })).not.toBeInTheDocument();
   });
 
@@ -1147,8 +1158,7 @@ describe("RemoteShellView", () => {
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
   });
 
-  it("offers a browser the host's own person paired the default modes, and marks local only what the host forwards to no device", async () => {
-    const user = userEvent.setup();
+  it("offers a browser the host's own person paired default access, and marks local only what the host forwards to no device", async () => {
     const { bridge } = await readyBridge([], false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
@@ -1162,15 +1172,13 @@ describe("RemoteShellView", () => {
     expect(within(localOnly).getByText("Remote listener")).toBeInTheDocument();
     expect(within(localOnly).queryByText(/cannot bind folders, approve tool use/)).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Code" }));
-    const defaults = await screen.findByRole("region", { name: "Default modes" });
+    const defaults = await screen.findByRole("region", { name: "Default access" });
     expect(
-      await within(defaults).findByRole("combobox", { name: "Default mode for new threads" }),
+      await within(defaults).findByRole("combobox", { name: "Default access for new threads" }),
     ).toHaveTextContent("Plan");
   });
 
-  it("offers a restricted session no default modes, whether its host says so or does not say", async () => {
-    const user = userEvent.setup();
+  it("offers a restricted session no default access setting, whether its host says so or does not say", async () => {
     for (const actsAsHostPerson of [false, undefined]) {
       const { bridge } = await readyBridge([], false, actsAsHostPerson);
       const { unmount } = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
@@ -1178,10 +1186,8 @@ describe("RemoteShellView", () => {
       const localOnly = await screen.findByRole("note", { name: "Only on that computer" });
       expect(within(localOnly).getByText("Approvals")).toBeInTheDocument();
       expect(within(localOnly).getByText("Extensions")).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Code" }));
-      await screen.findByRole("navigation", { name: "Code thread list" });
-      await screen.findByText(/No Code threads on this computer yet/i);
-      expect(screen.queryByRole("region", { name: "Default modes" })).toBeNull();
+      await screen.findByRole("button", { name: chatThread.title });
+      expect(screen.queryByRole("region", { name: "Default access" })).toBeNull();
       unmount();
     }
   });
@@ -1192,7 +1198,7 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge(seen, false, true, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+    const list = await screen.findByRole("navigation", { name: "Thread list" });
     await user.click(await within(list).findByRole("button", { name: "Planning from the phone" }));
     expect(
       await screen.findByRole("button", { name: "Allow all tools of this server" }),
@@ -1218,7 +1224,7 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge([], false, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    const list = await screen.findByRole("navigation", { name: "Chat thread list" });
+    const list = await screen.findByRole("navigation", { name: "Thread list" });
     await user.click(await within(list).findByRole("button", { name: "Planning from the phone" }));
     expect(
       await screen.findByRole("button", { name: "Allow all tools of this server" }),
@@ -1227,15 +1233,117 @@ describe("RemoteShellView", () => {
     expect(screen.queryByRole("button", { name: "Allow only this tool" })).toBeNull();
   });
 
+  it("keeps an unsent thread through reconnect but discards it when write access is removed", async () => {
+    const user = userEvent.setup();
+    const seen: ProductRequest[] = [];
+    let level: "read-only" | "full" = "full";
+    const { bridge } = await readyBridge(seen, false, true, false, true, () => level);
+    const page = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+    try {
+      const open = async () => {
+        const button = await screen.findByRole("button", { name: "New thread" });
+        await waitFor(() => expect(button).toBeEnabled());
+        await user.click(button);
+      };
+      await open();
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Draft a letter");
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Project for the new thread" }),
+        "Reports",
+      );
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Model for the new thread" }),
+        /Model A/,
+      );
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access for the new thread" }),
+        "Plan",
+      );
+      act(() => bridge.connection()?.disconnect());
+      await screen.findByText("Connection stale");
+      act(() => bridge.reconnect());
+      await waitFor(() => expect(bridge.getState().kind).toBe("ready"));
+      await waitFor(() => {
+        expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+          "Draft a letter",
+        );
+        expect(
+          screen.getByRole("combobox", { name: "Project for the new thread" }),
+        ).toHaveTextContent("Reports");
+        expect(
+          screen.getByRole("combobox", { name: "Model for the new thread" }),
+        ).toHaveTextContent("Model A");
+        expect(
+          screen.getByRole("combobox", { name: "Access for the new thread" }),
+        ).toHaveTextContent("Plan");
+      });
+      expect(
+        seen.some(
+          (request) =>
+            (request.body as { kind?: string } | undefined)?.kind === "create-work-thread",
+        ),
+      ).toBe(false);
+
+      level = "read-only";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "New thread" })).toBeNull());
+      level = "full";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await open();
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+    }
+  });
+
+  it("follows the draft destination for access defaults while another conversation is selected", async () => {
+    const user = userEvent.setup();
+    const { bridge } = await readyBridge([], false, true, false, true);
+    const page = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+    try {
+      const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
+      const opener = await list.findByRole("button", { name: "New thread" });
+      await waitFor(() => expect(opener).toBeEnabled());
+      await user.click(opener);
+      const project = list.getByRole("combobox", { name: "Project for the new thread" });
+      const defaults = () => within(screen.getByRole("region", { name: "Default access" }));
+      await chooseSelectFieldOption(user, project, "Reports");
+      expect(await defaults().findByText("Reports")).toBeVisible();
+      await user.click(await list.findByRole("button", { name: chatThread.title }));
+      expect(defaults().getByText("Reports")).toBeVisible();
+      await chooseSelectFieldOption(user, project, "Octant");
+      expect(await defaults().findByText("Octant")).toBeVisible();
+      expect(defaults().queryByText("Reports")).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+    }
+  });
+
   it("starts a Work thread in a Project from a browser the host's own person paired", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    await user.click(await screen.findByRole("button", { name: "Work" }));
-    const work = await screen.findByRole("navigation", { name: "Work thread list" });
-    await user.click(await within(work).findByRole("button", { name: "New thread" }));
+    const work = await screen.findByRole("navigation", { name: "Thread list" });
+    const opener = await within(work).findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+    await user.type(
+      await within(work).findByRole("textbox", { name: "First message" }),
+      "Draft a report",
+    );
+    await chooseSelectFieldOption(
+      user,
+      within(work).getByRole("combobox", { name: "Project for the new thread" }),
+      "Reports",
+    );
+    await user.click(within(work).getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
       expect(
@@ -1254,7 +1362,7 @@ describe("RemoteShellView", () => {
       ),
     );
     expect(
-      await within(work).findByRole("button", { name: "New thread", current: true }),
+      await within(work).findByRole("button", { name: "Draft a report", current: true }),
     ).toBeInTheDocument();
   });
 
@@ -1264,13 +1372,15 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge(seen, false, true, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    await user.click(await screen.findByRole("button", { name: "Code" }));
-    const code = await screen.findByRole("navigation", { name: "Code thread list" });
+    const code = await screen.findByRole("navigation", { name: "Thread list" });
+    const opener = await within(code).findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
     await user.type(
       await within(code).findByRole("textbox", { name: "First message" }),
       "Fix the build",
     );
-    await user.click(within(code).getByRole("button", { name: "Start thread" }));
+    await user.click(within(code).getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
       expect(
@@ -1310,13 +1420,15 @@ describe("RemoteShellView", () => {
       const { bridge } = await readyBridge(seen, false, true, false, true);
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-      await user.click(await screen.findByRole("button", { name: "Code" }));
-      const code = await screen.findByRole("navigation", { name: "Code thread list" });
+      const code = await screen.findByRole("navigation", { name: "Thread list" });
+      const opener = await within(code).findByRole("button", { name: "New thread" });
+      await waitFor(() => expect(opener).toBeEnabled());
+      await user.click(opener);
       await user.type(
         await within(code).findByRole("textbox", { name: "First message" }),
         "Fix the build",
       );
-      await user.click(within(code).getByRole("button", { name: "Start thread" }));
+      await user.click(within(code).getByRole("button", { name: "Send" }));
 
       expect(
         await within(code).findByText(/has more than one remote and none is its default/),
@@ -1337,17 +1449,14 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge([], false, false, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    await user.click(await screen.findByRole("button", { name: "Work" }));
-    const work = await screen.findByRole("navigation", { name: "Work thread list" });
-    expect(await within(work).findByText(/Start one from that computer/)).toBeInTheDocument();
-    expect(within(work).queryByRole("button", { name: "New thread" })).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Code" }));
-    const code = await screen.findByRole("navigation", { name: "Code thread list" });
-    // The host lists such a session only the Code Projects it may start in
-    // (a hub-introduced device's Act Projects) and refuses a start elsewhere.
-    expect(await within(code).findByRole("button", { name: "Start thread" })).toBeInTheDocument();
-    expect(within(code).queryByRole("button", { name: /New Project from a folder/ })).toBeNull();
+    const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
+    await user.click(await list.findByRole("button", { name: "New thread" }));
+    expect(await list.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
+    expect(list.queryByRole("button", { name: /New Project from a folder/ })).toBeNull();
+    await user.click(list.getByRole("combobox", { name: "Project for the new thread" }));
+    expect(await screen.findByRole("option", { name: "Octant" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Reports" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "No project" })).toBeNull();
   });
 
   it("opens the host's Extensions and Providers settings for a browser the host's own person paired", async () => {
@@ -1444,6 +1553,9 @@ describe("RemoteShellView", () => {
     const settings = await screen.findByRole("region", { name: "Computer settings" });
     await user.click(await within(settings).findByRole("button", { name: "Extensions" }));
     await user.click(await within(settings).findByRole("button", { name: "Claude and Codex" }));
+    await act(async () => {
+      await import("../shell/SettingsView");
+    });
     // The panel is the one a window shows, not the page that sends a person to the computer.
     await waitFor(() => expect(settings.textContent).toMatch(/MCP servers and plugins/), {
       timeout: 4000,
@@ -1561,7 +1673,7 @@ describe("RemoteShellView", () => {
   });
 
   it("shows device self-service and host health, and turns stale without offering to send", async () => {
-    const { bridge } = await readyBridge();
+    const { bridge } = await readyBridge([], false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
     expect(await screen.findByRole("region", { name: "This browser device" })).toBeInTheDocument();
@@ -1570,7 +1682,7 @@ describe("RemoteShellView", () => {
     expect(screen.queryByRole("button", { name: /revoke all/i })).not.toBeInTheDocument();
     // Device details and the session's access level arrive independently.
     // Disconnect only once this device can start a thread.
-    expect(await screen.findByRole("button", { name: "New thread" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "New thread" })).toBeEnabled());
 
     bridge.connection()?.disconnect();
     await waitFor(() => expect(bridge.getState().kind).toBe("stale"));

@@ -450,7 +450,9 @@ conversation, current state, files, and subagent results, and changes none of
 them ([authority](../architecture.md#security-and-authority)). Its notice says
 what the source offers once the host names the source's mode. Document shows the
 Markdown or text file the Code thread's turn most recently wrote, read through
-the host-authorized file open; the renderer offers a written document, or a
+the host-authorized file open. **Open in editor** opens that file in the
+thread's editor for revision. A new path clears the previous preview and its
+action until the host opens the new file. The renderer offers a written document, or a
 Canvas the thread's agent authored in Work or Code that the thread does not
 draw inline, in the dock once per document, never after the person closed its tab,
 and never by moving focus. Every Canvas a thread wrote appears at the end of

@@ -161,5 +161,6 @@ describe("canvas export folder policy", () => {
     expect(numbered[11]).toBe("Launch plan 12.png");
     expect(canvasExportPictureFileNames("Launch plan", "png", 1)).toEqual(["Launch plan.png"]);
     expect(canvasExportPictureFileNames("Launch plan", "pdf", 12)).toEqual(["Launch plan.pdf"]);
+    expect(canvasExportPictureFileNames("Launch plan", "pptx", 12)).toEqual(["Launch plan.pptx"]);
   });
 });

@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   isAgentRunActiveStatus,
@@ -229,7 +230,7 @@ function readAgentRunParentThread(
     const threadId = String(run.parentThreadId);
     switch (run.routingReceipt.mode) {
       case "chat":
-        return persistence.readChatThread(decodeChatThreadId(threadId));
+        return readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
       case "work":
         return workThreadProjection.read(run.parentThreadId as never);
       case "code":
@@ -256,7 +257,7 @@ function readAgentRunLeadPersonMemoryScope(
     const threadId = String(run.parentThreadId);
     switch (run.routingReceipt.mode) {
       case "chat": {
-        const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+        const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
         if (thread === undefined) return undefined;
         return {
           mode: "chat",
@@ -318,7 +319,8 @@ export function authorizeAgentRunCancellation(input: {
   let threadProjectId: ProjectId | null | undefined;
   try {
     if (mode === "chat") {
-      const thread = input.persistence.readChatThread(
+      const thread = readToolEnabledChatThread(
+        input.persistence,
         decodeChatThreadId(String(input.run.parentThreadId)),
       );
       if (thread === undefined) return false;
@@ -386,7 +388,7 @@ export function authorizeAgentRunParentThread(input: {
   const chatContext = workspace.contextByMode.chat;
   let chatThread;
   try {
-    chatThread = input.persistence.readChatThread(decodeChatThreadId(threadId));
+    chatThread = readToolEnabledChatThread(input.persistence, decodeChatThreadId(threadId));
   } catch {
     chatThread = undefined;
   }
@@ -465,7 +467,7 @@ export function devicePartOfAgentRunParent(input: {
         ? { mode: "work", projectId: work.projectId }
         : undefined;
     }
-    const chat = persistence.readChatThread(decodeChatThreadId(parentThreadId));
+    const chat = readToolEnabledChatThread(persistence, decodeChatThreadId(parentThreadId));
     if (chat === undefined) return undefined;
     const chatProjectId = chat.projectId ?? null;
     return chatProjectId === null || projectActive(chatProjectId, "chat")
@@ -592,7 +594,7 @@ export function resolveHarnessThreadFacts(input: {
   try {
     const thread =
       input.mode === "chat"
-        ? input.persistence.readChatThread(decodeChatThreadId(input.threadId))
+        ? readToolEnabledChatThread(input.persistence, decodeChatThreadId(input.threadId))
         : input.mode === "work"
           ? input.workThreadProjection.read(decodeWorkThreadId(input.threadId))
           : input.persistence.readCodeThread(decodeCodeThreadId(input.threadId));
@@ -616,7 +618,7 @@ export function resolveAgentRunParentThreadTitle(input: {
   const threadId = String(input.parentThreadId);
   if (input.mode === "chat") {
     try {
-      return input.persistence.readChatThread(decodeChatThreadId(threadId))?.title;
+      return readToolEnabledChatThread(input.persistence, decodeChatThreadId(threadId))?.title;
     } catch {
       return undefined;
     }
@@ -650,6 +652,7 @@ export function resolveAgentRunParentThreadTitle(input: {
 export function admittedParentChatContext(
   view: ChatThreadView,
 ): ReadonlyArray<ProviderContextBlock> {
+  if (view.thread?.toolsOff === true) return [];
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
   const blocks: ProviderContextBlock[] = [];
   const admit = (kind: "user-message" | "assistant-message", body: string | undefined) => {
@@ -1220,7 +1223,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ) === true;
       switch (run.routingReceipt.mode) {
         case "chat": {
-          const thread = persistence.readChatThread(decodeChatThreadId(id));
+          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(id));
           return thread?.lifecycle === "active"
             ? { toolConstraints: [], inPlan: false, carriesTools: carries(thread) }
             : undefined;
@@ -1764,7 +1767,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         | ReturnType<PersistenceService["readChatThread"]>
         | ReturnType<PersistenceService["readCodeThread"]>;
       try {
-        parentThread = persistence.readChatThread(
+        parentThread = readToolEnabledChatThread(
+          persistence,
           decodeChatThreadId(String(request.parentThreadId)),
         );
       } catch {
@@ -1826,7 +1830,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 persistence.connection,
                 String(parentThreadId),
               ).externalContentIngested,
-              readThread: (id) => persistence.readChatThread(id),
+              readThread: (id) => readToolEnabledChatThread(persistence, id),
               readView: (id) => readChatThreadView(persistence, id),
             });
             return selected.status === "available" ? selected : { unavailable: selected.reason };
@@ -2251,7 +2255,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     const stoppable = stoppableByLiveTurn(String(parentThreadId));
     const steering = steeringByLiveTurn(String(parentThreadId));
     if (held.chat) {
-      const view = persistence.readChatThreadView(decodeChatThreadId(String(parentThreadId)));
+      const view = readToolEnabledChatView(persistence, decodeChatThreadId(String(parentThreadId)));
       return observedChildren({
         parentThreadId,
         stoppable,
@@ -2346,7 +2350,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const agentRunRouteDependencies: Omit<AgentRunRouteDependencies, "snapshotCanvas"> = {
     liveTurnConnection: (threadId) => liveTurns.connection(threadId),
     readObservations: ({ parentThreadId }) => {
-      const chat = persistence.readChatThread(decodeChatThreadId(String(parentThreadId)));
+      const chat = readToolEnabledChatThread(
+        persistence,
+        decodeChatThreadId(String(parentThreadId)),
+      );
       const work = workThreadProjection.read(decodeWorkThreadId(String(parentThreadId)));
       const code = persistence.readCodeThread(decodeCodeThreadId(String(parentThreadId)));
       return observationsOfParent(

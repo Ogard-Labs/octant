@@ -21,7 +21,7 @@ import {
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
-import { readChatThreadView } from "../persistence/chatProjection";
+import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
@@ -266,6 +266,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
   } catch {
     return MISSING;
   }
+  if (readChatThread(connection, id)?.toolsOff === true) return MISSING;
   const view = readChatThreadView(connection, id);
   if (
     view === undefined ||

@@ -94,6 +94,7 @@ export function sameLiveTurn(a: LiveTurnFacts | undefined, b: LiveTurnFacts | un
 }
 
 export interface ChatThreadNavigationSource {
+  readonly toolsOff?: true;
   readonly executing?: boolean;
   /**
    * The agent's own approval, or a question the turn asked, waits on the
@@ -173,6 +174,9 @@ export interface ThreadCheckoutChip {
 }
 
 export interface ChatThreadNavigationItem {
+  /** The owning mode when rows from different lists are shown together. */
+  readonly mode?: OctantMode;
+  readonly toolsOff?: true;
   /** Absent leaves the row's dot idle rather than inventing a state. */
   readonly activity?: ThreadRowActivity;
   /**
@@ -398,6 +402,7 @@ export function buildChatThreadNavigation(
   threads: ReadonlyArray<ChatThreadNavigationSource>,
 ): ReadonlyArray<ChatThreadNavigationItem> {
   return threads.map((thread) => ({
+    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.awaitingInput === true
       ? { activity: "attention" as const, awaitingKind: thread.awaitingKind ?? "approval" }
       : thread.executing === true
@@ -439,7 +444,7 @@ export function buildChatThreadNavigation(
 }
 
 const descriptors = {
-  "new-chat": { id: "new-chat", label: "New chat" },
+  "new-chat": { id: "new-chat", label: "New thread" },
   "new-work-thread": { id: "new-work-thread", label: "New thread" },
   "new-code-thread": { id: "new-code-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
@@ -465,6 +470,7 @@ export function buildSidebarNavigation(
         ...(input.createThread === "available" ? [descriptors["new-chat"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
         ...(input.todos === "available" ? [descriptors.todos] : []),
+        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
       ];
     case "work":
@@ -789,28 +795,35 @@ export function layoutSidebarDestinations({
   return { rows, menu, more };
 }
 
+export interface SidebarThreadTarget {
+  readonly mode: OctantMode;
+  readonly threadId: string;
+}
+
 /**
- * The thread a step from `currentThreadId` opens among the rows the sidebar
+ * The thread a step from `current` opens among the rows the sidebar
  * draws, in the order it draws them, wrapping at either end. When the open
  * thread is not among them (folded away, filtered out) a step starts at the
  * first row going forward and at the last going back.
  */
-export function adjacentThreadId(
-  drawn: ReadonlyArray<string>,
-  currentThreadId: string | undefined,
+export function adjacentThread(
+  drawn: ReadonlyArray<SidebarThreadTarget>,
+  current: SidebarThreadTarget | undefined,
   direction: "next" | "previous",
-): string | undefined {
+): SidebarThreadTarget | undefined {
   if (drawn.length === 0) return undefined;
-  const at = currentThreadId === undefined ? -1 : drawn.indexOf(currentThreadId);
+  const at = drawn.findIndex(
+    (row) => row.mode === current?.mode && row.threadId === current.threadId,
+  );
   if (at === -1) return direction === "next" ? drawn[0] : drawn.at(-1);
   return drawn[(at + (direction === "next" ? 1 : -1) + drawn.length) % drawn.length];
 }
 
 /** The thread in the `position`th drawn row, counting from 1; none past the last row. */
-export function threadIdAtPosition(
-  drawn: ReadonlyArray<string>,
+export function threadAtPosition(
+  drawn: ReadonlyArray<SidebarThreadTarget>,
   position: number,
-): string | undefined {
+): SidebarThreadTarget | undefined {
   return drawn[position - 1];
 }
 
@@ -821,20 +834,14 @@ export interface DrawnThread {
   readonly projectId?: string | undefined;
 }
 
-/**
- * The thread a keyboard step opens, and the mode it opens in. Chat and Work
- * share one sidebar list in which each row keeps its own kind, so a row of the
- * other kind opens in its own mode, as a click on it does; Code draws only Code
- * threads.
- */
+/** Keyboard navigation uses the row's own route, just like a click. */
 export function drawnThreadToOpen(
   lists: {
-    readonly activeMode: OctantMode;
     readonly chat: ReadonlyArray<DrawnThread>;
     readonly work: ReadonlyArray<DrawnThread>;
     readonly code: ReadonlyArray<DrawnThread>;
   },
-  threadId: string,
+  { mode, threadId }: SidebarThreadTarget,
 ):
   | {
       readonly threadId: string;
@@ -843,22 +850,12 @@ export function drawnThreadToOpen(
       readonly projectId?: string;
     }
   | undefined {
-  const sources: ReadonlyArray<readonly [OctantMode, ReadonlyArray<DrawnThread>]> =
-    lists.activeMode === "code"
-      ? [["code", lists.code]]
-      : [
-          ["chat", lists.chat],
-          ["work", lists.work],
-        ];
-  for (const [mode, threads] of sources) {
-    const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
-    if (thread === undefined) continue;
-    return {
-      threadId,
-      title: thread.title,
-      mode,
-      ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    };
-  }
-  return undefined;
+  const thread = lists[mode].find((candidate) => candidate.threadId === threadId);
+  if (thread === undefined) return undefined;
+  return {
+    threadId,
+    title: thread.title,
+    mode,
+    ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+  };
 }

@@ -270,6 +270,35 @@ describe("ThreadFolderService", () => {
     }
   });
 
+  it("keeps Tools off out of the agent's open thread list and folder rules in both modes", () => {
+    const chat = decodeChatThread({
+      id: "a3333333-3333-4333-8333-333333333333",
+      title: "Private question",
+      lifecycle: "active",
+      providerInstanceId: "a0000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+      researchEnabled: false,
+      researchRouting: "automatic",
+      personalityInstructions: "Be calm.",
+      toolsOff: true,
+      restartContinuationOff: true,
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const harness = createHarness(
+      { threadFoldersEnabled: true, threadFoldersAutoFileEnabled: true },
+      { chatThreads: [chat] },
+    );
+    try {
+      for (const mode of ["work", "chat"] as const) {
+        expect(harness.service.listOpenThreads(mode)).toEqual([]);
+      }
+    } finally {
+      harness.close();
+    }
+  });
+
   it("never moves a pinned Work or Chat thread either", () => {
     const open = {
       projectId: PROJECT_A,

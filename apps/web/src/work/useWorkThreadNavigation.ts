@@ -154,7 +154,7 @@ export function useWorkThreadNavigation(
       setErrorMessage(
         error instanceof Error && error.message.trim() !== ""
           ? error.message
-          : "Work threads are unavailable.",
+          : "Some threads are unavailable.",
       );
       return false;
     }

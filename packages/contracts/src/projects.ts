@@ -256,7 +256,7 @@ const ProjectFields = {
  * from a folder they picked. `default-folder` marks the Project the host
  * provisioned itself under the default folder so a thread could start without
  * one being chosen; it is an ordinary Project in every other respect.
- * `scratch` marks a Work Project the host made in a new folder of its own
+ * `scratch` marks a Work or Code Project the host made in a new folder of its own
  * (a scratch folder) for one thread started with No project. Lists group
  * these under No Project; turning one into a Project drops the mark.
  */
@@ -922,21 +922,21 @@ export const ProjectCommand = Schema.Union([
     hostId: HostId,
   }),
   /**
-   * Makes a new scratch folder on this host and a Work Project bound to it,
-   * for one thread started with No project. `title` names the folder and the
-   * Project; the host turns it into a safe folder name.
+   * Makes a new scratch folder on this host for one thread started with No
+   * project. The host derives a safe folder name from the title. Existing
+   * callers get Work unless they explicitly ask for Code.
    */
   Schema.Struct({
     kind: Schema.Literal("create-scratch-project"),
     ...ProjectCommandFields,
+    projectType: Schema.optional(Schema.Literals(["work", "code"])),
     hostId: HostId,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
   }),
   /**
-   * Turns a scratch Project into an ordinary Work Project in place: the folder,
-   * its binding and its threads stay; the scratch mark goes and the Project
-   * takes `name`. With `initializeGit`, the folder becomes a Git repository
-   * first, and nothing is journaled if that fails.
+   * Turns a scratch Project into an ordinary Project of the same type in place.
+   * The folder, binding and threads stay. With `initializeGit`, the folder
+   * becomes a Git repository first, and nothing is journaled if that fails.
    */
   Schema.Struct({
     kind: Schema.Literal("promote-scratch-project"),
@@ -1186,14 +1186,14 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("scratch-project-created"),
-    project: WorkProject,
+    project: BoundProject,
     /**
      * Said when the scratch folders sit inside a Git repository and Strict is
      * off, so New thread can say the folder is inside that repository.
      */
     warning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000))),
   }),
-  Schema.Struct({ kind: Schema.Literal("scratch-project-promoted"), project: WorkProject }),
+  Schema.Struct({ kind: Schema.Literal("scratch-project-promoted"), project: BoundProject }),
   Schema.Struct({ kind: Schema.Literal("project-renamed"), project: Project }),
   Schema.Struct({ kind: Schema.Literal("project-color-changed"), project: Project }),
   Schema.Struct({ kind: Schema.Literal("project-moved"), project: Project }),
@@ -1577,12 +1577,12 @@ export const WorkProjectStatusFileChanged = Schema.Struct({
 });
 export type WorkProjectStatusFileChanged = typeof WorkProjectStatusFileChanged.Type;
 /**
- * A person turned a scratch Project into an ordinary Work Project in place.
+ * A person turned a scratch Project into an ordinary Project of the same type.
  * The payload is the whole Project after the change: no `origin`, the new
  * name, and the same binding, revision, trust, hooks and access as before.
  */
 export const ScratchProjectPromoted = Schema.Struct({
-  project: WorkProject,
+  project: BoundProject,
 });
 export type ScratchProjectPromoted = typeof ScratchProjectPromoted.Type;
 /** Journaled with who turned the switch and when, on the Project's own stream. */

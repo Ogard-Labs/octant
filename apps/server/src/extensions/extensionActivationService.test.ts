@@ -251,6 +251,20 @@ describe("authoritative scoped extension activation", () => {
         thread: { lifecycle: "active", projectId: projectId as string | undefined, version: 7 },
       });
 
+      if (mode === "chat") {
+        it("blocks Tools off even for an otherwise permitted projectless activation", () => {
+          const thread = { ...activeState().thread, projectId: undefined, toolsOff: true };
+          const service = new ExtensionActivationService({
+            policy: records({ project: undefined, thread }),
+            catalogStatus: () => "available",
+          });
+          const resolved = service.resolve(modeSnapshot(), {
+            scope: { ...modeScope, projectId: null },
+          } as never);
+          expect(resolved.packages[0]?.components[0]?.effectiveState.kind).toBe("blocked");
+        });
+      }
+
       it("survives any number of thread and Project updates", () => {
         const state = activeState();
         const service = new ExtensionActivationService({

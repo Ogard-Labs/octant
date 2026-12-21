@@ -9,8 +9,8 @@ export const octantSettingsNavigation = {
   text: { id: "text", label: "Text", scope: "app" },
   sidebar: { id: "sidebar", label: "Sidebar", scope: "app" },
   keybindings: { id: "keybindings", label: "Keybindings", scope: "app" },
-  "chat-work": { id: "chat-work", label: "Chat & Work", scope: "app" },
-  code: { id: "code", label: "Code", scope: "app" },
+  "chat-work": { id: "chat-work", label: "Instructions & replies", scope: "app" },
+  code: { id: "code", label: "Threads & files", scope: "app" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
   harness: { id: "harness", label: "Octant Harness", scope: "app" },
@@ -51,7 +51,8 @@ const PAGES_TAKEN_IN: Readonly<
     >
   >
 > = {
-  "chat-work": [{ label: "Chat" }, { label: "Work" }],
+  "chat-work": [{ label: "Chat" }, { label: "Work" }, { label: "Chat & Work" }],
+  code: [{ label: "Code" }],
   "computer-use": [{ label: "Device tools" }],
   integrations: [
     { label: "Web search" },

@@ -25,15 +25,15 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("enable-chat"),
-          label: "Enable Chat",
+          label: "Show text conversations",
           scope: "app",
-          keywords: "enable chat mode",
+          keywords: "text conversations tools off legacy chat",
         },
         {
           id: settingId("enable-work"),
-          label: "Enable Work",
+          label: "Show older folder threads",
           scope: "app",
-          keywords: "enable work mode",
+          keywords: "older folder threads legacy work",
         },
         {
           id: settingId("next-message-suggestions"),
@@ -50,19 +50,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("next-message-suggestions-chat"),
-          label: "Suggest my next message in Chat",
+          label: "Suggest my next message in text conversations",
           scope: "app",
           keywords: "next message suggestion tab autocomplete chat mode",
         },
         {
           id: settingId("next-message-suggestions-work"),
-          label: "Suggest my next message in Work",
+          label: "Suggest my next message in older folder threads",
           scope: "app",
           keywords: "next message suggestion tab autocomplete work mode",
         },
         {
           id: settingId("next-message-suggestions-code"),
-          label: "Suggest my next message in Code",
+          label: "Suggest my next message in general threads",
           scope: "app",
           keywords: "next message suggestion tab autocomplete code mode",
         },
@@ -520,8 +520,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
     {
       ...octantSettingsNavigation.sidebar,
-      keywords:
-        "sidebar width destinations more row mode switcher provider icons thread rows background layout",
+      keywords: "sidebar width destinations more row provider icons thread rows background layout",
       settings: [
         {
           id: settingId("sidebar-width"),
@@ -559,12 +558,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Plan usage",
           scope: "app",
           keywords: "plan usage limits ring button rail account face quota remaining hidden",
-        },
-        {
-          id: settingId("mode-switcher"),
-          label: "Mode switcher",
-          scope: "app",
-          keywords: "mode switcher compact buttons icons dropdown sidebar navigation",
         },
         {
           id: settingId("thread-provider-icons"),

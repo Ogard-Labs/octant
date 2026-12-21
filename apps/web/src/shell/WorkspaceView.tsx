@@ -97,9 +97,10 @@ import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/de
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
-import type { CanvasInventoryEntry, ImageGenerationProfileView } from "@octant/contracts";
+import type { ImageGenerationProfileView } from "@octant/contracts";
 import type { CanvasDesignBrand, CanvasId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import type { CanvasOpenRequest } from "../canvas/references/useCanvasInlineReferences";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import type {
   CanvasContextSelection,
@@ -164,11 +165,15 @@ import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
-import { SideChatWorkspaceTab } from "../chat/SideChatWorkspaceTab";
 
 // A subagent's tab draws a whole transcript; it loads with the first one opened.
 const SubagentThread = lazy(() =>
   import("../agents/SubagentThread").then((module) => ({ default: module.SubagentThread })),
+);
+const SideChatWorkspaceTab = lazy(() =>
+  import("../chat/SideChatWorkspaceTab").then((module) => ({
+    default: module.SideChatWorkspaceTab,
+  })),
 );
 // The cards that ask stand in a thread view's stack, which loads with that
 // view, so they load with it rather than with the window.
@@ -822,7 +827,8 @@ export interface WorkspaceViewProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   /** Every image profile, custom image sources included, computed once by the shell. */
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
-  readonly onOpenCanvas?: (entry: CanvasInventoryEntry) => void;
+  /** Opens a Canvas in a tab: one from a Project's inventory, or one a document names. */
+  readonly onOpenCanvas?: (request: CanvasOpenRequest) => void;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
   /** Opens the dock's Canvas tool on this Canvas, beside the thread that wrote it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
@@ -935,6 +941,7 @@ export interface WorkspaceViewProps {
   ) => Promise<ProjectId | undefined>;
   readonly defaultFolder?: string;
   readonly workScratchFolders?: boolean;
+  readonly codeScratchFolders?: boolean;
   readonly codeDefaultFolderThreads?: boolean;
   readonly onRequestPromoteScratchProject?: (request: {
     readonly projectId: ProjectId;
@@ -1935,9 +1942,7 @@ function CodeThreadTabSurface(props: {
   );
   const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
-    return (
-      <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
-    );
+    return <OctantEmpty eyebrow="Workspace" state="loading" title="Preparing this thread" />;
   }
   return <>{props.children(controller, transfer)}</>;
 }
@@ -2136,9 +2141,7 @@ function renderCodeTab(
     <Suspense
       // The spinner is hidden from a screen reader, so the title says it: the
       // tab's name alone read as a state with nothing happening in it.
-      fallback={
-        <OctantEmpty eyebrow="Code workspace" state="loading" title={`Loading ${tab.title}`} />
-      }
+      fallback={<OctantEmpty eyebrow="Workspace" state="loading" title={`Loading ${tab.title}`} />}
     >
       <CodeWorkspaceTab
         transfer={transfer}
@@ -2457,6 +2460,24 @@ function renderCodeTab(
                     },
                   })}
               checkoutKind={activeCheckout?.kind}
+              {...(activeThread !== undefined &&
+              activeCheckout?.kind === "plain-folder" &&
+              props.hostBridge !== undefined
+                ? {
+                    repositoryControls: {
+                      unavailable:
+                        activeThread.lifecycle !== "active" ||
+                        activeThread.markedDoneAt !== undefined ||
+                        activeThread.completedAt !== undefined ||
+                        activeCheckout.availability !== "available",
+                      client: codeController.client,
+                      version: activeThread.version,
+                      checkoutId: activeCheckout.id,
+                      bindingRevisionId: activeThread.bindingRevisionId,
+                      bridge: props.hostBridge,
+                    },
+                  }
+                : {})}
               projects={props.projects}
               {...(props.runningThreadIds?.has(String(tab.threadId)) === true ||
               props.waitingThreadIds?.has(String(tab.threadId)) === true
@@ -2630,7 +2651,7 @@ function renderNonCodeTab(
         kind: "draft-thread",
         id: tab.id,
         mode,
-        title: mode === "code" ? "New Code thread" : "New Work thread",
+        title: "New thread",
         ...(projectId === undefined ? {} : { projectId }),
       },
       props,
@@ -2856,6 +2877,7 @@ function renderNonCodeTab(
           {...(props.workScratchFolders === undefined
             ? {}
             : { workScratchFolders: props.workScratchFolders })}
+          {...(props.codeScratchFolders === true ? { codeScratchFolders: true } : {})}
           {...(props.codeDefaultFolderThreads === undefined
             ? {}
             : { codeDefaultFolderThreads: props.codeDefaultFolderThreads })}
@@ -2982,7 +3004,7 @@ function renderNonCodeTab(
       return (
         <OctantEmpty
           eyebrow="Thread"
-          message="Work is unavailable in this window."
+          message="This thread is unavailable in this window."
           state="warning"
           title={tab.title}
         />
@@ -3323,6 +3345,14 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
+          {...((tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ===
+          undefined
+            ? {}
+            : {
+                providerGroups:
+                  (tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ?? [],
+              })}
+          onOpenCanvas={props.onOpenCanvas}
         />
       </Suspense>
     );
@@ -3359,7 +3389,7 @@ function renderNonCodeTab(
               );
               props.onOpenCodeThread(
                 decodeCodeThreadId(String(tab.threadId)),
-                thread?.title ?? "Code thread",
+                thread?.title ?? "Thread",
                 thread?.projectId,
               );
             } else if (tab.mode === "work") {
@@ -3399,18 +3429,20 @@ function renderNonCodeTab(
   }
   if (tab.kind === "side-chat") {
     return (
-      <SideChatWorkspaceTab
-        key={tab.id}
-        chatClient={props.chatClient}
-        chatReadCursorStore={props.chatReadCursorStore}
-        providerController={props.providerController}
-        tab={tab}
-        {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-        {...(props.onOpenSideChat === undefined ? {} : { onSidecarOpened: props.onOpenSideChat })}
-      />
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+        <SideChatWorkspaceTab
+          key={tab.id}
+          chatClient={props.chatClient}
+          chatReadCursorStore={props.chatReadCursorStore}
+          providerController={props.providerController}
+          tab={tab}
+          {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
+          {...(props.projectWindowCapability === undefined
+            ? {}
+            : { windowCapability: props.projectWindowCapability })}
+          {...(props.onOpenSideChat === undefined ? {} : { onSidecarOpened: props.onOpenSideChat })}
+        />
+      </Suspense>
     );
   }
   if (tab.kind === "project") {
@@ -3557,7 +3589,7 @@ function renderNonCodeTab(
                       );
                       // A planner result can precede the navigation refresh.
                       // The host still resolves this id and its Project on open.
-                      props.onOpenCodeThread(threadId, thread?.title ?? "Code thread", project.id);
+                      props.onOpenCodeThread(threadId, thread?.title ?? "Thread", project.id);
                     }}
                     projectId={project.id}
                     projectName={project.name}
@@ -3909,10 +3941,10 @@ class CodeWorkspaceErrorBoundary extends Component<
     return (
       <OctantEmpty
         action={{ label: "Reload Octant", onClick: () => globalThis.location.reload() }}
-        eyebrow="Code workspace"
-        message="Reload Octant to retry this Code surface."
+        eyebrow="Workspace"
+        message="Reload Octant to try opening this view again."
         state="warning"
-        title="Code surface unavailable"
+        title="View unavailable"
       />
     );
   }
@@ -3974,7 +4006,7 @@ function coordinatorProposalsFor(
           const thread = codeController.bootstrap?.threads.find(
             (candidate) => candidate.id === threadId,
           );
-          props.onOpenCodeThread(threadId, thread?.title ?? "Code thread", project.id);
+          props.onOpenCodeThread(threadId, thread?.title ?? "Thread", project.id);
         }}
         projectId={project.id}
         projectName={project.name}
@@ -4239,7 +4271,7 @@ function threadBrowserReveal(
   };
 }
 
-function ChatThreadWorkspace(props: {
+interface ChatThreadWorkspaceProps {
   readonly threadMove?: ThreadMoveEnvironment;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly agentRunClient?: AgentRunClient;
@@ -4292,12 +4324,9 @@ function ChatThreadWorkspace(props: {
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
-}) {
-  const transfer = usePersonalMove(
-    String(props.threadId),
-    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
-    props.projectWindowCapability,
-  );
+}
+
+function ChatThreadWorkspace(props: ChatThreadWorkspaceProps) {
   const controller = useChatController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
@@ -4306,6 +4335,32 @@ function ChatThreadWorkspace(props: {
     client: props.chatClient,
     readCursorStore: props.chatReadCursorStore,
   });
+  // Wait for the host's thread before mounting the environment, personal
+  // moves or the browser preview. A Tools off conversation uses none of them.
+  if (controller.activeView === undefined || controller.activeView.thread.toolsOff === true) {
+    return (
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+        <ChatWorkspace
+          controller={controller}
+          {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+          {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}
+          {...(props.onTurnRevealed === undefined ? {} : { onTurnRevealed: props.onTurnRevealed })}
+        />
+      </Suspense>
+    );
+  }
+  return <OrdinaryChatThreadWorkspace {...props} controller={controller} />;
+}
+
+function OrdinaryChatThreadWorkspace(
+  props: ChatThreadWorkspaceProps & { readonly controller: ChatController },
+) {
+  const { controller } = props;
+  const transfer = usePersonalMove(
+    String(props.threadId),
+    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
+    props.projectWindowCapability,
+  );
   const createProject = props.onCreateProject;
   const providerOrder = props.providerController.defaults?.providerOrder ?? [];
   const providerGroups = useMemo(

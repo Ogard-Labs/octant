@@ -472,7 +472,7 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "Your profile, defaults, updates, and threads.",
   notifications: "What Octant tells you, on this computer and on your phone.",
-  "chat-work": "What new Chat and Work threads start with.",
+  "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
   harness: "Which model does each job, and how agents and playbooks run.",
@@ -493,7 +493,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   appearance: "Theme, colors, and how the window looks.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
-  code: "What new Code threads start with, and where files open.",
+  code: "How new threads start and where files open.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   compaction: "How a long thread's history is summarized to make room.",
   usage: "What your threads used, how turns went, and model benchmarks.",
@@ -1175,10 +1175,7 @@ function ActiveSectionContent({
       // covers every mode's transcript, so it follows both sets of defaults.
       return (
         <div className="settings-section-stack" id="settings-chat-work">
-          <SettingsSection
-            description="What every agent reads first, in Chat, Work and Code."
-            title="Instructions"
-          >
+          <SettingsSection description="Guidance for agents across threads." title="Instructions">
             <div className="setgroup">
               <OctantInstructionsSettings
                 client={props.octantInstructionsClient}
@@ -1253,7 +1250,7 @@ function ActiveSectionContent({
           <SettingsSection title="Sidebar">
             <div className="setgroup">
               <SettingRow
-                description="How the Code sidebar offers saved project views."
+                description="How the sidebar shows saved Project views."
                 focused={focusedSetting === settingId("project-view-switcher")}
                 label="Project view switcher"
                 scope="app"
@@ -1543,7 +1540,7 @@ function ActiveSectionContent({
                         their channels. */}
                     <SettingsFold title="More limits">
                       <SettingRow
-                        description="The stalled-turn limit for a Work or Code turn at Full access."
+                        description="How long a turn can stall at Full access."
                         atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
                         defaultValue="Off"
                         more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
@@ -2182,7 +2179,7 @@ function ActiveSectionContent({
               <SettingRow
                 atDefault={props.settings.toolStepsPerTurn === DEFAULT_THREAD_TOOL_STEPS_PER_TURN}
                 defaultValue={String(DEFAULT_THREAD_TOOL_STEPS_PER_TURN)}
-                description="How many tool calls a Chat, Work or Code turn below Full access shows and keeps records for."
+                description="How many tool calls Octant shows and records per turn below Full access."
                 more={`A turn that calls more still runs; its later calls have no row. A turn stops after ${RUNTIME_EVENTS_PER_TOOL_STEP} runtime events for each step kept.`}
                 focused={focusedSetting === settingId("tool-steps-per-turn")}
                 label="Tool steps kept per turn"
@@ -2201,7 +2198,7 @@ function ActiveSectionContent({
               <SettingRow
                 atDefault={props.settings.fullAccessToolStepsPerTurn === 0}
                 defaultValue="0, no limit"
-                description="The same limit for a Work or Code turn that runs at Full access; 0 means no limit."
+                description="At Full access, 0 means no limit on the tool calls Octant shows and records per turn."
                 more="With no limit every call is kept, no event count stops the turn, and the spend ceiling is what bounds it."
                 focused={focusedSetting === settingId("tool-steps-per-turn-full-access")}
                 label="Tool steps kept per turn at Full access"
@@ -2807,7 +2804,7 @@ const SETTLE_RULE_ROWS = [
     key: "whenMarkedDone",
     field: "markedDone",
     label: "When you mark it Done",
-    description: "Marking a Work or Code thread Done also settles it.",
+    description: "Marking a thread Done also settles it.",
   },
   {
     settingId: "put-away-on-report",
@@ -2821,14 +2818,14 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestMerges",
     field: "merge",
     label: "When its pull request merges",
-    description: "Settles a Code thread once a pull request it delivers merges.",
+    description: "Settles a thread once a pull request it delivers merges.",
   },
   {
     settingId: "put-away-on-pr-closed",
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "Settles a Code thread whose only pull request was closed.",
+    description: "Settles a thread whose only pull request was closed.",
     more: "An agent that closes a pull request to open a replacement can be settled in the gap before the new one opens.",
   },
   {
@@ -3013,33 +3010,33 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           />
         </div>
       </SettingsSection>
-      <SettingsSection title="Available modes">
+      <SettingsSection title="Available features">
         <div className="setgroup">
           <SettingRow
-            description="Offer Chat in Work's composer: answers without touching your files."
+            description="Show conversations without file or shell access."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-chat")}
-            label="Chat"
+            label="Text conversations"
             scope="app"
             settingId="enable-chat"
           >
             <OctantSwitch
               checked={props.settings.chatEnabled}
-              label="Enable Chat"
+              label="Show text conversations"
               onCheckedChange={(checked) => props.onSettingsChange({ chatEnabled: checked })}
             />
           </SettingRow>
           <SettingRow
-            description="Offer In a folder in Work's composer: reads and edits one folder you choose."
+            description="Keep access to earlier folder-based conversations and their Projects."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-work")}
-            label="Work in a folder"
+            label="Older folder threads"
             scope="app"
             settingId="enable-work"
           >
             <OctantSwitch
               checked={props.settings.workEnabled}
-              label="Enable Work"
+              label="Show older folder threads"
               onCheckedChange={(checked) => props.onSettingsChange({ workEnabled: checked })}
             />
           </SettingRow>
@@ -3132,8 +3129,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
-            description="Where Work and Code threads without a Project keep their files."
-            more="Artifact files are mirrored here too, unless a Project says otherwise."
+            description="Where Octant keeps default Projects and mirrored artifacts."
+            more="A Project can choose a different location for artifacts. With No project, each new thread that uses tools gets its own private folder elsewhere."
             focused={focusedSetting === settingId("default-folder")}
             label="Default folder"
             scope="host"
@@ -3642,7 +3639,7 @@ function AppearanceSection({
       <div className="setgroup">
         {isAvailable("transcript-text-size") ? (
           <SettingRow
-            description="Conversation text in Chat, Work, and Code threads."
+            description="The size of messages in every thread."
             focused={focusedSetting === settingId("transcript-text-size")}
             label="Transcript text size"
             scope="app"
@@ -4010,29 +4007,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
-          {isAvailable("mode-switcher") ? (
-            <SettingRow
-              description="Two icon buttons, at the top of the icon rail when it always shows, or a dropdown showing the current mode."
-              focused={focusedSetting === settingId("mode-switcher")}
-              label="Mode switcher"
-              scope="app"
-              settingId="mode-switcher"
-            >
-              <OctantToggleGroup<ShellSettings["modeSwitcherPresentation"]>
-                aria-label="Mode switcher"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected !== undefined) {
-                    props.onSettingsChange({ modeSwitcherPresentation: selected });
-                  }
-                }}
-                value={[props.settings.modeSwitcherPresentation]}
-              >
-                <OctantToggleGroupItem value="buttons">Buttons</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="dropdown">Dropdown</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </SettingRow>
-          ) : null}
           {isAvailable("thread-provider-icons") ? (
             <SettingRow
               description="Show a compact provider mark before each thread title."
@@ -4063,7 +4037,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           {isAvailable("thread-folders") ? (
             <SettingRow
               badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
-              description="Group open threads into per-mode folders across Projects."
+              description="Group open threads into folders across Projects."
               focused={focusedSetting === settingId("thread-folders")}
               label="Thread folders"
               more="Turning this off hides the Folders arrangement and keeps your saved folders on disk."

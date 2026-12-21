@@ -139,6 +139,47 @@ function digest(body: string): string {
   return createHash("sha256").update(body).digest("hex");
 }
 
+describe("Chat authority on replay", () => {
+  const restricted = { toolsOff: true, restartContinuationOff: true };
+  const pinned = { ...restricted, toolsOffEndpointDigest: digest("destination") };
+  it.each([
+    { before: restricted, after: {} },
+    { before: {}, after: restricted },
+    { before: restricted, after: pinned },
+    { before: pinned, after: restricted },
+    { before: pinned, after: { ...pinned, toolsOffEndpointDigest: digest("other") } },
+    { before: restricted, after: { ...restricted, modelId: "another-model" } },
+    { before: restricted, after: { ...restricted, providerInstanceId: ids.actor } },
+  ])(
+    "rejects changing the creation restriction or its endpoint in a later snapshot %#",
+    ({ before, after }) => {
+      const connection = openConnection();
+      const store = journal(connection);
+      const aggregate = { aggregateType: "chat-thread", aggregateId: ids.thread };
+      const created = thread(before);
+      store.append({
+        aggregate,
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      });
+      expect(() =>
+        store.append({
+          aggregate,
+          expectedVersion: 1,
+          events: [
+            pending("chat.thread-updated@1", {
+              kind: "thread-updated",
+              thread: thread({ ...after, version: 2 }),
+            }),
+          ],
+        }),
+      ).toThrow();
+      expect(readChatThread(connection, created.id)).toEqual(created);
+      connection.close();
+    },
+  );
+});
+
 describe("ChatProjection at scale", () => {
   const seedThreads = (connection: SqliteConnection, from: number, to: number) => {
     const template = JSON.stringify(thread());

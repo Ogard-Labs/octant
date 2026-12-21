@@ -15,6 +15,8 @@ const {
   listInbox,
   workProjects,
   createScratch,
+  createChat,
+  createCode,
   createWork,
   promoteScratch,
   fetchProjectSummary,
@@ -23,6 +25,8 @@ const {
   listInbox: vi.fn(),
   workProjects: vi.fn(),
   createScratch: vi.fn(),
+  createChat: vi.fn(),
+  createCode: vi.fn(),
   createWork: vi.fn(),
   promoteScratch: vi.fn(),
   fetchProjectSummary: vi.fn(),
@@ -49,6 +53,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileWorkProjects: workProjects,
   fetchMobileCodeProjects: async () => [],
   createMobileScratchProject: createScratch,
+  createMobileChatWithFirstTurn: createChat,
+  createMobileCodeFromPrompt: createCode,
   createMobileWorkFromPrompt: createWork,
   promoteMobileScratchProject: promoteScratch,
   fetchMobileProjectSummary: fetchProjectSummary,
@@ -100,7 +106,7 @@ const hostTransport: MobileRemoteTransport = {
 const mockHosts = [{ hostId, label: "Mac", hostKeyFingerprint: "fp", keyId: "k" }];
 const mockHealth = [{ hostId, label: "Mac", kind: "ready" }];
 const mockSession = {
-  environment: { kind: "live" },
+  environment: { kind: "live", offlineDemo: false },
   hosts: mockHosts,
   hostsLoaded: true,
   health: mockHealth,
@@ -134,6 +140,7 @@ afterEach(() => {
   }
   document.body.replaceChildren();
   vi.clearAllMocks();
+  mockSession.environment = { kind: "live", offlineDemo: false };
   sessionStanding.value = {
     ...sessionStanding.value,
     actsAsHostPerson: true,
@@ -173,7 +180,42 @@ async function mount(children: ReactNode) {
 }
 
 describe("phone No project scratch folder start and Turn into project", () => {
-  it("hides scratch Projects from the Work picker and starts a No project thread via create-scratch-project for a host-person session", async () => {
+  it("lets the offline demo send a message without requesting a private folder", async () => {
+    mockSession.environment = { kind: "mock", offlineDemo: true };
+    listInbox.mockResolvedValue({ rows: [], failures: [] });
+    workProjects.mockResolvedValue([]);
+    const made: MobileInboxRow = {
+      hostId,
+      mode: "chat",
+      threadId: "demo",
+      title: "Demo",
+      status: "active",
+      freshness: "2026-11-24T12:00:00.000Z",
+    };
+    createChat.mockResolvedValue(made);
+    const opened = vi.fn();
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    await mount(
+      createElement(MobileThreadsProvider, {
+        children: createElement(NewThreadProvider, {
+          onOpenPage: () => undefined,
+          onOpenThread: opened,
+          children: createElement(Probe, {
+            onPage: (value) => {
+              page = value;
+            },
+          }),
+        }),
+      }),
+    );
+    expect(page?.projects).toEqual([]);
+    await act(async () => page?.onChangePrompt("Plan a trip"));
+    await act(async () => page?.onSubmit());
+    expect(createScratch).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledWith(made);
+  });
+
+  it("hides private Projects and preserves the binding returned by an older host", async () => {
     listInbox.mockResolvedValue({ rows: [], failures: [] });
     workProjects.mockResolvedValue([
       {
@@ -227,9 +269,6 @@ describe("phone No project scratch folder start and Turn into project", () => {
       }),
     );
 
-    await act(async () => {
-      latestPage?.onSelectMode("work");
-    });
     expect(latestPage?.projects).toEqual([
       { id: NO_PROJECT_OPTION_ID, label: "No project" },
       { id: regularProjectId, label: "Atlas" },
@@ -246,7 +285,10 @@ describe("phone No project scratch folder start and Turn into project", () => {
       await Promise.resolve();
     });
 
-    expect(createScratch).toHaveBeenCalledWith(hostTransport, { title: "Plan trip" });
+    expect(createScratch).toHaveBeenCalledWith(hostTransport, {
+      title: "Plan trip",
+      projectType: "code",
+    });
     expect(createWork).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: "20000000-0000-4000-8000-000000000099",
@@ -257,7 +299,79 @@ describe("phone No project scratch folder start and Turn into project", () => {
     expect(opened).toHaveBeenCalledWith(createdRow);
   });
 
-  it("omits No project in Work mode for restricted or non-host-person sessions", async () => {
+  it("starts a private thread on send, keeps the draft on refusal, and never borrows a named Project", async () => {
+    listInbox.mockResolvedValue({ rows: [], failures: [] });
+    workProjects.mockResolvedValue([
+      { projectId: regularProjectId, name: "Atlas", bindingRevisionId: "other" },
+    ]);
+    const scratch = {
+      projectId: scratchProjectId,
+      origin: "scratch",
+      name: "Trip",
+      root: "/private/trip",
+    };
+    createScratch
+      .mockResolvedValueOnce({
+        status: "refused",
+        reason: "unauthorized",
+        message: "Access changed.",
+      })
+      .mockResolvedValueOnce({ status: "created", project: scratch });
+    const made: MobileInboxRow = {
+      hostId,
+      mode: "code",
+      threadId: "40000000-0000-4000-8000-000000000099",
+      title: "Plan trip",
+      status: "active",
+      freshness: "2026-11-24T12:00:00.000Z",
+      projectId: scratchProjectId,
+    };
+    createCode.mockResolvedValue(made);
+    const opened = vi.fn();
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    await mount(
+      createElement(MobileThreadsProvider, {
+        children: createElement(NewThreadProvider, {
+          onOpenPage: () => undefined,
+          onOpenThread: opened,
+          children: createElement(Probe, {
+            onPage: (value) => {
+              page = value;
+            },
+          }),
+        }),
+      }),
+    );
+    expect(page?.selectedProjectId).toBe(NO_PROJECT_OPTION_ID);
+    await act(async () => page?.onChangePrompt("Plan trip"));
+    await act(async () => page?.onSelectProject(regularProjectId));
+    expect(page?.projectLabel).toBe("Atlas");
+    await act(async () => page?.onSelectProject(NO_PROJECT_OPTION_ID));
+    expect(page?.modelLabel).toBe("GPT-5");
+    expect(page?.delivery).toBeUndefined();
+    expect(page?.terminalSession).toBeUndefined();
+    expect(createScratch).not.toHaveBeenCalled();
+    await act(async () => page?.onSubmit());
+    expect(page?.prompt).toBe("Plan trip");
+    expect(page?.error).toBe("Access changed.");
+    expect(createCode).not.toHaveBeenCalled();
+    expect(createWork).not.toHaveBeenCalled();
+    await act(async () => page?.onSubmit());
+    expect(createScratch).toHaveBeenCalledWith(hostTransport, {
+      title: "Plan trip",
+      projectType: "code",
+    });
+    expect(createCode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project: scratch,
+        prompt: "Plan trip",
+        modelId: "gpt-5",
+      }),
+    );
+    expect(opened).toHaveBeenCalledWith(made);
+  });
+
+  it("omits No project for restricted or non-host-person sessions", async () => {
     sessionStanding.value = {
       ...sessionStanding.value,
       actsAsHostPerson: false,
@@ -287,54 +401,56 @@ describe("phone No project scratch folder start and Turn into project", () => {
         }),
       }),
     );
-    await act(async () => {
-      latestPage?.onSelectMode("work");
-    });
 
     expect(latestPage?.projects).toEqual([{ id: regularProjectId, label: "Atlas" }]);
+    await act(async () => latestPage?.onSelectProject(NO_PROJECT_OPTION_ID));
+    expect(latestPage?.selectedProjectId).toBeUndefined();
     expect(createScratch).not.toHaveBeenCalled();
   });
 
-  it("groups scratch-Project Work threads under No Project alongside Chat threads", () => {
-    const scratchRow: MobileInboxRow = {
-      hostId,
-      mode: "work",
-      threadId: "t-scratch",
-      title: "Quick draft",
-      status: "active",
-      freshness: "2026-11-24T11:00:00.000Z",
-      projectId: scratchProjectId,
-    };
-    const regularRow: MobileInboxRow = {
-      hostId,
-      mode: "work",
-      threadId: "t-atlas",
-      title: "Roadmap",
-      status: "active",
-      freshness: "2026-11-24T10:00:00.000Z",
-      projectId: regularProjectId,
-    };
-    const chatRow: MobileInboxRow = {
-      hostId,
-      mode: "chat",
-      threadId: "t-chat",
-      title: "Question",
-      status: "active",
-      freshness: "2026-11-24T09:00:00.000Z",
-    };
+  it.each(["code", "work"] as const)(
+    "groups %s scratch threads under No Project alongside Chat threads",
+    (mode) => {
+      const scratchRow: MobileInboxRow = {
+        hostId,
+        mode,
+        threadId: "t-scratch",
+        title: "Quick draft",
+        status: "active",
+        freshness: "2026-11-24T11:00:00.000Z",
+        projectId: scratchProjectId,
+      };
+      const regularRow: MobileInboxRow = {
+        hostId,
+        mode: "work",
+        threadId: "t-atlas",
+        title: "Roadmap",
+        status: "active",
+        freshness: "2026-11-24T10:00:00.000Z",
+        projectId: regularProjectId,
+      };
+      const chatRow: MobileInboxRow = {
+        hostId,
+        mode: "chat",
+        threadId: "t-chat",
+        title: "Question",
+        status: "active",
+        freshness: "2026-11-24T09:00:00.000Z",
+      };
 
-    const groups = arrangeMobileThreads({
-      rows: [scratchRow, regularRow, chatRow],
-      arrangement: "projects",
-      projectName: (row) => (row.projectId === regularProjectId ? "Atlas" : undefined),
-      isScratchProject: (row) => row.projectId === scratchProjectId,
-      now: new Date("2026-11-24T12:00:00.000Z"),
-    });
-    expect(groups.map((group) => [group.label, group.rows.map((row) => row.threadId)])).toEqual([
-      ["Atlas", ["t-atlas"]],
-      ["No Project", ["t-scratch", "t-chat"]],
-    ]);
-  });
+      const groups = arrangeMobileThreads({
+        rows: [scratchRow, regularRow, chatRow],
+        arrangement: "projects",
+        projectName: (row) => (row.projectId === regularProjectId ? "Atlas" : undefined),
+        isScratchProject: (row) => row.projectId === scratchProjectId,
+        now: new Date("2026-11-24T12:00:00.000Z"),
+      });
+      expect(groups.map((group) => [group.label, group.rows.map((row) => row.threadId)])).toEqual([
+        ["Atlas", ["t-atlas"]],
+        ["No Project", ["t-scratch", "t-chat"]],
+      ]);
+    },
+  );
 
   it("offers Turn into project in thread row actions and promotes the scratch folder with optional Git initialization", async () => {
     const scratchRow: MobileInboxRow = {

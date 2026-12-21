@@ -1073,7 +1073,7 @@ describe("running prototype", () => {
   it("cannot run where the host serves no prototypes, and shows why a refused run stopped", async () => {
     render(<CanvasDocument definition={{ ...canvasFixture, blocks: [prototype()] }} />);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
-    expect(screen.getByText(/runs only in Octant/)).toBeVisible();
+    expect(screen.getByText(/this window does not run prototypes/)).toBeVisible();
     cleanup();
 
     const { runtime } = runRuntime({
@@ -1475,6 +1475,129 @@ describe("running prototype in the desktop app", () => {
     fireEvent.keyDown(view, { key: "Escape", ctrlKey: true });
     expect(prototypeHost.inputs.filter((input) => input.type !== "blur")).toEqual([]);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Stop" }));
+  });
+});
+
+describe("recording a running prototype in the desktop app", () => {
+  const recorders: FakeRecorder[] = [];
+  class FakeRecorder extends EventTarget {
+    static isTypeSupported(mimeType: string): boolean {
+      return mimeType.startsWith("video/mp4");
+    }
+    state: "inactive" | "recording" = "inactive";
+    readonly mimeType: string;
+    constructor(_stream: unknown, options: { readonly mimeType: string }) {
+      super();
+      this.mimeType = options.mimeType;
+      recorders.push(this);
+    }
+    start(): void {
+      this.state = "recording";
+    }
+    stop(): void {
+      if (this.state === "inactive") return;
+      this.state = "inactive";
+      this.dispatchEvent(Object.assign(new Event("dataavailable"), { data: new Blob(["frame"]) }));
+      this.dispatchEvent(new Event("stop"));
+    }
+  }
+
+  /** A window that records video, and a download that goes nowhere. */
+  function recordable() {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    Object.defineProperty(HTMLCanvasElement.prototype, "captureStream", {
+      configurable: true,
+      value: () => ({ getTracks: () => [{ stop: () => undefined }] }),
+    });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    return vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  }
+
+  function runOn(drawnIn: DesignRunRuntime["drawnIn"], block: CanvasDesignBlock = prototype()) {
+    if ((window as { octantHost?: unknown }).octantHost === undefined) {
+      installDesktopBridge({ prepareCanvasPrototypeSurface: async () => ({ status: "ready" }) });
+    }
+    const run = runRuntime({ contained: true, drawnIn });
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [block] }}
+        designRunRuntime={run.runtime}
+      />,
+    );
+    return run;
+  }
+
+  afterEach(async () => {
+    // A recording still running ends as its block closes and saves what it
+    // holds, so the block closes, and that save settles, while the stubbed
+    // download is still in place.
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    recorders.length = 0;
+    delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream;
+    vi.restoreAllMocks();
+  });
+
+  it("records the surface until the person stops, and saves the video on this computer", async () => {
+    const click = recordable();
+    runOn("desktop-surface");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    expect(screen.getByText("Recording")).toBeTruthy();
+    expect(recorders.map((recorder) => recorder.mimeType)).toEqual([
+      "video/mp4;codecs=avc1.42E01E",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Saved Checkout recording.mp4.")).toBeTruthy();
+    expect(click).toHaveBeenCalledTimes(1);
+    // The prototype keeps running after its recording is saved.
+    expect(screen.getByText("Running")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record" })).toBeTruthy();
+  });
+
+  it("records an animation from a fresh start for exactly its length", async () => {
+    recordable();
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const run = runOn("desktop-surface", { ...prototype(), motion: { seconds: 4 } });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    expect(run.start).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Record video" }));
+    expect(await screen.findByText("Recording")).toBeTruthy();
+    expect(run.start).toHaveBeenCalledTimes(2);
+    expect(recorders).toHaveLength(1);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 4_000);
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Saved Checkout recording.mp4.")).toBeTruthy();
+  });
+
+  it("says so when the window refuses to save the recording", async () => {
+    recordable();
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      throw new TypeError("This window holds no such file.");
+    });
+    runOn("desktop-surface");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Octant could not save the recording.")).toBeTruthy();
+  });
+
+  it("is not offered in a browser frame, whose pixels the window cannot read, or where nothing records", async () => {
+    recordable();
+    runOn("frame");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
+    cleanup();
+    vi.unstubAllGlobals();
+    runOn("desktop-surface");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
   });
 });
 

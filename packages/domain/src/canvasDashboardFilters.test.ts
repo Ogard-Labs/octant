@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  type CanvasBlock,
+  type CanvasDashboardBlock,
+} from "@octant/contracts/canvas";
+import {
+  CANVAS_DASHBOARD_FILTER_BLANK,
+  canvasDashboardFilterSource,
+  canvasDashboardKeepRow,
+  canvasDashboardSheets,
+} from "./canvasDashboardFilters";
+import { resolveCanvasChartFromSpreadsheet } from "./canvasSpreadsheetFormula";
+
+function block(value: Record<string, unknown>): CanvasBlock {
+  return decodeCanvasBlock({ schemaVersion: CANVAS_SCHEMA_VERSION, ...value });
+}
+
+const orders = block({
+  blockId: "orders",
+  kind: "spreadsheet",
+  title: "Orders",
+  sheets: [
+    {
+      sheetId: "q1",
+      name: "Q1",
+      columns: [
+        { id: "month", label: "Month", type: "text" },
+        { id: "region", label: "Region", type: "text" },
+        { id: "amount", label: "Amount", type: "number" },
+      ],
+      rows: [
+        { id: "r1", cells: ["Jan", "North", 100] },
+        { id: "r2", cells: ["Feb", "South", 250] },
+        { id: "r3", cells: ["Mar", "North", 40] },
+        { id: "r4", cells: ["Apr", null, 10] },
+      ],
+    },
+    {
+      sheetId: "q2",
+      name: "Q2",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [{ id: "r1", cells: ["May"] }],
+    },
+  ],
+});
+
+function chart(blockId: string, sheetId = "q1"): CanvasBlock {
+  return block({
+    blockId,
+    kind: "chart",
+    chartType: "bar",
+    title: "February sold most",
+    series: [],
+    sourceSheet: {
+      blockId: "orders",
+      sheetId,
+      categoryRange: "A1:A4",
+      series: [{ label: "Amount", valueRange: "C1:C4" }],
+    },
+  });
+}
+
+const tile = block({ blockId: "tile", kind: "metric", label: "Orders", value: 4 });
+
+function dashboard(cells: ReadonlyArray<string>, filters?: ReadonlyArray<string>) {
+  const value = block({
+    blockId: "board",
+    kind: "dashboard",
+    title: "Orders",
+    cells: cells.map((blockId) => ({ blockId })),
+    ...(filters === undefined ? {} : { filters }),
+  });
+  if (value.kind !== "dashboard") throw new Error("expected a dashboard");
+  return value as CanvasDashboardBlock;
+}
+
+describe("dashboard filters", () => {
+  const blocks = [orders, chart("by-month"), chart("again"), tile];
+
+  it("offers each filter column's values in the order the rows first hold them", () => {
+    const source = canvasDashboardFilterSource(dashboard(["by-month", "tile"], ["region"]), blocks);
+    expect(source?.sheet).toEqual({ blockId: "orders", sheetId: "q1" });
+    expect(source?.filters).toEqual([
+      {
+        columnId: "region",
+        label: "Region",
+        values: ["North", "South", CANVAS_DASHBOARD_FILTER_BLANK],
+        rowValues: ["North", "South", "North", CANVAS_DASHBOARD_FILTER_BLANK],
+      },
+    ]);
+  });
+
+  it("keeps the rows holding every picked value, and every row when nothing is picked", () => {
+    const source = canvasDashboardFilterSource(
+      dashboard(["by-month"], ["region", "month"]),
+      blocks,
+    );
+    if (source === undefined) throw new Error("expected filters");
+    expect(canvasDashboardKeepRow(source, {})).toBeUndefined();
+    const north = canvasDashboardKeepRow(source, { region: "North" });
+    expect([0, 1, 2, 3].filter((row) => north?.(row) === true)).toEqual([0, 2]);
+    const march = canvasDashboardKeepRow(source, { region: "North", month: "Mar" });
+    expect([0, 1, 2, 3].filter((row) => march?.(row) === true)).toEqual([2]);
+  });
+
+  it("draws a bound chart over the kept rows only, so its readings follow", () => {
+    const source = canvasDashboardFilterSource(dashboard(["by-month"], ["region"]), blocks);
+    if (source === undefined) throw new Error("expected filters");
+    const bound = blocks[1];
+    if (bound?.kind !== "chart") throw new Error("expected a chart");
+    const resolved = resolveCanvasChartFromSpreadsheet(
+      bound,
+      blocks,
+      canvasDashboardKeepRow(source, { region: "North" }),
+    );
+    expect(resolved.series[0]?.points).toEqual([
+      { x: "Jan", y: 100 },
+      { x: "Mar", y: 40 },
+    ]);
+  });
+
+  it("offers no filters when the cells draw from two sheets or none, or none are named", () => {
+    const mixed = [...blocks, chart("other", "q2")];
+    expect(canvasDashboardSheets(dashboard(["by-month", "other"]), mixed)).toHaveLength(2);
+    expect(
+      canvasDashboardFilterSource(dashboard(["by-month", "other"], ["month"]), mixed),
+    ).toBeUndefined();
+    expect(canvasDashboardFilterSource(dashboard(["tile"], ["month"]), blocks)).toBeUndefined();
+    expect(canvasDashboardFilterSource(dashboard(["by-month"]), blocks)).toBeUndefined();
+  });
+});

@@ -1,0 +1,103 @@
+import type { OctantMode } from "@octant/contracts/modes";
+import type { ProjectSummary } from "@octant/contracts/projects";
+import { coordinatorThreads } from "../code/coordinatorWorkerListing";
+import { isScratchProject } from "../projects/scratchProject";
+import type { ServerCodeProjects } from "../projects/serverProjectEntries";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
+import type { ShellNavigationModel } from "./shellNavigationModel";
+
+type SidebarThread = ChatThreadNavigationItem & { readonly mode: OctantMode };
+
+/** Keep the host binding of scratch threads, but never offer their folders as Projects. */
+export function sidebarProjects(
+  all: ReadonlyArray<ProjectSummary>,
+  modes: ReadonlyArray<OctantMode>,
+) {
+  const listed = all.filter(
+    (project) => modes.includes(project.type) && !isScratchProject(project),
+  );
+  return {
+    active: listed.filter((project) => project.lifecycle === "active"),
+    archived: listed.filter((project) => project.lifecycle === "archived"),
+  };
+}
+
+/**
+ * Only ordinary navigation rows enter the list. Paired computers have a
+ * separate reader and opener. A server Project's rows belong under that
+ * server even when the focused pane belongs to another kind.
+ */
+export function sidebarThreads(input: {
+  readonly readyModes: ReadonlyArray<OctantMode>;
+  readonly navigation: Pick<
+    ShellNavigationModel,
+    "markedChatNavigation" | "workProjectThreads" | "codeSidebarThreads" | "withProviderMark"
+  >;
+  readonly server: Pick<
+    ServerCodeProjects,
+    "projects" | "workProjects" | "allProjects" | "catalog"
+  >;
+  readonly allProjects: ReadonlyArray<ProjectSummary>;
+  readonly coordinators: boolean;
+}) {
+  const { navigation, server, readyModes } = input;
+  const serverProjects = [
+    ...(readyModes.includes("code") ? server.projects : []),
+    ...(readyModes.includes("work") ? server.workProjects : []),
+  ];
+  const serverIds = new Set(
+    [...server.projects, ...server.workProjects, ...(server.allProjects ?? [])].map((project) =>
+      String(project.projectId),
+    ),
+  );
+  const localIds = new Set<string>(input.allProjects.map((project) => project.id));
+  const sources = {
+    chat: navigation.markedChatNavigation,
+    work: navigation.workProjectThreads,
+    code: navigation.codeSidebarThreads,
+  };
+  const local: SidebarThread[] = [];
+  const remote: SidebarThread[] = [];
+  for (const mode of readyModes) {
+    const rows = input.coordinators ? coordinatorThreads(sources[mode]) : sources[mode];
+    for (const row of rows) {
+      const thread = { ...(mode === "chat" ? row : navigation.withProviderMark(row)), mode };
+      if (row.projectId !== undefined && serverIds.has(row.projectId)) {
+        remote.push(thread);
+      } else if (
+        row.projectId === undefined ||
+        localIds.has(row.projectId) ||
+        (server.catalog !== "loading" && server.catalog !== "failed")
+      ) {
+        // Until the catalog answers, an unknown Project could be on a server.
+        local.push(thread);
+      }
+    }
+  }
+  return { local, remote, serverProjects };
+}
+
+export function sidebarSearchRows(
+  threads: ReadonlyArray<SidebarThread>,
+  projectIds: ReadonlyArray<string> | undefined,
+) {
+  const scope = projectIds === undefined ? undefined : new Set(projectIds);
+  const titles: ThreadSearchThread[] = [];
+  const states = new Map<string, SidebarThread>();
+  for (const thread of threads) {
+    if (scope !== undefined && (thread.projectId === undefined || !scope.has(thread.projectId))) {
+      continue;
+    }
+    titles.push({
+      mode: thread.mode,
+      threadId: thread.threadId,
+      title: thread.title,
+      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      lifecycle: "active",
+      ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
+    });
+    states.set(`${thread.mode}:${thread.threadId}`, thread);
+  }
+  return { titles, states };
+}

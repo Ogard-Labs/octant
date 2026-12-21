@@ -35,13 +35,17 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("does not list retired hub delegation or moved-thread switches in Settings search", () => {
+  it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const ids = sections.flatMap((section) =>
       section.settings.map((setting) => String(setting.id)),
     );
     expect(ids).not.toContain("hub-delegation-accepting");
     expect(ids).not.toContain("hub-accept-moved-threads");
+    expect(ids).not.toContain("mode-switcher");
+    expect(searchSettings(sections, capabilities, "mode switcher")).not.toContainEqual(
+      expect.objectContaining({ sectionId: "sidebar" }),
+    );
   });
 
   it.each([
@@ -451,9 +455,9 @@ describe("octantSettingsRegistry", () => {
     expect(section("data")?.keywords).toMatch(/retention/);
   });
 
-  it("registers Chat & Work with what a new Chat thread and a new Work thread start with", () => {
+  it("keeps both sets of earlier defaults under Instructions & replies", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
-    expect(page?.label).toBe("Chat & Work");
+    expect(page?.label).toBe("Instructions & replies");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["your-instructions", "host"],
       ["orchestration-instructions", "host"],

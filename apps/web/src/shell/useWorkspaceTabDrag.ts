@@ -1,3 +1,4 @@
+import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
 import {
   createContext,
@@ -52,6 +53,8 @@ export interface WorkspaceSurfaceDragHandle {
  * vocabulary.
  */
 export interface SidebarThreadDragRow extends SidebarRowDropState {
+  /** The row's owning route, independent of the focused pane. */
+  readonly mode?: OctantMode;
   readonly rowId: string;
   readonly threadId: string;
   readonly title: string;
@@ -78,7 +81,7 @@ export interface SidebarThreadDragTargets {
    * composer once it is open, through its own attach path. The row opens the
    * thread itself, the way its click does.
    */
-  readonly offerFiles: (threadId: string, files: ReadonlyArray<File>) => void;
+  readonly offerFiles: (threadId: string, files: ReadonlyArray<File>, mode?: OctantMode) => void;
 }
 
 /**

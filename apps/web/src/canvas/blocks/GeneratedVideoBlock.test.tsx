@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
@@ -14,10 +14,10 @@ const clip = decodeCanvasBlock({
   caption: "Checkout prototype walkthrough",
 });
 
-function drawWith(runtime: CanvasVideoRuntime | undefined) {
+function drawWith(runtime: CanvasVideoRuntime | undefined, block = clip) {
   return render(
     <CanvasDocument
-      definition={{ ...canvasFixture, blocks: [clip] }}
+      definition={{ ...canvasFixture, blocks: [block] }}
       {...(runtime === undefined ? {} : { videoRuntime: runtime })}
     />,
   );
@@ -53,5 +53,33 @@ describe("a video block that plays a generated clip", () => {
 
     drawWith(undefined);
     expect(screen.getByText("Video unavailable")).toBeInTheDocument();
+  });
+
+  it("opens on its poster moment and plays from the beginning", async () => {
+    const url = "http://127.0.0.1:43123/api/video/clip?ticket=abc";
+    drawWith(
+      { ticket: async () => ({ kind: "ready", url, expiresAt: "2026-11-28T16:00:00.000Z" }) },
+      decodeCanvasBlock({
+        blockId: "demo-clip",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "video",
+        generatedVideoJobId: "11111111-1111-4111-8111-111111111111",
+        alt: "Product walkthrough clip",
+        posterAt: 8,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("Loading video")).toBeNull());
+    const player = screen.getByLabelText("Product walkthrough clip") as HTMLVideoElement;
+    // The address carries no moment, so playback is not moved with it.
+    expect(player).toHaveAttribute("src", url);
+    Object.defineProperty(player, "duration", { configurable: true, value: 30 });
+    fireEvent.loadedMetadata(player);
+    expect(player.currentTime).toBe(8);
+    fireEvent.play(player);
+    expect(player.currentTime).toBe(0);
+    // Later plays leave the playhead where the person put it.
+    player.currentTime = 12;
+    fireEvent.play(player);
+    expect(player.currentTime).toBe(12);
   });
 });

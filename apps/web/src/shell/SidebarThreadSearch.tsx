@@ -90,9 +90,11 @@ export function useSidebarSearchListing(input: {
   readonly onQueryChange: (query: string) => void;
   readonly threads: BuildSidebarSearchResultsInput["threads"];
   readonly projects: BuildSidebarSearchResultsInput["projects"];
+  /** When filtering to coordinators, host hits must belong to a listed row. */
+  readonly listedKeys?: ReadonlyMap<string, unknown>;
   readonly delayMs?: number;
 }): Pick<SidebarThreadSearchModel, "query" | "onQueryChange" | "results" | "contentStatus"> {
-  const { query, search, threads, projects } = input;
+  const { query, search, threads, projects, listedKeys } = input;
   const searching = query.trim() !== "";
   const build = useSidebarSearchBuilder(searching);
   const content = useTranscriptSearch({
@@ -105,27 +107,47 @@ export function useSidebarSearchListing(input: {
   const [previous, setPrevious] = useState<{
     readonly search: TranscriptSearchOptions["search"];
     readonly results: SidebarSearchResults;
+    readonly listedKeys: typeof listedKeys;
   }>();
   // A new search function means the mode or Project scope changed. Never
   // paint the previous scope, even for the render before effects run.
   const held =
-    content.status === "loading" && previous?.search === search ? previous.results : undefined;
+    content.status === "loading" &&
+    previous?.search === search &&
+    previous.listedKeys === listedKeys
+      ? previous.results
+      : undefined;
   const results = useMemo(() => {
     if (!searching || held !== undefined) return held;
     return build?.({
       query,
       threads,
       projects,
-      contentHits: content.hits,
+      contentHits:
+        listedKeys === undefined
+          ? content.hits
+          : content.hits.filter(
+              (hit) => hit.mode !== undefined && listedKeys.has(`${hit.mode}:${hit.threadId}`),
+            ),
       contentTruncated: content.truncated,
     });
-  }, [held, searching, build, query, threads, projects, content.hits, content.truncated]);
+  }, [
+    held,
+    searching,
+    build,
+    query,
+    threads,
+    projects,
+    listedKeys,
+    content.hits,
+    content.truncated,
+  ]);
   return {
     query,
     onQueryChange: (next) => {
       setPrevious(
         next.trim() !== "" && results !== undefined && results.threadCount > 0
-          ? { search, results }
+          ? { search, results, listedKeys }
           : undefined,
       );
       input.onQueryChange(next);

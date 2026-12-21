@@ -5,15 +5,20 @@ import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
   CANVAS_MAX_DESIGN_ASSETS,
+  CANVAS_MAX_DESIGN_DATA_SOURCES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
+  CANVAS_MAX_DESIGN_MOTION_SECONDS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
   decodeCanvasBlock,
   decodeCanvasBlockEdit,
+  decodeCanvasCommentAnchor,
   decodeCanvasId,
+  CANVAS_COMMENT_BODY_MAX_CHARS,
   type CanvasActor,
   type CanvasBlockEdit,
   type CanvasChoiceAnswer,
+  type CanvasCommentAnchor,
   type CanvasDesignBrand,
   type CanvasDocumentRecipe,
   type CanvasId,
@@ -33,7 +38,11 @@ import type { ChildCanvasWorkspaceResolution } from "./childCanvasWorkspace";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ReaderMarking } from "../context/inheritedExternalContentMark";
 import type { CanvasService } from "./canvasService";
-import type { CanvasCommentAgentRequestView } from "./canvasCommentService";
+import type {
+  AgentCanvasComment,
+  AgentCanvasCommentOutcome,
+  CanvasCommentAgentRequestView,
+} from "./canvasCommentService";
 import type {
   CanvasPreviewImageOmitted,
   CanvasPreviewOutcome,
@@ -70,11 +79,14 @@ import {
   designBriefExample,
   launchGanttExample,
   kyotoRouteMapExample,
+  onboardingWorkshopWhiteboardExample,
   dashboardExamples,
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
   applyDesignFrameLayerOps,
   DESIGN_MAX_LAYER_OPS_PER_EDIT,
+  ensureDesignLayerIds,
+  readDesignFrameLayers,
   mergeMockupAgentEdits,
   parseDesignLayerOp,
   canvasChoiceFormState,
@@ -88,7 +100,7 @@ import {
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
-import { CanvasDesignSystem } from "@octant/contracts/canvas";
+import { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
 import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
@@ -96,6 +108,8 @@ import {
 } from "@octant/domain/canvas-library-policy";
 import {
   CANVAS_SAVE_REFUSAL,
+  canvasDeckAuthoringGuide,
+  canvasDocumentAuthoringGuide,
   canvasLookAuthoringGuide,
   canvasTemplateAuthoringGuide,
 } from "./canvasAuthoringGuides";
@@ -133,6 +147,11 @@ const MAX_BLOCK_EDITS = 32;
 const MAX_TITLE_CHARS = 120;
 const MAX_DESCRIBED_BLOCK_KINDS = 3;
 const MAX_DESIGN_EDITS = 16;
+/**
+ * How many comments one call may leave. A critique's findings are a short
+ * list a person reads and acts on, not a line-by-line review.
+ */
+const MAX_AGENT_COMMENTS = 12;
 
 function memberKind(member: (typeof CanvasBlock.members)[number]): string {
   const kind = member.fields.kind.literal;
@@ -166,7 +185,7 @@ export const canvasDefinitionSchema = {
   properties: {
     operation: {
       type: "string",
-      enum: ["describe", "list", "read", "create", "revise", "preview"],
+      enum: ["describe", "list", "read", "create", "revise", "preview", "comment"],
     },
     blockKinds: {
       type: "array",
@@ -174,12 +193,12 @@ export const canvasDefinitionSchema = {
       minItems: 1,
       maxItems: MAX_DESCRIBED_BLOCK_KINDS,
       description:
-        "For describe: up to three block kinds whose schemas to return, with guidance and examples for the kinds that have them. Omit to list every kind, the recipes, and a create example.",
+        "For describe: up to three block kinds whose schemas to return, with guidance and examples. Omit to list every kind, the recipes, and a create example.",
     },
     guide: {
       type: "string",
-      enum: ["look", "template"],
-      description: "For describe: how to make a look or a template.",
+      enum: ["look", "template", "document", "deck"],
+      description: "For describe: how to make each of these.",
     },
     title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
     canvasId: {
@@ -189,12 +208,11 @@ export const canvasDefinitionSchema = {
     version: {
       type: "integer",
       minimum: 1,
-      description:
-        "For preview: the version sequence to look at. Omit to preview the current version.",
+      description: "For preview: the version sequence to look at. Omit for the current one.",
     },
     width: {
       description:
-        "For preview: where the Canvas is being shown. inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
+        "For preview: inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
       oneOf: [
         { type: "string", enum: ["inline", "sidebar"] },
         { type: "integer", minimum: 320, maximum: 1200 },
@@ -203,17 +221,17 @@ export const canvasDefinitionSchema = {
     theme: {
       type: "string",
       enum: ["light", "dark"],
-      description: "For preview: the theme to draw it on. Defaults to light.",
+      description: "For preview: the theme. Defaults to light.",
     },
     expectedSequence: {
       type: "integer",
       minimum: 1,
       description:
-        "For revise: the last observed sequence. Creation starts at 1; use the sequence returned by each revision.",
+        "For revise: the last observed sequence. Creation starts at 1; use the one each revision returns.",
     },
     prompt: {
       type: "string",
-      description: "Optional provenance note. The blocks must contain the actual document.",
+      description: "Optional provenance note. The blocks hold the actual document.",
     },
     blocks: {
       type: "array",
@@ -240,11 +258,20 @@ export const canvasDefinitionSchema = {
       type: "object",
       description: "For create or revise: { look, scheme } from describe, or { name, brand }.",
     },
+    comments: {
+      type: "array",
+      items: { type: "object" },
+      description: "For comment: [{ anchor, body }].",
+    },
+    document: {
+      type: "object",
+      description: "For create or revise: header and page setup.",
+    },
     presentation: {
       type: "string",
       enum: ["inline", "sidebar"],
       description:
-        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps the choice when omitted.",
+        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps it when omitted.",
     },
   },
   required: ["operation"],
@@ -298,6 +325,19 @@ export interface CanvasAgentToolPort {
    * revision against them.
    */
   readonly commentRequests?: (canvasId: CanvasId) => ReadonlyArray<CanvasCommentAgentRequestView>;
+  /**
+   * Keeps comments the agent of the Canvas's owning thread leaves, such as a
+   * critique's findings, as the agent's own. Absent on a host without
+   * comments; the comment operation is then refused.
+   */
+  readonly addAgentComments?: (input: {
+    readonly canvasId: CanvasId;
+    readonly context: Parameters<CanvasService["get"]>[1];
+    readonly project: Parameters<CanvasService["get"]>[2];
+    readonly author: CanvasActor;
+    readonly comments: ReadonlyArray<AgentCanvasComment>;
+    readonly issuedAt: string;
+  }) => AgentCanvasCommentOutcome;
   /**
    * The answers a person saved to a Canvas's decision forms. Absent on a host
    * without them; `read` then shows no answers. They are the person's own and
@@ -449,6 +489,7 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
     }
     if (kind === "plan") examples.push(launchGanttExample);
     if (kind === "map") examples.push(kyotoRouteMapExample());
+    if (kind === "whiteboard") examples.push(onboardingWorkshopWhiteboardExample());
     if (kind === "dashboard") examples.push(...dashboardExamples);
   }
   return examples;
@@ -601,6 +642,16 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
       detail:
         "For locations, routes, directions, or an itinerary, use a map block (Canvas schema version 34): markers (at least one, up to 64; each with markerId, label, lat in -85.05..85.05, lng in -180..180, and optional order, category, note, and tone of neutral, info, success, warning, or danger) and optional routes (up to 16; each with routeId, label, either markerIds naming stops in order or explicit points [{ lat, lng }], and optional style solid or dashed, tone, distanceLabel, and durationLabel). Optionally set title, subtitle, center, zoom (1 to 18), and height (180 to 640). Maps draw offline by default on a deterministic Web Mercator grid with zoom/pan, a numbered stop list, and a disclosed Data table; the person may opt in to host-proxied OpenStreetMap tiles with one click. Maps render inline cleanly and pair well with metric tiles, a read-only plan, and a compact inline choice block.",
     },
+    whiteboard: {
+      use: "A freeform board of notes, shapes, and connectors for working ideas out.",
+      detail:
+        'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (Canvas schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the Canvas before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. Images are not placed on a board yet.',
+    },
+    spreadsheet: {
+      use: "A working sheet: formulas across sheets, totals, and validated columns.",
+      detail:
+        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. An XLSX export keeps the formats, totals, validation, banding, and bars.",
+    },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
@@ -639,7 +690,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     deck: {
       use: "A presentation that mixes screens with data blocks, as slides.",
       detail:
-        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, or status block (a dashboard is not a slide; place its numbers as slides of their own). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole Canvas, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present.",
+        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, status, diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block (a dashboard is not a slide; place its numbers as slides of their own). A typed slide may take a title that states its takeaway, a takeaway line, a layout (headline, split, full-bleed, or big-number for a metric), and builds that reveal its parts step by step; the deck may take a transition (none, fade, or push) and a header and footer for every typed slide (Canvas schema version 37). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole Canvas, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present. Describe with guide \"deck\" for the craft, the slide kit, builds, and an example.",
     },
     choice: {
       use: "A question or quick-reply action the person answers in the Canvas or inline in the thread.",
@@ -654,7 +705,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     chart: {
       use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, or sankey chart, a line or bar chart that calls out its finding, or a benchmark against its budget.",
       detail:
-        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end.",
+        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From Canvas schema version 42 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it.",
     },
     mockup: {
       use: "A wireframe or UI mockup of a screen, with states or alternatives.",
@@ -674,7 +725,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     design: {
       use: "Finished-looking app screens, a website or landing page, or a slide deck.",
       detail:
-        "A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the Canvas and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href=\"#frameId\"; a link may only name a frame or a section. Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant's fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw: body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit's component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame's notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.",
+        'A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the Canvas and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href="#frameId"; a link may only name a frame or a section. Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant\'s fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw, with the slide kit (section.oct-slide and its layouts; describe with guide "deck"): body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit\'s component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame\'s notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.',
     },
     "bar-list": {
       use: "A ranking, such as hottest files or slowest tests.",
@@ -717,7 +768,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     dashboard: {
       use: "A KPI dashboard grid that places metric, progress, status, chart, and table blocks.",
       detail:
-        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order.",
+        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From Canvas schema version 42, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
     },
   };
 
@@ -736,7 +787,17 @@ const PREVIEW_GUIDE =
 
 /** When a design should run script, and what a running one still may not do. */
 const DESIGN_PROTOTYPE_GUIDANCE =
-  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace (style a prototype yourself). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded.';
+  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace at a device size (style it yourself, or give it "theme": "brand" and a brand, which Octant writes into its page as it does for a static design). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded. For 3D, a custom data graphic, or animation, name libraries from Octant\'s offline kit in "libraries": "three" (three.js 0.187.0, the global THREE), "d3" (D3 7.9.2, d3), "anime" (anime.js 5.1.0, anime), and "react" (React 19.3.1, the globals React and ReactDOM, with ReactDOM.createRoot). Octant writes each into the page before your script, so read the global and never load them yourself; nothing else is admitted. They load nothing either, so build geometry, data, and textures in the script. A scene that repaints the whole page every frame reaches the desktop app at about 16 frames a second at 1920x1080, so keep what moves small. With "react" named, write a script as JSX in <script type="text/jsx">: Octant turns it into React.createElement calls as it writes the page and changes nothing else, so use no import or export, read React and ReactDOM as globals, and mount with ReactDOM.createRoot(element).render(<App />). A JSX error comes back from preview like any other error.';
+
+/**
+ * How a running design becomes an animation the person records, and how it
+ * reads the Canvas's own tables and sheets. It is sent with describe only.
+ */
+const DESIGN_MOTION_DATA_GUIDANCE = `For an animation (an explainer, a product teaser, an animated chart), make a running design that plays by itself from the moment the page loads and give it "motion": {"seconds": 8}, its length in whole seconds, at most ${String(CANVAS_MAX_DESIGN_MOTION_SECONDS)}. In the desktop app the person records it to a video of exactly that length, and the library lists it as a video. Under prefers-reduced-motion, show its last state without moving. For a calculator, planner, or explorer that works on the person's own numbers, name each table or sheet of this Canvas it reads in "data": [{"name": "sales", "blockId": "the table's block id"}] (lowercase names, at most ${String(CANVAS_MAX_DESIGN_DATA_SOURCES)}) and read it in the script with octant.data("sales"). A table arrives as {kind: "table", columns, rows}, each row an object keyed by column id; a sheet as {kind: "sheet", title, sheets: [{name, columns, rows}]}, with its formulas already worked out. The values are a frozen copy taken when the page is drawn, and the page cannot change them; revise the table or sheet to change the numbers.`;
+
+/** How a design defines a component once and places it many times. */
+const DESIGN_COMPONENT_GUIDANCE =
+  'For a part that repeats (a card, a button, a list row, a nav item), define it once in the design\'s "components": [{ "componentId": "card", "name": "Card", "html": one element of static markup, "exposes": ["background", "width"] }], mark each element that holds text the copies differ in with data-octant-slot="title" and the like, and place a copy in a frame as that element with data-octant-component="card", a data-octant-id of its own, and its own text in each slot. Octant draws every copy again from its component whenever the Canvas is saved: a copy keeps its slots\' content and the style properties its component exposes, and takes everything else, so change a component\'s html once to change every copy. Write a copy\'s slots and exposed styles only; a component holds no script and places no other component, and a copy sits inside no other copy. Remove data-octant-component from a copy to make it ordinary markup again.';
 
 /**
  * How to build a whole app window as a running prototype without one giant
@@ -778,7 +839,7 @@ const BRAND_KIT_GUIDANCE =
  * not the deck or the document would leave them looking like two products.
  */
 const DESIGN_SYSTEM_GUIDANCE =
-  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script cannot take a brand theme, so write the same token values into its own stylesheet as custom properties instead. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. A Canvas you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
+  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script takes the brand the same way. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. A Canvas you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
 
 function projectBrandFields(projectBrand: CanvasProjectBrand | undefined) {
   if (projectBrand === undefined) return {};
@@ -816,7 +877,9 @@ function describedGuidance(
         ? [
             detail,
             designAssetGuidance(mode, chatOwner),
+            DESIGN_COMPONENT_GUIDANCE,
             DESIGN_PROTOTYPE_GUIDANCE,
+            DESIGN_MOTION_DATA_GUIDANCE,
             DESIGN_APP_WINDOW_GUIDANCE,
             ...(brandGuidance === undefined ? [] : [brandGuidance]),
           ].join(" ")
@@ -847,13 +910,13 @@ export function canvasToolDescription(
   return [
     `Create, read, or revise an Octant Canvas: a structured, revisable document bound to ${where}.`,
     "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, review, audit, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
-    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user can ask for plain text instead.",
+    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user may ask for plain text.",
     scope === "run"
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
       : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
-    "Operations: describe, list, read, create, revise, preview. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds it returns their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
+    "Operations: describe, list, read, create, revise, preview, comment. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds, their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
-    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
+    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Never claim the user read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a map, metrics, a small dashboard, a table, a diagram, a read-only plan, a compact choice, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, editable plans, long forms, mockups, and device-size designs stay in the sidebar (omit presentation); when shown as a card, presentationNote says why.",
     "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
     "Preview once after you create or revise a chart, treemap, design, or inline Canvas, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",
@@ -917,8 +980,13 @@ interface CanvasAuthoringInput {
    * own look, which passed the library's checks when it was read.
    */
   readonly look?: CanvasDesignSystem;
-  /** A revise that changes the look alone and keeps the blocks as they stand. */
-  readonly lookOnly?: true;
+  /** The header and page setup the document carries from this version on. */
+  readonly document?: CanvasDocumentSetup;
+  /**
+   * A revise that changes the look or the document setup alone and keeps the
+   * blocks as they stand.
+   */
+  readonly keepsBlocks?: true;
 }
 
 function parseMockupEdits(
@@ -1225,10 +1293,15 @@ type CanvasToolInput =
   | {
       readonly operation: "describe";
       readonly blockKinds?: ReadonlyArray<string>;
-      readonly guide?: "look" | "template";
+      readonly guide?: "look" | "template" | "document" | "deck";
     }
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
+  | {
+      readonly operation: "comment";
+      readonly canvasId: string;
+      readonly comments: ReadonlyArray<AgentCanvasComment>;
+    }
   | {
       readonly operation: "preview";
       readonly canvasId: string;
@@ -1400,6 +1473,88 @@ function choiceCandidateRefusal(
   return undefined;
 }
 
+const AGENT_COMMENT_ANCHOR_SHAPE =
+  '{"kind": "frame", "blockId", "frameId", "elementId"?} for a design frame or one of its layers, or {"kind": "block", "blockId"}';
+
+/** The comments an agent leaves, each a block or design frame anchor and a body. */
+function parseCommentInput(
+  record: Record<string, unknown>,
+): CanvasToolInput | { readonly error: string } {
+  const canvasId = record["canvasId"];
+  if (typeof canvasId !== "string") return { error: "A comment needs the canvasId it is on." };
+  const comments = record["comments"];
+  if (!Array.isArray(comments) || comments.length === 0 || comments.length > MAX_AGENT_COMMENTS) {
+    return {
+      error: `Send one to ${String(MAX_AGENT_COMMENTS)} comments, each { anchor, body }.`,
+    };
+  }
+  const parsed: AgentCanvasComment[] = [];
+  for (const [index, entry] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (typeof entry !== "object" || entry === null) {
+      return { error: `${at} is not { anchor, body }.` };
+    }
+    const body: unknown = Reflect.get(entry, "body");
+    if (
+      typeof body !== "string" ||
+      body.trim() === "" ||
+      body.trim().length > CANVAS_COMMENT_BODY_MAX_CHARS
+    ) {
+      return {
+        error: `${at} needs a body of 1 to ${String(CANVAS_COMMENT_BODY_MAX_CHARS)} characters.`,
+      };
+    }
+    let anchor: CanvasCommentAnchor;
+    try {
+      anchor = decodeCanvasCommentAnchor(Reflect.get(entry, "anchor"));
+    } catch {
+      return { error: `${at} needs an anchor: ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return { error: `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    parsed.push({ anchor, body: body.trim() });
+  }
+  return { operation: "comment", canvasId, comments: parsed };
+}
+
+/**
+ * Why an agent's comment cannot stand on this version: each names a block it
+ * holds and, for a design, one of its frames and a layer that frame draws.
+ */
+export function agentCommentAnchorRefusal(
+  blocks: ReadonlyArray<CanvasBlock>,
+  comments: ReadonlyArray<AgentCanvasComment>,
+): string | undefined {
+  for (const [index, { anchor }] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.`;
+    }
+    const block = blocks.find((entry) => String(entry.blockId) === String(anchor.blockId));
+    if (block === undefined) {
+      return `${at} names block ${String(anchor.blockId)}, which this version does not hold.`;
+    }
+    if (anchor.kind === "block") continue;
+    if (block.kind !== "design") {
+      return `${at} names a frame of ${String(anchor.blockId)}, which is not a design.`;
+    }
+    const frame = block.frames.find((entry) => String(entry.frameId) === String(anchor.frameId));
+    if (frame === undefined) {
+      return `${at} names frame ${String(anchor.frameId)}, which ${String(anchor.blockId)} does not hold.`;
+    }
+    if (
+      anchor.elementId !== undefined &&
+      !readDesignFrameLayers(ensureDesignLayerIds(frame.html).html).some(
+        (layer) => layer.id === String(anchor.elementId),
+      )
+    ) {
+      return `${at} names layer ${String(anchor.elementId)}, which frame ${String(anchor.frameId)} does not draw.`;
+    }
+  }
+  return undefined;
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1414,8 +1569,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     const requested = record["blockKinds"];
     const guide = record["guide"];
     if (guide !== undefined) {
-      if (guide !== "look" && guide !== "template") {
-        return { error: "A describe guide is look or template." };
+      if (guide !== "look" && guide !== "template" && guide !== "document" && guide !== "deck") {
+        return { error: "A describe guide is look, template, document, or deck." };
       }
       if (requested !== undefined) {
         return { error: "Describe a guide or block kinds, not both in one call." };
@@ -1487,12 +1642,14 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   }
   // Keeping a look or a template is the person's act; say so plainly, so
   // the agent asks them rather than reporting a save that never happened.
+  if (operation === "comment") return parseCommentInput(record);
   if (typeof operation === "string" && /^(?:save|keep|store)/i.test(operation)) {
     return { error: CANVAS_SAVE_REFUSAL };
   }
   if (operation !== "create" && operation !== "revise") {
     return {
-      error: "Canvas tool operation must be describe, list, read, create, revise, or preview.",
+      error:
+        "Canvas tool operation must be describe, list, read, create, revise, preview, or comment.",
     };
   }
   let designEdits: ReadonlyArray<CanvasDesignEdit> | undefined;
@@ -1562,14 +1719,26 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     if ("error" in read) return read;
     look = read.designSystem;
   }
-  // A revise may change the look alone; the host keeps the blocks as they stand.
-  const lookOnly =
+  let documentSetup: CanvasDocumentSetup | undefined;
+  if (record["document"] !== undefined) {
+    try {
+      documentSetup = decodeToolDocumentSetup(record["document"]);
+    } catch {
+      return {
+        error:
+          'A document is { subtitle?, byline?, date? (YYYY-MM-DD), status? { label, tone }, contents?: true, page? { size: "a4" | "letter", margins?, cover?, header?, footer?, pageNumbers? } } (describe with guide "document").',
+      };
+    }
+  }
+  // A revise may change the look or the document setup alone; the host keeps
+  // the blocks as they stand.
+  const keepsBlocks =
     operation === "revise" &&
-    look !== undefined &&
+    (look !== undefined || documentSetup !== undefined) &&
     !hasPatchEdits &&
     record["blocks"] === undefined;
-  const blocks: unknown = hasPatchEdits || lookOnly ? [] : record["blocks"];
-  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !lookOnly)) {
+  const blocks: unknown = hasPatchEdits || keepsBlocks ? [] : record["blocks"];
+  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !keepsBlocks)) {
     return { error: "A Canvas needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
@@ -1625,7 +1794,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     operation,
     blocks: decoded,
     ...(look === undefined ? {} : { look }),
-    ...(lookOnly ? { lookOnly: true as const } : {}),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
+    ...(keepsBlocks ? { keepsBlocks: true as const } : {}),
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
@@ -1641,6 +1811,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
 
 const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand, fonts? } naming every look token (describe with guide "look").`;
 const decodeToolLook = Schema.decodeUnknownSync(CanvasDesignSystem);
+const decodeToolDocumentSetup = Schema.decodeUnknownSync(CanvasDocumentSetup);
 
 /**
  * The look an agent names: one of Octant's, or its own name and brand, which
@@ -1880,7 +2051,13 @@ function canvasToolSet(options: {
       if (input.operation === "describe" && input.guide !== undefined) {
         return {
           result:
-            input.guide === "look" ? canvasLookAuthoringGuide() : canvasTemplateAuthoringGuide(),
+            input.guide === "look"
+              ? canvasLookAuthoringGuide()
+              : input.guide === "document"
+                ? canvasDocumentAuthoringGuide()
+                : input.guide === "deck"
+                  ? canvasDeckAuthoringGuide()
+                  : canvasTemplateAuthoringGuide(),
         };
       }
       if (input.operation === "describe") {
@@ -2089,13 +2266,70 @@ function canvasToolSet(options: {
         return previewToolResult(outcome, imagesInToolResults);
       }
 
+      if (input.operation === "comment") {
+        const addAgentComments = options.port.addAgentComments;
+        if (addAgentComments === undefined) {
+          return { result: { error: "Comments are unavailable on this host." }, isError: true };
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(input.canvasId);
+        } catch {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        const current = options.port.canvas.get(canvasId, target.context, target.project);
+        if (current.kind !== "ready") {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        // A comment speaks for the Canvas's own thread, as its revisions do:
+        // another thread may read a Project's Canvas but not annotate it.
+        if (String(current.version.definition.provenance.threadId) !== options.originThreadId) {
+          return {
+            result: {
+              error: "Only the thread that made this Canvas, and its agents, can comment on it.",
+            },
+            isError: true,
+          };
+        }
+        const refusal = agentCommentAnchorRefusal(
+          current.version.definition.blocks,
+          input.comments,
+        );
+        if (refusal !== undefined) return { result: { error: refusal }, isError: true };
+        const outcome = addAgentComments({
+          canvasId,
+          context: target.context,
+          project: target.project,
+          author:
+            options.author ?? decodeCanvasActor({ kind: "agent", actorId: options.port.uuid() }),
+          comments: input.comments,
+          issuedAt: new Date().toISOString(),
+        });
+        if (outcome.kind === "denied") {
+          return {
+            result: {
+              error: outcome.message,
+              ...(outcome.commentIds.length === 0 ? {} : { kept: outcome.commentIds.length }),
+            },
+            isError: true,
+          };
+        }
+        return {
+          result: {
+            canvasId: input.canvasId,
+            sequence: current.version.sequence,
+            commented: outcome.commentIds.length,
+          },
+        };
+      }
+
       if (
         input.operation === "revise" &&
         (input.designEdits !== undefined ||
           input.blockEdits !== undefined ||
           input.spreadsheetEdits !== undefined ||
           input.mockupEdits !== undefined ||
-          input.lookOnly === true)
+          input.keepsBlocks === true)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -2128,7 +2362,7 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
-        if (input.lookOnly === true) {
+        if (input.keepsBlocks === true) {
           input = { ...input, blocks: current.version.definition.blocks };
         } else if (input.designEdits !== undefined) {
           const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
@@ -2231,34 +2465,51 @@ function canvasToolSet(options: {
             ? input.blocks
             : input.blocks.map((block) => canvasDesignWearingLook(block, designSystem));
         const result =
-          designSystem !== undefined
+          input.document !== undefined
             ? options.port.canvas.create(
                 request,
                 target.context,
                 target.project,
-                blocks,
+                designSystem === undefined ? input.blocks : blocks,
                 options.author,
                 placed.presentation,
                 designSystem,
+                undefined,
+                input.document,
               )
-            : placed.presentation !== undefined
+            : designSystem !== undefined
               ? options.port.canvas.create(
                   request,
                   target.context,
                   target.project,
-                  input.blocks,
+                  blocks,
                   options.author,
                   placed.presentation,
+                  designSystem,
                 )
-              : options.author === undefined
-                ? options.port.canvas.create(request, target.context, target.project, input.blocks)
-                : options.port.canvas.create(
+              : placed.presentation !== undefined
+                ? options.port.canvas.create(
                     request,
                     target.context,
                     target.project,
                     input.blocks,
                     options.author,
-                  );
+                    placed.presentation,
+                  )
+                : options.author === undefined
+                  ? options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                    )
+                  : options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                      options.author,
+                    );
         if (result.kind !== "accepted") {
           return { result: { error: result.message }, isError: true };
         }
@@ -2306,7 +2557,7 @@ function canvasToolSet(options: {
         turnId: (agentTurnId ??= options.port.uuid()),
       };
       const result =
-        input.look !== undefined
+        input.look !== undefined || input.document !== undefined
           ? options.port.canvas.revise(
               revision,
               target.context,
@@ -2315,6 +2566,7 @@ function canvasToolSet(options: {
               placed.presentation,
               undefined,
               input.look,
+              input.document,
             )
           : placed.presentation === undefined
             ? options.port.canvas.revise(revision, target.context, target.project, input.blocks)

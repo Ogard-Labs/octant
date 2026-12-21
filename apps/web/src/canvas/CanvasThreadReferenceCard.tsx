@@ -9,7 +9,7 @@ import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { CanvasView } from "./CanvasView";
-import { DeckPresent } from "./blocks/DeckBlock";
+import { DeckPresent } from "./blocks/DeckPresent";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
 

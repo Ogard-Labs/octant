@@ -143,7 +143,15 @@ on the right the open group's recipes as rows, each a check slot, the name and
 its one-line summary in at most two lines; a row is as tall as its text,
 with the same air above and under it, so a summary that wraps never touches
 the next name. Blank is
-the first row of Documents and the default. Choosing a group chooses its first
+the first row of Documents and the default, and **New document** follows it;
+Slides and data opens with **New presentation** and **New sheet**. These quick
+starts are offered on every host, recipes or none. The window names one by a
+template id the host keeps for itself and the host builds its blocks, so it
+opens at once, ready to edit by hand: a document is its title over a line to
+write over, a sheet an empty grid of six columns and twenty rows named for the
+Canvas, and a presentation a `slide`-size design in the workspace theme with a
+title slide and a content slide. A recipe a skill offers under one of those ids
+is never reached. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
 radio group, and then to Title. Both panes stand in one hairline frame, the
@@ -339,9 +347,43 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 that names its `color-scheme` or one of Octant's bundled faces (see
 [Looks](#looks)), and at version 36 a choice block's `candidates` (see
 [Choice block](#choice-block); a share drops them and needs no new share
-version), so a document that declares an earlier version and
-carries one is refused as a declared future version. A share keeps share
-version 20 for pre-map documents and advances to share version 21 (blocks up to
+version), and at version 37 (share version 23) a slide's `title`,
+`takeaway`, `layout`, and `builds`, a deck's `transition`, `header`, and
+`footer`, the slide kinds decks learned then, an image's `focus` and `aspect`,
+and a video's `posterAt` (see
+[Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
+[Image block](#image-block)), and at version 38 (share version 24) a running
+design's `brand` and its kit `libraries` (see
+[The library kit](#the-library-kit)), and at version 43 a design's
+`components` (see
+[Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing); a share drops
+them, because a frame holds its instances as drawn, and needs no new share
+version), and at version 44 (share version 26) `react` among a running
+design's libraries and a script written as JSX (see
+[The library kit](#the-library-kit)), and at version 45 (share version 27)
+the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), and at
+version 46 a running design's `motion` (a share drops it and needs no new
+share version), and at version 47 (share version 28) the tables and sheets a
+running design reads, its `data` (see
+[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)), so a
+document that declares an earlier version and
+carries one is refused as a declared future version. Version 39 (share
+version 25) adds a document's `document` setup and a block's `figure` (see
+[Finished documents](#finished-documents)); the host's policy, not the
+decode, refuses them in a document that declares an earlier version
+(`finished-document-version-refused`), as it does the fields of versions 40
+to 42, since the host checks a document before it writes it. Version 40 lets
+text name a Canvas or a thread inline (see
+[The document editor and inline references](#the-document-editor-and-inline-references));
+it adds no field, and a share writes each reference as its name, so it needs
+no new share version. Version 41 adds a
+sheet column's `validation` and `total` and a sheet's `banded` and `dataBars`
+([Working a sheet](#working-a-sheet)); a share leaves them on the host and
+writes the totals as a row, so it needs no new share version either. Version 42
+adds a dashboard's `filters` and a chart's `smallMultiples`
+([Charts and dashboards](#charts-and-dashboards)); a share starts unfiltered
+and draws a chart's series together, so it needs none either. A share
+keeps share version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
 requests. For version 33 blocks, a share drops the chart and metric
@@ -362,10 +404,11 @@ following, all optional, so every version 20 document still decodes:
 The domain policy refuses an unknown parent group
 (`unknown-diagram-parent-group`), a cycle (`diagram-group-nesting-cycle`), and
 nesting deeper than three levels (`diagram-group-depth-exceeded`). A brand is
-chosen with `theme: "brand"`: either half without the other is refused, as is
-a brand on a design that runs script, because a running design is its own page
-and the reader's renderer writes no tokens into it (`design-brand-refused`,
-`design-run-refused`). Each token must pass the frame token safety rule
+chosen with `theme: "brand"`: either half without the other is refused
+(`design-brand-refused`). Before version 38 a brand on a design that runs
+script is refused as a declared future version; from version 38 the host
+writes a running design's brand into its page as described under
+[The library kit](#the-library-kit). Each token must pass the frame token safety rule
 (`designFrameTokenValueIsSafe`: no `;`, braces, angle brackets, backslash,
 `url(`, `@import`, or `expression(`) and its kind's shape: a colour is a hex
 value or an `rgb`, `hsl`, `oklch`, or `oklab` function, a font is a comma list
@@ -601,7 +644,9 @@ library stays on this host, and a Canvas made from it holds its own copy.
   version, keeps its blocks, its presentation, and its look. Before it saves,
   the dialog lists what stays behind. Anything that resolves only in its
   Project or thread is left out. A picture or video becomes a callout naming
-  it, a reference or citation becomes a callout that keeps its words, and an
+  it. A deck cannot show a callout, so a slide that showed one leaves the
+  deck and the dialog names it; a deck left with fewer than two slides becomes
+  a callout that keeps its title and place. A reference or citation becomes a callout that keeps its words, and an
   excerpt, plan, treemap, or list keeps its text without the Project source it
   cites. An action that opens a Project source, a thread, or a pull request
   becomes a callout that keeps its label, and one that attaches a selection
@@ -721,6 +766,311 @@ and no authority: the thread runs under its own ordinary authority.
   **Look** panel, the More menu, or the choice it offered. The Canvas tool
   refuses any operation that would save, keep, or store a look or template,
   and says that the person does.
+
+## Finished documents
+
+From Canvas schema version 39 (share version 25) a Canvas can be finished as a
+report is: a header, numbered figures its text refers to, footnotes, coloured
+code, a contents list, and a page setup for print. None of it adds a
+dependency. Every rule here is computed by one pure policy
+(`packages/domain/src/canvasDocumentPolicy.ts`), so the app, the phone, the
+exports, and the public link number and resolve the same way.
+
+- **Header.** A definition may carry `document`: a `subtitle` (up to 240
+  characters), a `byline` (160), a `date` (`YYYY-MM-DD`, a real calendar
+  date, written as "4 October 2026"), a `status` (`{ label, tone }`, a label
+  of up to 32 characters in a status tone), `contents: true`, and a `page`
+  setup. The title, the subtitle, and then the byline and date with the
+  status badge draw as the document's header in the app, on the phone, in the
+  HTML, Markdown, Word, and PDF exports, and on the public link. A document
+  without `document` draws its title alone, as before.
+- **Figures.** An image, chart, table, diagram, sequence, state,
+  entity-relationship, swimlane, or mind map block, or a display math block,
+  may carry `figure: { caption, numbering? }` with a caption of up to 240
+  characters. Figures and tables are counted apart in reading order, where a
+  dashboard's cells, a group's panes, a deck's slides, and a flow's screens
+  read, so moving a block renumbers every one. A table is a Table and every
+  other block a Figure unless `numbering` says otherwise. The caption reads
+  "**Figure 2.** caption" under the block and describes it for assistive
+  technology; Word, by its own convention, sets a table's caption above the
+  table, with its number as a sequence field.
+- **Cross-references.** Text in a `rich-text` or `callout` block refers to a
+  block with `[words](#block-<blockId>)`. From version 39 the host refuses a
+  document whose reference names a block it does not hold
+  (`unknown-cross-reference`). A reference to a numbered block reads as its
+  label ("Figure 2") wherever it is drawn, and one to an unnumbered block
+  keeps its words. The app and the HTML export link it to the block; the
+  phone, the public link, and Word write the label or the words as plain
+  text. Text inside code is never read as a reference. Each block is held to
+  the version it declares, as a diagram's roles are: a revision declares an
+  older document at the current version, and the blocks it leaves as they
+  were keep their links as written.
+- **Footnotes.** GitHub-style footnotes, a `[^label]` call and a
+  `[^label]: note` definition in the same block, are numbered across the
+  document in reading order by first call. The call draws as a raised number
+  linked to its note, and the notes draw under **Notes** after the last
+  block, as a numbered list in HTML and Markdown and as Word footnotes in
+  `.docx`. A note no text calls is still listed after the called ones, and in
+  Word under a Notes heading, so nothing the author wrote disappears. A call
+  with no note stays as written and `preview` warns (`footnote-missing`).
+  From version 39 the host refuses a note with nothing to read
+  (`footnote-empty`), one longer than 4,000 characters as plain text
+  (`footnote-too-long`), and a document of more than 512 notes
+  (`footnotes-budget-exceeded`): the bounds a share carries, so a document
+  the host admits is one it can share. A block written earlier keeps its
+  notes; its share leaves out an empty note and cuts a long one to fit.
+- **Coloured code.** A code excerpt is coloured in its language, and a diff in
+  the language of the file its hunk header names, by the same colouring the
+  transcript uses for code fences, in the look's mono face. Pseudocode has no
+  language, so its keywords, comments, strings, and numbers are coloured by
+  kind. The HTML export names an excerpt's language above it and the Markdown
+  export writes it as the fence's info string; both keep the code as plain
+  text.
+- **Contents.** With `contents: true` and at least two headings, the document
+  begins with a list of its headings, indented by level and linked to each.
+  It has no page numbers, because the browser cannot yet write a target's
+  page. Word writes it as a contents field whose result is the headings, so
+  Word fills in page numbers when it updates the field.
+- **Reading view.** A Canvas with a `rich-text` block has **Reading view** in
+  its tab's toolbar, which sets typed text larger and on a wider measure. It
+  is view state and changes nothing stored.
+- **Page setup.** `page` takes a `size` (`a4` or `letter`), `margins`
+  (`narrow` 12 mm, `normal` 20 mm, the default, or `wide` 28 mm),
+  `cover: true`, a running `header` and `footer` of up to 120 characters
+  each, and `pageNumbers: true`. The PDF export lays the document out at the
+  page's content width and prints it with CSS page margin boxes in the host's
+  Chrome: the header centred at the top, the footer at the bottom left, and
+  "page / pages" at the bottom right. A cover sets the header on a first page
+  of its own, with no running header or footer. Word writes the same size,
+  margins, header, footer, and page fields in its section. A document without
+  a page setup prints on A4 with 12 mm margins, as before. On paper every
+  document keeps a figure, table, callout, math block, or row of metrics on
+  one page, and a heading with the block after it. The page setup stays on
+  the host; a public link is drawn for the screen. A person sets it through
+  the agent: the tab has no page setup control yet.
+- **Word styles.** The `.docx` export writes the header as Title, Subtitle,
+  and Byline paragraphs, captions as Caption paragraphs, footnotes in the
+  FootnoteText style, and tables in a `CanvasTable` style drawn in the look's
+  rule, heading, and band colours, with the header row repeated on every page.
+- **Checks.** `preview` adds what a reader of the finished document would trip
+  over: `heading-level-skipped`, `paragraph-too-long` (past 150 words),
+  `table-too-wide` (each column's longest cell, estimated, against the page's
+  content width, or 700 px without a page setup), `image-without-alt` (none,
+  a generic word, or a file name), and `footnote-missing`. They are warnings
+  for the agent to fix, never refusals.
+- **The agent.** `create` and `revise` take `document`. A revise that carries
+  only `document`, a look, or both keeps the blocks as they stand, and
+  `document: {}` clears the setup. `describe` with `guide: "document"`
+  returns the craft, the shape, and a worked example, so the first prompt
+  grows only by the field and the guide's name (114 bytes).
+
+## The document editor and inline references
+
+Text in a `rich-text` block is edited in a document editor built on
+ProseMirror (MIT), not as Markdown in a text box. The stored form is still
+safe Markdown, so the journal, version comparison, `blockEdits`, the phone,
+and every export are unchanged.
+
+- **Reading and writing.** The editor reads a block's Markdown through the
+  syntax tree the reader draws (`remark-parse` with `remark-gfm`) and writes it
+  back with `mdast-util-to-markdown` and the GitHub extensions. Its schema maps
+  one to one onto that tree: paragraphs, headings, quotes, lists, checklists, code
+  with its language, rules, hard breaks, tables with their alignment,
+  footnotes, images by name, links, strong, emphasis, strikethrough, and code.
+  What it does not edit, such as raw HTML or a reference definition, it keeps
+  as the Markdown it was written as. A top-level block the person did not
+  change is written back exactly, with the blank lines before it; a changed one
+  is written in the editor's forms (`-` bullets, `*` emphasis, fenced code).
+  When the kept text would read back as a different document, the whole block
+  is written in those forms instead. The editor never adds HTML: typed angle
+  brackets are escaped, and a result holding HTML the text did not hold is
+  refused with a notice. Empty text is not saved. Acceptance: every Markdown
+  fixture, and every text in the examples, survives a round trip unchanged
+  (`apps/web/src/canvas/editor/richTextMarkdown.test.ts`).
+- **Editing.** Double-clicking text opens the editor with a formatting bar:
+  bold, italic, strikethrough, code, a link (`http` or `https` only), heading
+  and subheading, lists, a checklist, a quote, a code block, a table in the
+  text with row and column tools, undo, redo, **Markdown**, and **Done**. The
+  bar's tools wrap a group at a time, never a lone button; where the editor is
+  narrower than the whole bar, strikethrough, the quote, the code block, the
+  table, undo, redo, and **Markdown** move to a **More formatting** row the bar
+  opens in place, so the bar stays one line and the editor stays open. A
+  checklist item's box is the checkbox the read view draws, on the first line
+  of its text, and ticking it ticks the item. The common shortcuts and
+  Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `, `[ ]`, `**`, `*`,
+  `~~`, and backticks) work as typed. Escape, Mod-Enter, Done, or leaving the
+  block finishes. **Markdown** shows the block's Markdown in a text box, which
+  is also what stands in while the editor's code loads or if it cannot. A
+  change made elsewhere while the editor is open, such as an agent's revision
+  or an undo, opens it again on the new text.
+- **Inserting a block.** `/` opens a menu of the text's own forms and of typed
+  blocks: a callout or a table is added as a block after the text, never as
+  markup inside it. A table starts with two text columns and an empty row,
+  and a callout with a placeholder; nothing is made up. A chart, an image,
+  and a chart from a selection need their data and are not offered.
+- **Inline references.** From Canvas schema version 40, text may name another
+  Canvas or a thread inline, as a link to `octant:canvas/<canvasId>` or
+  `octant:thread/<threadId>`. `@` in the editor offers the Canvases of the
+  Canvas's own Project, as the host lists them, and the threads this window
+  lists. A reader draws a reference only where it may open what it names: a
+  Canvas through the same host read that opens it, a thread through the
+  window's own lists, drawn as the thread's reference with its card. Anywhere
+  else, including a reader the host refuses, it is the name alone. A share, a
+  public link, the phone, and every export write the name alone, so no id
+  leaves. From version 40 the policy refuses any other `octant:` address in
+  text (`malformed-inline-reference`): an autolink, a reference definition,
+  or a link naming anything else. Like a cross-reference this is a rule about
+  text, checked from its version on rather than as a decode floor, so an
+  earlier document keeps its links as written. Links and addresses are found
+  in one pass over the text: a link that opens inside an address ends where
+  that address ends, so the address is read once for every link in it, and
+  the search for other addresses goes on past each address it reads. A
+  Project file cannot be named
+  yet: the host's file surface answers for a thread's own root, and a Canvas
+  is read outside any thread.
+- **The agent.** `describe` with `guide: "document"` teaches the link form;
+  the first prompt does not grow.
+
+## Working a sheet
+
+A `spreadsheet` block is worked as a grid, and from Canvas schema version 41 a
+sheet carries the rules that make it a working sheet: a column's validation
+and total, banded rows, and data bars. The host's policy, not the decode,
+refuses them in a document that declares an earlier version
+(`spreadsheet-tools-version-refused`), as it refuses a range rule with no
+bound or a minimum above its maximum. The policy's depth
+limit of eight counts how deeply objects and arrays nest, not the values in
+them, and a version is measured with its definition at the top. A sheet's
+cells, a formula cell among them, sit at that limit, so a sheet the policy
+admits alone is admitted in the version that journals it; counting values,
+and the envelope, refused every sheet with a cell.
+
+- **Functions.** A formula may call 35 functions the host evaluates itself
+  and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
+  Apache-2.0), plus nine older names for them, such as `STDEV` for
+  `STDEV.S`: mathematics, statistics with conditions (`SUMIFS`, `COUNTIFS`,
+  `AVERAGEIFS`, `MAXIFS`, `MINIFS`), logic and information, text, lookup,
+  finance (`PMT`, `NPV`, `IRR`, `RATE`), and calendar dates. An adopted
+  function is pure: it reads neither the clock, randomness, nor the host's
+  time zone, so `TODAY`, `NOW`, `RAND`, `RANDBETWEEN`, `NETWORKDAYS`,
+  `WORKDAY`, `DATEDIF`, and `YEARFRAC` are not adopted and read `#NAME?`.
+  Why: a Canvas reads the same on every computer and in every version. The
+  host keeps its parser, its step and depth caps, its error values, and its
+  cycle detection; an adopted function's arguments are checked first, joined,
+  repeated, or substituted text is held to 512 characters (and a repeat to
+  512 copies), and a factorial past 170 or below 0, of blank text, or of a
+  range of more than one cell is refused before it is computed; a range of
+  one cell reads as that cell.
+  `COMBIN` is the host's own because the library's overflows through
+  factorials, and `LCM` because the library's factors each value by trial
+  division, whose steps grow with the value rather than with the arguments; a
+  least common multiple at or past 2^53 is no longer exact and reads `#NUM!`.
+  `IRR` is the host's own because the library's search for a change of sign
+  can step without end: Octant's takes at most 64 Newton steps from the guess
+  and then at most 200 bisection steps between neighbouring rates of a fixed
+  ladder (from just above -100% to a billion-fold) where the present value
+  changes sign, nearest the guess, so it costs a few hundred passes over the
+  cash flows whatever the guess; a guess at or below -100% reads `#NUM!`.
+  `SUBSTITUTE` is the host's own because the library's search for one
+  occurrence steps a character at a time and skips one at the very start:
+  Octant's counts occurrences from the start, none overlapping another, and
+  stops at the one asked for. `RATE` stops after a hundred steps and `NPER`
+  is a closed form, so neither needs its own.
+  The library loads with a sheet, never at start-up.
+- **Dates in arithmetic.** A date reads as its day count, as a spreadsheet's
+  serial does: one date taken from another is the days between them, and
+  whole days added to or taken from a date give a date. An imported
+  workbook's dates arrive as ISO dates, so its `=B2-A2` and `=A2+7` work out
+  as they did in the file.
+- **The grid.** A click, Shift with a click or the arrows, or a drag selects a
+  range, and Mod-A the sheet. Delete clears the range; Mod-D and Mod-R fill it
+  down or across from its first row or column; and the handle at its corner
+  drags a fill down or across, where two or more numbers that keep one step
+  continue the series and anything else repeats. Copy writes the range as
+  tab-separated text and Cut also clears it; text another spreadsheet would
+  read as a formula (=, +, -, or @ first, not a number) leads with an
+  apostrophe, the mark for text that a CSV export also uses, as does text that
+  itself starts with an apostrophe, and a sheet here reads a typed or pasted
+  leading apostrophe the same way. The editor and the formula bar show text
+  the cell would read as something else (a formula, a number, `TRUE`, or text
+  starting with an apostrophe) with that apostrophe, so committing it
+  unchanged keeps it text. Paste writes tab-separated text
+  as it reads from the range's first cell, adding rows past the last one up
+  to the sheet's limit, or one value into every selected cell. A formula
+  filled or pasted into a range moves its relative references as far as each
+  copy moved. Typing
+  replaces a cell's value; Enter or a double click edits it; the formula bar
+  shows and edits the active cell's raw value. A column is widened at its
+  header's edge, by dragging or with the arrow keys (8px a step, 32px with
+  Shift). Frozen rows stay under the header and frozen columns after the row
+  numbers.
+- **The formula bar.** While a formula is typed, the functions the name before
+  the caret may become (up to eight, in alphabetical order) hang under the bar
+  as a list box, each over its arguments; the arrows move through them,
+  Enter or Tab writes the name and its opening parenthesis, and Escape closes
+  them until the formula changes. Nothing is offered inside a quoted string or
+  for a word that reads as a cell, such as `B12`. Inside a call, a line under
+  the bar names its arguments: the host's own functions by name
+  (`ROUND(number, [digits])`), and an adopted one by the count the evaluator
+  holds it to (`TRUNC(1 to 2 arguments)`), because formula.js declares no
+  names. The cells and ranges the bar's formula reads on its own sheet are
+  outlined in a dashed muted rule, whether the formula is being typed or is
+  the active cell's.
+- **Chart this.** With a range of two or more columns selected, **Chart this**
+  adds a chart after the sheet bound to the range through `sourceSheet`, so it
+  redraws as the sheet changes: the first column names the categories and each
+  column after it is a series, named as its column is. A date column draws a
+  line and anything else bars. The chart has no title, because its title is
+  the finding a person or the agent writes; its subtitle names what is
+  measured ("Cost by Team"). A later column counts as numbers when it is
+  declared as numbers, currency, or percentages, or when every filled cell it
+  has in the range reads as a number, as a new sheet's columns do once
+  numbers are typed in. A range whose later columns hold anything else, or
+  that runs past the last row, says why under the sheet's actions and adds
+  nothing.
+- **Validation.** A column's `validation` is a `list` of up to 64 values, which
+  a cell is then picked from, or a `range` a number keeps, open at either end.
+  A value outside its rule is marked and keeps its text, and its cell names the
+  rule; it is never refused. Why: an imported or agent-written value that
+  breaks a rule is still the person's data, and the mark is what to fix. The
+  rule itself is refused when a range names no bound or its minimum is above
+  its maximum (`spreadsheet-range-rule-refused`). The policy checks it rather
+  than the decode, because every Canvas contract loads when the app starts.
+- **Totals.** A column's `total` (`sum`, `average`, `count`, `min`, or `max`)
+  is drawn in a totals row that stays under the last row. Sum, average,
+  minimum, and maximum read the numbers; count reads every cell that holds a
+  value; an empty cell is not a zero. The first column without a total names
+  the row in the word for the first total ("Total", "Average"). The row is
+  drawn, not stored: a share, a Word file, HTML, and Markdown write it as a
+  last row of values, and an XLSX file writes it as formulas. A share leaves
+  it off a sheet that a running design reads, so the design reads the same
+  rows from the share as it does in Octant and never counts the total again.
+- **Banding and data bars.** `banded` sets every other row on a faint band.
+  `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
+  sheet, on one scale from the least value or zero to the greatest, so a
+  negative value runs back from the zero line in the diverging colour; a range
+  with no two different values draws none. A bar has a faint track of its own
+  beside its value, which stays set to the right at full contrast: no bar ever
+  covers a number.
+- **XLSX.** An exported workbook carries the sheet as it is drawn: the header
+  row in bold over a rule, always frozen with the sheet's frozen rows and
+  columns, column widths, each column's number format (a date column's ISO
+  dates as date serials, percent, currency with its symbol, grouped and
+  compact numbers), the totals row as formulas with their cached values, list
+  and range validation (a list whose values hold a comma or quote is left
+  out, as Excel cannot write it), banding and data bars as conditional
+  formats, the look's colours, and newer functions under Excel's `_xlfn.`
+  prefix. Reopening the file gives back the same sheet, its totals row and
+  every one of these included, and an Excel file's date, percent, currency,
+  and number formats become column types. A styled cell with no value no
+  longer extends an imported sheet.
+- **Checks.** `preview` reports a sheet's formula errors, by count and cell,
+  and a column whose name is only its letter or a placeholder such as
+  "Column 3" or "Untitled". They are warnings.
+- **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
+  functions, the totals row, validation, banding, data bars, and the checks;
+  the first prompt does not grow. The agent sets these fields with
+  `blockEdits`.
 
 ## Preview and placement in the thread
 
@@ -935,6 +1285,48 @@ tiles. Across every dashboard, tab, and column a block is placed at most once
 cells packed in that order, stopping at the first row the picture cannot hold
 whole), and the Markdown and HTML export (the title as a heading, then each
 placed block) all use it.
+
+From Canvas schema version 42 a dashboard may name `filters`: one to three
+column ids of the one sheet its charts draw from through `sourceSheet`. Each
+is a picker under the title that starts at All. Every chart drawn from that
+sheet then reads only the rows holding the picked values, its readings table
+follows, and every other cell says that the filters do not apply to it. What
+is picked is the reader's view and is never written, so the document, an
+export, and a share draw the dashboard unfiltered. The domain policy refuses
+filters over charts that draw from no sheet or from two, and a column the
+sheet does not hold or that is named twice (`dashboard-filter-refused`), and
+it, not the decode, refuses filters and small multiples in a document that
+declares an earlier version (`dashboard-tools-version-refused`), as it does a
+sheet's tools.
+`canvasDashboardFilters` in `packages/domain` reads a filter's values from the
+sheet as it computes now (at most 64, a blank cell as `(blank)`) and decides
+which rows a chart keeps; a filter reads rows, so it narrows a category range
+that runs down one column.
+
+Selecting a bar, a slice, or a horizontal bar of a chart drawn from a sheet,
+with the pointer or with Enter or Space on a mark, opens the rows behind that
+category in a table under the chart: every row whose category reads the same,
+with all of the sheet's columns as the grid formats them and each row's number
+on the sheet (`canvasChartDrill`). It counts categories over the rows a filter
+keeps, so a new filter closes it, and Close puts the chart back. It is view
+state too. A chart with its own readings has no rows behind it and opens
+nothing.
+
+From version 42 a line, area, or bar chart of two or more series may set
+`smallMultiples: true`. Each series is drawn as its own small chart under its
+name, in its own colour, on the value axis of the whole chart, so the heights
+compare across the grid; the legend still hides a series and drops its small
+chart. The pure layout `canvasChartSmallMultiples` takes as many columns as
+keep each chart at least 180 pixels wide, at most four and never more than
+there are series, with a 16-pixel gap. The screen runs it at the width it
+measured and the static export at its 560, so both draw the grid from the same
+arithmetic. A horizontal chart and the other types draw as one chart.
+
+`preview` reports what a reader of a chart would trip over
+(`canvasChartChecks`): a chart with no title stating its finding, more than six
+series on a chart other than a pie, donut, funnel, or sankey, and a pie or
+donut of more than six slices. A chart drawn from a sheet is checked as it
+reads from the sheet.
 The accessible table lists every reading: a funnel's stages with their share of
 the first stage and of the stage before, a radar's axes by series, and a
 sankey's flows with each one's share of its source. A pie or donut legend
@@ -1251,8 +1643,9 @@ as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`; a
 design that runs script is refused, exactly as a flow's screen refuses one —
 a deck presents finished screens, and a running frame keeps its own Run), a
 mockup's screen (named by `variantId` when the mockup declares variants),
-or a chart, table, metric, progress, or status block, each with optional
-presenter notes of at most 2,000 characters. A dashboard is not a slide: it
+or a chart, table, metric, progress, or status block (from version 37 also
+the blocks [below](#slides-in-a-layout-builds-and-the-presenter-view)), each
+with optional presenter notes of at most 2,000 characters. A dashboard is not a slide: it
 places blocks of its own, and a deck shows those numbers as slides instead.
 The slide list names the frame or variant each slide shows beside its block's
 title. A slide references rather than copies, so a block keeps its one
@@ -1280,10 +1673,11 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides as small pictures: each slide drawn as Present
-draws it, in a 160px 16:9 thumbnail, with its number and name beside it and
-its notes under the name (two bare rows with the notes pushed to the far edge
-left a 1000px row empty in its middle). **Present** walks the set across
-blocks. A name shows once: a
+draws it, in a 160px 16:9 thumbnail, with its number and name beside it (the
+slide's own title, else the frame or variant it shows) and its notes under
+the name (two bare rows with the notes pushed to the far edge left a 1000px
+row empty in its middle). **Present** walks the set across blocks. A name
+shows once: a
 deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
@@ -1297,11 +1691,12 @@ Present is the plain icon and label in both places, as a flow's Play is: a
 grey fill on the opened deck and none on the card read as two actions.
 Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count, Notes, and previous, next,
-fullscreen and Stop presenting as 28px icon buttons, then a stage holding the
-largest 16:9 slide the window allows. A data slide lays out at its own width
-(at most a page's 720px) before it scales, so a single figure fills the slide
-rather than standing at the left of a tile 1150px wide. A mockup slide draws the variant the deck names and a design slide its
+window: a bar with the title, the slide count (and the build reached, on a
+slide with builds), Presenter view, Notes, and previous, next, fullscreen and
+Stop presenting as 28px icon buttons, then a stage holding the largest 16:9
+slide the window allows. A typed slide draws its block in the slide's layout,
+scaled to fill the body the layout gives it, so a single figure fills the
+slide rather than standing at the left of a wide tile. A mockup slide draws the variant the deck names and a design slide its
 named frame, each scaled to fill the slide; Escape leaves. It opened as a
 420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
@@ -1311,19 +1706,161 @@ a design's frame notes, are the presenter's and never leave the host. A design
 frame slide draws its static page; a mockup slide its frame drawing; a data
 block the surface it already is. A deck whose slides name no block the reader
 holds offers no Present. Present on a plain design block keeps today's
-behavior. A picture export of a Canvas that holds a deck draws the deck: one
-PNG per slide, or one PDF page per slide at each slide's drawn height — the
-design slide shows the one frame the deck names, the mockup slide the one
-variant it names, and a data slide shows the block as the thread draws it. A
-design the deck does not place keeps its own full-size sheets after the
-deck's slides, so presenting one Canvas drops no screens it holds beside it.
-A Canvas with no deck keeps today's picture behaviour. A share carries the
+behavior. A picture export of a Canvas that holds a deck draws the deck as
+Present does, every slide finished at 1920 by 1080 in the Canvas's look,
+without its notes or a chart's data disclosure (a control on screen): one
+PNG per slide, one PDF of a 16:9 page per slide, or a PowerPoint file. The
+preview page draws the whole Canvas's deck, so a design slide shows the one
+frame the deck names, a mockup slide the one variant it names, and a typed
+slide its block in its layout with its title,
+takeaway, header, and footer, its images resolved as the thread resolves
+them. A design the deck does not place keeps its own full-size sheets after
+the deck's slides in the PNG and PDF forms, so presenting one Canvas drops
+no screens it holds beside it. A Canvas with no deck keeps today's picture
+behaviour.
+
+The deck's PDF prints the slides themselves, so their text stays
+selectable, wherever print keeps what the slide draws. A design slide is
+drawn for print same-origin with exact colour (it still runs nothing). A
+slide prints as its picture instead when anything in it casts a box or text
+shadow or a drop shadow, blurs what is behind it, or sits in a frame that is
+not same-origin, runs script, or does not print with exact colour. Measured
+in the host's browser: print drops an opaque frame's page ground even with
+exact colour, draws a large box shadow as a solid block, and drops a
+backdrop blur, while a same-origin frame with exact colour keeps its ground,
+gradients, and filter blur, and its text is selectable. The slide kit uses
+no shadows, so its slides print as text.
+
+The PowerPoint form (`pptx`, Canvas export format) is a deck's slides
+alone, written without a dependency as the Word export is: one 1920 by 1080
+PNG per slide across a 16:9 slide, with the slide's title in the title
+placeholder beneath the picture and as the picture's description, so the
+outline and a screen reader name every slide. A slide's title is its own,
+else its frame's, its block's title, a heading's text, or a metric's label,
+else "Slide N". The slides are pictures and their text cannot be edited:
+the format reads "PowerPoint (slide pictures, not editable)", the card says
+so, and the file's description does too. Editable text shapes are left out,
+because translating HTML and CSS into slide shapes would need a second
+layout engine. A Canvas with no deck is not offered the form, and a
+destination that takes nothing else is listed as refused with the reason; a
+request for it anyway is refused before anything is drawn. The folder
+destination offers it; an older host's journal skips an
+export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
-notes, which a shared deck walks without; the `data-deck` recipe starts from
+notes, which a shared deck walks without; from share version 23 it carries
+each slide's title, takeaway, and layout and the deck's header and footer, and
+never its builds or transition, so a share draws each slide finished; the `data-deck` recipe starts from
 the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 14 (deck) each need the share kit synced and the public share service deployed
 before a desktop release publishes them, as
 [Canvas public links](canvas-public-links.md#the-service) requires.
+
+### Slides in a layout, builds, and the presenter view
+
+From Canvas schema version 37 a deck looks designed on every slide. An older
+runtime refuses a deck or image that uses any field below, and the version is
+one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
+
+- **Any block is a slide.** Beside the kinds above, a slide may show the
+  diagram family (`diagram`, `sequence`, `state`, `er`, `swimlane`,
+  `mindmap`), an `image`, `math`, a `map`, a `plan`, or `rich-text`.
+- **A typed slide in its layout.** A slide may carry a `title` (at most 120
+  characters) that states its takeaway, a `takeaway` line (at most 240), and a
+  `layout`: `headline` (the title over the block, the takeaway under it),
+  `split` (the title and takeaway beside the block), `full-bleed` (the block
+  fills the slide, the words on a scrim of the slide's ground, a picture
+  cropped about its focus), or `big-number` (a metric's value as large as the
+  type scale goes, with its label). Left out, a metric takes `big-number`, an
+  image `full-bleed`, and every other typed block `headline`. A design slide
+  lays itself out with the [slide kit](canvas-visuals.md#design-frame-kit)
+  and takes a `title` only, as its name in the list: a layout or takeaway on
+  it, or `big-number` on anything but a metric, is refused
+  `deck-slide-layout-refused`.
+- **The deck's frame.** A deck may carry a `header` and a `footer` (each at
+  most 80 characters), drawn on every typed slide with the slide's position
+  ("3 / 12"). A design slide is given the position as its page's
+  `--oct-slide-label` token, which the kit's `oct-slide__count` reads, so its
+  footer counts without script.
+- **Drawn once, everywhere.** Every slide is drawn at 1920 by 1080 and scaled
+  as one picture: in the deck's list, which shows each slide as a 160 px
+  thumbnail with its number, name, and the start of its notes; on Present's
+  stage; in the presenter's next-slide view; on the audience display; and in
+  an export. A typed slide's sheet is laid out at half that size in the app's
+  type scale and drawn at twice it: its title at the `3xl` step reads about
+  72 px of the 1920, and the block inside is drawn narrower than the body and
+  scaled up to fill it, at most one and a half times, so a chart's 12 px
+  labels read about 36 px.
+- **A slide's block is still.** Wherever a typed slide is drawn, its block
+  shows what it holds and none of its controls: a table has no filter,
+  grouping, columns, or sorting; a chart no legend toggles or data
+  disclosure, and its marks take no focus; a board no zoom; a map no zoom,
+  tiles, pins, or stops to select; a plan no view switch; math no source to
+  open; text no copy control on its code and no file to open from a path;
+  and no figure, region, or wide table takes focus. Scaled to a thumbnail a
+  control's padding falls below a pixel, and on a slide nobody reaches it to
+  use it. What a control disclosed stays readable: a chart's values are
+  there for a screen reader, after a name that says they follow. The
+  document keeps every control on the block itself.
+- **Builds.** A slide may list up to 12 builds, each an `anchor` and an
+  optional `entrance` (`appear`, the default, `fade`, `rise`, `scale`, or
+  `wipe`). An anchor is a `data-octant-id` in the design slide's frame, a node
+  or group of a diagram (its edges follow when both ends are shown), a
+  participant or message of a sequence, a state or transition, an entity or
+  relationship, a lane or step, a mind map's node (its branch follows it), a
+  series of a bar, line, or area chart, or a keyed table row. An anchor the
+  slide does not draw is refused `deck-build-anchor-missing`, the same anchor
+  twice `duplicate-deck-build`. Present steps through a slide's builds before
+  it moves on (the bar reads "Build 2 of 3"), and Previous takes a build back,
+  then shows the slide before as it was left, finished. On a typed slide the
+  host marks each built element still hidden, arriving, or shown. On a design
+  slide it writes the build rules after the author's stylesheet and the
+  starting step on the page's root (`data-octant-step`) in the page itself, so
+  its first paint is never the finished slide, then sets each later step on
+  the live page, so the frame still runs nothing; a design slide with builds is drawn `allow-same-origin` for that,
+  never with `allow-scripts`. The thumbnails, exports, and shares draw every
+  slide finished.
+- **Transitions.** A deck may cross its slides with `transition` `none` (the
+  default), `fade`, or `push` (in the direction Present moved). A build step
+  never transitions.
+- **Motion and Reduce motion.** An entrance and a transition each run once
+  over `--oct-motion-panel` on the standard curves
+  ([DESIGN.md: Motion](../../DESIGN.md#motion)). Under Reduce motion, in
+  Octant's settings or the system's, a build shows at once and a slide
+  replaces the last; the setting reaches a design slide's page as
+  `data-octant-reduced-motion`.
+- **Presenter view.** Present's **Presenter view** sends the slides to an
+  audience window and keeps the presenter's own: the current slide, an
+  elapsed clock, the next slide, and the slide's notes. The audience window is
+  a blank page of the app's own (`about:blank`, named
+  `octant-present-audience`) that the player draws into; it loads nothing and
+  holds no script of its own, takes the same keys, and closes with Present.
+  It wears the app's styles and follows them while it is open, so a change of
+  theme or Reduce motion reaches it, and its slides are measured in its own
+  window. On desktop it carries the app window's frame and WebRTC guards and
+  opens full screen on a display the app is not on, or as a window
+  when there is one display; the desktop app opens no other window from a
+  page, and the audience window navigates nowhere and opens nothing. In a
+  browser it is a pop-up the presenter moves to the other display; when the
+  browser refuses it, Present says so and keeps the Notes panel.
+- **Craft and checks.** `describe` with guide `deck` returns the deck craft
+  (a story arc, one idea a slide, a title that states the takeaway, a layout
+  chosen for the content, numbers that say what they mean, builds only to
+  pace a reveal, detail in notes), the slide kit, the builds, and a finished
+  example the host admits. `preview` warns, and never refuses, when a slide
+  asks more than 60 words of its reader (`deck-slide-wordy`: a design
+  frame's text, or a typed slide's title and takeaway with the text its block
+  draws, such as a table's headings and cells, a chart's titles, series, and
+  categories, and a diagram's labels; an image's alt text and the notes never
+  count), when a diagram slide holds more than 12 nodes or 2 crossing lines
+  (`deck-diagram-dense`), and, measured in a design slide's frame, when text
+  falls under 32 px (24 px in a header, footer, or caption;
+  `slide-text-small`), runs into the 96 px side or 72 px top and bottom
+  margins (`slide-text-outside-margins`), or sits over a picture without a
+  scrim (`slide-text-over-picture`), and when the deck's design slides do not
+  share one header or footer in one place (`deck-frame-inconsistent`; a title
+  or section slide sets its own). Any diagram with more than 30 nodes or 6
+  crossing lines is named `diagram-dense`.
+- **Propose a deck** gives each typed slide the layout its kind suits.
 
 ## Shares
 
@@ -1412,7 +1949,8 @@ and a decision form's sections with share version 17 (Canvas version 29),
 and the images a document displays with share version 18 (Canvas version 30),
 and the `map` block with share version 21 (Canvas version 34),
 and a [look](#looks) and a brand's look fields with share version 22
-(Canvas version 35), so a share
+(Canvas version 35), and a finished document's header, figure numbers, and
+notes with share version 25 (Canvas version 39), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -1467,6 +2005,69 @@ concurrency rate limits, and bounded memory + disk caching
 unmount with `© OpenStreetMap contributors` attribution, requiring no CSP
 widening and no direct browser-to-tile-server traffic. The `route-itinerary`
 document recipe combines `map`, `metric`, `plan`, and compact `choice` blocks.
+
+## Whiteboard block
+
+A `whiteboard` block (Canvas schema version 45, share version 27; maintainer
+direction, 2026-12-19, in [Artifact enhancements](artifact-enhancements.md#new-artifact-kinds))
+is a freeform board for working ideas out: notes, text, shapes, connectors,
+and named sections at whole-point positions. It holds 1 to 200 `items`, up to
+200 `connectors`, and up to 24 `sections`, with an optional `title`:
+
+| Part      | Fields                                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note      | `itemId`, `type: "note"`, `text` (at most 280 characters), `x`, `y`, optional `width` and `height` (24 to 2,000, default 160 square), `tone`              |
+| Text      | `itemId`, `type: "text"`, `text`, `x`, `y`, optional `width` (default 240) and `size` of `body` or `title`                                                |
+| Shape     | `itemId`, `type: "shape"`, `shape` of `rectangle`, `ellipse`, or `diamond`, `x`, `y`, `width`, `height`, optional `label` (at most 80 characters), `tone` |
+| Connector | `connectorId`, `from`, `to`, optional `label` and `style` of `arrow` (the default), `line`, or `dashed`                                                   |
+| Section   | `sectionId`, `label`, `x`, `y`, `width`, `height`, optional `tone`                                                                                        |
+
+Positions are the top-left corner in board points, from -20,000 to 20,000. A
+tone is `neutral`, `accent`, `success`, or `danger`. A tint groups notes and is
+not a status, so a board has no warning tint, whose role reads as amber. Domain
+policy (`validateWhiteboard`) refuses a repeated item, connector, or section
+id, a connector to an item the board lacks, and a connector from an item to
+itself. Items count toward the Canvas's diagram node budget and connectors
+toward its edge budget.
+
+**Sections file notes.** An item belongs to the section its centre falls in,
+and to the smallest one when sections nest, so moving a note into a section
+is all it takes to file it. One pure layout (`layoutCanvasWhiteboard`) places
+every item, wraps its words at fixed type sizes, and ends each connector on
+the outlines it joins, so a note breaks its lines in the same places in the
+app, the phone, an export, and a public link. `whiteboardOutline` reads the
+same board as a list: each section's words top to bottom and left to right,
+then what lies outside every section, then the connections. That list is how
+the board reads without its picture.
+
+**Working on a board.** A board zooms, pans, and fits like a diagram board.
+On head, with the document's edit runtime, a person drags a note, a shape, or
+a section by its label band (a section carries the notes filed in it),
+nudges a focused item with the arrow keys (Shift for larger steps), rewrites
+an item's words, adds a note in view, and removes an item with its
+connectors. Each change is a local edit journaled through the Canvas's own
+edit session, so it saves, undoes, and conflicts like any other block edit.
+Comments anchor to an item as a node. A board keeps at least one item.
+
+**Turning a section into another kind.** With a section picked, the board
+offers Diagram, Outline, and Deck. Choosing one sends a turn to the Canvas's
+own thread, the way a comment to the agent does, with the section's notes in
+reading order and the connections inside it. The agent reads the Canvas,
+adds the new block right after the board, and keeps the board and every
+other block as they are. The board sends nothing itself and is offered only
+on head with a queue to the thread. The agent works through the existing
+Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
+guidance to cluster notes in sections 180 points apart and to keep a
+person's positions and words, and a worked workshop board, and the
+`workshop-board` recipe opens as a board with one note to write over.
+
+**Everywhere it is drawn.** The phone draws the board from the same layout
+as native views scaled to the screen, then the board as a list. A share
+carries it from share version 27 and the public link draws it as SVG without
+script, with the list under it. The HTML and PDF exports draw it, scaled down
+to the export's width when wider, with the list as its reading; Markdown
+writes the list. Thumbnails draw the clusters without words. Word, Excel, and
+PowerPoint do not carry a board. Images are not placed on a board yet.
 
 ## Plan block
 
@@ -1788,7 +2389,145 @@ there. Writing answers stays host-window only.
 - _Agent-visible answers on every read._ Answers are the person's; only the
   owning thread reads them.
 
-### Verification
+### Document import
+
+A person can bring a Word document (`.docx`), a Markdown file (`.md`), or a
+PowerPoint file (`.pptx`) into a new Canvas. **Import document…** sits beside
+**Import HTML…** in the Create Canvas form's footer, and the form it opens
+takes a file and an optional title. Importing always makes a new Canvas
+(maintainer decision, 2026-12-19); editing an Office file as a file, and
+sending a Canvas to a drive, are out of scope.
+
+- **Authority.** `POST /api/canvas/import-document`
+  (`@octant/contracts/canvas-document-import`, kept out of the window's
+  start-up) carries the scope a create carries and is authorized exactly as
+  the HTML import is, before the file is read: the window's context and
+  Project check, the create policy, a paired device that acts as the host's
+  person by its named Project, and the create path that writes the Canvas.
+- **A bounded reader.** Word and PowerPoint files are read by one OOXML
+  reader (`canvasOoxmlArchive`, domain) that takes the host's inflate as an
+  argument and keeps only XML parts. It refuses, before anything is read, a
+  file past its size (Word 10 MB, PowerPoint 20 MB), more parts than it reads
+  (512 and 2,048), more than it unpacks to (32 MB and 64 MB, checked while
+  inflating, so a small file that inflates past the bound stops there), a part
+  over 16 MB unpacked, stored or deflated, a part over 64 KiB packed more than
+  a hundredfold, a DOCTYPE or entity declaration, and a relationship that
+  leaves the file other than a hyperlink (its mode in either quote), such as a
+  linked picture or template. It follows no reference and fetches nothing. A
+  character reference XML does not allow reads as U+FFFD.
+- **Linear reading.** The import runs on the host's own thread, so every
+  reader costs what its file's length costs. The OOXML parts are read through
+  one tag scanner that finds each `<` and `>` with indexOf and never returns
+  to text it has read, and an attribute reader that reads a tag once; no
+  pattern scans to the end of a part from each unclosed tag. Each part is
+  read once whichever slide names it, so a slide the presentation lists twice,
+  or a notes part many slides name, is read once (its notes go with the first
+  slide that names it), every part read counts against what the file may
+  unpack to, and reading stops once the slides hold more parts than a Canvas
+  holds blocks. A Word list is kept as lines and joined once, and text parts
+  join into a block by a running length, never by joining again. A Markdown
+  file is at most 1 MB, is parsed as the Canvas's own text is, and is refused
+  when it nests past 32 levels (a list item counting as its list and itself):
+  quotes and lists are matched line by line against the ones still open, as
+  Markdown reads them, before the file is parsed, so a file built to nest is
+  refused in time that grows with its length, and any deeper nesting is caught
+  before its tree is walked. The file is parsed once. The parser reads a
+  passage's marks (emphasis, strikethrough, links, code, inline HTML, and
+  bare addresses) in time that can grow with the square of their count, so
+  before the parse the file's lines are read as the parser reads its blocks,
+  for the runs its paragraphs, headings, and table rows span. Each line is
+  matched against the quotes, list items, and footnotes still open, as the
+  parser matches it; code and raw HTML are left out wherever the parser reads
+  them so; each table row is a run of its own; and a paragraph runs to a blank
+  line or to the block that ends it. An underline below a paragraph that
+  begins with `[` makes a heading only if the paragraph holds more than link
+  definitions, which only the parse tells, so both readings are followed and
+  a run is kept where either holds a passage; past 16 readings at once, the
+  rest of the file is one run. A lazy line, which carries a quoted, listed,
+  or footnoted paragraph on without the quote's marks or the item's indent,
+  makes the parser step back over the paragraph's lines read so far, so a
+  file is refused when those steps, two a line, pass 64 million. Each run is
+  costed from its text: each mark that may close emphasis, and each `]`,
+  times the run's tokens (counted at ASCII punctuation, line ends, and each
+  place a bare address may start), at most 8 million across the file; each
+  run of backticks, `<`, `](`, bare web address (read at most to the next
+  whitespace), `]` reading its label back to its `[`, and run of closing
+  marks inside a web address by how far it may read on, at most 32 million;
+  and the parted text the parser joins back, and each line's trailing spaces
+  it takes off, times the run's tokens, at most 256 million. The parser looks
+  for a kind of bare address only in a file that holds its mark (`@`, `www.`,
+  or `://`), so a file without an `@` is not parted at every word. Each `]` is
+  looked up among the file's definitions one at a time, at most 32 million
+  lookups. Once parsed, bare addresses are linked a passage at a time, only
+  in a passage that holds an address's mark and once its search is costed, at
+  most 32 million; and writing text back to Markdown is costed from the
+  characters the writer may escape, a text
+  written in pieces of about 256 characters cut only between two letters, at
+  most 64 million. The parser's table reading looks up each edit to a cell
+  among every edit to the file's tables, so a file's tables are refused past
+  4,200 cells (each row counted as one more), counted line by line before any
+  parse from the line above anything that could be a delimiter row to the
+  next blank line; a full Canvas table of three columns, 1,024 rows, fits.
+  Its list reading splices each item in among every token of the file, so a
+  file is refused when its items times the tokens after each pass 64 million,
+  every list marker at a line's start counted, in code or not. A file past
+  any of these bounds is refused as `too-large`, with a message that names
+  what it has too much of. Each bound is far past what a written document
+  asks and is set for a file at it to be read in about a second; a file near
+  several bounds at once can take a few seconds, and no file is larger than
+  1 MB. These line counts end a line where Markdown does, at a line feed, a
+  carriage return, or both.
+  Footnote copies stop once they would add more text than a Canvas holds,
+  and a later block that cites the note keeps its mark without a copy.
+  A workbook's shared strings, cells, sheets, and
+  relationships are read through the same tag scanner. Why not a worker with a deadline: the
+  host's workers run a script of plain JavaScript, and these readers are
+  typed modules with their own dependencies.
+- **Refusals** are discriminated: `too-large`, `unreadable`,
+  `external-reference`, `unsafe-xml`, and `empty`; a create the window may not
+  make is `denied`.
+- **Shape.** Every format becomes the same parts and then typed blocks:
+  headings as `heading` blocks, text as `rich-text` Markdown (bold, italic,
+  lists by level, and links to the web or mail; a link elsewhere keeps its
+  text), tables as `table` blocks of text columns (a blank header cell reads
+  as its column's number), Markdown code as `code-excerpt` blocks, rules as
+  dividers, and a PowerPoint slide as a level-two heading "Slide N: title"
+  with its text as a list by indent level, its tables, and its speaker notes
+  as an info callout titled "Speaker notes", in the deck's own slide order.
+  Raw HTML and pictures are taken out and counted (a Markdown picture keeps
+  its description as text). A Markdown file is read whole before it is split:
+  a reference link takes its definition's address wherever the definition
+  sits, and a footnote's definition is copied into each block of text that
+  cites it (once a block, where text runs on into one block, until the copies
+  would pass what a Canvas holds), because a block
+  reads its links and notes from its own text. A passage past a block's length or a table past
+  its bounds is cut and the import goes on; at 128 blocks or the Canvas's text
+  budget it stops. The window says what was left out: pictures, pieces of
+  HTML, and the part past what one Canvas holds.
+- **Outside content and title.** The Canvas carries the outside-content mark
+  from its first version, as an imported page does
+  (`imported-page:<versionId>`). Its title is what the person typed or the
+  file's name, never the document's own title or first heading.
+
+Rationale: pictures of slides and imported images were left out rather than
+drawn or stored, because Octant has no renderer for a slide and an import
+stores no file; a deck imported as text is ready for an agent to rebuild in
+the slide kit. Reading Word and PowerPoint as text through one bounded reader
+keeps the untrusted surface to XML text and the limits in one place.
+
+## Copying out
+
+A table's toolbar and a chart's **View chart data** offer **Copy data**,
+which puts the readings on the clipboard as a Markdown table. A chart drawn as
+one picture also offers **Copy as PNG**, which draws it at twice its size on
+the Canvas's ground and puts the picture on the clipboard; small multiples
+copy as data only.
+Each reads "Copied" for a moment, or "Not copied" where the window offers no
+clipboard, as the app's other copy buttons do; neither keeps a live region,
+which would stay exposed beside an open dialog.
+Nothing leaves the computer: the clipboard is the person's own.
+
+## Verification
 
 Focused tests hold the contract (the version-29 gate, section placement, a
 40-question block, the share's version 17), the pure policy (admission, the
@@ -1942,6 +2681,12 @@ unauthorized reads with no bodies, and stamps each comment's origin (`host` or
 the authenticated `remote-device`) beside its `local-user` author. The host
 stamps that author (and a resolve's or delete's actor) itself and ignores the
 actor the request names, so a renderer can never author a comment as an agent.
+An agent leaves comments only through the Canvas tool's `comment` operation:
+one to 12, each a body and a block or design-frame anchor (with an optional
+layer) that the Canvas's head holds, on a Canvas its own thread made, or as an
+agent of that thread. The host appends them to the same aggregate with the agent as
+author, `host` as origin, and the head version as context, after the same
+authorization and comment budget a person's comment meets.
 A person can send an open comment, with its replies, to the Canvas's owning
 thread as a focused revision request (**Send to agent**, event
 `canvas.comment-sent-to-agent@1`, command `canvas-comment-send-to-agent`). The
@@ -1966,6 +2711,20 @@ person's own edit made after the send and before the agent ran. A comment reads
 "Addressed in vN" once an agent-authored version after the one it was sent
 against exists; a person's own layout edit does not answer it, and only that
 agent version closes the request in the tool as well. A send stays on this computer and is not carried by artifact sync.
+**Ask agent to address comments** sends every open comment that is not
+already with the agent in one turn, by the same queue and under the same
+authority as a single send, with the whole Canvas as the context selection.
+It is offered beside the filters when two or more such comments are open (one
+comment has its own **Send to agent**) and wherever **Send to agent** is. The
+prompt numbers each comment with its anchor, the way a single send names it,
+and its replies, asks for a change to each anchored part alone, and asks the
+agent to answer with one line per comment saying what it changed or why it
+left it; the agent has no comment-writing tool, so its answer in the thread is
+its reply, and the person resolves each comment. After the turn is on its way
+the renderer marks each comment sent in turn, each mark on the sequence the
+one before it returned; a refused mark stops the rest and is said, and the
+turn's ids come from every comment's own send key, so a retry is the same
+turn.
 A table row is either a list of cells or `{ id, cells }`; the id is the
 author's, unique within the table (the domain policy refuses a repeat as
 `duplicate-table-row-id`), and arrives with Canvas schema version 13. A `row`
@@ -2255,6 +3014,16 @@ is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
 has none.
 
+**Framing** (Canvas version 37). An image may name its `focus`, the point
+that must stay in frame as `x` and `y` percentages of the picture, and its
+preferred `aspect` (`16:9`, `4:3`, `3:2`, `1:1`, `4:5`, or `9:16`). The block
+then draws at that aspect, cropped about the focus with `object-position`,
+and a full-bleed slide, a share, and a public link crop it the same way. A
+`video` block may name `posterAt`, the second (at most 3,600) its poster frame
+is taken from, which the player shows until it plays; the first Play starts
+the clip from its beginning, unless the person moved the playhead first. A
+share leaves the moment behind with the video bytes it names.
+
 **Kept copies** (maintainer decision, 2026-12-03). An agent writes a
 screenshot as `file`, a path inside its thread's folder or checkout. When it
 creates or revises the Canvas, the host reads the file through the same
@@ -2460,10 +3229,24 @@ the frame's own size: a PNG per frame, named `Title 1.png`, `Title 2.png` and so
 on (padded to the count), or one PDF with a page per frame at that size. A PDF
 holds each frame as a picture drawn at twice its size, because print mode drops
 backgrounds inside frames and flattens blur and large shadows; text in design
-frames is not selectable there. A
+frames is not selectable there. A design's page is served with a sandboxing
+policy, so it cannot be drawn same-origin for print as a deck's design slide
+is. A deck's slides are drawn as the deck section above describes. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
-a fixed height) or an A4 PDF the browser paginates. A set is placed like a
+a fixed height) or an A4 PDF laid on paper by what the Canvas shows. A document
+flows over as many upright pages as it needs, or prints on the paper its page
+setup names. A sheet is drawn for paper rather than as its grid, which lays out
+only the rows in view: every row of every sheet, its columns fitted across the
+page in the grid's proportions, its header row repeated on each page, no row
+split across two pages, and its formats, tones, data bars, and totals kept; a
+sheet with more than six columns prints on its side. A Canvas that shows one
+dashboard, or one diagram, beside nothing but headings and dividers is one
+page: it is laid out at the width inside a landscape page's margins and only
+shrunk, never enlarged, to fit, a dashboard on a landscape page and a diagram
+on a page turned to its own shape. Beside its data or a second diagram it
+flows instead, since the rows or drawings would be too small to read on one
+page. A set is placed like a
 single file: the card names which files of the set are already there, approving
 it replaces exactly those, and any other file already taken, including one that
 appeared after the card, is numbered.
@@ -2596,7 +3379,9 @@ and event handlers; a script file, every remote load, `meta`, `base`,
 embedded documents, and links that leave the design stay refused. Device-size
 running prototypes cannot take the `workspace` theme; running `document`
 designs (`size: "document"`, `runsScript: true`) may declare `theme: "workspace"`
-so interactive inline HTML visuals follow Octant's appearance. A `srcdoc` page
+so interactive inline HTML visuals follow Octant's appearance. From version 38
+any running design may wear a brand and name kit libraries (see
+[The library kit](#the-library-kit)). A `srcdoc` page
 inherits the app policy (`script-src 'self'`), so the host serves the page
 itself. `POST /api/canvas/design-run` names the version, block, optional start
 frame, and optional validated `frameTheme` (`scheme` and allowlisted `--oct-*`
@@ -2883,6 +3668,144 @@ the declared host goes to the pinned address, no resolver is asked for any
 of the page's names, the declared one included, and nothing reaches a
 listener here.
 
+### The library kit
+
+From Canvas schema version 38 (share version 24; each number lives in one
+constant, `CANVAS_RUNNING_KIT_SCHEMA_VERSION` and
+`CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION`) a running design may wear a brand
+and may name the libraries its script uses. An older runtime refuses either as
+a declared future version.
+
+**Brand.** A running design, at a device size or `document`, may declare
+`theme: "brand"` with a `brand` under the token rule a static design follows
+(see [Looks](#looks)). The host writes the brand's checked tokens and the frame
+kit into the page as `<style>` elements ahead of the author's stylesheet, the
+same elements a static brand frame gets, and the faces the brand names from
+Octant's bundled files as `data:` faces. No host value is written into a
+script, and the page's sandbox and policy stay the running tier's. Run on the
+Canvas, Play, Present, the preview's stills, an HTML export's running frames,
+and a public link's running frame draw the same tokens; the public link's
+policy loads no font, so there a face falls back to its generic family.
+
+**Libraries.** `libraries` names one to four of `three` (three.js 0.187.0,
+MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
+5.1.0, MIT, global `anime`), and, from version 44, `react` (React 19.3.1, MIT,
+globals `React` and `ReactDOM`), each once, on a design with `runsScript: true`
+only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
+each by package, version, licence, global, files, byte length, and SHA-256. The
+host reads the files from its own install, never the network: the packaged
+server's `canvas-kit` folder beside its build, or its `node_modules` in
+development, once per process. When a file is missing or its bytes do not
+match its pin, the page says which library could not be written in and why,
+the bridge reports it as the page's error, and the design's script never runs
+without the library it was written for. A matching library is written into the
+page as an inline classic `<script>` right after the bridge and the network
+script, in kit order and before the design's markup, so its global is set
+before the author's script runs. three.js ships only as modules, so the kit
+joins its two pinned module files into one strict classic script that sets a
+frozen `THREE` and refuses files whose shape is not the pinned one. React
+ships only as CommonJS, so the kit joins the production files of `react`,
+`scheduler` (MIT), `react-dom`, and `react-dom/client` in that order, each
+given a `require` that answers only the modules before it; `React` is the
+`react` module and `ReactDOM` a frozen merge of `react-dom` and
+`react-dom/client`, so `ReactDOM.createRoot` is there. A library
+file that could end its element (`</script` or `<!--`) is refused. Each library
+is written in after a comment holding its licence notices, its own and those
+of the packages its file bundles (D3 bundles `delaunator`, ISC, and
+`robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
+`scheduler`), which the kit pins and copies beside the
+packaged server as it does the library; a notice that is missing or differs
+refuses the page as the library would, so an HTML export that holds a library
+holds its notices. A library loads nothing and adds no API the page lacked,
+and every surface the host draws writes the same bytes. The page stays within
+its 8 MiB: the host counts its markup and libraries first and gives its images
+only what they leave, drawing an image that does not fit as a placeholder, and
+a page whose markup and libraries alone pass the cap is refused whole, with a
+note that says so, rather than served cut short. The public
+share service holds no kit, so a public link draws a design that names a
+library as its title and a note that the link cannot run it, and serves no
+running frame for it.
+
+**JSX.** From version 44 a running design that names `react` may write a
+script as `<script type="text/jsx">`; any other design that does is refused
+(`design-library-refused`). The stored design keeps its JSX, so it stays the
+source a person or an agent edits. When the host draws the page, on every
+surface that draws one (Run, Play, Present, the preview's stills, and an HTML
+export), it turns each such script into a plain classic script with Sucrase
+3.35.1 (MIT), pinned in the server and bundled into a chunk that loads the
+first time a page holds JSX, never at start-up. The transform writes React's
+classic `React.createElement` calls and touches nothing but the JSX: the rest
+of the script keeps its own syntax, and the page its sandbox, policy, and
+containment. JSX that does not parse, or a page drawn before the transform has
+loaded, becomes a script that throws a `SyntaxError` saying why, which the
+bridge reports as the page's error; the design's own script never runs
+half-written. The written script is escaped so that no text in it ends its
+element or opens a comment. A public link holds no kit, so it draws such a
+design as it draws one with any other kit library, from share version 26.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F23, F24) holds these rules. The `describe` guide for prototypes names the
+libraries and their globals, tells the agent never to load them itself, and
+says a running page reaches the screen at about 16 frames a second at
+1920×1080, so what moves should stay small.
+
+### Motion, recording, and the Canvas's own data
+
+**Motion.** From Canvas schema version 46
+(`CANVAS_DESIGN_MOTION_SCHEMA_VERSION`) a running design may be an animation:
+`motion: { seconds }`, a whole number from 1 to 60, says how long it plays
+from the moment its page loads. The page draws the motion itself, with the
+kit's animation library or its own script, and should show its last state
+without moving under `prefers-reduced-motion`. Motion is refused on a design
+that runs no script (`design-run-refused`). The artifact library lists a
+Canvas whose defining block is such a design as a video. A share leaves
+`motion` behind and needs no new share version, because only a recording
+reads it.
+
+**Recording.** In the desktop app a running prototype is drawn on Octant's own
+canvas, and its controls hold **Record** beside **Stop**. Recording uses the
+runtime's own media recorder on that canvas, at no more than 30 frames a second,
+as MP4 where the runtime writes it and WebM otherwise, so it adds no dependency
+and no muxer. **Stop recording**, stopping the prototype, closing its block, or
+five minutes end it, and the video is saved through the window's download as
+`<title> recording.mp4`, or `.webm` when it recorded WebM, with a line naming
+the file, or a line saying the window refused the save. A design with motion
+offers **Record video** instead, which runs it again from its start and records
+exactly its `seconds`. While it records, the status beside the controls reads
+**Recording** in the danger role. A browser draws a running prototype in a
+sandboxed frame whose pixels the window cannot read, so recording is not offered
+there; a person records in the desktop app.
+
+**The Canvas's own data.** From Canvas schema version 47 (share version 28;
+`CANVAS_DESIGN_DATA_SCHEMA_VERSION` and
+`CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION`) a running design may read up to
+eight tables and sheets of the same Canvas: `data: [{ name, blockId }]`, each
+name lowercase letters, digits, and hyphens, starting with a letter, at most
+40 characters. The domain policy refuses a source that is not a table or a
+sheet of this Canvas, a name used twice, and `data` on a design that runs no
+script (`design-data-refused`). The host reads the values when it issues the
+page's ticket, from the version the reader was just allowed to read (or the
+shared snapshot's own blocks), works a sheet's formulas out itself, and writes
+one script into the page after the kit and before the author's markup. A
+share carries a sheet a design reads without its totals row, so a design run
+from a snapshot reads the same rows as in Octant. The
+page reads `octant.data(name)`: a table as `{ kind: "table", columns, rows }`,
+each row an object keyed by column id, and a sheet as
+`{ kind: "sheet", title, sheets: [{ name, columns, rows }] }`; every value is
+frozen, and an undeclared name answers `undefined`. Nothing is asked at run
+time and nothing goes back: to change the numbers, revise the table or sheet,
+and the next run reads the new version. The values count toward the page's
+8 MiB and are at most 2 MiB together; a source over that, or one whose block
+is gone, is left out and the page's console says which. The preview, picture
+exports, and an HTML export write the values of the version they draw. The
+public share service writes no host values into a page, so a public link draws
+such a design as its title and a note that the link cannot run it, as it does
+one that names a kit library.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F25, F26) holds these rules. The `describe` guide for designs tells the agent
+how to give an animation its length and how to read a table or a sheet.
+
 ### Allow network
 
 A running design has no connection. A person can give one Canvas's running
@@ -3148,6 +4071,7 @@ nothing. Not measured: the packaged macOS app.
 desktop app. A browser the host's own person paired offers the switch, which
 changes what pages on the host may reach; its own pages are served without a
 token, and its shell runs no prototype yet. A Nightly client window does not run prototypes.
+In a window that does not run them, a prototype says so and names where it runs.
 
 Rationale: a looser page policy (`connect-src https:`) was rejected because a
 browser would then connect from the person's machine, with its address, to
@@ -3282,6 +4206,53 @@ keeps an import from adding an unmarked channel to an agent's context.
   scenes.
 - Preview: `apps/server/src/canvas/canvasPreviewService.test.ts`,
   `canvasPreviewWarnings.test.ts`, and `canvasPreviewBrowser.smoke.ts`.
+- The document editor: the Markdown round trip and the HTML refusal in
+  `apps/web/src/canvas/editor/richTextMarkdown.test.ts`; the bar, the `/` and
+  `@` menus, and the Markdown view in `RichTextEditor.test.tsx` and
+  `apps/web/src/canvas/blocks/TextBlocks.test.tsx`. Inline references: the
+  link form in `packages/contracts/src/canvas.test.ts`; names in plain prose,
+  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-40
+  refusal in `canvasPolicy.test.ts`; names in a share and in Word in
+  `canvasSharePolicy.test.ts` and `canvasDocxExport.test.ts`; and how the
+  reader checks and draws them in
+  `apps/web/src/canvas/references/InlineReferenceLink.test.tsx`.
+- Finished documents: numbering, references, footnotes, the contents, the
+  checks, and the page in `packages/domain/src/canvasDocumentPolicy.test.ts`;
+  the version-39 gate in `packages/contracts/src/canvas.test.ts` and the
+  share's in `canvasShare.test.ts`; the unknown reference in
+  `canvasPolicy.test.ts`; what a share carries in `canvasSharePolicy.test.ts`
+  and how the share service draws it in `apps/share/src/shareService.test.ts`;
+  Word's header, captions, footnotes, contents, table style, and section in
+  `canvasDocxExport.test.ts`; HTML and Markdown in
+  `apps/server/src/canvas/artifactDocumentRender.test.ts`; the warnings in
+  `canvasPreviewWarnings.test.ts`; the agent's setup and guide in
+  `canvasAgentTools.test.ts`; the drawn header, contents, captions, notes,
+  pseudocode, and print style in
+  `apps/web/src/canvas/CanvasDocumentFinished.test.tsx`; and the visual
+  check's `canvas-finished-document` scene.
+- Working a sheet: every adopted function against a fixed result, and the
+  functions left out, in `packages/domain/src/canvasSpreadsheetFunctions.test.ts`;
+  ranges, fills, validation, totals, data bars, and the checks in
+  `canvasSpreadsheetSheetTools.test.ts`; the workbook's parts in
+  `canvasSpreadsheetXlsxParts.test.ts` and a styled workbook reopened as the
+  sheet it was in `canvasSpreadsheetIo.test.ts`; the version-41 gate in
+  `packages/contracts/src/canvas.test.ts`; what a share carries in
+  `canvasSharePolicy.test.ts`; the warnings in `canvasPreviewWarnings.test.ts`;
+  the grid's selection, fills, clipboard, widths, and marks in
+  `apps/web/src/canvas/blocks/SpreadsheetBlock.test.tsx`; and the visual
+  check's `canvas-sheet-tools` scene.
+- Dashboards: filters, their values, and the rows they keep in
+  `packages/domain/src/canvasDashboardFilters.test.ts`; the rows behind a
+  category in `canvasChartDrill.test.ts`; the small-multiples layout in
+  `canvasChartSmallMultiples.test.ts` and the export's grid in
+  `apps/server/src/canvas/canvasExportChart.test.ts`; the chart checks in
+  `canvasChartChecks.test.ts` and `canvasPreviewWarnings.test.ts`; the
+  version-42 fields in `packages/contracts/src/canvas.test.ts`; the filter
+  refusals and the version-42 floor in `canvasPolicy.test.ts`; what a share leaves out in
+  `canvasSharePolicy.test.ts`; a filtered dashboard and a drill on screen in
+  `apps/web/src/canvas/blocks/DashboardBlock.test.tsx` and
+  `ChartBlock.test.tsx`; and the visual check's `canvas-dashboard-tools`
+  scene.
 - HTML import: the tier, what is taken out, and each refusal in
   `packages/domain/src/canvasHtmlImport.test.ts`; the route, its refusals,
   the create scope check, and a script-bearing page served only under the
@@ -3311,7 +4282,10 @@ The shell validates a Canvas before rendering it. Its document and block
 renderers load when a Canvas is first shown, with a local opening status while
 that code loads; a thread without a shown Canvas does not load the block
 renderers or math engine. Comment and version labels stay separate from
-document rendering. This changes loading only, not Canvas authority or validation.
+document rendering. The Canvas contract's block and definition schemas load
+with the Canvas client, not with the window
+([Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets)).
+This changes loading only, not Canvas authority or validation.
 
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 
@@ -3342,7 +4316,8 @@ and `octant_canvas` keep their existing names for continuity.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
   task checkboxes) in the transcript's prose recipe, so a Canvas made from a
-  conversation keeps its lists, tables and heading scale, with direct inline editing, a collapsible heading outline
+  conversation keeps its lists, tables and heading scale, edited in the document editor
+  ([The document editor](#the-document-editor-and-inline-references)), a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
   A `callout` block wears the frame kit's callout: an even hairline on all
@@ -3351,7 +4326,7 @@ and `octant_canvas` keep their existing names for continuity.
   kit's on one Canvas, and the tone is a mark and never the edge.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
   evaluate formulas deterministically in `packages/domain` without `eval` or
-  `Function` (29 whitelisted functions, cross-sheet references, 3-color cycle
+  `Function` (the functions in [Working a sheet](#working-a-sheet), cross-sheet references, 3-color cycle
   detection `#CYCLE!`, explicit `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`/`#N/A`/`#NUM!`
   errors, 50,000-step and 64-depth caps), drive live charts via `sourceSheet`,
   apply semantic conditional formatting tones with accessible badges, support
@@ -3408,8 +4383,8 @@ agent co-editing cues without widening frame isolation.
      during reads, previews, exports, or Plan mode.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
-  or store. When an Artifact's sole block is a static visual `design` block
-  (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
+  or store. When every block of an Artifact is a visual `design` block
+  (`size !== "document"`), static or running, the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
   (the whole frame fitted into the pane on first open and again when the pane
   is resized while the person has not panned or zoomed, so it never runs past
@@ -3458,14 +4433,88 @@ agent co-editing cues without widening frame isolation.
   artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
   custom `W × H` via `frame.customSize`, and Quick Export). Studio frames run
   with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
-  `allow-same-origin` — and running prototypes (`runsScript: true`) never open
-  in Studio. Every edit flows through `applyDesignFrameLayerOps` into
-  `useCanvasEditSession` undo/redo and `manual-edit` checkpoints; historical
-  versions remain pannable and inspectable in read-only mode.
+  `allow-same-origin`. A running prototype (`runsScript: true`) opens in Studio
+  too, from **Edit in Studio** on its card or as a Studio document, with a
+  **Design** and **Run** switch: Design draws and edits its markup in that same
+  sandbox, where its script is kept but never runs (no `allow-scripts`, and the
+  frame policy names no script source), and Run hands the centre to the running
+  tier's own frame, ticket, and containment, unchanged. Every edit flows through
+  `applyDesignFrameLayerOps` into `useCanvasEditSession` undo/redo and
+  `manual-edit` checkpoints; historical versions remain pannable and
+  inspectable in read-only mode.
+- **Pages, responsive widths, and building blocks.** A Canvas whose blocks are
+  all such designs is one Studio with each design a page: the bar lists them,
+  opens one at a time, and **New page** adds a static design after the open one
+  in its size, look, styles, and fonts, never its script. **Responsive widths**
+  draws the open frame again at 390 and 820 px beside it; a style changed while
+  a width is picked is written as that width's rule in a style element marked
+  `data-octant-responsive` at the top of the frame (`set-style` with
+  `media: { maxWidth }`, 240 to 2560), widest first so the narrowest matching
+  rule wins, beside the layer's own inline style, and a value holding `{`, `}`,
+  `;`, `<`, `>`, `@`, a backslash, or `!important` is refused. **Assets** inserts
+  the frame kit's page sections (hero, feature grid, testimonial, pricing,
+  questions, footer) and the app's own icons as inline SVG after the selected
+  layer, and asks the thread for a generated image in a layer. Frame presets
+  add print (A4, Letter) and social (square post, link card, story) sizes.
+  **Prototype** links the selected layer to another frame with the `link`
+  layer edit: an `<a>` takes the fragment `href`, any other layer is wrapped in
+  a `data-octant-link` link that draws nothing of its own, a link inside
+  another link or a button is refused, and removing the link unwraps it. **Hand
+  off** prints the chosen frames (or the open one) as one PDF, one frame to a
+  sheet at its own size, with no script; starts a Code thread draft in the
+  Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
+  of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+- **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
+  element of static markup, and the style properties an instance may set
+  (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an
+  instance may change. An instance is markup in a frame whose root names its
+  component in `data-octant-component`, and it is stored as drawn, so every
+  renderer, export, and share draws it with no knowledge of components. Every
+  write draws each instance again from its component
+  (`redrawDesignComponentInstances` in `validateCanvasDefinition`): it keeps
+  the instance's slot text and exposed styles, takes everything else from the
+  component, and numbers the layers inside it `<instance id>.<n>` in the
+  component's order. A component with more than one root, script or another
+  component in it, a slot root, or a slot named twice is refused, and so is an
+  instance of a component the design does not define or one inside another
+  (`design-markup-refused`). In Studio, **Assets** lists the design's
+  components and places one after the selected layer, makes the selected layer
+  a component (each element in it that holds only text becomes a slot, it
+  exposes the colours, size, and place Studio sets, and the layer becomes the
+  first instance), and detaches the selected instance into ordinary markup. An
+  edit inside an instance that is not its own, such as a padding or a layer
+  added, becomes its component's, so every instance takes it and Studio says
+  so; without that, the next write would draw it away. When the Canvas's
+  Project has a design system whose front matter lists components, Assets
+  lists them as well; the catalog holds no markup, so choosing one asks the
+  owning thread's agent to define it in the design and place one instance
+  after the selected layer ([Design systems](design-systems.md)). The `describe` guide
+  teaches agents to define components, place instances, and change a
+  component to change every instance.
+- **Working with the agent from Studio.** Where the Canvas can reach its owning
+  thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
+  draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
+  circle, a scribble, or a note, then prompt), **Critique**, **Explore
+  directions**, and, in Work and Code, **Start from a picture**. Each saves the
+  person's Studio edits first and is then the person's ordinary message in the
+  owning thread's queue, like **Send to agent**, run under that thread's own
+  authority, naming the version the save made; the design and every picked
+  frame or layer ride along as Canvas selections, at most 16. Marks are never
+  saved into the design: they travel as their shapes in frame pixels and the
+  layers they cover. Critique asks for findings against a fixed rubric
+  (hierarchy, spacing, alignment, contrast, consistency with the look,
+  accessibility), at most 12, left as the agent's comments anchored to a block,
+  a frame, or a layer through the Canvas tool's `comment` operation. Explore
+  takes two to five named briefs, each on the thread's own routing or a
+  tool-capable model from the mode's providers, saves a named direction per
+  brief, and asks the thread to run one agent per direction with `delegate`
+  in one compare group; the person compares and adopts as directions already
+  allow. Start from a picture names a Project file or a Browser capture of the
+  thread for the agent to declare as an asset and recreate as layers.
 - **Atomic HTML layer patching and computed preview measurements.** Agents can
   revise static `design` frames incrementally through `designEdits.frameEdits`
-  (`insert-html`, `set-text`, `set-style`, `set-attribute`, `duplicate`,
-  `delete`, `reorder`) addressed by `data-octant-id` (re-validating every CSS
+  (`insert-html`, `set-text`, `set-style` with an optional width, `set-attribute`,
+  `duplicate`, `delete`, `reorder`, `link`) addressed by `data-octant-id` (re-validating every CSS
   declaration and final markup against the markup containment policy, capped at
   48 ops per edit and 3,000 elements per frame) without clobbering untouched
   manual edits. Headless Chromium `preview` also returns bounded computed
@@ -3721,9 +4770,10 @@ third party and makes a core capability depend on one vendor.
 offers it only when the package is installed, trusted, enabled, and effective;
 a disabled or uninstalled target is omitted, not listed as refused. The server
 renders the Canvas to Markdown or HTML, shows an approval card with that
-payload and the destination, and calls the target only after approval. PNG and
-PDF are drawn in the host's own browser, the one the Canvas preview uses
-([Canvas visuals](canvas-visuals.md)): a card for them names each file
+payload and the destination, and calls the target only after approval. PNG,
+PDF, and a deck's PowerPoint file are drawn in the host's own browser, the
+one the Canvas preview uses ([Canvas visuals](canvas-visuals.md)): a card for
+them names each file
 and its size instead of showing a body, and a destination receives named files
 only if it declared the format. A host with no browser refuses a picture export
 as a value (`unavailable`) before anything is held. The

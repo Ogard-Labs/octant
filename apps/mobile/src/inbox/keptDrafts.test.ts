@@ -24,6 +24,7 @@ describe("kept drafts", () => {
       draft("a", {
         fileMentions: ["src/a.ts"],
         mode: "code",
+        projectId: "atlas",
         unanswered: { words: "words a", id: "m1" },
         mayBeSent: "words a",
       }),

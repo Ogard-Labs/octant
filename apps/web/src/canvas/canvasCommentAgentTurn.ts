@@ -7,6 +7,7 @@ import type {
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import {
   decodeCanvasContextSelectionId,
+  MAX_CHAT_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -25,6 +26,14 @@ import {
  * next turn. It carries the prompt and the Canvas as context, and nothing
  * about authority: the host runs the turn under the thread's own.
  */
+/**
+ * A Canvas selection before the turn gives it its id. It keeps each kind of
+ * selection whole, so one that points at a part still names its target.
+ */
+export type CanvasSelectionWithoutId = WithoutId<CanvasContextSelection>;
+
+type WithoutId<Selection> = Selection extends unknown ? Omit<Selection, "id"> : never;
+
 export interface CanvasCommentAgentTurn {
   readonly mode: OctantMode;
   readonly threadId: string;
@@ -35,7 +44,12 @@ export interface CanvasCommentAgentTurn {
    * only works when every id of the turn is derived from this key.
    */
   readonly attemptKey: string;
-  readonly canvasSelection: Omit<CanvasContextSelection, "id">;
+  readonly canvasSelection: CanvasSelectionWithoutId;
+  /**
+   * Further parts of the Canvas the turn points at, such as the layers a person
+   * picked in Design Studio. The turn carries at most the composer's own limit.
+   */
+  readonly moreSelections?: ReadonlyArray<CanvasSelectionWithoutId>;
 }
 
 export type CanvasCommentAgentSendResult =
@@ -158,6 +172,43 @@ export function canvasCommentAgentPrompt(input: {
 }
 
 /**
+ * The key of one send of several comments at once: each comment's own key, in
+ * a fixed order, so a retry names the same turn and a later send a new one.
+ */
+export function canvasCommentsAttemptKey(
+  comments: ReadonlyArray<Pick<CanvasComment, "commentId" | "sentToAgent">>,
+): string {
+  return ["address", ...comments.map(canvasCommentAttemptKey).toSorted()].join("|");
+}
+
+/**
+ * What the owning thread's agent is asked when a person asks it to address
+ * every open comment: each comment with what it is on, in one turn, and an
+ * answer that says, comment by comment, what changed, so the person can
+ * resolve each one.
+ */
+export function canvasCommentsAgentPrompt(input: {
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks">;
+  readonly canvasId: string;
+  readonly sequence: number;
+  readonly threads: ReadonlyArray<{
+    readonly thread: CanvasCommentThread;
+    readonly anchorLabel: string;
+  }>;
+}): string {
+  return [
+    `Revise the Canvas "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) to address its open comments.`,
+    "For each comment, change only what it is on, and keep every other block identical, including block ids and order.",
+    ...input.threads.flatMap(({ thread, anchorLabel }, index) => [
+      `${String(index + 1)}. Comment on ${anchorLabel} (${canvasCommentAnchorDescription(thread.comment.anchor, input.definition)}): ${thread.comment.body}`,
+      ...thread.replies.map((reply) => `   Reply: ${reply.body}`),
+    ]),
+    "Read the Canvas with the canvas tool first; the read lists these requests under requestedChanges.",
+    "When you are done, answer with one line per comment, by its number, saying what you changed or why you left it.",
+  ].join("\n");
+}
+
+/**
  * Hands the turn to the owning thread through its message queue, which the
  * composer's own sends use too, so it is the person's ordinary message. A
  * comment sent to the agent and an answer to a choice block both go this way. The
@@ -187,6 +238,16 @@ export async function enqueueCanvasCommentTurn(
     ...turn.canvasSelection,
     id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
   };
+  const moreEntries = await Promise.all(
+    (turn.moreSelections ?? [])
+      .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1)
+      .map(async (selection, index) => ({
+        ...selection,
+        id: decodeCanvasContextSelectionId(
+          await stableUuid(turn.attemptKey, `selection:${String(index + 1)}`),
+        ),
+      })),
+  );
   const command = decodeThreadMessageQueueCommand({
     kind: "enqueue",
     scope,
@@ -196,7 +257,7 @@ export async function enqueueCanvasCommentTurn(
     payload: {
       mode: turn.mode,
       prompt: turn.prompt,
-      canvasSelections: [selectionEntry],
+      canvasSelections: [selectionEntry, ...moreEntries],
     },
   });
   let result: ThreadMessageQueueResult;

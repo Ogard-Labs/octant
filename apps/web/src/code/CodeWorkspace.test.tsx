@@ -951,10 +951,10 @@ describe("CodeWorkspace", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Thread conversation" })).toBeVisible();
     expect(screen.getByRole("log")).toBeVisible();
     expect(screen.getByLabelText("Follow-up message")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Code overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Thread overview" })).not.toBeInTheDocument();
   });
 
   it("asks once to allow input, then Home runs without another confirmation", async () => {

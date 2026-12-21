@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { decodeCanvasBlock } from "@octant/contracts";
 import { CANVAS_SCHEMA_VERSION, type CanvasBlock } from "@octant/contracts/canvas";
 import { chartExampleBlocks } from "@octant/domain";
-import { canvasPreviewWarnings, type CanvasPreviewPalette } from "./canvasPreviewWarnings";
+import {
+  canvasPreviewDesignWarnings,
+  canvasPreviewWarnings,
+  type CanvasPreviewPalette,
+} from "./canvasPreviewWarnings";
 import { canvasPreviewPalette } from "./canvasPreviewService";
 
 function block(input: unknown): CanvasBlock {
@@ -19,6 +23,7 @@ function groupedBar(
     schemaVersion: 1,
     kind: "chart",
     chartType: "grouped-bar",
+    title: `${blockId} grew every quarter`,
     series: series.map((item) => ({
       seriesId: item.seriesId,
       label: item.label,
@@ -189,6 +194,7 @@ describe("canvasPreviewWarnings", () => {
         schemaVersion: CANVAS_SCHEMA_VERSION,
         kind: "chart",
         chartType: "bar",
+        title: "Two searches miss the budget",
         orientation: "horizontal",
         series: [
           {
@@ -285,7 +291,14 @@ describe("canvasPreviewWarnings", () => {
 
   it("reports a chart with no series at all as empty", () => {
     const blocks = [
-      block({ blockId: "blank", schemaVersion: 1, kind: "chart", chartType: "bar", series: [] }),
+      block({
+        blockId: "blank",
+        schemaVersion: 1,
+        kind: "chart",
+        chartType: "bar",
+        title: "Nothing yet",
+        series: [],
+      }),
     ];
     expect(warningsFor(blocks)).toEqual([{ kind: "empty-series", blockId: "blank" }]);
   });
@@ -303,7 +316,13 @@ describe("canvasPreviewWarnings", () => {
         candidate.chartType === "radar",
     );
     expect(blocks).toHaveLength(3);
-    expect(warningsFor(blocks, { width: 360 })).toEqual([]);
+    // The examples teach a chart's shape and leave its finding to the author,
+    // so their missing titles are not what this measures.
+    expect(
+      warningsFor(blocks, { width: 360 }).filter(
+        (warning) => warning.kind !== "chart-without-title",
+      ),
+    ).toEqual([]);
   });
 
   it("measures a chart placed in a dashboard at its cell's width, not the document's", () => {
@@ -430,6 +449,244 @@ describe("canvasPreviewWarnings", () => {
         screenId: "s3",
         label: "About",
       },
+    ]);
+  });
+
+  it("reports what a reader of the finished document would trip over", () => {
+    const blocks = [
+      block({
+        blockId: "h2",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 2,
+        text: "Summary",
+      }),
+      block({
+        blockId: "h4",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 4,
+        text: "Deep",
+      }),
+      block({
+        blockId: "claim",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "A claim.[^source]",
+      }),
+    ];
+    expect(warningsFor(blocks)).toEqual([
+      { kind: "heading-level-skipped", blockId: "h4", level: 4, previousLevel: 2 },
+      { kind: "footnote-missing", blockId: "claim", label: "source" },
+    ]);
+  });
+
+  it("reports a chart with too many series to follow and no title stating its finding", () => {
+    const crowded = block({
+      blockId: "regions",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: Array.from({ length: 7 }, (_unused, index) => ({
+        seriesId: `r${String(index)}`,
+        label: `R${String(index + 1)}`,
+        points: [
+          { x: "Q1", y: index + 1 },
+          { x: "Q2", y: index + 2 },
+        ],
+      })),
+    });
+    const warnings = warningsFor([crowded], { width: 1200 });
+    expect(warnings).toContainEqual({
+      kind: "chart-many-series",
+      blockId: "regions",
+      seriesCount: 7,
+      limit: 6,
+    });
+    expect(warnings).toContainEqual({ kind: "chart-without-title", blockId: "regions" });
+  });
+
+  it("reports a sheet's formula errors and its columns without a header", () => {
+    const sheet = block({
+      blockId: "budget",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "c1", label: "Team", type: "text" },
+            { id: "c2", label: "B", type: "number" },
+            { id: "c3", label: "SKU", type: "text" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", { formula: "=1/0", error: "#DIV/0!" }, "A-1"] },
+            { id: "r2", cells: ["Platform", { formula: "=B1*2", error: "#DIV/0!" }, "A-2"] },
+          ],
+        },
+      ],
+    });
+    expect(warningsFor([sheet])).toEqual([
+      {
+        kind: "sheet-formula-errors",
+        blockId: "budget",
+        sheet: "Plan",
+        count: 2,
+        cells: [
+          { cell: "B1", error: "#DIV/0!" },
+          { cell: "B2", error: "#DIV/0!" },
+        ],
+      },
+      { kind: "sheet-column-without-header", blockId: "budget", sheet: "Plan", column: "B" },
+    ]);
+  });
+});
+
+describe("deck checks", () => {
+  const sentence = (count: number) =>
+    Array.from({ length: count }, (_, at) => `word${String(at)}`).join(" ");
+  const slides = block({
+    blockId: "slides",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design",
+    title: "Slides",
+    size: "slide",
+    frames: [
+      {
+        frameId: "title",
+        title: "Title",
+        html: '<section class="oct-slide oct-slide--title"><h1>Q4</h1></section>',
+      },
+      {
+        frameId: "dense",
+        title: "Dense",
+        html: `<section class="oct-slide"><p>${sentence(70)}</p></section>`,
+      },
+      { frameId: "a", title: "A", html: '<section class="oct-slide"><h2>A</h2></section>' },
+      { frameId: "b", title: "B", html: '<section class="oct-slide"><h2>B</h2></section>' },
+    ],
+  });
+  const why = block({
+    blockId: "why",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: sentence(50),
+  });
+  const system = block({
+    blockId: "system",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "diagram",
+    nodes: Array.from({ length: 13 }, (_, at) => ({
+      nodeId: `n${String(at)}`,
+      label: `Node ${String(at)}`,
+    })),
+    edges: [{ edgeId: "e", source: "n0", target: "n1" }],
+  });
+  const deck = block({
+    blockId: "review",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "deck",
+    title: "Review",
+    slides: [
+      { slideId: "s1", blockId: "slides", frameId: "title" },
+      { slideId: "s2", blockId: "slides", frameId: "dense" },
+      { slideId: "s3", blockId: "why", title: "Why now", takeaway: sentence(12) },
+      { slideId: "s4", blockId: "system", title: "Everything" },
+      { slideId: "s5", blockId: "slides", frameId: "a" },
+      { slideId: "s6", blockId: "slides", frameId: "b" },
+    ],
+  });
+
+  it("names a slide past the word budget and a diagram too dense for a slide", () => {
+    const warnings = warningsFor([slides, why, system, deck]).filter((warning) =>
+      warning.kind.startsWith("deck-"),
+    );
+    expect(warnings).toEqual([
+      { kind: "deck-slide-wordy", blockId: "review", slideId: "s2", words: 70, budget: 60 },
+      { kind: "deck-slide-wordy", blockId: "review", slideId: "s3", words: 64, budget: 60 },
+      { kind: "deck-diagram-dense", blockId: "review", slideId: "s4", nodes: 13, crossings: 0 },
+    ]);
+  });
+
+  it("names small text, text in the margins or over a picture, and a header that moves", () => {
+    const footer = { text: "Octant #", x: 96, y: 974, width: 1728, height: 34 };
+    const warnings = canvasPreviewDesignWarnings(
+      [
+        {
+          blockId: "slides",
+          measured: true,
+          scriptErrors: [],
+          overflow: [],
+          contrast: [],
+          slides: [
+            // An opening slide sets its own frame.
+            { frameId: "title", opening: true },
+            {
+              frameId: "dense",
+              opening: false,
+              small: { text: "Source", fontPx: 18, minimumPx: 32 },
+              outside: "Edge",
+              unscrimmed: "Over the photo",
+              footer,
+            },
+            { frameId: "a", opening: false, footer },
+            { frameId: "b", opening: false, footer: { ...footer, y: 940 } },
+          ],
+        },
+      ],
+      [slides, why, system, deck],
+    );
+    expect(warnings).toEqual([
+      {
+        kind: "slide-text-small",
+        blockId: "slides",
+        frameId: "dense",
+        text: "Source",
+        fontPx: 18,
+        minimumPx: 32,
+      },
+      { kind: "slide-text-outside-margins", blockId: "slides", frameId: "dense", text: "Edge" },
+      {
+        kind: "slide-text-over-picture",
+        blockId: "slides",
+        frameId: "dense",
+        text: "Over the photo",
+      },
+      { kind: "deck-frame-inconsistent", blockId: "review", part: "footer", slideIds: ["s6"] },
+    ]);
+  });
+});
+
+describe("diagram checks", () => {
+  const diagram = (
+    blockId: string,
+    count: number,
+    edges: ReadonlyArray<readonly [string, string]>,
+  ) =>
+    block({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "diagram",
+      nodes: Array.from({ length: count }, (_, at) => ({
+        nodeId: `n${String(at)}`,
+        label: `Node ${String(at)}`,
+      })),
+      edges: edges.map(([source, target]) => ({ edgeId: `${source}-${target}`, source, target })),
+    });
+
+  it("names a diagram with more nodes than its drawn size keeps readable, and leaves a small one alone", () => {
+    const warnings = warningsFor([
+      diagram("everything", 31, [["n0", "n1"]]),
+      diagram("pipeline", 4, [
+        ["n0", "n1"],
+        ["n1", "n2"],
+        ["n2", "n3"],
+      ]),
+    ]).filter((warning) => warning.kind === "diagram-dense");
+    expect(warnings).toEqual([
+      { kind: "diagram-dense", blockId: "everything", nodes: 31, crossings: 0 },
     ]);
   });
 });

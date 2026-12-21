@@ -2,13 +2,17 @@ import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadMobileCodeConversation,
-  loadMobileCodeThread,
+  loadMobileCodeThreadView,
   MobileInboxFailure,
   readMobileCodeNewestTurn,
   sendMobileCodeTurn,
   type MobileCodeConversation,
 } from "@octant/client-runtime";
-import type { CodeThread, ComputerUseDestinationSelection } from "@octant/contracts";
+import type {
+  CodeThread,
+  CodeThreadView,
+  ComputerUseDestinationSelection,
+} from "@octant/contracts";
 import { parkedStopReleased, refreshNewestTurns } from "@octant/domain";
 import {
   loadCodeConversationPage,
@@ -89,8 +93,13 @@ export function useCodeThread(
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "code";
-  const [policy, setPolicy] = useState<string | undefined>();
-  const [codeThread, setCodeThread] = useState<CodeThread | undefined>();
+  const [record, setRecord] = useState<{
+    readonly identity: string;
+    readonly thread: CodeThread;
+    readonly checkoutKind: CodeThreadView["checkout"]["kind"];
+  }>();
+  const currentRecord = record?.identity === identity ? record : undefined;
+  const codeThread = currentRecord?.thread;
   const [conversation, setConversation] = useState<MobileCodeConversation | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
   const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
@@ -124,8 +133,7 @@ export function useCodeThread(
   const pendingFocus = useRef<string | undefined>(focusOperationId);
 
   useEffect(() => {
-    setPolicy(undefined);
-    setCodeThread(undefined);
+    setRecord(undefined);
     setConversation(undefined);
     setEarlier("idle");
     setFollowing(false);
@@ -170,26 +178,25 @@ export function useCodeThread(
         identity,
         quiet: options?.quiet === true,
         ui,
-        failure: "Could not load the Code thread.",
+        failure: "Could not load the thread.",
         load: async () => {
           if (!recordDue) {
             const page = await readPage();
             if (turnStateSignature(page.loaded.turns) === lastStateSignature.current) {
-              return [undefined as CodeThread | undefined, page] as const;
+              return [undefined as CodeThreadView | undefined, page] as const;
             }
-            return [await loadMobileCodeThread(transport, threadId), page] as const;
+            return [await loadMobileCodeThreadView(transport, threadId), page] as const;
           }
-          const [thread, page] = await Promise.all([
-            loadMobileCodeThread(transport, threadId),
+          const [view, page] = await Promise.all([
+            loadMobileCodeThreadView(transport, threadId),
             readPage(),
           ]);
-          return [thread as CodeThread | undefined, page] as const;
+          return [view as CodeThreadView | undefined, page] as const;
         },
-        onLoaded: ([thread, { loaded, anchoredAt }]) => {
-          if (thread !== undefined) {
+        onLoaded: ([view, { loaded, anchoredAt }]) => {
+          if (view !== undefined) {
             lastRecordReadAt.current = Date.now();
-            setPolicy(thread.executionPolicy);
-            setCodeThread(thread);
+            setRecord({ identity, thread: view.thread, checkoutKind: view.checkout.kind });
           }
           if (generation !== pageGeneration.current) return;
           pendingFocus.current = undefined;
@@ -203,8 +210,7 @@ export function useCodeThread(
           setConversation(next);
         },
         onFailed: () => {
-          setPolicy(undefined);
-          setCodeThread(undefined);
+          setRecord(undefined);
           setConversation(undefined);
           lastRecordReadAt.current = 0;
           lastStateSignature.current = undefined;
@@ -415,8 +421,9 @@ export function useCodeThread(
 
   const turns = conversation?.turns;
   return {
-    policy,
+    policy: codeThread?.executionPolicy,
     thread: codeThread,
+    checkoutKind: currentRecord?.checkoutKind,
     conversation,
     turns,
     toolsChanged,

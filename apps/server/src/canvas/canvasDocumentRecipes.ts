@@ -227,7 +227,7 @@ const inTreeCanvasDocumentRecipeDocuments = [
       { kind: "rich-text", role: "Key assumptions, drivers, and headline conclusions." },
       {
         kind: "spreadsheet",
-        role: "Multi-sheet workbook with deterministic formulas (=SUM, =IF, =XLOOKUP, cross-sheet refs) and conditional formatting.",
+        role: "Multi-sheet workbook: deterministic formulas, cross-sheet refs, totals rows, validated inputs, and conditional formats.",
       },
       {
         kind: "chart",
@@ -452,6 +452,20 @@ const inTreeCanvasDocumentRecipeDocuments = [
       {
         kind: "choice",
         role: "Optional compact follow-up choices (at most 4 questions, no sections) the person can answer inline.",
+      },
+    ],
+  },
+  {
+    id: "workshop-board",
+    title: "Workshop board",
+    summary:
+      "A whiteboard of notes clustered in labelled sections, with connectors between related ideas.",
+    whenToUse:
+      "When someone wants to brainstorm, run a retro or workshop, collect loose ideas, or sort notes into themes before they become a document.",
+    skeleton: [
+      {
+        kind: "whiteboard",
+        role: "Notes clustered in sections, a title written above them, and connectors from each problem to the idea that answers it.",
       },
     ],
   },

@@ -42,7 +42,7 @@ export function mobileModelLabel(
 export const MOBILE_COPY = {
   webhookSigningPurpose:
     "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.",
-  inboxEmpty: "Pair a computer to see your Chat, Work and Code threads.",
+  inboxEmpty: "Pair a computer to see your threads.",
   inboxWelcome: "Pick up your threads from anywhere.",
   searchThreads: "Search threads",
   searchInbox: "Search Inbox",
@@ -51,18 +51,13 @@ export const MOBILE_COPY = {
   countedNoneNeedsYou: "Nothing needs you right now.",
   countedNoneWorking: "No thread is working.",
   countedNoneToReview: "No finished turns waiting.",
-  allModes: "All modes",
   projects: "Projects",
-  modes: "Modes",
   arrangement: "Arrange",
   threadsNone: "No threads yet. Start one with New.",
   allProjects: "All Projects",
   newThread: "New thread",
   // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
   newTab: "New",
-  newConversation: "New conversation",
-  newCodeQuestion: "What's next for",
-  newWorkQuestion: "What needs doing in",
   /** Before the computer's name under the question: "on Studio Mac". */
   newThreadOn: "on",
   newCodeWhere: "Where it starts",
@@ -267,7 +262,7 @@ export const MOBILE_COPY = {
   todosNotLinked: "Thread started, not linked",
   todoSource: "From to-do",
   todoStartProjectsUnread:
-    "This computer's Projects could not be read, so this draft is a Chat. Go back to To-dos and press Start again to try once more.",
+    "This computer's Projects could not be read, so this draft has no working folder. Go back to To-dos and press Start again to try once more.",
   homeRecent: "Recent",
   homeSeeAll: "See all",
   placementSection: "New threads go to",
@@ -287,7 +282,7 @@ export const MOBILE_COPY = {
   composerHome: "Plan, ask, build…",
   composerChat: "Ask your host…",
   composerWork: "Plan work in this project…",
-  composerCode: "Describe a Code task…",
+  composerCode: "Describe a task…",
   composerFollowUp: "Message…",
   modelHostOnly: "Host models",
   modelUnavailable: "No host models",
@@ -313,7 +308,7 @@ export const MOBILE_COPY = {
   attachUnnamed: "File",
   attachRemove: (name: string) => `Remove ${name}`,
   newThreadCodeNoFiles:
-    "A Code thread takes files once it is open. Remove them, or start in another mode.",
+    "This Project takes files after the thread opens. Remove them or choose another Project.",
   threadEarlierPage: "Showing an earlier part of this thread",
   threadJumpToLatest: "Jump to latest",
   loadingList: "Loading",
@@ -355,7 +350,10 @@ export const MOBILE_COPY = {
   attachFromLibrary: "Choose photo",
   attachFromFiles: "Choose file",
   needsAttention: "Needs you",
-  showOlderSettled: (count: number) => `Show older settled (${count.toLocaleString("en-US")})`,
+  showOlderSettled: (count?: number) =>
+    count === undefined
+      ? "Show older settled"
+      : `Show older settled (${count.toLocaleString("en-US")})`,
   archivedThreads: "Archived",
   archivedNone: "Nothing archived here. The archive is read on the computer.",
   archivedMore: "Load more",
@@ -363,12 +361,8 @@ export const MOBILE_COPY = {
   archivedTryAgain: "Try again",
   toReview: "To review",
   placementHint: "New threads go to the computer marked “New threads go here”.",
-  createModeChat: "Chat",
-  createModeWork: "Work",
-  createModeCode: "Code",
-  createModeCodeHelp: "Start approval-gated Code tasks on a bound repository.",
-  codeNoProject: "No Code project is open on this computer. Open a repository there first.",
-  workNoProject: "No active Work project on this host. Create one on the desktop first.",
+  codeNoProject: "Choose an available Project on this computer first.",
+  workNoProject: "Choose an available Project on this computer first.",
   workFollowUpHint:
     "Runs on your computer in this thread's folder. Files and the shell stay there.",
   codeFollowUpHint:
@@ -761,7 +755,7 @@ export const MOBILE_COPY = {
   shareTitle: "Send to…",
   shareDiscard: "Discard",
   shareSearchPlaceholder: "Search threads…",
-  shareNewChat: "New chat",
+  shareNewChat: "New thread",
   shareNoComputers: "Pair a computer in Octant to send shared items.",
   shareNoDestinations: "No threads match.",
   shareComputerUnreachable: "This computer cannot be reached right now.",
@@ -776,7 +770,7 @@ export const MOBILE_COPY = {
     "This computer refused that file type. Update Octant on it to share any file.",
   shareNewChatPlaceholder: "Add a message…",
   shareNewChatSendTo: (hostLabel: string): string => `Send to ${hostLabel}`,
-  shareNewChatTarget: (hostLabel: string): string => `New chat on ${hostLabel}`,
+  shareNewChatTarget: (hostLabel: string): string => `New thread on ${hostLabel}`,
   shareSending: "Sending…",
   shareUploading: "Uploading…",
   shareBack: "Back",

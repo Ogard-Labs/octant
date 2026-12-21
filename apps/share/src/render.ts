@@ -1,6 +1,9 @@
 import {
   CANVAS_DESIGN_VIEWPORT,
+  CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
+  canvasDocumentDateLabel,
+  type CanvasShareDocumentSetup,
   type CanvasMatrixCellLayout,
   type CanvasMockupBranch,
   canvasMockupCallouts,
@@ -17,9 +20,14 @@ import {
   layoutCanvasBarList,
   layoutCanvasComparisonMatrix,
   layoutCanvasMap,
+  layoutCanvasWhiteboard,
   treemapChildren,
   treemapRootId,
   treemapTotals,
+  whiteboardOutline,
+  WHITEBOARD_PADDING,
+  WHITEBOARD_SECTION_LABEL_BAND,
+  WHITEBOARD_TYPE,
 } from "./shareKit.ts";
 import type { FrameMode } from "./tokens.ts";
 
@@ -42,6 +50,8 @@ export interface RenderContext {
    * many times and the browser fetches it once.
    */
   readonly imageAddress: (imageRef: string) => string | undefined;
+  /** The document's numbered figures and tables, by block id, captioned under each. */
+  readonly figures?: ReadonlyMap<string, { readonly label: string; readonly caption: string }>;
 }
 
 export function escapeHtml(value: string): string {
@@ -179,6 +189,90 @@ function comparisonMatrix(block: Extract<Block, { readonly kind: "comparison-mat
   ].join("");
 }
 
+/**
+ * A whiteboard drawn without script from the shared layout: sections behind,
+ * connectors with their arrowheads drawn as paths (no marker ids), then notes,
+ * text, and shapes with the same line breaks the app draws, and the board as
+ * a list under it.
+ */
+function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): string {
+  const layout = layoutCanvasWhiteboard(block);
+  const { bounds } = layout;
+  const r = (n: number) => String(Math.round(n * 10) / 10);
+  const tone = (value: string | undefined) => `wb-tone-${value ?? "neutral"}`;
+  const parts: string[] = [];
+  for (const { section, box } of layout.sections) {
+    parts.push(
+      `<rect class="wb-section ${tone(section.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="10"/>`,
+      `<text class="wb-section-label ${tone(section.tone)}" x="${r(box.x + WHITEBOARD_PADDING)}" y="${r(box.y + WHITEBOARD_SECTION_LABEL_BAND - 9)}">${e(section.label)}</text>`,
+    );
+  }
+  for (const { connector, from, to, mid } of layout.connectors) {
+    parts.push(
+      `<line class="wb-connector${connector.style === "dashed" ? " wb-dashed" : ""}" x1="${r(from.x)}" y1="${r(from.y)}" x2="${r(to.x)}" y2="${r(to.y)}"/>`,
+    );
+    if (connector.style !== "line") {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const corner = (turn: number) =>
+        `${r(to.x - 8 * Math.cos(angle + turn))} ${r(to.y - 8 * Math.sin(angle + turn))}`;
+      parts.push(
+        `<path class="wb-arrow" d="M${r(to.x)} ${r(to.y)} L${corner(-Math.PI / 7)} L${corner(Math.PI / 7)} Z"/>`,
+      );
+    }
+    if (connector.label !== undefined) {
+      parts.push(
+        `<text class="wb-connector-label" x="${r(mid.x)}" y="${r(mid.y + 4)}">${e(connector.label)}</text>`,
+      );
+    }
+  }
+  for (const { item, box, lines, role } of layout.items) {
+    const type = WHITEBOARD_TYPE[role];
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    if (item.type === "note") {
+      parts.push(
+        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+    } else if (item.type === "shape") {
+      const shape =
+        item.shape === "ellipse"
+          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
+          : item.shape === "diamond"
+            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
+            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
+      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
+    }
+    if (lines.length === 0) continue;
+    const centred = item.type === "shape";
+    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
+    const top = centred
+      ? cy - (lines.length * type.lineHeight) / 2 - 2
+      : item.type === "note"
+        ? box.y + WHITEBOARD_PADDING
+        : box.y;
+    parts.push(
+      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
+        .map(
+          (line, index) =>
+            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
+        )
+        .join("")}</text>`,
+    );
+  }
+  const outline = whiteboardOutline(block);
+  const reading = [
+    ...outline.groups.map(
+      (group) =>
+        `${heading(3, group.label ?? "Elsewhere on the board")}${list(group.entries.map((entry) => e(entry)))}`,
+    ),
+    ...(outline.links.length === 0
+      ? []
+      : [`${heading(3, "Connections")}${list(outline.links.map((link) => e(link)))}`]),
+  ].join("");
+  const title = block.title ?? "Whiteboard";
+  return `${block.title === undefined ? "" : heading(2, block.title)}<figure class="wb-figure"><svg class="wb-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${r(bounds.x)} ${r(bounds.y)} ${r(bounds.width)} ${r(bounds.height)}" role="img" aria-label="${e(title)}">${parts.join("")}</svg></figure><details class="wb-outline"><summary>Board as a list</summary>${reading}</details>`;
+}
+
 function mockup(block: Extract<Block, { readonly kind: "mockup" }>): string {
   const callouts = canvasMockupCallouts(block);
   const labels = new Map(block.nodes.map((node) => [String(node.nodeId), node.label]));
@@ -283,6 +377,18 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
       designFrameViewport(block, block.frames[0]),
     )}`;
   }
+  // The share service does not hold the library kit, so a prototype that
+  // names a library says it cannot run here rather than running without it.
+  if ((block.libraries?.length ?? 0) > 0) {
+    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
+    return `${heading(2, block.title)}${titles}<p class="note">This prototype uses ${e(
+      names.join(", "),
+    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
+  }
+  // Only the host writes a table's or a sheet's values into a running page.
+  if ((block.data?.length ?? 0) > 0) {
+    return `${heading(2, block.title)}${titles}<p class="note">This prototype reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.</p>`;
+  }
   if (ctx.runBlockId === id) {
     const activeFrame =
       ctx.runFrameId === undefined
@@ -312,6 +418,213 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
   return `${heading(2, block.title)}${titles}<p><a class="run-link" href="/s/${e(
     ctx.shareId,
   )}?run=${encodeURIComponent(id)}#${e(id)}">Run prototype</a></p><p class="note">Prototypes run script. Run it only if you trust the person who shared this link.</p>`;
+}
+
+/**
+ * An image's framing as classes the viewer's own stylesheet draws: the share's
+ * `style-src 'self'` admits no style attribute, so a focus point is rounded to
+ * the nearest 5% and an aspect names its class.
+ */
+function imageFraming(block: Extract<Block, { readonly kind: "image" }>): string {
+  const classes: string[] = [];
+  if (block.focus !== undefined) {
+    const step = (value: number) => String(Math.round(value / 5) * 5);
+    classes.push(`focus-x-${step(block.focus.x)}`, `focus-y-${step(block.focus.y)}`);
+  }
+  if (block.aspect !== undefined) classes.push(`aspect-${block.aspect.replace(":", "-")}`);
+  return classes.length === 0 ? "" : ` class="${classes.join(" ")}"`;
+}
+
+type DeckBlock = Extract<Block, { readonly kind: "deck" }>;
+type DeckSlide = DeckBlock["slides"][number];
+
+/** The layout a typed slide is drawn in: its own, else the one its kind suits. */
+function slideLayout(slide: DeckSlide, kind: Block["kind"]): string {
+  if (slide.layout !== undefined) return slide.layout;
+  if (kind === "metric") return "big-number";
+  if (kind === "image") return "full-bleed";
+  return "headline";
+}
+
+function slideAnchor(deckBlock: DeckBlock, slide: DeckSlide): string {
+  return `${String(deckBlock.blockId)}--${String(slide.slideId)}`;
+}
+
+type DesignBlock = Extract<Block, { readonly kind: "design" }>;
+
+/**
+ * The size a design slide's frame is laid out at: its own, as Present draws
+ * it, with a document design at the desktop size.
+ */
+function slideViewport(
+  block: DesignBlock,
+  frame: DesignBlock["frames"][number],
+): { readonly width: number; readonly height: number } {
+  return designFrameViewport(block, frame) ?? CANVAS_DESIGN_VIEWPORT.desktop;
+}
+
+const SLIDE = CANVAS_DESIGN_VIEWPORT.slide;
+
+/** The class that fits a frame of another size into the slide; none at the slide's own. */
+function slideFitClass(viewport: { readonly width: number; readonly height: number }) {
+  return viewport.width === SLIDE.width && viewport.height === SLIDE.height
+    ? undefined
+    : `deck-fit-${String(viewport.width)}x${String(viewport.height)}`;
+}
+
+/**
+ * The rules that draw each design slide laid out at its own size, scaled
+ * whole into the slide and centred on it, as Present draws it. The viewer
+ * admits no style attribute, so the share serves these from its own address;
+ * undefined when every slide is at the slide's own size. A browser without
+ * the scaling the viewer's slides use draws each frame across the slide.
+ */
+export function shareSlideFitStylesheet(blocks: ReadonlyArray<Block>): string | undefined {
+  const byId = new Map(blocks.map((block) => [String(block.blockId), block]));
+  const rules = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    for (const slide of block.slides) {
+      const placed = byId.get(String(slide.blockId));
+      if (placed?.kind !== "design" || placed.runsScript === true) continue;
+      const frame =
+        placed.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+        placed.frames[0];
+      if (frame === undefined) continue;
+      const viewport = slideViewport(placed, frame);
+      const fit = slideFitClass(viewport);
+      if (fit === undefined || rules.has(fit)) continue;
+      const scale = Math.min(SLIDE.width / viewport.width, SLIDE.height / viewport.height);
+      const left = ((SLIDE.width - viewport.width * scale) / 2 / SLIDE.width) * 100;
+      const top = ((SLIDE.height - viewport.height * scale) / 2 / SLIDE.height) * 100;
+      rules.set(
+        fit,
+        `.deck-slide__picture.${fit} { width: ${String(viewport.width)}px; height: ${String(
+          viewport.height,
+        )}px; left: ${cssNumber(left)}%; top: ${cssNumber(top)}%; scale: calc(tan(atan2(100cqw, ${String(
+          SLIDE.width,
+        )}px)) * ${cssNumber(scale)}); }`,
+      );
+    }
+  }
+  if (rules.size === 0) return undefined;
+  return `@supports (scale: tan(atan2(1px, 1px))) {\n${[...rules.values()].join("\n")}\n}\n`;
+}
+
+function cssNumber(value: number): string {
+  return String(Number(value.toFixed(6)));
+}
+
+/**
+ * One slide: a design frame laid out at its own size and drawn as one
+ * picture fitted to the slide, or a typed block in its layout with the deck's
+ * header, the slide's title, the block, its takeaway, and the deck's footer
+ * with the slide's position. The slide is laid out at 1920 by 1080 and scaled
+ * as one picture by the stylesheet.
+ */
+function deckSlide(
+  deckBlock: DeckBlock,
+  slide: DeckSlide,
+  block: Block,
+  position: number,
+  count: number,
+  ctx: RenderContext,
+): string {
+  const label = `${String(position)} / ${String(count)}`;
+  if (block.kind === "design") {
+    const frame =
+      block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+      block.frames[0];
+    const title = frame === undefined ? block.title : `${block.title} — ${frame.title}`;
+    // A running design never draws in a share's deck: its slide reads as its title.
+    if (block.runsScript === true || frame === undefined) {
+      return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
+        title,
+      )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div></div>`;
+    }
+    const viewport = slideViewport(block, frame);
+    const fit = slideFitClass(viewport);
+    return `<div class="deck-slide__canvas"><iframe class="deck-slide__picture${
+      fit === undefined ? "" : ` ${fit}`
+    }" title="${e(title)}" src="${e(
+      ctx.frameAddress(String(block.blockId), "static", String(frame.frameId)),
+    )}" sandbox="" referrerpolicy="no-referrer" width="${String(viewport.width)}" height="${String(
+      viewport.height,
+    )}"></iframe></div>`;
+  }
+  const layout = slideLayout(slide, block.kind);
+  const header =
+    deckBlock.header === undefined
+      ? ""
+      : `<p class="deck-slide__header">${e(deckBlock.header)}</p>`;
+  const title =
+    slide.title === undefined ? "" : `<h3 class="deck-slide__title">${e(slide.title)}</h3>`;
+  const takeaway =
+    slide.takeaway === undefined ? "" : `<p class="deck-slide__takeaway">${e(slide.takeaway)}</p>`;
+  const footer = `<p class="deck-slide__footer"><span>${
+    deckBlock.footer === undefined ? "" : e(deckBlock.footer)
+  }</span><span>${label}</span></p>`;
+  return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-${e(
+    layout,
+  )}">${header}${title}<div class="deck-slide__body">${captioned(block, ctx)}</div>${takeaway}${footer}</div></div>`;
+}
+
+/**
+ * A deck without script. Every slide is listed in order, each drawn at 16:9,
+ * so the page reads as the deck and prints as it. A slide's link opens it
+ * alone: the fragment targets it, and the stylesheet then shows only that
+ * slide, with links to the one before and after it and back to the list.
+ */
+function deck(
+  deckBlock: DeckBlock,
+  placedSlides: ReadonlyArray<Block>,
+  ctx: RenderContext,
+): string {
+  const byId = new Map(placedSlides.map((block) => [String(block.blockId), block]));
+  const slides = deckBlock.slides.flatMap((slide) => {
+    const block = byId.get(String(slide.blockId));
+    return block === undefined ? [] : [{ slide, block }];
+  });
+  const count = slides.length;
+  const deckId = String(deckBlock.blockId);
+  const nameOf = (slide: DeckSlide, block: Block, position: number) =>
+    slide.title ??
+    (block.kind === "design"
+      ? (block.frames.find((entry) => String(entry.frameId) === String(slide.frameId))?.title ??
+        block.title)
+      : `Slide ${String(position)}`);
+  const contents = `<nav class="deck-contents" aria-label="Slides"><ol>${slides
+    .map(
+      ({ slide, block }, index) =>
+        `<li><a href="#${e(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
+    )
+    .join("")}</ol></nav>`;
+  const drawn = slides
+    .map(({ slide, block }, index) => {
+      const position = index + 1;
+      const previous = slides[index - 1];
+      const next = slides[index + 1];
+      const link = (target: { readonly slide: DeckSlide } | undefined, text: string, rel: string) =>
+        target === undefined
+          ? `<span class="deck-nav__spacer"></span>`
+          : `<a rel="${rel}" href="#${e(slideAnchor(deckBlock, target.slide))}">${text}</a>`;
+      return `<section class="deck-slide" id="${e(slideAnchor(deckBlock, slide))}" aria-label="${e(
+        `Slide ${String(position)} of ${String(count)}: ${nameOf(slide, block, position)}`,
+      )}">${deckSlide(deckBlock, slide, block, position, count, ctx)}<nav class="deck-nav" aria-label="Slide ${String(
+        position,
+      )}">${link(previous, "Previous", "prev")}<a href="#${e(deckId)}">All slides</a>${link(
+        next,
+        "Next",
+        "next",
+      )}</nav></section>`;
+    })
+    .join("");
+  const first = slides[0];
+  const present =
+    first === undefined
+      ? ""
+      : `<p><a class="run-link" href="#${e(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
+  return `${heading(2, deckBlock.title)}${present}${contents}<div class="deck-stage">${drawn}</div>`;
 }
 
 function blockBody(block: Block, ctx: RenderContext): string {
@@ -735,6 +1048,8 @@ function blockBody(block: Block, ctx: RenderContext): string {
         block.subtitle === undefined ? "" : `<p class="note">${e(block.subtitle)}</p>`
       }<figure class="map-figure"><svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" role="img" aria-label="${e(`${mapTitle} (${String(block.markers.length)} stops)`)}">${svgParts.join("")}</svg></figure>${stopsTable}${routesTable}`;
     }
+    case "whiteboard":
+      return whiteboard(block);
     case "code-excerpt":
       return `<pre><code class="language-${e(block.language)}">${e(block.code)}</code></pre>`;
     case "pseudocode":
@@ -776,7 +1091,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }
       return `<figure class="image"><img src="${e(address)}" alt="${e(
         block.alt,
-      )}">${block.caption === undefined ? "" : `<figcaption>${e(block.caption)}</figcaption>`}</figure>`;
+      )}"${imageFraming(block)}>${block.caption === undefined ? "" : `<figcaption>${e(block.caption)}</figcaption>`}</figure>`;
     }
     case "video":
       // Video bytes stay on the host; a shared copy renders its description.
@@ -863,31 +1178,33 @@ function blockBody(block: Block, ctx: RenderContext): string {
   }
 }
 
+/** A block's body, and under it the caption of a numbered figure or table. */
+function captioned(block: Block, ctx: RenderContext): string {
+  const body = blockBody(block, ctx);
+  const figure = ctx.figures?.get(String(block.blockId));
+  return figure === undefined
+    ? body
+    : `${body}<p class="caption"><strong>${e(figure.label)}.</strong> ${e(figure.caption)}</p>`;
+}
+
 function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): string {
-  if (item.kind === "block") return section(item.block, blockBody(item.block, ctx));
+  if (item.kind === "block") return section(item.block, captioned(item.block, ctx));
   if (item.kind === "dashboard") {
     return section(
       item.dashboard,
       `${heading(2, item.dashboard.title)}<div class="dashboard">${item.cells
         .map(
           (cell) =>
-            `<div class="dashboard-cell">${section(cell.block, blockBody(cell.block, ctx))}</div>`,
+            `<div class="dashboard-cell">${section(cell.block, captioned(cell.block, ctx))}</div>`,
         )
         .join("")}</div>`,
     );
   }
-  if (item.kind === "deck") {
-    return section(
-      item.deck,
-      `${heading(2, item.deck.title)}${item.slides
-        .map((slide) => section(slide, blockBody(slide, ctx)))
-        .join("")}`,
-    );
-  }
+  if (item.kind === "deck") return section(item.deck, deck(item.deck, item.slides, ctx));
   return section(
     item.flow,
     `${heading(2, item.flow.title)}${item.screens
-      .map((screen) => section(screen, blockBody(screen, ctx)))
+      .map((screen) => section(screen, captioned(screen, ctx)))
       .join("")}`,
   );
 }
@@ -913,4 +1230,76 @@ export function renderBlocks(blocks: ReadonlyArray<Block>, ctx: RenderContext): 
       );
     })
     .join("\n");
+}
+
+/**
+ * The lines a shared document's header draws under its title: the subtitle,
+ * then the byline and date on one line with the status after them.
+ */
+export function renderDocumentHead(setup: CanvasShareDocumentSetup | undefined): string {
+  if (setup === undefined) return "";
+  const subtitle =
+    setup.subtitle === undefined ? "" : `<p class="subtitle">${e(setup.subtitle)}</p>`;
+  const meta = [
+    setup.byline,
+    setup.date === undefined ? undefined : canvasDocumentDateLabel(setup.date),
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(" · ");
+  const status =
+    setup.status === undefined
+      ? ""
+      : `<span class="status tone-${e(setup.status.tone)}">${e(setup.status.label)}</span>`;
+  const byline =
+    meta === "" && status === ""
+      ? ""
+      : `<p class="byline">${meta === "" ? "" : `<span>${e(meta)}</span>`}${status}</p>`;
+  return `${subtitle}${byline}`;
+}
+
+/** The headings a document holds, in reading order, for its contents list. */
+function outline(blocks: ReadonlyArray<Block>): ReadonlyArray<Extract<Block, { kind: "heading" }>> {
+  const headings: Array<Extract<Block, { kind: "heading" }>> = [];
+  const visit = (item: CanvasPlacedReadingItem<Block>) => {
+    const inner =
+      item.kind === "block"
+        ? [item.block]
+        : item.kind === "dashboard"
+          ? item.cells.map((cell) => cell.block)
+          : item.kind === "deck"
+            ? item.slides
+            : item.screens;
+    for (const block of inner) if (block.kind === "heading") headings.push(block);
+  };
+  for (const item of canvasReadingOrder(blocks)) {
+    if (item.kind === "group") for (const section of item.sections) section.forEach(visit);
+    else visit(item);
+  }
+  return headings;
+}
+
+/** A contents list of the document's headings, each linked to its section. */
+export function renderContents(
+  setup: CanvasShareDocumentSetup | undefined,
+  blocks: ReadonlyArray<Block>,
+): string {
+  if (setup?.contents !== true) return "";
+  const headings = outline(blocks);
+  if (headings.length < 2) return "";
+  const top = Math.min(...headings.map((entry) => entry.level));
+  return `<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>${headings
+    .map(
+      (entry) =>
+        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="#${e(String(entry.blockId))}">${e(entry.text)}</a></li>`,
+    )
+    .join("")}</ol></nav>`;
+}
+
+/** The document's notes, numbered as its text calls them, after its last block. */
+export function renderNotes(setup: CanvasShareDocumentSetup | undefined): string {
+  const notes = setup?.notes ?? [];
+  if (notes.length === 0) return "";
+  return `<section class="notes" aria-label="Notes"><h2>Notes</h2><ol>${notes
+    .map((note) => `<li value="${String(note.number)}">${e(note.text)}</li>`)
+    .join("")}</ol></section>`;
 }

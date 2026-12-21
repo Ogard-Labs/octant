@@ -1,0 +1,46 @@
+/* A deck drawn for the host's browser to cut pictures from and print: each
+   slide one 1920 by 1080 page, with its colours exact so print keeps every
+   ground the screen draws. Loaded only by the preview page that draws it. */
+
+@page octant-slide {
+  size: 1920px 1080px;
+  margin: 0;
+}
+
+.canvas-deck-print {
+  background: var(--oct-bg);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.canvas-deck-print__slide {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  page: octant-slide;
+  break-after: page;
+}
+
+/* A design the deck does not place follows the slides on a page of its own
+   size, as its picture; the host writes that size. */
+.canvas-deck-print__sheet {
+  overflow: hidden;
+  break-after: page;
+}
+
+.canvas-deck-print__slide:last-child,
+.canvas-deck-print__sheet:last-child {
+  break-after: auto;
+}
+
+/* A chart's data disclosure is a control on screen; a slide's picture and
+   page leave it out. */
+.canvas-deck-print .canvas-block__chart-data {
+  display: none;
+}
+
+.canvas-deck-print__picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

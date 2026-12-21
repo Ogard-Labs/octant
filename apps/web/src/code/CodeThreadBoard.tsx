@@ -30,7 +30,13 @@ import {
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
-import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
+import {
+  groupThreadBoardCards,
+  waitingColumnOldestFirst,
+  type ThreadBoardColumn,
+} from "../threadBoard/threadBoardGrouping";
+import { readThreadBoard, type BoardEntry, type BoardRead } from "../threadBoard/readThreadBoard";
+import { WorkBoardCardView, type WorkThreadBoardProps } from "../work/WorkThreadBoard";
 import {
   BoardColumnMenu,
   BoardFiltersBar,
@@ -72,8 +78,6 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import {
   codeBoardStatusLabel,
   codeBoardStatusReasonLabel,
-  groupCodeBoardCards,
-  type CodeBoardColumn,
   type CodeBoardCoordinators,
   type CodeBoardGrouping,
   type CodeBoardProjectRef,
@@ -96,7 +100,9 @@ export interface CodeThreadOpenTarget {
 
 export interface CodeThreadBoardProps {
   readonly loadBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Code Projects in the user's configured order (for grouping and filters). */
+  /** A second host projection only while its existing threads are enabled. */
+  readonly work?: Pick<WorkThreadBoardProps, "loadBoard" | "onOpenThread" | "unreadThreadIds">;
+  /** Projects in the user's configured order (for grouping and filters). */
   readonly projects: readonly CodeBoardProjectRef[];
   readonly onStartThread?: (() => void) | undefined;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
@@ -140,6 +146,7 @@ interface FilterState {
   readonly statuses: ReadonlySet<CodeBoardStatus>;
   readonly projectIds: ReadonlySet<string>;
   readonly followUp: "any" | "only" | "excluded";
+  readonly pendingRequest: "any" | "only" | "excluded";
   readonly pullRequest: "any" | "linked" | "none" | "open" | "merged" | "closed";
   readonly checks: "any" | "unknown" | "pending" | "passing" | "failing";
   /** One coordinator's workers only; empty for every thread. */
@@ -151,6 +158,7 @@ const DEFAULT_FILTERS: FilterState = {
   statuses: new Set(ALL_STATUSES),
   projectIds: new Set<string>(),
   followUp: "any",
+  pendingRequest: "any",
   pullRequest: "any",
   checks: "any",
   coordinatorThreadId: "",
@@ -206,7 +214,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         value === "board" || value === "list" ? value : undefined,
       ) ?? "board",
   );
-  const [board, setBoard] = useState<ThreadBoardState<CodeBoardView>>({ status: "loading" });
+  const [board, setBoard] = useState<ThreadBoardState<BoardRead>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const debouncedText = useDebouncedValue(filters.text, 200);
@@ -214,9 +222,12 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     () => buildQuery({ ...filters, text: debouncedText }),
     [filters, debouncedText],
   );
-  const queryKey = JSON.stringify(query);
-  const pending = useBoardPendingRequests(props.pendingRequests, "code", () =>
-    setRefreshNonce((nonce) => nonce + 1),
+  const combined = props.work !== undefined;
+  const queryKey = JSON.stringify([query, filters.pendingRequest, combined]);
+  const pending = useBoardPendingRequests(
+    props.pendingRequests,
+    combined ? "combined" : "code",
+    () => setRefreshNonce((nonce) => nonce + 1),
   );
 
   // The shell re-renders while threads stream, and its `loadBoard` is an inline
@@ -228,8 +239,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   const firstStatusRef = useRef<HTMLInputElement>(null);
   const filtersBar = useBoardFiltersBar(firstStatusRef);
   const loadBoardRef = useRef(props.loadBoard);
+  const loadWorkRef = useRef(props.work?.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
+    loadWorkRef.current = props.work?.loadBoard;
   });
 
   useEffect(() => {
@@ -238,7 +251,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       const view = lastUsefulView(previous);
       return view === undefined ? { status: "loading" } : { status: "refreshing", view };
     });
-    loadBoardRef.current(query).then(
+    readThreadBoard(query, loadBoardRef.current, loadWorkRef.current, filters.pendingRequest).then(
       (view) => {
         if (active) setBoard({ status: "ready", view });
       },
@@ -274,6 +287,15 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   }, [props.projects]);
 
   const coordinatorTitles = props.coordinators?.titleByCoordinator ?? EMPTY_COORDINATOR_TITLES;
+  const partial = lastUsefulView(board)?.partial === true;
+  const cardSources = {
+    projectNames,
+    ...(props.providerLabels === undefined ? {} : { providerLabels: props.providerLabels }),
+    ...(props.providerKinds === undefined ? {} : { providerKinds: props.providerKinds }),
+    ...(props.onSelectPullRequest === undefined
+      ? {}
+      : { onSelectPullRequest: props.onSelectPullRequest }),
+  };
   const canSizeColumns = grouping === "status" && layout === "board";
   const activeFilters = activeFilterLabels(filters, projectNames, coordinatorTitles);
   const activeAdvancedFilterCount = activeFilters.filter(
@@ -489,6 +511,24 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           )}
 
           <label>
+            <span>Pending request</span>
+            <OctantSelectField
+              onValueChange={(value) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  pendingRequest: value as FilterState["pendingRequest"],
+                }))
+              }
+              options={[
+                { id: "any", label: "Any" },
+                { id: "only", label: "Only pending" },
+                { id: "excluded", label: "Exclude pending" },
+              ]}
+              value={filters.pendingRequest}
+            />
+          </label>
+
+          <label>
             <span>Follow-up</span>
             <OctantSelectField
               onValueChange={(value) =>
@@ -536,11 +576,16 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         </div>
       )}
 
-      <ThreadBoardBody<CodeBoardCard, CodeBoardColumn, CodeBoardView>
+      {partial ? (
+        <OctantAlert className="code-board__note" tone="warning">
+          Some threads could not be loaded. Refresh the board to try again.
+        </OctantAlert>
+      ) : null}
+      <ThreadBoardBody<BoardEntry, ThreadBoardColumn<BoardEntry>, BoardRead>
         activeFilterSummary={activeFilters.length === 0 ? undefined : activeFilterSummary(filters)}
         // Clearing search leaves the filtered result on screen until the next read.
         onStartThread={
-          board.status === "ready" && board.view.query.text === undefined
+          board.status === "ready" && !board.view.partial && board.view.query.text === undefined
             ? props.onStartThread
             : undefined
         }
@@ -549,24 +594,35 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         // never a card (docs/design/workspace.md#coordinators). The host
         // leaves it out; an older host may not, so the window does too.
         cardsOf={(view) =>
-          view.cards.filter(
-            (card) =>
-              !coordinatorTitles.has(String(card.threadId)) &&
-              // With Show workers off for the Project, its workers are not cards.
-              (card.coordinatorThreadId === undefined ||
-                workersOnBoard === undefined ||
-                workersOnBoard(String(card.projectId))),
-          )
+          view.cards.filter((entry) => {
+            const { card } = entry;
+            if ("binding" in card) return combined;
+            if (coordinatorTitles.has(String(card.threadId))) return false;
+            if (
+              card.coordinatorThreadId !== undefined &&
+              workersOnBoard?.(String(card.projectId)) === false
+            ) {
+              return false;
+            }
+            if (filters.pendingRequest === "any") return true;
+            const waiting =
+              pending.forCard(entry) !== undefined ||
+              card.statusReason === "awaiting-input" ||
+              card.statusReason === "decision-pending";
+            return waiting === (filters.pendingRequest === "only");
+          })
         }
         copy={{
           eyebrow: "Thread board",
-          emptyTitle: "No Code threads yet",
-          emptyFilteredTitle: "No Code threads match these filters",
-          emptyDetail: "Create a Code thread to see it here.",
+          emptyTitle: partial ? "No threads to show" : "No threads yet",
+          emptyFilteredTitle: "No threads match these filters",
+          emptyDetail: partial
+            ? "Some results are unavailable."
+            : "Create a thread to see it here.",
         }}
         groupCards={(cards) =>
           waitingColumnOldestFirst(
-            groupCodeBoardCards(cards, grouping, { projects: props.projects }),
+            groupThreadBoardCards(cards, grouping, { projects: props.projects }),
             pending.oldestRequestedAt,
           )
         }
@@ -577,44 +633,58 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           setFilters(DEFAULT_FILTERS);
           searchRef.current?.focus();
         }}
-        renderCard={(card, presentation) => (
-          <CodeBoardCardView
-            card={card}
-            // A narrow window lists the lanes one under another, and each card
-            // stays the lane's card: project, title, one line of status. The
-            // full row of facts is the List view's, chosen in View.
-            layout={props.isNarrow === true && layout !== "list" ? "card" : presentation.layout}
-            statusPresentation={presentation.statusPresentation}
-            unread={props.unreadThreadIds?.has(String(card.threadId)) === true}
-            request={pending.forCard(card)}
-            {...(resolveUnconfirmedStep === undefined
-              ? {}
-              : {
-                  onResolveStep: async (
-                    workId: CodeRuntimeWorkId,
-                    outcome: CodeUnconfirmedStepOutcome,
-                  ) => {
-                    const resolution = await resolveUnconfirmedStep(card, workId, outcome);
-                    // The board re-reads the host: the card leaves Waiting only
-                    // once the host's own record says the step is settled.
-                    if (resolution.status === "resolved") setRefreshNonce((nonce) => nonce + 1);
-                    return resolution;
-                  },
+        renderCard={(entry, presentation) => {
+          const { card } = entry;
+          const common = {
+            layout:
+              props.isNarrow === true && layout !== "list"
+                ? ("card" as const)
+                : presentation.layout,
+            statusPresentation: presentation.statusPresentation,
+            request: pending.forCard(entry),
+          };
+          if ("binding" in card) {
+            return (
+              <WorkBoardCardView
+                card={card}
+                {...common}
+                unread={props.work?.unreadThreadIds?.has(String(card.threadId)) === true}
+                {...cardViewExtras(card, {
+                  ...cardSources,
+                  ...(props.work?.onOpenThread === undefined
+                    ? {}
+                    : { onOpenThread: props.work.onOpenThread }),
                 })}
-            {...coordinatorOfCard(coordinatorTitles, card)}
-            {...cardViewExtras(card, {
-              projectNames,
-              ...(props.providerLabels === undefined
+              />
+            );
+          }
+          return (
+            <CodeBoardCardView
+              card={card}
+              {...common}
+              unread={props.unreadThreadIds?.has(String(card.threadId)) === true}
+              {...(resolveUnconfirmedStep === undefined
                 ? {}
-                : { providerLabels: props.providerLabels }),
-              ...(props.providerKinds === undefined ? {} : { providerKinds: props.providerKinds }),
-              ...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread }),
-              ...(props.onSelectPullRequest === undefined
-                ? {}
-                : { onSelectPullRequest: props.onSelectPullRequest }),
-            })}
-          />
-        )}
+                : {
+                    onResolveStep: async (
+                      workId: CodeRuntimeWorkId,
+                      outcome: CodeUnconfirmedStepOutcome,
+                    ) => {
+                      const resolution = await resolveUnconfirmedStep(card, workId, outcome);
+                      // The board re-reads the host: the card leaves Waiting only
+                      // once the host's own record says the step is settled.
+                      if (resolution.status === "resolved") setRefreshNonce((nonce) => nonce + 1);
+                      return resolution;
+                    },
+                  })}
+              {...coordinatorOfCard(coordinatorTitles, card)}
+              {...cardViewExtras(card, {
+                ...cardSources,
+                ...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread }),
+              })}
+            />
+          );
+        }}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
         shownStatuses={filters.statuses}
         showEmptyGroups={
@@ -1253,6 +1323,12 @@ function activeFilterLabels(
       verbatim: true,
     });
   }
+  if (filters.pendingRequest !== "any") {
+    active.push({
+      kind: "pending-request",
+      label: filters.pendingRequest === "only" ? "Pending request only" : "No pending request",
+    });
+  }
   if (filters.followUp !== "any") {
     active.push({
       kind: "follow-up",
@@ -1271,6 +1347,7 @@ function activeFilterSummary(filters: FilterState): string {
   if (filters.projectIds.size > 0) active.push("a Project");
   if (filters.pullRequest !== "any") active.push(`pull request ${filters.pullRequest}`);
   if (filters.checks !== "any") active.push(`checks ${filters.checks}`);
+  if (filters.pendingRequest !== "any") active.push(`pending request ${filters.pendingRequest}`);
   if (filters.followUp !== "any") active.push(`follow-up ${filters.followUp}`);
   if (filters.coordinatorThreadId !== "") active.push("one coordinator's workers");
   return active.length === 0 ? "No filters are active." : `Active filters: ${active.join("; ")}.`;

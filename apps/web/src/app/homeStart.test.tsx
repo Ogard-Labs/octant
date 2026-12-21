@@ -98,6 +98,32 @@ const devbox = {
 } as never;
 
 describe("Home's board sources", () => {
+  it.each(["chat", "work", "code"] as const)(
+    "opens the shared Board from Home over a %s thread unless the plugin is off",
+    (activeMode) => {
+      const openThreadBoard = vi.fn();
+      const openSidebarList = vi.fn();
+      const actions = { openThreadBoard, openSidebarList, closeWorkspaceReaders: vi.fn() };
+      const { result, rerender } = renderHook(
+        (threadBoardAvailable: boolean) =>
+          useHomeBoardSources({
+            ...input(none),
+            activeMode,
+            threadBoardAvailable,
+            actions: actions as never,
+          }),
+        { initialProps: true },
+      );
+      result.current?.workingNow.onOpenRunning();
+      expect(openThreadBoard).toHaveBeenCalledOnce();
+      expect(openSidebarList).not.toHaveBeenCalled();
+      rerender(false);
+      result.current?.workingNow.onOpenRunning();
+      expect(openThreadBoard).toHaveBeenCalledOnce();
+      expect(openSidebarList).toHaveBeenCalledWith("working");
+    },
+  );
+
   it("keeps its identity across renders that change nothing", () => {
     const { result, rerender } = renderHook(
       ({ snapshots }: { readonly snapshots: HomeStartInput["computerSnapshots"] }) =>

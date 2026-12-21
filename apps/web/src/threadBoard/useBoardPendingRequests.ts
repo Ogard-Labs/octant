@@ -50,13 +50,14 @@ export interface BoardPendingRequests {
   readonly oldestRequestedAt: ReadonlyMap<string, string> | undefined;
 }
 
-const MODES: Readonly<Record<"work" | "code", ReadonlyArray<OctantMode>>> = {
+const MODES: Readonly<Record<"work" | "code" | "combined", ReadonlyArray<OctantMode>>> = {
   work: ["work"],
   code: ["code"],
+  combined: ["code", "work"],
 };
 
 /**
- * The pending requests of one board's mode, matched to its cards by thread.
+ * The pending requests the board can display, matched by kind and thread.
  * It reads once for the whole board, on the same signals the Needs you card
  * uses, and never on a timer. When the set of waiting requests changes after
  * the first read (one answered here or elsewhere, one newly raised), it asks
@@ -65,7 +66,7 @@ const MODES: Readonly<Record<"work" | "code", ReadonlyArray<OctantMode>>> = {
  */
 export function useBoardPendingRequests(
   source: BoardPendingRequestSource | undefined,
-  mode: "work" | "code",
+  mode: keyof typeof MODES,
   onWaitingChanged: () => void,
 ): BoardPendingRequests {
   const { rows, answer } = usePendingRequestRows(
@@ -77,11 +78,14 @@ export function useBoardPendingRequests(
   const byThread = useMemo(() => {
     const grouped = new Map<string, PendingRequestRowEntry[]>();
     for (const entry of rows ?? []) {
-      const key = String(entry.request.threadId);
+      const key =
+        mode === "combined"
+          ? `${entry.request.mode}:${String(entry.request.threadId)}`
+          : String(entry.request.threadId);
       grouped.set(key, [...(grouped.get(key) ?? []), entry]);
     }
     return grouped;
-  }, [rows]);
+  }, [mode, rows]);
 
   const oldestRequestedAt = useMemo(
     () =>

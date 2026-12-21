@@ -1,12 +1,10 @@
 import { createContext, type KeyboardEvent } from "react";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadRowActions } from "./ThreadRowMenu";
+import { sidebarThreadKey } from "./projectThreadGrouping";
 import { threadRowRestState } from "./threadRowRest";
 
-/**
- * What the selection needs from a drawn row: its thread, its commands and where
- * it sits. A row is known by its thread id, the one its button carries.
- */
+/** What the selection needs from a drawn row: its thread, commands and position. */
 export interface SidebarSelectionRow {
   readonly thread: ChatThreadNavigationItem;
   readonly actions: ThreadRowActions;
@@ -195,8 +193,9 @@ export function sidebarSelectionKeyDown(
   if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   const target = event.target instanceof HTMLElement ? event.target : null;
-  const rowId = target?.closest<HTMLElement>("button[data-thread-id]")?.dataset.threadId;
-  if (rowId === undefined) return;
+  const row = target?.closest<HTMLElement>("button[data-thread-id]")?.dataset;
+  if (row?.threadId === undefined) return;
+  const rowId = sidebarThreadKey(row.threadMode, row.threadId);
   const order = store.drawn();
   const next = order[order.indexOf(rowId) + (event.key === "ArrowUp" ? -1 : 1)];
   if (next === undefined || !order.includes(rowId)) return;

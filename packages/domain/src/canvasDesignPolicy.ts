@@ -525,23 +525,34 @@ const RAW_TEXT_ELEMENTS = new Set([
   "noscript",
 ]);
 
+/** A script element of a running design's markup, as a browser finds it. */
+export interface DesignScriptElement {
+  /** Where its start tag begins. */
+  readonly start: number;
+  /** Its start tag's attributes, as written. */
+  readonly attributes: string;
+  /** Where its text begins, just after its start tag. */
+  readonly textStart: number;
+  /** Where its text ends: at its end tag, or at the end of the markup when it is left open. */
+  readonly textEnd: number;
+  /** Where the element ends, after its end tag. */
+  readonly end: number;
+}
+
 /**
- * A running design's markup with the text of each script element and the
- * value of each event handler taken out, so the load checks read only what a
- * browser would load as markup.
- *
- * Script elements are found the way a browser tokenizes, not by substring: a
- * `<script` inside a comment, an attribute value, the text of a style or
- * textarea, or a longer name such as `<scripts>` opens nothing, and the
- * markup after it is still read. Inside `svg` or `math` a script's text is
- * markup, so it is kept. Everything except script text is kept, so where the
- * scan reads something differently from a browser it checks more, never less.
- * A script element left open runs to the end of the markup, as a browser
- * reads it.
+ * The script elements of a running design's markup, found the way a browser
+ * tokenizes, not by substring: a `<script` inside a comment, an attribute
+ * value, the text of a style or textarea, or a longer name such as
+ * `<scripts>` opens nothing, and the markup after it is still read. Inside
+ * `svg` or `math` a script's text is markup, so no element is found there. A
+ * script element left open runs to the end of the markup, as a browser reads
+ * it. The load checks read what is left once these elements' text is taken
+ * out, and the JSX rewrite replaces only these elements, so both read the
+ * markup as one browser would.
  */
-function withoutScriptText(markup: string): string {
+export function designScriptElements(markup: string): ReadonlyArray<DesignScriptElement> {
   const lower = markup.toLowerCase();
-  let kept = "";
+  const found: DesignScriptElement[] = [];
   let cursor = 0;
   let foreign = 0;
   const endOf = (name: string, from: number): number => {
@@ -554,9 +565,7 @@ function withoutScriptText(markup: string): string {
     if (open === -1) break;
     if (lower.startsWith("<!--", open)) {
       const end = lower.indexOf("-->", open + 4);
-      const after = end === -1 ? markup.length : end + 3;
-      kept += markup.slice(cursor, after);
-      cursor = after;
+      cursor = end === -1 ? markup.length : end + 3;
       continue;
     }
     const closing = lower.charAt(open + 1) === "/";
@@ -566,14 +575,13 @@ function withoutScriptText(markup: string): string {
       // comment that ends at the next `>`; any other `<` is text.
       const bogus = /^(?:!|\?|\/[^>])/.test(lower.slice(open + 1, open + 3));
       const end = bogus ? lower.indexOf(">", open) : -1;
-      const after = bogus ? (end === -1 ? markup.length : end + 1) : open + 1;
-      kept += markup.slice(cursor, after);
-      cursor = after;
+      cursor = bogus ? (end === -1 ? markup.length : end + 1) : open + 1;
       continue;
     }
     let tagEnd = nameStart;
     while (tagEnd < markup.length && !/[\s/>]/.test(lower.charAt(tagEnd))) tagEnd += 1;
     const name = lower.slice(nameStart, tagEnd);
+    const attributesStart = tagEnd;
     // Read past the attributes with quoted values skipped, so a `>` or
     // `<script` inside a value neither ends the tag nor opens anything.
     let awaitingValue = false;
@@ -589,9 +597,7 @@ function withoutScriptText(markup: string): string {
       else if (!/\s/.test(char)) awaitingValue = false;
       tagEnd += 1;
     }
-    const after = Math.min(tagEnd + 1, markup.length);
-    kept += markup.slice(cursor, after);
-    cursor = after;
+    cursor = Math.min(tagEnd + 1, markup.length);
     const selfClosing = lower.charAt(tagEnd - 1) === "/";
     if (name === "svg" || name === "math") {
       if (closing) foreign = Math.max(0, foreign - 1);
@@ -600,12 +606,37 @@ function withoutScriptText(markup: string): string {
     }
     if (closing || foreign > 0) continue;
     if (name === "script") {
-      cursor = endOf("script", cursor);
+      const textEnd = endOf("script", cursor);
+      const closeEnd = textEnd === markup.length ? -1 : lower.indexOf(">", textEnd);
+      const end = closeEnd === -1 ? markup.length : closeEnd + 1;
+      found.push({
+        start: open,
+        attributes: markup.slice(attributesStart, Math.min(tagEnd, markup.length)),
+        textStart: cursor,
+        textEnd,
+        end,
+      });
+      cursor = textEnd;
     } else if (RAW_TEXT_ELEMENTS.has(name)) {
-      const end = endOf(name, cursor);
-      kept += markup.slice(cursor, end);
-      cursor = end;
+      cursor = endOf(name, cursor);
     }
+  }
+  return found;
+}
+
+/**
+ * A running design's markup with the text of each script element and the
+ * value of each event handler taken out, so the load checks read only what a
+ * browser would load as markup. Everything except script text is kept, so
+ * where the scan reads something differently from a browser it checks more,
+ * never less.
+ */
+function withoutScriptText(markup: string): string {
+  let kept = "";
+  let cursor = 0;
+  for (const script of designScriptElements(markup)) {
+    kept += markup.slice(cursor, script.textStart);
+    cursor = script.textEnd;
   }
   kept += markup.slice(cursor);
   return kept.replace(EVENT_HANDLER, "$1");

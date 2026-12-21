@@ -157,34 +157,28 @@ the existing pane title row, the 42px header, rather than adding a second header
 
 ## Sidebar
 
-The app has three server-enforced modes—Chat, Work, and Code—shown as two:
-**Work**, which lists Chat and Work threads together and whose new-thread
-composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. The sidebar header offers a
-conversation icon for Work and a code icon for Code, or just a label when
-only one is enabled. With the sidebar hidden the command palette still
-switches modes. The dropdown style stands in the same row
-as the sidebar's title: the mode's name at the large step (`--oct-text-lg`) in
-strong ink at 500, then its chevron, and its menu drops from the name's start.
-A tooltip names the mode on hover and keyboard focus; the label is clipped
-from view and stays the button's accessible name. The active mode carries
-`aria-current="page"` and a fill plus hairline, not colour alone. The fill is
-the primary text at 12%, one step over the tray's 6%: the selection role drew
-as the tray itself (1.01:1 in light). With one mode enabled the remote client
-also shows a single label. Settings still
-offers a dropdown that names the current mode, in the same places as the
-segments; a host that stored that choice keeps it. The dropdown and the single
-label name the mode alone ("Code", not "Octant Code"): the window already says
-which app it is (maintainer request, 2026-12-10). Code and Work keep separate Project View sets.
+The desktop sidebar has one list for authorized ordinary threads. Its
+**New thread** action, search and saved views stay in place when another
+conversation opens. Each row carries its own host and thread kind for clicks,
+keyboard steps, file drops and commands. Paired computers and server Projects
+keep their location groups. Navigator and Side Chat keep their private routes.
+The desktop has no mode switch, palette mode commands or mode-switcher
+presentation setting. Older settings still decode and paired clients can keep
+their existing controls.
+
+Until someone saves a unified local view, read both earlier sets without
+writing to either. Keep views with colliding names independent. Use All
+Projects if their active selections conflict. Merge environment and status
+filters and prefer the Code preference for a conflicting single choice.
+A view changes the list, never the draft, its folder or its access.
 
 A desktop Project view starts local. **Share with paired devices** on a
 new or existing view shares its name and explicit Project selection through
 the owning computer's [thread views](mobile-maturity.md#the-phone-stays-a-remote-client).
 The selected view, icon, color and additional sidebar filters remain local.
 An empty desktop selection stays local because an empty mobile filter means
-all Projects. A phone's named selection appears in the matching sidebar.
-Work includes Chat Projects. An all-mode selection appears in each sidebar
-with matching Projects and edits preserve the other sidebar's membership.
+all Projects. A phone's named selection appears in the unified list.
+Edits preserve the host's membership and the scope of a shared selection.
 All-Projects and coordinator filters stay on mobile. Renaming a shared view
 preserves its identity. Confirm deletion across devices and refuse stale edits.
 
@@ -220,11 +214,8 @@ to close, focus returns to the view selector or the inline view button so
 an immediate Tab moves on from there. If that button disappeared, focus
 returns to **Project view filters**.
 
-The sidebar keeps Projects as a first-class destination alongside the active mode's
-compact thread list. When Work has no Chat or Work Projects but Code does, the
-empty Projects line says "Your Projects are in Code." with a Switch to Code
-link; starting a Work Project stays on the section header. Code does not
-mirror that hint. The Projects directory and the selected Project overview
+Projects stays a first-class destination beside the shared thread list.
+The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
 [workspace navigation rule](workspace.md#navigation-and-projects).
 The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
@@ -375,14 +366,13 @@ archived Project the list's place holds the shared empty line, "No archived
 Projects", with **Open Archive**, which opens Account › Archive where archived
 threads are listed.
 
-**Coordinators filter.** Code’s Project view filters include **Coordinators**
-in every list arrangement. It narrows only the Code sidebar rows across
-Projects to coordinators and their already visible workers, respecting each
-Project’s **Show workers** choice. The Project conversation stays outside the
-list. Clear the checkbox or choose **Reset filters**, even with no matches.
-The window remembers the preference across reloads and mode changes. The
-filter leaves the open page, Home, the board, search, Needs you, Inbox and
-all creation actions alone. See [Coordinators](workspace.md#coordinators).
+**Coordinators filter.** The filter applies to all sources in the desktop
+sidebar and its inline search. It shows coordinators and their already visible
+workers, respecting each Project’s **Show workers** choice. The Project
+conversation stays outside the list. Clear the checkbox or choose **Reset
+filters**, even with no matches. The window remembers the preference across
+reloads. The open page, Home, the board, full search, Needs you, Inbox and
+creation actions are independent. See [Coordinators](workspace.md#coordinators).
 
 **The default row** in the list gives every thread three lines,
 including in Working, Snoozed and Settled, whatever else the list holds
@@ -711,10 +701,9 @@ Alt+ArrowUp / Alt+ArrowDown to reorder folders, Delete to delete a folder
 non-destructively, and **Move to folder…** in the thread row menu.
 
 The sidebar starts under the window row, which holds the window's own controls
-and none of the list's. Its head pairs the mode switch with Search threads
-and, when there is no rail, Home. In Code, Search and the two direct actions **New coordinator** and
-**New thread** share one toolbar. The creation icons show their labels and
-shortcuts on hover or focus. Chat and Work keep the named action below the switch.
+and none of the list's. The header groups **Search threads**, **New coordinator** and
+**New thread**. When there is no rail it also offers Home. The creation icons
+show labels and shortcuts on hover or focus.
 Clicking Search threads or pressing `thread-search` opens the
 field below those actions. Leaving an empty field or pressing Escape in it
 collapses it back into the header icon. The scope row holds
@@ -803,7 +792,7 @@ or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
 **Thread search in the sidebar.** Search threads stays tucked behind its
-header toggle icon beside the mode switch and expands below the creation
+header toggle icon and expands below the creation
 actions on click, on `thread-search` (Mod+Shift+K by default), or while it
 holds text. While the field is open, the header shows only a Close search
 icon for an empty field and drops the search action once text is entered.
@@ -820,8 +809,8 @@ the place of the list. The list stays drawn underneath,
 hidden, so each Project's fold and the list's scroll are where the person left
 them when the field is cleared.
 
-The search looks where the list looks: the list's mode (Chat and Work
-together, or Code) and the Projects its view shows. Under All Projects it
+Search covers every enabled kind in the Projects the view shows.
+Under All Projects it
 searches every Project and the threads filed in none. Titles and Project names
 among the listed threads match immediately when no earlier matches are
 on screen. After a 150ms pause, and from two
@@ -879,14 +868,11 @@ change what a stored settings event decodes to; its Settings row is gone.
 
 **The full search.** A dialog, opened by the window's Search button while the
 sidebar is hidden (its tooltip names `thread-search`), by Enter or More
-matches in the sidebar's search, and from the command palette. It searches
-every mode at once by default, with an All, Chat, Work, and Code filter under
-its field, through the same host search, which matches thread titles,
-messages, and tool output, attachment names, and Canvas text among the threads
-each mode's sidebar and Archived group list.
-Every word must appear, and a quoted phrase must appear as written. Titles the
-current mode listed match at once; the host's hits follow, each naming its
-mode when the filter is All, `Tool output` when a tool's text matched, and
+matches in the sidebar's search, and from the command palette. It searches the enabled lists together. A person can
+find titles, messages, tool output, attachment names and Canvas text in the
+ordinary and archived threads this host makes available. Every word must
+appear and a quoted phrase must appear as written. Listed titles match at
+once. Host hits follow, marked `Tool output` when a tool's text matched and
 `Canvas` when a Canvas the thread made matched; a Canvas hit opens the Canvas
 itself, in its thread's mode and Project. A
 message or tool hit names the turn that holds it and opens the thread
@@ -984,14 +970,10 @@ beside the rail, so the person can switch threads without showing the sidebar
 ([DESIGN.md: The list beside a hidden sidebar's rail](../../DESIGN.md#window-frame)).
 
 The pinned Projects come before the automatic ones because they stand in both
-states. The rail holds no mode switch, under every Icon rail choice and with
-either Mode switcher style
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and Search
-are in the sidebar's head, and among the window's controls while the sidebar is
-hidden; the mode switch lives in the expanded sidebar header and command palette
-only. A place the person has hidden is hidden on the rail in both
-states, Projects among them. Home, the account face, the mode switch (while two
-modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
+states. **New thread** and **Search** sit in the sidebar header and move to
+the window's controls when the sidebar is hidden. A hidden destination stays
+hidden on the rail in both states. Home, the account face and the Inbox remain
+visible because the Inbox count is the one sign
 on the rail that an agent waits on the person, in every mode (maintainer
 decision, 2026-12-09).
 
@@ -1059,12 +1041,10 @@ Artifacts, or More when Artifacts waits there.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 
-**Sidebar head width.** The head keeps its rows at every sidebar width. The
-mode switch keeps its own width at the start of its row. The search field has
-a row of its own. Inline Project view icons scroll horizontally in the space
-left by the filter control. The head keeps its height however
-long the thread list is, so the list always starts under it. The mode tray never
-shrinks: it keeps its width in the head, and among the window's controls while
+**Sidebar head width.** The search field has its own row. Inline Project
+view icons scroll horizontally in the space left by the filter control. The
+header keeps its height as the thread list grows. The window keeps the
+creation and search shortcuts within reach when
 the sidebar is hidden.
 
 **Account face.** The last thing in either rail is one round face: the person's
@@ -1119,10 +1099,9 @@ line reads, never a fresh provider call, and it survives a restart.
 window's controls, in every window and in both sidebar states. They step
 through the pages (Inbox, Board, Pull requests, Projects, the other sidebar
 places, Review, and the archive) and the tabs (threads, drafts, canvases) this
-window opened. A step in another mode switches to that exact mode (Chat and
-Work keep separate layouts though they share one visible mode) and opens the
-page or tab once that mode is on screen, without the home landing a person's
-own mode switch makes. The history belongs to the window and is never stored; it holds
+window opened. A step restores the destination's layout and opens the page or
+tab once. The three server kinds keep separate layouts behind the shared list.
+The history belongs to the window and is never stored; it holds
 the last 50 steps, a new place drops the steps ahead of the current one, and
 a step whose tab was closed since is skipped. Each button stays in place,
 disabled, at its end of the history.
@@ -2819,10 +2798,10 @@ through it.
 
 | Step | Points at                                               | Says                                                                    |
 | ---- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | New chat or New thread                                  | Start work in Chat, Work or Code; pick the agent and model              |
+| 1    | New thread                                              | Pick a Project or No project, an agent and a model                      |
 | 2    | The Projects list in the sidebar (or the rail's button) | Each Project keeps its threads, files and settings together             |
 | 3    | The Tools buttons in the thread's header                | Environment, Terminal, Review, Browser and Files open beside the thread |
-| 4    | The composer's box, without the queue held over it      | Attach files, choose the mode, see what the agent may do                |
+| 4    | The composer's box, without the queue held over it      | Write a request and check what the agent can do                         |
 | 5    | The account face or row, whose menu holds Settings      | Providers, look and feel, and permissions                               |
 
 A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat

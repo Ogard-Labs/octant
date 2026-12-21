@@ -66,11 +66,20 @@
 }
 
 .design-studio__title {
+  min-width: 0;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A menu's trigger fills its row elsewhere; here the frames and pages
+   pickers sit side by side, so each keeps its words' width and gives way
+   only when the bar runs out of room. */
+.design-studio__topbar-left .octant-menu__trigger {
+  flex: 0 1 auto;
+  width: auto;
 }
 
 .design-studio__readonly-pill {
@@ -217,12 +226,15 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-muted);
 }
 
+/* One column no wider than the panel, so a long label shortens with an
+   ellipsis instead of widening its row past the panel's edge. */
 .design-studio__frame-list,
 .design-studio__layer-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -230,6 +242,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
+  min-width: 0;
   min-height: 28px;
   padding: var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
@@ -261,23 +274,31 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__row-label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .design-studio__row-meta {
+  flex: none;
   margin-left: auto;
   font-size: var(--oct-text-xs);
   font-family: var(--oct-font-mono);
   color: var(--oct-muted);
 }
 
+/* Until the row is pointed at, chosen, or focused, its actions take no width,
+   so the label has the whole row; they stay in the tab order, and focus on
+   one shows them. */
 .design-studio__row-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  width: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity var(--oct-motion-fast) ease;
 }
@@ -286,10 +307,13 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__row:focus-within .design-studio__row-actions,
 .design-studio__row--selected .design-studio__row-actions,
 .design-studio__section-header .design-studio__row-actions {
+  width: auto;
+  overflow: visible;
   opacity: 1;
 }
 
 .design-studio__tag {
+  flex: none;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   padding: 0 var(--oct-space-1);
@@ -629,6 +653,269 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   font-size: var(--oct-text-xs);
 }
 
+/* Design and Run sit side by side as one switch; the pair reads as a
+   segmented control without a recipe of its own. */
+.design-studio__stage-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-1);
+  border-left: 1px solid var(--oct-border);
+}
+
+/* Run hands the whole centre to the running design's own frame. */
+.design-studio__run {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: var(--oct-space-4);
+}
+
+/* The Ask bar rises above the tool bar, as wide as a sentence and no wider. */
+.design-studio__ask {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--oct-space-4) + var(--oct-space-12));
+  transform: translateX(-50%);
+  z-index: 11;
+  display: grid;
+  gap: var(--oct-space-2);
+  width: min(560px, calc(100% - var(--oct-space-8)));
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-md);
+  border: 1px solid var(--oct-border);
+  background: var(--oct-surface);
+  box-shadow: var(--oct-shadow-float);
+}
+
+.design-studio__ask-row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.design-studio__ask-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-right: var(--oct-space-2);
+  border-right: 1px solid var(--oct-border);
+}
+
+.design-studio__ask-picks {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.design-studio__ask-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  max-width: 100%;
+  padding-left: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--oct-accent) 40%, transparent);
+  background: var(--oct-accent-soft);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+}
+
+.design-studio__ask-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.design-studio__ask-hint {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.design-studio__ask-input {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+}
+
+.design-studio__ask-status {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+/* Picks are drawn over the frame in the accent: a layer outlined, a region
+   tinted, and a picked frame ringed through its surface. */
+.design-studio__pick {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+}
+
+.design-studio__pick--layer {
+  outline: 2px solid var(--oct-accent);
+  outline-offset: 1px;
+}
+
+.design-studio__pick--region {
+  border: 1.5px dashed var(--oct-accent);
+  background: color-mix(in srgb, var(--oct-accent) 10%, transparent);
+}
+
+.design-studio__artboard-frame[data-picked="true"] .design-studio__frame-surface {
+  box-shadow:
+    0 0 0 3px var(--oct-accent),
+    var(--oct-shadow-float);
+}
+
+.design-studio__marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.design-studio__mark {
+  fill: none;
+  stroke: var(--oct-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.design-studio__mark-head,
+.design-studio__mark-pin {
+  fill: var(--oct-accent);
+}
+
+.design-studio__lasso {
+  fill: color-mix(in srgb, var(--oct-accent) 10%, transparent);
+  stroke: var(--oct-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.design-studio__mark-note {
+  position: absolute;
+  max-width: 220px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  transform: translate(var(--oct-space-2), calc(-1 * var(--oct-space-2)));
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
+  font-size: var(--oct-text-xs);
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.design-studio__panel-note {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+  line-height: 1.45;
+}
+
+.design-studio__asset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-1);
+}
+
+.design-studio__component-make {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.design-studio__icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(24px, 1fr));
+  gap: var(--oct-space-1);
+  justify-items: center;
+}
+
+.design-studio__link-row {
+  width: 100%;
+  justify-content: flex-start;
+  font-family: var(--oct-font-mono);
+}
+
+.design-studio-agent-dialog__fields {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.design-studio-agent-dialog__direction {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0 0 var(--oct-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--oct-border);
+}
+
+/* Explore holds a row per direction and the shared footer, whose held
+   reason, Cancel, and Explore stand on one line only at this width. */
+.octant-dialog__popup.design-studio-agent-dialog--explore {
+  --octant-dialog-width: 560px;
+}
+
+/* A direction's name, its routing, and Remove on one line: the name keeps a
+   width that reads, the routing takes what is left, and Remove stays inside. */
+.design-studio-agent-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.design-studio-agent-dialog__row > * {
+  min-width: 0;
+}
+
+.design-studio-agent-dialog__problem {
+  margin: 0;
+  min-height: 1lh;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-danger-fg);
+}
+
+.design-studio-agent-dialog__qr {
+  display: grid;
+  justify-items: center;
+  padding: var(--oct-space-2) 0;
+}
+
+/* Large enough for a phone camera at arm's length. */
+.design-studio-phone-qr {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--oct-radius-sm);
+}
+
+/* A scanner reads an inverted symbol unreliably, so the code stays dark on
+   light in every theme. */
+/* ui-style-exception: fixed-scheme */
+.design-studio-phone-qr__ground {
+  fill: #ffffff;
+}
+
+/* ui-style-exception: fixed-scheme */
+.design-studio-phone-qr__modules {
+  fill: #000000;
+}
+
 /* Fallback print isolation when printing while Design Studio is open: hide the
    Studio toolbars, panels, overlays, and modal chrome so only the artboard
    viewport prints. Inline Studio blocks inside a printed Canvas stay in flow
@@ -647,6 +934,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   body:has(.design-studio) .design-studio__topbar,
   body:has(.design-studio) .design-studio__panel,
   body:has(.design-studio) .design-studio__floating-bar,
+  body:has(.design-studio) .design-studio__ask,
   body:has(.design-studio) .design-studio__notice,
   body:has(.design-studio) .design-studio__frame-bar,
   body:has(.design-studio) .design-studio__overlay {

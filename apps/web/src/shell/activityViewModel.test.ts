@@ -273,6 +273,18 @@ describe("filterSidebarActivityView", () => {
 });
 
 describe("activity view preference", () => {
+  it("keeps one arrangement across thread kinds without overwriting earlier choices", () => {
+    const storage = memoryStorage();
+    writeThreadArrangement("projects", storage, globalThis, "code");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("projects");
+    writeThreadArrangement("folders", storage, globalThis, "work");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("folders");
+    writeThreadArrangement("status", storage, globalThis, "all");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("status");
+    expect(readThreadArrangement(storage, globalThis, "work")).toBe("folders");
+    expect(readThreadArrangement(storage, globalThis, "code")).toBe("projects");
+  });
+
   it("opens on Status and round-trips each arrangement", () => {
     const storage = memoryStorage();
     expect(readThreadArrangement(storage)).toBe("status");
@@ -381,6 +393,18 @@ describe("activity view preference", () => {
 });
 
 describe("buildSidebarStatusView", () => {
+  it("keeps a pinned thread when a different kind has the same ID on the working shelf", () => {
+    const view = buildSidebarStatusView({
+      projects: [],
+      threads: [
+        thread({ mode: "work", threadId: "shared", title: "Running", activity: "working" }),
+        thread({ mode: "code", threadId: "shared", title: "Pinned", pinned: true }),
+      ],
+    });
+    expect(view.working.map((row) => row.mode)).toEqual(["work"]);
+    expect(view.groups.flatMap((group) => group.threads.map((row) => row.mode))).toEqual(["code"]);
+  });
+
   it("groups threads by what they need, pinned first, and lists running turns at the foot", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],

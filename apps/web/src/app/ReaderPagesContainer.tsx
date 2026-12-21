@@ -7,7 +7,12 @@ import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
-import { decodeUtcTimestamp, decodeWorkThreadId, type WorkThread } from "@octant/contracts";
+import {
+  decodeUtcTimestamp,
+  decodeWorkThreadId,
+  type WorkBoardQuery,
+  type WorkThread,
+} from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
 import { memo, useMemo, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
@@ -115,7 +120,7 @@ export interface ReaderPagesContainerProps {
     | "openWorkThread"
     | "resetNewTaskDraft"
     | "selectChatThread"
-    | "startNewThreadDraft"
+    | "startNewThread"
     | "selectCodeThread"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
@@ -127,7 +132,7 @@ export interface ReaderPagesContainerProps {
     | "setArchiveOpen"
     | "setArtifactLibraryOpen"
     | "setAutomationCenterOpen"
-    | "setCodeBoardOpen"
+    | "setThreadBoardOpen"
     | "setCodePullRequestBackgroundRefresh"
     | "setCodeAgentMerge"
     | "setCodeAgentPullRequestComments"
@@ -148,7 +153,6 @@ export interface ReaderPagesContainerProps {
     | "setRailPlaceholder"
     | "setReviewOpen"
     | "setSelectedProjectPullRequest"
-    | "setWorkBoardOpen"
     | "snoozeChatThread"
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
@@ -173,10 +177,10 @@ export interface ReaderPagesContainerProps {
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** The clients the Inbox answers a host-held ask through, kept by identity. */
   readonly needsYouAskClients: WaitingAskAnswerClients;
-  readonly codeBoardOpen: boolean;
+  readonly threadBoardOpen: boolean;
   /** Off when the Board plugin is switched off. */
   readonly threadBoardAvailable: boolean;
-  readonly codeBoardProjects: WorkspaceRailLayersProps["codeBoardProjects"];
+  readonly boardProjects: WorkspaceRailLayersProps["boardProjects"];
   readonly codeNavigationRows: CodeController["navigation"];
   /** The Show workers choice, so the board lists workers only where it was asked to. */
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
@@ -240,8 +244,6 @@ export interface ReaderPagesContainerProps {
   readonly serverUrl: string;
   readonly settings: NonNullable<ShellController["settings"]>;
   readonly windowCapability: string;
-  readonly workBoardOpen: boolean;
-  readonly workBoardProjects: WorkspaceRailLayersProps["workBoardProjects"];
   readonly workNavigationRows: ReturnType<typeof useWorkThreadNavigation>["navigation"];
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workThreads: ReadonlyArray<WorkThread> | undefined;
@@ -281,7 +283,7 @@ function startDraftFromPage(
 
 /**
  * The pages about many threads that cover the workspace: the Projects
- * directory, Inbox, Review, the Work and Code boards, pull requests, Linear issues,
+ * directory, Inbox, Review, the Board, pull requests, Linear issues,
  * archive, the libraries and the Automation and Agents centers. Each is drawn
  * only while open; while all are closed this container renders their closed
  * state and a shell render that changed none of its inputs leaves it alone.
@@ -306,8 +308,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     automationCatalogSource,
     availabilityByProject,
     boundCodeProjectId,
-    codeBoardOpen,
-    codeBoardProjects,
+    threadBoardOpen,
+    boardProjects,
     codeNavigationRows,
     codeWorkerListingSettings,
     codePullRequestsOpen,
@@ -347,8 +349,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     serverUrl,
     settings,
     windowCapability,
-    workBoardOpen,
-    workBoardProjects,
     workNavigationRows,
     workProviderGroups,
     workThreads,
@@ -588,10 +588,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       },
       onStartThread: () => {
         actions.closeWorkspaceReaders();
-        actions.startNewThreadDraft(activeMode);
+        actions.startNewThread();
       },
     }),
-    [actions, activeMode, activeWorkHosts, onOpenPairedComputerThread],
+    [actions, activeWorkHosts, onOpenPairedComputerThread],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.
@@ -654,7 +654,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             onClose: () => actions.setReviewOpen(false),
             onStartThread: () => {
               actions.closeWorkspaceReaders();
-              actions.startNewThreadDraft(activeMode);
+              actions.startNewThread();
             },
             ...(inboxDecisions === undefined ? {} : { decisions: inboxDecisions }),
             codeProjectAccess: {
@@ -725,7 +725,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         : undefined,
     [
       actions,
-      activeMode,
       allProjects,
       boundCodeProjectId,
       inboxDecisions,
@@ -806,7 +805,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.closeWorkspaceReaders();
           void actions.openCodeThread(
             target.threadId,
-            thread?.title ?? "Code thread",
+            thread?.title ?? "Thread",
             undefined,
             target.projectId,
           );
@@ -960,7 +959,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onStartThread={() => {
           actions.closeWorkspaceReaders();
-          actions.startNewThreadDraft(activeMode);
+          actions.startNewThread();
         }}
         {...(githubIssuesReadAvailable ? { loadAssignedGithubWork } : {})}
         {...(linearIssuesRead
@@ -975,7 +974,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(activeProjectLinearTarget === undefined
           ? {}
           : { projectLinearTarget: activeProjectLinearTarget })}
-        codeBoardOpen={codeBoardOpen}
+        threadBoardOpen={threadBoardOpen}
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
         {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
@@ -999,13 +998,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
           })
         }
-        workBoardOpen={workBoardOpen}
         activeMode={activeMode}
         codeClient={codeClient}
-        workThreadClient={workThreadClient}
-        codeBoardProjects={codeBoardProjects}
-        workBoardProjects={workBoardProjects}
-        onCloseCodeBoard={() => actions.setCodeBoardOpen(false)}
+        {...(settings.workEnabled
+          ? {
+              workBoard: {
+                loadBoard: (query: WorkBoardQuery) => workThreadClient.queryBoard(query),
+                unreadThreadIds: new Set(
+                  workNavigationRows
+                    .filter((thread) => thread.unread === true)
+                    .map((thread) => String(thread.threadId)),
+                ),
+              },
+            }
+          : {})}
+        boardProjects={boardProjects}
+        onCloseThreadBoard={() => actions.setThreadBoardOpen(false)}
         onCloseCodePullRequests={() => {
           actions.setCodePullRequestsOpen(false);
           actions.setSelectedProjectPullRequest(undefined);
@@ -1086,21 +1094,20 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           },
         }}
         {...(selectedProjectPullRequestKey === undefined ? {} : { selectedProjectPullRequestKey })}
-        onCloseWorkBoard={() => actions.setWorkBoardOpen(false)}
         codeBoardCoordinators={codeBoardCoordinators(
           codeNavigationRows,
           (projectId) => workerListingFor(codeWorkerListingSettings, projectId).board,
         )}
         unreadThreadIds={
           new Set(
-            (activeMode === "work" ? workNavigationRows : codeNavigationRows)
+            codeNavigationRows
               .filter((thread) => thread.unread === true)
               .map((thread) => String(thread.threadId)),
           )
         }
         providerLabels={
           new Map(
-            (activeMode === "work" ? workProviderGroups : codeProviderGroups).map((group) => [
+            [...workProviderGroups, ...codeProviderGroups].map((group) => [
               String(group.instance.id),
               group.instance.displayName,
             ]),
@@ -1117,7 +1124,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         providerKinds={
           new Map(
-            (activeMode === "work" ? workProviderGroups : codeProviderGroups).map((group) => [
+            [...workProviderGroups, ...codeProviderGroups].map((group) => [
               String(group.instance.id),
               String(group.instance.driverKind),
             ]),
@@ -1127,12 +1134,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           const thread = codeThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
-          actions.setCodeBoardOpen(false);
+          actions.setThreadBoardOpen(false);
           actions.setCodePullRequestsOpen(false);
           actions.setGithubIssuesOpen(false);
           void actions.openCodeThread(
             target.threadId,
-            thread?.title ?? "Code thread",
+            thread?.title ?? "Thread",
             undefined,
             target.projectId,
           );
@@ -1141,7 +1148,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           const thread = workThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
-          actions.setWorkBoardOpen(false);
+          actions.setThreadBoardOpen(false);
           void actions.openWorkThread(
             target.threadId,
             thread?.title ?? "Thread",

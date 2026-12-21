@@ -47,6 +47,34 @@ export interface CanvasPreviewDesignReading {
   readonly contrast: ReadonlyArray<CanvasPreviewFrameContrast>;
   /** Bounded computed geometry and style readings for addressed design layers. */
   readonly elements?: ReadonlyArray<CanvasPreviewElementMeasurement>;
+  /** What each slide-size frame asks of its reader, for the deck checks. */
+  readonly slides?: ReadonlyArray<CanvasPreviewSlideReading>;
+}
+
+/** A header's or footer's words and where it sits on its slide. */
+export interface CanvasPreviewSlidePart {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * One slide frame as a deck's checks read it, in the slide's own 1920 by
+ * 1080 pixels: its smallest text below the floor for it, the first text in
+ * the safe margins, the first text over a picture with no scrim, and its
+ * header and footer. An opening slide (a title or a section) sets its own
+ * frame and is left out of the header and footer check.
+ */
+export interface CanvasPreviewSlideReading {
+  readonly frameId: string;
+  readonly opening: boolean;
+  readonly small?: { readonly text: string; readonly fontPx: number; readonly minimumPx: number };
+  readonly outside?: string;
+  readonly unscrimmed?: string;
+  readonly header?: CanvasPreviewSlidePart;
+  readonly footer?: CanvasPreviewSlidePart;
 }
 
 export interface CanvasPreviewFrameOverflow {
@@ -268,10 +296,103 @@ export function measureDesignFrame(): unknown {
       });
     }
   }
+  // A slide is read in its own pixels, in a frame drawn at the slide size,
+  // from the kit's slide when the frame holds one. Text below 32px (24px in a header, a
+  // footer, or a caption), text in the 96 by 72 pixel safe margins, and text
+  // over a picture with no scrim are the first of each the frame holds.
+  const SLIDE_WIDTH = 1920;
+  const SLIDE_HEIGHT = 1080;
+  const slides: Array<Record<string, unknown>> = [];
+  const overPicture = (element: Element, frame: Element): boolean => {
+    for (let node: Element | null = element; node !== null; node = node.parentElement) {
+      if (node.classList.contains("oct-slide__scrim")) return false;
+      if (node.classList.contains("oct-slide--full-bleed")) return true;
+      const style = getComputedStyle(node);
+      if (style.backgroundImage !== "none") return true;
+      const fill = parse(style.backgroundColor);
+      if (fill !== undefined && fill.a >= 0.6) return false;
+      if (node === frame) break;
+    }
+    return false;
+  };
+  for (const frame of pageWidth === SLIDE_WIDTH ? frames : []) {
+    if (slides.length >= 24) break;
+    const slide = frame.querySelector(".oct-slide") ?? frame;
+    const box = slide.getBoundingClientRect();
+    let small: { text: string; fontPx: number; minimumPx: number } | undefined;
+    let outside: string | undefined;
+    let unscrimmed: string | undefined;
+    const texts = document.createTreeWalker(slide, NodeFilter.SHOW_TEXT);
+    let read = 0;
+    for (let node = texts.nextNode(); node !== null && read < 400; node = texts.nextNode()) {
+      const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+      const element = node.parentElement;
+      if (text.length === 0 || element === null) continue;
+      if (element.closest("script, style, noscript, template") !== null) continue;
+      read += 1;
+      if (element.getClientRects().length === 0) continue;
+      const style = getComputedStyle(element);
+      if (style.visibility !== "visible") continue;
+      const size = Number.parseFloat(style.fontSize);
+      const minimum =
+        element.closest(
+          ".oct-slide__header, .oct-slide__footer, .oct-slide__caption, figcaption, header, footer",
+        ) === null
+          ? 32
+          : 24;
+      if (Number.isFinite(size) && size < minimum && (small === undefined || size < small.fontPx)) {
+        small = { text: text.slice(0, 60), fontPx: Math.round(size * 10) / 10, minimumPx: minimum };
+      }
+      if (outside === undefined) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        const left = rect.left - box.left;
+        const top = rect.top - box.top;
+        if (
+          rect.width > 0 &&
+          (left < 95 ||
+            top < 71 ||
+            left + rect.width > SLIDE_WIDTH - 95 ||
+            top + rect.height > SLIDE_HEIGHT - 71)
+        ) {
+          outside = text.slice(0, 60);
+        }
+      }
+      if (unscrimmed === undefined && overPicture(element, frame)) unscrimmed = text.slice(0, 60);
+    }
+    const part = (selector: string) => {
+      const element = slide.querySelector(selector);
+      if (element === null) return undefined;
+      const rect = element.getBoundingClientRect();
+      return {
+        // A slide's own position ("3 / 12") is expected to differ.
+        text: (element.textContent ?? "")
+          .replace(/\d+\s*\/\s*\d+/g, "#")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120),
+        x: Math.round(rect.left - box.left),
+        y: Math.round(rect.top - box.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+    };
+    slides.push({
+      frameId: frame.id,
+      opening: slide.matches(".oct-slide--title, .oct-slide--section"),
+      small,
+      outside,
+      unscrimmed,
+      header: part(".oct-slide__header"),
+      footer: part(".oct-slide__footer"),
+    });
+  }
   return {
     overflow,
     contrast: Array.from(worst, ([frameId, reading]) => ({ frameId, ...reading })),
     elements,
+    slides,
   };
 }
 
@@ -284,6 +405,7 @@ export function boundedFrameReading(value: unknown): {
   readonly overflow: ReadonlyArray<CanvasPreviewFrameOverflow>;
   readonly contrast: ReadonlyArray<CanvasPreviewFrameContrast>;
   readonly elements?: ReadonlyArray<CanvasPreviewElementMeasurement>;
+  readonly slides?: ReadonlyArray<CanvasPreviewSlideReading>;
 } {
   const record = isRecord(value) ? value : {};
   const overflow: CanvasPreviewFrameOverflow[] = [];
@@ -351,10 +473,71 @@ export function boundedFrameReading(value: unknown): {
       display: typeof display === "string" ? display.slice(0, 32) : "",
     });
   }
+  const slides: CanvasPreviewSlideReading[] = [];
+  for (const entry of asArray(record.slides).slice(0, MAX_FRAMES_PER_DESIGN)) {
+    const slide = boundedSlideReading(entry);
+    if (slide !== undefined) slides.push(slide);
+  }
   return {
     overflow,
     contrast,
     ...(elements.length === 0 ? {} : { elements }),
+    ...(slides.length === 0 ? {} : { slides }),
+  };
+}
+
+const boundedText = (value: unknown): string | undefined =>
+  typeof value === "string" && value.length > 0 ? value.slice(0, 60) : undefined;
+
+const finite = (value: unknown, minimum: number, maximum: number): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= maximum
+    ? Math.round(value * 10) / 10
+    : undefined;
+
+function boundedSlidePart(value: unknown): CanvasPreviewSlidePart | undefined {
+  if (!isRecord(value) || typeof value.text !== "string") return undefined;
+  const x = finite(value.x, -100_000, 100_000);
+  const y = finite(value.y, -100_000, 100_000);
+  const width = finite(value.width, 0, 100_000);
+  const height = finite(value.height, 0, 100_000);
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    return undefined;
+  }
+  return { text: value.text.slice(0, 120), x, y, width, height };
+}
+
+/** One slide's reading, kept only in the shape and bounds asked for. */
+export function boundedSlideReading(value: unknown): CanvasPreviewSlideReading | undefined {
+  if (!isRecord(value)) return undefined;
+  const { frameId, opening, small, outside, unscrimmed, header, footer } = value;
+  if (typeof frameId !== "string" || !FRAME_ID.test(frameId)) return undefined;
+  let smallest: CanvasPreviewSlideReading["small"];
+  if (isRecord(small)) {
+    const text = boundedText(small.text);
+    const fontPx = finite(small.fontPx, 0, 1_000);
+    const minimumPx =
+      small.minimumPx === 32 || small.minimumPx === 24 ? small.minimumPx : undefined;
+    if (
+      text !== undefined &&
+      fontPx !== undefined &&
+      minimumPx !== undefined &&
+      fontPx < minimumPx
+    ) {
+      smallest = { text, fontPx, minimumPx };
+    }
+  }
+  const outsideText = boundedText(outside);
+  const unscrimmedText = boundedText(unscrimmed);
+  const headerPart = boundedSlidePart(header);
+  const footerPart = boundedSlidePart(footer);
+  return {
+    frameId,
+    opening: opening === true,
+    ...(smallest === undefined ? {} : { small: smallest }),
+    ...(outsideText === undefined ? {} : { outside: outsideText }),
+    ...(unscrimmedText === undefined ? {} : { unscrimmed: unscrimmedText }),
+    ...(headerPart === undefined ? {} : { header: headerPart }),
+    ...(footerPart === undefined ? {} : { footer: footerPart }),
   };
 }
 
@@ -364,7 +547,7 @@ export function boundedFrameReading(value: unknown): {
  * not drawn again at its own position, so its frames are only on the board.
  */
 const DESIGN_FRAME_HOSTS =
-  "section.canvas-design[data-canvas-design], .canvas-flow-board__design-frame[data-canvas-design]";
+  "section.canvas-design[data-canvas-design], .canvas-flow-board__design-frame[data-canvas-design], .canvas-deck__thumb[data-canvas-design]";
 
 /**
  * Every design the preview page drew, measured. A design in a tab that is not
@@ -443,21 +626,27 @@ export async function readFramesWithinBudget<Frame>(
  */
 export function designFrameReadings(
   answers: ReadonlyArray<unknown>,
-): Pick<CanvasPreviewDesignReading, "measured" | "overflow" | "contrast" | "elements"> {
+): Pick<CanvasPreviewDesignReading, "measured" | "overflow" | "contrast" | "elements" | "slides"> {
   const overflow: CanvasPreviewFrameOverflow[] = [];
   const contrast: CanvasPreviewFrameContrast[] = [];
   const elements: CanvasPreviewElementMeasurement[] = [];
+  // A frame drawn twice (a design and a deck's thumbnail of it) is one slide.
+  const slides = new Map<string, CanvasPreviewSlideReading>();
   for (const answer of answers) {
     const reading = boundedFrameReading(answer);
     overflow.push(...reading.overflow);
     contrast.push(...reading.contrast);
     if (reading.elements !== undefined) elements.push(...reading.elements);
+    for (const slide of reading.slides ?? []) {
+      if (!slides.has(slide.frameId)) slides.set(slide.frameId, slide);
+    }
   }
   return {
     measured: !answers.includes(undefined),
     overflow,
     contrast,
     ...(elements.length === 0 ? {} : { elements: elements.slice(0, 64) }),
+    ...(slides.size === 0 ? {} : { slides: [...slides.values()] }),
   };
 }
 

@@ -1757,6 +1757,30 @@ describe("Turning a scratch Project into a Project", () => {
     return decodeProject({ ...makeProject(ids.work, "0/1", { type: "work" }), origin: "scratch" });
   }
 
+  it("keeps Code scratch access private and the binding unchanged through promotion", () => {
+    const scratch = createProject({
+      type: "code",
+      origin: "scratch",
+      id: ids.code,
+      name: "Prototype",
+      rank: decodeProjectRank("0/1"),
+      binding: root,
+      revisionId: ids.revision1,
+      actor,
+      createdAt,
+    });
+    expect(scratch.codeAccessPersistence).toBe("current-session");
+    expect(scratch.crossProjectThreadReads).toBe("disabled");
+    expect(scratch.extraFolders).toBeUndefined();
+    const { origin: _origin, ...kept } = scratch;
+    const promoted = promoteScratchProject(scratch, "  App  ", updatedAt);
+    expect(promoted).toEqual({ ...kept, name: "App", version: 2, updatedAt });
+    expect(promoted.bindingHistory).toBe(scratch.bindingHistory);
+    expect(() => promoteScratchProject(promoted, "Again", updatedAt)).toThrow(
+      ProjectPolicyRejected,
+    );
+  });
+
   it("keeps the folder, its binding history and every setting, and drops only the scratch mark", () => {
     const scratch = scratchProject();
     if (scratch.type !== "work") throw new Error("Expected a Work Project");

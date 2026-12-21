@@ -92,7 +92,7 @@ describe("default modes on a browser the host's own person paired", () => {
       />,
     );
 
-    const picker = await screen.findByRole("combobox", { name: "Default mode for new threads" });
+    const picker = await screen.findByRole("combobox", { name: "Default access for new threads" });
     expect(picker).toHaveTextContent("Ask first");
     await chooseSelectFieldOption(user, picker, "Full access");
     expect(execute).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe("default modes on a browser the host's own person paired", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: "Default mode for new threads" }),
+        screen.getByRole("combobox", { name: "Default access for new threads" }),
       ).toHaveTextContent("Full access"),
     );
     expect(screen.queryByText(/unlock/i)).toBeNull();
@@ -161,7 +161,7 @@ describe("default modes on a browser the host's own person paired", () => {
       />,
     );
 
-    const picker = await screen.findByRole("combobox", { name: "Default mode for new threads" });
+    const picker = await screen.findByRole("combobox", { name: "Default access for new threads" });
     await waitFor(() => expect(picker).toHaveTextContent("Ask first"));
     await user.click(picker);
     expect(await screen.findByRole("option", { name: "Plan" })).toBeVisible();
@@ -191,7 +191,7 @@ describe("default modes on a browser the host's own person paired", () => {
     );
 
     expect(
-      await screen.findByRole("combobox", { name: "Default mode for new threads" }),
+      await screen.findByRole("combobox", { name: "Default access for new threads" }),
     ).toBeDisabled();
   });
 
@@ -293,7 +293,7 @@ describe("default modes on a browser the host's own person paired", () => {
       />,
     );
 
-    const picker = await screen.findByRole("combobox", { name: "Default mode for new threads" });
+    const picker = await screen.findByRole("combobox", { name: "Default access for new threads" });
     await chooseSelectFieldOption(user, picker, "Auto");
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(

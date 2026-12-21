@@ -5,6 +5,11 @@ import {
 } from "./canvasSpreadsheetFormula";
 import {
   canvasCarriesNoLaterFloor,
+  canvasDesignMarkupHasJsx,
+  CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
+  CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
+  CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -21,6 +26,8 @@ import {
   CANVAS_MAX_MAP_MARKERS,
   CANVAS_MAX_MAP_ROUTE_POINTS,
   CANVAS_MAX_MAP_ROUTES,
+  CANVAS_MAX_WHITEBOARD_CONNECTORS,
+  CANVAS_MAX_WHITEBOARD_ITEMS,
   CANVAS_MAX_DESIGN_FRAMES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_IMAGES,
@@ -79,15 +86,32 @@ import {
   decodeCanvasVersion,
   type CanvasSourceId,
 } from "@octant/contracts/canvas";
+import {
+  designComponentRefusal,
+  designInstancesRefusal,
+  designInstancesSizeRefusal,
+  redrawDesignComponentInstances,
+} from "./canvasDesignComponents";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
+import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
+import { canvasDashboardSheets } from "./canvasDashboardFilters";
 import {
   canvasDashboardColumns,
   isCanvasDashboardCellKind,
   isCanvasDeckSlideKind,
 } from "./canvasDashboardLayout";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "./workConfinementPolicy";
+import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+  canvasBlockProse,
+  canvasDocumentProse,
+  canvasMalformedInlineReferences,
+  canvasPlainReading,
+  canvasUnknownCrossReferences,
+} from "./canvasDocumentPolicy";
 
 const encoder = new TextEncoder();
 
@@ -195,6 +219,9 @@ export type CanvasPolicyRejectionCode =
   | "math-paragraph-budget-exceeded"
   | "chart-label-budget-exceeded"
   | "chart-log-scale-refused"
+  | "spreadsheet-range-rule-refused"
+  | "spreadsheet-tools-version-refused"
+  | "finished-document-version-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -210,6 +237,8 @@ export type CanvasPolicyRejectionCode =
   | "dashboard-cell-kind-refused"
   | "duplicate-dashboard-cell"
   | "dashboard-span-exceeds-columns"
+  | "dashboard-filter-refused"
+  | "dashboard-tools-version-refused"
   | "dangling-layout-child"
   | "repeated-layout-child"
   | "nested-layout-group"
@@ -218,6 +247,8 @@ export type CanvasPolicyRejectionCode =
   | "diagram-group-nesting-cycle"
   | "diagram-group-depth-exceeded"
   | "design-brand-refused"
+  | "design-library-refused"
+  | "design-data-refused"
   | "flow-screens-budget-exceeded"
   | "flow-edges-budget-exceeded"
   | "duplicate-flow-screen"
@@ -245,6 +276,9 @@ export type CanvasPolicyRejectionCode =
   | "deck-slide-frame-missing"
   | "deck-slide-variant-missing"
   | "deck-slide-design-refused"
+  | "deck-slide-layout-refused"
+  | "deck-build-anchor-missing"
+  | "duplicate-deck-build"
   | "block-placed-twice"
   | "map-empty"
   | "map-markers-budget-exceeded"
@@ -253,7 +287,14 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-map-marker-id"
   | "duplicate-map-route-id"
   | "dangling-map-route-marker"
-  | "map-route-points-insufficient";
+  | "map-route-points-insufficient"
+  | "duplicate-whiteboard-section-id"
+  | "whiteboard-self-connector"
+  | "unknown-cross-reference"
+  | "malformed-inline-reference"
+  | "footnote-empty"
+  | "footnote-too-long"
+  | "footnotes-budget-exceeded";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -276,6 +317,12 @@ interface CanvasBudgetInspection {
   readonly payloadBytes: number;
 }
 
+/**
+ * Walks a payload for anything that is not plain JSON and measures it. Depth
+ * is how deeply objects and arrays nest; a value sits at its container's depth,
+ * so a sheet's formula cell, an object in a row's cells, is as deep as any
+ * other container the limit admits.
+ */
 function inspectSafeValue(
   value: unknown,
   depth = 0,
@@ -284,17 +331,14 @@ function inspectSafeValue(
 ): CanvasBudgetInspection {
   try {
     if (value === null || typeof value === "boolean") {
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "string") {
       result.textBytes += encoder.encode(value).byteLength;
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "number") {
       if (!Number.isFinite(value)) reject("unsafe-payload", "Canvas numbers must be finite.");
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (
@@ -347,8 +391,8 @@ function payloadBytes(value: unknown): number {
   }
 }
 
-function inspectCanvasPayload(value: unknown): CanvasBudgetInspection {
-  const inspection = inspectSafeValue(value);
+function inspectCanvasPayload(value: unknown, depth = 0): CanvasBudgetInspection {
+  const inspection = inspectSafeValue(value, depth);
   return { ...inspection, payloadBytes: payloadBytes(value) };
 }
 
@@ -431,6 +475,10 @@ function calculateBudgetUsage(
         break;
       case "mindmap":
         diagramNodes += block.nodes.length;
+        break;
+      case "whiteboard":
+        diagramNodes += block.items.length;
+        diagramEdges += block.connectors?.length ?? 0;
         break;
       case "image":
         imageCount += 1;
@@ -567,6 +615,8 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
       links?: unknown;
       markers?: unknown;
       routes?: unknown;
+      items?: unknown;
+      connectors?: unknown;
     };
     if (block.kind === "image") imageCount += 1;
     if (block.kind === "video") videoCount += 1;
@@ -641,6 +691,17 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
             return "map-route-points-budget-exceeded";
           }
         }
+      }
+    }
+    if (block.kind === "whiteboard") {
+      if (Array.isArray(block.items) && block.items.length > CANVAS_MAX_WHITEBOARD_ITEMS) {
+        return "node-budget-exceeded";
+      }
+      if (
+        Array.isArray(block.connectors) &&
+        block.connectors.length > CANVAS_MAX_WHITEBOARD_CONNECTORS
+      ) {
+        return "edge-budget-exceeded";
       }
     }
     if (block.kind === "er") {
@@ -1082,7 +1143,10 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "swimlane") validateSwimlane(block);
     if (block.kind === "mindmap") validateMindmap(block);
     if (block.kind === "mockup") validateMockup(block, definition.schemaVersion);
-    if (block.kind === "design") validateDesign(block, definition.provenance.mode);
+    if (block.kind === "design") {
+      validateDesign(block, definition.provenance.mode);
+      validateDesignData(block, definition.blocks);
+    }
     if (block.kind === "image") validateImageSource(block, definition.provenance.mode);
     if (block.kind === "flow") validateFlow(block, definition.blocks);
     if (block.kind === "deck") validateDeck(block, definition.blocks);
@@ -1093,6 +1157,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "math") validateMath(block);
     if (block.kind === "metric") validateMetric(block);
     if (block.kind === "map") validateMap(block);
+    if (block.kind === "whiteboard") validateWhiteboard(block);
   }
   validateDashboards(definition);
   validateLayoutGroups(definition);
@@ -1154,6 +1219,45 @@ function validateDashboards(definition: CanvasDefinition): void {
         );
       }
     }
+    if (block.filters !== undefined) validateDashboardFilters(block, definition);
+  }
+}
+
+/**
+ * A dashboard's filters are columns of the one sheet its charts draw from, so
+ * a reader's pick means the same rows in every chart it reaches. Charts drawn
+ * from no sheet, or from two, leave a filter nothing to agree on, and a column
+ * the sheet does not hold, or one named twice, filters nothing.
+ */
+function validateDashboardFilters(
+  block: Extract<CanvasDefinition["blocks"][number], { readonly kind: "dashboard" }>,
+  definition: CanvasDefinition,
+): void {
+  const sheets = canvasDashboardSheets(block, definition.blocks);
+  const [ref] = sheets;
+  if (ref === undefined || sheets.length > 1) {
+    reject(
+      "dashboard-filter-refused",
+      `Canvas dashboard ${block.blockId} has filters, so its charts must draw from one sheet; they draw from ${String(sheets.length)}.`,
+    );
+  }
+  const sheet = definition.blocks
+    .flatMap((candidate) =>
+      candidate.kind === "spreadsheet" && String(candidate.blockId) === ref.blockId
+        ? candidate.sheets
+        : [],
+    )
+    .find((candidate) => String(candidate.sheetId) === ref.sheetId);
+  const named = new Set<string>();
+  for (const columnId of block.filters ?? []) {
+    const id = String(columnId);
+    if (sheet?.columns.some((column) => String(column.id) === id) !== true || named.has(id)) {
+      reject(
+        "dashboard-filter-refused",
+        `Canvas dashboard ${block.blockId} filters by column ${id}, which its sheet does not hold or which it names twice.`,
+      );
+    }
+    named.add(id);
   }
 }
 
@@ -1236,8 +1340,8 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
  * A brand is chosen with `theme: "brand"` and holds only values that may be
  * written into a frame's stylesheet. Either half without the other would draw
  * as something the author did not write, so each is refused alone. A running
- * design is served as the author's own page, which the reader's renderer does
- * not write tokens into, so it cannot take a brand.
+ * design takes its brand too: the host writes the same checked tokens into
+ * the page it serves, ahead of the author's stylesheet.
  */
 function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
   if (block.brand === undefined) {
@@ -1255,12 +1359,6 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
       `Canvas design ${block.blockId} declares brand tokens; choose theme "brand" to draw with them.`,
     );
   }
-  if (block.runsScript === true) {
-    reject(
-      "design-run-refused",
-      `Canvas design ${block.blockId} runs script and is drawn as its own page; leave out its brand and style it in the design.`,
-    );
-  }
   // A brand may name a face the design declares, which travels with it.
   const declared = designDeclaredFamilies(block.fonts);
   for (const [name, value] of Object.entries(block.brand)) {
@@ -1268,6 +1366,37 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
     if (refusal !== undefined) {
       reject("design-brand-refused", `Canvas design ${block.blockId} brand ${refusal}.`);
     }
+  }
+}
+
+/**
+ * The kit libraries are written into a page only ahead of its own script, so
+ * a design that runs none has nothing to give them, and each is written once.
+ */
+function validateDesignLibraries(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
+  const libraries = block.libraries ?? [];
+  // JSX turns into calls to React, so a design written in it names React.
+  if (
+    block.frames.some((frame) => canvasDesignMarkupHasJsx(frame.html)) &&
+    (block.runsScript !== true || !libraries.includes("react"))
+  ) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} has a script written as JSX; set runsScript and name "react" in libraries to run it.`,
+    );
+  }
+  if (libraries.length === 0) return;
+  if (block.runsScript !== true) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names kit libraries but runs no script; set runsScript to use them.`,
+    );
+  }
+  if (new Set(libraries).size !== libraries.length) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} names a kit library twice; name each once.`,
+    );
   }
 }
 
@@ -1339,7 +1468,16 @@ function validateDesign(
       `Canvas design ${block.blockId} runs script at a device size; leave out theme "workspace" and style it in the design.`,
     );
   }
+  // Motion is how long a recording of the running page lasts, so a design
+  // that runs nothing has nothing to record.
+  if (block.motion !== undefined && !runsScript) {
+    reject(
+      "design-run-refused",
+      `Canvas design ${block.blockId} sets motion but runs no script; set runsScript to animate it.`,
+    );
+  }
   validateDesignBrand(block);
+  validateDesignLibraries(block);
   const assetIds = new Set<string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -1394,9 +1532,89 @@ function validateDesign(
       );
     }
     frameIds.add(id);
+    // Drawing a frame's component instances can lengthen it past what was
+    // written, so the drawn frame is measured again.
+    if (frame.html.length > CANVAS_MAX_DESIGN_MARKUP_LENGTH) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} frame ${id} draws its component instances past ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters; place them fewer times or make them smaller.`,
+      );
+    }
     const refusal = canvasDesignMarkupRefusal(frame.html, assetIds, runsScript);
     if (refusal !== undefined) {
       reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
+    }
+  }
+  validateDesignComponents(block, assetIds);
+}
+
+/**
+ * A running design may read the Canvas's own tables and sheets, each under a
+ * name its script asks for. The host writes their values into the page when
+ * it is drawn, so each source must be a table or a sheet in this same
+ * Canvas, named once, and only a page that runs a script can read them.
+ */
+function validateDesignData(
+  block: Extract<CanvasBlock, { readonly kind: "design" }>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): void {
+  const sources = block.data ?? [];
+  if (sources.length === 0) return;
+  if (block.runsScript !== true) {
+    reject(
+      "design-data-refused",
+      `Canvas design ${block.blockId} reads tables or sheets but runs no script; set runsScript to read them.`,
+    );
+  }
+  const names = new Set<string>();
+  for (const source of sources) {
+    if (names.has(source.name)) {
+      reject(
+        "design-data-refused",
+        `Canvas design ${block.blockId} names the data source ${source.name} twice.`,
+      );
+    }
+    names.add(source.name);
+    const target = blocks.find((candidate) => candidate.blockId === source.blockId);
+    if (target === undefined || (target.kind !== "table" && target.kind !== "spreadsheet")) {
+      reject(
+        "design-data-refused",
+        `Canvas design ${block.blockId} data source ${source.name} must name a table or a sheet in this Canvas.`,
+      );
+    }
+  }
+}
+
+/**
+ * A design's components are static markup with one root and named slots, and
+ * every instance in its frames names one of them, never inside another.
+ */
+function validateDesignComponents(
+  block: Extract<CanvasBlock, { readonly kind: "design" }>,
+  assetIds: ReadonlySet<string>,
+): void {
+  const componentIds = new Set<string>();
+  for (const component of block.components ?? []) {
+    const id = String(component.componentId);
+    if (componentIds.has(id)) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} defines the component ${id} twice.`,
+      );
+    }
+    componentIds.add(id);
+    const refusal = designComponentRefusal(component, assetIds);
+    if (refusal !== undefined) {
+      reject("design-markup-refused", `Canvas design ${block.blockId} component ${id} ${refusal}`);
+    }
+  }
+  for (const frame of block.frames) {
+    const refusal = designInstancesRefusal(frame.html, componentIds);
+    if (refusal !== undefined) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+      );
     }
   }
 }
@@ -1518,6 +1736,7 @@ function validateDeck(
         );
       }
     }
+    if (placed !== undefined) validateDeckSlideDress(name, slide, placed);
     if (placed?.kind === "mockup") {
       if (placed.variants !== undefined && slide.variantId === undefined) {
         reject(
@@ -1534,6 +1753,63 @@ function validateDeck(
           `${name} shows variant ${String(slide.variantId)}, which mockup ${String(slide.blockId)} does not declare.`,
         );
       }
+    }
+  }
+}
+
+/**
+ * A slide's layout, takeaway, and builds fit what it shows. A design slide
+ * lays itself out with the kit's classes and states its own takeaway, so it
+ * takes neither a layout nor a takeaway; a big number is a metric's value.
+ * Every build names an anchor the slide draws, once: a `data-octant-id` in
+ * the design's frame, or a node, edge, group, series, or row of a typed
+ * block. A build that named nothing would be a step that shows nothing.
+ */
+function validateDeckSlideDress(
+  name: string,
+  slide: Extract<CanvasBlock, { readonly kind: "deck" }>["slides"][number],
+  placed: CanvasBlock,
+): void {
+  if (placed.kind === "design" && slide.layout !== undefined) {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} gives design slide ${String(slide.slideId)} a layout; a design slide lays itself out with the slide kit's classes.`,
+    );
+  }
+  if (placed.kind === "design" && slide.takeaway !== undefined) {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} gives design slide ${String(slide.slideId)} a takeaway; write it on the slide itself.`,
+    );
+  }
+  if (slide.layout === "big-number" && placed.kind !== "metric") {
+    reject(
+      "deck-slide-layout-refused",
+      `${name} draws slide ${String(slide.slideId)} as a big number, which shows a metric's value; it shows a ${placed.kind} block.`,
+    );
+  }
+  if (slide.builds === undefined) return;
+  const frame =
+    placed.kind === "design"
+      ? placed.frames.find((candidate) => String(candidate.frameId) === String(slide.frameId))
+      : undefined;
+  const anchors = canvasDeckBuildAnchors(placed, frame?.html);
+  const seen = new Set<string>();
+  for (const build of slide.builds) {
+    if (seen.has(build.anchor)) {
+      reject(
+        "duplicate-deck-build",
+        `${name} reveals ${build.anchor} twice on slide ${String(slide.slideId)}.`,
+      );
+    }
+    seen.add(build.anchor);
+    if (!anchors.has(build.anchor)) {
+      reject(
+        "deck-build-anchor-missing",
+        anchors.size === 0
+          ? `${name} builds slide ${String(slide.slideId)}, but a ${placed.kind} slide has nothing to reveal step by step.`
+          : `${name} builds ${build.anchor} on slide ${String(slide.slideId)}, which the slide does not draw.`,
+      );
     }
   }
 }
@@ -2841,6 +3117,53 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
 }
 
 /**
+ * A whiteboard names each item, connector, and section once, and a connector
+ * joins two different items the board holds: a line to nothing, or from an
+ * item to itself, draws as a stray mark rather than a relation.
+ */
+function validateWhiteboard(block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>): void {
+  const items = new Set<string>();
+  for (const item of block.items) {
+    const id = String(item.itemId);
+    if (items.has(id)) {
+      reject("duplicate-node-id", `Canvas whiteboard ${block.blockId} repeats item ${id}.`);
+    }
+    items.add(id);
+  }
+  const connectors = new Set<string>();
+  for (const connector of block.connectors ?? []) {
+    const id = String(connector.connectorId);
+    if (connectors.has(id)) {
+      reject("duplicate-edge-id", `Canvas whiteboard ${block.blockId} repeats connector ${id}.`);
+    }
+    connectors.add(id);
+    if (!items.has(String(connector.from)) || !items.has(String(connector.to))) {
+      reject(
+        "dangling-edge",
+        `Canvas whiteboard ${block.blockId} connects an item it does not hold.`,
+      );
+    }
+    if (connector.from === connector.to) {
+      reject(
+        "whiteboard-self-connector",
+        `Canvas whiteboard ${block.blockId} connects an item to itself.`,
+      );
+    }
+  }
+  const sections = new Set<string>();
+  for (const section of block.sections ?? []) {
+    const id = String(section.sectionId);
+    if (sections.has(id)) {
+      reject(
+        "duplicate-whiteboard-section-id",
+        `Canvas whiteboard ${block.blockId} repeats section ${id}.`,
+      );
+    }
+    sections.add(id);
+  }
+}
+
+/**
  * A map names geographic markers and routes. Marker and route ids must be
  * unique within the block, every route must resolve to at least two points
  * (either explicit coordinates or markers the block declares), and a map with
@@ -2956,6 +3279,92 @@ function enforceBudgets(usage: CanvasBudgetUsage): void {
  * cycles, accessors, prototype pollution, and hostile depth fail closed even
  * when a caller has bypassed TypeScript types.
  */
+/**
+ * A sheet's tools (a column's validation or total, banding, and data bars)
+ * need Canvas schema version 41, and a column's range rule names a minimum, a
+ * maximum, or both, with its minimum not above its maximum. The policy checks
+ * both rather than the decode, because every Canvas contract loads with the
+ * app and a check here costs the start-up nothing; the host refuses such a
+ * sheet before it is written.
+ */
+function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
+  const older = definition.schemaVersion < CANVAS_SHEET_TOOLS_SCHEMA_VERSION;
+  for (const block of definition.blocks) {
+    if (block.kind !== "spreadsheet") continue;
+    for (const sheet of block.sheets) {
+      if (
+        older &&
+        (sheet.banded !== undefined ||
+          sheet.dataBars !== undefined ||
+          sheet.columns.some(
+            (column) => column.validation !== undefined || column.total !== undefined,
+          ))
+      ) {
+        reject(
+          "spreadsheet-tools-version-refused",
+          `Canvas spreadsheet ${block.blockId}: sheet validation, totals, banding, and data bars require Canvas schema version ${String(CANVAS_SHEET_TOOLS_SCHEMA_VERSION)}.`,
+        );
+      }
+      for (const column of sheet.columns) {
+        const rule = column.validation;
+        if (rule?.kind !== "range") continue;
+        const { minimum, maximum } = rule;
+        if (
+          (minimum === undefined && maximum === undefined) ||
+          (minimum !== undefined && maximum !== undefined && minimum > maximum)
+        ) {
+          reject(
+            "spreadsheet-range-rule-refused",
+            `Canvas spreadsheet ${block.blockId}: column ${column.label} on sheet ${sheet.name} has a range rule with no bound or a minimum above its maximum.`,
+          );
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A document setup and a figure caption need Canvas schema version 39. The
+ * policy refuses them under an older declared version, as it does a sheet's
+ * tools, so the contracts the window loads at start-up do not grow.
+ */
+function validateFinishedDocumentVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) => "figure" in candidate && candidate.figure !== undefined,
+  );
+  if (definition.document === undefined && block === undefined) return;
+  const what =
+    block === undefined
+      ? "Canvas document setup"
+      : `Canvas block ${block.blockId}: a figure caption`;
+  reject(
+    "finished-document-version-refused",
+    `${what} requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+  );
+}
+
+/**
+ * A dashboard's filters and a chart's small multiples need Canvas schema
+ * version 42. The policy refuses them under an older declared version, as it
+ * does a sheet's tools, so the contracts the window loads at start-up do not
+ * grow.
+ */
+function validateDashboardToolsVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) =>
+      (candidate.kind === "dashboard" && candidate.filters !== undefined) ||
+      (candidate.kind === "chart" && candidate.smallMultiples !== undefined),
+  );
+  if (block !== undefined) {
+    reject(
+      "dashboard-tools-version-refused",
+      `Canvas block ${block.blockId}: dashboard filters and small multiples require Canvas schema version ${String(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION)}.`,
+    );
+  }
+}
+
 export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const rawInspection = inspectCanvasPayload(input);
   if (rawInspection.maxDepth > CANVAS_MAX_DEPTH) {
@@ -2968,7 +3377,36 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
     reject("payload-budget-exceeded", `Canvas payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`);
   }
 
-  const definition = decodeDefinitionOrReject(input);
+  const decoded = decodeDefinitionOrReject(input);
+  // A design's instances are stored as drawn from its components, so an edit
+  // to a component reaches every instance whoever made it. What they would
+  // draw is measured first, so a component placed many times is refused
+  // before it is drawn.
+  for (const block of decoded.blocks) {
+    if (block.kind !== "design" || block.components === undefined) continue;
+    for (const frame of block.frames) {
+      const refusal = designInstancesSizeRefusal(frame.html, block.components);
+      if (refusal !== undefined) {
+        reject(
+          "design-markup-refused",
+          `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+        );
+      }
+    }
+  }
+  const definition = decoded.blocks.some(
+    (block) => block.kind === "design" && block.components !== undefined,
+  )
+    ? {
+        ...decoded,
+        blocks: decoded.blocks.map((block) =>
+          block.kind === "design" ? redrawDesignComponentInstances(block) : block,
+        ),
+      }
+    : decoded;
+  validateFinishedDocumentVersion(definition);
+  validateSpreadsheetSheetTools(definition);
+  validateDashboardToolsVersion(definition);
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
   const normalizedBlocks = hasSpreadsheet
     ? definition.blocks.map((block) =>
@@ -3005,8 +3443,86 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const decodedInspection = inspectCanvasPayload(normalizedDefinition);
   const usage = calculateBudgetUsage(normalizedDefinition, decodedInspection);
   validateCrossReferences(normalizedDefinition);
+  validateDocumentReferences(normalizedDefinition);
   enforceBudgets(usage);
   return normalizedDefinition;
+}
+
+/**
+ * From the finished-document version on, text that links to a block by
+ * `#block-<blockId>` must name a block of the document, so a reference never
+ * points at nothing. From the inline-reference version on, an `octant:`
+ * address must be an inline link naming a Canvas or a thread. Each block is
+ * held to the version it declares, as a diagram's roles are: a revision
+ * re-declares an older document at the current version, and the blocks it
+ * leaves as they were keep their links as they were written.
+ */
+function validateDocumentReferences(definition: CanvasDefinition): void {
+  if (definition.schemaVersion < CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const declared = new Map(
+    definition.blocks.map((block) => [String(block.blockId), block.schemaVersion]),
+  );
+  const since = (blockId: string, version: number) => (declared.get(blockId) ?? 0) >= version;
+  const unknown = canvasUnknownCrossReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
+  if (unknown !== undefined) {
+    reject(
+      "unknown-cross-reference",
+      `Canvas block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
+    );
+  }
+  validateFootnotes(definition, (blockId) =>
+    since(blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
+  if (definition.schemaVersion < CANVAS_INLINE_REFERENCES_SCHEMA_VERSION) return;
+  const malformed = canvasMalformedInlineReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION),
+  );
+  if (malformed !== undefined) {
+    reject(
+      "malformed-inline-reference",
+      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>).`,
+    );
+  }
+}
+
+/**
+ * A note the share reads as plain text must say something and stay within
+ * the share's bounds, and the document holds no more notes than the share
+ * carries. Only notes in blocks written since the finished-document version
+ * count, as their links do.
+ */
+function validateFootnotes(
+  definition: CanvasDefinition,
+  checked: (blockId: string) => boolean,
+): void {
+  if (!definition.blocks.some((block) => canvasBlockProse(block)?.includes("[^") === true)) return;
+  const prose = canvasDocumentProse(definition.blocks);
+  let held = 0;
+  for (const note of prose.footnotes.notes) {
+    if (!checked(note.blockId)) continue;
+    held += 1;
+    if (held > CANVAS_DOCUMENT_MAX_FOOTNOTES) {
+      reject(
+        "footnotes-budget-exceeded",
+        `Canvas holds more than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTES)} footnotes.`,
+      );
+    }
+    const text = canvasPlainReading(note.text, prose).trim();
+    if (text.length === 0) {
+      reject(
+        "footnote-empty",
+        `Canvas block ${note.blockId} defines footnote [^${note.label}] with nothing to read.`,
+      );
+    }
+    if (text.length > CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) {
+      reject(
+        "footnote-too-long",
+        `Canvas block ${note.blockId} writes footnote [^${note.label}] longer than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH)} characters.`,
+      );
+    }
+  }
 }
 
 export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage {
@@ -3015,7 +3531,11 @@ export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage 
 }
 
 export function validateCanvasVersion(input: unknown): CanvasVersion {
-  const rawInspection = inspectCanvasPayload(input);
+  // The envelope holds the definition one level in, so it is measured with
+  // the definition at depth 0: a definition the policy admits alone is
+  // admitted in its version, and a sheet's cells are not refused for the
+  // envelope around them.
+  const rawInspection = inspectCanvasPayload(input, -1);
   if (
     rawInspection.maxDepth > CANVAS_MAX_DEPTH ||
     rawInspection.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES

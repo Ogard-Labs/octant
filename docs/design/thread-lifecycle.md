@@ -4,19 +4,19 @@
 
 ## Modes: Chat, Work, and Code
 
-Modes are server-enforced domain policy, not renderer flags. Chat and Work can
-be disabled in settings; Code is always available; disabling a mode never
-deletes its data.
+Desktop, the paired browser and the phone offer one **New thread** action
+and one list of the ordinary conversations the host lets the person see.
+Chat, Work and Code remain host policies. They govern the stored thread,
+its commands and layout. Opening a row restores its original kind, history,
+Project, files and permissions. A saved view cannot convert a thread or
+grant access. Navigator's private conversation stays out of this list.
 
-The shell shows two modes, **Work** and **Code**. Work presents the Chat and
-Work domains together: one sidebar lists both kinds of thread and Project, and
-a new-thread composer chooses **Chat** (creates a Chat thread, no folder) or
-**In a folder** (creates a Work thread bound to a Project root). The choice is
-only which create command the composer sends; the active server mode still
-follows the thread or draft on screen, each row opens in its own mode and
-reaches its own kind's commands, and nothing in the renderer can turn a Chat
-into Work or a Work thread into Chat. Settings' Chat and Work switches still
-gate their domains: with one off, the composer offers only the other kind.
+New general-purpose threads use Code. An existing Project or a restored
+draft can still require its original route. The [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
+also keeps the existing upload path for a first message with files.
+Code remains available. Desktop Settings calls the Chat and Work switches
+**Text conversations** and **Older folder threads**. The host still enforces
+each switch independently and keeps the data when a switch is off.
 
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +24,14 @@ gate their domains: with one off, the composer offers only the other kind.
 | **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
 | **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
-A No-project Chat thread can be filed into a Chat Project from its thread menu
+A plain-folder thread can also have [separate repository grants](code-worktrees.md#repository-identity).
+Each selection stays with the thread, its Project binding and primary
+checkout. Attaching a repository leaves the conversation in place and
+agent access off. On a direct desktop turn with a grant, the host isolates
+the provider session and checks the grant again throughout the turn.
+Revocation stops further access without erasing earlier messages.
+
+An ordinary Chat without a Project can be filed into a Chat Project from its thread menu
 (**Move to Project…**), picking one or creating it there. The move is the
 server's `move-chat-thread` command: it keeps the thread's kind, history, and
 settings, accepts only an active Chat Project, and adds no filesystem, shell, or
@@ -311,9 +318,9 @@ even where a remembered approval would cover the command otherwise. Network egre
 Guarded and Reviewed follow the Project's egress rules, so a host those
 rules do not allow is refused; at Full access the network is open.
 
-Chat's missing filesystem and shell authority is withheld, and by rule, not
-only in today's build: a Chat session is acquired on its per-thread scratch
-directory, and nothing a provider asks for in Chat is anyone's to approve, so
+Chat always withholds filesystem and shell authority. An ordinary Chat
+session starts in its per-thread scratch directory. Nothing a provider
+asks for in Chat is anyone's to approve, so
 every approval request is declined at the agent. A provider sandbox that only
 blocks writes is not enough, because reads never escalate. Pi starts with no
 built-in tools. OpenCode and ACP agents launch confined with process exec and
@@ -336,6 +343,84 @@ servers, plugins, and apps stay as the person's Codex config has them. A server 
 which Chat's no-filesystem rule does not cover, and the switch says so. Octant-managed tools (research,
 Canvas) are unaffected; they run on the host, not in the provider's
 environment.
+
+### Tools off for a folderless conversation
+
+An authenticated local window can explicitly choose **Tools off** at
+creation. The host stores `toolsOff: true` on the existing Chat thread, with no
+Project, and keeps that choice and the provider and model fixed on replay.
+Absence preserves ordinary Chat. This adds no thread kind or composer mode
+and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
+
+The local desktop offers **Turn tools off** in a new unbound draft. It
+shows only the text field and a model choice for sending. Incompatible
+accounts carry a reason. It keeps the restriction across model changes,
+navigation and refusals. An unsent isolated draft stays in the window until
+sent, discarded or explicitly returned to tools. The ordinary saved-draft
+format does not encode this restriction. Reopened threads use only the
+dedicated text route. Paired clients cannot send on it.
+
+The hard boundary, even with Strict off, is the person's decision to send
+text without granting any tool or execution authority. Before reading
+conversation text or reserving capacity or spend, the host requires an
+enabled account on an admitted driver and a verified text model in its
+current catalogue. A known context window is required. A model does not
+need to support tools. Eligibility never probes a provider or reads a key.
+
+- **Local Ollama** uses the built-in chat protocol at
+  `http://127.0.0.1:11434` with a discovered, tagged model excluding cloud
+  tags. Existing restricted conversations stay on this path.
+- **Direct APIs** accept OpenAI Responses, Chat Completions and Anthropic
+  Messages. Respect the configured protocol. Automatic selection uses
+  Responses for OpenAI, Chat Completions for compatible endpoints including
+  Gemini at `https://generativelanguage.googleapis.com/v1beta/openai/`, and
+  Messages for Anthropic-compatible accounts. Use HTTPS outside loopback.
+  Only loopback can omit authentication. Resolve one account API key through
+  the host broker after admission. No sign-in refresh, ambient credentials,
+  redirects, protocol retries or fallback are allowed.
+- **Agent runtimes** remain unavailable while their sessions, extensions
+  or native tools can run outside this request boundary. Report the reason
+  before creating a thread.
+
+On creation the host pins a direct account's normalized destination, protocol,
+authentication method and applicable API version with a digest. Never journal
+the URL or key. Recheck before reading history, before credential lookup and
+again before sending. Changing the destination under the same account ID
+requires a new conversation. Tools off still sends the conversation to the
+chosen service. The host trusts that service to serve its model and cannot
+attest to where or how the service computes a reply.
+
+Each request carries the current message and completed text exchanges from
+the same conversation. The service never acquires scratch, loads memory or
+hooks, offers built-in or native tools, or passes credentials, attachments,
+connectors, browser, shell, files or delegation to a runtime. It opens no
+provider session and buffers the response until validated. Never publish
+or replay reasoning metadata, provider state or tool calls. An unexpected
+tool request fails the turn without exposing any of the reply. A repeated
+submission returns the stored turn. Ordinary Chat commands, retries, resume,
+automatic restart, moves and forks cannot continue the conversation. Use a
+new thread for a different choice.
+
+The host accepts `create-tools-off-chat-thread` and `send-tools-off-chat-turn`
+through the Chat command route. Older hosts reject these commands. The
+ordinary command decoder never accepts them, and omitting the choice on a
+later request cannot restore ordinary authority. Even a fully paired device
+cannot create or send. The host person's windows and fully paired devices
+can read the conversation. Restricted readers cannot find its title or
+text through search, navigation or Active Work.
+
+The host rechecks the window, conversation, model and spend ceiling
+immediately before dispatch. For direct requests reserve the serialized
+UTF-8 byte count plus the output token limit. An active monetary ceiling
+blocks a request whose cost cannot be bounded up front. A refusal releases
+unused reservations. Record reported tokens, cache counts and charges
+against the thread even if the reply is withheld. Rebuilding the usage
+ledger never resends a message. Queue recovery, routines, child admission,
+external tools, context transfers and background work check the saved choice
+before using a thread. A paired browser acting as the host's person shows these
+threads read-only. It omits the sharing action. A phone or browser cannot
+turn an ordinary draft into a Tools off conversation by choosing a model
+or leaving out a folder.
 
 ## Integrations in Work
 
@@ -561,8 +646,10 @@ back is gated as the in-place restore it performs.
 ## Thread hierarchy, finish receipts, and Done
 
 Threads form one real hierarchy (Project → thread → linked or child thread).
-Work and Code have server-derived thread boards (Ready / In progress / Waiting /
-Done); Chat has no board. The Agents page's Active work lists what is not Done
+The host derives Ready, In progress, Waiting and Done separately for Work
+and Code. The desktop [Board](workspace.md#boards-and-integrations)
+combines both projections. A Chat conversation has no delivery state and
+receives no synthetic card. The Agents page's Active work lists what is not Done
 across both and across computers in the boards' own states
 ([Workspace: Active work](workspace.md#active-work)). Code lists active
 open and draft pull requests from
@@ -804,9 +891,9 @@ step's run, and only the run continues it:
 
 - **Modes are server-enforced.** Chat, Work, and Code are server-enforced
   domain modes, not renderer flags. Code is always available; disabling Chat or
-  Work never deletes their data. The shell presents Chat and Work as one
-  visible Work mode beside Code: its new-thread composer chooses Chat (no
-  folder) or Work in a folder, and the server keeps both domains unchanged.
+  Work never deletes their data. Every client opens the enabled kinds the
+  host permits from one list. A row's original kind selects the command and
+  layout.
   The server enforces Work and Code as a focus: which surfaces and tool sets
   a thread starts with, under one shared
   [guardrail level](approvals.md#guardrail-levels-and-strict), not as different authority
@@ -814,10 +901,12 @@ step's run, and only the run continues it:
   created with; the choice never converts a thread, and moving work between
   Work and Code is a person's choice
   ([Modes](../architecture.md#modes-chat-work-and-code)).
-- **A scratch folder is an ordinary Work Project.** A thread started with No
-  project gets a Work Project bound to a new folder the host made
-  ([Scratch folders](workspace.md#scratch-folders)). Its authority is exactly
-  a Work thread's at its level, rooted at that folder: outside it asks below
+- **A private working folder belongs to one thread.** New tool-enabled
+  threads without a Project request a private Code checkout. The phone
+  uses the Work upload path for a first message with attachments. Older
+  Work requests keep their original binding
+  ([Scratch folders](workspace.md#scratch-folders)). Access follows
+  the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
   scratch folders are outside like any other folder. **Turn into project**
   drops the scratch mark in place and changes neither the binding nor the

@@ -88,7 +88,14 @@ export const dockModuleInputs = {
     "windowCapability",
     "workFileListingClient",
   ],
-  document: ["codeClient", "serverUrl", "subject", "windowCapability", "writtenDocumentPath"],
+  document: [
+    "codeClient",
+    "onOpenFile",
+    "serverUrl",
+    "subject",
+    "windowCapability",
+    "writtenDocumentPath",
+  ],
   plan: ["planClient", "subject"],
   delivery: ["shipClient", "subject"],
   review: [

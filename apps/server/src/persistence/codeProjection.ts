@@ -729,6 +729,23 @@ export function readCodeSettings(connection: SqliteConnection): ProjectedCodeSet
   };
 }
 
+/** Erasure clears the thread projection but does not release the private folder. */
+export function codeProjectHasThreadHistory(
+  connection: SqliteConnection,
+  projectId: ProjectId,
+): boolean {
+  return (
+    connection
+      .prepare(`
+    SELECT 1 FROM code_thread_projection WHERE project_id = ?
+    UNION ALL
+    SELECT 1 FROM thread_purge_tombstone WHERE mode = 'code' AND project_id = ?
+    LIMIT 1
+  `)
+      .get(projectId, projectId) !== undefined
+  );
+}
+
 export function readCodeThread(
   connection: SqliteConnection,
   threadId: CodeThreadId,

@@ -9,12 +9,13 @@ import {
   decodeFolderSelectionResult,
 } from "@octant/contracts/folder-browse";
 import type { CodeCommand } from "@octant/contracts/code";
-import { decodeProjectSummary } from "@octant/contracts/projects";
+import { decodeProject, decodeProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkThread } from "@octant/contracts/work-threads";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { RemoteCodeThreadStart } from "./RemoteThreadStart";
 import {
   createNewTaskDrafts,
   NewTaskDraftsContext,
@@ -896,6 +897,180 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(screen.queryByRole("button", { name: "Start from a terminal session" })).toBeNull();
   });
 
+  it("keeps the draft, model and access across Projects and creates a fresh private checkout only on send", async () => {
+    const user = userEvent.setup();
+    const active = [
+      project,
+      decodeProjectSummary({
+        ...project,
+        id: "80000000-0000-4000-8000-000000000023",
+        name: "Private notes",
+        origin: "scratch",
+      }),
+    ];
+    const createScratchProject = vi.fn(async (input: { projectId: string }) => {
+      const made = decodeProjectSummary({ ...project, id: input.projectId, origin: "scratch" });
+      active.push(made);
+      if (made.type !== "code") throw new Error("Expected a private folder.");
+      const { bindingRevisionId, ...summary } = made;
+      return {
+        project: decodeProject({
+          ...summary,
+          bindingHistory: [
+            {
+              revisionId: bindingRevisionId,
+              revision: 1,
+              currentBinding: made.binding,
+              actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+              changedAt: made.createdAt,
+            },
+          ],
+        }),
+      };
+    });
+    const projectClient = {
+      createScratchProject,
+      bootstrap: async () => ({
+        active,
+        archived: [],
+        availability: active.map((item) => ({
+          projectId: item.id,
+          status: "available",
+          observedAt: settings.updatedAt,
+        })),
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    const execute = vi.fn(async (command: CodeCommand) => {
+      if (command.kind === "prepare-code-project-checkout")
+        return {
+          kind: "checkout-prepared",
+          bindingRevisionId: "80000000-0000-4000-8000-000000000002",
+          checkout: {
+            id: "80000000-0000-4000-8000-000000000003",
+            repositoryId: `repo_${"a".repeat(64)}`,
+            kind: "plain-folder",
+            availability: "available",
+            head: { kind: "none" },
+          },
+        };
+      if (command.kind === "create-code-thread")
+        return { kind: "thread-created", thread: command.thread };
+      throw new Error("Unexpected Git operation");
+    });
+    const startThreadTurn = vi.fn(async () => true);
+    const allowed = { ...settings, requireGitRepository: false };
+    const controller = {
+      bootstrap: { settings: allowed },
+      execute,
+      lastExecuteError: { current: undefined },
+      startThreadTurn,
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const groups = [
+      {
+        instance: { id: allowedProvider, displayName: "Local" },
+        sections: [{ models: [{ model: { id: "gpt", displayName: "Writer" } }] }],
+      },
+    ] as unknown as typeof providerGroups;
+    render(
+      <RemoteCodeThreadStart
+        actsAsHostPerson
+        connected
+        codeClient={{ bootstrap: async () => ({ settings: allowed }) as never }}
+        controller={controller}
+        onCreated={vi.fn()}
+        projectClient={projectClient}
+        providerGroups={groups}
+        workspace={{ currentProjectId: project.id }}
+      />,
+    );
+    const opener = await screen.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Plan the holiday",
+    );
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Model for the new thread" }),
+      /Writer/,
+    );
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Access for the new thread" }),
+      "Plan",
+    );
+    await user.click(screen.getByRole("combobox", { name: "Project for the new thread" }));
+    expect(screen.queryByRole("option", { name: "Private notes" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "No project" }));
+    await user.click(opener);
+    expect(createScratchProject).not.toHaveBeenCalled();
+    await user.click(opener);
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the holiday");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(startThreadTurn).toHaveBeenCalledOnce());
+    expect(createScratchProject).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        projectType: "code",
+        hostId: "local",
+        title: "Plan the holiday",
+      }),
+    );
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "create-code-thread",
+        thread: expect.objectContaining({
+          projectId: createScratchProject.mock.calls[0]?.[0].projectId,
+          executionPolicy: "plan",
+          providerInstanceId: allowedProvider,
+          modelId: "gpt",
+          permissionPersistence: "current-session",
+        }),
+      }),
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the unsent draft on a private-folder refusal and never retries in an existing Project", async () => {
+    const user = userEvent.setup();
+    const execute = vi.fn();
+    const createScratchProject = vi.fn(async () => {
+      throw new Error("Host does not support private folders.");
+    });
+    render(
+      <RemoteCodeThreadStart
+        actsAsHostPerson
+        connected
+        codeClient={{ bootstrap: vi.fn() }}
+        controller={{
+          bootstrap: { settings: { ...settings, requireGitRepository: false } } as never,
+          execute,
+          lastExecuteError: { current: undefined },
+          startThreadTurn: vi.fn(),
+        }}
+        onCreated={vi.fn()}
+        projectClient={
+          {
+            createScratchProject,
+            bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+          } as unknown as ProjectClient
+        }
+        providerGroups={providerGroups}
+        workspace={{}}
+      />,
+    );
+    const opener = await screen.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+    const draft = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(draft, "Draft a letter");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Host does not support private folders.");
+    expect(execute).not.toHaveBeenCalled();
+    expect(draft).toHaveValue("Draft a letter");
+  });
+
   it("starts a Work thread from a host terminal session handoff when authorized", async () => {
     const workProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000021",
@@ -953,25 +1128,40 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const user = userEvent.setup();
 
     render(
-      <RemoteWorkThreadStart
+      <RemoteCodeThreadStart
         connected
-        onCreated={onCreated}
+        actsAsHostPerson
+        codeClient={{ bootstrap: vi.fn() }}
+        controller={{
+          bootstrap: undefined,
+          execute: vi.fn(),
+          lastExecuteError: { current: undefined },
+          startThreadTurn: vi.fn(),
+        }}
+        onCreated={vi.fn()}
         projectClient={projectClient}
         providerGroups={providerGroups}
         terminalSessionClient={{ list, history: vi.fn(async () => undefined) }}
-        workThreadClient={{
-          bootstrap: async () => ({ threads: [], settings: undefined }) as never,
-          execute,
+        workspace={{
+          work: {
+            threadClient: {
+              bootstrap: async () => ({ threads: [], settings: undefined }) as never,
+              execute,
+            },
+            turnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" }) as never) },
+            providerGroups,
+            onCreated,
+          },
         }}
       />,
     );
-
+    await user.click(await screen.findByRole("button", { name: "New thread" }));
     await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
     await waitFor(() => expect(list).toHaveBeenCalledWith(workProject.id));
     await user.click(await screen.findByRole("button", { name: /Draft Q4 release notes/ }));
     expect(screen.getByText("Codex: Draft Q4 release notes")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "New thread" }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({

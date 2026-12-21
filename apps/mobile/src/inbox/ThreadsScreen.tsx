@@ -17,6 +17,7 @@ import {
   collectionRows,
   memberView,
   projectActivityId,
+  type CollectionMember,
 } from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { useThreadViews } from "./useThreadViews";
@@ -32,31 +33,26 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { AwayRecap } from "./AwayRecap";
 import { ThreadUndo } from "./ThreadUndo";
 import { ThreadList } from "./ThreadList";
-import { filterThreads, type MobileThreadFilter } from "./threadFilters";
+import { filterThreads, type ThreadRoleFilter } from "./threadFilters";
 import {
   arrangeMobileThreads,
   drawsGroupHeading,
   flattenThreadGroups,
   MOBILE_THREAD_ARRANGEMENTS,
   THREAD_SHELVES,
+  threadRowKey,
+  type ThreadListItem,
   type MobileThreadArrangement,
 } from "./threadArrangement";
-import { threadModeIcon } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 
-export const THREAD_MODE_OPTIONS: ReadonlyArray<{
-  readonly id: MobileThreadFilter["mode"];
-  readonly label: string;
-}> = [
-  { id: "all", label: MOBILE_COPY.allModes },
-  { id: "chat", label: "Chat" },
-  { id: "work", label: "Work" },
-  { id: "code", label: "Code" },
+export const THREAD_ROLE_OPTIONS = [
+  { id: "all", label: "All threads" },
   { id: "coordinators", label: "Coordinators" },
-];
+] as const;
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
@@ -65,8 +61,8 @@ export function ThreadsScreen(props: {
   readonly searchFocusNonce?: number | undefined;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
-  readonly mode: MobileThreadFilter["mode"];
-  readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
+  readonly role: ThreadRoleFilter;
+  readonly onSelectRole: (role: ThreadRoleFilter) => void;
   /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
   readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
@@ -88,7 +84,7 @@ export function ThreadsScreen(props: {
     projectFor,
     projectName,
     isScratchProject,
-    olderSettled,
+    olderSettledByHost,
   } = useMobileThreads();
   const { loadOlderSettled, hostLabel } = useMobileThreadActions();
   useFollowThreadList();
@@ -121,12 +117,13 @@ export function ThreadsScreen(props: {
           ?.filters.find((f) => (saved.id ? f.id === saved.id : f.name === saved.name))
       : undefined;
   const collection = shared.collections.find((c) => c.id === collectionId);
+  const savedUnavailable = saved?.hostId === inboxHostFilter && !active;
   const collectionMissing =
     collectionId !== undefined &&
     (!collection || collection.members.some((m) => !memberView(m, shared.byHost)));
   function applyCollection(id: string) {
     setInboxHostFilter("all");
-    props.onSelectMode("all");
+    props.onSelectRole("all");
     keep({ collectionId: id, saved: undefined, project: "all", search: "" });
     setViewsOpen(false);
   }
@@ -142,28 +139,25 @@ export function ThreadsScreen(props: {
     [shared.byHost, props.arrangement],
   );
   const filteredRows = useMemo(() => {
-    if (saved && saved.hostId === inboxHostFilter && !active) return [];
+    if (savedUnavailable) return [];
     const scoped =
       collectionId === undefined ? rows : collectionRows(rows, collection, shared.byHost);
     return filterThreads(scoped, {
-      mode: props.mode,
+      mode: props.role,
       hostId: inboxHostFilter,
       project: heldProject,
-      saved:
-        active === undefined
-          ? undefined
-          : { hostId: inboxHostFilter, projectIds: active.projectIds },
+      saved: active === undefined ? undefined : { ...active, hostId: inboxHostFilter },
     });
   }, [
     active,
     heldProject,
     inboxHostFilter,
-    props.mode,
+    props.role,
     rows,
     collection,
     collectionId,
     shared.byHost,
-    saved,
+    savedUnavailable,
   ]);
   const shown = useMemo(
     () =>
@@ -182,28 +176,51 @@ export function ThreadsScreen(props: {
       }),
     [isScratchProject, projectName, props.arrangement, shown],
   );
-  const listItems = useMemo(
-    () =>
-      flattenThreadGroups(
-        groups.map((group, index) => ({
+  // A computer in the view may have its first matching row on a later page.
+  const viewHosts = hosts
+    .map((h) => h.hostId)
+    .filter((id) => {
+      if (!ready || savedUnavailable) return false;
+      if (inboxHostFilter !== "all" && id !== inboxHostFilter) return false;
+      if (heldProject !== "all" && id !== heldProject.hostId) return false;
+      const includesHost = (member: CollectionMember) =>
+        member.hostId === id && memberView(member, shared.byHost) !== undefined;
+      if (collectionId && !collection?.members.some(includesHost)) return false;
+      if (shared.focus.collectionId && !shared.focus.collection?.members.some(includesHost))
+        return false;
+      return true;
+    });
+  const olderSettled =
+    shared.focus.active === "urgent"
+      ? 0
+      : viewHosts.reduce((count, id) => count + (olderSettledByHost.get(id) ?? 0), 0);
+  const hasSettledGroup = groups.some((group) => group.id === "settled");
+  const listItems = useMemo<ReadonlyArray<ThreadListItem>>(() => {
+    const items = flattenThreadGroups(
+      groups.map((group, index) => ({
+        id: group.id,
+        label: drawsGroupHeading({
+          index,
           id: group.id,
-          label: drawsGroupHeading({
-            index,
-            id: group.id,
-            count: group.rows.length,
-            arrangement: props.arrangement,
-          })
-            ? formatScreenshotSafeLabel(group.label)
-            : undefined,
-          rows: group.rows,
-          folded: folded.has(group.id),
-          foldable: THREAD_SHELVES.has(group.id),
-        })),
-        props.selectedKey,
-        olderSettled,
-      ),
-    [folded, groups, olderSettled, props.arrangement, props.selectedKey],
-  );
+          count: group.rows.length,
+          arrangement: props.arrangement,
+        })
+          ? formatScreenshotSafeLabel(group.label)
+          : undefined,
+        rows: group.rows,
+        folded: folded.has(group.id),
+        foldable: THREAD_SHELVES.has(group.id),
+      })),
+      props.selectedKey,
+      olderSettled,
+    );
+    // A view can have its first matching thread on a later page. An
+    // existing folded shelf still owns its button until it is unfolded.
+    if (olderSettled > 0 && !hasSettledGroup) {
+      return [...items, { kind: "older-settled", key: "older-settled", count: olderSettled }];
+    }
+    return items;
+  }, [folded, groups, hasSettledGroup, olderSettled, props.arrangement, props.selectedKey]);
   const toggleGroup = useCallback(
     (groupId: string) => {
       const next = new Set(livePlaceListState.threads.read().folded);
@@ -245,15 +262,7 @@ export function ThreadsScreen(props: {
     selectedProjectStanding.accessLevel !== "read-only" &&
     !selectedProjectStale;
   const searchHosts = new Set(
-    hosts
-      .map((h) => h.hostId)
-      .filter(
-        (id) =>
-          (inboxHostFilter === "all" || id === inboxHostFilter) &&
-          (heldProject === "all" || id === heldProject.hostId) &&
-          (!collectionId || collection?.members.some((m) => m.hostId === id)) &&
-          (!restricted || rows.some((row) => row.hostId === id)),
-      ),
+    viewHosts.filter((id) => !restricted || rows.some((row) => row.hostId === id)),
   );
   const search = useTranscriptSearch(ready ? query : "", searchHosts);
   const messageHits = search.hits;
@@ -264,10 +273,10 @@ export function ThreadsScreen(props: {
       saved === undefined &&
       collectionId === undefined &&
       heldProject === "all" &&
-      props.mode === "all"
+      props.role === "all"
     )
       return searchHitsBesideList(messageHits, shown);
-    const allowed = new Set(filteredRows.map((row) => `${row.hostId}:${row.mode}:${row.threadId}`));
+    const allowed = new Set(filteredRows.map(threadRowKey));
     return searchHitsBesideList(
       messageHits.filter((hit) => allowed.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`)),
       shown,
@@ -281,16 +290,17 @@ export function ThreadsScreen(props: {
     restricted,
     ready,
     heldProject,
-    props.mode,
+    props.role,
   ]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
   const filtered = collectionId !== undefined || inboxHostFilter !== "all" || heldProject !== "all";
-  // The workbench's More menu offers modes and arrangements beside the
+  // The workbench's More menu offers roles and arrangements beside the
   // sidebar, so there their pills show only while one narrows or reorders
   // the list, and the computer and Project pills fit the column on one line.
-  const showModePill = !embedded || props.mode !== "all";
+  const showRolePill =
+    props.role === "coordinators" || (!embedded && rows.some((row) => row.coordinator === true));
   const showArrangementPill = !embedded || props.arrangement !== "status";
 
   const styles = useMemo(
@@ -480,14 +490,14 @@ export function ThreadsScreen(props: {
                 testID="mobile-threads-filter-project"
                 title={MOBILE_COPY.projects}
               />
-              {showModePill ? (
+              {showRolePill ? (
                 <ChoicePill
                   neutral="all"
-                  onSelect={props.onSelectMode}
-                  options={THREAD_MODE_OPTIONS}
-                  selected={props.mode}
-                  testID="mobile-threads-mode"
-                  title={MOBILE_COPY.modes}
+                  onSelect={props.onSelectRole}
+                  options={THREAD_ROLE_OPTIONS}
+                  selected={props.role}
+                  testID="mobile-threads-role"
+                  title="Role"
                 />
               ) : null}
               {showArrangementPill ? (
@@ -547,14 +557,14 @@ export function ThreadsScreen(props: {
             {!(loading && rows.length === 0) &&
             !search.pending &&
             !search.unavailable.length &&
-            groups.length === 0 &&
+            listItems.length === 0 &&
             threadHits.length === 0 ? (
               <EmptyPlace
                 icon="chatbubbles-outline"
                 text={
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty
-                    : query.trim().length > 0 || filtered || props.mode !== "all"
+                    : query.trim().length > 0 || filtered || props.role !== "all"
                       ? MOBILE_COPY.searchNone
                       : MOBILE_COPY.threadsNone
                 }
@@ -578,7 +588,7 @@ export function ThreadsScreen(props: {
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                    icon={threadModeIcon(hit.mode)}
+                    icon="chatbubble-outline"
                     key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
                     label={formatScreenshotSafeLabel(hit.title)}
                     last={index === threadHits.length - 1}
@@ -622,7 +632,18 @@ export function ThreadsScreen(props: {
             />
           )
         }
-        onShowOlderSettled={() => void loadOlderSettled()}
+        hideOlderCount={
+          restricted ||
+          !!collectionId ||
+          !!active ||
+          heldProject !== "all" ||
+          props.role !== "all" ||
+          query.trim().length > 0
+        }
+        onShowOlderSettled={() => {
+          if (!hasSettledGroup && folded.has("settled")) toggleGroup("settled");
+          void loadOlderSettled(new Set(viewHosts));
+        }}
         onToggleGroup={toggleGroup}
         kept={livePlaceListState.threads}
         selectedKey={props.selectedKey}
@@ -634,14 +655,14 @@ export function ThreadsScreen(props: {
         arrangement={props.arrangement}
         onSelectArrangement={props.onSelectArrangement}
         project={heldProject}
-        mode={props.mode}
+        role={props.role}
         projects={projects}
         hostId={inboxHostFilter}
         onClose={() => setViewsOpen(false)}
         onApplyCollection={applyCollection}
         onApply={(hostId, filter) => {
           setInboxHostFilter(hostId);
-          props.onSelectMode(filter.mode);
+          props.onSelectRole("all");
           keep({
             collectionId: undefined,
             saved: { hostId, name: filter.name, ...(filter.id ? { id: filter.id } : {}) },

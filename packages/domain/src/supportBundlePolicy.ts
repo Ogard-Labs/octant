@@ -476,12 +476,22 @@ function crc32(bytes: Uint8Array): number {
 }
 
 /**
+ * One entry of a stored zip: a bundle's text file, or the bytes of a picture
+ * a document package carries.
+ */
+export interface StoredZipEntry {
+  readonly path: string;
+  readonly contents: string | Uint8Array;
+}
+
+/**
  * A zip of the bundle's files, stored without compression: the files are a few
  * hundred kilobytes of text, and a stored archive needs no library and opens
- * in every unzip tool.
+ * in every unzip tool. The Word and PowerPoint exports are packaged the same
+ * way; their pictures are PNGs, already compressed.
  */
 export function buildSupportBundleZip(
-  files: ReadonlyArray<SupportBundleFile>,
+  files: ReadonlyArray<SupportBundleFile | StoredZipEntry>,
   modifiedAt: Date,
 ): Uint8Array {
   const encoder = new TextEncoder();
@@ -501,7 +511,7 @@ export function buildSupportBundleZip(
   };
   for (const file of files) {
     const name = encoder.encode(file.path);
-    const data = encoder.encode(file.contents);
+    const data = typeof file.contents === "string" ? encoder.encode(file.contents) : file.contents;
     const crc = crc32(data);
     const local = header(30 + name.length);
     local.view.setUint32(0, 0x04034b50, true);

@@ -1,3 +1,4 @@
+import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -135,6 +136,7 @@ import { isScratchProject } from "../projects/scratchProject";
 import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ToolsOffDraftComposer, useToolsOffDraft } from "../composer/ToolsOffDraft";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -153,7 +155,6 @@ import {
   serverProjectEntries,
   useServerCodeProjects,
 } from "../projects/serverProjectEntries";
-import { WorkKindSwitch } from "./WorkKindSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { createTerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
@@ -275,7 +276,7 @@ export interface DraftThreadWorkspaceProps {
   ) => Promise<ProjectId | undefined>;
   /**
    * The default folder in effect and the way to get the Project the host keeps
-   * under it. Both present is what puts the "No Project" row in the menu.
+   * under it when the host does not offer a private scratch folder.
    */
   readonly defaultFolder?: string;
   /**
@@ -283,6 +284,8 @@ export interface DraftThreadWorkspaceProps {
    * rather than provisioning the shared default Work Project up front.
    */
   readonly workScratchFolders?: boolean;
+  /** The host can create a private Code folder on send when Git is optional. */
+  readonly codeScratchFolders?: boolean;
   /**
    * Whether Code may start a thread without a Project. Work always may; Code
    * has its own switch beside the Git requirement, because the default folder
@@ -372,10 +375,12 @@ const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
 ];
 
 export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
-  const [workingFolderValid, setWorkingFolderValid] = useState(true);
+  // A rejected path must survive the picker moving between Where and its own
+  // chip. Otherwise hiding developer controls could submit the last valid path.
   const [folderChoice, setFolderChoice] = useState<{
     readonly projectId: string;
     readonly choice: ThreadWorkingFolderChoice;
+    readonly rejected?: string;
   }>();
   const [localProjectId, setLocalProjectId] = useState<ProjectId | undefined>(props.projectId);
   // The shell owns a persisted selection when supplied; refused transitions
@@ -592,7 +597,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // Every create path below names its arguments up to the ones it uses; a
   // terminal session rides after all of them, so it is added here once.
   const createThread: DraftThreadWorkspaceProps["onCreateThread"] = (...args) => {
-    if (!workingFolderValid) return false;
+    if (workingFolder !== undefined && !workingFolderValid) return false;
     // A start that stays on the draft brings the Create from source captured
     // when it was submitted, because the draft's own was already cleared.
     if (args[14] !== undefined) {
@@ -692,11 +697,18 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             selectedProjectLabel ??
             "Selected Project",
         };
+  const codeScratchFolders =
+    props.mode === "code" &&
+    props.codeScratchFolders === true &&
+    props.codeDefaultFolderThreads !== false &&
+    props.coordinator === undefined &&
+    props.onCreateCodeThread !== undefined;
   const scratchFolderEntry: ComposerProjectEntry | undefined =
-    props.mode === "work" && props.workScratchFolders === true
+    codeScratchFolders || (props.mode === "work" && props.workScratchFolders === true)
       ? { kind: "scratch-folder" }
       : undefined;
   const defaultFolderEntry =
+    props.coordinator === undefined &&
     scratchFolderEntry === undefined &&
     props.defaultFolder !== undefined &&
     props.onEnsureDefaultProject !== undefined
@@ -709,7 +721,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           ...(props.mode === "code" && props.codeDefaultFolderThreads !== true
             ? {
                 disabled: true,
-                disabledReason: "Code needs a Git repository. Change this in Code settings.",
+                disabledReason:
+                  "A Git repository is required. Change this in Settings › Threads & files.",
               }
             : {}),
         } satisfies ComposerProjectEntry)
@@ -717,6 +730,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // A selected Project can be cleared without provisioning a folder. Choosing
   // the default folder on a blank draft still provisions it on the host.
   const canClearProject =
+    props.coordinator === undefined &&
     selectedProjectId !== undefined &&
     scratchFolderEntry === undefined &&
     (props.mode === "work" || (props.mode === "code" && props.codeDefaultFolderThreads === true));
@@ -746,15 +760,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     selectedProject !== undefined && selectedProject.type !== "chat"
       ? (selectedProject.workingFolders ?? [])
       : [];
+  const selectedFolder =
+    folderChoice?.projectId === String(selectedProjectId) ? folderChoice : undefined;
+  const workingFolderValid = selectedFolder?.rejected === undefined;
   const workingFolder =
-    folderChoice?.projectId === String(selectedProjectId)
-      ? folderChoice.choice
-      : workingFolders[0] === undefined
-        ? undefined
-        : {
-            workingFolderId: workingFolders[0].id,
-            workingDirectory: decodeThreadWorkingDirectory("."),
-          };
+    selectedFolder?.choice ??
+    (workingFolders[0] === undefined
+      ? undefined
+      : {
+          workingFolderId: workingFolders[0].id,
+          workingDirectory: decodeThreadWorkingDirectory("."),
+        });
   const selectedProjectName =
     selectedProjectId === undefined
       ? undefined
@@ -776,6 +792,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // composer's Workspace control. A Project with no stored habit resolves to
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
+  const developerControls = useProjectDeveloperControls(selectedProjectId);
 
   // Where the thread will start, for the draft's Environment. It is read from
   // the draft alone, so showing it starts nothing on the host.
@@ -806,7 +823,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               folder: selectedServerProject?.folder ?? selectedProjectRoot,
             },
           })}
-      {...(props.mode === "code" && selectedProjectId !== undefined
+      {...(props.mode === "code" &&
+      selectedProjectId !== undefined &&
+      (developerControls ||
+        selectedServerProject !== undefined ||
+        props.branchName !== undefined ||
+        props.startFromOpen === true ||
+        newThreadWorkspace === "managed-worktree")
         ? {
             codeStart: {
               // As the composer's Where decides it: a server thread starts in
@@ -868,29 +891,19 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 
   const footNode = props.foot === undefined ? null : <NewThreadFoot {...props.foot} />;
 
-  const workingFolderChip =
+  const renderWorkingFolder = (inline: boolean) =>
     workingFolder === undefined ? null : (
       <ApprovedWorkingFolderControl
         key={String(selectedProjectId)}
-        onValidityChange={setWorkingFolderValid}
         folders={workingFolders}
         value={workingFolder}
+        rejected={selectedFolder?.rejected}
+        onReject={(rejected) =>
+          setFolderChoice({ projectId: String(selectedProjectId), choice: workingFolder, rejected })
+        }
         onChange={(choice) => setFolderChoice({ projectId: String(selectedProjectId), choice })}
         code={props.mode === "code"}
-      />
-    );
-  // Code draws the folder as the "Subfolder" row of its Where panel, not as a
-  // chip of its own, and keeps it mounted so a typed path survives closing.
-  const subfolderRow =
-    workingFolder === undefined ? null : (
-      <ApprovedWorkingFolderControl
-        key={String(selectedProjectId)}
-        onValidityChange={setWorkingFolderValid}
-        folders={workingFolders}
-        value={workingFolder}
-        onChange={(choice) => setFolderChoice({ projectId: String(selectedProjectId), choice })}
-        code
-        inline
+        inline={inline}
       />
     );
   const codeGroups =
@@ -910,7 +923,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         <ComposerProjectSelector
           {...(props.creating === undefined ? {} : { disabled: props.creating })}
           entries={projectEntries}
-          emphasize={hasCodeModel && selectedProjectId === undefined}
+          emphasize={hasCodeModel && selectedProjectId === undefined && !codeScratchFolders}
           onAddFolder={addFolder}
           {...(defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined
             ? { onOpenCodeSettings: props.onOpenCodeSettings }
@@ -936,7 +949,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(projectSelection === undefined ? {} : { selection: projectSelection })}
           {...(githubProjectSource === undefined ? {} : { github: githubProjectSource })}
         />
-        {props.mode === "code" ? null : workingFolderChip}
+        {props.mode === "code" ? null : renderWorkingFolder(false)}
       </>
     ) : null;
   const addFolderDialog = (
@@ -974,7 +987,30 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     </OctantDialogPresence>
   );
 
+  const toolsOff = useToolsOffDraft(
+    props.mode === "code" &&
+      selectedProjectId === undefined &&
+      props.coordinator === undefined &&
+      props.todoSource === undefined &&
+      createFromSelection === undefined &&
+      props.onCreateCodeThread !== undefined,
+    props.creating === true,
+    props.selectedProviderInstanceId !== undefined && props.selectedModelId !== undefined
+      ? { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId }
+      : undefined,
+  );
   if (props.mode === "code") {
+    if (toolsOff.restricted) {
+      return (
+        <ToolsOffDraftComposer
+          controls={toolsOff}
+          creating={props.creating === true}
+          error={props.errorMessage}
+          onCancel={props.onCancel}
+          onOpenSettings={props.onOpenSettings}
+        />
+      );
+    }
     const coordinatorSettings =
       props.coordinator === undefined ||
       props.coordinator.onChoicesChange === undefined ||
@@ -998,13 +1034,21 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
-        : "No model is available for Code. Review Providers & Models in Settings before sending."
-      : selectedProjectId === undefined
-        ? "Choose a Project. Send starts a Code thread in its folder."
+        : toolsOff.toggle
+          ? "Choose Tools off to use a text-only model, or select a model that supports tools."
+          : "No model is available. Review Providers & Models in Settings before sending."
+      : selectedProjectId === undefined && !codeScratchFolders
+        ? "Choose a Project before sending."
         : undefined;
     const composer = (
       <CodeComposerAdapter
-        {...(nextStep === undefined ? {} : { setupHint: nextStep })}
+        allowNoProject={codeScratchFolders}
+        toolsOffControl={toolsOff.toggle}
+        {...(toolsOff.warning !== undefined
+          ? { setupHint: toolsOff.warning }
+          : nextStep === undefined
+            ? {}
+            : { setupHint: nextStep })}
         {...(projectAvailable && hasCodeModel ? { suggestions: CODE_SUGGESTIONS } : {})}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
@@ -1047,11 +1091,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         folderControl={folderControl}
-        {...(subfolderRow === null
+        {...(workingFolder === undefined
           ? {}
           : {
-              subfolderControl: subfolderRow,
-              subfolderName: String(workingFolder?.workingDirectory ?? "."),
+              renderWorkingFolder,
+              subfolderName: String(workingFolder.workingDirectory),
               subfolderValid: workingFolderValid,
             })}
         {...(props.onChangeCodeNewThreadWorkspace === undefined ||
@@ -1087,7 +1131,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         {...(props.extensionClient === undefined ? {} : { extensionClient: props.extensionClient })}
         onCreateThread={(input) => {
-          if (!workingFolderValid) return false;
+          if (workingFolder !== undefined && !workingFolderValid) return false;
           // A start that stays on the draft brings the source it was submitted
           // with: the draft's own was cleared for the next task meanwhile.
           const submitted =
@@ -1099,7 +1143,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                   ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
                   ...(terminalSession === undefined ? {} : { terminalSession }),
                 };
-          if (props.onCreateCodeThread !== undefined && selectedProjectId !== undefined) {
+          if (selectedProjectId === undefined) {
+            if (!codeScratchFolders || props.onCreateCodeThread === undefined) return false;
+            return props.onCreateCodeThread({ ...submitted, scratch: true }, undefined);
+          }
+          if (props.onCreateCodeThread !== undefined) {
             return props.onCreateCodeThread(
               { ...submitted, ...(workingFolder === undefined ? {} : { workingFolder }) },
               selectedProjectId,
@@ -1540,7 +1588,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             ]}
             startContext={
               <ComposerStartTray
-                {...(props.mode === "chat" ? { kind: <WorkKindSwitch /> } : {})}
                 environment={
                   <DraftContextStrip
                     mode={props.mode}

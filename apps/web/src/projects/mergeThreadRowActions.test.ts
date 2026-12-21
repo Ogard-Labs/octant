@@ -1,38 +1,45 @@
 import { describe, expect, it, vi } from "vitest";
-import { mergeThreadRowActions } from "./mergeThreadRowActions";
+import { mergeThreadRowActions, selectThreadFromRow } from "./mergeThreadRowActions";
 
-describe("merged thread row actions", () => {
-  it("sends each row's action to its own kind's command and nowhere else", () => {
-    const chat = { onArchiveThread: vi.fn(), onPinThread: vi.fn() };
-    const work = { onArchiveThread: vi.fn(), onSnoozeThread: vi.fn() };
-    const merged = mergeThreadRowActions((id) => id.startsWith("chat-"), chat, work);
+describe("commands in a mixed thread list", () => {
+  const thread = { title: "Brief", threadId: "same-id" };
+  const byMode = {
+    chat: { onArchiveThread: vi.fn() },
+    work: { onMoveToProject: vi.fn(), onSetCoordinatorWake: vi.fn() },
+    code: { onSetCoordinator: vi.fn(), onMarkThreadDone: vi.fn(), onOpenPullRequest: vi.fn() },
+  };
 
-    merged.onArchiveThread?.("chat-1");
-    merged.onArchiveThread?.("work-1");
-    merged.onPinThread?.("chat-1", true);
-    merged.onSnoozeThread?.("chat-1", "2026-10-02T09:00:00.000Z");
-    merged.onSnoozeThread?.("work-1", "2026-10-02T09:00:00.000Z");
-
-    expect(chat.onArchiveThread).toHaveBeenCalledExactlyOnceWith("chat-1");
-    expect(work.onArchiveThread).toHaveBeenCalledExactlyOnceWith("work-1");
-    expect(chat.onPinThread).toHaveBeenCalledWith("chat-1", true);
-    // Chat cannot snooze here, so a Chat row's snooze reaches nothing.
-    expect(work.onSnoozeThread).toHaveBeenCalledExactlyOnceWith(
-      "work-1",
-      "2026-10-02T09:00:00.000Z",
-    );
-    expect(merged.onExportThread).toBeUndefined();
+  it("uses the actual row kind for selection and offers only its own commands", () => {
+    const select = vi.fn();
+    for (const mode of ["chat", "work", "code"] as const) {
+      const row = { ...thread, mode };
+      selectThreadFromRow(row, select);
+      expect(select).toHaveBeenLastCalledWith(thread.threadId, mode);
+      expect(mergeThreadRowActions(row, { byMode })).toBe(byMode[mode]);
+    }
+    expect(mergeThreadRowActions(thread, { byMode })).toEqual({});
   });
 
-  it("offers Move to Project only on the rows whose kind can move", () => {
-    const chat = { onArchiveThread: vi.fn() };
-    const work = { onMoveToProject: vi.fn() };
-    const merged = mergeThreadRowActions((id) => id.startsWith("chat-"), chat, work);
-
-    expect(merged.canMoveToProject?.("chat-1")).toBe(false);
-    expect(merged.canMoveToProject?.("work-1")).toBe(true);
-    merged.onMoveToProject?.("work-1", "Brief", "project-a");
-    merged.onMoveToProject?.("chat-1", "Chat", undefined);
-    expect(work.onMoveToProject).toHaveBeenCalledExactlyOnceWith("work-1", "Brief", "project-a");
+  it("scopes folder choices, keeps rename on Code and offers no mutations with Tools off", () => {
+    const folderMove = {
+      folders: [],
+      folderIdForThread: vi.fn(),
+      onAssignFolder: vi.fn(),
+      onRemoveFromFolder: vi.fn(),
+    };
+    const list = { byMode, onStartRenameThread: vi.fn(), folderMove, folderMode: "work" } as const;
+    expect(mergeThreadRowActions({ ...thread, mode: "code" }, list)).toEqual({
+      ...byMode.code,
+      onStartRenameThread: list.onStartRenameThread,
+    });
+    expect(mergeThreadRowActions({ ...thread, mode: "work" }, list)).toEqual({
+      ...byMode.work,
+      folderMove,
+    });
+    expect(mergeThreadRowActions({ ...thread, mode: "chat" }, list).folderMove).toBe(folderMove);
+    expect(
+      mergeThreadRowActions({ ...thread, mode: "chat" }, { ...list, folderMode: "code" }),
+    ).toBe(byMode.chat);
+    expect(mergeThreadRowActions({ ...thread, mode: "chat", toolsOff: true }, list)).toEqual({});
   });
 });

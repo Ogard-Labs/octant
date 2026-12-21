@@ -18,8 +18,6 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import type { SidebarActivityMode } from "./activityViewModel";
 import { highlightedSnippet } from "./highlightedSnippet";
 import {
   buildThreadSearchResults,
@@ -27,7 +25,6 @@ import {
   type ThreadSearchContentHit,
   type ThreadSearchHit,
   type ThreadSearchProject,
-  type ThreadSearchScope,
   type ThreadSearchUnfiledLabel,
   type ThreadSearchThread,
 } from "./threadSearchViewModel";
@@ -35,8 +32,7 @@ import {
 export type ThreadSearchListingStatus = "ready" | "loading" | "unavailable";
 
 export interface ThreadSearchOverlayProps {
-  readonly mode: SidebarActivityMode;
-  /** Every current-mode thread the host already listed for this window, live and archived. */
+  /** Live and archived threads the host listed for this window across enabled kinds. */
   readonly threads: ReadonlyArray<ThreadSearchThread>;
   readonly projects: ReadonlyArray<ThreadSearchProject>;
   readonly unfiledLabel?: ThreadSearchUnfiledLabel;
@@ -47,14 +43,8 @@ export interface ThreadSearchOverlayProps {
    * printed as an empty Archived group.
    */
   readonly archivedListing?: ThreadSearchListingStatus;
-  /** The host's hits (titles, messages, and tool text) in the modes `scope` names. */
+  /** The host's matches, each with its own routing information. */
   readonly contentHits?: ReadonlyArray<ThreadSearchContentHit>;
-  /**
-   * The modes searched: every mode, or one. With `onScopeChange` the overlay
-   * shows an All / Chat / Work / Code filter; without it, it searches `mode`.
-   */
-  readonly scope?: ThreadSearchScope;
-  readonly onScopeChange?: (scope: ThreadSearchScope) => void;
   readonly contentListing?: ThreadSearchListingStatus;
   readonly contentTruncated?: boolean;
   /** Reports the typed query so the host can list its archived and content matches. */
@@ -68,19 +58,9 @@ export interface ThreadSearchOverlayProps {
   readonly onOpenThread: (hit: ThreadSearchHit) => void;
 }
 
-const MODE_LABEL: Record<SidebarActivityMode, string> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
-
-const SCOPES: ReadonlyArray<ThreadSearchScope> = ["all", "chat", "work", "code"];
-
-const SCOPE_LABEL: Record<ThreadSearchScope, string> = { all: "All", ...MODE_LABEL };
-
 const LISTING_COPY: Record<Exclude<ThreadSearchListingStatus, "ready">, string> = {
   loading: "Threads are still loading, so these results may be incomplete.",
-  unavailable: "This computer's thread list is unavailable, so Search has nothing to match.",
+  unavailable: "A thread list is unavailable, so these results may be incomplete.",
 };
 
 const ARCHIVED_LISTING_COPY: Record<Exclude<ThreadSearchListingStatus, "ready">, string> = {
@@ -90,7 +70,7 @@ const ARCHIVED_LISTING_COPY: Record<Exclude<ThreadSearchListingStatus, "ready">,
 
 const CONTENT_LISTING_COPY: Record<Exclude<ThreadSearchListingStatus, "ready">, string> = {
   loading: "Message search is still loading, so body matches may be incomplete.",
-  unavailable: "Message search is unavailable, so only this mode's thread titles are matched.",
+  unavailable: "Message search is unavailable, so only listed thread titles are matched.",
 };
 
 const RESULTS_ID = "thread-search-results";
@@ -99,14 +79,7 @@ function optionId(index: number): string {
   return `thread-search-option-${index}`;
 }
 
-/**
- * The thread Search overlay, across every mode or in one.
- *
- * Title matches use only the threads the host already listed for this window.
- * The host's search adds rows from every mode the scope names, each with its
- * snippet and the turn holding the match. Project, `Recents`, and `No Project` are printed as
- * folder words on a row, never as filters.
- */
+/** Full search combines listed titles with the host's matches across Projects. */
 export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(props.initialQuery ?? "");
@@ -114,14 +87,9 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
   const listing = props.listing ?? "ready";
   const archivedListing = props.archivedListing ?? "ready";
   const contentListing = props.contentListing ?? "ready";
-  const scope: ThreadSearchScope =
-    props.onScopeChange === undefined ? props.mode : (props.scope ?? "all");
-  const modeLabel = scope === "all" ? "all" : MODE_LABEL[scope];
   const results = useMemo(
     () =>
       buildThreadSearchResults({
-        mode: props.mode,
-        scope,
         query,
         threads: props.threads,
         projects: props.projects,
@@ -132,8 +100,6 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
           : { contentTruncated: props.contentTruncated }),
       }),
     [
-      props.mode,
-      scope,
       query,
       props.threads,
       props.projects,
@@ -192,7 +158,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
     <OctantDialog
       className="thread-search"
       initialFocus={inputRef}
-      label={scope === "all" ? "Search threads" : `Search ${modeLabel} threads`}
+      label="Search threads"
       onClose={props.onClose}
       open
       popupId="thread-search-dialog"
@@ -201,7 +167,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
         <Search aria-hidden="true" size={16} />
         <OctantListboxInput
           activeDescendantId={active >= 0 ? optionId(active) : undefined}
-          aria-label={scope === "all" ? "Search threads" : `Search ${modeLabel} threads`}
+          aria-label="Search threads"
           autoComplete="off"
           controlsId={RESULTS_ID}
           expanded={hits.length > 0}
@@ -218,25 +184,6 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
           value={query}
         />
       </div>
-      {props.onScopeChange === undefined ? null : (
-        <OctantToggleGroup<ThreadSearchScope>
-          aria-label="Modes to search"
-          className="thread-search__modes"
-          onValueChange={(value) => {
-            const next = value[0];
-            if (next === undefined) return;
-            listbox.setActiveIndex(0);
-            props.onScopeChange?.(next);
-          }}
-          value={[scope]}
-        >
-          {SCOPES.map((candidate) => (
-            <OctantToggleGroupItem key={candidate} value={candidate}>
-              {SCOPE_LABEL[candidate]}
-            </OctantToggleGroupItem>
-          ))}
-        </OctantToggleGroup>
-      )}
       {listing === "ready" ? null : (
         <p className="thread-search__listing" data-listing={listing} role="note">
           <TriangleAlert aria-hidden="true" size={16} />
@@ -246,7 +193,11 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
       {hasQuery && archivedListing !== "ready" ? (
         <p className="thread-search__listing" data-listing={archivedListing} role="note">
           <Archive aria-hidden="true" size={16} />
-          <span>{ARCHIVED_LISTING_COPY[archivedListing]}</span>
+          <span>
+            {archivedListing === "unavailable" && hits.some((hit) => hit.archived)
+              ? "Some archived threads are unavailable, so the Archived group may be incomplete."
+              : ARCHIVED_LISTING_COPY[archivedListing]}
+          </span>
         </p>
       ) : null}
       {hasQuery && contentListing !== "ready" ? (
@@ -265,7 +216,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
       </p>
       <OctantListbox
         activeDescendantId={active >= 0 ? optionId(active) : undefined}
-        aria-label={scope === "all" ? "Thread results" : `${modeLabel} thread results`}
+        aria-label="Thread results"
         className="thread-search__results"
         id={RESULTS_ID}
       >
@@ -322,9 +273,6 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                       {hit.field === "tool" ? "Tool output" : "Canvas"}
                     </span>
                   ) : null}
-                  {scope === "all" ? (
-                    <span className="thread-search__result-state">{MODE_LABEL[hit.mode]}</span>
-                  ) : null}
                   <span className="thread-search__result-label">{hit.folderLabel}</span>
                   {hit.archived ? (
                     <span className="thread-search__result-state">Archived</span>
@@ -348,7 +296,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
               variant="ghost"
             >
               <SquarePen aria-hidden="true" size={16} />
-              <span>{props.mode === "chat" ? "New chat" : "New thread"}</span>
+              <span>New thread</span>
             </OctantButton>
           )}
           {props.onNewProject === undefined ? null : (
@@ -376,9 +324,8 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
         </div>
       )}
       <p className="thread-search__scope" role="note">
-        {scope === "all"
-          ? "Searches titles, messages, attachment names, Canvas, and tool output in Chat, Work, and Code, archived threads included. Every word must appear; quote a phrase to match it exactly."
-          : `Searches ${modeLabel} titles, messages, attachment names, Canvas, and tool output, archived threads included. Every word must appear; quote a phrase to match it exactly.`}
+        Searches titles, messages, attachment names, Canvas, and tool output in live and archived
+        threads. Every word must appear. Quote a phrase to match it exactly.
       </p>
     </OctantDialog>
   );

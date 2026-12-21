@@ -428,7 +428,7 @@ function ThreadTitleRows(props: {
   return (
     <>
       <SettingRow
-        description="Choose how Octant names new Chat, Work, and Code threads; model sources receive an excerpt of the first message."
+        description="Choose whether to use the first message as the title or send an excerpt to a model for a title."
         more={`Octant remembers each model choice. ${props.leadMore}`}
         focused={
           props.focusedSetting === "automatic-model-thread-title" ||

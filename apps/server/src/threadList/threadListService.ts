@@ -87,6 +87,13 @@ interface BoardRead {
   readonly cards: ReadonlyArray<BoardCard>;
 }
 
+interface FolderThreadListSource {
+  /** The window's own browse rules, including authorized archived threads. */
+  readonly listSearchableThreads?: (
+    windowId: WindowId,
+  ) => ReadonlyArray<ListedThread> | Promise<ReadonlyArray<ListedThread>>;
+}
+
 /** The three modes' own listing reads, which this read composes on the host. */
 export interface ThreadListSources {
   readonly now: () => number;
@@ -101,14 +108,14 @@ export interface ThreadListSources {
      */
     readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
   };
-  readonly work: {
+  readonly work: FolderThreadListSource & {
     readonly bootstrap: (windowId: WindowId) => Promise<{
       readonly threads: ReadonlyArray<ListedThread>;
       readonly runtime: ReadonlyArray<ThreadRuntime>;
       readonly coordinatorThreadIds?: ReadonlyArray<string> | undefined;
     }>;
   };
-  readonly code: {
+  readonly code: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<CodeNavigationRead> | CodeNavigationRead;
     readonly queryBoard?:
       | ((windowId: WindowId, query: { readonly version: 1 }) => Promise<BoardRead> | BoardRead)
@@ -208,7 +215,7 @@ export class ThreadListService {
 
   async read(windowId: WindowId, query: ThreadListQuery): Promise<ThreadListPage> {
     const candidates = (
-      await Promise.all(query.modes.map((mode) => this.#gather(windowId, mode)))
+      await Promise.all(query.modes.map((mode) => this.#gather(windowId, mode, query.shelf)))
     ).flat();
     if (query.shelf === "archived") {
       const archived = candidates
@@ -303,8 +310,23 @@ export class ThreadListService {
     }
   }
 
-  async #gather(windowId: WindowId, mode: ThreadListMode): Promise<ReadonlyArray<Candidate>> {
+  async #gather(
+    windowId: WindowId,
+    mode: ThreadListMode,
+    shelf: ThreadListQuery["shelf"],
+  ): Promise<ReadonlyArray<Candidate>> {
     const now = new Date(this.#sources.now()).toISOString();
+    // Navigation reads omit archived Work and Code threads. Use the same
+    // authorized listing as Search only when the person requests Archive.
+    if (shelf === "archived" && mode !== "chat") {
+      const source = this.#sources[mode];
+      if (source.listSearchableThreads !== undefined) {
+        const visible = await source.listSearchableThreads(windowId);
+        return visible.flatMap((thread) =>
+          thread.lifecycle === "archived" ? candidate(mode, thread, undefined, now, {}) : [],
+        );
+      }
+    }
     if (mode === "chat") {
       const navigation = new Map(
         this.#sources.chat.navigation().threads.map((row) => [String(row.id), row] as const),
@@ -407,7 +429,9 @@ function candidate(
     // A paired device marks its Undo of a Settle only where the host recorded it.
     ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
     ...(thread.pinned === true ? { pinned: true as const } : {}),
-    ...(thread.coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinator === true || extra.coordinator === true
+      ? { coordinator: true as const }
+      : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
