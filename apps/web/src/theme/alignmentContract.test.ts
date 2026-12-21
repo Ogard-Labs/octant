@@ -585,11 +585,15 @@ describe("the shell's edges and gaps", () => {
     expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(home).toMatch(/flex:\s*none/);
   });
-  it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
+  it("stands an Inbox card's rows, group heads and notes on 16px, and its filters under the tabs", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its
-    // glyph and text 4px right of the label above it.
+    // glyph and text 4px right of the label above it. The filter chips are the
+    // tabs' kind of choice and start on the tabs' edge: 16px in, they stood
+    // off the line the tabs above them start on.
     expect(rule(inbox, ".inbox-card__body")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
-    expect(rule(inbox, ".inbox-card__head")).toMatch(/padding:\s*0 var\(--oct-space-4\)/);
+    expect(rule(inbox, ".inbox-card__head")).toMatch(
+      /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
+    );
     expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\);/);
     expect(rule(inbox, ".inbox-card .inbox-row:has(> :not(.inbox-view__row))")).toMatch(
       /padding:\s*var\(--oct-space-2\);/,
