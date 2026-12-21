@@ -16,7 +16,6 @@ import {
   loadMobileEarlierChatTurns,
   mobileRowsFromThreadList,
   normalizeMobileInbox,
-  mobileRowsFromThreadList,
   changeMobileChatProvider,
   createMobileChatThread,
   createMobileChatWithFirstTurn,
