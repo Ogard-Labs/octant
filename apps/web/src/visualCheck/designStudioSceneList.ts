@@ -10,7 +10,7 @@ export const DESIGN_STUDIO_RESPONSIVE_SCENE = "design-studio-responsive";
 export const DESIGN_STUDIO_ASSETS_SCENE = "design-studio-assets";
 /** Assets with the design's components, and the selected layer an instance of one. */
 export const DESIGN_STUDIO_COMPONENTS_SCENE = "design-studio-components";
-/** A running design switched to Run. */
+/** A running design switched to Run, its page running in its frame. */
 export const DESIGN_STUDIO_RUN_SCENE = "design-studio-run";
 /** Explore: directions, each with its own brief and model. */
 export const DESIGN_STUDIO_EXPLORE_SCENE = "design-studio-explore";
@@ -45,7 +45,7 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: DESIGN_STUDIO_RUN_SCENE,
     open: '[data-testid="design-studio-stage-run"]',
-    waitFor: '[data-testid="design-studio-run"] .canvas-design',
+    waitFor: '[data-testid="design-studio-run"] iframe',
   },
   { id: DESIGN_STUDIO_EXPLORE_SCENE, waitFor: '[role="dialog"]', narrow: true },
   { id: DESIGN_STUDIO_PHONE_SCENE, waitFor: '[data-testid="design-studio-phone-qr"]' },

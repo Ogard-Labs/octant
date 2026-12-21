@@ -6,16 +6,19 @@ import {
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import { redrawDesignComponentInstances } from "@octant/domain";
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
+import { designDocument } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { DesignStudio } from "../canvas/studio/DesignStudio";
+import { DesignArtboard } from "../canvas/studio/DesignArtboard";
+import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
 import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
+import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import {
   DESIGN_RECORDING_SCENE,
   DESIGN_STUDIO_AGENT_MENU_SCENE,
@@ -34,6 +37,9 @@ const noop = (): void => undefined;
 const sent = async () => ({ status: "sent" as const });
 
 const LANDING = `<main data-octant-id="root" class="oct-page"><section data-octant-id="hero" class="oct-section oct-hero"><h1 data-octant-id="headline" class="oct-hero__title">Plan the trip together</h1><p data-octant-id="lede" class="oct-lede">One shared plan, every booking in it, and nobody left out of the chat.</p><div data-octant-id="actions" class="oct-hero__actions"><a data-octant-id="cta" class="oct-button oct-button--primary" href="#pricing">Start a plan</a><span data-octant-id="more" class="oct-button">See how it works</span></div></section><section data-octant-id="features" class="oct-section"><div data-octant-id="grid" class="oct-features"><div data-octant-id="f1" class="oct-feature"><h3 class="oct-feature__title">Shared</h3><p>Everyone edits one plan.</p></div><div data-octant-id="f2" class="oct-feature"><h3 class="oct-feature__title">Booked</h3><p>Tickets live beside the day.</p></div><div data-octant-id="f3" class="oct-feature"><h3 class="oct-feature__title">Calm</h3><p>One place for every change.</p></div></div></section></main>`;
+
+/** The page's own margins, as a real design sets them, so no text meets the frame's edge. */
+const PAGE_STYLES = ".oct-page { padding-inline: max(var(--oct-space-6), 5vw); }";
 
 const PRICING = `<main data-octant-id="root" class="oct-page"><section data-octant-id="plans" class="oct-section"><div data-octant-id="pricing" class="oct-pricing"><div class="oct-plan"><h3>Trip</h3><div class="oct-plan__price">Free</div><p>One trip at a time.</p></div><div class="oct-plan oct-plan--featured"><h3>Group</h3><div class="oct-plan__price">$6</div><p>Per trip, everyone included.</p></div></div></section></main>`;
 
@@ -59,6 +65,7 @@ function block(extra: Record<string, unknown> = {}): CanvasDesignBlock {
         html: PRICING,
       },
     ],
+    styles: PAGE_STYLES,
     ...extra,
   });
   if (decoded.kind !== "design") throw new Error("Expected a design block.");
@@ -100,43 +107,81 @@ function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runVi
   );
 }
 
-/** The Ask bar as it stands over the artboard once a layer, a region, and a mark are picked. */
+const LANDING_SIZE = { width: 1200, height: 760 } as const;
+const ASK_DESIGN = block();
+const NO_ASSET_URLS: ReadonlyMap<string, string> = new Map();
+
+/** The headline picked as a layer and the feature row drawn round as a region. */
+const ASK_PICKS: ReadonlyArray<StudioPick> = [
+  { kind: "layer", frameId: "landing", layerId: "headline" },
+  {
+    kind: "region",
+    frameId: "landing",
+    rect: { left: 44, top: 296, width: 1112, height: 112 },
+    layerIds: ["grid"],
+  },
+];
+
+/** An arrow drawn at the page's first button. */
+const ASK_MARKS: ReadonlyArray<StudioMark> = [
+  {
+    markId: "arrow",
+    frameId: "landing",
+    kind: "arrow",
+    points: [
+      { x: 300, y: 262 },
+      { x: 188, y: 216 },
+    ],
+    layerIds: ["cta"],
+  },
+];
+
+/**
+ * The Ask bar as it stands over the artboard once a layer, a region, and a
+ * mark are picked, each drawn on the frame it points at.
+ */
 function AskScene() {
+  const [view, setView] = useState(() => computeFitView(undefined, LANDING_SIZE));
+  const fit = useCallback(
+    (size: { readonly width: number; readonly height: number }) =>
+      setView(computeFitView(size, LANDING_SIZE)),
+    [],
+  );
   return (
     <div className="visual-check__tool">
       <div className="design-studio design-studio--inline" data-testid="design-studio">
         <div className="design-studio__workspace">
           <div className="design-studio__center">
+            <DesignArtboard
+              assetUrls={NO_ASSET_URLS}
+              block={ASK_DESIGN}
+              markKind="arrow"
+              marks={ASK_MARKS}
+              onCommitInlineText={noop}
+              onHoverLayer={noop}
+              onInsertElementAt={noop}
+              onPanChange={noop}
+              onResizeLayer={noop}
+              onSelect={noop}
+              onViewportSize={fit}
+              onZoomChange={noop}
+              pan={view.pan}
+              picks={ASK_PICKS}
+              selection={{ frameId: "landing" }}
+              tool="mark"
+              zoom={view.zoom}
+            />
             <StudioAskBar
               frameTitle={(frameId) => (frameId === "landing" ? "Landing" : "Pricing")}
               markKind="arrow"
-              marks={[
-                {
-                  markId: "arrow",
-                  frameId: "landing",
-                  kind: "arrow",
-                  points: [
-                    { x: 40, y: 40 },
-                    { x: 220, y: 160 },
-                  ],
-                  layerIds: ["cta"],
-                },
-              ]}
+              marks={ASK_MARKS}
               onClearMarks={noop}
               onClose={noop}
               onRemovePick={noop}
               onSend={sent}
               onSetMarkKind={noop}
               onSetTool={noop}
-              picks={[
-                { kind: "layer", frameId: "landing", layerId: "headline" },
-                {
-                  kind: "region",
-                  frameId: "landing",
-                  rect: { left: 120, top: 320, width: 640, height: 200 },
-                  layerIds: ["grid"],
-                },
-              ]}
+              picks={ASK_PICKS}
               tool="mark"
             />
           </div>
@@ -209,9 +254,48 @@ function ComponentsScene() {
 }
 
 /**
+ * The teaser's page drawn once, as the prototype host paints a frame: its own
+ * markup, without its script, laid out by the browser as a picture and read
+ * back as pixels. Undefined where the browser will not draw it so.
+ */
+async function teaserStill(
+  width: number,
+  height: number,
+  scale: number,
+): Promise<Uint8Array | undefined> {
+  const design = teaser.blocks[0];
+  if (design?.kind !== "design") return undefined;
+  const page = new DOMParser().parseFromString(designDocument(design), "text/html");
+  for (const script of page.querySelectorAll("script")) script.remove();
+  const markup = new XMLSerializer().serializeToString(page.documentElement);
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`;
+  try {
+    const image = new Image(width, height);
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture)}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const context = canvas.getContext("2d");
+    if (context === null) return undefined;
+    context.scale(scale, scale);
+    context.drawImage(image, 0, 0, width, height);
+    return new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Settles once the recording scene's still is painted, or could not be. */
+let stillSettled: () => void = noop;
+const stillPainted = new Promise<void>((resolve) => {
+  stillSettled = resolve;
+});
+
+/**
  * The desktop app's prototype host, as much as the recording scene needs: it
- * opens the page and answers for it with a heartbeat every second, so the
- * prototype stays running while its picture is taken. It paints nothing.
+ * opens the page, paints one still of it, and answers for it with a heartbeat
+ * every second, so the prototype stays running while its picture is taken.
  */
 function installRecordingSceneHost(): void {
   const host = window as { octantHost?: unknown };
@@ -229,7 +313,34 @@ function installRecordingSceneHost(): void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    openCanvasPrototype: async ({ surfaceId }: { readonly surfaceId: string }) => {
+    openCanvasPrototype: async ({
+      surfaceId,
+      width,
+      height,
+      scaleFactor,
+    }: {
+      readonly surfaceId: string;
+      readonly width: number;
+      readonly height: number;
+      readonly scaleFactor: number;
+    }) => {
+      void teaserStill(width, height, scaleFactor).then((pixels) => {
+        if (pixels !== undefined) {
+          const frame = {
+            kind: "frame",
+            surfaceId,
+            frameWidth: width * scaleFactor,
+            frameHeight: height * scaleFactor,
+            x: 0,
+            y: 0,
+            width: width * scaleFactor,
+            height: height * scaleFactor,
+            pixels,
+          };
+          for (const listener of listeners) listener(frame);
+        }
+        stillSettled();
+      });
       const beat = () => {
         for (const listener of listeners) {
           listener({
@@ -249,6 +360,43 @@ function installRecordingSceneHost(): void {
     closeCanvasPrototype: async () => undefined,
   };
 }
+
+/** The landing page with a script of its own, which writes its headline once it runs. */
+const RUNNING = block({
+  runsScript: true,
+  frames: [
+    {
+      frameId: "landing",
+      title: "Landing",
+      customSize: LANDING_SIZE,
+      html: `${LANDING}<script>document.querySelector("h1").textContent = "Live";</script>`,
+    },
+  ],
+});
+
+/** What the stand-in page says every second, as a running design's page must. */
+const HEARTBEAT = `const beat = () => parent.postMessage(${JSON.stringify({
+  channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+  type: "heartbeat",
+})}, "*"); beat(); setInterval(beat, 1000);`;
+
+/**
+ * The computer's run host, as much as the run scene needs: it answers with the
+ * design's own page, its scripts allowed and nothing else, beating every
+ * second, so the picture shows the prototype running. A window with no run
+ * host shows no prototype at all.
+ */
+const sceneRun: DesignRunRuntime = {
+  start: async (_blockId, _frameId, frameTheme) => {
+    const page = designDocument(RUNNING, frameTheme === undefined ? {} : { theme: frameTheme })
+      .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
+      .replace("</body>", `<script>${HEARTBEAT}</script></body>`);
+    return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
+  },
+  contained: true,
+  drawnIn: "frame",
+  runsOnOpen: true,
+};
 
 /** A product teaser: an animation eight seconds long, run on the desktop surface. */
 const teaser = decodeCanvasDefinition({
@@ -303,20 +451,12 @@ export const DESIGN_STUDIO_RENDERERS = [
   { id: DESIGN_STUDIO_COMPONENTS_SCENE, render: () => <ComponentsScene /> },
   {
     id: DESIGN_STUDIO_RUN_SCENE,
-    render: () => {
-      const running = block({
-        runsScript: true,
-        frames: [
-          {
-            frameId: "landing",
-            title: "Landing",
-            customSize: { width: 1200, height: 760 },
-            html: `${LANDING}<script>document.querySelector("h1").textContent = "Live";</script>`,
-          },
-        ],
-      });
-      return <StudioScene block={running} runView={<DesignBlock block={running} />} />;
-    },
+    render: () => (
+      <StudioScene
+        block={RUNNING}
+        runView={<DesignBlock block={RUNNING} runRuntime={sceneRun} />}
+      />
+    ),
     settled: drawn('[data-studio-frame="landing"] iframe'),
   },
   {
@@ -335,6 +475,9 @@ export const DESIGN_STUDIO_RENDERERS = [
       installRecordingSceneHost();
       return <CanvasDocument definition={teaser} designRunRuntime={desktopRun} />;
     },
-    settled: drawn('[data-testid="design-record"]'),
+    settled: async () => {
+      await drawn('[data-testid="design-record"]')();
+      await stillPainted;
+    },
   },
 ];
