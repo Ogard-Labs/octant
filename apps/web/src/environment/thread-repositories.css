@@ -12,9 +12,22 @@
 }
 
 .thread-repositories__access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--oct-space-2);
+}
+
+.thread-repositories__access > div {
   display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 1 1 9rem;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.thread-repositories__diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
 }
 
@@ -31,7 +44,8 @@
   min-width: 0;
 }
 
-.thread-repositories__section strong + div {
+.thread-repositories__section strong + div,
+.thread-repositories__section > p {
   color: var(--oct-muted);
 }
 

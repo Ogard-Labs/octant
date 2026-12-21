@@ -1540,7 +1540,7 @@ function ActiveSectionContent({
                         their channels. */}
                     <SettingsFold title="More limits">
                       <SettingRow
-                        description="The stalled-turn limit for a Work or Code turn at Full access."
+                        description="How long a turn can stall at Full access."
                         atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
                         defaultValue="Off"
                         more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
@@ -2179,7 +2179,7 @@ function ActiveSectionContent({
               <SettingRow
                 atDefault={props.settings.toolStepsPerTurn === DEFAULT_THREAD_TOOL_STEPS_PER_TURN}
                 defaultValue={String(DEFAULT_THREAD_TOOL_STEPS_PER_TURN)}
-                description="How many tool calls a Chat, Work or Code turn below Full access shows and keeps records for."
+                description="How many tool calls Octant shows and records per turn below Full access."
                 more={`A turn that calls more still runs; its later calls have no row. A turn stops after ${RUNTIME_EVENTS_PER_TOOL_STEP} runtime events for each step kept.`}
                 focused={focusedSetting === settingId("tool-steps-per-turn")}
                 label="Tool steps kept per turn"
@@ -2198,7 +2198,7 @@ function ActiveSectionContent({
               <SettingRow
                 atDefault={props.settings.fullAccessToolStepsPerTurn === 0}
                 defaultValue="0, no limit"
-                description="The same limit for a Work or Code turn that runs at Full access; 0 means no limit."
+                description="At Full access, 0 means no limit on the tool calls Octant shows and records per turn."
                 more="With no limit every call is kept, no event count stops the turn, and the spend ceiling is what bounds it."
                 focused={focusedSetting === settingId("tool-steps-per-turn-full-access")}
                 label="Tool steps kept per turn at Full access"
@@ -2802,7 +2802,7 @@ const SETTLE_RULE_ROWS = [
     key: "whenMarkedDone",
     field: "markedDone",
     label: "When you mark it Done",
-    description: "Marking a Work or Code thread Done also settles it.",
+    description: "Marking a thread Done also settles it.",
   },
   {
     settingId: "put-away-on-report",
@@ -2816,14 +2816,14 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestMerges",
     field: "merge",
     label: "When its pull request merges",
-    description: "Settles a Code thread once a pull request it delivers merges.",
+    description: "Settles a thread once a pull request it delivers merges.",
   },
   {
     settingId: "put-away-on-pr-closed",
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "Settles a Code thread whose only pull request was closed.",
+    description: "Settles a thread whose only pull request was closed.",
     more: "An agent that closes a pull request to open a replacement can be settled in the gap before the new one opens.",
   },
   {
@@ -3637,7 +3637,7 @@ function AppearanceSection({
       <div className="setgroup">
         {isAvailable("transcript-text-size") ? (
           <SettingRow
-            description="Conversation text in Chat, Work, and Code threads."
+            description="The size of messages in every thread."
             focused={focusedSetting === settingId("transcript-text-size")}
             label="Transcript text size"
             scope="app"

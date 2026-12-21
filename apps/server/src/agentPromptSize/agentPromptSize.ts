@@ -61,6 +61,7 @@ import {
   pullRequestDefinition,
   terminalDefinition,
 } from "../code/codeAppManagedTools";
+import { threadRepositoryToolDefinition } from "../code/threadRepositoryTools";
 import { REPORT_FINISHED_TOOL_DEFINITION } from "../finishedReceipts/finishedReceiptTools";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
 import { githubReadDefinition, githubUpdateDefinition } from "../github/githubReadToolService";
@@ -366,6 +367,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         appleDefinition,
         androidDefinition,
         pullRequestDefinition,
+        // A direct desktop turn can have an Edit grant for an attached checkout.
+        threadRepositoryToolDefinition(true),
         // A thread with linked issues may update them, which widens both.
         githubUpdateDefinition,
         linearUpdateDefinition,

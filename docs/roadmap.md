@@ -53,8 +53,9 @@ Active planned and remaining tracks live in Linear:
   ([Bots](design/bots.md)).
 - **One kind of thread** — carry the desktop's unified list and Project
   picker to paired browsers and phones. Extend the Code engine to cover
-  document and artifact work. Let a person attach approved repositories to a
-  private thread and review changes by repository. Keep **Tools off** isolated
+  document and artifact work. Verify the desktop's
+  [per-checkout agent grants and reviewed staging](design/code-worktrees.md#repository-identity)
+  with local providers and across upgrades. Keep **Tools off** isolated
   across clients. Use [Bots](design/bots.md) for ongoing responsibilities.
 - **Plugin extraction** — move remaining separable host features behind typed
   plugin seams per

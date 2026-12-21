@@ -117,7 +117,7 @@ import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
  * Thread rows and their honest states, shared by the Project sidebar and the
  * Project Overview.
  *
- * The sidebar composes the pieces itself — one status for the whole mode, one
+ * The sidebar composes the pieces itself — one status for the list, one
  * row list per Project — while the Overview renders {@link ProjectThreadList},
  * which puts the same status above the same rows for a single Project. Neither
  * surface owns its own row markup, so the unread and follow-up markers, the
@@ -126,10 +126,9 @@ import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
  */
 export type ProjectThreadListStatus = "loading" | "ready" | "unavailable";
 
-export interface ProjectThreadStatusProps {
-  readonly source?: "Code" | "Work";
+export interface ProjectThreadSource {
   readonly errorMessage?: string | undefined;
-  readonly onRetry?: () => void;
+  readonly onRetry?: (() => void) | undefined;
   readonly status: Exclude<ProjectThreadListStatus, "ready">;
 }
 
@@ -137,24 +136,29 @@ export interface ProjectThreadStatusProps {
  * Says why threads are missing. A list that is still loading, or that the host
  * refused, must never render as an empty list that reads as "no threads".
  */
-export function ProjectThreadStatus(props: ProjectThreadStatusProps) {
-  return props.status === "loading" ? (
-    <p className="project-nav__status" role="status">
-      {props.source === undefined ? "Loading threads…" : `Loading ${props.source} threads…`}
-    </p>
-  ) : (
+export function ProjectThreadStatus(props: { readonly sources: readonly ProjectThreadSource[] }) {
+  if (props.sources.length === 0) return null;
+  const failed = props.sources.filter((source) => source.status === "unavailable");
+  if (failed.length === 0) {
+    return (
+      <p className="project-nav__status" role="status">
+        Loading threads…
+      </p>
+    );
+  }
+
+  const reasons = new Set(failed.map((source) => source.errorMessage).filter(Boolean));
+  function retryFailed() {
+    for (const source of failed) source.onRetry?.();
+  }
+  return (
     <div aria-label="Thread list status" className="project-nav__status" role="status">
-      <span>
-        {props.errorMessage ??
-          (props.source === undefined
-            ? "Threads are unavailable."
-            : `${props.source} threads are unavailable.`)}
-      </span>
-      {props.onRetry === undefined ? null : (
-        <OctantButton onClick={props.onRetry} type="button" variant="ghost">
-          {props.source === undefined ? "Retry threads" : `Retry ${props.source} threads`}
+      <span>{reasons.size === 0 ? "Threads are unavailable." : [...reasons].join(" ")}</span>
+      {failed.some((source) => source.onRetry !== undefined) ? (
+        <OctantButton onClick={retryFailed} type="button" variant="ghost">
+          Retry threads
         </OctantButton>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1486,9 +1490,7 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
       >
         {status === "ready" ? null : (
           <ProjectThreadStatus
-            {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
-            {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
-            status={status}
+            sources={[{ status, errorMessage: props.errorMessage, onRetry: props.onRetry }]}
           />
         )}
         {coordinatorSplit.coordinators.length === 0 ? null : (

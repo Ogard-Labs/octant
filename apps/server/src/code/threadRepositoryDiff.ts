@@ -1,5 +1,6 @@
 import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { folderContainsPath } from "@octant/domain";
 import { statConfinedPath } from "../confinedPathOpen";
 import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import {
+  type ConfinedProcessLaunch,
   makeProcessConfinementLive,
   seatbeltAllowLiteralMetadataRule,
   seatbeltAllowLiteralReadRule,
@@ -20,9 +22,21 @@ import {
   type GitScopedDiffResult,
 } from "./gitObservationPort";
 import { hostGitReadEnvironment } from "./hostGitReads";
+import { replaceThreadRepositoryIndex } from "./threadRepositoryIndex";
 
 const execute = promisify(execFile);
 const unavailable = { status: "unavailable" } as const;
+type Scope = "staged" | "unstaged";
+
+export function threadRepositoryDiffDigest(
+  scope: Scope,
+  changes: Extract<GitScopedDiffResult, { status: "ready" }>,
+): string {
+  const { paths, diff } = changes;
+  return createHash("sha256")
+    .update(JSON.stringify([scope, paths, diff.byteLength, diff.truncated, diff.text]))
+    .digest("hex");
+}
 
 function unsafeConfigKey(key: string): boolean {
   return (
@@ -56,14 +70,15 @@ function ancestorRules(paths: readonly string[]) {
   return [...parents].map(seatbeltAllowLiteralMetadataRule);
 }
 
-function prepareRead(
+function prepareGit(
   root: string,
   executable: string,
   temporaryDirectory: string,
   args: readonly string[],
+  apply: boolean,
 ) {
   const otherMetadata = [join(root, ".git/worktrees"), join(root, ".git/modules")];
-  // This host read inherits neither a tool call's folders nor the ordinary
+  // This host operation inherits neither a tool call's folders nor the ordinary
   // Git launcher's linked worktree grants. Use the disposable home for
   // Seatbelt's directory walk so it never enumerates sibling checkouts.
   const confinement = makeProcessConfinementLive({ usersDirectory: temporaryDirectory });
@@ -73,6 +88,9 @@ function prepareRead(
       args: ["--no-pager", ...args],
       boundRoot: root,
       writeBoundRoot: false,
+      // Git writes its index in private storage. Only apply can store the
+      // blobs referenced by that index, never change files, refs or config.
+      ...(apply ? { additionalWriteRoots: [join(root, ".git/objects")] } : {}),
       temporaryDirectory,
       readOnlySharedTemporaryRoots: true,
       networkEgress: "none",
@@ -103,6 +121,49 @@ function prepareRead(
           }),
     }),
   );
+}
+
+// As in GitMutationPort, Bun's node:child_process pipe can drop input.
+// Native buffered stdin keeps the patch out of argv and off disk. A normal
+// apply is silent, so the first output chunk is enough to refuse the result.
+async function applyUnderBun(
+  launch: ConfinedProcessLaunch,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  patch: string,
+  signal: AbortSignal,
+) {
+  const child = Bun.spawn([launch.command, ...launch.args], {
+    cwd,
+    env,
+    stdin: Buffer.from(patch),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const stop = () => child.kill("SIGKILL");
+  const timer = setTimeout(stop, 5_000);
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    if (signal.aborted) stop();
+    const silent = async (stream: ReadableStream<Uint8Array>) => {
+      const { done } = await stream.getReader().read();
+      if (!done) stop();
+      return done;
+    };
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      silent(child.stdout),
+      silent(child.stderr),
+    ]);
+    return code === 0 && stdout && stderr ? Buffer.alloc(0) : undefined;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    if (child.exitCode === null) {
+      stop();
+      await child.exited;
+    }
+  }
 }
 
 async function optionalMetadata(path: string) {
@@ -144,7 +205,7 @@ async function checkoutStamp(root: string) {
   ].join("/");
 }
 
-function parseDiff(output: Buffer): GitScopedDiffResult {
+function parseDiff(output: Buffer, forIndex: boolean): GitScopedDiffResult {
   if (output.length === 0) {
     return { status: "ready", paths: [], diff: { text: "", byteLength: 0, truncated: false } };
   }
@@ -156,6 +217,7 @@ function parseDiff(output: Buffer): GitScopedDiffResult {
   const records = parseTreeNumstat(output.toString("utf8", 0, boundary));
   if (
     records === undefined ||
+    (forIndex && records.some(({ binary }) => binary)) ||
     records.some(({ path }) =>
       path
         .split("/")
@@ -166,6 +228,7 @@ function parseDiff(output: Buffer): GitScopedDiffResult {
   }
   const patch = output.subarray(boundary + 2);
   const truncated = patch.length > DEFAULT_MAX_GIT_DIFF_BYTES;
+  if (forIndex && (truncated || patch.includes(0))) return unavailable;
   const text = new TextDecoder().decode(patch.subarray(0, DEFAULT_MAX_GIT_DIFF_BYTES), {
     stream: truncated,
   });
@@ -179,9 +242,32 @@ function parseDiff(output: Buffer): GitScopedDiffResult {
 /** Only the owner's live grant for this exact selected checkout reaches this reader. */
 export async function readThreadRepositoryDiff(
   root: string,
-  scope: "staged" | "unstaged",
+  scope: Scope,
   signal: AbortSignal,
   current: () => boolean,
+): Promise<GitScopedDiffResult> {
+  return scopedDiff(root, scope, signal, current);
+}
+
+/** Apply only a fresh, complete host patch for the authorized direction. */
+export async function updateThreadRepositoryIndex(
+  root: string,
+  scope: Scope,
+  expectedDigest: string,
+  signal: AbortSignal,
+  current: () => boolean,
+): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(expectedDigest)) return false;
+  const result = await scopedDiff(root, scope, signal, current, { expectedDigest });
+  return result.status === "ready";
+}
+
+async function scopedDiff(
+  root: string,
+  scope: Scope,
+  signal: AbortSignal,
+  current: () => boolean,
+  update?: { readonly expectedDigest: string },
 ): Promise<GitScopedDiffResult> {
   const live = () => !signal.aborted && current();
   try {
@@ -207,6 +293,9 @@ export async function readThreadRepositoryDiff(
       return unavailable;
     }
     const temporaryDirectory = await mkdtemp(join(parent, "octant-thread-diff-"));
+    const permitted = () =>
+      live() && secretGuardNativeReadOverlap([root, temporaryDirectory]) === undefined;
+    const stable = async () => permitted() && (await checkoutStamp(root)) === stamp && permitted();
     let output: Buffer | undefined;
     try {
       const env = {
@@ -221,15 +310,21 @@ export async function readThreadRepositoryDiff(
         GIT_NO_LAZY_FETCH: "1",
         GIT_NO_REPLACE_OBJECTS: "1",
       };
-      const run = async (args: readonly string[]) => {
-        if (!live() || secretGuardNativeReadOverlap([root, temporaryDirectory]) !== undefined) {
-          return undefined;
+      const run = async (
+        args: readonly string[],
+        scratch?: { readonly index: string; readonly patch?: string },
+      ) => {
+        if (!permitted()) return undefined;
+        const patch = scratch?.patch;
+        const environment = scratch === undefined ? env : { ...env, GIT_INDEX_FILE: scratch.index };
+        const launch = prepareGit(root, executable, temporaryDirectory, args, patch !== undefined);
+        if (!permitted()) return undefined;
+        if (patch !== undefined && typeof globalThis.Bun !== "undefined") {
+          return applyUnderBun(launch, temporaryDirectory, environment, patch, signal);
         }
-        const launch = prepareRead(root, executable, temporaryDirectory, args);
-        if (!live()) return undefined;
         const execution = execute(launch.command, [...launch.args], {
           cwd: temporaryDirectory,
-          env,
+          env: environment,
           encoding: "buffer",
           shell: false,
           timeout: 5_000,
@@ -242,6 +337,11 @@ export async function readThreadRepositoryDiff(
         signal.addEventListener("abort", stop, { once: true });
         try {
           if (signal.aborted) stop();
+          if (patch !== undefined) {
+            // A refusal or cancellation can close the pipe mid-write.
+            execution.child.stdin?.on("error", stop);
+            execution.child.stdin?.end(patch);
+          }
           const { stdout, stderr } = await execution;
           if (stderr.length !== 0 || !isUtf8(stdout) || !live()) return undefined;
           return stdout;
@@ -270,11 +370,12 @@ export async function readThreadRepositoryDiff(
       ) {
         return unavailable;
       }
-      output = await run([
+      const checkout = [
         "-C",
         root,
         "--git-dir=.git",
         "--work-tree=.",
+        "--literal-pathspecs",
         "-c",
         "core.hooksPath=/dev/null",
         "-c",
@@ -287,6 +388,9 @@ export async function readThreadRepositoryDiff(
         "index.threads=1",
         "-c",
         "core.quotePath=false",
+      ];
+      const diff = [
+        ...checkout,
         "diff",
         "--no-ext-diff",
         "--no-color",
@@ -301,20 +405,54 @@ export async function readThreadRepositoryDiff(
         "--patch",
         "-z",
         "--",
-      ]);
+      ];
+      output = await run(diff);
+      if (update !== undefined) {
+        if (output === undefined || !(await stable())) return unavailable;
+        const reviewed = output;
+        const changes = parseDiff(reviewed, true);
+        if (
+          changes.status !== "ready" ||
+          changes.paths.length === 0 ||
+          !changes.diff.text.startsWith("diff --git ") ||
+          threadRepositoryDiffDigest(scope, changes) !== update.expectedDigest
+        ) {
+          return unavailable;
+        }
+        const applied = await replaceThreadRepositoryIndex({
+          root,
+          temporaryDirectory,
+          current: permitted,
+          apply: async (index) => {
+            if (!(await stable())) return false;
+            const result = await run(
+              [
+                ...checkout,
+                "-c",
+                "core.splitIndex=false",
+                "-c",
+                "apply.ignoreWhitespace=false",
+                "apply",
+                "--cached",
+                "--whitespace=nowarn",
+                ...(scope === "staged" ? ["--reverse"] : []),
+                "-",
+              ],
+              { index, patch: changes.diff.text },
+            );
+            // Even a successful apply must account for the entire scope.
+            return result?.length === 0 && (await run(diff, { index }))?.length === 0;
+          },
+          // Compare every original byte again under the real index lock.
+          reviewed: async () => (await run(diff))?.equals(reviewed) === true && (await stable()),
+        });
+        return applied ? changes : unavailable;
+      }
     } finally {
       await rm(temporaryDirectory, { recursive: true, force: true });
     }
-    if (
-      output === undefined ||
-      !live() ||
-      secretGuardNativeReadOverlap([root]) !== undefined ||
-      (await checkoutStamp(root)) !== stamp ||
-      !live()
-    ) {
-      return unavailable;
-    }
-    return parseDiff(output);
+    if (output === undefined || !(await stable())) return unavailable;
+    return parseDiff(output, false);
   } catch {
     return unavailable;
   }

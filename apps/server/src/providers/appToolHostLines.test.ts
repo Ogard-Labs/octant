@@ -56,6 +56,7 @@ const BROADEST = [
   "octant_submit_output",
   "octant_terminal",
   "octant_theme",
+  "octant_thread_repositories",
   "octant_threads",
   "octant_transcribe",
   "octant_workflows",

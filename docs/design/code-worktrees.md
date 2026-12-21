@@ -220,15 +220,24 @@ limits. A private folder belongs to its first thread even after archival.
 Preparing that folder never discovers nested repositories for the thread.
 
 Selection permits the owner to inspect the exact repository identity and
-current HEAD. Only ordinary local Git roots qualify. A shared parent, a
+current HEAD. Start with an ordinary local Git root. A shared parent, a
 workspace file and other worktrees confer no authority. The host compares
 the canonical folder's device and inode, repository identity and checkout
 identity on inspection. A replaced or inaccessible selection has no current
 HEAD. Removing a selection never opens its folder.
 
+On macOS and Linux the owner can attach an existing linked worktree
+separately after selecting its main repository. Each counts toward the
+thread limit. The host checks Git's registration at the main root, the
+reciprocal pointers and the common directory. It rejects locked or stale
+worktrees and pointers outside the selected main repository. The main
+root and each linked checkout have independent file and agent grants.
+A linked worktree supports file access only. Removing the main selection
+detaches its linked worktrees without removing any folders from disk.
+
 An explicit owner request changes file access for one selected checkout.
 The default is **Inspect**. **Read** adds opening existing text files and
-requesting a staged or unstaged diff. **Edit** adds manual saves. Every
+requesting a staged or unstaged diff on an ordinary root. **Edit** adds manual saves. Every
 request names the thread, current thread and selection versions, and one
 checkout. A response identifies the same checkout so changes from different
 repositories can be grouped without confusing identical paths. The host
@@ -243,15 +252,38 @@ relative path and choose **Open file** to inspect an existing file. With
 Edit, change the text and save it there. Save or discard an unsaved edit
 before closing, refreshing or changing the selection. Refresh reads the
 current grant and checkout state. **Remove** withdraws that selection
-without deleting files or changing the other repositories.
+without deleting files or changing unrelated repositories.
 
 A file request uses a checkout-relative path, a verified local root and
 the native Code file helper. It accepts regular UTF-8 text up to 512 KiB
 within the command size limit. A save requires the expected file identity
 and digest. No links, nested checkouts, Git metadata or protected files
 are admitted. Those boundaries hold even with Strict off because a file
-grant covers just the work in the selected checkout. Contents stay local
-to the request and never receive a reusable content reference.
+grant covers just the work in the selected checkout. Owner reads never
+receive a reusable content reference.
+
+**Agent access** defaults to **Off**, including after replaying older
+selections. The owner can grant **Read** or **Edit** within the checkout's
+file access. The grant survives restart until revoked or detached. Lowering
+file access below a grant turns it off. Raising file access again never
+restores it. A new grant applies on the next direct turn from a local
+window when the provider supports app-managed tools. Read exposes granted
+checkout names and IDs, bounded file reads and ordinary-root diffs to the
+model. Results pass through redaction and external content tracking.
+Edit also permits one exact replacement after a complete, unredacted read
+of the same file in the same turn. Normal approval, allowlist and Plan
+limits still apply. A prompt requires the person. Neither another thread
+nor a routine, delegate or paired client inherits these tools.
+
+With Edit outside Plan, the desktop owner can confirm **Stage changes**
+for a reviewed unstaged diff or **Unstage changes** for a staged diff.
+The host binds a single-use two-minute receipt to the window, thread,
+checkout, versions, scope and complete patch. It rechecks the diff and
+applies that patch to a private index copy under confinement. It publishes
+the index under Git's lock only while the selection, reviewed changes and
+original index are current. Binary or partial patches, unsupported Git
+configurations and indexes over 64 MiB cannot be applied. This operation
+never rewrites working files. The agent receives no index receipt.
 
 The host journals removal or a narrower grant without reopening the
 folder. It immediately rejects requests from the old selection version,
@@ -261,12 +293,17 @@ acknowledgement and reports `stopping` after two seconds if a request
 has yet to finish. Further access waits for confirmation. A stale save
 must be reconciled with a fresh open if access is restored.
 
-These owner commands never change Project folders or linked checkouts.
-They grant no Git mutations or managed worktrees on a selected root.
-They give no additional access to a terminal, provider, delegate or
-reusable session. Extending access to such work requires cancellation of
-the affected runs and approvals and invalidation of session reuse before
-another run can start.
+The host pins the selection version to a granted turn. Changing that
+version interrupts the turn, including outstanding approval requests.
+A granted turn starts a separate provider session with a text handoff
+when continuing a conversation. Its session marker has no resume cursor.
+The next turn also starts fresh so revocation cannot reopen a provider
+session with the old tools. Revocation blocks future access. It cannot
+withdraw information already shared in the conversation.
+
+These commands leave Project folders, terminal and provider filesystem
+roots, managed worktree creation, commits, pushes and remote access
+unchanged. Broader folder access granted independently still applies.
 
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are

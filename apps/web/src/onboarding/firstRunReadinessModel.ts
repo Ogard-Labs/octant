@@ -334,7 +334,7 @@ export function summarizeFirstRunReadiness(
     overall: "action-required",
     headline: "No provider is ready yet",
     detail:
-      "Every configured provider needs attention before Chat can answer. Each one below says what it needs.",
+      "Each configured provider needs attention. Check the list below to see what each provider needs.",
   };
 }
 

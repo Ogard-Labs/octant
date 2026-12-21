@@ -575,8 +575,8 @@ describe("ShellSidebar", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Configure a default Chat provider and model before creating a conversation.",
     );
-    await user.click(screen.getByRole("button", { name: "Open Chat settings" }));
-    expect(onOpenSettings).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Open Instructions & replies" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({ section: "chat-work" });
   });
 
   it("keeps Search and New thread together above the shared list controls", () => {

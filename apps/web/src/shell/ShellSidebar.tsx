@@ -237,11 +237,11 @@ export function ShellSidebar(props: ShellSidebarProps) {
     ? undefined
     : (props.chatErrorMessage ??
       (props.chatStatus === "loading"
-        ? "Connecting to Chat…"
+        ? "Connecting to load threads…"
         : props.chatStatus === "conflict-reload"
-          ? "Reloading Chat…"
+          ? "Reloading threads…"
           : props.chatStatus === "disconnected"
-            ? "Chat is disconnected."
+            ? "Some threads are unavailable."
             : undefined));
   const navigationActions = {
     ...(chatReady ? props.chatNavigation.actions : {}),
@@ -623,7 +623,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 <span>{chatStatusMessage}</span>
                 {props.chatStatus === "disconnected" ? (
                   <OctantButton onClick={props.onRetryChat} type="button" variant="ghost">
-                    Retry Chat
+                    Retry connection
                   </OctantButton>
                 ) : null}
                 {props.chatErrorMessage === undefined ? null : (
@@ -632,7 +632,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     type="button"
                     variant="ghost"
                   >
-                    Open Chat settings
+                    Open Instructions &amp; replies
                   </OctantButton>
                 )}
               </div>

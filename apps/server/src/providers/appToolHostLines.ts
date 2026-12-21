@@ -89,18 +89,18 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "Use octant_routines to manage Project routines and runs, or in Work to resume after a PR merges.",
   octant_send_to_user:
     "Show a verbatim Markdown message mid-turn (draft, code, question context, or heads-up before an external prompt) with octant_send_to_user; do not repeat it later.",
-  octant_side_chat_list_files:
-    "List the files of the thread this side chat is about with octant_side_chat_list_files.",
-  octant_side_chat_read_file:
-    "Read one file of the thread this side chat is about with octant_side_chat_read_file.",
+  octant_side_chat_list_files: "List the parent thread's files with octant_side_chat_list_files.",
+  octant_side_chat_read_file: "Read a parent thread file with octant_side_chat_read_file.",
   octant_side_chat_search_files:
-    "Search the files of the Code thread this side chat is about with octant_side_chat_search_files.",
+    "Search the parent thread's files with octant_side_chat_search_files.",
   octant_submit_output:
     "Return structured JSON matching a requested outputSchema with octant_submit_output.",
   octant_terminal:
-    "Start long-running processes such as dev servers and watchers with octant_terminal rather than a backgrounded shell command, so their output stays readable and the person can see them.",
+    "Use octant_terminal for long-running processes like dev servers and watchers so the person can see their output.",
   octant_theme:
     "Read Octant's themes and color roles, or restyle Octant when asked, with octant_theme.",
+  octant_thread_repositories:
+    "Use octant_thread_repositories for files and diffs in checkouts explicitly granted to this thread.",
   octant_threads:
     "See, search, message, launch, organize, configure, fork, queue, or inspect worktrees across threads with octant_threads.",
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,

@@ -31,11 +31,6 @@ export interface FirstRunReadinessStepProps {
 export const FIRST_RUN_MEMORY_NOTICE =
   "Octant can remember preferences and earlier work across threads and Projects. Review what it keeps and turn it on or off in Settings › Memory.";
 
-const MODE_COPY: Record<FirstRunHandoff["mode"], string> = {
-  work: "Work",
-  code: "Code",
-};
-
 function taskSuggestions(handoff: FirstRunHandoff) {
   if (handoff.mode === "work")
     return [
@@ -109,7 +104,7 @@ function readinessHeading(facts: FirstRunHandoff["facts"]): string {
  * Provider, Project, and a mode-valid model are reported separately so a clean
  * host cannot look ready, and so a missing prerequisite opens exactly the
  * surface that still has to be answered. The primary action lives in the
- * dialog footer; this step only states the facts and which mode they are for.
+ * dialog footer. This step explains what the thread still needs.
  */
 export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
   const heading = readinessHeading(props.handoff.facts);
@@ -117,7 +112,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
     <div className="first-run__step">
       <p className="first-run__intro">
         {props.handoff.ready
-          ? `Start with a ${MODE_COPY[props.handoff.mode]} draft. Nothing is sent until you press Send.`
+          ? "Start with a draft. Nothing is sent until you press Send."
           : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 

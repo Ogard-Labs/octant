@@ -74,6 +74,7 @@ describe("ArchiveView", () => {
     expect(await screen.findByRole("button", { name: /Archived conversation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived implementation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived brief/ })).toBeVisible();
+    expect(screen.queryByText(/^(Chat|Work|Code)$/)).toBeNull();
 
     await chooseSelectFieldOption(
       user,
@@ -276,11 +277,12 @@ describe("ArchiveView", () => {
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
-  it("says the Chat archive is unavailable, and still lists the other modes, when its read fails", async () => {
+  it("keeps available threads visible with one notice when archive reads fail", async () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -288,9 +290,7 @@ describe("ArchiveView", () => {
     );
 
     expect(await screen.findByRole("button", { name: /Archived implementation/ })).toBeVisible();
-    expect(
-      screen.getByText("Chat archive is unavailable for now. Work and Code results still show."),
-    ).toBeVisible();
+    expect(screen.getByText("Some archived threads are unavailable for now.")).toBeVisible();
   });
 
   it("holds back older threads of other modes until a mode's next page loads, so no later row lands above one already shown", async () => {

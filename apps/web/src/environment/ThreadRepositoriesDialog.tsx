@@ -19,7 +19,9 @@ import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuar
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -38,12 +40,21 @@ export interface RepositoryControls extends Pick<
 type Selection = Extract<CodeThreadRepositoryResult, { kind: "thread-repositories" }>;
 type Repository = Selection["repositories"][number];
 type OpenFile = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-file" }>;
-type Changes = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-diff" }>;
+type Changes = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
+  readonly expectedVersion: CodeThread["version"];
+};
 type Access = NonNullable<Repository["fileAccess"]>;
+type AgentAccess = NonNullable<Repository["agentAccess"]>;
 type Action = (signal: AbortSignal) => Promise<void>;
 
 const accessChoices = [
   { id: "inspect", label: "Inspect" },
+  { id: "read", label: "Read" },
+  { id: "edit", label: "Edit" },
+] as const;
+
+const agentChoices = [
+  { id: "off", label: "Off" },
   { id: "read", label: "Read" },
   { id: "edit", label: "Edit" },
 ] as const;
@@ -62,7 +73,7 @@ function restoreLineEndings(value: string, original: string) {
   return value.replaceAll("\n", () => endings[index++] ?? endings[0] ?? "\n");
 }
 
-/** These commands never add a Project folder or change the thread's execution scope. */
+/** These permissions belong to one thread and never add a Project folder. */
 export default function ThreadRepositoriesDialog(
   props: RepositoryControls & {
     readonly threadId: CodeThread["id"];
@@ -148,9 +159,22 @@ export default function ThreadRepositoriesDialog(
   }
 
   async function change(command: CodeThreadRepositoryCommand, signal: AbortSignal) {
+    // A dispatched index receipt cannot be reused, even if the reply is lost.
+    if (command.kind === "update-code-thread-repository-index") {
+      setDiffs((all) => withoutDiff(all, command.checkoutId));
+    }
     const result = await client.execute(command, signal);
     if (signal.aborted) return;
-    if (result.kind !== "thread-repositories-updated" || result.threadId !== threadId) {
+    if (command.kind === "update-code-thread-repository-index") {
+      if (
+        result.kind !== "thread-repository-index-updated" ||
+        result.threadId !== threadId ||
+        result.checkoutId !== command.checkoutId ||
+        result.selectionVersion !== command.expectedSelectionVersion ||
+        result.scope !== command.scope
+      )
+        throw new Error("Unexpected repository index update");
+    } else if (result.kind !== "thread-repositories-updated" || result.threadId !== threadId) {
       throw new Error("Unexpected repository update");
     }
     setSelection(undefined);
@@ -253,8 +277,9 @@ export default function ThreadRepositoriesDialog(
         <h1 id={title}>Thread repositories</h1>
       </div>
       <p id={description}>
-        Inspect the checkout, read files and diffs, or edit files yourself. Access stays in this
-        thread and excludes the agent and terminal.
+        You can give the agent access to files and diffs in this thread. Access lasts until you
+        revoke it and never includes shell access. Attach a main repository before its linked
+        worktrees.
         {props.plan ? " Plan allows reading only." : ""}
       </p>
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
@@ -276,10 +301,12 @@ export default function ThreadRepositoriesDialog(
             expectedSelectionVersion: selection.selectionVersion,
           };
           const current = editing?.checkoutId === checkoutId ? editing : undefined;
+          const changes = diffs.get(checkoutId);
           return (
             <RepositorySection
               key={checkoutId}
               repository={repository}
+              hasWorktrees={selection.repositories.some((other) => other.worktreeOf === checkoutId)}
               plan={props.plan}
               locked={locked}
               stopping={selection.stopping === true}
@@ -296,7 +323,15 @@ export default function ThreadRepositoriesDialog(
                   ),
                 )
               }
-              changes={diffs.get(checkoutId)}
+              onAgentAccess={(agentAccess) =>
+                void run((signal) =>
+                  change(
+                    { ...target, kind: "set-code-thread-repository-agent-access", agentAccess },
+                    signal,
+                  ),
+                )
+              }
+              changes={changes?.expectedVersion === version ? changes : undefined}
               onDiff={(which) =>
                 void run(async (signal) => {
                   setDiffs((all) => withoutDiff(all, checkoutId));
@@ -313,8 +348,23 @@ export default function ThreadRepositoriesDialog(
                     result.scope !== which
                   )
                     throw new Error("Unexpected checkout diff");
-                  setDiffs((all) => new Map(all).set(checkoutId, result));
+                  setDiffs((all) =>
+                    new Map(all).set(checkoutId, { ...result, expectedVersion: version }),
+                  );
                 })
+              }
+              onUpdateIndex={(which, indexReceipt) =>
+                void run((signal) =>
+                  change(
+                    {
+                      ...target,
+                      kind: "update-code-thread-repository-index",
+                      scope: which,
+                      indexReceipt,
+                    },
+                    signal,
+                  ),
+                )
               }
               onOpen={(path) =>
                 void run(async (signal) => {
@@ -435,71 +485,131 @@ function withoutDiff(
 
 function RepositorySection(props: {
   readonly repository: Repository;
+  readonly hasWorktrees: boolean;
   readonly locked: boolean;
   readonly plan: boolean;
   readonly stopping: boolean;
   readonly onAccess: (access: Access) => void;
+  readonly onAgentAccess: (access: AgentAccess) => void;
   readonly onRemove: () => void;
   readonly changes: Changes | undefined;
   readonly onDiff: (which: Changes["scope"]) => void;
+  readonly onUpdateIndex: UpdateIndex;
   readonly onOpen: (path: string) => void;
   readonly children: React.ReactNode;
 }) {
   const [path, setPath] = useState("");
+  const fileField = useId();
+  const agentField = useId();
   const { repository, locked, changes } = props;
   const access = repository.fileAccess ?? "inspect";
+  const agentAccess = repository.agentAccess ?? "off";
   const available = !props.stopping && repository.head !== undefined;
+  const agentOptions = agentChoices.map((option) => {
+    let reason: string | undefined;
+    if (option.id === "edit" && props.plan) reason = "Plan allows reading only.";
+    else if (option.id === "edit" && access !== "edit") reason = "Set file access to Edit first.";
+    else if (option.id === "read" && access === "inspect")
+      reason = "Set file access to Read or Edit first.";
+    else if (
+      !available &&
+      (option.id === "edit" || (option.id === "read" && agentAccess === "off"))
+    )
+      reason = "Checkout unavailable.";
+    return {
+      ...option,
+      disabled: reason !== undefined,
+      ...(reason === undefined ? {} : { disabledReason: reason }),
+    };
+  });
   return (
     <section className="thread-repositories__section" aria-label={repository.canonicalRoot}>
       <div>
         <strong>{repository.canonicalRoot}</strong>
+        {repository.worktreeOf ? <p>Linked worktree · Files only</p> : null}
+        {props.hasWorktrees ? (
+          <p>Removing this repository also detaches its linked worktrees.</p>
+        ) : null}
         <div title={repository.checkoutId}>{headLabel(repository)}</div>
       </div>
       <div className="thread-repositories__access">
-        <OctantSelectField
-          aria-label="File access"
-          disabled={locked || props.stopping}
-          options={accessChoices.map((option) => ({
-            ...option,
-            disabled:
-              option.id !== access &&
-              (option.id === "edit"
-                ? props.plan || !available
-                : option.id === "read" && !available && access === "inspect"),
-          }))}
-          value={access}
-          onValueChange={(value) => {
-            const choice = accessChoices.find((option) => option.id === value);
-            if (choice !== undefined && choice.id !== access) props.onAccess(choice.id);
-          }}
-        />
+        <div>
+          <label htmlFor={fileField}>File access</label>
+          <OctantSelectField
+            id={fileField}
+            aria-label="File access"
+            disabled={locked || props.stopping}
+            options={accessChoices.map((option) => ({
+              ...option,
+              disabled:
+                option.id !== access &&
+                (option.id === "edit"
+                  ? props.plan || !available
+                  : option.id === "read" && !available && access === "inspect"),
+            }))}
+            value={access}
+            onValueChange={(value) => {
+              const choice = accessChoices.find((option) => option.id === value);
+              if (choice !== undefined && choice.id !== access) props.onAccess(choice.id);
+            }}
+          />
+        </div>
+        <div>
+          <label htmlFor={agentField}>Agent access</label>
+          <OctantSelectField
+            id={agentField}
+            aria-label="Agent access"
+            disabled={locked || props.stopping}
+            options={agentOptions}
+            value={agentAccess}
+            onValueChange={(value) => {
+              const choice = agentOptions.find((option) => option.id === value && !option.disabled);
+              if (choice !== undefined && choice.id !== agentAccess) props.onAgentAccess(choice.id);
+            }}
+          />
+        </div>
         <OctantButton type="button" variant="ghost" disabled={locked} onClick={props.onRemove}>
           Remove
         </OctantButton>
       </div>
+      {agentAccess === "off" ? null : (
+        <p>
+          Lowering file access below {agentAccess === "edit" ? "Edit" : "Read"} turns agent access
+          off.
+        </p>
+      )}
       {!available || access === "inspect" ? null : (
         <>
-          <div className="thread-repositories__actions">
-            {(["unstaged", "staged"] as const).map((which) => (
-              <OctantButton
-                key={which}
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => props.onDiff(which)}
-              >
-                {which === "staged" ? "Staged changes" : "Unstaged changes"}
-              </OctantButton>
-            ))}
-          </div>
-          {changes === undefined ? null : (
-            <div>
+          {repository.worktreeOf ? null : (
+            <div className="thread-repositories__actions">
+              {(["unstaged", "staged"] as const).map((which) => (
+                <OctantButton
+                  key={which}
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => props.onDiff(which)}
+                >
+                  {which === "staged" ? "Staged changes" : "Unstaged changes"}
+                </OctantButton>
+              ))}
+            </div>
+          )}
+          {repository.worktreeOf || changes === undefined ? null : (
+            <div className="thread-repositories__diff">
               <p>
                 {changes.paths.length} {changes.scope}{" "}
                 {changes.paths.length === 1 ? "file" : "files"}
                 {changes.diff.truncated ? " · Partial diff" : ""}
               </p>
               {changes.diff.text === "" ? null : <pre>{changes.diff.text}</pre>}
+              {access === "edit" && !props.plan && !locked ? (
+                <IndexAction
+                  root={repository.canonicalRoot}
+                  changes={changes}
+                  onUpdateIndex={props.onUpdateIndex}
+                />
+              ) : null}
             </div>
           )}
           <form
@@ -526,5 +636,45 @@ function RepositorySection(props: {
         </>
       )}
     </section>
+  );
+}
+
+type UpdateIndex = (scope: Changes["scope"], receipt: NonNullable<Changes["indexReceipt"]>) => void;
+
+function IndexAction(props: {
+  readonly root: Repository["canonicalRoot"];
+  readonly changes: Changes;
+  readonly onUpdateIndex: UpdateIndex;
+}) {
+  const [review, setReview] = useState<Changes>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const { changes } = props;
+  const { indexReceipt, scope, paths, diff } = changes;
+  if (indexReceipt === undefined || diff.truncated || paths.length === 0 || diff.text === "")
+    return null;
+  const action = scope === "unstaged" ? "Stage" : "Unstage";
+  const label = action + " changes";
+  return (
+    <div className="thread-repositories__actions">
+      <OctantButton ref={opener} type="button" variant="outline" onClick={() => setReview(changes)}>
+        {label}
+      </OctantButton>
+      <OctantDialogPresence>
+        {review === changes ? (
+          <OctantConfirmDialog
+            title={label + "?"}
+            confirmLabel={label}
+            restoreFocus={opener}
+            onCancel={() => setReview(undefined)}
+            onConfirm={() => {
+              setReview(undefined);
+              props.onUpdateIndex(scope, indexReceipt);
+            }}
+          >
+            {action} the reviewed changes from the {scope} diff for <bdi>{props.root}</bdi>?
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </div>
   );
 }

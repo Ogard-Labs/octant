@@ -104,6 +104,18 @@ describe("agent prompt size", () => {
     expect(schemaOf("chat", "octant_zen")).not.toBe(undefined);
   });
 
+  it("counts the editable repository tool only for the Code lead", () => {
+    const tools = AGENT_PROMPT_CONTEXTS.flatMap((context) =>
+      promptTools(context)
+        .filter((tool) => tool.name === "octant_thread_repositories")
+        .map((tool) => ({ context, schema: tool.inputSchema })),
+    );
+    expect(tools.map(({ context }) => context)).toEqual(["code"]);
+    expect(tools[0]?.schema).toMatchObject({
+      properties: { operation: { enum: expect.arrayContaining(["edit"]) } },
+    });
+  });
+
   it("measures the longest Windows shell paragraph a Harness Work or Code turn can carry", () => {
     const paragraphs = WindowsTerminalShell.literals.map(windowsShellInstruction);
     const longest = paragraphs.reduce((a, b) => (b.length > a.length ? b : a));

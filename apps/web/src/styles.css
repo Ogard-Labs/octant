@@ -4160,16 +4160,14 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--octant-workspace);
 }
 
-/* Archive rows are the surface language's hairline rows; this only turns
-   the row's button into a full-width target with the mode at the edge. */
+/* Make the full archive row a target and let long titles shrink to fit. */
 .archive-view__row {
   display: grid;
   width: 100%;
   height: auto;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: var(--oct-space-4);
   padding: 0;
   text-align: left;
 }
