@@ -276,7 +276,20 @@ function RunningSlideStill(props: {
   }, [deckBlockId, load, slide.slideId]);
   if (block.kind !== "design") return null;
   if (picture !== undefined) {
-    return <img alt="" className="canvas-deck-slide__still" draggable={false} src={picture} />;
+    // Named as the slide is: its own title, else its design and the frame it shows.
+    const frame =
+      block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+      block.frames[0];
+    const name =
+      slide.title ?? (frame === undefined ? block.title : `${block.title} — ${frame.title}`);
+    return (
+      <img
+        alt={`${name}, before it runs`}
+        className="canvas-deck-slide__still"
+        draggable={false}
+        src={picture}
+      />
+    );
   }
   return (
     <DesignSlide

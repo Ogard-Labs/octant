@@ -4,6 +4,7 @@ import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canva
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { DeckBlock } from "./DeckBlock";
+import { DeckSlideView } from "./DeckSlide";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { canvasFixture } from "../test-fixtures";
 
@@ -613,6 +614,27 @@ describe("deck interactive slides", () => {
     ).toBeInTheDocument();
     expect(runningPages(player)).toHaveLength(0);
     expect(within(player).getByRole("button", { name: "Run" })).toBeInTheDocument();
+  });
+
+  it("names a running slide's still by the slide it shows", async () => {
+    if (talk.kind !== "deck") throw new Error("expected a deck");
+    const [first] = talk.slides;
+    if (first === undefined) throw new Error("expected a slide");
+    const slideStill = vi.fn(async () => "blob:still");
+    render(
+      <DeckSlideView
+        count={2}
+        deck={talk}
+        designAssetRuntime={{ resolve: async () => undefined, slideStill }}
+        entry={{ slide: first, block: orbit }}
+        position={1}
+        width={480}
+      />,
+    );
+    expect(
+      await screen.findByRole("img", { name: "Orbit — Scene, before it runs" }),
+    ).toHaveAttribute("src", "blob:still");
+    expect(slideStill).toHaveBeenCalledWith("talk", "a");
   });
 
   it("offers no Run without a way to run pages", async () => {
