@@ -4068,7 +4068,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
           sequence: latest.version.sequence + 1,
           definition: {
             ...latest.version.definition,
-            title: request.title,
+            ...(request.title === undefined ? {} : { title: request.title }),
             blocks: [...request.blocks],
           },
         },
