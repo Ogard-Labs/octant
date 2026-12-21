@@ -1179,8 +1179,9 @@ is as tall as its drawn screens, edges and labels with a 24px margin, at the
 scale a 16:9 box draws the whole layout: a phone screen's layout box is a
 whole phone tall while its mockup is as tall as its content, which left about
 200px empty above and below the cards. Fit never draws a flow's screens below their
-declared size: in a narrower column the board scrolls sideways (at 900 wide
-they drew at 64%, their words about 8px).
+declared size: in a narrower column the board keeps their height, narrows to
+the screens' own width and then scrolls sideways (at 900 wide they drew at
+64%, their words about 8px).
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's

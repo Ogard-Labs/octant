@@ -171,16 +171,16 @@ export function FlowBoard(props: FlowBoardProps) {
   const viewHeight = drawn === undefined ? fullHeight : drawn.bottom - drawn.top + FIT_MARGIN * 2;
   const viewBox = `${viewport.x} ${viewport.y + drawnTop} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
   // The box keeps the scale a 16:9 box drew the whole layout at, and is only
-  // as tall as the drawn screens need. It is never narrower than that box at
-  // 100% (or, where it takes the picture's own proportions, than the picture):
-  // in a narrower column it scrolls sideways.
+  // as tall as the drawn screens need. Narrower than that box it keeps the
+  // screens' height at 100% and narrows to the picture's own width, past
+  // which it scrolls sideways.
   const naturalWidth = Math.max(viewWidth, (fullHeight * 16) / 9);
   const boardStyle =
     drawn === undefined
       ? undefined
       : ({
           "--canvas-flow-crop-ratio": `${String(naturalWidth)} / ${String(viewHeight)}`,
-          "--canvas-flow-natural-width": `${String(naturalWidth)}px`,
+          "--canvas-flow-picture-height": `${String(viewHeight)}px`,
           "--canvas-flow-picture-width": `${String(viewWidth)}px`,
         } as CSSProperties);
   const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
