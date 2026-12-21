@@ -1,4 +1,5 @@
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
+import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { attachAllowingFiles } from "../../composer/attachmentMediaType";
@@ -400,6 +401,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     stashSource: props.stashSource,
   });
   const typedScope = useNewTaskTypedScope();
+  const artifactRequest = useArtifactCommandRequest(typedScope);
   const prompt = props.fixedPrompt ?? draftPrompt;
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
@@ -1155,7 +1157,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
-      const typedClaim = typedClaimFor(typedScope, trimmed);
+      // `/deck` and its kin become a plain request: a first message has no
+      // thread to open an artifact from yet.
+      const sent = artifactRequest(trimmed);
+      const typedClaim = typedClaimFor(typedScope, sent);
       // Send stays live so it can explain when a Project is required.
       if (props.projectId === undefined && !isScratch) {
         setSendNotice(props.setupHint ?? "Choose a Project before sending.");
@@ -1178,7 +1183,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       }
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
-      const sentPrompt = trimmed;
+      const sentPrompt = sent;
       const resolveSemanticBranch = async (): Promise<string> => {
         if (
           (workspace !== "managed-worktree" && !fanningOut) ||
@@ -1357,6 +1362,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       );
     },
     [
+      artifactRequest,
       extensionDraft,
       canSubmit,
       trimmed,

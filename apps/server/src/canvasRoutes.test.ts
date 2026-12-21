@@ -3180,6 +3180,40 @@ describe("canvas routes", () => {
     expect(outcome.cards.map((card) => card.canvasId)).toContain(result.card.canvasId);
   });
 
+  it("names the newest Canvas of a composer command's kind that the thread shows, and no other", async () => {
+    const route = createRevisionRoute();
+    const create = await route(
+      new Request("http://127.0.0.1/api/canvas/create", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-window-capability": windowCapability,
+        },
+        body: JSON.stringify(createBody()),
+      }),
+    );
+    const result = decodeCanvasCreateResult(JSON.parse(await create!.text()));
+    if (result.kind !== "accepted") throw new Error("expected the Canvas to be made");
+    const ask = async (command: string, mode = "chat") => {
+      const response = await route(
+        new Request(
+          `http://127.0.0.1/api/canvas/thread-artifact?mode=${mode}&threadId=${threadId}&projectId=${String(projectId)}&command=${command}`,
+          { method: "GET", headers: { "x-octant-window-capability": windowCapability } },
+        ),
+      );
+      return { status: response?.status, body: await response?.json() };
+    };
+    expect(await ask("doc")).toEqual({
+      status: 200,
+      body: { kind: "found", canvasId: String(result.card.canvasId), title: result.card.title },
+    });
+    expect(await ask("deck")).toEqual({ status: 200, body: { kind: "none" } });
+    // The window reads the thread as the Chat thread it is; as a Work thread it
+    // shows nothing, so nothing is named.
+    expect(await ask("doc", "work")).toEqual({ status: 200, body: { kind: "none" } });
+    expect((await ask("slides")).status).toBe(400);
+  });
+
   describe("importing an HTML page", () => {
     const headers = {
       "content-type": "application/json",

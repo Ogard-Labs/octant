@@ -119,6 +119,7 @@ import {
   type CanvasExportFolderScope,
 } from "@octant/contracts/canvas-export-folder";
 import {
+  artifactKindForBlocks,
   authorizeCanvasInventoryAccess,
   canvasContributedLookSource,
   canvasExportPlannedName,
@@ -172,6 +173,12 @@ import {
   type CanvasProjectFileList,
 } from "@octant/contracts/canvas-project-files";
 import { searchCanvasProjectFiles } from "./canvas/canvasProjectFiles";
+import {
+  ComposerArtifactCommandName,
+  decodeCanvasThreadArtifact,
+  type CanvasThreadArtifact,
+} from "@octant/contracts/canvas-thread-artifact";
+import { composerArtifactCommandOpens } from "@octant/domain/composer-artifact-command";
 import {
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
@@ -498,6 +505,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "public-share-revoke" &&
       route !== "public-link-settings" &&
       route !== "thread-reference-cards" &&
+      route !== "thread-artifact" &&
       route !== "network-access" &&
       route !== "network-access/renew" &&
       route !== "map-tile" &&
@@ -2964,6 +2972,54 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
       }
 
+      if (route === "thread-artifact" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        const expected = ["command", "mode", "projectId", "threadId"];
+        if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) {
+          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+        }
+        const mode = url.searchParams.get("mode");
+        const threadId = url.searchParams.get("threadId") ?? "";
+        const projectParam = url.searchParams.get("projectId");
+        const command = ComposerArtifactCommandName.literals.find(
+          (candidate) => candidate === url.searchParams.get("command"),
+        );
+        if ((mode !== "chat" && mode !== "work" && mode !== "code") || command === undefined) {
+          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+        }
+        try {
+          decodeCanvasOriginThreadId(threadId);
+        } catch {
+          return failureResponse("Canvas thread ID is invalid.", 400, origin);
+        }
+        let projectId: ProjectId | null;
+        if (projectParam === "null") {
+          projectId = null;
+        } else {
+          try {
+            projectId = decodeProjectId(projectParam ?? "");
+          } catch {
+            return failureResponse("Canvas Project ID is invalid.", 400, origin);
+          }
+        }
+        // The same read, under the same authority, as the Canvases the
+        // thread shows: a thread the reader may not open shows none.
+        const cards = await resolveThreadReferenceCards(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          mode,
+          threadId,
+          projectId,
+        );
+        return jsonResponse(
+          decodeCanvasThreadArtifact(
+            newestThreadArtifact(dependencies.canvasProjection, cards, command),
+          ),
+          200,
+          origin,
+        );
+      }
+
       return failureResponse("Canvas request is invalid.", 400, origin);
     } catch {
       return failureResponse("Canvas request is invalid.", 400, origin);
@@ -3191,6 +3247,29 @@ async function resolveThreadReferenceCards(
     threadId,
     projectId: String(projectId),
   });
+}
+
+/**
+ * The newest of the Canvases a thread shows whose artifact is of the kind the
+ * command names, read the way the library reads a kind. `cards` come oldest
+ * first, as the thread lists them.
+ */
+function newestThreadArtifact(
+  projection: Pick<CanvasProjection, "getById">,
+  cards: ReadonlyArray<{ readonly canvasId: CanvasId; readonly title: string }>,
+  command: ComposerArtifactCommandName,
+): CanvasThreadArtifact {
+  for (let index = cards.length - 1; index >= 0; index -= 1) {
+    const card = cards[index];
+    if (card === undefined) continue;
+    const entry = projection.getById(card.canvasId);
+    if (entry === undefined) continue;
+    const blocks = entry.currentVersion.definition.blocks;
+    if (composerArtifactCommandOpens(command, artifactKindForBlocks(blocks))) {
+      return { kind: "found", canvasId: card.canvasId, title: card.title };
+    }
+  }
+  return { kind: "none" };
 }
 
 async function resolveAuthorizedContext(

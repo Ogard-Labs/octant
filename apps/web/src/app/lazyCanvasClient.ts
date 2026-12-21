@@ -206,5 +206,9 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       CanvasClient["recipes"]
     >,
     threadReferenceCards: (input) => load().then((c) => c.threadReferenceCards(input)),
+    threadArtifact: callOptional(
+      "threadArtifact",
+      "Opening a thread's artifact is unavailable.",
+    ) as NonNullable<CanvasClient["threadArtifact"]>,
   };
 }

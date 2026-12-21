@@ -92,6 +92,7 @@
     "./canvas-identity": "./src/canvasIdentity.ts",
     "./canvas-inline-reference": "./src/canvasInlineReference.ts",
     "./canvas-project-files": "./src/canvasProjectFiles.ts",
+    "./canvas-thread-artifact": "./src/canvasThreadArtifact.ts",
     "./canvas-actions": "./src/canvasActions.ts",
     "./canvasContext": "./src/canvasContext.ts",
     "./canvas-cards": "./src/canvasCards.ts",

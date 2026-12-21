@@ -4,6 +4,7 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { useArtifactCommandStep } from "../composer/artifactCommands";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
@@ -1202,6 +1203,10 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
     props.pendingCanvasSelections === undefined ||
     (props.onClearCanvasSelections !== undefined && props.onAttachCanvasContext !== undefined);
   const typedScope = threadDraftScope("chat", String(thread.id));
+  const artifactStep = useArtifactCommandStep(
+    { mode: "chat", threadId: String(thread.id), projectId: thread.projectId ?? null },
+    typedScope,
+  );
   const stash: ComposerStashBinding = {
     typedScope,
     link: thread,
@@ -2699,7 +2704,16 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             onResearchRoutingChange={(routing) =>
               void changeResearch({ enabled: view.thread.researchEnabled, routing })
             }
-            onSend={async (draft, opposite) => {
+            onSend={async (written, opposite) => {
+              // `/deck` and its kin open the thread's artifact, or become a
+              // plain request, before anything else reads the draft.
+              const step = await artifactStep(written);
+              if (step.kind === "opened") {
+                draftEditRevisionRef.current += 1;
+                props.controller.setPendingDraft("");
+                return true;
+              }
+              const draft = step.text;
               // "Compact first" on a thread whose cache has expired: the
               // message waits in the queue, which the host holds until the
               // compaction ends.

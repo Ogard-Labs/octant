@@ -64,7 +64,19 @@ installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
 that works in the provider's own app works in Octant); `$skill` stays a
-typed alias. A slash word no command starts with says "No commands match.
+typed alias. Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
+under **Artifacts** in every composer (Chat, Work, Code, and a first-turn
+draft), and every composer reads a leading one before anything is sent.
+Alone, it opens the thread's newest artifact of its kind beside the
+conversation and sends nothing. With words after it, or with no such
+artifact (always, in a first-turn draft, which has no thread yet), it becomes
+a plain request (`/deck launch review` becomes `Make a slide deck in a new
+Canvas: launch review`), so no provider ever receives `/deck`, even one with a
+command of its own by that name. The newest is named by the host through the
+read that lists the Canvases the thread shows, under the same authority, and
+the person's claim to have typed the draft carries over to the request,
+which is their command and words in Octant's fixed wording
+([Artifact enhancements](artifact-enhancements.md#creating-and-editing-with-agents)). A slash word no command starts with says "No commands match.
 Leaving this as ordinary text." where the rows were, the palette's words for
 the same state followed by what happens to the draft. A runtime reports its commands on the provider's observation
 (`commands`): Claude Code's initialization list and its `commands_changed`

@@ -8,6 +8,7 @@ import {
   ComposerDesktopDestination,
   useThreadDesktopDestination,
 } from "../composer/ComposerDesktopDestination";
+import { useArtifactCommandStep } from "../composer/artifactCommands";
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
@@ -815,6 +816,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const typedScope = threadDraftScope("code", String(props.threadId));
+  const artifactStep = useArtifactCommandStep(
+    {
+      mode: "code",
+      threadId: String(props.threadId),
+      projectId: view?.thread.projectId ?? null,
+    },
+    typedScope,
+  );
   useEffect(() => {
     const update = props.updateApprovalAnchor;
     const activeView = view;
@@ -1958,12 +1967,21 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
     if (!canSend || queuePreparingRef.current) return false;
-    const retireStashRecovery = stashSubmission.current?.();
-    const onQuoteSend = observeResultQuoteSend(typedScope, draft);
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
-    const outgoing = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
-      ? await promptWithReadableResultSources(draft)
-      : draft;
+    // `/deck` and its kin open the thread's artifact, or become a plain
+    // request, before anything else reads the draft.
+    const step = await artifactStep(draft);
+    if (step.kind === "opened") {
+      setDraft("");
+      props.controller.setPendingDraft?.("");
+      return true;
+    }
+    const written = step.text;
+    const retireStashRecovery = stashSubmission.current?.();
+    const onQuoteSend = observeResultQuoteSend(typedScope, written);
+    const outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
+      ? await promptWithReadableResultSources(written)
+      : written;
     const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
       receipt.selection === undefined ? [] : [receipt.selection],
     );
@@ -2053,7 +2071,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             fileMentionPaths,
             extensionSelections,
             ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
-            ...typedClaimFor(typedScope, draft),
+            ...typedClaimFor(typedScope, written),
           },
           () => {
             accepted = true;
@@ -2073,7 +2091,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             }
           },
           () => attachments.releaseQueueClaim(captured),
-          { text: draft, revision: draftRevision },
+          { text: written, revision: draftRevision },
           timing,
         );
       } catch {

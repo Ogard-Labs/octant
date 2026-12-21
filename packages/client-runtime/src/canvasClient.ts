@@ -81,6 +81,10 @@ import {
 import { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
 import { CanvasProjectFileList } from "@octant/contracts/canvas-project-files";
 import {
+  CanvasThreadArtifact,
+  type ComposerArtifactCommandName,
+} from "@octant/contracts/canvas-thread-artifact";
+import {
   type CanvasNetworkAccessCommand,
   CanvasNetworkAccessResult,
   CanvasNetworkAccessView,
@@ -366,6 +370,17 @@ export interface CanvasClient {
     readonly threadId: string;
     readonly projectId: ProjectId | null;
   }): Promise<CanvasThreadReferenceCardsOutcome>;
+  /**
+   * The newest of the Canvases a thread shows of the kind a composer command
+   * names, read under the thread's own authority. A host without the route
+   * omits it, and the command always asks the agent instead.
+   */
+  threadArtifact?(input: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+    readonly projectId: ProjectId | null;
+    readonly command: ComposerArtifactCommandName;
+  }): Promise<CanvasThreadArtifact>;
 }
 
 export class CanvasClientFailure extends Error {
@@ -1148,6 +1163,22 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasThreadReferenceCardsOutcome),
+      );
+    },
+    threadArtifact(input) {
+      const url = new URL("/api/canvas/thread-artifact", options.baseUrl);
+      url.searchParams.set("mode", input.mode);
+      url.searchParams.set("threadId", input.threadId);
+      url.searchParams.set(
+        "projectId",
+        input.projectId === null ? "null" : String(input.projectId),
+      );
+      url.searchParams.set("command", input.command);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasThreadArtifact),
       );
     },
   };

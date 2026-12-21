@@ -282,16 +282,23 @@ any moment.
   offers them beside the recipes and your templates. The Artifacts library
   header offers them under **Quick start**, each beside a new Chat thread, as
   **Design Studio** opens there.
-- **Composer commands (remain).** Octant's own `/` list gains `/doc`, `/sheet`,
-  `/deck`, and `/design`. Each opens the thread's newest artifact of that kind
-  beside the conversation, or, with words after it
+- **Composer commands (built).** Octant's own `/` list gains `/doc`, `/sheet`,
+  `/deck`, and `/design`, under **Artifacts**. Each opens the thread's newest
+  artifact of that kind beside the conversation, or, with words after it
   (`/deck launch review for the board`), asks the thread's agent to make one.
-  These are ordinary turns under the thread's authority. They need one step
-  that every composer (Chat, Work, Code, and a first-turn draft) takes before
-  it sends, which reads a leading command and either opens the artifact or
-  sends the words as a plain request, since a provider would otherwise receive
-  `/deck` as a command of its own; and a read of the thread's artifacts by
-  kind. Nothing about them reaches the first prompt.
+  These are ordinary turns under the thread's authority. Every composer
+  (Chat, Work, Code, and a first-turn draft) takes one step before it sends,
+  which reads a leading command and either opens the artifact or sends the
+  words as a plain request (`Make a slide deck in a new Canvas: launch review
+for the board`), since a provider would otherwise receive `/deck` as a
+  command of its own. A bare command with no such artifact, and any command in
+  a first-turn draft, asks too. The host names the newest artifact through the
+  read that lists the Canvases a thread shows, under the same window or
+  paired-device authority, and reads its kind as the library does (`/design`
+  opens a design or a running design); a thread the reader may not open has
+  none (threat model row T20). The person's claim to have typed the draft
+  carries over to the request. Nothing about them reaches the first prompt,
+  and they need no Canvas schema version.
 - **Ask about a selection (remains).** Selected text, cells, a slide, or layers
   offer quick actions (rewrite, shorten, expand, translate, explain this
   formula, chart this range, visualize this point) and a free prompt. They
@@ -917,8 +924,9 @@ that changes what people can do links a user guide PR.
     turn, comments on several parts, and Copy data and Copy as PNG for tables,
     charts, and diagrams are built, with no Canvas schema change. The Markdown
     import reads with the parser the editor already uses, now a direct
-    dependency of the domain. Composer commands, actions on a selection,
-    suggestions, and Copy as PNG for frames and slides remain.
+    dependency of the domain. Composer commands are
+    built too, with no schema change. Actions on a selection, suggestions,
+    and Copy as PNG for frames and slides remain.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

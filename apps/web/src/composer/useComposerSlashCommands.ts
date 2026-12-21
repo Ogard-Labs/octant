@@ -10,6 +10,7 @@ import {
 } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
+import { useComposerArtifactCommands } from "./artifactCommands";
 import type { ComposerInputElement } from "./ComposerInput";
 
 /** The provider's own slash commands a composer lists beside Octant's. */
@@ -57,6 +58,9 @@ export function providerCommandEntries(
  * runs Octant's commands and lists the thread's provider's own commands
  * beside them, labelled as the provider's; choosing one of those writes
  * `/name ` into the draft, which is sent to the runtime as the prompt.
+ * Octant's artifact commands (`/doc`, `/sheet`, `/deck`, `/design`) write
+ * theirs too, and the composer's send step reads them before anything is
+ * sent (see `useArtifactCommandStep`).
  * Skills, plugin servers, and connectors are picked with `@` (see
  * `useComposerAtMenu`).
  */
@@ -69,13 +73,15 @@ export function useComposerSlashCommands(input: {
 }) {
   const listId = useId();
   const octantCommands = useOctantCommands();
+  const artifactCommands = useComposerArtifactCommands();
   const commands = useMemo(
     () => [
       ...(input.threadCommands ?? []),
       ...octantCommands.filter((command) => command.action.kind === "run"),
+      ...artifactCommands,
       ...providerCommandEntries(input.provider),
     ],
-    [input.threadCommands, octantCommands, input.provider],
+    [input.threadCommands, octantCommands, artifactCommands, input.provider],
   );
   const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
   const [activeIndex, setActiveIndex] = useState(0);
