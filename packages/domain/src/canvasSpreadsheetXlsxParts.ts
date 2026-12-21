@@ -949,9 +949,16 @@ function unquote(text: string): string {
   return text.replaceAll('""', '"');
 }
 
-/** Whether a rule's words fit a sheet's rule: some words, and no more than a label holds. */
+const LABEL_ENCODER = new TextEncoder();
+
+/**
+ * Whether a rule's words fit a sheet's rule as a label holds them: some words,
+ * with no space at either end, in at most 512 bytes. Another program's rule
+ * may test for padded words such as " kr"; that rule is left out, as any rule
+ * Octant cannot hold is, and the rest of the workbook still opens.
+ */
 function keptText(text: string): boolean {
-  return text.trim().length > 0 && text.length <= 512;
+  return text.length > 0 && text === text.trim() && LABEL_ENCODER.encode(text).byteLength <= 512;
 }
 
 /** The longest formula a tone rule is read from: a rule's words and a cell, with room. */

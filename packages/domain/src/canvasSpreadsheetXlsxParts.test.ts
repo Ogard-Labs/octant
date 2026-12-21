@@ -134,6 +134,17 @@ describe("XLSX worksheet parts", () => {
     3 * UNCLOSED_PARTS_READ_CEILING_MS,
   );
 
+  it("leaves out a tone rule whose words a sheet's label cannot hold", () => {
+    expect(readXlsxToneRuleFormula('ISNUMBER(SEARCH("kr",B2))')).toEqual({
+      predicate: "contains",
+      value: "kr",
+    });
+    expect(readXlsxToneRuleFormula('ISNUMBER(SEARCH(" kr",B2))')).toBeUndefined();
+    expect(readXlsxToneRuleFormula('LOWER(C2&"")="done "')).toBeUndefined();
+    // A label holds 512 bytes, so 200 three-byte characters are too many.
+    expect(readXlsxToneRuleFormula(`ISNUMBER(SEARCH("${"€".repeat(200)}",B2))`)).toBeUndefined();
+  });
+
   it("reads a part's attributes in either quote, as XML allows", () => {
     const parts = readXlsxSheetParts(
       "<worksheet><sheetViews><sheetView><pane ySplit='2' state='frozen'/></sheetView></sheetViews></worksheet>",

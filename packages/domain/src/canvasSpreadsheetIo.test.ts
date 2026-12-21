@@ -291,6 +291,44 @@ describe("canvasSpreadsheetIo", () => {
     expect(sheet?.cellFormats).toEqual([{ range: "A1:B2", format: "compact" }]);
   });
 
+  it("opens another program's workbook whose tone rule tests padded words, leaving that rule out", () => {
+    const text = (ref: string, value: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    const rule = (sqref: string, formula: string) =>
+      `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" dxfId="0" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Deals" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/styles.xml",
+          contents:
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFDDEEFF"/></patternFill></fill></dxf></dxfs></styleSheet>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${text("A1", "Deal")}${text("B1", "Price")}${text("C1", "Stage")}</row><row r="2">${text("A2", "North")}${text("B2", "12 kr")}${text("C2", "done")}</row></sheetData>${rule("B2", "ISNUMBER(SEARCH(&quot; kr&quot;,B2))")}${rule("C2", "LOWER(C2&amp;&quot;&quot;)=&quot;done &quot;")}${rule("A2", "ISNUMBER(SEARCH(&quot;north&quot;,A2))")}</worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "deals", title: "Deals" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    // Only the rule whose words a sheet can hold comes back.
+    expect(parsed.block.sheets[0]?.conditionalFormats).toEqual([
+      { ruleId: "tone-1", range: "A1:A1", predicate: "contains", value: "north", tone: "accent" },
+    ]);
+  });
+
   it("works out a workbook's date arithmetic from its dates", () => {
     const cell = (ref: string, inner: string, style = "") =>
       `<c r="${ref}"${style === "" ? "" : ` s="${style}"`}>${inner}</c>`;
