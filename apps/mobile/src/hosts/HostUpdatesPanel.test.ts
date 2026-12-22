@@ -182,6 +182,35 @@ describe("paired computer updates on a phone", () => {
     },
   );
 
+  it.each([401, 503])(
+    "allows a fresh access check after a %i standing response",
+    async (status) => {
+      const { client, container, show } = phone();
+      const authenticatedFetch = vi.fn(async () => new Response(null, { status }));
+      await show("paired", client, { transport: { hostId: "paired", authenticatedFetch } });
+      expect(container.textContent).not.toContain("Full access");
+      const retry = container.querySelector<HTMLElement>('[aria-label="Check for updates"]');
+      expect(retry).not.toBeNull();
+      await act(async () => retry?.click());
+      expect(authenticatedFetch).toHaveBeenCalledTimes(2);
+      expect(client.inspect).not.toHaveBeenCalled();
+      expect(client.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it("withdraws the offer and policy controls if confirmation finds a missing endpoint", async () => {
+    const { client, container, show } = phone();
+    await show("paired", client);
+    vi.mocked(client.inspect).mockRejectedValueOnce(new HostUpdateClientError("Unavailable", 405));
+    await act(async () =>
+      container.querySelector<HTMLElement>('[aria-label="Update to 0.3.0"]')?.click(),
+    );
+    expect(container.textContent).toContain("octant update");
+    expect(container.querySelector('[role="button"]')).toBeNull();
+    expect(client.update).not.toHaveBeenCalled();
+    expect(client.setPolicy).not.toHaveBeenCalled();
+  });
+
   it("ignores a late policy response after switching to a refused computer", async () => {
     const { client, container, show } = phone();
     const saving = Promise.withResolvers<typeof snapshot>();

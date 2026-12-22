@@ -1,7 +1,7 @@
 import {
   createMobileProductFetch,
   MOBILE_PRODUCT_BASE_URL,
-  readRemoteSessionStanding,
+  askRemoteSessionStanding,
   type MobileRemoteTransport,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
@@ -54,6 +54,11 @@ const TERMINAL_STATES = new Set<HostUpdateStatus["state"]>([
   "deferred",
 ]);
 
+async function updateStanding(transport: MobileRemoteTransport) {
+  const result = await askRemoteSessionStanding(transport);
+  return result.answered && result.statusCode !== 401 ? result.standing : undefined;
+}
+
 export interface HostUpdatesPanelProps {
   readonly hostId: string;
   readonly hostLabel: string;
@@ -98,6 +103,24 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     (connectionState === "ready" || connectionState === "incompatible") &&
     (clientOverride !== undefined || transport !== undefined);
 
+  const showFailure = useCallback((caught: unknown, fallback: string, inspecting = false) => {
+    const code = caught instanceof HostUpdateClientError ? caught.statusCode : undefined;
+    const unsupported = code === 400 || code === 404 || code === 405 || code === 501;
+    if (unsupported || code === 401 || code === 403) {
+      setSnapshot(undefined);
+      setStatus(undefined);
+      setMessage(undefined);
+      activeRequestIdRef.current = undefined;
+      setCanRetryInspection(code === 401);
+    } else if (inspecting) {
+      setCanRetryInspection(true);
+    }
+    if (unsupported) setError(MANUAL_HOST_UPDATE_MESSAGE);
+    else if (code === 403) {
+      setError("This device does not have permission to manage updates on this computer.");
+    } else setError(caught instanceof Error ? caught.message : fallback);
+  }, []);
+
   const inspectHost = useCallback(() => {
     generation.current += 1;
     setCanRetryInspection(false);
@@ -120,11 +143,16 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         }
         const bound = (await transport.forInspection?.()) ?? transport;
         if (attempt !== generation.current) return;
-        const read = props.readStanding ?? readRemoteSessionStanding;
+        const read = props.readStanding ?? updateStanding;
         const standing = await read(bound).catch(() => undefined);
         if (attempt !== generation.current) return;
+        if (standing === undefined) {
+          setCanRetryInspection(true);
+          setError("Could not verify access to this computer. Check for updates again.");
+          return;
+        }
         if (
-          !standing?.actsAsHostPerson ||
+          !standing.actsAsHostPerson ||
           (standing.accessLevel !== undefined && standing.accessLevel !== "full")
         ) {
           setError("Full access on this computer is required to manage updates.");
@@ -178,28 +206,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     };
     void refresh().catch((caught: unknown) => {
       if (attempt !== generation.current) return;
-      if (
-        caught instanceof HostUpdateClientError &&
-        (caught.statusCode === 401 || caught.statusCode === 403)
-      ) {
-        setCanRetryInspection(caught.statusCode === 401);
-        setError(
-          caught.statusCode === 401
-            ? caught.message
-            : "This device does not have permission to manage updates on this computer.",
-        );
-      } else if (
-        caught instanceof HostUpdateClientError &&
-        (caught.statusCode === 400 ||
-          caught.statusCode === 404 ||
-          caught.statusCode === 405 ||
-          caught.statusCode === 501)
-      ) {
-        setError(MANUAL_HOST_UPDATE_MESSAGE);
-      } else {
-        setCanRetryInspection(true);
-        setError(caught instanceof Error ? caught.message : "Could not load update status.");
-      }
+      showFailure(caught, "Could not load update status.", true);
     });
   }, [
     canConnect,
@@ -208,6 +215,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     hostId,
     props.readStanding,
     requestStore,
+    showFailure,
     transport,
   ]);
 
@@ -217,19 +225,6 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       generation.current += 1;
     };
   }, [inspectHost]);
-
-  const showFailure = (caught: unknown, fallback: string) => {
-    if (
-      caught instanceof HostUpdateClientError &&
-      (caught.statusCode === 401 || caught.statusCode === 403)
-    ) {
-      setSnapshot(undefined);
-      setStatus(undefined);
-      activeRequestIdRef.current = undefined;
-      setCanRetryInspection(caught.statusCode === 401);
-    }
-    setError(caught instanceof Error ? caught.message : fallback);
-  };
 
   const handleCheck = async () => {
     if (!canConnect || client === undefined || snapshot === undefined || inFlightTapRef.current)
