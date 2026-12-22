@@ -2261,10 +2261,14 @@ A richer file may still admit a narrow edit. The host matches the text to
 existing positions and patches only the corresponding XML in memory.
 
 - **Word** keeps paragraph order, including paragraphs in table cells.
-  A change must fit unambiguously inside one text run per changed paragraph.
-  Styles, headers, images, comments and tracked changes survive. Revisions
-  across run boundaries, edits to redlines and documents with complex fields
-  are unsupported.
+  Each changed paragraph must have exactly one stretch of text that can
+  account for the edit. Adjacent plain text runs count as one stretch when
+  their run properties are byte-for-byte identical or all absent. The host
+  keeps the runs, their formatting and the surrounding text in place,
+  marking new leading or trailing spaces for preservation. Headers, images,
+  comments and tracked changes survive. A change across styles, an ambiguous
+  insertion between styles, edits to redlines or fields, and documents with
+  complex fields are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
   plain inline or shared strings, numbers within Excel's precision and range,
@@ -2279,8 +2283,8 @@ existing positions and patches only the corresponding XML in memory.
   here. Manual calculation with formulas, array formulas and other unsupported
   dependencies block the edit. Charts and pivot data are preserved without
   refreshing their own caches.
-- **PowerPoint** follows presentation order. The same run rule applies to
-  existing title and body placeholder paragraphs. The slide count, masters,
+- **PowerPoint** follows presentation order. Each edit must fit one unambiguous
+  run in a title or body placeholder paragraph. The slide count, masters,
   notes, groups, tables, size and placement stay intact. On an edited slide
   the host corrects the old Work shape transforms inside `p:spPr` to
   `a:xfrm`, keeping the coordinates. Graphic frames keep `p:xfrm`.
