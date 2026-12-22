@@ -13,7 +13,13 @@ import {
   type HostUpdateRing,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
-import { channelNameForRing, ringForChannelName, type HeadlessChannelName } from "@octant/domain";
+import {
+  channelNameForRing,
+  classifyAuthenticatedHostUpdate,
+  hostUpdateOfferRefusal,
+  ringForChannelName,
+  type HeadlessChannelName,
+} from "@octant/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -43,6 +49,14 @@ const CHANNEL_OPTIONS: ReadonlyArray<{
 const DEFAULT_PREPARE_POLL_MS = 500;
 const MAX_PREPARE_POLLS = 240;
 
+function accessGuidance(error: unknown): string | undefined {
+  if (!(error instanceof HostUpdateClientError)) return undefined;
+  if (error.statusCode === 401) return "Reconnect to the remote computer, then try again.";
+  if (error.statusCode === 403)
+    return "This device needs Full access. Check its pairing on the remote computer.";
+  return undefined;
+}
+
 function sleepWithAbort(ms: number, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
@@ -63,6 +77,7 @@ export interface HostUpdateManagementPanelProps {
   readonly hostId?: string;
   readonly client: HostUpdateClient;
   readonly readOnlyReason?: string;
+  readonly workIncompatible?: boolean;
   readonly pollIntervalMs?: number;
 }
 
@@ -111,6 +126,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   const refresh = useCallback(async () => {
     const gen = ++refreshGenRef.current;
     setLoading(true);
+    setSnapshot(undefined);
     setError(undefined);
     setManualCommand(undefined);
     try {
@@ -121,14 +137,20 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       if (gen !== refreshGenRef.current) return;
       if (
         caught instanceof HostUpdateClientError &&
-        (caught.statusCode === 400 || caught.statusCode === 404 || caught.statusCode === 501)
+        (caught.statusCode === 400 ||
+          caught.statusCode === 404 ||
+          caught.statusCode === 405 ||
+          caught.statusCode === 501)
       ) {
         setError(
           "This computer is running an older version of Octant and cannot be updated from here yet.",
         );
         setManualCommand("octant update");
       } else {
-        setError(caught instanceof Error ? caught.message : "Could not read update status.");
+        setError(
+          accessGuidance(caught) ??
+            (caught instanceof Error ? caught.message : "Could not read update status."),
+        );
       }
     } finally {
       if (gen === refreshGenRef.current) setLoading(false);
@@ -146,7 +168,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       pollAbortRef.current = null;
       refreshGenRef.current += 1;
     };
-  }, [client, props.hostId]);
+  }, [client, props.hostId, readOnlyReason, props.workIncompatible]);
 
   useEffect(() => {
     if (readOnlyReason !== undefined) {
@@ -154,22 +176,38 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       return;
     }
     void refresh();
-  }, [readOnlyReason, refresh]);
+  }, [readOnlyReason, refresh, props.hostId, props.workIncompatible]);
 
-  const applyPolicy = async (patch: HostUpdatePolicyPatch) => {
+  const showFailure = (caught: unknown, fallback: string) => {
+    setStatus(undefined);
+    setRequestId(undefined);
+    const guidance = accessGuidance(caught);
+    if (guidance !== undefined) setSnapshot(undefined);
+    setError(guidance ?? (caught instanceof Error ? caught.message : fallback));
+  };
+
+  const changeSettings = async (
+    change: () => Promise<HostUpdateManagementSnapshot>,
+    fallback: string,
+  ) => {
+    const gen = refreshGenRef.current;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     try {
-      const next = await client.setPolicy(patch);
+      const next = await change();
+      if (gen !== refreshGenRef.current) return;
       syncDrafts(next);
       setNotice("Update settings saved.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not save update settings.");
+      if (gen === refreshGenRef.current) showFailure(caught, fallback);
     } finally {
-      setBusy(false);
+      if (gen === refreshGenRef.current) setBusy(false);
     }
   };
+
+  const applyPolicy = (patch: HostUpdatePolicyPatch) =>
+    changeSettings(() => client.setPolicy(patch), "Could not save update settings.");
 
   const checkForUpdate = async () => {
     if (snapshot === undefined) return;
@@ -181,6 +219,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     setNotice(undefined);
     const id = crypto.randomUUID() as AggregateId;
     setRequestId(id);
+    setStatus(undefined);
     try {
       let next = await client.update({
         action: "prepare",
@@ -189,46 +228,36 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         ring: snapshot.policy.ring,
       });
       if (controller.signal.aborted) return;
-      setStatus(next);
       for (
         let attempt = 0;
         attempt < MAX_PREPARE_POLLS && next.state === "preparing";
         attempt += 1
       ) {
+        setStatus(next);
         const waited = await sleepWithAbort(pollIntervalMs, controller.signal);
         if (!waited || controller.signal.aborted) return;
         next = await client.update({ action: "status", requestId: id });
         if (controller.signal.aborted) return;
-        setStatus(next);
       }
       if (next.state === "preparing") {
         setError("Checking for updates timed out. Try again shortly.");
-      } else if (next.state === "up-to-date") {
-        setNotice("This computer is up to date.");
-        void client
-          .inspect()
-          .then((fresh) => {
-            if (!controller.signal.aborted) {
-              setSnapshot(fresh);
-            }
-          })
-          .catch(() => undefined);
-      } else if (next.state === "update-available") {
-        void client
-          .inspect()
-          .then((fresh) => {
-            if (!controller.signal.aborted) {
-              setSnapshot(fresh);
-            }
-          })
-          .catch(() => undefined);
+      } else if (next.state === "up-to-date" || next.state === "update-available") {
+        // A late inspection must never restore controls for a superseded offer.
+        const fresh = await client.inspect({ forConfirmation: true });
+        if (controller.signal.aborted) return;
+        setSnapshot(fresh);
+        if (fresh.status.state === "refused" || fresh.status.state === "failed") {
+          setStatus(fresh.status);
+          setError(fresh.status.message ?? "Could not check for updates.");
+          return;
+        }
+        if (next.state === "up-to-date") setNotice("This computer is up to date.");
       } else if (next.state === "refused" || next.state === "failed") {
         setError(next.message ?? "Could not check for updates.");
       }
+      setStatus(next);
     } catch (caught) {
-      if (!controller.signal.aborted) {
-        setError(caught instanceof Error ? caught.message : "Could not check for updates.");
-      }
+      if (!controller.signal.aborted) showFailure(caught, "Could not check for updates.");
     } finally {
       if (pollAbortRef.current === controller) {
         pollAbortRef.current = null;
@@ -237,21 +266,41 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     }
   };
 
-  const startUpdate = async () => {
+  const startUpdate = async (targetVersion: string) => {
     if (snapshot === undefined) return;
+    const gen = refreshGenRef.current;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
-    const id = requestId ?? (crypto.randomUUID() as AggregateId);
-    setRequestId(id);
+    const reviewedId = requestId ?? status?.requestId;
     try {
+      const fresh = await client.inspect({ forConfirmation: true });
+      if (gen !== refreshGenRef.current) return;
+      const refusal = hostUpdateOfferRefusal(
+        snapshot,
+        fresh,
+        targetVersion,
+        reviewedId,
+        props.workIncompatible,
+      );
+      if (refusal !== undefined) {
+        setSnapshot(fresh);
+        setStatus(undefined);
+        setRequestId(undefined);
+        setError(refusal);
+        return;
+      }
+      const id = reviewedId ?? (crypto.randomUUID() as AggregateId);
+      setRequestId(id);
       const next = await client.update({
         action: "start",
+        targetVersion,
         requestId: id,
         expectedCurrentVersion: snapshot.runningVersion,
         drain: { kind: "wait", minutes: 10 },
         ring: snapshot.policy.ring,
       });
+      if (gen !== refreshGenRef.current) return;
       setStatus(next);
       if (next.state === "running") {
         setNotice(
@@ -261,14 +310,15 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setError(next.message ?? "Could not start update.");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start update.");
+      if (gen === refreshGenRef.current) showFailure(caught, "Could not start update.");
     } finally {
-      setBusy(false);
+      if (gen === refreshGenRef.current) setBusy(false);
     }
   };
 
   const startRollback = async (targetVersion: string) => {
     if (snapshot === undefined) return;
+    const gen = refreshGenRef.current;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
@@ -279,6 +329,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         targetVersion,
         drain: { kind: "wait", minutes: 10 },
       });
+      if (gen !== refreshGenRef.current) return;
       setStatus(next);
       if (next.state === "running") {
         setNotice(`Switching back to ${targetVersion}.`);
@@ -286,9 +337,9 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setError(next.message ?? "Could not switch back.");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not switch back.");
+      if (gen === refreshGenRef.current) showFailure(caught, "Could not switch back.");
     } finally {
-      setBusy(false);
+      if (gen === refreshGenRef.current) setBusy(false);
     }
   };
 
@@ -345,11 +396,22 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     );
   }
 
-  if (snapshot === undefined) {
+  const compatibility =
+    snapshot && classifyAuthenticatedHostUpdate(snapshot.capabilities, props.workIncompatible);
+  if (
+    snapshot === undefined ||
+    compatibility === undefined ||
+    (compatibility.kind !== "compatible" &&
+      compatibility.kind !== "work-incompatible-management-supported")
+  ) {
     return (
       <>
         <SettingRow
-          description={error ?? "Update status is unavailable."}
+          description={
+            compatibility && "message" in compatibility
+              ? compatibility.message
+              : (error ?? "Update status is unavailable.")
+          }
           label={hostLabel}
           scope="host"
           settingId={`host-updates-${hostKey}-error`}
@@ -360,8 +422,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         </SettingRow>
         {manualCommand === undefined ? null : (
           <OctantAlert tone="warning">
-            Run <code>{manualCommand}</code> directly on this computer once, then update it from
-            here.
+            Run <code>{manualCommand}</code> on that computer, then reconnect.
           </OctantAlert>
         )}
       </>
@@ -371,7 +432,11 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   const caps = snapshot.capabilities;
   const activeChannel = channelNameForRing(snapshot.policy.ring);
   const availableVersion =
-    status?.state === "update-available" ? status.toVersion : snapshot.availableVersion;
+    status?.state === "update-available"
+      ? status.toVersion
+      : status?.state === "idle"
+        ? snapshot.availableVersion
+        : undefined;
   const summaryParts = [
     `Octant ${snapshot.runningVersion}`,
     CHANNEL_OPTIONS.find((option) => option.value === activeChannel)?.label ?? activeChannel,
@@ -403,8 +468,10 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           </OctantButton>
           {availableVersion !== undefined && availableVersion !== snapshot.runningVersion ? (
             <OctantButton
-              disabled={busy || !caps.canSelfUpdate || snapshot.policy.mode === "pinned"}
-              onClick={() => void startUpdate()}
+              disabled={
+                busy || !caps.canCheck || !caps.canSelfUpdate || snapshot.policy.mode === "pinned"
+              }
+              onClick={() => void startUpdate(availableVersion)}
               size="sm"
               type="button"
               variant="solid"
@@ -415,6 +482,9 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         </div>
       </SettingRow>
 
+      {compatibility.kind === "work-incompatible-management-supported" ? (
+        <OctantAlert tone="neutral">{compatibility.message}</OctantAlert>
+      ) : null}
       {caps.skipReason === undefined ? null : (
         <OctantAlert tone="neutral">{caps.skipReason}</OctantAlert>
       )}
@@ -426,14 +496,12 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           Skipped after repeated failure: {snapshot.quarantinedVersions.join(", ")}.{" "}
           <OctantButton
             disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void client
-                .clearQuarantine()
-                .then(syncDrafts)
-                .catch(() => setError("Could not clear paused versions."))
-                .finally(() => setBusy(false));
-            }}
+            onClick={() =>
+              void changeSettings(
+                () => client.clearQuarantine(),
+                "Could not clear paused versions.",
+              )
+            }
             size="sm"
             type="button"
             variant="secondary"
@@ -570,7 +638,12 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           settingId={`host-updates-${hostKey}-rollback`}
         >
           <OctantButton
-            disabled={busy || !caps.canRollback || !snapshot.rollbackCandidate.compatible}
+            disabled={
+              busy ||
+              compatibility.kind !== "compatible" ||
+              !caps.canRollback ||
+              !snapshot.rollbackCandidate.compatible
+            }
             onClick={() => {
               const candidate = snapshot.rollbackCandidate;
               if (candidate !== undefined) void startRollback(candidate.version);

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { AggregateId, decodeHostAnswer } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
+import { createHostUpdateClient } from "./hostUpdateClient";
 import { createChatClient } from "./chatClient";
 import { createCodeClient } from "./codeClient";
 import { RemoteConnectionError } from "./remoteConnection";
@@ -69,6 +71,71 @@ async function readyBridge(
 }
 
 describe("remote product fetch", () => {
+  it("expires an update offer on renewal and lets the same client inspect again", async () => {
+    const snapshot = {
+      capabilities: {
+        managementApiVersion: 1,
+        minManagementApiVersion: 1,
+        wireVersion: "1",
+        minWireVersion: "1",
+        maxWireVersion: "1",
+        hostKind: "headless",
+        owner: "self-managed",
+        origin: "installer-script",
+        canCheck: true,
+        canSelfUpdate: true,
+        canChangePolicy: true,
+        canRollback: true,
+        canRestart: true,
+        canSchedule: true,
+        supportedChannels: ["stable"],
+      },
+      status: { hostKind: "headless", state: "idle", fromVersion: "0.1.0" },
+      runningVersion: "0.1.0",
+      availableVersion: "0.2.0",
+      policy: {
+        schemaVersion: 1,
+        mode: "manual",
+        ring: "stable",
+        cadenceHours: 24,
+        updatedAt: now,
+      },
+      history: [],
+      quarantinedVersions: [],
+      workInFlightCount: 0,
+      pendingApprovalCount: 0,
+    };
+    const { bridge } = await readyBridge(() => Response.json(snapshot));
+    const connection = bridge.connection();
+    if (!connection) throw new Error("Expected a paired connection");
+    const requests = vi.spyOn(connection, "authenticatedFetch");
+    const client = createHostUpdateClient({
+      baseUrl: ORIGIN,
+      fetch: createRemoteProductFetch({ bridge }),
+      windowCapability: "",
+    });
+    const start = () =>
+      client.update({
+        action: "start",
+        requestId: decodeHostAnswer(AggregateId)(TICKET_ID),
+        expectedCurrentVersion: "0.1.0",
+        drain: { kind: "stop-now" },
+      });
+    await client.inspect();
+    vi.spyOn(connection, "renewIfSpent").mockImplementationOnce(() => connection.refresh());
+    await expect(start()).rejects.toMatchObject({ statusCode: 401 });
+    await expect(client.inspect({ forConfirmation: true })).rejects.toMatchObject({
+      statusCode: 401,
+    });
+    expect(requests).toHaveBeenCalledOnce();
+    requests.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(client.inspect()).rejects.toMatchObject({ statusCode: 403 });
+    await expect(start()).rejects.toMatchObject({ statusCode: 401 });
+    await expect(client.inspect()).resolves.toMatchObject({ availableVersion: "0.2.0" });
+    requests.mockResolvedValueOnce(Response.json({ ...snapshot.status, state: "running" }));
+    await expect(start()).resolves.toMatchObject({ state: "running" });
+  });
+
   it("reports each navigation client's own failure and forgets the cursor when renewal fails", async () => {
     const { bridge } = await readyBridge(() =>
       Response.json({ threads: [] }, { headers: { "x-octant-list-changes": "1" } }),

@@ -30,6 +30,9 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import {
+  MANUAL_HOST_UPDATE_MESSAGE,
+  UPDATE_CLIENT_MESSAGE,
+  UNKNOWN_HOST_PROTOCOL_MESSAGE,
   buildRemoteChallengeProofPayload,
   buildRemoteRequestProofPayload,
   buildRemoteServerProxySessionProofPayload,
@@ -125,6 +128,8 @@ export interface DeviceIdentity {
 // ── Session facts (in-memory only; never persisted to localStorage) ─────────
 
 export interface RemoteSessionFacts {
+  /** The verified hello for this sign-in, including after an in-place reconnect. */
+  readonly serverBuildVersion?: string;
   readonly hostId: string;
   readonly deviceId: string;
   readonly sessionId: string;
@@ -212,6 +217,8 @@ export type RemoteConnectionErrorCategory =
 export type RemoteReauthReason = "expired" | "revoked" | "lost-key";
 export type RemoteConnectionReason =
   | RemoteReauthReason
+  | "client-too-old"
+  | "host-outdated"
   | "host-changed"
   | typeof REMOTE_ACCESS_PAUSED_REASON;
 
@@ -333,9 +340,11 @@ export function rateLimitedConnectionError(retryAfter: string | null): RemoteCon
 
 // ── Connection ──────────────────────────────────────────────────────────────
 
+type StateListener = (state: RemoteConnectionState, failure?: RemoteConnectionError) => void;
+
 export interface RemoteConnection {
   readonly state: () => RemoteConnectionState;
-  readonly onStateChange: (listener: (state: RemoteConnectionState) => void) => () => void;
+  readonly onStateChange: (listener: StateListener) => () => void;
   /** Pair (if ticket supplied) or reconnect a known device to ready. */
   readonly connect: () => Promise<void>;
   /** Re-establish a session from stale/disconnected after network loss. */
@@ -385,7 +394,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   let renewal: Promise<void> | undefined;
   let generation = 0;
   let activeAttempt: AbortController | undefined;
-  const listeners = new Set<(state: RemoteConnectionState) => void>();
+  const listeners = new Set<StateListener>();
 
   const setSession = (next: RemoteSessionFacts | undefined): void => {
     session = next;
@@ -408,9 +417,9 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     return sessionCsrfDigestPromise;
   };
 
-  const setState = (next: RemoteConnectionState): void => {
+  const setState = (next: RemoteConnectionState, failure?: RemoteConnectionError): void => {
     state = next;
-    for (const listener of listeners) listener(next);
+    for (const listener of listeners) listener(next, failure);
   };
 
   const supersededAttemptError = (): RemoteConnectionError =>
@@ -502,7 +511,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
   };
 
-  const onStateChange = (listener: (state: RemoteConnectionState) => void): (() => void) => {
+  const onStateChange = (listener: StateListener): (() => void) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -531,7 +540,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       signal,
     );
     if (response.status === HOST_HELLO_OUTDATED_STATUS) {
-      throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE);
+      throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE, "host-outdated");
     }
     if (!response.ok) throw await protocolStatusError(response);
     return {
@@ -553,7 +562,17 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       client: { ...CLIENT_PROTOCOL_RANGE, securityFloor: REMOTE_SECURITY_FLOOR },
     });
     if (negotiation.kind === "rejected") {
-      throw new RemoteConnectionError("incompatible", "Remote protocol versions are incompatible.");
+      if (hello.supportedProtocolRange.min > CLIENT_PROTOCOL_RANGE.max) {
+        throw new RemoteConnectionError("incompatible", UPDATE_CLIENT_MESSAGE, "client-too-old");
+      }
+      if (hello.supportedProtocolRange.max < CLIENT_PROTOCOL_RANGE.min) {
+        throw new RemoteConnectionError(
+          "incompatible",
+          MANUAL_HOST_UPDATE_MESSAGE,
+          "host-outdated",
+        );
+      }
+      throw new RemoteConnectionError("incompatible", UNKNOWN_HOST_PROTOCOL_MESSAGE);
     }
   };
 
@@ -624,6 +643,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     known: DeviceIdentity,
     challenge: RemoteAuthChallengeV1,
     negotiated: NegotiatedProtocolV1,
+    serverBuildVersion: string,
     kind: SessionKind,
     signal?: AbortSignal,
   ): Promise<RemoteSessionFacts> => {
@@ -669,6 +689,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       );
     }
     const facts = {
+      serverBuildVersion,
       hostId: issued.hostId,
       deviceId: issued.deviceId,
       sessionId: issued.sessionId,
@@ -726,7 +747,15 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     if (kind === "product" && options?.emitAuthenticating !== false) setState("authenticating");
     return atConnectionStage("session", () =>
-      issueSession(origin, known, challenge, negotiated, kind, signal),
+      issueSession(
+        origin,
+        known,
+        challenge,
+        negotiated,
+        answered.hello.serverBuildVersion,
+        kind,
+        signal,
+      ),
     );
   };
 
@@ -823,6 +852,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
         : mapped.category === "unavailable"
           ? "unavailable"
           : "unauthorized",
+      mapped,
     );
     return mapped;
   };
@@ -1166,7 +1196,7 @@ export async function requireProvenHostHello(
     case "host-changed":
       throw new RemoteConnectionError("host-changed", verification.message);
     case "host-outdated":
-      throw new RemoteConnectionError("incompatible", verification.message);
+      throw new RemoteConnectionError("incompatible", verification.message, "host-outdated");
     case "unproven":
     case "expired":
       // Whatever answered did not prove it is the paired host now. Refuse and

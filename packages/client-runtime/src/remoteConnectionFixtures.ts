@@ -148,6 +148,7 @@ export function createTestDeviceKeyStore(): {
 }
 
 export interface FakeRemoteServerConfig {
+  readonly serverBuildVersion?: string;
   readonly origin?: string;
   readonly hostId?: string;
   /** The host identity key this host signs its hello with. */
@@ -237,7 +238,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
       productId: "octant",
       hostId,
       displayName: "This Mac",
-      serverBuildVersion: SERVER_BUILD_VERSION,
+      serverBuildVersion: config.serverBuildVersion ?? SERVER_BUILD_VERSION,
       supportedProtocolRange: range,
       authenticationProtocolVersions: [REMOTE_AUTHENTICATION_PROTOCOL_VERSION],
       securityFloor: REMOTE_SECURITY_FLOOR,

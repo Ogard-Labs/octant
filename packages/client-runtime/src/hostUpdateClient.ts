@@ -9,6 +9,7 @@ import {
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { bindFetchPort } from "./bindFetchPort";
+import { productFetchSession, renewProductSessionIfSpent } from "./remoteProductFetch";
 
 /**
  * Dedicated client for `/api/host-control/update`. Kept on its own subpath
@@ -25,7 +26,8 @@ export interface HostUpdateClientOptions {
 export interface HostUpdateClient {
   update(request: HostUpdateRequest): Promise<HostUpdateStatus>;
   capabilities(): Promise<HostUpdateCapabilities>;
-  inspect(): Promise<HostUpdateManagementSnapshot>;
+  /** A confirmation rechecks an existing offer and cannot adopt a different session. */
+  inspect(options?: { readonly forConfirmation: true }): Promise<HostUpdateManagementSnapshot>;
   setPolicy(patch: HostUpdatePolicyPatch): Promise<HostUpdateManagementSnapshot>;
   clearQuarantine(version?: string): Promise<HostUpdateManagementSnapshot>;
   rollback(
@@ -46,8 +48,30 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export function createHostUpdateClient(options: HostUpdateClientOptions): HostUpdateClient {
   const resolvedFetch = bindFetchPort(options.fetch);
+  let reviewedSession = productFetchSession(options.fetch);
 
-  const post = async <T>(request: HostUpdateRequest, decode: (body: unknown) => T): Promise<T> => {
+  const post = async <T>(
+    request: HostUpdateRequest,
+    decode: (body: unknown) => T,
+    forConfirmation = false,
+  ): Promise<T> => {
+    // Renew before comparing the reviewed session. The transport also renews
+    // on first use after sleep, which would otherwise move a start to a new session.
+    const renewal = renewProductSessionIfSpent(options.fetch);
+    if (renewal !== undefined) await renewal;
+    const session = productFetchSession(options.fetch);
+    const inspect = request.action === "inspect" && !forConfirmation;
+    if (
+      !inspect &&
+      request.action !== "status" &&
+      request.action !== "capabilities" &&
+      reviewedSession !== session
+    ) {
+      throw new HostUpdateClientError(
+        "The paired session changed. Reconnect before updating.",
+        401,
+      );
+    }
     let response: Response;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -95,8 +119,16 @@ export function createHostUpdateClient(options: HostUpdateClientOptions): HostUp
       throw new HostUpdateClientError("Host control returned an invalid response.");
     }
 
+    if (request.action === "inspect" && session !== productFetchSession(options.fetch)) {
+      throw new HostUpdateClientError(
+        "The paired session changed. Reconnect before updating.",
+        401,
+      );
+    }
     try {
-      return decode(body);
+      const result = decode(body);
+      if (inspect) reviewedSession = session;
+      return result;
     } catch {
       throw new HostUpdateClientError("Host control returned an invalid response.");
     }
@@ -105,7 +137,8 @@ export function createHostUpdateClient(options: HostUpdateClientOptions): HostUp
   return {
     update: (request) => post(request, decodeHostUpdateStatusAnswer),
     capabilities: () => post({ action: "capabilities" }, decodeHostUpdateCapabilitiesAnswer),
-    inspect: () => post({ action: "inspect" }, decodeHostUpdateManagementSnapshotAnswer),
+    inspect: (input) =>
+      post({ action: "inspect" }, decodeHostUpdateManagementSnapshotAnswer, input?.forConfirmation),
     setPolicy: (policy) =>
       post({ action: "set-policy", policy }, decodeHostUpdateManagementSnapshotAnswer),
     clearQuarantine: (version) =>
