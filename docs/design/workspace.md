@@ -2167,6 +2167,26 @@ comparison. Apply replacement to draft is allowed only while the complete draft
 still equals the captured baseline and the editor is writable; it writes no
 file. Save remains the explicit disk write.
 
+### Legacy Work Office revisions
+
+For an existing Work artifact in DOCX, XLSX or PPTX format, the legacy
+`revise-artifact` request supplies replacement text for the whole file.
+After checking authority and the source version, the host decodes and
+re-encodes the current package and the proposed replacement in memory. Both
+must reproduce their own bytes exactly. The deterministic encoders cover
+plain paragraphs, a single sheet of text cells, or slide titles and bullets.
+Even a change to ZIP metadata can put a file outside this limited set.
+
+Approval cannot make an unsupported edit lossless. At every access level,
+including with Strict off, the host must report its capabilities honestly
+and fail closed. If it cannot reproduce either package, it returns
+`unsupported` with an external-open option before writing the file or
+recording a revision. This protects formatting, formulas, notes and other
+content absent from the decoded text. A rename or supported same-format
+identity transform keeps the file bytes. Converting to Markdown, CSV or a
+Markdown deck remains a separate, explicitly approved lossy operation.
+This check leaves ordinary Office files and Canvas delivery unchanged.
+
 ### Files a reply cites
 
 A file a Code, Work, or Chat reply cites opens in that thread's Files tool,

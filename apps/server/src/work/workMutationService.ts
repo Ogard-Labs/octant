@@ -51,6 +51,7 @@ import {
   WorkAdapterBudgetError,
   WorkAdapterUnsupportedInputError,
   getWorkFormatAdapter,
+  type WorkFormatAdapter,
 } from "./workFormatAdapter";
 import "./workFormatAdapters";
 
@@ -379,6 +380,20 @@ export class WorkMutationService {
       return unauthorizedReply(request, "approval-required");
     }
 
+    const previousBytes = await this.#readResolved(resolved.absolutePath, resolved.sourceIdentity);
+    if (previousBytes === undefined) {
+      return failedReply(request, "read-failed", request.artifactId);
+    }
+    if (context.signal?.aborted) return interruptedReply(request);
+    if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
+    const office = entry.format === "docx" || entry.format === "xlsx" || entry.format === "pptx";
+    if (
+      office &&
+      (!isOfficeXmlText(request.content) || !reproducesOfficePackage(adapter, previousBytes))
+    ) {
+      return unsupportedReply(request, entry.format, request.artifactId);
+    }
+
     let bytes: Uint8Array;
     try {
       bytes = adapter.encode(request.content);
@@ -392,9 +407,8 @@ export class WorkMutationService {
     }
     const outputRejection = validateWorkOutputBudget(bytes.byteLength);
     if (outputRejection !== undefined) return failedReply(request, "oversize");
-    const previousBytes = await this.#readResolved(resolved.absolutePath, resolved.sourceIdentity);
-    if (previousBytes === undefined) {
-      return failedReply(request, "read-failed", request.artifactId);
+    if (office && !reproducesOfficePackage(adapter, bytes)) {
+      return unsupportedReply(request, entry.format, request.artifactId);
     }
 
     const sequence = entry.sequence + 1;
@@ -591,7 +605,8 @@ export class WorkMutationService {
     // display name. Check that the target path does not already exist so the
     // transform does not silently overwrite an unrelated file.
     let targetAbsolutePath: string;
-    let targetBytesAlreadyWritten = false;
+    // An identity transform advances the journal without truncating the file.
+    let targetBytesAlreadyWritten = !isCrossFormat && bytesEqual(sourceBytes, targetBytes);
     let newResolutionForTransform:
       | Extract<
           Awaited<ReturnType<WorkResolutionService["resolveForCreate"]>>,
@@ -715,6 +730,7 @@ export class WorkMutationService {
       {
         persist: persistTransform,
         compensate: async () => {
+          if (targetBytesAlreadyWritten) return;
           if (isCrossFormat && newResolutionForTransform !== undefined) {
             await this.#filesystem.unlink(targetAbsolutePath);
             return;
@@ -1254,6 +1270,7 @@ export class WorkMutationService {
       {
         persist: persistExport,
         compensate: async () => {
+          if (exportBytesAlreadyWritten) return;
           if (samePath) {
             await writeConfinedWorkFile({
               filesystem: this.#filesystem,
@@ -1527,7 +1544,32 @@ function displayNameForTargetFormat(
   return `${currentDisplayName}${targetExt}`;
 }
 
-/** Constant-time byte comparison for retry-orphan detection. */
+/** XML 1.0 characters, checked before UTF-8 encoding can replace lone surrogates. */
+function isOfficeXmlText(content: string): boolean {
+  return !/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(content);
+}
+
+/**
+ * Legacy revisions replace a whole package from text. The Office encoders
+ * are deterministic, so require an exact reconstruction of both the source
+ * and the proposed file. Comparing decoded text alone misses formatting,
+ * formulas with cached values, relationships and entire unhandled parts.
+ */
+function reproducesOfficePackage(adapter: WorkFormatAdapter, bytes: Uint8Array): boolean {
+  try {
+    const text = adapter.decode(bytes);
+    return (
+      text !== undefined &&
+      isOfficeXmlText(text) &&
+      validateWorkInputBudget(text) === undefined &&
+      bytesEqual(bytes, adapter.encode(text))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Compare the complete file, including its container metadata. */
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;

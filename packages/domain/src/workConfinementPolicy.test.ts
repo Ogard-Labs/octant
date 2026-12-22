@@ -234,7 +234,7 @@ describe("classifyDestructiveChange", () => {
     });
   });
 
-  it("classifies a revise as safe because prior versions are retained", () => {
+  it("classifies a revision separately from a lossy format conversion", () => {
     expect(classifyDestructiveChange({ kind: "revise" }).change).toBe("safe");
   });
 
@@ -270,10 +270,11 @@ describe("classifyWorkFidelity", () => {
     expect(fidelity.notice).toBeDefined();
   });
 
-  it("carries an actionable notice for inherently limited office formats", () => {
-    const fidelity = classifyWorkFidelity("xlsx", false);
+  it.each(["docx", "xlsx", "pptx"] as const)("explains how to edit a richer %s file", (format) => {
+    const fidelity = classifyWorkFidelity(format, false);
     expect(fidelity.level).toBe("limited");
-    expect(fidelity.notice).toBeDefined();
+    expect(fidelity.notice).toContain("revise only");
+    expect(fidelity.notice).toContain("externally");
   });
 });
 
