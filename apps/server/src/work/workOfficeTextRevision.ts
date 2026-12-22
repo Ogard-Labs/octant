@@ -11,53 +11,137 @@ import {
 } from "./workOfficeXml";
 import { parseMarkdownDeck } from "./workPptxAdapter";
 
+interface TextRun {
+  readonly node: OfficeNode;
+  readonly start: number;
+  readonly end: number;
+  readonly format: string | undefined;
+}
+
+function hasWordRevision(node: OfficeNode): boolean {
+  return (
+    node.name.endsWith("PrChange") ||
+    ["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:cellIns", "w:cellDel", "w:cellMerge"].includes(
+      node.name,
+    ) ||
+    node.children.some(hasWordRevision)
+  );
+}
+
+// Word can split a word across several runs. Compare the original properties
+// verbatim. Revision session IDs stay on their runs and don't change the style.
+function wordFormat(run: OfficeNode, node: OfficeNode): string | undefined {
+  requireOffice(run.children.length <= 2 && run.children.at(-1) === node);
+  if (
+    [...run.attributes.keys()].some((key) => key !== "w:rsidR" && key !== "w:rsidRPr") ||
+    [...node.attributes.keys()].some((key) => key !== "xml:space")
+  )
+    return undefined;
+  const properties = run.children[0];
+  return properties && properties !== node
+    ? properties.xml.slice(properties.start, properties.end)
+    : "";
+}
+
+function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
+  if (
+    node.name === "w:t" &&
+    value.trim() !== value &&
+    node.attributes.get("xml:space") !== "preserve"
+  ) {
+    requireOffice(!node.attributes.has("xml:space"));
+    edits.push({
+      start: node.openEnd - 1,
+      end: node.openEnd - 1,
+      replacement: ' xml:space="preserve"',
+    });
+  }
+  edits.push(editText(node, value));
+}
+
+function paragraphRuns(
+  paragraph: OfficeNode,
+  nodes: readonly OfficeNode[],
+  prefix: "w" | "a",
+): TextRun[] {
+  if (prefix === "w") {
+    requireOffice(
+      !hasWordRevision(paragraph) &&
+        paragraph.children.every(
+          (child, i) => child.name === "w:r" || (i === 0 && child.name === "w:pPr"),
+        ),
+    );
+  } else {
+    requireOffice(
+      paragraph.children.every((child) => ["a:pPr", "a:r", "a:endParaRPr"].includes(child.name)),
+    );
+  }
+  const runs: TextRun[] = [];
+  let offset = 0;
+  for (const run of paragraph.children) {
+    if (run.name !== prefix + ":r") continue;
+    const node = officeChild(run, prefix + ":t");
+    requireOffice(
+      nodes[runs.length] === node &&
+        run.children.every((child) => child === node || child.name === prefix + ":rPr"),
+    );
+    const format = prefix === "w" ? wordFormat(run, node) : undefined;
+    const end = offset + officeText(node).length;
+    runs.push({ node, start: offset, end, format });
+    offset = end;
+  }
+  requireOffice(nodes.length === runs.length);
+  return runs;
+}
+
 /**
- * A line of plain text has no style information. Only replace a run if every
- * other run still matches verbatim, and exactly one run could own the change.
- * In particular an insertion on a style boundary has no unique owner.
+ * A plain text edit needs exactly one possible owner, even for repeated
+ * text or insertions on a style boundary. PowerPoint keeps single runs.
  */
 function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[]): void {
-  const word = paragraph.name === "w:p";
-  const prefix = word ? "w" : "a";
+  const prefix = paragraph.name === "w:p" ? "w" : "a";
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
   if (text === next) return;
-  const allowed = word ? ["w:pPr", "w:r"] : ["a:pPr", "a:r", "a:endParaRPr"];
-  requireOffice(paragraph.children.every((child) => allowed.includes(child.name)));
-  const runs = paragraph.children.filter((child) => child.name === prefix + ":r");
-  requireOffice(nodes.length === runs.length);
-  let start = 0;
+  const runs = paragraphRuns(paragraph, nodes, prefix);
   let prefixLength = 0;
   let suffixLength = 0;
   while (prefixLength < text.length && text[prefixLength] === next[prefixLength]) prefixLength++;
   while (suffixLength < text.length && text.at(-1 - suffixLength) === next.at(-1 - suffixLength))
     suffixLength++;
-  let change: OfficeEdit | undefined;
+  let first = 0;
+  let groupStart = 0;
+  let change: readonly TextRun[] | undefined;
   for (const [index, run] of runs.entries()) {
-    const node = officeChild(run, prefix + ":t");
-    requireOffice(
-      nodes[index] === node &&
-        run.children.every((child) => child === node || child.name === prefix + ":rPr"),
-    );
-    const end = start + officeText(node).length;
-    const tail = text.length - end;
-    if (prefixLength >= start && suffixLength >= tail && start + tail <= next.length) {
+    if (run.format !== undefined && run.format === runs[index + 1]?.format) continue;
+    const tail = text.length - run.end;
+    if (prefixLength >= groupStart && suffixLength >= tail && groupStart + tail <= next.length) {
       requireOffice(!change);
-      const value = next.slice(start, next.length - tail);
-      if (word && value.trim() !== value && node.attributes.get("xml:space") !== "preserve") {
-        requireOffice(!node.attributes.has("xml:space"));
-        edits.push({
-          start: node.openEnd - 1,
-          end: node.openEnd - 1,
-          replacement: ' xml:space="preserve"',
-        });
-      }
-      change = editText(node, value);
+      change = runs.slice(first, index + 1);
     }
-    start = end;
+    first = index + 1;
+    groupStart = run.end;
   }
-  requireOffice(change);
-  edits.push(change);
+  const last = change?.at(-1);
+  requireOffice(change && last);
+
+  // Keep untouched runs byte-for-byte. Insert once in the first affected
+  // run and keep the surviving suffix in the last, including its whitespace.
+  const unchangedTail = text.length - last.end;
+  const shorterLength = Math.min(text.length, next.length);
+  const from = Math.min(prefixLength, shorterLength - unchangedTail);
+  let suffix = Math.min(suffixLength, shorterLength - from);
+  // Two different code points may share only a low surrogate.
+  if (suffix && /[\uDC00-\uDFFF]/.test(text.charAt(text.length - suffix))) suffix--;
+  const to = text.length - suffix;
+  let replacement = next.slice(from, next.length - suffix);
+  for (const { node, start, end } of change) {
+    if (end < from || (end === from && from !== to)) continue;
+    const value = text.slice(start, from) + replacement + text.slice(to, end);
+    if (value !== text.slice(start, end)) editRun(node, value, edits);
+    if (end >= to) break;
+    replacement = "";
+  }
 }
 
 export function reviseWord(file: OfficePackage, content: string): void {
@@ -80,21 +164,27 @@ export function reviseWord(file: OfficePackage, content: string): void {
   const lines = content.split("\n");
   const edits: OfficeEdit[] = [];
   let index = 0;
-  function visit(node: OfficeNode, parentPath: string) {
+  function visit(node: OfficeNode, parentPath: string, tracked: boolean) {
     if (node.name === "w:p") {
       const line = lines[index++];
       requireOffice(line !== undefined && officeDescendants(node, "w:p").next().done);
-      if (parentPath === "w:body" || parentPath === "w:body/w:tbl/w:tr/w:tc") {
+      if (!tracked && (parentPath === "w:body" || parentPath === "w:body/w:tbl/w:tr/w:tc")) {
         editParagraph(node, line, edits);
       } else {
         requireOffice([...officeDescendants(node, "w:t")].map(officeText).join("") === line);
       }
       return;
     }
+    // A tracked row or cell marks its properties, outside the paragraph.
+    const insideRevision =
+      tracked ||
+      node.children.some(
+        (child) => (child.name === "w:trPr" || child.name === "w:tcPr") && hasWordRevision(child),
+      );
     const path = parentPath ? parentPath + "/" + node.name : node.name;
-    for (const child of node.children) visit(child, path);
+    for (const child of node.children) visit(child, path, insideRevision);
   }
-  visit(body, "");
+  visit(body, "", false);
   requireOffice(index === lines.length);
   file.edit(path, edits);
 }

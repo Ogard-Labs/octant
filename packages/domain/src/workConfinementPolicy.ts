@@ -252,7 +252,7 @@ export function classifyDestructiveChange(input: {
 const INHERENTLY_LIMITED_WORK_FORMATS: ReadonlyArray<WorkArtifactFormat> = ["docx", "xlsx", "pptx"];
 
 const INHERENT_LIMIT_NOTICES: Readonly<Record<string, string>> = {
-  docx: "In formatted documents, Work can revise only text within one run per paragraph, including in tables. Open the file externally for other edits.",
+  docx: "In formatted documents, Work can revise one stretch of text with the same formatting per paragraph, including in tables. Open the file externally for other edits.",
   xlsx: "In formatted workbooks, Work can revise only supported first-sheet values. Open the file externally to recalculate formulas and refresh charts or pivots.",
   pptx: "In presentations with existing layouts, Work can revise only title and body text. Open the file externally for other edits.",
 };

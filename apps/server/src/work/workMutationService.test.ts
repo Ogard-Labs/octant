@@ -680,6 +680,128 @@ describe("WorkMutationService", () => {
       expect(file.sequence()).toBe(2);
     });
 
+    it("revises split words in a styled heading and a table without moving surrounding text or replacing runs", async () => {
+      const parts = wordParts();
+      const path = "word/document.xml";
+      const bold = "<w:rPr><w:b/></w:rPr>";
+      substitute(
+        parts,
+        path,
+        `<w:r>${bold}<w:t>Draft</w:t></w:r>`,
+        `<w:r>${bold}<w:t>20&#50;6</w:t></w:r>` +
+          `<w:r w:rsidR="00000001">${bold}<w:t>: Dr</w:t></w:r>` +
+          `<w:r>${bold}<w:t>a</w:t></w:r>` +
+          `<w:r>${bold}<w:t>ft copy</w:t></w:r>` +
+          `<w:r>${bold}<w:t>&#33;</w:t></w:r>`,
+      );
+      substitute(parts, path, ">Draft<", ">Dr</w:t></w:r><w:r><w:t>aft<");
+      const file = await open("docx", parts);
+      const text = "Annual 2026: Plan & <scope> copy!\n Total \nReview";
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("docx")?.decode(saved)).toBe(text);
+      substitute(parts, path, ">: Dr<", ">: Plan &amp; &lt;scope&gt;<");
+      substitute(parts, path, ">a<", "><");
+      substitute(parts, path, "<w:t>ft copy<", '<w:t xml:space="preserve"> copy<');
+      substitute(parts, path, "<w:t>Dr<", '<w:t xml:space="preserve"> Total <');
+      substitute(parts, path, ">aft<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const second = "Annual 2026: Final!\n Total \nReview";
+      expect(await file.revise(second, 2)).toBe("revised");
+      expect(getWorkFormatAdapter("docx")?.decode(await file.bytes())).toBe(second);
+      expect(file.sequence()).toBe(3);
+    });
+
+    it("inserts at a split within the same formatting but refuses the boundary between styles", async () => {
+      const parts = wordParts();
+      substitute(
+        parts,
+        "word/document.xml",
+        ">Draft<",
+        ">Dr</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>aft<",
+      );
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual new Draft\nDraft\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      const text = "Annual Dr-aft\nDraft\nReview";
+      expect(await file.revise(text)).toBe("revised");
+      expect(getWorkFormatAdapter("docx")?.decode(await file.bytes())).toBe(text);
+    });
+
+    it("keeps a complete Unicode character when only the low surrogate matches the old suffix", async () => {
+      const parts = wordParts();
+      substitute(
+        parts,
+        "word/document.xml",
+        "<w:r><w:t>Draft</w:t></w:r>",
+        "<w:r><w:t>A</w:t></w:r><w:r><w:t>\u{1F600}</w:t></w:r>",
+      );
+      const file = await open("docx", parts);
+      const text = "Annual Draft\nB\u{1F200}\nReview";
+      expect(await file.revise(text)).toBe("revised");
+      expect(getWorkFormatAdapter("docx")?.decode(await file.bytes())).toBe(text);
+    });
+
+    it("refuses to choose which copy to delete when repeated text has different styles", async () => {
+      const parts = wordParts();
+      substitute(
+        parts,
+        "word/document.xml",
+        "<w:r><w:t>Draft</w:t></w:r>",
+        "<w:r><w:t>Dr</w:t></w:r><w:r><w:t>aft</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Draft</w:t></w:r>",
+      );
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Draft\nDraft\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+    });
+
+    const splitDraft = "<w:r><w:t>Dr</w:t></w:r><w:r><w:t>aft</w:t></w:r>";
+    it.each([
+      [
+        "different run properties",
+        "<w:r><w:rPr><w:b/></w:rPr><w:t>Dr</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>aft</w:t></w:r>",
+      ],
+      ["a field", `<w:fldSimple w:instr="DATE">${splitDraft}</w:fldSimple>`],
+      ["a tracked insertion", `<w:ins w:id="4" w:author="Sam">${splitDraft}</w:ins>`],
+      [
+        "a tracked formatting change",
+        `<w:pPr><w:pPrChange w:id="4" w:author="Sam"><w:pPr/></w:pPrChange></w:pPr>${splitDraft}`,
+      ],
+      ["a hyperlink", `<w:hyperlink w:anchor="here">${splitDraft}</w:hyperlink>`],
+      ["a tab", "<w:r><w:t>Dr</w:t><w:tab/></w:r><w:r><w:t>aft</w:t></w:r>"],
+      [
+        "a bookmark",
+        '<w:r><w:t>Dr</w:t></w:r><w:bookmarkStart w:id="5" w:name="name"/><w:r><w:t>aft</w:t></w:r><w:bookmarkEnd w:id="5"/>',
+      ],
+    ])("keeps the original file and journal when a Word edit crosses %s", async (_label, runs) => {
+      const parts = wordParts();
+      substitute(parts, "word/document.xml", "<w:r><w:t>Draft</w:t></w:r>", runs);
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Report\nTotal\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
+
+    it("protects text split across runs inside a tracked table row", async () => {
+      const parts = wordParts();
+      substitute(parts, "word/document.xml", "<w:r><w:t>Draft</w:t></w:r>", splitDraft);
+      substitute(
+        parts,
+        "word/document.xml",
+        "<w:tr>",
+        '<w:tr><w:trPr><w:ins w:id="4" w:author="Sam"/></w:trPr>',
+      );
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Draft\nTotal\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("Annual Report\nDraft\nReview")).toBe("revised");
+    });
+
     it("keeps the value types, styles and formulas, drops cached results on every sheet and requests recalculation", async () => {
       const parts = workbookParts();
       const file = await open("xlsx", parts);
@@ -888,6 +1010,15 @@ describe("WorkMutationService", () => {
       substitute(parts, "ppt/slides/slide2.xml", ">First<", ">Report &amp; results<");
       substitute(parts, "ppt/slides/slide2.xml", ">enue<", ">iew<");
       expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it("keeps presentation revisions inside one run even when neighboring styles match", async () => {
+      const parts = presentationParts();
+      substitute(parts, "ppt/slides/slide2.xml", '<a:rPr b="1"/>', "");
+      const file = await open("pptx", parts);
+      expect(await file.revise("# First\n- Sales\n---\n# Last\n- Fixed")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
     });
 
     it.each([
