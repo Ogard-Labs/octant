@@ -221,7 +221,10 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-open Instructions & replies. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
+open Instructions & replies. **Hide account emails and usernames** remains
+independent of the [Broadcast display policy](secret-guard.md#broadcast-display-masking).
+Broadcast is off by default and has no Settings control or effect on the
+existing reveal action. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
