@@ -43,6 +43,7 @@ import {
   readConnectTypedCode,
   type ConnectReply,
 } from "@octant/domain/octant-connect-policy";
+import type { ConnectComputer } from "./connectComputers";
 import {
   followConnectCircle,
   introduceConnectDevice,
@@ -72,16 +73,6 @@ export interface ConnectDeviceStatus {
     /** Whether one of the person's computers has accepted this phone. */
     readonly standing: ConnectDeviceStanding;
   };
-}
-
-/** One of the person's own computers, by the circle, with what Connect says of it now. */
-export interface ConnectDeviceComputer {
-  readonly hostId: string;
-  readonly identityFingerprint: string;
-  readonly name: string;
-  readonly platform: ConnectPlatform;
-  readonly online: boolean;
-  readonly reachable: boolean;
 }
 
 export interface ConnectDeviceOptions {
@@ -283,7 +274,7 @@ export class ConnectDevice {
   }
 
   /** The person's computers this phone may add, once it is accepted. */
-  async computers(): Promise<ConnectReply<ReadonlyArray<ConnectDeviceComputer>>> {
+  async computers(): Promise<ConnectReply<ReadonlyArray<ConnectComputer>>> {
     const refusal = await this.follow();
     const circle = this.#seen?.circle;
     if (circle === undefined) return refused(refusal ?? "not-found");

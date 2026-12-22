@@ -149,6 +149,7 @@
     "./paired-host-relay": "./src/pairedHostRelay.ts",
     "./host-routes": "./src/hostRoutes.ts",
     "./host-route-choice": "./src/hostRouteChoice.ts",
+    "./connect-computers": "./src/connectComputers.ts",
     "./connect-device": "./src/connectDevice.ts",
     "./connect-tunnel": "./src/connectTunnel.ts",
     "./connect-words": "./src/connectWords.ts",
