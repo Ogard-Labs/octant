@@ -62,6 +62,7 @@ export * from "./canvasPolicy";
 export * from "./canvasDiagramIcons";
 export * from "./canvasDiagramLayout";
 export * from "./canvasPlanGanttLayout";
+export * from "./canvasPlanExecution";
 export * from "./canvasMermaidImport";
 export * from "./canvasHtmlImport";
 export * from "./canvasKindLayout";

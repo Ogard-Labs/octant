@@ -800,6 +800,11 @@ unreviewed work, ignored files by default, branches and restore points.
 
 ### Delegate or run a reviewed plan
 
+The [Code plan execution preview](canvas.md#code-plan-execution-preview) is
+available as a read-only check of a saved Canvas block. It shows dependency
+readiness and the size limits below. The host authorization, assignment and
+dispatch described here remain proposals.
+
 Ordinary independent work continues through `octant_agents` within existing
 limits without Canvas, a new coordinator or a prompt per helper. For a
 structured run, show requirements, design and a [plan block](canvas.md#plan-block)
@@ -893,8 +898,8 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, helper dependency policy and pinned checkout command can
-exercise the inputs offline. The outcomes below require implementation.
+Canvas validator, plan preview, helper dependency policy and pinned checkout
+command can exercise the inputs offline. The live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

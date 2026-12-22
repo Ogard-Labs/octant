@@ -2846,7 +2846,21 @@
 }
 
 .canvas-plan__views {
+  max-width: 100%;
+  flex-wrap: wrap;
   margin-inline-start: auto;
+}
+
+.canvas-plan__preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  overflow-wrap: anywhere;
+  font-size: var(--oct-text-sm);
+}
+
+.canvas-plan__preview .canvas-plan__tasks {
+  gap: var(--oct-space-3);
 }
 
 .canvas-plan__phases,

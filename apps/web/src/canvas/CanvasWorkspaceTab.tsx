@@ -411,6 +411,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [definition, setDefinition] = useState<CanvasDefinition | undefined>(undefined);
   const [message, setMessage] = useState("Loading canvas…");
   const [history, setHistory] = useState<ReadonlyArray<CanvasVersionHistoryEntry>>([]);
+  const [historyState, setHistoryState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [tipVersionId, setTipVersionId] = useState<string>("");
   const tipVersionIdRef = useRef<string>("");
   const [selectedVersionId, setSelectedVersionId] = useState<CanvasVersionId | undefined>(
@@ -706,13 +707,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadHistory = useCallback(async () => {
     if (props.client === undefined) return;
     const current = (historyToken.current += 1);
+    setHistoryState("loading");
     let outcome: Awaited<ReturnType<CanvasClient["history"]>>;
     try {
       outcome = await props.client.history(props.tab.canvasId);
     } catch {
+      if (historyToken.current === current) setHistoryState("unavailable");
       return;
     }
     if (historyToken.current !== current) return;
+    setHistoryState(outcome.kind === "ready" ? "ready" : "unavailable");
     if (outcome.kind === "ready") {
       const nextTipVersionId = String(outcome.history.currentVersionId);
       tipVersionIdRef.current = nextTipVersionId;
@@ -1427,7 +1431,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   // A plan task's status is a version of the selected head only, for the same
   // reasons as a drag: the host refuses an older version as stale.
-  const planRuntime = useMemo<PlanTaskRuntime | undefined>(() => {
+  const planActions = useMemo<PlanTaskRuntime | undefined>(() => {
     const revisePlanTask = props.client?.revisePlanTask;
     const editable =
       revisePlanTask !== undefined &&
@@ -2653,6 +2657,34 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // preserve any dirty head draft in `editSession` for when the person jumps
   // back to the current version.
   const displayedDefinition = isHeadSelected ? (editSession.draft ?? definition) : definition;
+  // Read only the Code Canvas's own saved plan. A draft or a stale history
+  // can stay on screen, but neither can speak for the current version.
+  const workspace = reviseBase?.workspace;
+  const planRuntime: PlanTaskRuntime | undefined =
+    props.tab.mode === "code" &&
+    definition.provenance.mode === "code" &&
+    definition.provenance.projectId === props.tab.projectId &&
+    workspace?.kind === "code-worktree" &&
+    workspace.verified &&
+    workspace.projectId === props.tab.projectId &&
+    selectedVersionId !== undefined
+      ? {
+          ...planActions,
+          preview: {
+            selected: { versionId: selectedVersionId, sequence: expectedSequence },
+            head:
+              historyState === "ready"
+                ? history.find(
+                    (entry) =>
+                      entry.sequence === headSequence && String(entry.versionId) === tipVersionId,
+                  )
+                : undefined,
+            checking: loading || historyState === "loading",
+            unsaved: isHeadSelected && (editSession.dirty || editSession.saving),
+            refresh: loadHistory,
+          },
+        }
+      : planActions;
   // A Canvas whose sole content is a visual static `design` block opens
   // straight into the inline Design Studio pan/zoom artboard rather than
   // making the person click through a modal first.

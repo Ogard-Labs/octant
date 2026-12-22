@@ -1158,7 +1158,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
       validateFlowChart(block);
     }
 
-    if (block.kind === "plan") validatePlan(block);
+    if (block.kind === "plan") validateCanvasPlanGraph(block);
 
     if (block.kind === "diagram") {
       const nodes = new Set<string>();
@@ -2715,7 +2715,9 @@ function validateMockup(
  * dependencies must not loop, or the checklist, the kanban, and the
  * dependency view would each draw a different, impossible plan.
  */
-function validatePlan(block: Extract<CanvasBlock, { readonly kind: "plan" }>): void {
+export function validateCanvasPlanGraph(
+  block: Extract<CanvasBlock, { readonly kind: "plan" }>,
+): void {
   const phases = new Set<string>();
   for (const phase of block.phases) {
     if (phases.has(phase.phaseId)) {

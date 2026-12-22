@@ -2670,6 +2670,32 @@ person sends the draft like any new thread, and the thread gets that mode's
 ordinary authority. A Chat Canvas offers no Start, because a Chat Project has no
 folder to bind.
 
+### Code plan execution preview
+
+In a Code Canvas tab or side panel with a verified checkout in the same
+Project, **Preview** reads one plan block. It is a local view choice alongside
+Checklist, Board, Timeline and Gantt. It does not change the saved view.
+Opening it refreshes version history. The block ID, full version ID and
+sequence identify the selection. Only a saved version matching the current
+ID and sequence can show readiness. Pending edits, an unverified history
+or an older version withhold it. Following a different version ends the
+preview until the person selects it again.
+
+The preview uses the Canvas graph check and dependency order. It also rejects
+repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
+to the whole block, including completed tasks. A plan with more than 20 tasks
+or more than eight prerequisites on one task stays intact. The preview names
+the excess and asks for a smaller plan. Canvas still accepts 256 tasks and
+16 prerequisites per task.
+
+Each row shows its task ID, title, owner when given, dependencies and readiness.
+Only a to-do task whose prerequisites are all done counts as ready. A blocked
+task holds dependent to-do tasks, including through other blocked tasks.
+Doing and done stay distinct and never count as new starts. The estimate of
+how many could start together assumes three workers. It checks no provider,
+access, spend or capacity, starts no work and records no run. The checklist's
+**Start** still opens a draft.
+
 ## Choice block
 
 A `choice` block asks the person to decide from inside the Canvas. It holds a

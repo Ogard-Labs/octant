@@ -1,8 +1,10 @@
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
+import { decodeCanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
+  decodeCanvasVersion,
   decodeCanvasVersionId,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
@@ -60,6 +62,59 @@ const readyVersion = {
     createdAt: "2026-08-01T21:00:00.000Z" as never,
   },
 };
+
+const codeTab = { ...canvasTab, mode: "code" as const };
+const codePlan = {
+  kind: "plan",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  blockId: "ranges",
+  title: "Range syntax",
+  phases: [{ phaseId: "build", title: "Build" }],
+  tasks: [
+    {
+      taskId: "docs",
+      phaseId: "build",
+      title: "Add examples",
+      status: "todo",
+      dependsOn: ["parse", "format"],
+    },
+    {
+      taskId: "parse",
+      phaseId: "build",
+      title: "Parse ranges",
+      status: "todo",
+      owner: { kind: "agent", label: "Parser team" },
+    },
+    { taskId: "format", phaseId: "build", title: "Format ranges", status: "todo" },
+  ],
+};
+
+function codeCanvas(blocks: readonly unknown[] = [codePlan], verified = true) {
+  return {
+    kind: "ready" as const,
+    workspace: decodeCanvasWorkspaceScope({
+      kind: "code-worktree",
+      verified,
+      projectId: canvasInventoryProjectId,
+      repositoryId: `repo_${"b".repeat(64)}`,
+      bindingRevisionId: "44444444-4444-4444-8444-444444444444",
+      checkoutId: "55555555-5555-4555-8555-555555555555",
+    }),
+    version: decodeCanvasVersion({
+      ...readyVersion.version,
+      definition: {
+        ...canvasFixture,
+        provenance: {
+          ...canvasFixture.provenance,
+          mode: "code",
+          projectId: canvasInventoryProjectId,
+        },
+        sourceManifest: [],
+        blocks,
+      },
+    }),
+  };
+}
 
 function createCanvasClient(
   outcome: Awaited<ReturnType<CanvasClient["get"]>>,
@@ -348,6 +403,7 @@ describe("CanvasWorkspaceTab", () => {
     });
     // A done task has nothing to start, and starting writes nothing to the Canvas.
     expect(screen.queryByRole("button", { name: "Start Ship the API in a new thread" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview task execution" })).toBeNull();
     expect(client.revise).not.toHaveBeenCalled();
     unmount();
 
@@ -356,6 +412,7 @@ describe("CanvasWorkspaceTab", () => {
     );
     await screen.findByText("Write the docs");
     expect(screen.queryByRole("button", { name: /in a new thread$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview task execution" })).toBeNull();
   });
 
   it("journals a node drag as a new version and reloads the board it produced", async () => {
@@ -2095,14 +2152,171 @@ describe("CanvasWorkspaceTab templates", () => {
   });
 });
 
+describe("Code Canvas plan preview", () => {
+  const preview = { name: "Preview task execution" };
+
+  it("reads only the selected plan in dependency order and leaves the draft and status actions alone", async () => {
+    const user = userEvent.setup();
+    const onStartPlanTask = vi.fn();
+    const revisePlanTask = vi.fn();
+    const otherPlan = { ...codePlan, blockId: "other", title: "Other plan", tasks: [] };
+    const client = createCanvasClient(codeCanvas([otherPlan, codePlan]), undefined, {
+      revisePlanTask,
+    });
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} onStartPlanTask={onStartPlanTask} />);
+    const buttons = await screen.findAllByRole("button", preview);
+    expect(buttons).toHaveLength(2);
+    const selected = buttons[1];
+    if (selected === undefined) throw new Error("Missing second preview");
+    await user.click(selected);
+    const region = await screen.findByRole("region", {
+      name: "Execution preview for Range syntax",
+    });
+    expect(region).toHaveTextContent(
+      `Plan ranges · v2 · ${quarterlyInventoryEntry.currentVersionId} · Current v2`,
+    );
+    expect(region).toHaveTextContent("2 ready · 2 could start together");
+    expect(region).toHaveTextContent("up to 3 Agents");
+    const rows = within(region).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Ready · Parse ranges (parse)");
+    expect(rows[0]).toHaveTextContent("Parser team");
+    expect(rows[1]).toHaveTextContent("Ready · Format ranges (format)");
+    expect(rows[2]).toHaveTextContent("Waiting · Add examples (docs)");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    expect(screen.queryByRole("region", { name: "Execution preview for Other plan" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Change status|Start .* in a new thread|Run tasks/ }),
+    ).toBeNull();
+    expect(client.create).not.toHaveBeenCalled();
+    expect(client.revise).not.toHaveBeenCalled();
+    expect(onStartPlanTask).not.toHaveBeenCalled();
+    expect(revisePlanTask).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the head on opening, refuses stale tasks, and requires a new choice on the changed plan", async () => {
+    const user = userEvent.setup();
+    const current = codeCanvas();
+    const oldId = decodeCanvasVersionId("45454545-4545-4545-8545-454545454545");
+    const older = { ...current, version: { ...current.version, versionId: oldId, sequence: 1 } };
+    const client = createCanvasClient(current, twoVersionHistory(), {
+      get: vi.fn<CanvasClient["get"]>().mockResolvedValueOnce(older).mockResolvedValue(current),
+      history: vi
+        .fn<CanvasClient["history"]>()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(twoVersionHistory()),
+    });
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
+    await user.click(await screen.findByRole("button", preview));
+    expect(await screen.findByText(/This version is out of date/)).toBeInTheDocument();
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Jump to current" }));
+    expect(await screen.findByText(/Choose Preview again to check v2/)).toBeInTheDocument();
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    await user.click(screen.getByRole("button", preview));
+    expect(await screen.findByText(/could start together/)).toBeInTheDocument();
+  });
+
+  it("withholds readiness when history fails and checks again without changing the plan", async () => {
+    const user = userEvent.setup();
+    const history = vi
+      .fn<CanvasClient["history"]>()
+      .mockResolvedValueOnce(twoVersionHistory())
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(twoVersionHistory());
+    const client = createCanvasClient(codeCanvas(), undefined, { history });
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
+    await user.click(await screen.findByRole("button", preview));
+    await screen.findByText(/verify the current version/);
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText(/could start together/)).toBeInTheDocument();
+    expect(client.revise).not.toHaveBeenCalled();
+  });
+
+  it("does not count an unsaved status as a completed prerequisite", async () => {
+    const user = userEvent.setup();
+    const saving = Promise.withResolvers<never>();
+    const client = createCanvasClient(codeCanvas(), undefined, {
+      revisePlanTask: () => saving.promise,
+    });
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
+    await user.click(
+      await screen.findByRole("button", { name: /Parse ranges: To do. Change status/ }),
+    );
+    await user.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+    await user.click(screen.getByRole("button", preview));
+    expect(await screen.findByText(/Wait for the plan changes to save/)).toBeVisible();
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    saving.reject(new Error("offline"));
+    expect(await screen.findByText("Waits on parse, format")).toBeVisible();
+    expect(screen.getByText("2 ready · 2 could start together")).toBeVisible();
+  });
+
+  it("keeps the saved checklist intact when one task lists the same prerequisite twice", async () => {
+    const user = userEvent.setup();
+    const plan = {
+      ...codePlan,
+      tasks: codePlan.tasks.map((task) =>
+        task.taskId === "docs" ? { ...task, dependsOn: ["parse", "parse"] } : task,
+      ),
+    };
+    render(<CanvasWorkspaceTab tab={codeTab} client={createCanvasClient(codeCanvas([plan]))} />);
+    await user.click(await screen.findByRole("button", preview));
+    expect(await screen.findByText(/docs lists parse twice/)).toBeInTheDocument();
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Checklist" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("offers no preview without a verified Code checkout", async () => {
+    render(
+      <CanvasWorkspaceTab
+        tab={codeTab}
+        client={createCanvasClient(codeCanvas([codePlan], false))}
+      />,
+    );
+    await screen.findByText("Range syntax");
+    expect(screen.queryByRole("button", preview)).toBeNull();
+  });
+
+  it("keeps a dependency cycle behind the existing Canvas safety check", async () => {
+    const tasks = codePlan.tasks.map((task) =>
+      task.taskId === "parse" ? { ...task, dependsOn: ["docs"] } : task,
+    );
+    const client = createCanvasClient(codeCanvas([{ ...codePlan, tasks }]));
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
+    expect(await screen.findByText("Unable to render canvas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", preview)).toBeNull();
+  });
+
+  it("shows the execution limit without trimming a larger plan or previewing any subset", async () => {
+    const user = userEvent.setup();
+    const tasks = Array.from({ length: 21 }, (_, index) => ({
+      taskId: "t" + index,
+      phaseId: "build",
+      title: "Step " + index,
+      status: "todo",
+    }));
+    const client = createCanvasClient(codeCanvas([{ ...codePlan, tasks }]));
+    render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
+    await user.click(await screen.findByRole("button", preview));
+    expect(await screen.findByText(/21 tasks.*at most 20/)).toBeInTheDocument();
+    expect(screen.queryByText(/could start together/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Checklist" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(21);
+    expect(client.revise).not.toHaveBeenCalled();
+  });
+});
+
 describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
   const canvasSurface = dockCanvasSurface();
 
-  function renderInSheet(client: CanvasClient, onClose = vi.fn()) {
+  function renderInSheet(client: CanvasClient, tab: typeof canvasTab | typeof codeTab = canvasTab) {
+    const onClose = vi.fn();
     render(
       <RightUtilityDock
         activeTabId={canvasSurface.id}
-        artifacts={<CanvasWorkspaceTab tab={canvasTab} client={client} />}
+        artifacts={<CanvasWorkspaceTab tab={tab} client={client} />}
         isNarrow
         onClose={onClose}
         onCloseTab={vi.fn()}
@@ -2118,6 +2332,22 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     );
     return onClose;
   }
+
+  it("opens the Code plan preview by keyboard and wraps its controls and long identifiers", async () => {
+    const user = userEvent.setup();
+    renderInSheet(createCanvasClient(codeCanvas()), codeTab);
+    const sheet = within(await screen.findByRole("complementary", { name: "Side panel" }));
+    const button = await sheet.findByRole("button", { name: "Preview task execution" });
+    sheet.getByRole("button", { name: "Gantt" }).focus();
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(button).toHaveFocus();
+    expect(await sheet.findByText(/could start together/)).toBeInTheDocument();
+    expect(cssDeclarations(".canvas-plan__views")).toMatchObject({
+      "max-width": "100%",
+      "flex-wrap": "wrap",
+    });
+    expect(cssDeclarations(".canvas-plan__preview")["overflow-wrap"]).toBe("anywhere");
+  });
 
   /** A layer as a number: written out, or one of the stylesheet's named layers. */
   function layerNumber(value: string): number {
