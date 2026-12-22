@@ -12,8 +12,8 @@
   // the guest smoke, the owners smoke (which admits a guest), the desktop
   // window smoke (which runs the window's federation stack), and the relay
   // smoke (which runs the desktop's client path through the hub), and the
-  // gateway's served-address sign-in, and the seeded list-read budget (which
-  // pairs a device as the paired-history and first-send smokes do) run under
+  // gateway's served-address sign-in, and the seeded list-read suites (which
+  // pair a device as the paired-history and first-send smokes do) run under
   // Vitest with their shared paired test host.
   "exclude": [
     "src/hub/hubAndSpokes.relay.smoke.test.ts",
@@ -29,6 +29,7 @@
     "src/remote/remoteServerForwarder.twoHost.test.ts",
     "src/scale/scaleHarness.test-support.ts",
     "src/scale/threadLists.benchmark.test.ts",
-    "src/scale/threadLists.scale.smoke.test.ts"
+    "src/scale/threadLists.scale.smoke.test.ts",
+    "src/scale/threadRefresh.benchmark.test.ts"
   ]
 }

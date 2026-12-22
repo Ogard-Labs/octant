@@ -4,7 +4,10 @@ import { Effect } from "effect";
 import { expect, vi } from "vitest";
 import {
   createInMemoryDeviceKeyStore,
+  createMachineChangeClient,
+  createRemoteProductFetch,
   createRemoteSessionBridge,
+  type MachineChangeClient,
   openAppPairingCode,
 } from "@octant/client-runtime";
 import { buildPairingCode } from "@octant/domain";
@@ -67,6 +70,9 @@ export interface ScaleHost {
   readonly databasePath: string;
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
+  readonly windowGet: (path: string) => Promise<Response>;
+  readonly windowChanges: MachineChangeClient;
+  readonly phoneChanges: MachineChangeClient;
   /**
    * Runs `body` with `Date.now` held still, so host caches that expire by age
    * answer every read in it alike however slow the machine is. The Projects
@@ -234,12 +240,30 @@ export async function withScaleHost<A>(input: {
               ...(query === undefined ? {} : { query: `?${query}` }),
             });
           };
+          const windowFetch: typeof fetch = Object.assign(
+            async (...args: Parameters<typeof fetch>) => dispatchLocal(new Request(...args)),
+            { preconnect() {} },
+          );
           outcome = {
             value: await input.body({
               persistence,
               summary,
               databasePath: join(directory, "octant.sqlite3"),
               get,
+              windowGet: (path) =>
+                windowFetch(new URL(path, localOrigin), {
+                  headers: { "x-octant-window-capability": capability },
+                }),
+              windowChanges: createMachineChangeClient({
+                baseUrl: localOrigin,
+                fetch: windowFetch,
+                windowCapability: capability,
+              }),
+              phoneChanges: createMachineChangeClient({
+                baseUrl: localOrigin,
+                fetch: createRemoteProductFetch({ bridge }),
+                windowCapability: "",
+              }),
               withClockHeld,
             }),
           };
