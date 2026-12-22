@@ -23,7 +23,7 @@ managed tools and a second Project window remain brokered and say they are not
 available in Nightly yet.
 
 The early gate that stopped every scheduled Nightly run is replaced by the
-[usable-client preflight](#the-usable-client-preflight): a scheduled or
+[usable-client preflight](#the-usable-client-preflight): a scheduled, manual or
 rollback Nightly run is built, signed and published only after it passes, and
 a dispatched Octant candidate is not held by it. Publishing still needs a
 maintainer's release authorization, and the maintainer checks in
@@ -1102,6 +1102,13 @@ fuses, the native peer-status addon, the `octant-nightly` link scheme, the
 full `octant-nightly` command and its launcher, and no file of the client
 smoke's harness. A Nightly that fails it is not published.
 
+A maintainer may start `Release (nightly)` from `main` without a tag, after a
+night that failed or to publish a change the same day. It builds `main` as the
+schedule would, under the same preflight, signing and feed, and builds even
+when `main` has not moved. A run started from another branch is refused.
+[Retention](release-engineering.md#nightly-retention) counts only scheduled
+runs, so it never removes a Nightly started by hand.
+
 Passing the preflight makes a Nightly run publishable; it does not authorize
 one. The scheduled run publishes only once a maintainer has approved the first
 scheduled publication.
@@ -1842,10 +1849,11 @@ before it is ever used as a release gate outside CI.
 
 - A build's flavor follows its ring: a `stable` or `candidate` release
   packages as Octant; a `preview` release packages as Octant Nightly. The
-  release workflows pass the flavor with the version: the scheduled run builds
-  Nightly on `preview`, a dispatched run builds Octant on `candidate`, and a
-  dispatched run with `rollback_ref` rebuilds a known-good Nightly on
-  `preview` ([rollback](#nightlys-own-updates)).
+  release workflows pass the flavor with the version: `Release (nightly)`
+  builds Nightly on `preview`, on schedule or when a maintainer starts it, and
+  with `rollback_ref` rebuilds a known-good Nightly there
+  ([rollback](#nightlys-own-updates)). `Release (preview)` builds Octant on
+  `candidate`.
   Packaging refuses a stable or candidate version under the Nightly identity,
   and a preview version under Octant's.
 - A local `bun run package:desktop` builds Octant unless

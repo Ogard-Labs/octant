@@ -8,9 +8,10 @@
 # names (`.json`, `.preview-key.json`) were read by Octant builds published on
 # this ring before Nightly took it; nothing writes them again, so those installs
 # are never offered Nightly. A run that finds `main` unmoved since the last
-# Nightly builds nothing. A manual run needs `rollback_ref`: it rebuilds a
-# published Nightly tag on `main` under a new, strictly newer version (the
-# updater only moves forward, so a rollback is a roll-forward). Octant's
+# Nightly builds nothing. A manual run builds `main` as it is, for a night that
+# failed. With `rollback_ref` it instead rebuilds a published Nightly tag on
+# `main` under a new, strictly newer version (the updater only moves forward,
+# so a rollback is a roll-forward). Octant's
 # Preview channel is a separate, manual workflow, `release-preview.yml`.
 # A Nightly builds only after its secret-free usable-client preflight passes.
 # The build, signing and feed jobs are `release-build.yml`, which runs this
@@ -31,8 +32,8 @@ on:
   workflow_dispatch:
     inputs:
       rollback_ref:
-        description: "Published Nightly tag (v<version>-preview.<date>.<run>, on main) to rebuild on preview with a new version."
-        required: true
+        description: "Leave empty to build main as it is now. To roll back, name a published Nightly tag (v<version>-preview.<date>.<run>, on main) to rebuild with a new version."
+        required: false
         type: string
 
 # One release run at a time across Nightly and Preview: both write feed files
@@ -72,8 +73,8 @@ jobs:
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
-          # A scheduled run builds only when main moved. A dispatched run is a
-          # rollback; clicking the button is the intent, so it always builds.
+          # A scheduled run builds only when main moved. For a dispatched run,
+          # clicking the button is the intent, so it always builds.
           FORCE: ${{ github.event_name == 'workflow_dispatch' }}
           ROLLBACK_REF: ${{ inputs.rollback_ref }}
         run: |
@@ -91,18 +92,19 @@ jobs:
           # exact published name.
           asset_prefix="Octant-Nightly"
           source_commit=""
+          # A dispatched run may be started from any branch, and it signs with
+          # that branch's scripts, so only main's may run.
+          if [ "${FORCE}" = "true" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::A manual Nightly runs only from main."
+            exit 1
+          fi
           if [ -n "${ROLLBACK_REF:-}" ]; then
             # The rollback source runs in a job that holds the Developer ID and
             # notary credentials, so it must be code that was already reviewed
             # and shipped: a published Nightly tag (`v*-preview.*`, built on
             # schedule from `main`) whose commit is on `main`. A branch, a
             # candidate tag (built from any ref) or a bare commit is refused
-            # before anything is checked out or built. The workflow itself must
-            # also run from `main`, so the scripts that sign are main's.
-            if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-              echo "::error::A rollback runs only from main."
-              exit 1
-            fi
+            # before anything is checked out or built.
             case "${ROLLBACK_REF}" in
               v[0-9]*.[0-9]*.[0-9]*-preview.[0-9]*.[0-9]*) ;;
               *)
@@ -174,8 +176,12 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       # The client smoke runs the Electron the desktop app pins, which its
-      # package fetches only on demand.
-      - run: node node_modules/electron/install.js
+      # package fetches only on demand and only once: a dropped connection
+      # there cost the whole night's build on 2026-12-22.
+      - name: Fetch the pinned Electron
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ensure-ci-electron.ts
       - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
       - run: bun run --cwd apps/desktop build
       # The packaged check reads the development-build refusal through System

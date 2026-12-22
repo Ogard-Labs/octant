@@ -244,7 +244,8 @@ matrix and the feed names accepted by earlier versions.
   earlier installations. After publication the scheduled job checks which
   older Nightlies can expire. Pin a long-lived download by naming its tag
   in release notes. Run `bun scripts/retain-nightlies.ts` to inspect the plan.
-  Roll a bad Nightly forward with
+  After a failed night, build `main` as it is with
+  `gh workflow run 'Release (nightly)'`. Roll a bad Nightly forward with
   `gh workflow run 'Release (nightly)' -f rollback_ref=<tag>`.
 - **Preview** — `.github/workflows/release-preview.yml` (`Release (preview)`)
   is started by hand. It builds the ref you pick as Octant on the `candidate`
