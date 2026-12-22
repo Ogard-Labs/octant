@@ -5935,18 +5935,27 @@ the 7 MiB file limit before encoding the bytes for the requesting window.
 For Excel and CSV, choose a **Workbook** from the selected version. Number
 the choices in document order when there are several, since titles can
 repeat. A new head leaves the choice and preview on the version shown in
-the dialog. Both downloads include rows hidden by a filter.
+the dialog. If the Canvas becomes unavailable, close the dialog so that a
+later reload cannot substitute another workbook. Both downloads include
+rows hidden by a filter.
 
 **Save as Excel (.xlsx)…** lists every worksheet in the chosen workbook
 under its exported name, with column and data row counts. **Download XLSX**
 keeps all those sheets together, including supported formulas and formatting.
 Show that detected paths and secrets are redacted and that other workbooks,
 summaries and the rest of the Canvas stay out. Omit a validation list, tone
-rule or range name that would expose a detected path or secret.
+rule or range name that would expose a detected path or secret. Replace a
+formula with literal `[redacted]` when its source or evaluated text is unsafe,
+so recalculation cannot restore the text. Write only the displayed value or
+error for unsupported formulas. Resolve a sheet reference by name first and
+then by exact sheet ID, writing its exported name into the formula. A hidden,
+sheet-scoped `Octant.EmptySheetHeader` name marks an empty worksheet’s header
+so reopening preserves its labels and zero rows. A lone row of text in an
+unmarked workbook still counts as data.
 
 **Save as CSV…** also asks for a **Worksheet**. Changing workbooks selects
-the new workbook’s first worksheet. Before **Download CSV**, show the row and column counts, a
-sample of the outgoing CSV and what it leaves out. Tell the reader that
+the new workbook’s first worksheet. Before **Download CSV**, show the row and
+column counts, a sample of the outgoing CSV and what it leaves out. Explain that
 Octant replaces detected paths and secrets with `[redacted]`. The UTF-8 file
 carries column labels and all data rows, including rows hidden by a filter.
 Formulas use values calculated with the full workbook and formula-like text

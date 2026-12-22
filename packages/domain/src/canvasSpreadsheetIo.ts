@@ -69,6 +69,7 @@ import {
   rewriteFormulaSheetNames,
   shiftFormulaRowRefs,
   spreadsheetCellDisplayValue,
+  spreadsheetNamedRanges,
   SUPPORTED_SPREADSHEET_FUNCTIONS,
   type SpreadsheetNamedRanges,
 } from "./canvasSpreadsheetFormula";
@@ -83,6 +84,7 @@ function redactCellText(raw: string): string {
 }
 
 const escapeXml = escapeXlsxText;
+const EMPTY_SHEET_HEADER = "Octant.EmptySheetHeader";
 
 function csvCell(raw: string): string {
   const safe = redactCellText(raw);
@@ -370,11 +372,13 @@ export function buildCanvasSpreadsheetXlsx(
 
   const exportedSheetNames = canvasSpreadsheetXlsxSheetNames(evaluated);
   // Qualified formulas must refer to the same names as the sheet declarations.
-  const exportedRenames = new Map<string, string>();
+  const namesByTitle = new Map<string, string>();
+  const namesById = new Map<string, string>();
   evaluated.sheets.forEach((sheet, idx) => {
     const name = exportedSheetNames[idx];
-    if (name !== undefined && name !== sheet.name)
-      exportedRenames.set(sheet.name.toLowerCase(), name);
+    if (name === undefined) return;
+    namesByTitle.set(sheet.name.toLowerCase(), name);
+    namesById.set(sheet.sheetId, name);
   });
 
   const workbookSheetsXml = evaluated.sheets
@@ -426,7 +430,15 @@ export function buildCanvasSpreadsheetXlsx(
       return name === undefined ? [] : [name];
     }),
   );
-  const definedNames = [...rangeNames, ...totalsNames, ...cellFormatNames];
+  // A sheet with headers alone otherwise looks like a single row of text.
+  const headerNames = evaluated.sheets.flatMap((sheet, index) =>
+    sheet.rows.length === 0
+      ? [
+          `<definedName name="${EMPTY_SHEET_HEADER}" localSheetId="${String(index)}" hidden="1">1</definedName>`,
+        ]
+      : [],
+  );
+  const definedNames = [...rangeNames, ...totalsNames, ...cellFormatNames, ...headerNames];
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -455,10 +467,17 @@ export function buildCanvasSpreadsheetXlsx(
   if (book.stylesXml !== undefined)
     entries.push({ path: "xl/styles.xml", contents: book.stylesXml });
 
-  const formulaXml = (formula: string): string | undefined => {
-    if (!isCanvasShareSafeText(formula)) return undefined;
-    const renamed = rewriteFormulaSheetNames(formula, exportedRenames);
-    return escapeXml(xlsxFormulaWithPrefixes(shiftFormulaRowRefs(renamed, 1).slice(1)));
+  const namedRanges = spreadsheetNamedRanges(evaluated);
+  const formulaXml = (formula: string): string => {
+    // Excel may know functions Octant cannot evaluate. Keep the displayed
+    // result or error in those cells without asking Excel to run the formula.
+    if (
+      !isValidSpreadsheetFormulaSyntax(formula, namedRanges) ||
+      extractFormulaFunctionNames(formula).some((fn) => !SUPPORTED_SPREADSHEET_FUNCTIONS.has(fn))
+    )
+      return "";
+    const renamed = rewriteFormulaSheetNames(formula, namesByTitle, namesById);
+    return `<f>${escapeXml(xlsxFormulaWithPrefixes(shiftFormulaRowRefs(renamed, 1).slice(1)))}</f>`;
   };
 
   evaluated.sheets.forEach((sheet, sheetIdx) => {
@@ -481,9 +500,12 @@ export function buildCanvasSpreadsheetXlsx(
           const cell = row.cells[cIdx];
           if (cell === undefined || cell === null) return "";
           if (isFormulaCell(cell)) {
-            const formula = formulaXml(cell.formula);
-            if (formula === undefined) {
-              return `<c r="${ref}" t="inlineStr"><is><t>[redacted]</t></is></c>`;
+            // Redacting only the cache would let recalculation restore its contents.
+            if (
+              !isCanvasShareSafeText(cell.formula) ||
+              (typeof cell.cached === "string" && !isCanvasShareSafeText(cell.cached))
+            ) {
+              return `<c r="${ref}"${style} t="inlineStr"><is><t>[redacted]</t></is></c>`;
             }
             const cachedXml =
               cell.error !== undefined
@@ -494,7 +516,7 @@ export function buildCanvasSpreadsheetXlsx(
                     ? `<v>${String(cell.cached)}</v>`
                     : typeof cell.cached === "boolean"
                       ? `<v>${cell.cached ? "1" : "0"}</v>`
-                      : `<v>${escapeXml(redactCellText(cell.cached))}</v>`;
+                      : `<v>${escapeXml(cell.cached)}</v>`;
             const typeAttr =
               cell.error !== undefined
                 ? ' t="e"'
@@ -503,7 +525,7 @@ export function buildCanvasSpreadsheetXlsx(
                   : typeof cell.cached === "boolean"
                     ? ' t="b"'
                     : "";
-            return `<c r="${ref}"${style}${typeAttr}><f>${formula}</f>${cachedXml}</c>`;
+            return `<c r="${ref}"${style}${typeAttr}>${formulaXml(cell.formula)}${cachedXml}</c>`;
           }
           if (typeof cell === "number") {
             return `<c r="${ref}"${style}><v>${String(cell)}</v></c>`;
@@ -783,6 +805,17 @@ export function parseCanvasSpreadsheetXlsx(
   const styleClasses = readXlsxStyleClasses(xmlFiles.get("xl/styles.xml"));
   const differentialFills = readXlsxDifferentialFills(xmlFiles.get("xl/styles.xml"));
   const totalsRows = readXlsxTotalsRows(workbookXml);
+  const emptySheetHeaders = new Set<string>();
+  for (const marker of ooxmlEachElement(workbookXml, "definedName")) {
+    if (
+      ooxmlAttribute(marker.startTag, "name") !== EMPTY_SHEET_HEADER ||
+      ooxmlAttribute(marker.startTag, "hidden") !== "1" ||
+      marker.inner !== "1"
+    )
+      continue;
+    const index = ooxmlAttribute(marker.startTag, "localSheetId");
+    if (index !== undefined) emptySheetHeaders.add(index);
+  }
   const cellFormatsBySheet = readXlsxCellFormats(workbookXml);
   // The workbook's names for ranges come back as the block's names when they
   // are names Octant can hold; a formula may read only those by name.
@@ -952,10 +985,10 @@ export function parseCanvasSpreadsheetXlsx(
     if (maxCol < 0 || maxRow < 0) continue;
     if (maxRow > CANVAS_MAX_SPREADSHEET_ROWS) maxRow = CANVAS_MAX_SPREADSHEET_ROWS;
     const colCount = Math.min(maxCol + 1, CANVAS_MAX_SPREADSHEET_COLUMNS);
-    // Treat row 0 as headers when row 0 has no formulas and row 1 exists
+    // A lone text row is data unless the exporter marked it as headers.
     const row0 = grid.get(0);
     const hasHeaderRow =
-      maxRow >= 1 &&
+      (maxRow >= 1 || emptySheetHeaders.has(String(sIdx))) &&
       row0 !== undefined &&
       Array.from(row0.values()).every(
         (entry) => !entry.hasFormula && typeof entry.cell === "string",

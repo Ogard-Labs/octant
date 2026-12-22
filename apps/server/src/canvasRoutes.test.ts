@@ -5798,9 +5798,11 @@ describe("editable Canvas downloads", () => {
       ...selected,
       versionId: "44444444-4444-4444-8444-444444444444",
       sequence: 3,
+      createdAt: "2026-08-02T12:00:00.000Z",
       definition: {
         ...selected.definition,
         title: "New head /private/notes.txt",
+        designSystem: canvasLookDesignSystem("studio", "light"),
         blocks: selected.definition.blocks.filter((block) => block.blockId !== budget.blockId),
       },
     });
@@ -5947,12 +5949,25 @@ describe("editable Canvas downloads", () => {
           rows: [{ id: "cost", cells: [{ formula: "=Inputs!B1*2" }] }],
           cellFormats: [{ range: "A1", format: "currency", currencyCode: "EUR" }],
         },
+        {
+          sheetId: "pending",
+          name: "Pending",
+          columns: [{ id: "net", label: "Net", type: "text" }],
+          rows: [],
+        },
       ],
     });
-    const { download, selected, projection, journal, refreshCanvasExportTargets } = setup([
+    const { budget, download, selected, projection, journal, refreshCanvasExportTargets } = setup([
       forecast,
     ]);
     const before = journal.headSequence();
+    const legacy = await download("xlsx", selected.versionId);
+    if (legacy.kind !== "ready-binary") throw new Error("Expected the first active workbook.");
+    const date = new Date(selected.createdAt);
+    const look = canvasPaperLook(selected.definition.designSystem);
+    expect(
+      Buffer.from(legacy.base64, "base64").equals(buildCanvasSpreadsheetXlsx(budget, date, look)),
+    ).toBe(true);
     const file = await download("xlsx", selected.versionId, {
       xlsx: { blockId: forecast.blockId },
     });
@@ -5968,11 +5983,7 @@ describe("editable Canvas downloads", () => {
     const path = join(folder, file.fileName);
     writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
     const bytes = readFileSync(path);
-    const expected = buildCanvasSpreadsheetXlsx(
-      forecast,
-      new Date(selected.createdAt),
-      canvasPaperLook(selected.definition.designSystem),
-    );
+    const expected = buildCanvasSpreadsheetXlsx(forecast, date, look);
     expect(bytes.equals(expected)).toBe(true);
     for (const omitted of [
       "Discarded",
@@ -6000,6 +6011,7 @@ describe("editable Canvas downloads", () => {
         cellFormats: forecast.sheets[1]?.cellFormats,
         rows: [{ cells: [{ formula: "=Inputs!B1*2", cached: 2501 }] }],
       },
+      { name: "Pending", columns: [{ label: "Net" }], rows: [] },
     ]);
     expect(projection.getById(canvasId)?.currentVersion.sequence).toBe(3);
     expect(journal.headSequence()).toBe(before);
@@ -6007,7 +6019,7 @@ describe("editable Canvas downloads", () => {
   });
 
   it("refuses an invalid Excel choice without switching workbooks or versions", async () => {
-    const { download, head, selected, switchProject, projection } = setup();
+    const { budget, download, head, selected, switchProject, projection } = setup();
     const unavailable = { kind: "refused", code: "unavailable" };
     for (const blockId of ["missing", "old-budget", "block-1"]) {
       expect(await download("xlsx", selected.versionId, { xlsx: { blockId } })).toMatchObject(
@@ -6022,10 +6034,6 @@ describe("editable Canvas downloads", () => {
       kind: "refused",
       code: "malformed",
     });
-    const budget = selected.definition.blocks.find(
-      (block) => block.blockId === choice.xlsx.blockId,
-    );
-    if (budget === undefined) throw new Error("Expected the selected budget.");
     vi.spyOn(projection, "getVersion").mockReturnValueOnce({
       ...selected,
       definition: { ...selected.definition, blocks: [...selected.definition.blocks, budget] },

@@ -4913,6 +4913,46 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     },
   );
 
+  it.each(["Save as Excel (.xlsx)…", "Save as CSV…"])(
+    "closes %s when access is lost and never reopens with a different workbook",
+    async (menu) => {
+      const user = userEvent.setup();
+      const source = {
+        ...readyVersion.version,
+        definition: decodeCanvasDefinition({
+          ...canvasFixture,
+          blocks: [budget, { ...budget, blockId: "other", title: "Other" }],
+        }),
+      };
+      const htmlFile = vi.fn();
+      let available = true;
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn<CanvasClient["get"]>(async () =>
+          available
+            ? { ...readyVersion, version: source }
+            : { kind: "unavailable", canvasId: quarterlyCanvasId, reason: "No longer available." },
+        ),
+        htmlFile,
+      });
+      const view = (key: string) => (
+        <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={key} />
+      );
+      const { rerender } = render(view("initial"));
+      await openCanvasTool(menu);
+      await user.click(await screen.findByRole("combobox", { name: "Workbook" }));
+      await user.click(await screen.findByRole("option", { name: "2. Other" }));
+      expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("2. Other");
+      available = false;
+      rerender(view("unavailable"));
+      await screen.findByText("Canvas unavailable");
+      available = true;
+      rerender(view("restored"));
+      await screen.findByRole("button", { name: "More Canvas actions" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(htmlFile).not.toHaveBeenCalled();
+    },
+  );
+
   // A text block whose last line is a `/`, so the editor opens on its menu.
   const slash = decodeCanvasBlock({
     blockId: "intro",

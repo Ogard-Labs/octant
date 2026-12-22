@@ -2297,6 +2297,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // both loaded, which version Share would send is not settled.
   const versionSettled = !loading && tipVersionId !== "";
   const sharingHead = versionSettled && String(selectedVersionId) === tipVersionId;
+  // The picker owns the pinned workbook choice. Once its source disappears,
+  // a later successful load must not reopen it with a different default.
+  useEffect(() => {
+    if (
+      (dialog === "save-xlsx" || dialog === "save-csv") &&
+      (selectedVersionId === undefined || htmlFile === undefined)
+    )
+      setDialog(undefined);
+  }, [dialog, selectedVersionId, htmlFile]);
+
   // A Share dialog opened while a picked older version was still loading would
   // otherwise stay open on that version once it arrived.
   useEffect(() => {
