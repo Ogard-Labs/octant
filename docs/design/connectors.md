@@ -2034,10 +2034,11 @@ records and diagnostics.
 ### Offline examples
 
 Run the [synthetic exchanges](fixtures/cloud-document-access.json) for
-Drive discovery, listing and OneDrive replacement from the repository root.
+Drive discovery and listing, OneDrive replacement and Outlook mail from
+the repository root.
 
 ```sh
-bun run --cwd apps/server test -- src/extensions/agentPluginMcpClient.test.ts src/extensions/googleDriveDiscovery.test.ts src/extensions/oneDriveSave.test.ts
+bun run --cwd apps/server test -- src/extensions/agentPluginMcpClient.test.ts src/extensions/googleDriveDiscovery.test.ts src/extensions/oneDriveSave.test.ts src/extensions/outlookMail.test.ts
 ```
 
 The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
@@ -2067,5 +2068,16 @@ offers a copy and sends no upload. A lost reply or mismatched read-back
 leaves the edit unconfirmed without a retry. Final condition support is an
 input to the model. These checks establish no live provider capability.
 
-The Mail examples remain illustrative. Neither a denied service nor a
-reference in a message can borrow the other service's permissions.
+The [Mail tests](../../apps/server/src/extensions/outlookMail.test.ts)
+use the same two-page search in synthetic primary Outlook.com and Exchange
+Online mailboxes. They check folder and query binding, reject redirects
+and discard late content after a grant changes. Denying Mail leaves the
+separate Files read available. Denying Files still allows Mail to read an
+attached file. Shared and on-premises mailboxes stay unavailable.
+
+The model reduces the selected message to text without loading its remote
+images. Two attachments share a name. Only the file ID permits a read of
+the attached bytes. The reference stops at **Files required** even with
+Files connected. Independent link resolution is outside this example.
+Unknown and item attachments are refused. The tests supply the grants and
+responses in memory and perform no sign-in, network request or write.

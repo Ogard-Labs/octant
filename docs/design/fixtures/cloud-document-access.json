@@ -129,20 +129,44 @@
       "case": "mail denied while files remain readable",
       "grant": "Files.Read",
       "mailConsent": "denied",
+      "drive": { "id": "work" },
       "expect": { "mailRequests": 0, "canBrowseFiles": true }
     },
     {
       "case": "primary mailbox with remote image and two attachments",
       "grant": "Mail.Read",
+      "mailboxes": [
+        { "service": "Outlook.com", "account": "home-user", "tenant": "personal" },
+        { "service": "Exchange Online", "account": "work-user", "tenant": "org" }
+      ],
+      "folders": { "value": [{ "id": "inbox", "displayName": "Inbox" }] },
+      "query": "book",
+      "pages": [
+        {
+          "value": [{ "id": "message-B", "subject": "First book draft" }],
+          "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$select=id,subject&$search=%22book%22&$skiptoken=page-2"
+        },
+        { "value": [{ "id": "message-A", "subject": "Revised book" }] }
+      ],
       "message": {
         "id": "message-A",
-        "body": { "contentType": "html", "content": "<img src=\"https://image.invalid/pixel\">" },
+        "body": {
+          "contentType": "html",
+          "content": "<p>See the revised book.</p><img src=\"https://image.invalid/pixel\"><style>body{background:url(https://image.invalid/cover)}</style>"
+        },
         "attachments": [
           { "id": "file-A", "@odata.type": "#microsoft.graph.fileAttachment", "name": "book.xlsx" },
-          { "id": "link-A", "@odata.type": "#microsoft.graph.referenceAttachment" }
+          {
+            "id": "link-A",
+            "@odata.type": "#microsoft.graph.referenceAttachment",
+            "name": "book.xlsx",
+            "sourceUrl": "https://files.invalid/book.xlsx"
+          }
         ]
       },
+      "fileBytes": [1, 2, 3],
       "expect": {
+        "text": "See the revised book.",
         "file-A": "read-only",
         "link-A": "files-required",
         "externalLoads": 0,
