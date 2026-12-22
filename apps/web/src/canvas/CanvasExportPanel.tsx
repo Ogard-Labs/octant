@@ -279,7 +279,13 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       setLinkPassword("");
       if (result.kind === "exported" || result.kind === "unrecorded") {
         const outcome = result.kind === "exported" ? result.record.outcome : result.outcome;
-        const warning = result.kind === "unrecorded" ? ` ${result.message}` : "";
+        // Older hosts described every unrecorded attempt as delivered.
+        const warning =
+          result.kind !== "unrecorded"
+            ? ""
+            : outcome.kind === "receipt"
+              ? ` ${result.message}`
+              : " This host could not record the export outcome.";
         if (
           card.targetId === FOLDER_TARGET &&
           outcome.kind === "receipt" &&

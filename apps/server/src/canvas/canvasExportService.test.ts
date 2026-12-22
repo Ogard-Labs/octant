@@ -2618,6 +2618,44 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("preserves a refused copy when recording the outcome fails", async () => {
+    const { folder, registration } = exportFolder();
+    const { service, eventStore, connection } = harness(() =>
+      canvasExportTargetBindings(registration, canvasId),
+    );
+    const prepared = await service.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval card");
+    const path = join(folder, "Launch plan.md");
+    writeFileSync(path, "another copy");
+    vi.spyOn(eventStore, "append").mockImplementation(() => {
+      throw new Error("journal unavailable");
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await service.decide({
+        canvasId,
+        approvalId: prepared.card.approvalId,
+        decision: "approved",
+        permitted: true,
+        actor: localActor,
+      });
+      expect(result).toMatchObject({
+        kind: "unrecorded",
+        outcome: {
+          kind: "refused",
+          message: "The folder or a file name changed. Review the copy again.",
+        },
+        message: "This host could not record the export outcome.",
+      });
+      expect(logged).toHaveBeenCalledOnce();
+      expect(logged).not.toHaveBeenCalledWith(expect.stringMatching(/delivered/i));
+      expect(readFileSync(path, "utf8")).toBe("another copy");
+    } finally {
+      logged.mockRestore();
+      connection.close();
+    }
+  });
+
   it("reports a delivered export the journal could not record instead of failing it", async () => {
     const { calls, service, eventStore, connection } = harness();
     const prepared = await service.prepare(prepareRequest(), true);

@@ -5816,7 +5816,8 @@ destination is called, and its outcome (`canvas.export@1`) after; both are
 rebuilt by replay. When the intent cannot be journaled, nothing is sent and the
 answer is an `unavailable` refusal. When the destination was called but the
 journal could not take the outcome, the answer is `unrecorded` and carries the
-destination's outcome; it is never reported as a failed export. At startup,
+destination's outcome. Only a receipt confirms delivery. A refusal, including
+a partial save, keeps its explanation alongside the recording warning. At startup,
 before any export is decided, the host settles every intent with no outcome as
 `unconfirmed`: a restart cut it off mid-delivery, the host cannot read an
 arbitrary destination back to learn whether it published, so it records

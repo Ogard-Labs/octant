@@ -818,16 +818,19 @@ export class CanvasExportService {
       kind: "canvas-export",
       outcome: delivery,
     });
-    // The destination has already been called, so a journal failure must not
-    // read as a failed export: say it was delivered and could not be recorded.
+    // Preserve the destination's outcome, including a partial save. Only a
+    // receipt confirms delivery, regardless of whether the journal accepts it.
     try {
       this.#eventStore.append({ record, occurredAt: this.#clock(), actor: input.actor });
     } catch {
-      console.error("A Canvas export was delivered but could not be journaled.");
+      console.error("The Canvas export outcome could not be journaled.");
       return decodeCanvasExportDecideResult({
         kind: "unrecorded",
         outcome: delivery,
-        message: "The export was delivered, but this host could not record it.",
+        message:
+          delivery.kind === "receipt"
+            ? "The export was delivered, but this host could not record it."
+            : "This host could not record the export outcome.",
       });
     }
     this.#noteRecorded(record);

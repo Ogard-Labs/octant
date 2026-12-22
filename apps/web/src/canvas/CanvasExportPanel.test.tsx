@@ -697,6 +697,69 @@ describe("CanvasExportPanel", () => {
     expect(await navigator.clipboard.readText()).toBe(path);
   });
 
+  it.each(["lost response", "unrecorded refusal"])(
+    "avoids claiming success on failure (%s)",
+    async (failure) => {
+      const user = userEvent.setup();
+      const targetId = "folder-on-this-mac";
+      const onDecide =
+        failure === "lost response"
+          ? vi.fn().mockRejectedValue(new Error("Disconnected"))
+          : vi.fn().mockResolvedValue({
+              kind: "unrecorded",
+              outcome: {
+                kind: "refused",
+                code: "refused",
+                message: "Only some files were saved. Check the folder before trying again.",
+              },
+              // An older host used the same warning for every unrecorded outcome.
+              message: "The export was delivered, but this host could not record it.",
+            });
+      render(
+        <CanvasExportPanel
+          folderOnly
+          offers={decodeCanvasExportOfferList({
+            ...offers(),
+            targets: [
+              {
+                targetId,
+                label: "A folder on this computer",
+                formats: ["markdown"],
+                status: "ready",
+              },
+            ],
+          })}
+          onDecide={onDecide}
+          onPrepare={vi.fn().mockResolvedValue({
+            kind: "approval",
+            card: {
+              canvasId,
+              versionId,
+              sequence: 1,
+              targetId,
+              approvalId,
+              format: "markdown",
+              title: "Report",
+              destinationPath: "/Users/me/Report.md",
+              byteLength: 10,
+              payload: "# Report",
+            },
+          })}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Review copy" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Check the folder");
+      if (failure === "unrecorded refusal") {
+        expect(screen.getByRole("status")).toHaveTextContent("Only some files were saved.");
+        expect(screen.getByRole("status")).toHaveTextContent("could not record the export outcome");
+      }
+      expect(screen.queryByText(/Saved locally|was delivered/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+      expect(onDecide).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("never falls through to a ready publisher when the chosen folder is unavailable", () => {
     render(
       <CanvasExportPanel
