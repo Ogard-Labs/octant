@@ -3,7 +3,7 @@ import {
   canvasBrandScheme,
   type CanvasBrandScheme,
 } from "@octant/contracts/canvas";
-import { getDefaultToken } from "@octant/theme";
+import { chartSeriesColors, getDefaultToken } from "@octant/theme";
 
 /**
  * The frame kit: the first-party stylesheet a design drawn in the workspace
@@ -1174,12 +1174,9 @@ export function defaultWorkspaceFrameTheme(scheme: "light" | "dark"): DesignFram
       ["--oct-danger", danger],
       ["--oct-danger-fg", danger],
       ["--oct-danger-soft", `color-mix(in oklab, ${danger} 20%, transparent)`],
-      ["--oct-series-1", token("palette-orange")],
-      ["--oct-series-2", token("palette-teal")],
-      ["--oct-series-3", token("palette-pink")],
-      ["--oct-series-4", token("palette-purple")],
-      ["--oct-series-5", token("palette-green")],
-      ["--oct-series-6", token("palette-blue")],
+      ...chartSeriesColors(scheme).map(
+        (color, index) => [`--oct-series-${String(index + 1)}`, color] as const,
+      ),
       ["--oct-font-body", "system-ui, -apple-system, BlinkMacSystemFont, sans-serif"],
       ["--oct-font-mono", "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace"],
       ["--oct-text-xs", "0.75rem"],

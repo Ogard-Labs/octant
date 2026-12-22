@@ -49,8 +49,10 @@
 }
 
 /* Canvases in a thread take the hue of what they hold: a plan purple, a
-   chart or a row of figures the first chart series' amber, a diagram teal,
-   a mockup pink, a table or document blue. The hue is for marks only: it
+   diagram teal, a mockup pink, and a chart, a row of figures, a table or a
+   document blue, the first chart series' hue; each kind keeps its own glyph
+   beside it. No kind is amber, which the warning tone keeps (maintainer
+   decision, 2026-12-22). The hue is for marks only: it
    fills the document's mark and colours a plan's progress and a trend's
    change, while the card keeps the transcript's one grey card look (a
    tinted ring and ground read louder than every other card in a thread). */
@@ -62,7 +64,7 @@
 .canvas-ref[data-kind="chart"],
 .thread-canvas[data-kind="numbers"],
 .canvas-ref[data-kind="numbers"] {
-  --canvas-hue: var(--octant-palette-yellow, currentColor);
+  --canvas-hue: var(--octant-palette-blue, currentColor);
 }
 .thread-canvas[data-kind="diagram"],
 .canvas-ref[data-kind="diagram"] {

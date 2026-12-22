@@ -26,8 +26,12 @@ forced colours the marks fall to system colours while the dash pattern and the
 labels keep them apart.
 
 **Categorical series order.** Six hues, assigned in a fixed order so a series
-keeps the same colour across charts and legends: brass, teal, rose, violet,
-green, blue (`--oct-series-1..6`, each pinned per mode). A Canvas that follows
+keeps the same colour across charts and legends: blue, orange, teal, rose,
+violet, green (`--oct-series-1..6`, each pinned per mode, from
+`packages/theme/src/chartSeries.ts`). Blue and orange lead because they stay
+apart for every kind of colour vision, and most charts draw one or two
+series. No series is amber or yellow: amber is the warning tone's, so a series
+never reads as a warning (maintainer decision, 2026-12-22). A Canvas that follows
 a design system replaces these with the design system's chart palette (or its
 primary and secondary colours), and its accent with its primary colour, for
 every typed block it holds; the tones, text, and the second channel stay as
