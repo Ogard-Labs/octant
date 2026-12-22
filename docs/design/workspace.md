@@ -2224,7 +2224,9 @@ After checking authority and the source version, the host decodes and
 re-encodes the current package and the proposed replacement in memory. Both
 must reproduce their own bytes exactly. The deterministic encoders cover
 plain paragraphs, a single sheet of text cells, or slide titles and bullets.
-Even a change to ZIP metadata can put a file outside this limited set.
+New Work presentations use 16:9 slides. The title and body are editable
+text shapes with explicit DrawingML transforms inside the slide bounds.
+Even a change to ZIP metadata can put a file outside the reproducible set.
 
 Approval cannot make an unsupported edit lossless. At every access level,
 including with Strict off, the host must report its capabilities honestly

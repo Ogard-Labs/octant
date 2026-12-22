@@ -170,13 +170,29 @@ describe("workPptxAdapter", () => {
     expect(idMatches).toContain("3");
   });
 
-  it("emits explicit geometry (prstGeom rect) and extents (xfrm/off/ext) for shapes", () => {
-    const bytes = workPptxAdapter.encode("# Intro\n- point one");
-    const entries = readWorkZip(bytes);
-    const slideXml = new TextDecoder().decode(entries.get("ppt/slides/slide1.xml")!);
-    expect(slideXml).toContain('<a:prstGeom prst="rect">');
-    expect(slideXml).toContain("<p:xfrm>");
-    expect(slideXml).toContain("<a:off ");
-    expect(slideXml).toContain("<a:ext ");
+  it("fits editable title and body shapes inside each widescreen slide", () => {
+    const entries = readWorkZip(workPptxAdapter.encode(deck));
+    const presentation = new TextDecoder().decode(entries.get("ppt/presentation.xml"));
+    expect(presentation).toContain('<p:sldSz cx="12192000" cy="6858000" type="screen16x9"/>');
+    for (const index of [1, 2]) {
+      const slide = new TextDecoder().decode(entries.get(`ppt/slides/slide${index}.xml`));
+      expect(slide).not.toContain("<p:xfrm");
+      expect(slide.match(/<p:txBody>/g)).toHaveLength(2);
+      const shapes = [
+        ...slide.matchAll(
+          /<p:spPr><a:xfrm><a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/><\/a:xfrm><a:prstGeom prst="rect">/g,
+        ),
+      ];
+      expect(shapes).toHaveLength(2);
+      let bottom = 0;
+      for (const [, x, y, width, height] of shapes) {
+        expect(Number(x)).toBeGreaterThan(0);
+        expect(Number(x) * 2 + Number(width)).toBe(12_192_000);
+        expect(Number(y)).toBeGreaterThan(bottom);
+        expect(Number(height)).toBeGreaterThan(0);
+        bottom = Number(y) + Number(height);
+        expect(bottom).toBeLessThan(6_858_000);
+      }
+    }
   });
 });

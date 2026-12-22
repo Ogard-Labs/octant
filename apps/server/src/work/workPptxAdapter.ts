@@ -123,6 +123,18 @@ function buildSlideXml(slide: SlideContent, index: number): string {
   );
 }
 
+// 13 1/3 by 7 1/2 inches in English Metric Units, with half-inch side margins.
+const SLIDE_WIDTH = 12_192_000;
+const SIDE_MARGIN = 457_200;
+
+function textBoxGeometry(top: number, height: number): string {
+  return (
+    `<p:spPr><a:xfrm><a:off x="${SIDE_MARGIN}" y="${top}"/>` +
+    `<a:ext cx="${SLIDE_WIDTH - 2 * SIDE_MARGIN}" cy="${height}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>`
+  );
+}
+
 function buildTitleShape(index: number, titleText: string): string {
   // Shape IDs must be unique within a slide. The group shape (p:grpSp) already
   // uses p:cNvPr id="1", so user shapes start at 2.
@@ -132,8 +144,7 @@ function buildTitleShape(index: number, titleText: string): string {
     `<p:nvSpPr><p:cNvPr id="${spId}" name="Title ${index}"/>` +
     `<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>` +
     `<p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>` +
-    `<p:spPr><p:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="1143000"/></p:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    textBoxGeometry(274_638, 1_143_000) +
     `<p:txBody><a:bodyPr/><a:lstStyle/>` +
     `<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>${titleText}</a:t></a:r></a:p>` +
     `</p:txBody></p:sp>`
@@ -149,8 +160,7 @@ function buildBodyShape(index: number, bodyParagraphs: string): string {
     `<p:nvSpPr><p:cNvPr id="${spId}" name="Content ${index}"/>` +
     `<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>` +
     `<p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>` +
-    `<p:spPr><p:xfrm><a:off x="457200" y="1600200"/><a:ext cx="8229600" cy="4572000"/></p:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    textBoxGeometry(1_600_200, 4_572_000) +
     `<p:txBody><a:bodyPr/><a:lstStyle/>` +
     bodyParagraphs +
     `</p:txBody></p:sp>`
@@ -166,7 +176,7 @@ function buildPresentationXml(slideCount: number): string {
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<p:presentation xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}">` +
     `<p:sldIdLst>${sldIds}</p:sldIdLst>` +
-    `<p:sldSz cx="9144000" cy="6858000" type="screen4x3"/>` +
+    `<p:sldSz cx="${SLIDE_WIDTH}" cy="6858000" type="screen16x9"/>` +
     `<p:notesSz cx="6858000" cy="9144000"/>` +
     `</p:presentation>`
   );
