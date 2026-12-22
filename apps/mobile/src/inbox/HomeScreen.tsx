@@ -37,6 +37,8 @@ export interface HomeScreenProps {
   readonly onOpenCloneRepos?: ((hostId?: string) => void) | undefined;
   /** Opens the pairing screen with the QR scanner already open. */
   readonly onScanToPair: () => void;
+  /** Opens the sign-in that brings every computer at once. */
+  readonly onOpenConnect: () => void;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Rendered inside the iPad/tablet workbench stage (no full-width system bar). */
   readonly embeddedInStage?: boolean | undefined;
@@ -49,7 +51,7 @@ const STAGE_RECENT_LIMIT = 3;
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
-  const { hosts, hostsLoaded, health, transports } = useMobileSession();
+  const { connect, hosts, hostsLoaded, health, transports } = useMobileSession();
   const { loading, refreshIfStale } = useMobileThreads();
   const { rows } = useThreadViews().focus;
   useFollowThreadList();
@@ -141,6 +143,22 @@ export function HomeScreen(props: HomeScreenProps) {
           fontSize: typography.pageTitle.fontSize,
           textAlign: "center",
         },
+        firstRunLink: {
+          minHeight: 50,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: radii.md,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
+        },
+        firstRunLinkLabel: {
+          color: colors.textStrong,
+          fontWeight: "600",
+          fontSize: typography.pageTitle.fontSize,
+          textAlign: "center",
+        },
         computer: {
           minHeight: 60,
           flexDirection: "row",
@@ -227,6 +245,16 @@ export function HomeScreen(props: HomeScreenProps) {
               >
                 <Text style={styles.firstRunButtonLabel}>{emptyState.actionLabel}</Text>
               </Pressable>
+              {connect === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={props.onOpenConnect}
+                  style={styles.firstRunLink}
+                  testID="mobile-home-connect"
+                >
+                  <Text style={styles.firstRunLinkLabel}>{MOBILE_COPY.connectSignIn}</Text>
+                </Pressable>
+              )}
               <WelcomeReturnLink testID="mobile-home-welcome-return" />
             </View>
           ) : (

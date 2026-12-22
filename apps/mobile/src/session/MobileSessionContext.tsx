@@ -4,6 +4,7 @@ import {
   mobilePinnedListenerTransport,
   mobileRelayedListenerTransport,
 } from "../runtime/mobilePinnedListenerTransport";
+import { createPhoneComputers, followConnectOnPhone } from "../connect/phoneComputers";
 import { phoneConnect } from "../connect/phoneConnect";
 import { createEntranceStore, type EntranceStore } from "../hosts/entranceStore";
 import {
@@ -16,6 +17,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import {
   createExpoSecureDeviceKeyStore,
   createInMemoryExpoSecureStringStorage,
@@ -26,6 +28,7 @@ import {
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
 } from "@octant/client-runtime";
+import type { ConnectComputers } from "@octant/client-runtime/connect-computers";
 import type { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { MOBILE_PRODUCT_NAME } from "../copy";
 import { mobileBuildVersion } from "./mobileBuildVersion";
@@ -57,6 +60,10 @@ import {
   refreshLiveMobileSession,
 } from "./mobileSessionLifecycle";
 import { createRelayAddressLookup } from "./relayAddressLookup";
+import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
+import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 
@@ -82,6 +89,8 @@ export interface MobileSessionContextValue {
   readonly entrances: EntranceStore;
   /** This phone's sign-in to Octant Connect; absent in a sample workspace, which reaches nothing. */
   readonly connect?: ConnectDevice | undefined;
+  /** The person's own computers by Octant Connect, and which of them this phone shows. */
+  readonly computers?: ConnectComputers | undefined;
   readonly deviceKeyStore: ReturnType<typeof createExpoSecureDeviceKeyStore>;
   /** Primary bridge used by PairingPanel connect/resume flows. */
   readonly bridge: RemoteSessionBridge;
@@ -253,6 +262,47 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       }),
     [deviceKeyStore, hub, registry, entrances],
   );
+  const transportNow = useRef<(hostId: string) => MobileRemoteTransport | undefined>(
+    () => undefined,
+  );
+  const computers = useMemo(
+    () =>
+      createPhoneComputers({
+        connect,
+        storage: registryStorage,
+        deviceKeyStore,
+        registry,
+        hub,
+        refreshHosts,
+        removeHost: async (hostId) => {
+          await forgetPhoneNotificationsForHost({
+            hostId,
+            permission: mobileNotificationPort,
+            book: mobilePushRegistrationBook(),
+            liveStatusPreferences: mobileLiveStatusPreferences(),
+            transport: transportNow.current(hostId),
+            retryOnReconnect: false,
+          }).catch(() => undefined);
+          await removeHost(hostId);
+        },
+      }),
+    [connect, deviceKeyStore, hub, refreshHosts, registry, registryStorage, removeHost],
+  );
+  useEffect(
+    () =>
+      followConnectOnPhone({
+        connect,
+        computers,
+        foreground: {
+          isActive: () => AppState.currentState === "active",
+          subscribe: (listener) => {
+            const subscription = AppState.addEventListener("change", listener);
+            return () => subscription.remove();
+          },
+        },
+      }),
+    [computers, connect],
+  );
   const guestHubReopened = useRef(false);
   useEffect(() => {
     if (guestHubReopened.current) return;
@@ -311,6 +361,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     (hostId: string) => transports.find((entry) => entry.hostId === hostId),
     [transports],
   );
+  transportNow.current = transportForHost;
 
   const resumeHost = useCallback(
     (origin: string) => {
@@ -333,6 +384,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       fullAccessWarnings,
       entrances,
       connect,
+      computers,
       deviceKeyStore,
       bridge,
       bridgeState,
@@ -354,6 +406,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     [
       bridge,
       bridgeState,
+      computers,
       connect,
       deviceKeyStore,
       environment,

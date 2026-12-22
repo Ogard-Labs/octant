@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConnectComputerHere } from "@octant/client-runtime/connect-computers";
 import type { ConnectDeviceStatus } from "@octant/client-runtime/connect-device";
 import {
   decodeConnectAbout,
@@ -59,14 +60,17 @@ const entry = (id: string, change: object) => ({
 });
 const account = (entries: ReadonlyArray<object>): ConnectAccount =>
   decodeConnectAccount({ status: "ok", email: "me@example.com", entries, providerLinks: [] });
-const signedIn: ConnectDeviceStatus = {
+type Standing = NonNullable<ConnectDeviceStatus["signedIn"]>["standing"];
+const signedInAnd = (standing: Standing): ConnectDeviceStatus => ({
   signedIn: {
     address: ADDRESS,
     email: "me@example.com",
     entryId: "f".repeat(8) as never,
     ended: false,
+    standing,
   },
-};
+});
+const signedIn = signedInAnd({ kind: "in" });
 const waiting = (via: ConnectHostSignIn["via"]): ConnectDeviceStatus => ({
   signIn: {
     address: ADDRESS,
@@ -112,7 +116,7 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     enterCode: async (code) => {
       calls.push(["code", code]);
       if (code !== "1234 5678") return "code-refused";
-      become(signedIn);
+      become(signedInAnd({ kind: "waiting", code: "123 456" }));
       return undefined;
     },
     stopSignIn: async () => {
@@ -131,6 +135,19 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
   };
   return { connect, calls };
 }
+
+/** The person's computers as this phone has them, with what it was told to do with one. */
+function computersHere(shown: ReadonlyArray<ConnectComputerHere> = []) {
+  const used: Array<readonly [string, boolean]> = [];
+  const computers: ConnectPanelProps["computers"] = {
+    current: () => shown,
+    subscribe: () => () => undefined,
+    sync: async () => undefined,
+    use: async (hostId, on) => void used.push([hostId, on]),
+  };
+  return { computers, used };
+}
+const NONE = computersHere().computers;
 
 let container: HTMLDivElement;
 let root: Root;
@@ -151,7 +168,12 @@ async function show(props: Pick<ConnectPanelProps, "connect"> & Partial<ConnectP
     root.render(
       createElement(ThemeProvider, {
         preference: "light",
-        children: createElement(ConnectPanel, { hosts: [], offersProvider: false, ...props }),
+        children: createElement(ConnectPanel, {
+          computers: NONE,
+          hosts: [],
+          offersProvider: false,
+          ...props,
+        }),
       }),
     ),
   );
@@ -177,7 +199,7 @@ async function answer(text: string): Promise<void> {
 }
 
 describe("signing this phone in to Octant Connect", () => {
-  it("contacts nothing before Continue, then goes from the address to a mailed code to the list", async () => {
+  it("contacts nothing before Continue, then goes from the address to a mailed code to being accepted", async () => {
     const { calls, connect } = phone({});
     await show({ connect });
     await type("mobile-connect-address", "other.example.com");
@@ -200,6 +222,8 @@ describe("signing this phone in to Octant Connect", () => {
     await type("mobile-connect-code", "1234 5678");
     await press("mobile-connect-code-submit");
     expect(seen("mobile-connect-account")?.textContent).toContain("me@example.com");
+    expect(seen("mobile-connect-join-code")?.textContent).toBe("123 456");
+    expect(container.textContent).not.toContain("Your computers");
     expect(calls.map(([kind]) => kind)).toEqual(["look", "look", "email", "code", "code"]);
   });
 
@@ -230,13 +254,7 @@ describe("signing this phone in to Octant Connect", () => {
   });
 });
 
-describe("the account's list on this phone", () => {
-  const computer = {
-    hostId: STUDIO,
-    identityFingerprint: FINGERPRINT,
-    online: true,
-    reachable: true,
-  };
+describe("the person's computers on this phone", () => {
   const paired = {
     hostId: STUDIO,
     origin: "https://100.101.102.103:8443",
@@ -245,30 +263,47 @@ describe("the account's list on this phone", () => {
     credentialGeneration: 1,
     hostKeyFingerprint: FINGERPRINT,
   };
+  const studio: ConnectComputerHere = {
+    hostId: STUDIO,
+    identityFingerprint: FINGERPRINT,
+    name: "whatever it says",
+    platform: "macos",
+    online: true,
+    reachable: true,
+    here: "on",
+  };
   const id = (letter: string) =>
     `mobile-connect-entry-${letter.repeat(8)}-1111-4111-8111-111111111111`;
 
-  it("names a computer from this phone's pairing record, and calls one with another identity not paired", async () => {
-    const { connect } = phone(signedIn, [
-      entry("a", { name: "whatever it says", computer }),
-      entry("b", {
-        name: "Studio Mac",
-        computer: { ...computer, identityFingerprint: "b".repeat(64), online: false },
-      }),
+  it("shows them once this phone is accepted, opens one, and takes one off", async () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const { computers, used } = computersHere([
+      studio,
+      { ...studio, hostId: other, name: "Laptop", here: "waiting", refusal: "removed-there" },
     ]);
-    const onAddComputer = vi.fn();
     const onOpenComputer = vi.fn();
-    await show({ connect, hosts: [paired], onAddComputer, onOpenComputer });
-    expect(seen(id("a"))?.textContent).toBe(
-      "Studio MacOnline · Reachable through Connect · Paired",
-    );
-    expect(seen(id("b"))?.textContent).toContain("Not paired");
-    await press(id("a"));
+    await show({ connect: phone(signedIn).connect, computers, hosts: [paired], onOpenComputer });
+    const row = `mobile-connect-computer-${STUDIO}`;
+    expect(seen(row)?.textContent).toContain("Studio Mac");
+    expect(seen(row)?.textContent).toContain("Online · On this phone");
+    expect(seen(`mobile-connect-computer-${other}`)?.textContent).toContain("was removed there");
+    await press(row);
     await answer("Open");
     expect(onOpenComputer).toHaveBeenCalledWith(STUDIO);
-    await press(id("b"));
-    await answer("Add computer");
-    expect(onAddComputer).toHaveBeenCalledOnce();
+    await press(row);
+    await answer("Take off this phone");
+    expect(used).toEqual([[STUDIO, false]]);
+  });
+
+  it("says when nobody can accept this phone, and when the service is older", async () => {
+    await show({ connect: phone(signedInAnd({ kind: "no-computer" })).connect });
+    expect(seen("mobile-connect-no-computer")?.textContent).toContain(
+      "None of your computers is signed in yet",
+    );
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(signedInAnd({ kind: "service-older" })).connect });
+    expect(seen("mobile-connect-older")?.textContent).toContain("Update it where it runs");
   });
 
   it("asks before it signs another device out, and leaves this phone's own row to Sign out", async () => {
@@ -280,7 +315,7 @@ describe("the account's list on this phone", () => {
     await press(id("d"));
     expect(alerts).toEqual([]);
     await press(id("c"));
-    expect(alerts.at(-1)?.message).toContain("revoke it on each computer too");
+    expect(alerts.at(-1)?.message).toContain("sign it out on one of your computers instead");
     expect(calls).toEqual([]);
     await answer("Sign out");
     expect(calls).toEqual([["sign-out", "cccccccc-1111-4111-8111-111111111111"]]);

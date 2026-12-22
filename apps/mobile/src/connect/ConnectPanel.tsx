@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+} from "react";
 import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import type {
+  ConnectComputerHere,
+  ConnectComputers,
+} from "@octant/client-runtime/connect-computers";
 import type { ConnectDevice, ConnectDeviceStatus } from "@octant/client-runtime/connect-device";
 import {
+  PLATFORM_NAMES,
+  connectAddRefusalWords,
   connectAddressName,
   connectCodeWords,
   connectRefusalWords,
@@ -12,7 +25,6 @@ import type {
   ConnectAccountEntry,
   ConnectHostRefusalKind,
   ConnectHostSignIn,
-  ConnectPlatform,
 } from "@octant/contracts/octant-connect";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectAddressFromTyped } from "@octant/domain/octant-connect-policy";
@@ -25,15 +37,6 @@ import { messageTime } from "../ui/turnTime";
 import { useConnectStatus } from "./useConnectStatus";
 
 const REFRESH_MS = 30_000;
-
-const PLATFORMS: Readonly<Record<ConnectPlatform, string>> = {
-  macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
-  ios: "iPhone or iPad",
-  android: "Android",
-  browser: "Browser",
-};
 
 export type PhoneConnect = Pick<
   ConnectDevice,
@@ -51,17 +54,17 @@ export type PhoneConnect = Pick<
 
 export interface ConnectPanelProps {
   readonly connect: PhoneConnect;
+  readonly computers: Pick<ConnectComputers, "current" | "subscribe" | "sync" | "use">;
   readonly hosts: ReadonlyArray<MobileHostRegistration>;
   /** Whether a sign-in through the service's provider is offered here. */
   readonly offersProvider: boolean;
   readonly onOpenComputer?: ((hostId: string) => void) | undefined;
-  readonly onAddComputer?: (() => void) | undefined;
 }
 
 /**
  * This phone's sign-in to an Octant Connect: the address, a way to sign in,
- * the code, and then the person's computers and devices. Nothing is contacted
- * before Continue, and reading the list opens nothing.
+ * the code from the mail, the code a computer accepts it by, and then the
+ * person's computers. Nothing is contacted before Continue.
  */
 export function ConnectPanel(props: ConnectPanelProps) {
   const { connect } = props;
@@ -281,69 +284,13 @@ function Account(
     readonly signedIn: NonNullable<ConnectDeviceStatus["signedIn"]>;
   },
 ) {
-  const { connect, hosts, signedIn } = props;
+  const { connect, signedIn } = props;
   const { colors } = useTheme();
-  const [account, setAccount] = useState<ConnectAccount>();
-  const { busy, problem, run, setProblem } = useStep();
-  const refresh = useCallback(async () => {
-    const reply = await connect.account();
-    if (reply.status === "ok") setAccount(reply.value);
-    setProblem(reply.status === "ok" ? undefined : connectRefusalWords(reply.kind));
-  }, [connect, setProblem]);
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (AppState.currentState === "active") void refresh();
-    }, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
-
-  const pairedWith = ({ computer }: ConnectAccountEntry) =>
-    // A name on the list proves nothing; the pairing record says which computer it is.
-    hosts.find(
-      (host) =>
-        host.hostId === computer?.hostId &&
-        host.hostKeyFingerprint === computer.identityFingerprint,
-    );
-  const askSignOut = (entry: ConnectAccountEntry, name: string): void =>
-    Alert.alert(
-      `Sign out ${name}?`,
-      entry.computer === undefined
-        ? "It can no longer use Octant Connect. It stays paired with your computers and still connects directly. If you lost it, revoke it on each computer too."
-        : "It leaves this list, and connections to it through Octant Connect close. Devices stay paired with it.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign out",
-          style: "destructive",
-          onPress: () =>
-            void run(async () => {
-              const refusal = refusalWords(await connect.signOutEntry(entry.entryId));
-              if (refusal === undefined) await refresh();
-              return refusal;
-            }),
-        },
-      ],
-    );
-  const askComputer = (entry: ConnectAccountEntry): void => {
-    const paired = pairedWith(entry);
-    const name = paired?.label ?? entry.name;
-    const open =
-      paired === undefined
-        ? props.onAddComputer
-        : props.onOpenComputer && (() => props.onOpenComputer?.(paired.hostId));
-    Alert.alert(name, computerWords(entry, paired !== undefined), [
-      ...(open === undefined
-        ? []
-        : [{ text: paired === undefined ? "Add computer" : "Open", onPress: open }]),
-      { text: "Sign out…", style: "destructive", onPress: () => askSignOut(entry, name) },
-      { text: "Cancel", style: "cancel" },
-    ]);
-  };
+  const { busy, problem, run } = useStep();
   const askSignOutHere = (): void =>
     Alert.alert(
       "Sign out of Octant Connect?",
-      "This phone stays paired with your computers and still connects directly. It can no longer reach them through Octant Connect.",
+      "The computers this phone got through it leave the phone. What you paired with a code stays. If you sign in again, you accept this phone again.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -355,7 +302,7 @@ function Account(
               if ((await connect.signOut()) === undefined) return undefined;
               Alert.alert(
                 "Signed out on this phone",
-                `${connectAddressName(signedIn.address)} did not hear of it. Sign this phone out from another device too.`,
+                `${connectAddressName(signedIn.address)} did not hear of it. Sign this phone out on one of your computers too.`,
               );
               return undefined;
             });
@@ -363,14 +310,9 @@ function Account(
         },
       ],
     );
-
-  const entries = [...(account?.entries ?? [])].sort((left, right) =>
-    left.name.localeCompare(right.name),
-  );
-  const computers = entries.filter(({ computer }) => computer !== undefined);
-  const devices = entries.filter(({ computer }) => computer === undefined);
   return (
     <>
+      {signedIn.standing.kind === "in" ? null : <Standing standing={signedIn.standing} />}
       <ListSection testID="mobile-connect-account" title="Signed in">
         {problem === undefined ? null : (
           <ListNote testID="mobile-connect-problem" text={problem} tone={colors.danger} />
@@ -385,70 +327,230 @@ function Account(
           testID="mobile-connect-sign-out"
         />
       </ListSection>
-      {account === undefined ? (
-        problem === undefined ? (
-          <SkeletonRows plain rows={3} />
-        ) : null
+      {signedIn.standing.kind === "in" ? <Entries {...props} /> : null}
+    </>
+  );
+}
+
+/** What is left before this phone has the person's computers. */
+function Standing(props: {
+  readonly standing: NonNullable<ConnectDeviceStatus["signedIn"]>["standing"];
+}) {
+  const { standing } = props;
+  const { colors } = useTheme();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        code: {
+          color: colors.textPrimary,
+          fontSize: typography.hero.fontSize,
+          fontVariant: ["tabular-nums"],
+          fontWeight: "600",
+          letterSpacing: 2,
+          paddingVertical: space.lg,
+          textAlign: "center",
+        },
+      }),
+    [colors],
+  );
+  switch (standing.kind) {
+    case "waiting":
+      return (
+        <ListSection
+          footer="Open Octant on a computer you already use. It asks whether to accept this phone, and must show the same code. You do this once."
+          testID="mobile-connect-waiting"
+          title="Accept this phone"
+        >
+          {standing.code === undefined ? (
+            <ListNote last text="Waiting for one of your computers…" tone={colors.textSecondary} />
+          ) : (
+            <Text
+              accessibilityLabel={`Code ${standing.code}`}
+              accessibilityLiveRegion="polite"
+              style={styles.code}
+              testID="mobile-connect-join-code"
+            >
+              {standing.code}
+            </Text>
+          )}
+        </ListSection>
+      );
+    case "no-computer":
+      return (
+        <ListSection testID="mobile-connect-no-computer" title="Accept this phone">
+          <ListNote
+            last
+            text="None of your computers is signed in yet. On a computer, open Settings › Octant Connect and sign in with the same address. Then accept this phone there."
+          />
+        </ListSection>
+      );
+    case "service-older":
+      return (
+        <ListSection testID="mobile-connect-older" title="Update Octant Connect">
+          <ListNote
+            last
+            text="This Octant Connect is older than this app, so it cannot bring your computers here. Update it where it runs."
+          />
+        </ListSection>
+      );
+    default:
+      return <SkeletonRows plain rows={2} />;
+  }
+}
+
+/** The person's computers, and which of them this phone shows; then their other devices. */
+function Entries(props: ConnectPanelProps) {
+  const { computers, connect, hosts } = props;
+  const { colors } = useTheme();
+  const here = useSyncExternalStore(computers.subscribe, computers.current);
+  const [account, setAccount] = useState<ConnectAccount>();
+  const { busy, problem, run, setProblem } = useStep();
+  const refresh = useCallback(async () => {
+    const reply = await connect.account();
+    if (reply.status === "ok") setAccount(reply.value);
+    setProblem(reply.status === "ok" ? undefined : connectRefusalWords(reply.kind));
+  }, [connect, setProblem]);
+  useEffect(() => {
+    void refresh();
+    void computers.sync().catch(() => undefined);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void refresh();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [computers, refresh]);
+
+  const askSignOut = ({ computer, entryId }: ConnectAccountEntry, name: string): void =>
+    Alert.alert(
+      `Sign out ${name}?`,
+      computer === undefined
+        ? "It can no longer use Octant Connect. If you lost it, sign it out on one of your computers instead, in Settings › Octant Connect. That also takes it off all of them."
+        : "It can no longer be reached through Octant Connect. To take it off your other apps too, sign it out on one of your computers, in Settings › Octant Connect.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: () =>
+            void run(async () => {
+              const refusal = refusalWords(await connect.signOutEntry(entryId));
+              if (refusal === undefined) await refresh();
+              return refusal;
+            }),
+        },
+      ],
+    );
+  const askComputer = (
+    computer: ConnectComputerHere,
+    name: string,
+    entry: ConnectAccountEntry | undefined,
+  ): void => {
+    const { hostId } = computer;
+    const { onOpenComputer } = props;
+    const use = (on: boolean) => () =>
+      void computers.use(hostId, on).catch(() => setProblem("Couldn't do that. Try again."));
+    Alert.alert(name, hereWords(computer), [
+      ...(computer.here === "on" && onOpenComputer !== undefined
+        ? [{ text: "Open", onPress: () => onOpenComputer(hostId) }]
+        : []),
+      computer.here === "off"
+        ? { text: "Show on this phone", onPress: use(true) }
+        : { text: "Take off this phone", onPress: use(false) },
+      ...(entry === undefined
+        ? []
+        : [
+            {
+              text: "Sign out…",
+              style: "destructive" as const,
+              onPress: () => askSignOut(entry, name),
+            },
+          ]),
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const devices = [...(account?.entries ?? [])]
+    .filter(({ computer }) => computer === undefined)
+    .sort((left, right) => left.name.localeCompare(right.name));
+  return (
+    <>
+      {here === undefined ? (
+        <SkeletonRows plain rows={2} />
       ) : (
-        <>
-          <ListSection
-            footer="Being on this list opens nothing. Pair with each computer once, on the same network, using its own code."
-            title="Computers"
-          >
-            {computers.length === 0 ? (
-              <ListNote
-                last
-                text="No computer is listed yet. List one in Settings › Octant Connect on that computer."
-                tone={colors.textSecondary}
-              />
-            ) : null}
-            {computers.map((entry, index) => {
-              const paired = pairedWith(entry);
-              return (
-                <ListRow
-                  accessory="none"
-                  detail={computerWords(entry, paired !== undefined)}
-                  icon="desktop-outline"
-                  iconTone={paired === undefined ? undefined : colors.paletteBlue}
-                  key={entry.entryId}
-                  label={paired?.label ?? entry.name}
-                  last={index === computers.length - 1}
-                  onPress={busy ? undefined : () => askComputer(entry)}
-                  testID={`mobile-connect-entry-${entry.entryId}`}
-                />
-              );
-            })}
-          </ListSection>
-          <ListSection title="Devices">
-            {devices.map((entry, index) => (
+        <ListSection
+          footer="They connect by themselves, at home and away. Tap one to take it off this phone."
+          title="Your computers"
+        >
+          {here.length === 0 ? (
+            <ListNote
+              last
+              text="No computer is signed in now. On a computer, sign in in Settings › Octant Connect."
+              tone={colors.textSecondary}
+            />
+          ) : null}
+          {here.map((computer, index) => {
+            const name =
+              hosts.find(({ hostId }) => hostId === computer.hostId)?.label ?? computer.name;
+            const entry = account?.entries.find(
+              (each) => each.computer?.identityFingerprint === computer.identityFingerprint,
+            );
+            return (
               <ListRow
-                accessory="none"
-                detail={`${PLATFORMS[entry.platform]} · ${
-                  entry.current
-                    ? "This phone"
-                    : `Last used ${messageTime(entry.lastUsedAt, new Date())}`
-                }`}
-                key={entry.entryId}
-                label={entry.name}
-                last={index === devices.length - 1}
-                onPress={busy || entry.current ? undefined : () => askSignOut(entry, entry.name)}
-                testID={`mobile-connect-entry-${entry.entryId}`}
+                accessory={computer.here === "on" ? "check" : "none"}
+                detail={hereWords(computer)}
+                icon="desktop-outline"
+                iconTone={computer.here === "on" ? colors.paletteBlue : undefined}
+                key={computer.hostId}
+                label={name}
+                last={index === here.length - 1}
+                onPress={() => askComputer(computer, name, entry)}
+                testID={`mobile-connect-computer-${computer.hostId}`}
               />
-            ))}
-          </ListSection>
-        </>
+            );
+          })}
+        </ListSection>
+      )}
+      {problem === undefined ? null : (
+        <ListSection>
+          <ListNote last testID="mobile-connect-list-problem" text={problem} tone={colors.danger} />
+        </ListSection>
+      )}
+      {devices.length === 0 ? null : (
+        <ListSection title="Your devices">
+          {devices.map((entry, index) => (
+            <ListRow
+              accessory="none"
+              detail={`${PLATFORM_NAMES[entry.platform]} · ${
+                entry.current
+                  ? "This phone"
+                  : `Last used ${messageTime(entry.lastUsedAt, new Date())}`
+              }`}
+              key={entry.entryId}
+              label={entry.name}
+              last={index === devices.length - 1}
+              onPress={busy || entry.current ? undefined : () => askSignOut(entry, entry.name)}
+              testID={`mobile-connect-entry-${entry.entryId}`}
+            />
+          ))}
+        </ListSection>
       )}
     </>
   );
 }
 
-function computerWords({ computer, lastUsedAt }: ConnectAccountEntry, paired: boolean): string {
-  return [
-    computer?.online === true ? "Online" : `Last seen ${messageTime(lastUsedAt, new Date())}`,
-    ...(computer?.reachable === true ? ["Reachable through Connect"] : []),
-    paired ? "Paired" : "Not paired",
+const HERE: Readonly<Record<ConnectComputerHere["here"], string>> = {
+  on: "On this phone",
+  off: "Not on this phone",
+  adding: "Being added",
+  waiting: "Not on this phone yet",
+};
+
+const hereWords = ({ here, online, refusal }: ConnectComputerHere): string =>
+  [
+    online ? "Online" : "Offline",
+    HERE[here],
+    // Said only where it is news: the row says already that it is offline.
+    ...(refusal === undefined || refusal === "offline" ? [] : [connectAddRefusalWords(refusal)]),
   ].join(" · ");
-}
 
 const refusalWords = (kind: ConnectHostRefusalKind | undefined): string | undefined =>
   kind === undefined ? undefined : connectRefusalWords(kind);

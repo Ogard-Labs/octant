@@ -333,6 +333,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
           stage.onSelectPlace("threads");
         }}
         onScanToPair={() => navigation.push("pair", { entryMode: "scan" })}
+        onOpenConnect={() => navigation.push("settingsTopic", { page: { kind: "connect" } })}
       />
     </View>
   );
@@ -393,6 +394,7 @@ function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
         openPlace("threads");
       }}
       onScanToPair={() => navigation.push("pair", { entryMode: "scan" })}
+      onOpenConnect={() => navigation.push("settingsTopic", { page: { kind: "connect" } })}
     />
   );
 }
@@ -1637,8 +1639,9 @@ function MobileNavigator(props: RootNavigatorProps) {
     wide,
   ]);
 
-  // The app locked while the person read the code in their mail, which closed
-  // every screen; it opens again where the code is typed.
+  // The app locked while the person read the code in their mail, or went to
+  // accept the phone on a computer, which closed every screen; it opens again
+  // where the code is.
   const signInReturned = useRef(false);
   const linked =
     pendingDeepLinkRow !== undefined ||
@@ -1646,19 +1649,20 @@ function MobileNavigator(props: RootNavigatorProps) {
     pendingQuickAction !== undefined ||
     pendingPromptLink !== undefined;
   useEffect(() => {
-    if (!ready || signInReturned.current) return;
+    if (!ready || !hostsLoaded || signInReturned.current) return;
     signInReturned.current = true;
     if (connect === undefined || linked) return;
     void connect
       .status()
-      .then(({ signIn }) => {
-        if (signIn === undefined || !navigation.isReady()) return;
+      .then(({ signIn, signedIn }) => {
+        const waits = hosts.length === 0 && signedIn?.standing.kind === "waiting";
+        if ((signIn === undefined && !waits) || !navigation.isReady()) return;
         const params = { page: { kind: "connect" } };
         if (wide) openPadSubpage("settingsTopic", params);
         else navigation.navigate("settingsTopic", params);
       })
       .catch(() => undefined);
-  }, [connect, linked, navigation, openPadSubpage, ready, wide]);
+  }, [connect, hosts, hostsLoaded, linked, navigation, openPadSubpage, ready, wide]);
 
   useEffect(() => {
     if (pendingQuickAction === undefined || !ready) return;

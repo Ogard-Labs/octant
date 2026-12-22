@@ -275,8 +275,9 @@ export const MOBILE_COPY = {
   settingsAppearance: "Appearance",
   settingsPrivacy: "Privacy and security",
   settingsConnect: "Octant Connect",
+  connectSignIn: "Sign in to Octant Connect",
   connectBesidePairing:
-    "Optional. Sign in to your own Octant Connect to see your computers by name and reach them when away. Each is still paired here, on the same network.",
+    "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   settingsReconnect: "Reconnect",
   connectionStoppedAt: "Stopped at",
   copyConnectionReport: "Copy connection report",

@@ -289,7 +289,8 @@ it("lists the computers and the topics on its first page, with no computer's pan
 it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample workspace", async () => {
   const connect = { status: async () => ({}), subscribe: () => () => undefined };
   const onOpenPage = vi.fn();
-  context.session = { ...pairedSession(), connect };
+  const computers = { current: () => [], subscribe: () => () => undefined };
+  context.session = { ...pairedSession(), connect, computers };
   await show("add", { onOpenPage });
   expect(seen("pair-direct")).toBeDefined();
   await act(async () => seen("mobile-pair-connect")?.click());

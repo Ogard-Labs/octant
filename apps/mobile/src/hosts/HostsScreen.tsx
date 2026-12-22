@@ -111,6 +111,7 @@ export function HostsScreen(props: {
     setPlacementHostId,
     entrances,
     connect,
+    computers,
   } = useMobileSession();
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
   const pairedHostIds = useMemo(() => hosts.map((host) => host.hostId), [hosts]);
@@ -273,6 +274,20 @@ export function HostsScreen(props: {
     [colors],
   );
 
+  // One sign-in brings every computer, so it stands before pairing one of them.
+  const connectBeside =
+    connect === undefined || props.onOpenPage === undefined ? null : (
+      <ListSection footer={MOBILE_COPY.connectBesidePairing}>
+        <ListRow
+          icon="cloud-outline"
+          iconTone={colors.paletteTeal}
+          label={MOBILE_COPY.settingsConnect}
+          last
+          onPress={() => props.onOpenPage?.({ kind: "connect" })}
+          testID="mobile-pair-connect"
+        />
+      </ListSection>
+    );
   const removalNotices = (
     <>
       {removeFailed ? (
@@ -434,6 +449,7 @@ export function HostsScreen(props: {
             </ListSection>
           ) : (
             <>
+              {props.entryMode === "scan" ? null : connectBeside}
               <View style={styles.gutter}>
                 <PairingPanel
                   registry={registry}
@@ -470,18 +486,7 @@ export function HostsScreen(props: {
                   }}
                 />
               </View>
-              {connect === undefined || props.onOpenPage === undefined ? null : (
-                <ListSection footer={MOBILE_COPY.connectBesidePairing}>
-                  <ListRow
-                    icon="cloud-outline"
-                    iconTone={colors.paletteTeal}
-                    label={MOBILE_COPY.settingsConnect}
-                    last
-                    onPress={() => props.onOpenPage?.({ kind: "connect" })}
-                    testID="mobile-pair-connect"
-                  />
-                </ListSection>
-              )}
+              {props.entryMode === "scan" ? connectBeside : null}
             </>
           )
         ) : page?.kind === "appearance" ? (
@@ -489,12 +494,12 @@ export function HostsScreen(props: {
         ) : page?.kind === "navigation" ? (
           <NavigationSettings />
         ) : page?.kind === "connect" ? (
-          connect === undefined ? null : (
+          connect === undefined || computers === undefined ? null : (
             <ConnectPanel
+              computers={computers}
               connect={connect}
               hosts={hosts}
               offersProvider={PHONE_OFFERS_PROVIDER}
-              onAddComputer={props.onAddComputer}
               onOpenComputer={
                 props.onOpenPage && ((hostId) => props.onOpenPage?.({ kind: "computer", hostId }))
               }
