@@ -4189,7 +4189,7 @@ async function renderCanvasHtmlFileForReader(
         message: "This Canvas version is unavailable.",
       };
     }
-    const file = renderCanvasEditableExport(read.version, input.form);
+    const file = renderCanvasEditableExport(read.version, input.form, input.csv);
     if (file.kind === "refused") return file;
     return {
       kind: "ready-binary",

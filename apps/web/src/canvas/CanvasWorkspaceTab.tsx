@@ -126,6 +126,7 @@ import type {
   CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
+import { CanvasCsvDialog, type CanvasCsvDownload } from "./CanvasCsvDialog";
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
@@ -261,6 +262,7 @@ const CANVAS_TOOL_DIALOGS = [
   "share",
   "export",
   "save-copy",
+  "save-csv",
   "design-system",
   "page-setup",
   "save-template",
@@ -2029,6 +2031,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         | "save-tsx"
         | "save-docx"
         | "save-csv"
+        | CanvasCsvDownload
         | "save-xlsx",
     ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
@@ -2036,20 +2039,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setHtmlFileMessage(undefined);
       // Flush any unsaved or in-flight local draft before asking the host for
       // the exported file so the download reflects what is on screen.
-      if (isHeadSelected) {
+      const selection = typeof action === "string" ? undefined : action;
+      if (selection === undefined && isHeadSelected) {
         const saved = await editSession.flush();
         if (!saved) {
           setHtmlFileBusy(false);
           return;
         }
       }
-      const versionId = selectedVersionIdRef.current ?? selectedVersionId;
+      if (action === "save-csv") {
+        setHtmlFileBusy(false);
+        setDialog("save-csv");
+        return;
+      }
+      const versionId = selection?.versionId ?? selectedVersionIdRef.current ?? selectedVersionId;
       const form =
         action === "save-tsx"
           ? ("mockups-tsx" as const)
           : action === "save-docx"
             ? ("docx" as const)
-            : action === "save-csv"
+            : selection !== undefined
               ? ("csv" as const)
               : action === "save-xlsx"
                 ? ("xlsx" as const)
@@ -2059,6 +2068,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
         versionId,
+        ...(selection === undefined ? {} : { csv: selection.csv }),
         ...(form === undefined ? {} : { form }),
         ...(form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
@@ -3143,6 +3153,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ]),
         ];
   const foldsTools = toolsFold && props.renderArtifactHeader !== undefined;
+  const workbooks = canvasShareActiveBlocks(definition).filter(
+    (block) => block.kind === "spreadsheet",
+  );
   const overflowItems = [
     ...(foldsTools && commentsAvailable
       ? [
@@ -3290,12 +3303,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             label: "Print / Save PDF",
             value: "print-pdf" as const,
           },
-          ...(definition === undefined ||
-          !canvasShareActiveBlocks(definition).some((block) => block.kind === "spreadsheet")
+          ...(workbooks.length === 0
             ? []
             : [
                 {
-                  label: "Save as CSV",
+                  label: "Save as CSV…",
                   value: "save-csv" as const,
                   ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
                 },
@@ -4550,6 +4562,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               />
             ) : null}
           </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "save-csv" && selectedVersionId !== undefined && htmlFile !== undefined ? (
+          <CanvasCsvDialog
+            source={{ versionId: selectedVersionId, sequence: expectedSequence, workbooks }}
+            headVersionId={tipVersionId}
+            onClose={() => setDialog(undefined)}
+            onDownload={(choice) => {
+              setDialog(undefined);
+              void takeHtmlFile(choice);
+            }}
+          />
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>

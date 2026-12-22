@@ -96,18 +96,19 @@ function csvCell(raw: string): string {
 
 /**
  * Serialize one sheet (or the first sheet) of a `spreadsheet` block to RFC-4180
- * CSV, with secret/path redaction and formula-injection neutralization.
+ * CSV, with secret/path redaction and formula-injection neutralization. An
+ * explicit ID must match exactly one sheet. Evaluate with its siblings so
+ * cross-sheet references retain their values.
  */
 export function serializeCanvasSpreadsheetCsv(
   block: CanvasSpreadsheetBlock,
   sheetId?: string,
-): string {
-  const evaluated = evaluateCanvasSpreadsheet(block);
-  const sheet =
-    (sheetId === undefined
-      ? evaluated.sheets[0]
-      : evaluated.sheets.find((s) => String(s.sheetId) === sheetId)) ?? evaluated.sheets[0];
-  if (sheet === undefined) return "";
+): string | undefined {
+  const { sheets } = evaluateCanvasSpreadsheet(block);
+  const matches =
+    sheetId === undefined ? [sheets[0]] : sheets.filter((sheet) => sheet.sheetId === sheetId);
+  const sheet = matches.length === 1 ? matches[0] : undefined;
+  if (sheet === undefined) return undefined;
   const lines: string[] = [];
   lines.push(sheet.columns.map((col) => csvCell(col.label)).join(","));
   for (const row of sheet.rows) {

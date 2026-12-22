@@ -2,6 +2,7 @@ import type { CanvasVersion } from "@octant/contracts/canvas";
 import {
   CANVAS_HTML_FILE_MAX_BYTES,
   type CanvasExportRefusal,
+  type CanvasHtmlFileCsv,
   type CanvasHtmlFileForm,
 } from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
@@ -26,6 +27,7 @@ const mimeTypes = {
 export function renderCanvasEditableExport(
   version: CanvasVersion,
   format: EditableFormat,
+  csv?: CanvasHtmlFileCsv,
 ):
   | {
       readonly kind: "rendered";
@@ -35,7 +37,7 @@ export function renderCanvasEditableExport(
     }
   | CanvasExportRefusal {
   const { definition } = version;
-  // Filter before deriving Word's outline and notes or choosing the first workbook.
+  // Filter before deriving Word's outline and notes or resolving a workbook ID.
   const blocks = canvasShareActiveBlocks(definition);
   const modifiedAt = new Date(version.createdAt);
   const look = canvasPaperLook(definition.designSystem);
@@ -43,18 +45,32 @@ export function renderCanvasEditableExport(
   if (format === "docx") {
     bytes = buildCanvasDocx({ ...definition, blocks }, modifiedAt, look);
   } else {
-    const spreadsheet = blocks.find((block) => block.kind === "spreadsheet");
+    const workbooks = blocks.filter((block) => block.kind === "spreadsheet");
+    const spreadsheet =
+      csv === undefined ? workbooks[0] : workbooks.find((block) => block.blockId === csv.blockId);
     if (spreadsheet === undefined) {
       return {
         kind: "refused",
         code: "unavailable",
-        message: "This Canvas holds no spreadsheet to export.",
+        message:
+          csv === undefined
+            ? "This Canvas holds no spreadsheet to export."
+            : "The selected workbook is unavailable in this version.",
       };
     }
-    bytes =
-      format === "xlsx"
-        ? buildCanvasSpreadsheetXlsx(spreadsheet, modifiedAt, look)
-        : new TextEncoder().encode(serializeCanvasSpreadsheetCsv(spreadsheet));
+    if (format === "xlsx") {
+      bytes = buildCanvasSpreadsheetXlsx(spreadsheet, modifiedAt, look);
+    } else {
+      const text = serializeCanvasSpreadsheetCsv(spreadsheet, csv?.sheetId);
+      if (text === undefined) {
+        return {
+          kind: "refused",
+          code: "unavailable",
+          message: "The selected worksheet is unavailable in this workbook.",
+        };
+      }
+      bytes = new TextEncoder().encode(text);
+    }
   }
   if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
     return {

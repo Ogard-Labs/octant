@@ -22,7 +22,14 @@ export {
 } from "./canvasExportContribution";
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
-import { CanvasBlockId, CanvasFrameTheme, CanvasId, CanvasNodeId, CanvasVersionId } from "./canvas";
+import {
+  CanvasBlockId,
+  CanvasFrameTheme,
+  CanvasId,
+  CanvasNodeId,
+  CanvasSpreadsheetSheet,
+  CanvasVersionId,
+} from "./canvas";
 import { CanvasDesignFrameId } from "./canvasIdentity";
 import { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { CANVAS_SHARE_MAX_IMAGES, CanvasShareImage } from "./canvasShare";
@@ -726,6 +733,13 @@ export const CanvasHtmlFileFrame = Schema.Struct({
 });
 export type CanvasHtmlFileFrame = typeof CanvasHtmlFileFrame.Type;
 
+/** Sheet IDs are local to a workbook in the requested version. */
+export const CanvasHtmlFileCsv = Schema.Struct({
+  blockId: CanvasBlockId,
+  sheetId: CanvasSpreadsheetSheet.fields.sheetId,
+});
+export type CanvasHtmlFileCsv = typeof CanvasHtmlFileCsv.Type;
+
 export const CanvasHtmlFileRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-html-file"),
@@ -739,7 +753,12 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   frame: Schema.optional(CanvasHtmlFileFrame),
   /** The slide `slide-png` draws; named with that form and no other. */
   slide: Schema.optional(CanvasHtmlFileSlide),
+  /** Older CSV clients omit this and receive the first sheet of the first active workbook. */
+  csv: Schema.optional(CanvasHtmlFileCsv),
 }).check(
+  Schema.makeFilter((request) => request.csv === undefined || request.form === "csv", {
+    message: "Only a CSV download can select a worksheet.",
+  }),
   Schema.makeFilter((request) => (request.form === "frame-png") === (request.frame !== undefined), {
     message: "Only a frame picture names a frame, and it always names one.",
   }),

@@ -40,6 +40,46 @@ function sampleSpreadsheet() {
 }
 
 describe("canvasSpreadsheetIo", () => {
+  it("uses English text order for CSV formulas regardless of the reader's locale", () => {
+    const base = sampleSpreadsheet();
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...base.sheets[0],
+          rows: [
+            { id: "order", cells: ["ä", { formula: '=IF(A1<"z",1,0)' }] },
+            { id: "case", cells: ["Ä", { formula: "=IF(A1=A2,1,0)" }] },
+            { id: "accent", cells: ["a", { formula: "=IF(A1=A3,1,0)" }] },
+          ],
+        },
+      ],
+    });
+    expect(serializeCanvasSpreadsheetCsv(book, "s1")).toBe("Item,Amount\r\nä,1\r\nÄ,1\r\na,0\r\n");
+  });
+
+  it("evaluates the whole workbook but never substitutes a sheet for a missing or ambiguous CSV choice", () => {
+    const base = sampleSpreadsheet();
+    const sheet = base.sheets[0];
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        sheet,
+        {
+          ...sheet,
+          sheetId: "result",
+          name: "Result",
+          rows: [{ id: "r1", cells: ["Total", { formula: "=Plan!B3" }] }],
+        },
+      ],
+    });
+    expect(serializeCanvasSpreadsheetCsv(book, "result")).toBe("Item,Amount\r\nTotal,150\r\n");
+    expect(serializeCanvasSpreadsheetCsv(book, "gone")).toBeUndefined();
+    expect(
+      serializeCanvasSpreadsheetCsv({ ...base, sheets: [sheet, sheet] }, "s1"),
+    ).toBeUndefined();
+  });
+
   it("round-trips CSV export and import while neutralizing formula-injection text and redacting secrets", () => {
     const base = sampleSpreadsheet();
     const baseSheet = base.sheets[0];
