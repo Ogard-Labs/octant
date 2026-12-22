@@ -149,6 +149,7 @@ import {
 } from "./canvasPreviewState";
 import {
   adoptCanvasDirectionChanges,
+  canvasShareActiveBlocks,
   branchCanvasDirection,
   setCanvasDirectionStatus,
   type DirectionAdoptScope,
@@ -3289,7 +3290,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             label: "Print / Save PDF",
             value: "print-pdf" as const,
           },
-          ...(definition?.blocks.some((block) => block.kind === "spreadsheet") !== true
+          ...(definition === undefined ||
+          !canvasShareActiveBlocks(definition).some((block) => block.kind === "spreadsheet")
             ? []
             : [
                 {

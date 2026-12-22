@@ -25,14 +25,11 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
-  buildCanvasDocx,
-  buildCanvasSpreadsheetXlsx,
   canvasDesignPageData,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
   canvasShareImagesFor,
-  serializeCanvasSpreadsheetCsv,
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import {
@@ -127,7 +124,6 @@ import {
   canvasExportPlannedName,
   canvasLookChoiceOf,
   canvasLookDesignSystem,
-  canvasPaperLook,
   canvasSavedLookSource,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
@@ -140,6 +136,7 @@ import {
 } from "@octant/contracts/canvas-look-fonts";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
+import { renderCanvasEditableExport } from "./canvas/canvasEditableExport";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
 import type {
   CanvasDesignFontResolutionTarget,
@@ -4184,75 +4181,23 @@ async function renderCanvasHtmlFileForReader(
       base64: Buffer.from(drawn.bytes).toString("base64"),
     };
   }
-  if (input.form === "docx") {
-    const bytes = buildCanvasDocx(
-      definition,
-      new Date(read.version.createdAt),
-      canvasPaperLook(definition.designSystem),
-    );
-    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
-      return {
-        kind: "refused",
-        code: "too-large",
-        message: `The Word document exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
-      };
-    }
-    return {
-      kind: "ready-binary",
-      canvasId: input.canvasId,
-      versionId: read.version.versionId,
-      fileName: `${canvasExportStem(definition.title)}.docx`,
-      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      base64: Buffer.from(bytes).toString("base64"),
-    };
-  }
-  if (input.form === "csv" || input.form === "xlsx") {
-    const spreadsheet = definition.blocks.find((block) => block.kind === "spreadsheet");
-    if (spreadsheet === undefined) {
+  if (input.form === "docx" || input.form === "xlsx" || input.form === "csv") {
+    if (read.version.canvasId !== input.canvasId || read.version.versionId !== input.versionId) {
       return {
         kind: "refused",
         code: "unavailable",
-        message: "This Canvas holds no spreadsheet to export.",
+        message: "This Canvas version is unavailable.",
       };
     }
-    if (input.form === "csv") {
-      const csv = serializeCanvasSpreadsheetCsv(spreadsheet);
-      const bytes = new TextEncoder().encode(csv);
-      if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
-        return {
-          kind: "refused",
-          code: "too-large",
-          message: `The CSV file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
-        };
-      }
-      return {
-        kind: "ready-binary",
-        canvasId: input.canvasId,
-        versionId: read.version.versionId,
-        fileName: `${canvasExportStem(definition.title)}.csv`,
-        mimeType: "text/csv;charset=utf-8",
-        base64: Buffer.from(bytes).toString("base64"),
-      };
-    }
-    const bytes = buildCanvasSpreadsheetXlsx(
-      spreadsheet,
-      new Date(read.version.createdAt),
-      canvasPaperLook(definition.designSystem),
-    );
-    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
-      return {
-        kind: "refused",
-        code: "too-large",
-        message: `The Excel workbook exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
-      };
-    }
+    const file = renderCanvasEditableExport(read.version, input.form);
+    if (file.kind === "refused") return file;
     return {
       kind: "ready-binary",
-      canvasId: input.canvasId,
+      canvasId: read.version.canvasId,
       versionId: read.version.versionId,
-      fileName: `${canvasExportStem(definition.title)}.xlsx`,
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      base64: Buffer.from(bytes).toString("base64"),
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      base64: Buffer.from(file.bytes).toString("base64"),
     };
   }
   const designAssets = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();

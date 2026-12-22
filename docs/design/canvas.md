@@ -5916,6 +5916,27 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
+**Editable downloads.** **Save as Word (.docx)**, **Save as Excel (.xlsx)**
+and **Save as CSV** use the same reader-authorized `POST /api/canvas/html-file`
+request. The host reads the named version, including one opened from history,
+and refuses a missing or mismatched version. It excludes discarded directions
+before building the Word outline, notes and tables or choosing a spreadsheet.
+Word and Excel use the selected version’s paper look and creation time. The
+file name comes from its title, falling back to `canvas` when the title
+contains a path or credential.
+
+Word carries supported text and tables as editable content. Excel carries all
+sheets of the first remaining spreadsheet block, including supported formulas.
+CSV carries that block’s first sheet as UTF-8 with column labels, calculated
+values and formula-like text marked as text. Without a remaining spreadsheet,
+both spreadsheet requests return `unavailable`. The host checks the 7 MiB file
+limit before encoding the bytes for the requesting window.
+
+These downloads create independent files. Editing a download leaves Canvas
+unchanged. The reader gets the file directly, with no destination approval,
+receipt or export history entry. The plugin and journal formats used by
+**Save a copy** do not include DOCX, XLSX or CSV.
+
 **Save a copy.** In the Canvas menu the person can save the selected
 committed version, including an older version opened from history. The
 window requests the folder offer for that version with `folderVersionId`
