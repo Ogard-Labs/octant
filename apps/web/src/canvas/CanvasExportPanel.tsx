@@ -281,11 +281,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         const outcome = result.kind === "exported" ? result.record.outcome : result.outcome;
         // Older hosts described every unrecorded attempt as delivered.
         const warning =
-          result.kind !== "unrecorded"
-            ? ""
-            : outcome.kind === "receipt"
-              ? ` ${result.message}`
-              : " This host could not record the export outcome.";
+          result.kind === "unrecorded" ? " Octant could not record the export result." : "";
         if (
           card.targetId === FOLDER_TARGET &&
           outcome.kind === "receipt" &&

@@ -222,7 +222,7 @@ describe("CanvasExportPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Approve export" }));
 
     expect(await screen.findByText(/Exported\. copy-1/)).toHaveTextContent(
-      "The export was delivered, but this host could not record it.",
+      "Exported. copy-1 Octant could not record the export result.",
     );
   });
 
@@ -752,7 +752,9 @@ describe("CanvasExportPanel", () => {
       expect(await screen.findByRole("status")).toHaveTextContent("Check the folder");
       if (failure === "unrecorded refusal") {
         expect(screen.getByRole("status")).toHaveTextContent("Only some files were saved.");
-        expect(screen.getByRole("status")).toHaveTextContent("could not record the export outcome");
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Octant could not record the export result.",
+        );
       }
       expect(screen.queryByText(/Saved locally|was delivered/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();

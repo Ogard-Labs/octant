@@ -829,8 +829,8 @@ export class CanvasExportService {
         outcome: delivery,
         message:
           delivery.kind === "receipt"
-            ? "The export was delivered, but this host could not record it."
-            : "This host could not record the export outcome.",
+            ? "The export was delivered, but Octant could not record it."
+            : "Octant could not record the export result.",
       });
     }
     this.#noteRecorded(record);

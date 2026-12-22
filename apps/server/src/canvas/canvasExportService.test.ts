@@ -2645,7 +2645,7 @@ describe("canvas export service", () => {
           kind: "refused",
           message: "The folder or a file name changed. Review the copy again.",
         },
-        message: "This host could not record the export outcome.",
+        message: "Octant could not record the export result.",
       });
       expect(logged).toHaveBeenCalledOnce();
       expect(logged).not.toHaveBeenCalledWith(expect.stringMatching(/delivered/i));
@@ -2687,7 +2687,7 @@ describe("canvas export service", () => {
         kind: "receipt",
         receipt: { kind: "remote-id", remoteId: "copy-reading-copy" },
       },
-      message: "The export was delivered, but this host could not record it.",
+      message: "The export was delivered, but Octant could not record it.",
     });
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
