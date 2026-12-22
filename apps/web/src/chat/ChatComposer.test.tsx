@@ -1040,7 +1040,9 @@ describe("ChatComposer slash commands", () => {
 
     const draft = screen.getByLabelText("Message");
     await user.type(draft, "@writ");
-    const list = screen.getByRole("listbox", { name: "Skills, tools, and files you can mention" });
+    const list = screen.getByRole("listbox", {
+      name: "Models, providers, computers, skills, tools and files you can mention",
+    });
     await user.click(within(list).getByRole("option", { name: /Writing review/ }));
 
     expect(onResolveExtensionReference).toHaveBeenCalledWith(skillReference);

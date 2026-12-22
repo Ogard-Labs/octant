@@ -10,11 +10,16 @@ import {
   type ThreadNativeSetupRequest,
   type ThreadProjectCode,
 } from "@octant/contracts";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { ReadAgentMentions } from "@octant/client-runtime/agent-mentions";
+import type { ChosenDestination } from "../composer/agentMenu";
 
 /** What the control needs from the host: the choice per thread, and the accounts that can have one. */
 export interface ThreadNativeSetupServices {
-  readonly instances: ReadonlyArray<Pick<ProviderInstance, "id" | "driverKind">>;
+  readonly readAgentMentions?: ReadAgentMentions | undefined;
+  readonly instances: ReadonlyArray<
+    Pick<ProviderInstance, "id" | "driverKind"> & { readonly displayName?: string }
+  >;
   readonly read: (threadId: string) => Promise<ThreadNativeSetupChoice>;
   readonly change: (
     threadId: string,
@@ -54,13 +59,47 @@ export function useThreadNativeSetupServices(): ThreadNativeSetupServices | unde
 
 const ThreadNativeSetupContext = createContext<ThreadNativeSetupServices | undefined>(undefined);
 
+interface MentionLabels {
+  readonly source: ReadAgentMentions | undefined;
+  readonly destinations: ReadonlyMap<string, ChosenDestination>;
+}
+
+const AgentLabelContext = createContext<
+  | {
+      readonly destinations: MentionLabels["destinations"] | undefined;
+      readonly remember: (key: string, value: ChosenDestination) => void;
+    }
+  | undefined
+>(undefined);
+
+export function useAgentLabels() {
+  return useContext(AgentLabelContext);
+}
+
 export function ThreadNativeSetupProvider(props: {
   readonly services: ThreadNativeSetupServices | undefined;
   readonly children: ReactNode;
 }) {
+  // Keep selected names for recall and sent messages without persisting a
+  // remote catalog or looking up a pasted address. A new host has new labels.
+  const source = props.services?.readAgentMentions;
+  const [labels, setLabels] = useState<MentionLabels>();
+  const destinations = labels?.source === source ? labels?.destinations : undefined;
+  const remember = (key: string, value: ChosenDestination) => {
+    setLabels((last) => {
+      const entries = new Map(last?.source === source ? last?.destinations : undefined);
+      entries.delete(key);
+      entries.set(key, value);
+      const first = entries.keys().next();
+      if (entries.size > 128 && !first.done) entries.delete(first.value);
+      return { source, destinations: entries };
+    });
+  };
   return (
     <ThreadNativeSetupContext.Provider value={props.services}>
-      {props.children}
+      <AgentLabelContext.Provider value={{ destinations, remember }}>
+        {props.children}
+      </AgentLabelContext.Provider>
     </ThreadNativeSetupContext.Provider>
   );
 }

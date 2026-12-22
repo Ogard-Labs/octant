@@ -596,7 +596,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     executionPolicy,
   });
   const atMenu = useComposerAtMenu({
-    modelGroups: props.providerGroups,
+    agentScope: isServer ? undefined : { mode: "code", projectId: props.projectId },
+    modelGroups: isServer ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft: prompt,
@@ -1857,7 +1858,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   ? {}
                   : { onPasteAsFile: (file: File) => images.attach([file]) })}
                 inlineChips={mention.inlineChips}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-label="First message"
                 aria-autocomplete="list"
                 aria-expanded={atMenu.open || slash.open || mention.listed}

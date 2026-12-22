@@ -1,3 +1,5 @@
+import type { AgentMentionCatalog } from "@octant/contracts/agent-mentions";
+import type { ReadAgentMentions } from "@octant/client-runtime/agent-mentions";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
@@ -592,7 +594,7 @@ describe("composer @ menu", () => {
     await user.type(screen.getByRole("textbox", { name: "Message" }), "@rev");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "ReviewSkill",
-      "src/review.tsFile",
+      "review.tssrc",
     ]);
     await user.click(screen.getByRole("option", { name: /src\/review.ts/ }));
     expect(choose).toHaveBeenCalledExactlyOnceWith({ path: "src/review.ts", kind: "file" });
@@ -658,14 +660,26 @@ describe("@model in the composer", () => {
     },
   ];
 
-  function ModelHarness(props: { readonly initial?: string; readonly onSend?: () => void }) {
+  function ModelHarness(props: {
+    readonly initial?: string;
+    readonly onSend?: () => void;
+    readonly threadId?: string;
+    readonly availableGroups?: ReadonlyArray<PickerGroup>;
+    readonly files?: AtMenuFiles;
+  }) {
     const [draft, setDraft] = useState(props.initial ?? "");
     const prompt = useRef<ComposerInputElement>(null);
     const at = useComposerAtMenu({
       draft,
       onDraftChange: setDraft,
       textarea: () => prompt.current,
-      modelGroups: groups,
+      modelGroups: props.availableGroups ?? groups,
+      ...(props.threadId === undefined
+        ? {}
+        : { agentScope: { mode: "code", threadId: props.threadId } }),
+      ...(props.files === undefined
+        ? {}
+        : { files: props.files, onResolveExtensionReference: async () => true }),
     });
     return (
       <>
@@ -686,13 +700,285 @@ describe("@model in the composer", () => {
             at.sync(event.currentTarget.value, event.currentTarget.selectionStart);
           }}
           ref={prompt}
-          renderModelChip={at.renderModelChip}
+          renderAgentChip={at.renderAgentChip}
           value={draft}
         />
         {at.open ? <ComposerAtTypeahead controller={at} /> : null}
       </>
     );
   }
+
+  const member = "db74042e-f9f5-429a-8141-b06961f23a1d";
+  const project = "0eca8218-cf17-4ed6-9bca-c52a07db674a";
+  const threadId = "be84cdb3-1835-4dd1-b76d-0b35ff351975";
+  const host: AgentMentionCatalog = {
+    computers: [{ memberId: member, name: "Mac mini" }],
+    projects: [],
+    targets: [
+      {
+        providerInstanceId: instanceId,
+        displayName: "Team Codex",
+        driverKind: "codex",
+        modelIds: ["gpt-5", "gpt-5-mini"],
+        reasoningByModel: { "gpt-5": ["low", "high"] },
+      },
+    ],
+  };
+  const linked: AgentMentionCatalog = {
+    computers: [],
+    projects: [
+      { projectId: project, name: "Library", mode: "code" },
+      { projectId: threadId, name: "Research", mode: "work" },
+    ],
+    targets: [],
+  };
+  // The destination deliberately uses the same account ID as the source.
+  const remote: AgentMentionCatalog = {
+    computers: [],
+    projects: [],
+    targets: [
+      {
+        providerInstanceId: instanceId,
+        displayName: "Build account",
+        driverKind: "codex",
+        modelIds: ["vendor/atlas"],
+        models: [{ id: "vendor/atlas", label: "Atlas" }],
+        reasoningByModel: { "vendor/atlas": ["deep"] },
+      },
+    ],
+  };
+  const catalog: ReadAgentMentions = async (request) =>
+    request.member === undefined
+      ? host
+      : request.destinationProjectId === undefined
+        ? linked
+        : remote;
+
+  function connected(
+    readAgentMentions: ReadAgentMentions,
+    props: Parameters<typeof ModelHarness>[0] = {},
+  ) {
+    return (
+      <ThreadNativeSetupProvider
+        services={{
+          instances: [],
+          readAgentMentions,
+          read: async () => "inherit",
+          change: async () => "inherit",
+        }}
+      >
+        <OctantCommandProvider commands={COMMANDS}>
+          <ModelHarness threadId={threadId} {...props} />
+        </OctantCommandProvider>
+      </ThreadNativeSetupProvider>
+    );
+  }
+
+  it("mixes models, provider profiles, computers, files and skills without searching peers as you type", async () => {
+    const read = vi.fn(catalog);
+    const choose = vi.fn();
+    const file = { path: "src/gpt-5.ts", kind: "file" } as const;
+    render(connected(read, { files: { open: true, candidates: [file], choose } }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "Review @");
+    await screen.findByRole("option", { name: /Mac mini/ });
+    expect(screen.getByRole("option", { name: /^GPT-5Team Codex$/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /Team CodexProvider/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /ReviewSkill/ })).toBeVisible();
+    await userEvent.keyboard("gpt-5");
+    expect(screen.getByRole("option", { name: /^GPT-5Team Codex$/ })).toBeVisible();
+    await userEvent.click(screen.getByRole("option", { name: /src\/gpt-5.ts/ }));
+    expect(choose).toHaveBeenCalledWith(file);
+    expect(read.mock.calls.map(([request]) => request)).toEqual([{ mode: "code", threadId }]);
+  });
+
+  it("inserts a provider, a model and reasoning directly at the caret without sending", async () => {
+    const onSend = vi.fn();
+    render(connected(catalog, { onSend }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "Ask @codex{Tab}");
+    await screen.findByRole("button", { name: "Agent provider: Team Codex" }, { timeout: 5_000 });
+    await userEvent.keyboard("to check with @gpt-5:codex{Enter}");
+    const reasoning = await screen.findByRole("combobox", { name: "Choose reasoning" });
+    expect(reasoning).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(prompt).toHaveValue(
+      `Ask @provider(${instanceId}) to check with @model(${instanceId}/gpt-5, reasoning=low) `,
+    );
+    expect(onSend).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Agent provider: Team Codex" }));
+    expect(await screen.findByRole("combobox", { name: "Search providers" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(prompt).toHaveFocus();
+  });
+
+  it("finds a model beyond a bounded host list without sending a search to a linked computer", async () => {
+    const read = vi.fn<ReadAgentMentions>(async (request) =>
+      request.search
+        ? host
+        : {
+            ...host,
+            targets: host.targets.map((target) => ({
+              ...target,
+              modelIds: ["gpt-5"],
+              omittedModels: 1,
+            })),
+          },
+    );
+    render(connected(read));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "@gpt-5-mini");
+    await userEvent.click(await screen.findByRole("option", { name: /GPT-5 mini/ }));
+    expect(read.mock.calls.map(([request]) => request)).toEqual([
+      { mode: "code", threadId },
+      { mode: "code", threadId, search: "gpt-5-mini" },
+    ]);
+    expect(
+      await screen.findByRole("button", { name: /Agent model: Team Codex/ }),
+    ).not.toHaveAttribute("data-unavailable");
+  });
+
+  it("keeps a model available when only the current host access level admits its tools", async () => {
+    const availableGroups = groups.map((group) => ({
+      ...group,
+      appManagedTools: "unsupported" as const,
+    }));
+    render(connected(catalog, { availableGroups }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "@gpt-5-mini{Enter}");
+    expect(
+      await screen.findByRole("button", {
+        name: "Agent model: Team Codex, GPT-5 mini, Provider default",
+      }),
+    ).not.toHaveAttribute("data-unavailable");
+    expect(prompt).toHaveValue(`@model(${instanceId}/gpt-5-mini) `);
+  });
+
+  it("queries one chosen Project and records its model, account, reasoning and computer together", async () => {
+    const read = vi.fn(catalog);
+    render(connected(read));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "On @mac{Enter}");
+    expect(await screen.findByRole("combobox", { name: "Search Projects" })).toHaveFocus();
+    await userEvent.click(await screen.findByRole("option", { name: /Library/ }));
+    expect(await screen.findByRole("option", { name: /Use this computer/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /Team Codex/ })).toBeNull();
+    await userEvent.keyboard("atlas{Enter}");
+    await userEvent.click(await screen.findByRole("option", { name: "deep" }));
+    expect(prompt).toHaveValue(
+      `On @model(${instanceId}/vendor/atlas, reasoning=deep, member=${member}, project=${project}) `,
+    );
+    const chip = await screen.findByRole("button", {
+      name: "Agent model: Build account, Atlas, deep, Mac mini, Library",
+    });
+    expect(read.mock.calls.map(([request]) => request)).toEqual([
+      { mode: "code", threadId },
+      { mode: "code", threadId, member },
+      { mode: "code", threadId, member, destinationProjectId: project },
+    ]);
+    await userEvent.click(chip);
+    await userEvent.click(await screen.findByRole("option", { name: /Build accountProvider/ }));
+    expect(prompt).toHaveValue(
+      `On @provider(${instanceId}, member=${member}, project=${project}) `,
+    );
+  });
+
+  it("keeps the reviewer and its account when the remote builder is changed in the same request", async () => {
+    const onSend = vi.fn();
+    render(connected(catalog, { onSend }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "Have @gpt-5-mini{Enter}");
+    await screen.findByRole("button", { name: /Team Codex, GPT-5 mini/ });
+    await userEvent.keyboard("review, then have @mac{Enter}");
+    await userEvent.click(await screen.findByRole("option", { name: /Library/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Atlas/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "deep" }));
+    await userEvent.keyboard("build it.");
+    const first = `Have @model(${instanceId}/gpt-5-mini) review, then have `;
+    const destination = `member=${member}, project=${project}`;
+    expect(prompt).toHaveValue(
+      `${first}@model(${instanceId}/vendor/atlas, reasoning=deep, ${destination}) build it.`,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Build account, Atlas/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Use this computer/ }));
+    expect(prompt).toHaveValue(`${first}@computer(${member}, project=${project}) build it.`);
+    expect(screen.getByRole("button", { name: /Team Codex, GPT-5 mini/ })).toBeVisible();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("offers the computer alone only after its sole Project has reported a usable target", async () => {
+    render(
+      connected(async (request) =>
+        request.member && !request.destinationProjectId
+          ? { ...linked, projects: linked.projects.slice(0, 1) }
+          : catalog(request),
+      ),
+    );
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "Build on @computer{Enter}");
+    await userEvent.click(await screen.findByRole("option", { name: /Library/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Use this computer/ }));
+    expect(prompt).toHaveValue(`Build on @computer(${member}, project=${project}) `);
+    expect(
+      await screen.findByRole("button", { name: "Agent computer: Mac mini, Library" }),
+    ).toBeVisible();
+  });
+
+  it("does not contact a computer on paste or replace an offline destination with a local model", async () => {
+    const read = vi.fn<ReadAgentMentions>(async (request) =>
+      request.destinationProjectId ? undefined : catalog(request),
+    );
+    const initial = `Review @model(${instanceId}/gpt-5, member=${member}, project=${project}) please`;
+    render(connected(read, { initial }));
+    const chip = await screen.findByRole("button", { name: /Agent model: Provider/ });
+    expect(read).not.toHaveBeenCalled();
+    await userEvent.click(chip);
+    expect(await screen.findByText("Couldn’t load agent choices.")).toBeVisible();
+    expect(screen.queryByRole("option")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(initial);
+  });
+
+  it("keeps keyboard selection on a file when the host adds rows above it", async () => {
+    let answer: ((catalog: AgentMentionCatalog) => void) | undefined;
+    const read: ReadAgentMentions = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const file = { path: "src/review.ts", kind: "file" } as const;
+    const choose = vi.fn();
+    render(connected(read, { files: { open: true, candidates: [file], choose } }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "@{ArrowUp}");
+    const option = screen.getByRole("option", { name: "File src/review.ts" });
+    expect(option).toHaveAttribute("aria-selected", "true");
+    await act(async () => answer?.(host));
+    await screen.findByRole("option", { name: /Mac mini/ });
+    expect(option).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(choose).toHaveBeenCalledWith(file);
+  });
+
+  it("ignores a late answer from the previous thread, even for the same draft", async () => {
+    let resolveRequest: ((answer: AgentMentionCatalog) => void) | undefined;
+    const read = vi.fn<ReadAgentMentions>(async (request) =>
+      request.threadId === threadId
+        ? new Promise((resolve) => {
+            resolveRequest = resolve;
+          })
+        : undefined,
+    );
+    const onSend = vi.fn();
+    const { rerender } = render(connected(read, { onSend }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "@mac{Enter}");
+    expect(onSend).not.toHaveBeenCalled();
+    rerender(connected(read, { threadId: project, onSend }));
+    expect(read.mock.calls[0]?.[1]?.aborted).toBe(true);
+    await act(async () => resolveRequest?.(host));
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(prompt).toHaveValue("@mac");
+  });
 
   it("inserts the chosen provider, model and reasoning as a tag the prompt shows as a chip", async () => {
     render(<ModelHarness />);
@@ -720,6 +1006,15 @@ describe("@model in the composer", () => {
     await screen.findByRole("combobox", { name: "Search models" });
     await userEvent.keyboard("GPT-5 mini{Enter}");
     await waitFor(() => expect(prompt).toHaveValue(`Ask @model(${instanceId}/gpt-5-mini) now`));
+  });
+
+  it("keeps a period outside a mention chosen with the caret inside its name", async () => {
+    render(<ModelHarness initial="Ask @gpt-5-mini." />);
+    const prompt = screen.getByRole<ComposerInputElement>("textbox", { name: "Message" });
+    prompt.focus();
+    prompt.setSelectionRange(8, 8);
+    await userEvent.keyboard("{ArrowLeft}{ArrowRight}{Enter}");
+    expect(prompt).toHaveValue(`Ask @model(${instanceId}/gpt-5-mini).`);
   });
 
   it("returns the caret to where it was when the picker is dismissed from inside @model", async () => {

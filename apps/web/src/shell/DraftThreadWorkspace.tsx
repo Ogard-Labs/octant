@@ -1373,6 +1373,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     hasNextDraft: () => extensionDraft.stagedReceipts.length > 0,
   });
   const atMenu = useComposerAtMenu({
+    agentScope: { mode: "chat", projectId: selectedProjectId },
     modelGroups: props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: prompt,
@@ -1645,7 +1646,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             input={
               <ComposerInput
                 typedScope={typedScope}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-label="First message"
                 aria-autocomplete="list"
                 aria-expanded={atMenu.open || slash.open}

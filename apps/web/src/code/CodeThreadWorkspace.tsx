@@ -1189,7 +1189,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     executionPolicy: view?.thread.executionPolicy,
   });
   const atMenu = useComposerAtMenu({
-    modelGroups: props.providerGroups,
+    agentScope: serverCheckout ? undefined : { mode: "code", threadId: String(props.threadId) },
+    modelGroups: serverCheckout ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft,
@@ -4268,7 +4269,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   ? {}
                   : { onPasteAsFile: (file: File) => attachFiles([file]) })}
                 inlineChips={mention.inlineChips}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-activedescendant={
                   atMenu.active !== undefined
                     ? `${atMenu.listId}-${atMenu.active.id}`

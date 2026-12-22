@@ -2205,7 +2205,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
   });
   const atMenu = useComposerAtMenu({
-    modelGroups: props.providerGroups,
+    agentScope:
+      serverWorkProject !== undefined
+        ? undefined
+        : { mode: "work", threadId: String(props.threadId) },
+    modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft: composerDraft.text,
@@ -4773,7 +4777,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   ? {}
                   : { onPasteAsFile: (file: File) => images.attach([file]) })}
                 inlineChips={mention.inlineChips}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-label="Work prompt"
                 aria-autocomplete="list"
                 aria-expanded={atMenu.open || slash.open || mention.listed}

@@ -2471,6 +2471,9 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
           </PendingRequests>
           {readOnly ? <ComposerNoticeCard idPrefix="chat-read-only" notices={paneNotices} /> : null}
           <ChatComposer
+            agentThreadId={
+              props.onReturnSideChatReply === undefined ? String(view.thread.id) : null
+            }
             {...(props.firstMessagePlaceholder === undefined || (view?.turns.length ?? 0) > 0
               ? {}
               : { firstMessagePlaceholder: props.firstMessagePlaceholder })}
