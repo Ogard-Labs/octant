@@ -221,7 +221,7 @@ describe("producePreviewManifest", () => {
     if (result.ok) {
       expect(result.manifest.kind).toBe("workbook");
       expect(result.manifest.fidelity.level).toBe("limited");
-      expect(result.manifest.fidelity.notice).toBeDefined();
+      expect(result.manifest.fidelity.notice).toContain("YYYY-MM-DD");
       expect(result.manifest.bounds.worksheets).toBe(1);
       expect(result.manifest.bounds.rows).toBe(2);
       expect(result.manifest.bounds.columns).toBe(2);

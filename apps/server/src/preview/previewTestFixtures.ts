@@ -339,6 +339,35 @@ export function buildReviewDocumentFixture(): Uint8Array {
   return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
 }
 
+export function buildDateWorkbookFixture(options: {
+  readonly properties?: string;
+  readonly styles: string;
+  readonly rows: string;
+  readonly external?: boolean;
+}): Uint8Array {
+  const entries = readWorkZip(buildXlsxFixture([]));
+  const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  editPart(entries, "xl/workbook.xml", "<sheets>", (options.properties ?? "") + "<sheets>");
+  editPart(
+    entries,
+    "xl/_rels/workbook.xml.rels",
+    "</Relationships>",
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="formats.xml" ${options.external ? 'TargetMode="External"' : ""}/></Relationships>`,
+  );
+  editPart(
+    entries,
+    "[Content_Types].xml",
+    "</Types>",
+    '<Override PartName="/xl/formats.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+  );
+  entries.set(
+    "xl/formats.xml",
+    textEncoder.encode(`<styleSheet xmlns="${ns}">${options.styles}</styleSheet>`),
+  );
+  editPart(entries, "xl/worksheets/sheet1.xml", "</sheetData>", options.rows + "</sheetData>");
+  return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
+}
+
 /** An ordinary sheet, plus sparse cells and stored formula outcomes for review. */
 export function buildReviewWorkbookFixture(): Uint8Array {
   const entries = readWorkZip(

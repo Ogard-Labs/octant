@@ -156,7 +156,7 @@ function fidelityFor(kind: PreviewKind, limited: boolean): PreviewFidelity {
       return {
         level: "limited",
         notice:
-          "Stored values only. Cached results may be out of date. Formulas and macros never run. Formatting and charts are omitted.",
+          "Document shows recognized dates as YYYY-MM-DD. Other formatting and charts are omitted. Cached results may be out of date. Formulas and macros never run.",
       };
     case "document":
       return {

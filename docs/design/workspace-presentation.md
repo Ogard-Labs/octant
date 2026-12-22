@@ -161,17 +161,20 @@ handoffs. The viewer and its fidelity notice stay visible. The document or
 grid scrolls within the available pane below its controls. See
 [Panes and content navigation](workspace.md#panes-and-content-navigation).
 
-In Document and its full tab, Word headings retain their levels. Group list
-items under their parent item and show simple tables in reading order, with
-column headers only where the file marks them. Wrap cell text and let keyboard
-users scroll a wide table within the pane. Keep the paragraph count and the
-limited-fidelity notice visible above the reading area.
+In Document and its full tab, Word headings retain their levels. Show numbers
+or bullets and nest list items under their parents. Show simple tables in
+reading order, with column headers only where the file marks them. Wrap cell
+text and let keyboard users scroll a wide table within the pane. Keep the
+paragraph count and the limited-fidelity notice visible above the reading area.
 
 In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
-formula and any stored result status. Wrap long expressions within a bounded
-area. Keep lettered columns and numbered rows visible while scrolling. Frame
-the selected cell in the accent and keep keyboard focus visible.
+formula and any stored result status. Keep a date or an uncertain serial and
+its explanation readable in both the grid and selected cell contents. Tell
+keyboard and screen reader users when a stored result may be out of date.
+Wrap long expressions within a bounded area. Keep lettered columns and
+numbered rows visible while scrolling. Frame the selected cell in the accent
+and keep keyboard focus visible.
 
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
