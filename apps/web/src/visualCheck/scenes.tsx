@@ -134,7 +134,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { HomeGalleryBoard, SURFACE_RENDERERS } from "./surfaceScenes";
+import { drawn, HomeGalleryBoard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -1110,8 +1110,16 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
-  { id: "settings-octant-connect-list", render: () => <OctantConnectScene /> },
-  { id: "settings-octant-connect-sign-in", render: () => <OctantConnectScene ended /> },
+  {
+    id: "settings-octant-connect-list",
+    render: () => <OctantConnectScene />,
+    settled: drawn('[data-setting-id^="connect-entry-00000003"]'),
+  },
+  {
+    id: "settings-octant-connect-sign-in",
+    render: () => <OctantConnectScene ended />,
+    settled: drawn('[data-setting-id="connect-address"] button'),
+  },
   {
     id: "settings-usage",
     render: () => (

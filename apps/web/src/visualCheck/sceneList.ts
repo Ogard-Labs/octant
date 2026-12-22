@@ -163,7 +163,6 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "settings-octant-connect-list",
-    waitFor: '[data-setting-id^="connect-entry-00000003"]',
     scrollTo: '[data-setting-id^="connect-entry-00000003"]',
   },
   // Signing in again: the address is known, so Continue asks what the service offers.
