@@ -11,6 +11,8 @@ import {
   CONNECT_ENTRY_IDLE_MS,
   CONNECT_NAME_MAX_CHARACTERS,
   CONNECT_PROOF_WINDOW_MS,
+  decodeConnectRefusal,
+  type ConnectHostRefusalKind,
   type ConnectRole,
 } from "@octant/contracts/octant-connect";
 import type { UserProfile } from "@octant/contracts/user-profile";
@@ -71,6 +73,38 @@ export function parseConnectProof(text: string | null | undefined): ConnectProof
 /** Whether a proof's time is near enough to the service's own to be judged at all. */
 export function connectProofIsTimely(at: number, now: number): boolean {
   return Math.abs(now - at) <= CONNECT_PROOF_WINDOW_MS;
+}
+
+/** What came of one request to a Connect service. */
+export type ConnectReply<A> =
+  | { readonly status: "ok"; readonly value: A }
+  | { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
+
+/** Larger than any answer: a full account list, or a profile with its picture. */
+export const CONNECT_MAX_ANSWER_BYTES = 512 * 1024;
+
+/** Reads what answered. It is untrusted text until it is a refusal or the answer asked for. */
+export function readConnectAnswer<A>(
+  answer: { readonly status: number; readonly text: string },
+  decode: (value: unknown) => A,
+): ConnectReply<A> {
+  let value: unknown;
+  try {
+    value = JSON.parse(answer.text);
+  } catch {
+    // The proxy in front answers for a service that is down, in its own words.
+    return { status: "refused", kind: answer.status >= 500 ? "unavailable" : "not-connect" };
+  }
+  try {
+    return { status: "refused", kind: decodeConnectRefusal(value).kind };
+  } catch {
+    // Not a refusal, so it has to be the answer asked for.
+  }
+  try {
+    return { status: "ok", value: decode(value) };
+  } catch {
+    return { status: "refused", kind: "not-connect" };
+  }
 }
 
 // A device answering the computer behind Connect.

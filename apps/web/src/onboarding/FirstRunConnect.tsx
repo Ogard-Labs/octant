@@ -1,9 +1,10 @@
+import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { useState } from "react";
 import { ConnectComputerChoices } from "../connect/ConnectComputerChoices";
 import { ConnectSignIn } from "../connect/ConnectSignIn";
-import { connectAddressName, useConnectHost } from "../connect/useConnectHost";
+import { useConnectHost } from "../connect/useConnectHost";
 import { SettingRow, SettingsPageScope, SettingsState } from "../settings/primitives";
 import {
   hubAdministrationOf,

@@ -243,7 +243,7 @@ describe("live mobile session lifecycle", () => {
         relayUrl: "wss://hub.example.com/relay/v1",
       });
       for (const host of [first!, second!]) {
-        await relayChoices.setEnabled(host.origin, true);
+        await relayChoices.setAwayRoute(host.origin, "entrance");
         await relayChoices.rememberAddress(host.origin, address);
       }
 

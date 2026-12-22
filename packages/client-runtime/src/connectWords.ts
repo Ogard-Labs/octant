@@ -2,7 +2,7 @@
 // behalf, would not do what they asked. The window, the phone and `octant
 // connect` say it in the same words.
 
-import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import type { ConnectHostRefusalKind, ConnectHostSignIn } from "@octant/contracts/octant-connect";
 
 const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "not-signed-in": "This sign-in has ended. Sign in to Octant Connect again.",
@@ -31,4 +31,24 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {
   return REFUSALS[kind];
+}
+
+/** `https://octant.example.com` as a person says it. */
+export function connectAddressName(address: string): string {
+  return address.replace(/^https:\/\//, "");
+}
+
+/** Where the person finds the code a sign-in waits for. */
+export function connectCodeWords({ address, linking, via }: ConnectHostSignIn): string {
+  if (via.kind === "provider") {
+    return `${linking === true ? "Choose the account to link" : "Sign in"} with ${via.name} in your browser, then type the code it shows.`;
+  }
+  switch (via.delivery) {
+    case "mail":
+      return `If ${via.email} may sign in to ${connectAddressName(address)}, a code is on its way to it.`;
+    case "too-many":
+      return `Too many codes were asked for ${via.email}. Wait an hour, or print one where Octant Connect runs.`;
+    case "not-set-up":
+      return `Print a code for ${via.email} where Octant Connect runs.`;
+  }
 }

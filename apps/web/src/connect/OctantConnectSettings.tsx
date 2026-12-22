@@ -1,3 +1,4 @@
+import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { connectRefusalWords } from "@octant/client-runtime/connect-words";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
@@ -21,7 +22,7 @@ import { ConnectComputerChoices } from "./ConnectComputerChoices";
 import { ConnectSetupGuide } from "./ConnectSetupGuide";
 import { ConnectShareAddress } from "./ConnectShareAddress";
 import { ConnectSignIn } from "./ConnectSignIn";
-import { connectAddressName, useConnectHost, type ConnectHost } from "./useConnectHost";
+import { useConnectHost, type ConnectHost } from "./useConnectHost";
 
 /**
  * Settings › Octant Connect: sign this computer in to a service the person

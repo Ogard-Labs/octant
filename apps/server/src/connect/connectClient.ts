@@ -5,19 +5,13 @@ import {
   CONNECT_PROOF_HEADER,
   CONNECT_ROUTES,
   decodeConnectAbout,
-  decodeConnectRefusal,
   type ConnectAbout,
   type ConnectHostRefusalKind,
 } from "@octant/contracts/octant-connect";
+import { CONNECT_MAX_ANSWER_BYTES, readConnectAnswer, type ConnectReply } from "@octant/domain";
 import type { ConnectKey } from "./connectKey";
 
 const TIMEOUT_MS = 10_000;
-/** Larger than any answer: a full account list, or a profile with its picture. */
-const MAX_ANSWER_BYTES = 512 * 1024;
-
-export type ConnectReply<A> =
-  | { readonly status: "ok"; readonly value: A }
-  | { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
 
 export type ConnectFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -76,23 +70,7 @@ export class ConnectClient {
     } catch {
       return refused("unreachable");
     }
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      // The proxy in front answers for a service that is down, in its own words.
-      return refused(status >= 500 ? "unavailable" : "not-connect");
-    }
-    try {
-      return refused(decodeConnectRefusal(value).kind);
-    } catch {
-      // Not a refusal, so it has to be the answer asked for.
-    }
-    try {
-      return { status: "ok", value: request.decode(value) };
-    } catch {
-      return refused("not-connect");
-    }
+    return readConnectAnswer({ status, text }, request.decode);
   }
 }
 
@@ -106,7 +84,7 @@ async function boundedText(response: Response): Promise<string> {
     if (next.done) break;
     const chunk = next.value as Uint8Array;
     total += chunk.byteLength;
-    if (total > MAX_ANSWER_BYTES) {
+    if (total > CONNECT_MAX_ANSWER_BYTES) {
       await reader.cancel().catch(() => undefined);
       throw new Error("The answer is larger than any this service gives.");
     }

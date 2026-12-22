@@ -274,6 +274,9 @@ export const MOBILE_COPY = {
   settingsTopics: "This phone",
   settingsAppearance: "Appearance",
   settingsPrivacy: "Privacy and security",
+  settingsConnect: "Octant Connect",
+  connectBesidePairing:
+    "Optional. Sign in to your own Octant Connect to see your computers by name and reach them when away. Each is still paired here, on the same network.",
   settingsReconnect: "Reconnect",
   connectionStoppedAt: "Stopped at",
   copyConnectionReport: "Copy connection report",

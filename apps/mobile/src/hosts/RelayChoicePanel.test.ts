@@ -6,9 +6,10 @@ import { decodeRelayAddress } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
 import { RelayChoicePanel } from "./RelayChoicePanel";
-import { createRelayChoiceStore } from "./relayChoiceStore";
+import { createRelayChoiceStore, type RelayChoiceStore } from "./relayChoiceStore";
 
 vi.mock("react-native", async () => await vi.importActual("react-native-web"));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/theme")),
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/tokens")),
@@ -25,70 +26,89 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("the phone’s choice to use a computer’s relay", () => {
-  it("is off until the person turns it on, and is kept with the address the computer told it", async () => {
+async function show(
+  choices: RelayChoiceStore,
+  connect?: Parameters<typeof RelayChoicePanel>[0]["connect"],
+) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(RelayChoicePanel, {
+          hostLabel: "Studio Mac",
+          origin: ORIGIN,
+          choices,
+          connect,
+          testIdSuffix: "studio",
+        }),
+      }),
+    ),
+  );
+  const row = (label: string) =>
+    container.querySelector<HTMLElement>(`[aria-label="Reach Studio Mac when away: ${label}"]`);
+  return {
+    container,
+    row,
+    pick: async (label: string) => {
+      const found = row(label);
+      if (found === null) throw new Error(`No ${label} row.`);
+      await act(async () => found.click());
+      await act(async () => Promise.resolve());
+    },
+  };
+}
+
+const signedInTo = (address: string | undefined) => ({
+  status: async () =>
+    address === undefined
+      ? {}
+      : { signedIn: { address, email: "me@example.com", entryId: "e" as never, ended: false } },
+  subscribe: () => () => undefined,
+});
+
+describe("the phone’s choice of how to reach a computer when away", () => {
+  it("is the private network until the person picks another way, and keeps the address the computer told it", async () => {
     const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
     await choices.rememberAddress(ORIGIN, ADDRESS);
     expect(await choices.read(ORIGIN)).toEqual({ enabled: false, address: ADDRESS });
+    const { container, pick } = await show(choices);
+    expect(container.textContent).toContain("the same network or Tailscale only");
+    await pick("Its public entrance");
+    expect(await choices.read(ORIGIN)).toEqual({ enabled: true, address: ADDRESS });
+    expect(container.textContent).toContain("tries its public entrance");
+    await pick("Private network only");
+    expect(await choices.read(ORIGIN)).toEqual({ enabled: false, address: ADDRESS });
+  });
 
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    await act(async () =>
-      root.render(
-        createElement(ThemeProvider, {
-          preference: "light",
-          children: createElement(RelayChoicePanel, {
-            hostLabel: "Studio Mac",
-            origin: ORIGIN,
-            choices,
-            testIdSuffix: "studio",
-          }),
-        }),
-      ),
-    );
-    const toggle = container.querySelector<HTMLElement>(
-      '[aria-label="Use a relay for Studio Mac when away"]',
-    );
-    if (toggle === null) throw new Error("No relay switch.");
-    expect(container.textContent).not.toContain("tries the saved relay");
-    await act(async () => toggle.click());
-    await vi.waitFor(async () =>
-      expect(await choices.read(ORIGIN)).toEqual({ enabled: true, address: ADDRESS }),
-    );
-    expect(container.textContent).toContain("tries the saved relay");
+  it("offers Octant Connect where the phone can sign in, and says when it has not", async () => {
+    const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
+    const without = await show(choices);
+    expect(without.row("Octant Connect")).toBeNull();
+    const signedOut = await show(choices, signedInTo(undefined));
+    await signedOut.pick("Octant Connect");
+    expect(await choices.read(ORIGIN)).toEqual({ enabled: true, via: "connect" });
+    expect(signedOut.container.textContent).toContain("Sign in under Settings › Octant Connect");
+    const signedIn = await show(choices, signedInTo("https://connect.example.com"));
+    expect(signedIn.container.textContent).toContain("Allow this phone on that computer too");
   });
 
   it("shows the address as soon as it is learned, without reopening the list", async () => {
     const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
-    await choices.setEnabled(ORIGIN, true);
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    await act(async () =>
-      root.render(
-        createElement(ThemeProvider, {
-          preference: "light",
-          children: createElement(RelayChoicePanel, {
-            hostLabel: "Studio Mac",
-            origin: ORIGIN,
-            choices,
-            testIdSuffix: "studio",
-          }),
-        }),
-      ),
-    );
+    await choices.setAwayRoute(ORIGIN, "entrance");
+    const { container } = await show(choices);
     expect(container.textContent).toContain("Connect directly once");
     await act(async () => choices.rememberAddress(ORIGIN, ADDRESS));
     await act(async () => Promise.resolve());
-    expect(container.textContent).toContain("tries the saved relay");
-    await act(async () => root.unmount());
+    expect(container.textContent).toContain("tries its public entrance");
   });
 
   it("forgets an address the computer no longer names, and keeps the choice itself", async () => {
     const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
     await choices.rememberAddress(ORIGIN, ADDRESS);
-    await choices.setEnabled(ORIGIN, true);
+    await choices.setAwayRoute(ORIGIN, "entrance");
     await choices.rememberAddress(ORIGIN, undefined);
     expect(await choices.read(ORIGIN)).toEqual({ enabled: true });
     await choices.forget(ORIGIN);

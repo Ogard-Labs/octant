@@ -1,10 +1,10 @@
+import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasPublicLinkSettings } from "@octant/contracts/canvas-public-share";
 import { useEffect, useState } from "react";
 import { SettingRow, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { connectAddressName } from "./useConnectHost";
 
 /**
  * Offers the share service beside Octant Connect as where public links go. The

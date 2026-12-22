@@ -12,7 +12,7 @@ describe("the phone's relay choices", () => {
       hubMemberId: "11111111-1111-4111-8111-111111111111",
       relayUrl: "wss://hub.example.com/relay/v1",
     });
-    await choices.setEnabled(forgotten, true);
+    await choices.setAwayRoute(forgotten, "entrance");
 
     await Promise.all([choices.forget(forgotten), choices.rememberAddress(other, address)]);
 
@@ -31,7 +31,7 @@ describe("the phone's relay choices", () => {
       hubMemberId: "22222222-2222-4222-8222-222222222222",
       relayUrl: "wss://hub-b.example.com/relay/v1",
     });
-    await choices.setEnabled(origin, true);
+    await choices.setAwayRoute(origin, "entrance");
     await choices.rememberAddress(origin, first);
     await choices.rememberAddress(origin, second);
 
@@ -43,5 +43,24 @@ describe("the phone's relay choices", () => {
 
     await choices.rememberAddress(origin, undefined);
     expect(await choices.read(origin)).toEqual({ enabled: true });
+  });
+
+  it("keeps Octant Connect chosen while the entrance's address comes and goes", async () => {
+    const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
+    const origin = "https://100.101.102.106:8443";
+    const address = decodeRelayAddress({
+      hubMemberId: "11111111-1111-4111-8111-111111111111",
+      relayUrl: "wss://hub.example.com/relay/v1",
+    });
+    await choices.setAwayRoute(origin, "connect");
+    await choices.rememberAddress(origin, address);
+    expect(await choices.read(origin)).toEqual({ enabled: true, via: "connect", address });
+    await choices.setAwayRoute(origin, "entrance");
+    expect(await choices.read(origin)).toEqual({ enabled: true, address });
+    await choices.setAwayRoute(origin, "connect");
+    await choices.rememberAddress(origin, undefined);
+    expect(await choices.read(origin)).toEqual({ enabled: true, via: "connect" });
+    await choices.setAwayRoute(origin, "direct");
+    expect(await choices.read(origin)).toEqual({ enabled: false });
   });
 });

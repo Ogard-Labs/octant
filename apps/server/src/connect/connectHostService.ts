@@ -48,11 +48,12 @@ import {
   connectRoleMay,
   decideConnectProfileStep,
   readConnectTypedCode,
+  type ConnectReply,
 } from "@octant/domain";
 import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import type { ProviderCredentialStore } from "../providers/credentialBrokerClient";
 import type { RequestTransportFacts } from "../server";
-import { ConnectClient, type ConnectFetch, type ConnectReply } from "./connectClient";
+import { ConnectClient, type ConnectFetch } from "./connectClient";
 import { ConnectContact, type ConnectWebSocketConstructor } from "./connectContact";
 import { ConnectKey } from "./connectKey";
 import { SIGNED_OUT, type ConnectHostState, type ConnectStatePort } from "./connectState";

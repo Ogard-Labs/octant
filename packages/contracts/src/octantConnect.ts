@@ -537,6 +537,36 @@ export const ConnectHostSignIn = Schema.Struct({
 });
 export type ConnectHostSignIn = typeof ConnectHostSignIn.Type;
 
+/**
+ * What a phone keeps of its own sign-in, in its protected storage. The sign-in
+ * that waits for a code is kept too, since the app locks while the person
+ * reads their mail.
+ */
+const ConnectDeviceKey = Schema.Struct({
+  /** PKCS #8, base64url. */
+  privateKey: base64Url(100, 512),
+  publicKey: ConnectPublicKey,
+});
+export type ConnectDeviceKey = typeof ConnectDeviceKey.Type;
+export const ConnectDeviceRecord = Schema.Struct({
+  signIn: Schema.optional(Schema.Struct({ asked: ConnectHostSignIn, key: ConnectDeviceKey })),
+  signedIn: Schema.optional(
+    Schema.Struct({
+      address: ConnectAddress,
+      email: UserEmailAddress,
+      entryId: ConnectEntryId,
+      key: ConnectDeviceKey,
+      /** Connect said this key is no longer signed in. */
+      ended: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
+});
+export type ConnectDeviceRecord = typeof ConnectDeviceRecord.Type;
+export const decodeConnectDeviceRecord = Schema.decodeUnknownSync(
+  Schema.fromJsonString(ConnectDeviceRecord),
+  STRICT_DECODE_OPTIONS,
+);
+
 /** Every refusal the service answers with, and what only the computer asking it can tell. */
 export const ConnectHostRefusalKind = Schema.Union([
   ConnectRefusalKind,

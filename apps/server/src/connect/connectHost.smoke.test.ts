@@ -4,9 +4,14 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import type { Duplex } from "node:stream";
+import type { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { openConnectTunnel, type ConnectRelayRoute } from "@octant/client-runtime/connect-tunnel";
 import type { ConnectHostCommand, ConnectHostStatus, UserProfile } from "@octant/contracts";
-import { CONNECT_CLOSE, CONNECT_ROUTES } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_CLOSE,
+  CONNECT_ROUTES,
+  decodeConnectOpenRequest,
+} from "@octant/contracts/octant-connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestTransportFacts } from "../server";
 import {
@@ -15,7 +20,6 @@ import {
   type ConnectHostServiceOptions,
   type ConnectPairedDevice,
 } from "./connectHostService";
-import type { ConnectKey } from "./connectKey";
 import {
   pairingKey,
   signPhoneIn,
@@ -114,8 +118,7 @@ interface Reached {
 
 /** Opens a connection to a computer as a paired phone does, or answers undefined. */
 async function reach(
-  at: ConnectServiceProcess,
-  key: ConnectKey,
+  phone: ConnectDevice,
   host: Computer,
   pairing: PairingKey,
   change: Partial<ConnectRelayRoute> & { readonly answerWith?: PairingKey } = {},
@@ -127,15 +130,12 @@ async function reach(
   const tunnel = await openConnectTunnel(
     {
       hostId: host.identity.hostId,
-      open: async () => ({
-        address: at.address,
-        hello: key.hello(
-          at.address,
-          CONNECT_ROUTES.open,
-          { ...host.identity, pairingKeyFingerprint: pairing.fingerprint },
-          Date.now(),
+      open: () =>
+        phone.open(
+          decodeConnectOpenRequest(
+            JSON.stringify({ ...host.identity, pairingKeyFingerprint: pairing.fingerprint }),
+          ),
         ),
-      }),
       admit: async (payload) => ({
         signature: answerWith.sign(payload),
         deviceSpki: answerWith.spki,
@@ -174,9 +174,34 @@ async function reachable() {
   await run(host, { kind: "reach", reachable: true });
   await run(host, { kind: "allow-device", deviceId, allowed: true });
   await connected(host);
-  const key = await signPhoneIn(at, ME);
-  return { at, host, pairing, deviceId, key };
+  const phone = await signPhoneIn(at, ME);
+  return { at, host, pairing, deviceId, phone };
 }
+
+describe("signing a phone in", () => {
+  it(
+    "shows it the account's computers, and nothing once the service ended it",
+    async () => {
+      const { at, host, phone } = await reachable();
+      const account = await phone.account();
+      const entries = account.status === "ok" ? account.value.entries : [];
+      expect(entries.find(({ current }) => current)).toMatchObject({
+        name: "Phone",
+        platform: "ios",
+        role: "device",
+      });
+      expect(entries.find(({ computer }) => computer !== undefined)?.computer).toEqual({
+        ...host.identity,
+        online: true,
+        reachable: true,
+      });
+      at.admin("sign-out", ME);
+      expect(await phone.account()).toEqual({ status: "refused", kind: "not-signed-in" });
+      expect((await phone.status()).signedIn).toMatchObject({ email: ME, ended: true });
+    },
+    TEST_MS,
+  );
+});
 
 describe("signing a computer in", () => {
   it(
@@ -287,8 +312,8 @@ describe("a paired device through Connect", () => {
   it(
     "carries megabytes both ways, marked as the device it is",
     async () => {
-      const { at, host, pairing, key } = await reachable();
-      const open = await reach(at, key, host, pairing);
+      const { host, pairing, phone } = await reachable();
+      const open = await reach(phone, host, pairing);
       const bytes = Buffer.alloc(5 * 1024 * 1024, "octant");
       open?.send(Uint8Array.from(bytes));
       await vi.waitFor(() => expect(open?.received()).toBe(bytes.byteLength), 15_000);
@@ -307,21 +332,21 @@ describe("a paired device through Connect", () => {
   it(
     "opens nothing for a device that was not ticked, cannot prove its key, or belongs to someone else",
     async () => {
-      const { at, host, pairing, key } = await reachable();
+      const { at, host, pairing, phone } = await reachable();
       const stranger = pairingKey();
-      expect(await reach(at, key, host, stranger)).toBeUndefined();
+      expect(await reach(phone, host, stranger)).toBeUndefined();
       // It names the ticked key and holds another.
-      expect(await reach(at, key, host, pairing, { answerWith: stranger })).toBeUndefined();
+      expect(await reach(phone, host, pairing, { answerWith: stranger })).toBeUndefined();
       const forged = {
         admit: async () => ({ signature: stranger.sign("x"), deviceSpki: pairing.spki }),
       };
-      expect(await reach(at, key, host, pairing, forged)).toBeUndefined();
+      expect(await reach(phone, host, pairing, forged)).toBeUndefined();
       const other = await signPhoneIn(at, OTHER);
-      expect(await reach(at, other, host, pairing)).toBeUndefined();
+      expect(await reach(other, host, pairing)).toBeUndefined();
       // The device refuses a question asked in another computer's name.
-      expect(await reach(at, key, host, pairing, { hostId: randomUUID() })).toBeUndefined();
+      expect(await reach(phone, host, pairing, { hostId: randomUUID() })).toBeUndefined();
       expect(host.served).toEqual([]);
-      expect(await reach(at, key, host, pairing)).toBeDefined();
+      expect(await reach(phone, host, pairing)).toBeDefined();
     },
     TEST_MS,
   );
@@ -361,13 +386,13 @@ describe("a paired device through Connect", () => {
     "ends at once and stays closed when %s",
     async (_what, act) => {
       const setup = await reachable();
-      const { at, host, pairing, key } = setup;
-      const open = await reach(at, key, host, pairing);
+      const { host, pairing, phone } = setup;
+      const open = await reach(phone, host, pairing);
       expect(open).toBeDefined();
       await act(setup);
       await vi.waitFor(() => expect(open?.ended()).toBe(true), 5_000);
       expect(host.served[0]?.stream.destroyed).toBe(true);
-      expect(await reach(at, key, host, pairing)).toBeUndefined();
+      expect(await reach(phone, host, pairing)).toBeUndefined();
       expect(host.served).toHaveLength(1);
     },
     TEST_MS,
@@ -376,7 +401,7 @@ describe("a paired device through Connect", () => {
   it(
     "comes back by itself after Connect or the computer restarts",
     async () => {
-      const { at, host, pairing, key } = await reachable();
+      const { at, host, pairing, phone } = await reachable();
       await at.stop();
       await vi.waitFor(() =>
         expect(host.connect.status().signedIn).toMatchObject({
@@ -387,12 +412,12 @@ describe("a paired device through Connect", () => {
       await at.start();
       await connected(host);
       expect(host.connect.status().signedIn?.problem).toBeUndefined();
-      expect(await reach(at, key, host, pairing)).toBeDefined();
+      expect(await reach(phone, host, pairing)).toBeDefined();
       host.connect.stop();
       const next = host.make();
       next.start();
       await vi.waitFor(() => expect(next.status().signedIn?.contact).toBe("connected"), 10_000);
-      expect(await reach(at, key, host, pairing)).toBeDefined();
+      expect(await reach(phone, host, pairing)).toBeDefined();
     },
     TEST_MS,
   );
@@ -454,11 +479,11 @@ describe("a Connect service that lies", () => {
       await run(host, { kind: "reach", reachable: true });
       await run(host, { kind: "allow-device", deviceId, allowed: true });
       await connected(host);
-      const key = await signPhoneIn(at, ME);
-      expect(await reach(at, key, host, pairing)).toBeDefined();
+      const phone = await signPhoneIn(at, ME);
+      expect(await reach(phone, host, pairing)).toBeDefined();
       for (const each of ["invent", "replay", "join"] as const) {
         lie = each;
-        expect(await reach(at, key, host, pairing, { timeoutMs: 1_000 })).toBeUndefined();
+        expect(await reach(phone, host, pairing, { timeoutMs: 1_000 })).toBeUndefined();
       }
       expect(host.served).toHaveLength(1);
     },

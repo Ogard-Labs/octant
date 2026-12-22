@@ -1,3 +1,4 @@
+import { connectAddressName, connectCodeWords } from "@octant/client-runtime/connect-words";
 import {
   isConnectHostCommand,
   type ConnectAbout,
@@ -10,7 +11,7 @@ import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl"
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { connectAddressName, type ConnectHost } from "./useConnectHost";
+import type { ConnectHost } from "./useConnectHost";
 
 /**
  * Signing this computer in to an Octant Connect: the address, then a way to
@@ -183,7 +184,7 @@ export function ConnectCodeRow(props: {
     <ConnectFieldRow
       autoComplete="one-time-code"
       busy={connect.busy}
-      description={codeSource(signIn)}
+      description={connectCodeWords(signIn)}
       label="Code"
       onSubmit={enter}
       placeholder="Code"
@@ -235,20 +236,6 @@ export function openProviderPage(
   signIn: ConnectHostSignIn | undefined,
 ): void {
   if (signIn?.via.kind === "provider") openExternalUrl(host, signIn.via.openUrl);
-}
-
-function codeSource({ address, linking, via }: ConnectHostSignIn): string {
-  if (via.kind === "provider") {
-    return `${linking === true ? "Choose the account to link" : "Sign in"} with ${via.name} in your browser, then type the code it shows.`;
-  }
-  switch (via.delivery) {
-    case "mail":
-      return `If ${via.email} may sign in to ${connectAddressName(address)}, a code is on its way to it.`;
-    case "too-many":
-      return `Too many codes were asked for ${via.email}. Wait an hour, or print one where Octant Connect runs.`;
-    case "not-set-up":
-      return `Print a code for ${via.email} where Octant Connect runs.`;
-  }
 }
 
 function ConnectFieldRow(props: {

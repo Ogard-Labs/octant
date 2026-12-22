@@ -83,9 +83,9 @@ describe("learning where a computer's hub relays", () => {
     return { ...computer, stop };
   }
 
-  it("asks again when the person turns the switch on", async () => {
+  it("asks again when the person picks the public entrance", async () => {
     const computer = await connectedBeforeApproval();
-    await computer.lookup.choices.setEnabled(ORIGIN, true);
+    await computer.lookup.choices.setAwayRoute(ORIGIN, "entrance");
     await settle();
     expect(await computer.address()).toEqual(ADDRESS);
     computer.stop();

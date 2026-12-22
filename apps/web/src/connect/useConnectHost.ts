@@ -131,8 +131,3 @@ export function useConnectHost(hub: HubAdministrationBridge | undefined): Connec
 
   return { status, unread, busy: running > 0, run, look, readAccount };
 }
-
-/** `https://octant.example.com` as a person says it. */
-export function connectAddressName(address: string): string {
-  return address.replace(/^https:\/\//, "");
-}

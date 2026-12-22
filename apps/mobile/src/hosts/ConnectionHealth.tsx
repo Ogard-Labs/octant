@@ -32,6 +32,8 @@ async function lastThreadNotification(transport: MobileRemoteTransport): Promise
 export function ConnectionHealth(props: {
   readonly hostId: string;
   readonly status: MobileHostHealth | undefined;
+  /** The way the connection takes when it is not a direct one. */
+  readonly through?: string | undefined;
   readonly transport: MobileRemoteTransport | undefined;
   readonly refreshKey: string;
   readonly onRefresh: () => void;
@@ -100,7 +102,11 @@ export function ConnectionHealth(props: {
           icon="desktop-outline"
           iconTone={colors.paletteBlue}
           label="Connection"
-          detail={connectionLabel(kind)}
+          detail={
+            kind === "ready" && props.through !== undefined
+              ? `${connectionLabel(kind)} · ${props.through}`
+              : connectionLabel(kind)
+          }
           detailTone={
             tone === "negative" ? colors.danger : tone === "held" ? colors.warning : undefined
           }

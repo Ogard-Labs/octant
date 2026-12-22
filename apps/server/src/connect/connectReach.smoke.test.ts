@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
-import { CONNECT_ROUTES } from "@octant/contracts/octant-connect";
+import { decodeConnectOpenRequest } from "@octant/contracts/octant-connect";
 import { createRelayedListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
 import { createRemoteConnection } from "@octant/client-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -100,15 +100,12 @@ async function setUp() {
       trust: { current: { kind: "pinned", pin: change.pin ?? pin } },
       relay: {
         hostId: change.hostId ?? host.hostId,
-        open: async () => ({
-          address: at.address,
-          hello: phone.hello(
-            at.address,
-            CONNECT_ROUTES.open,
-            { ...identity, pairingKeyFingerprint: device.fingerprint },
-            Date.now(),
+        open: () =>
+          phone.open(
+            decodeConnectOpenRequest(
+              JSON.stringify({ ...identity, pairingKeyFingerprint: device.fingerprint }),
+            ),
           ),
-        }),
         admit: async (payload) => ({ signature: device.sign(payload), deviceSpki: device.spki }),
         timeoutMs: 5_000,
       },

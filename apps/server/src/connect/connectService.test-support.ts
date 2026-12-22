@@ -9,13 +9,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  CONNECT_ROUTES,
-  decodeConnectEmailSignInStarted,
-  decodeConnectSignedIn,
-} from "@octant/contracts/octant-connect";
-import { ConnectClient } from "./connectClient";
-import { ConnectKey } from "./connectKey";
+import { createInMemoryExpoSecureStringStorage } from "@octant/client-runtime/expo-secure-device-key-store";
+import { ConnectDevice } from "@octant/client-runtime/connect-device";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
+import { connectNameFrom } from "@octant/domain";
 
 const SERVICE = fileURLToPath(new URL("../../../connect/src/", import.meta.url));
 
@@ -122,29 +119,19 @@ export function pairingKey() {
 }
 export type PairingKey = ReturnType<typeof pairingKey>;
 
-/** Signs a phone in with a Connect key of its own, as the app does. */
-export async function signPhoneIn(at: ConnectServiceProcess, email: string): Promise<ConnectKey> {
-  const client = new ConnectClient({ fetch, now: Date.now });
-  const { key } = ConnectKey.make();
-  const started = await client.ask({
-    address: at.address,
-    method: "POST",
-    path: CONNECT_ROUTES.signInEmail,
-    body: {
-      registration: { publicKey: key.publicKey, name: "Phone", platform: "ios", role: "device" },
-      email,
-    },
-    decode: decodeConnectEmailSignInStarted,
+/** Signs a phone in as the app itself does, with a key of its own. */
+export async function signPhoneIn(at: ConnectServiceProcess, email: string) {
+  const phone = new ConnectDevice({
+    storage: createInMemoryExpoSecureStringStorage(),
+    fetch,
+    name: () => connectNameFrom("Phone", "Phone"),
+    platform: "ios",
   });
-  if (started.status !== "ok") throw new Error(started.kind);
-  const done = await client.ask({
-    address: at.address,
-    method: "POST",
-    path: CONNECT_ROUTES.signInComplete,
-    body: { requestId: started.value.requestId, code: at.code(email) },
-    key,
-    decode: decodeConnectSignedIn,
-  });
-  if (done.status !== "ok") throw new Error(done.kind);
-  return key;
+  const looked = await phone.look(at.address);
+  if (looked.status !== "ok") throw new Error(looked.kind);
+  const refusal =
+    (await phone.askEmailCode(looked.value, decodeUserEmailAddress(email))) ??
+    (await phone.enterCode(at.code(email)));
+  if (refusal !== undefined) throw new Error(refusal);
+  return phone;
 }

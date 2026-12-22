@@ -194,7 +194,7 @@ describe("the phone's session fetch", () => {
     expect(phone.pinnedTransport).not.toHaveBeenCalled();
   });
 
-  describe("through the hub when away", () => {
+  describe("through a relay when away", () => {
     const ADDRESS = decodeRelayAddress({
       hubMemberId: "22222222-2222-4222-8222-222222222222",
       relayUrl: "wss://hub.example.com/relay/v1",
@@ -213,6 +213,10 @@ describe("the phone's session fetch", () => {
       const directFetch = vi.fn(async (): Promise<Response> => {
         throw failure;
       });
+      const connect = vi.fn(async () => ({
+        address: "https://connect.example.com",
+        hello: "signed",
+      }));
       let chosen = choice;
       const fetch = createMobileListenerFetch({
         deviceKeyStore: storeWith(pinned),
@@ -222,12 +226,13 @@ describe("the phone's session fetch", () => {
           choiceFor: async () => chosen,
           transport: relayTransport,
           admit: async () => ({ signature: "s", deviceSpki: "k" }),
+          connect,
         },
       });
       const choose = (next: PairedHostRelayChoice) => {
         chosen = next;
       };
-      return { fetch, directFetch, relayedFetch, relayTransport, choose };
+      return { fetch, directFetch, relayedFetch, relayTransport, connect, choose };
     }
 
     it("goes to the relay first for the next request, without dialing home again", async () => {
@@ -277,6 +282,18 @@ describe("the phone's session fetch", () => {
           }),
         }),
       );
+    });
+
+    it("goes through Octant Connect alone once that is chosen, though it knows an entrance too", async () => {
+      const phone = away({ enabled: true, via: "connect", address: ADDRESS });
+      expect(await (await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).text()).toBe("relayed");
+      expect(phone.relayTransport).toHaveBeenCalledTimes(1);
+      const route = phone.relayTransport.mock.calls[0]?.[0].route;
+      if (route === undefined || !("open" in route)) throw new Error("Not a Connect route.");
+      expect(route.hostId).toBe("11111111-1111-4111-8111-111111111111");
+      expect(phone.connect).not.toHaveBeenCalled();
+      await route.open();
+      expect(phone.connect).toHaveBeenCalledWith(PINNED_ORIGIN, route.hostId);
     });
 
     it("never relays after the computer's key was refused", async () => {

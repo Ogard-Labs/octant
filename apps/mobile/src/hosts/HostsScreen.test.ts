@@ -6,10 +6,13 @@ import { ThemeProvider } from "../../design-system/theme";
 import {
   diagnoseConnectionFailure,
   ListenerUnreachable,
+  markCarriedByRelay,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { messageTime } from "../ui/turnTime";
+import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
 import { HostsScreen } from "./HostsScreen";
+import { createRelayChoiceStore } from "./relayChoiceStore";
 
 const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -179,7 +182,7 @@ function sampleSession(leaveDemo?: () => void) {
     refreshHosts: async () => undefined,
     resumeHost: () => undefined,
     guestHubStore: { load: async () => undefined },
-    relayChoices: {},
+    relayChoices: createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
     placementHostId: undefined,
     setPlacementHostId: () => undefined,
   };
@@ -282,6 +285,43 @@ it("lists the computers and the topics on its first page, with no computer's pan
   expect(onOpenPage).toHaveBeenCalledWith({ kind: "computer", hostId: laptop.hostId });
   await act(async () => seen("mobile-settings-appearance")?.click());
   expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "appearance" });
+});
+
+it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample workspace", async () => {
+  const connect = { status: async () => ({}), subscribe: () => () => undefined };
+  const onOpenPage = vi.fn();
+  context.session = { ...pairedSession(), connect };
+  await show("add", { onOpenPage });
+  expect(seen("pair-direct")).toBeDefined();
+  await act(async () => seen("mobile-pair-connect")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "connect" });
+  await show("manage", { onOpenPage });
+  await act(async () => seen("mobile-settings-connect")?.click());
+  expect(onOpenPage).toHaveBeenCalledTimes(2);
+  await show("manage", { page: { kind: "connect" } });
+  expect(seen("title")?.textContent).toBe("Octant Connect");
+  expect(seen("mobile-connect-address")).toBeDefined();
+
+  context.session = sampleSession();
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-connect")).toBeUndefined();
+});
+
+it("says which way a connection takes when it is not a direct one", async () => {
+  const session = pairedSession();
+  const facts = markCarriedByRelay({ hostId: laptop.hostId });
+  context.session = {
+    ...session,
+    hub: { bridgeForOrigin: () => ({ connection: () => ({ session: () => facts }) }) },
+  };
+  const page = { page: { kind: "computer", hostId: laptop.hostId } } as const;
+  await show("manage", page);
+  expect(container.textContent).toContain("Ready · Through its public entrance");
+  await act(async () =>
+    session.relayChoices.setAwayRoute(`https://${laptop.hostId}.example.test`, "connect"),
+  );
+  await act(async () => Promise.resolve());
+  expect(container.textContent).toContain("Ready · Through Connect");
 });
 
 it("edits phone tabs independently of the right rail and resets both without losing sidebar width", async () => {
