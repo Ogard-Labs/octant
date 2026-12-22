@@ -604,7 +604,7 @@ it("reads only a picked computer and Project and binds its provider, model and r
   await click("mobile-copy-agent-reference");
   expect(copyText).toHaveBeenCalledExactlyOnceWith(tag);
   expect(host.textContent).toContain("Copied");
-  await act(async () => enterText(field, field.value.replace("]", "")));
+  await act(async () => enterText(field, field.value.replaceAll("]", "")));
   expect(onChangeText).toHaveBeenLastCalledWith("Check private text  ");
 });
 
