@@ -240,6 +240,25 @@ describe("paired computer updates on a phone", () => {
     expect(client.update).not.toHaveBeenCalled();
   });
 
+  it("lets the person inspect a new offer without starting the rejected update", async () => {
+    const { client, container, show } = phone();
+    await show("paired", client);
+    vi.mocked(client.inspect)
+      .mockResolvedValueOnce({ ...snapshot, quarantinedVersions: ["0.3.0"] })
+      .mockResolvedValueOnce({ ...snapshot, availableVersion: "0.4.0" });
+    await act(async () =>
+      container.querySelector<HTMLElement>('[aria-label="Update to 0.3.0"]')?.click(),
+    );
+    expect(container.textContent).toContain("The update offer changed");
+    expect(container.textContent).not.toContain("Update to 0.3.0");
+    const retry = container.querySelector<HTMLElement>('[aria-label="Check for updates"]');
+    expect(retry).not.toBeNull();
+    await act(async () => retry?.click());
+    expect(container.textContent).toContain("Update to 0.4.0");
+    expect(container.textContent).not.toContain("The update offer changed");
+    expect(client.update).not.toHaveBeenCalled();
+  });
+
   it("withdraws the cached offer after a refused check", async () => {
     const { client, container, show } = phone();
     vi.mocked(client.update).mockResolvedValueOnce({

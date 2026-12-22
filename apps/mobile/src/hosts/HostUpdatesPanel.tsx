@@ -23,7 +23,7 @@ import {
   hostUpdateOfferRefusal,
   MANUAL_HOST_UPDATE_MESSAGE,
 } from "@octant/domain";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -84,6 +84,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   const { colors } = useTheme();
   const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
   const [status, setStatus] = useState<HostUpdateStatus>();
+  const [canRetryInspection, setCanRetryInspection] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
@@ -104,8 +105,9 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   const canConnect =
     (connectionState === "ready" || connectionState === "incompatible") && client !== undefined;
 
-  useEffect(() => {
+  const inspectHost = useCallback(() => {
     generation.current += 1;
+    setCanRetryInspection(false);
     inFlightTapRef.current = false;
     setBusy(false);
     setSnapshot(undefined);
@@ -186,13 +188,18 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       ) {
         setError(MANUAL_HOST_UPDATE_MESSAGE);
       } else {
+        setCanRetryInspection(true);
         setError(caught instanceof Error ? caught.message : "Could not load update status.");
       }
     });
+  }, [canConnect, client, connectionState, hostId, props.readStanding, requestStore, transport]);
+
+  useEffect(() => {
+    inspectHost();
     return () => {
       generation.current += 1;
     };
-  }, [canConnect, client, connectionState, hostId, props.readStanding, requestStore, transport]);
+  }, [inspectHost]);
 
   const showFailure = (caught: unknown, fallback: string) => {
     if (
@@ -263,6 +270,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         setSnapshot(undefined);
         setStatus(undefined);
         activeRequestIdRef.current = undefined;
+        setCanRetryInspection(true);
         setError(refusal);
         return;
       }
@@ -394,7 +402,22 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         ? snapshot?.availableVersion
         : undefined;
   const checkDisabled =
-    !canConnect || busy || snapshot === undefined || !snapshot.capabilities.canCheck;
+    !canConnect ||
+    busy ||
+    (snapshot === undefined ? !canRetryInspection : !snapshot.capabilities.canCheck);
+  const checkButton = (
+    <Pressable
+      accessibilityLabel="Check for updates"
+      accessibilityRole="button"
+      accessibilityState={{ disabled: checkDisabled }}
+      disabled={checkDisabled}
+      onPress={snapshot === undefined ? inspectHost : () => void handleCheck()}
+      style={[styles.button, checkDisabled ? styles.buttonDisabled : null]}
+      testID={`mobile-host-updates-check-${hostId}`}
+    >
+      <Text style={styles.buttonText}>Check for updates</Text>
+    </Pressable>
+  );
   const updateDisabled =
     checkDisabled ||
     snapshot === undefined ||
@@ -423,18 +446,10 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
             <Text style={styles.meta}>{snapshot.capabilities.skipReason}</Text>
           )}
           <View style={styles.row}>
-            <Pressable
-              accessibilityLabel="Check for updates"
-              accessibilityRole="button"
-              accessibilityState={{ disabled: checkDisabled }}
-              disabled={checkDisabled}
-              onPress={() => void handleCheck()}
-              style={[styles.button, checkDisabled ? styles.buttonDisabled : null]}
-              testID={`mobile-host-updates-check-${hostId}`}
-            >
-              <Text style={styles.buttonText}>Check for updates</Text>
-            </Pressable>
-            {availableVersion !== undefined && availableVersion !== snapshot.runningVersion ? (
+            {checkButton}
+            {availableVersion !== undefined &&
+            availableVersion !== snapshot.runningVersion &&
+            !snapshot.quarantinedVersions.includes(availableVersion) ? (
               <Pressable
                 accessibilityLabel={`Update to ${availableVersion}`}
                 accessibilityRole="button"
@@ -481,6 +496,8 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
             })}
           </View>
         </>
+      ) : canRetryInspection ? (
+        checkButton
       ) : null}
       {message === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={styles.meta}>
