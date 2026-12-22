@@ -20,6 +20,7 @@ import { parseSlides } from "./previewSlidesChunker";
 import { inferTableDelimiter, parseTable } from "./previewTableChunker";
 import { parseWorkbook } from "./previewWorkbookChunker";
 import {
+  buildDateWorkbookFixture,
   buildDocxFixture,
   buildPdfFixture,
   buildPptxFixture,
@@ -87,11 +88,15 @@ function inspectStructuredBytes(
       return;
     }
     case "workbook":
-      parseWorkbook(bytes, {
-        maxRows: MAX_PREVIEW_WORKBOOK_ROWS,
-        maxColumns: MAX_PREVIEW_WORKBOOK_COLUMNS,
-        maxWorksheets: MAX_PREVIEW_WORKBOOK_WORKSHEETS,
-      });
+      parseWorkbook(
+        bytes,
+        {
+          maxRows: MAX_PREVIEW_WORKBOOK_ROWS,
+          maxColumns: MAX_PREVIEW_WORKBOOK_COLUMNS,
+          maxWorksheets: MAX_PREVIEW_WORKBOOK_WORKSHEETS,
+        },
+        "document",
+      );
       return;
     case "document":
       parseDocument(bytes, {
@@ -133,6 +138,19 @@ describe("preview hostile corpus and resource budgets", () => {
     }).not.toThrow();
     expect(result?.ok).toBe(true);
     if (result?.ok) expect(result.kind).toBe("unsupported");
+    expect(digest(bytes)).toBe(before);
+  });
+
+  it("refuses active style declarations without altering the original workbook", () => {
+    const bytes = buildDateWorkbookFixture({
+      rows: '<row><c s="1"><v>61</v></c></row>',
+      styles:
+        '<!DOCTYPE styleSheet [<!ENTITY value SYSTEM "file:///outside">]><cellXfs><xf/><xf numFmtId="14"/></cellXfs>',
+    });
+    const before = digest(bytes);
+    const budget = { maxRows: 1, maxColumns: 1, maxWorksheets: 1 };
+    expect(parseWorkbook(bytes, budget, "document")).toBeUndefined();
+    expect(parseWorkbook(bytes, budget)?.worksheets[0]?.rows).toEqual([[61]]);
     expect(digest(bytes)).toBe(before);
   });
 

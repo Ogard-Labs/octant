@@ -16,7 +16,11 @@ import {
   DEFAULT_WORKBOOK_BUDGET,
 } from "./previewWorkbookChunker";
 import { writeWorkZip } from "../work/workZipPort";
-import { buildReviewWorkbookFixture, buildXlsxFixture } from "./previewTestFixtures";
+import {
+  buildDateWorkbookFixture,
+  buildReviewWorkbookFixture,
+  buildXlsxFixture,
+} from "./previewTestFixtures";
 
 const root = mkdtempSync(join(tmpdir(), "preview-workbook-"));
 const filePath = join(root, "sheet.xlsx");
@@ -92,6 +96,137 @@ describe("parseWorkbook", () => {
       maxWorksheets: 16,
     });
     expect(parsed).toBeUndefined();
+  });
+});
+
+describe("local workbook dates", () => {
+  const styles = '<cellXfs><xf/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs>';
+  function chunks(options: Parameters<typeof buildDateWorkbookFixture>[0], maxRenderBytes = 4096) {
+    writeFileSync(filePath, buildDateWorkbookFixture(options));
+    return [
+      ...produceWorkbookChunks({
+        filePath,
+        targetId,
+        chunkId,
+        sourceVersion: versionOfFile(),
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1, maxRenderBytes },
+        includeCellDetails: true,
+      }),
+    ].map((chunk) => chunk.payload);
+  }
+
+  it.each([
+    ["", "40729", "2011-07-05"],
+    ['<workbookPr date1904="0"/>', "1", "1900-01-01"],
+    ['<workbookPr date1904="false"/>', "59", "1900-02-28"],
+    ["", "61", "1900-03-01"],
+    ["", "6.100E+1", "1900-03-01"],
+    ["", "61.000001", "1900-03-01 00:00:00.086"],
+    ["", "60.9999999999999999", "60.9999999999999999 (date unavailable)"],
+    ["", "2958465", "9999-12-31"],
+    ['<workbookPr date1904="true"/>', "39267", "2011-07-05"],
+    ['<workbookPr date1904="1"/>', "0", "1904-01-01"],
+    ['<workbookPr date1904="1"/>', "1e-500", "1e-500 (date unavailable)"],
+    ['<workbookPr date1904="1"/>', "59", "1904-02-29"],
+    ['<workbookPr date1904="true"/>', "60", "1904-03-01"],
+    ['<workbookPr date1904="1"/>', "2957003", "9999-12-31"],
+  ])("reads %s serial %s as %s", (properties, serial, date) => {
+    expect(
+      chunks({ properties, styles, rows: `<row><c s="1"><v>${serial}</v></c></row>` })[0],
+    ).toMatchObject({ rows: [[date]] });
+  });
+
+  it("keeps real time parts, formula provenance and sparse columns across row windows", () => {
+    const rows = `<row><c s="2"><v>61</v></c><c s="1"><v>61.5</v></c></row>
+      <row><c r="B2" s="2"><f>A1+0.25</f><v>6.125E1</v></c><c s="1"><f>TODAY()</f></c><c s="1" t="e"><v>#REF!</v></c></row>`;
+    expect(chunks({ styles, rows })).toMatchObject([
+      { rows: [["1900-03-01 00:00:00", "1900-03-01 12:00:00"]] },
+      {
+        rows: [["", "1900-03-01 06:00:00", "", "#REF!"]],
+        cellDetails: [
+          { column: 2, row: 2, formula: "A1+0.25", result: "cached" },
+          { column: 3, row: 2, formula: "TODAY()", result: "missing" },
+          { column: 4, row: 2, result: "error" },
+        ],
+      },
+    ]);
+  });
+
+  it("recognizes calendar formats only in cellXfs, excluding times, escaped text, durations and disabled formats", () => {
+    const custom = `<numFmts>
+       <numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>
+       <numFmt numFmtId="165" formatCode="yyyy-mm-dd&quot;T&quot;hh:mm:ss.000"/>
+       <numFmt numFmtId="166" formatCode="0 &quot;days&quot;"/>
+       <numFmt numFmtId="167" formatCode="0\\d"/>
+       <numFmt numFmtId="168" formatCode="[h]:mm"/>
+       <numFmt numFmtId="169" formatCode="[Red]#,##0"/>
+       <numFmt numFmtId="170" formatCode="[&gt;100]yyyy-mm-dd;0"/>
+       </numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>
+       <cellXfs><xf/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="167"/>
+       <xf numFmtId="168"/><xf numFmtId="169"/><xf numFmtId="18"/><xf numFmtId="46"/><xf numFmtId="14" applyNumberFormat="0"/><xf numFmtId="170"/></cellXfs>`;
+    const rows =
+      "<row>" +
+      Array.from({ length: 11 }, (_, i) => `<c s="${i}"><v>61</v></c>`).join("") +
+      "</row>";
+    expect(chunks({ styles: custom, rows })[0]).toMatchObject({
+      rows: [
+        [
+          61,
+          "1900-03-01",
+          "1900-03-01 00:00:00",
+          61,
+          61,
+          61,
+          61,
+          61,
+          61,
+          61,
+          "61 (unknown format)",
+        ],
+      ],
+    });
+  });
+
+  it("preserves uncertain serials, text and booleans without guessing a calendar date", () => {
+    const rows = `<row><c s="1"><v>0</v></c><c s="1"><v>-1</v></c><c s="1"><v>60.50</v></c><c s="1"><v>2958466</v></c>
+      <c s="1" t="str"><v>61</v></c><c s="1" t="b"><v>1</v></c><c s="1" t="d"><v>2024-02-29</v></c>
+      <c s="999"><v>61</v></c><c s="1"><v>1e500</v></c><c s="1"><v>59.9999999999</v></c></row>`;
+    expect(chunks({ styles, rows })[0]).toMatchObject({
+      rows: [
+        [
+          "0 (date unavailable)",
+          "-1 (date unavailable)",
+          "60.50 (invalid Excel leap day)",
+          "2958466 (date unavailable)",
+          "61",
+          true,
+          "2024-02-29",
+          "61 (unknown format)",
+          "1e500 (date unavailable)",
+          "59.9999999999 (date unavailable)",
+        ],
+      ],
+    });
+  });
+
+  it("never assumes a date system or follows an external style relationship", () => {
+    const rows = '<row><c s="1"><v>61</v></c></row>';
+    for (const properties of [
+      '<workbookPr date1904="other"/>',
+      '<workbookPr/><workbookPr date1904="1"/>',
+    ]) {
+      expect(chunks({ properties, styles, rows })[0]).toMatchObject({
+        rows: [["61 (unknown date system)"]],
+      });
+    }
+    expect(chunks({ styles, rows, external: true })[0]).toMatchObject({
+      rows: [["61 (unknown format)"]],
+    });
+    expect(chunks({ styles: styles + styles, rows })[0]).toMatchObject({
+      rows: [["61 (unknown format)"]],
+    });
+    expect(chunks({ styles, rows }, 9)).toEqual([]);
+    expect(chunks({ styles, rows }, 11)).toHaveLength(1);
   });
 });
 

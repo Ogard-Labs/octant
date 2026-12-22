@@ -12,6 +12,11 @@ import {
   type WorkbookCellDetail,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
+import {
+  workbookDateDisplay,
+  workbookFormats,
+  type WorkbookDateSystem,
+} from "./previewWorkbookDates";
 import { readWorkZip } from "../work/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
@@ -81,12 +86,21 @@ function resolveWorksheets(entries: ReadonlyMap<string, Uint8Array>, limit: numb
       const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(path);
       if (match) sheets.push({ name: "Sheet" + match[1], path });
     }
-    return sheets.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    sheets.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    return { sheets, system: "unknown" as const };
   }
   const paths = officeRelationships(entries, "xl/workbook.xml", "worksheet");
   const seen = new Set<string>();
+  let system: WorkbookDateSystem | undefined;
   visitOfficeXml(workbook, "x:workbook", {
     open(tag, attrs, parent) {
+      if (tag === "x:workbookPr" && parent === "x:workbook") {
+        const flag = attrs.get("date1904") ?? "0";
+        if (system !== undefined) system = "unknown";
+        else if (flag === "0" || flag === "false") system = 1900;
+        else if (flag === "1" || flag === "true") system = 1904;
+        else system = "unknown";
+      }
       if (tag !== "x:sheet" || parent !== "x:sheets" || sheets.length > limit) return;
       const name = attrs.get("name")?.trim();
       const path = paths.get(attrs.get("r:id") ?? "");
@@ -97,12 +111,13 @@ function resolveWorksheets(entries: ReadonlyMap<string, Uint8Array>, limit: numb
       sheets.push({ name, path });
     },
   });
-  return sheets;
+  return { sheets, system: system ?? 1900 } as const;
 }
 
 interface StoredCell {
   readonly type: string;
   readonly column: number;
+  readonly style: string | undefined;
   value?: string;
   inline?: string;
   formula?: string;
@@ -132,6 +147,8 @@ function decodeWorksheet(
   bytes: Uint8Array,
   sharedStrings: readonly string[],
   budget: Pick<WorkbookChunkBudget, "maxRows" | "maxColumns">,
+  system: WorkbookDateSystem,
+  formats: ReturnType<typeof workbookFormats> | undefined,
 ) {
   const rows: WorkbookCellValue[][] = [];
   const details = new Map<number, WorkbookCellDetail[]>();
@@ -167,7 +184,7 @@ function decodeWorksheet(
         return;
       }
       if (column <= cells.length) throw new Error("Invalid cell order");
-      cell = { type: attrs.get("t") ?? "n", column };
+      cell = { type: attrs.get("t") ?? "n", column, style: attrs.get("s") };
     },
     close(name, text, parent) {
       if (name === "x:row" && parent === "x:sheetData") {
@@ -186,7 +203,11 @@ function decodeWorksheet(
       const { column, formula } = cell;
       const value = storedValue(cell, sharedStrings);
       while (cells.length < column - 1) cells.push("");
-      cells.push(value);
+      const display =
+        formats && cell.type === "n" && cell.inline === undefined
+          ? workbookDateDisplay(formats, system, cell.style, cell.value?.trim() ?? "", value)
+          : undefined;
+      cells.push(display ?? value);
       if (formula !== undefined || cell.type === "e") {
         const rowDetails = details.get(row) ?? [];
         if (cell.type === "e") {
@@ -219,19 +240,21 @@ function decodeWorksheet(
 export function parseWorkbook(
   bytes: Uint8Array,
   budget: Pick<WorkbookChunkBudget, "maxRows" | "maxColumns" | "maxWorksheets">,
+  view: "stored" | "document" = "stored",
 ): ParsedWorkbook | undefined {
   try {
     const entries = readWorkZip(bytes);
     const shared = entries.get("xl/sharedStrings.xml");
     const strings = shared ? parseSharedStrings(shared) : [];
-    const specs = resolveWorksheets(entries, budget.maxWorksheets);
+    const { sheets: specs, system } = resolveWorksheets(entries, budget.maxWorksheets);
     if (!specs.length) return undefined;
+    const formats = view === "document" ? workbookFormats(entries) : undefined;
     let truncated = specs.length > budget.maxWorksheets;
     const worksheets: WorkbookWorksheet[] = [];
     for (const spec of specs.slice(0, budget.maxWorksheets)) {
       const data = entries.get(spec.path);
       if (!data) return undefined;
-      const decoded = decodeWorksheet(data, strings, budget);
+      const decoded = decodeWorksheet(data, strings, budget, system, formats);
       worksheets.push({ name: spec.name, rows: decoded.rows, details: decoded.details });
       truncated ||= decoded.truncated;
     }
@@ -290,11 +313,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
     const current = computePreviewSourceVersionFromBytes(bytes);
     if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
 
-    parsed = parseWorkbook(bytes, {
-      maxRows: input.budget.maxRows,
-      maxColumns: input.budget.maxColumns,
-      maxWorksheets: input.budget.maxWorksheets,
-    });
+    parsed = parseWorkbook(bytes, input.budget, input.includeCellDetails ? "document" : "stored");
     if (parsed === undefined) return;
   }
 

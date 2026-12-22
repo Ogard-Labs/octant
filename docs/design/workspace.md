@@ -1827,6 +1827,17 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
+For local Document previews, use the workbook's 1900 or 1904 date system
+(1900 when omitted). Read the cell's number format only from the workbook's
+internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
+including a 24-hour clock for date-time formats or fractional days. Keep the
+workbook's wall time, independent of the computer's time zone. This applies
+to cached numeric results too. Keep ordinary numbers, clock-only and elapsed
+time values as stored. Do not infer dates from text, magnitude or headings.
+Show the original serial and an explanation for an unknown system, unresolved
+format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
+Other readers keep the stored values, including after a local cache hit.
+
 For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.
 After the title, keep text and simple native tables in shape order, including
