@@ -34,6 +34,7 @@ import { decodeHostUpdateRequest } from "@octant/contracts/host-update";
 import { runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
+import { pairedHostSnapshot } from "./fixtures/pairedHostSnapshot";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
 import {
   HOST_CLI_EXIT,
@@ -519,56 +520,9 @@ describe("headless CLI commands", () => {
 
     const port: RemoteHostClientPort = {
       updateClient: {
-        update: async () => ({ hostKind: "headless", state: "idle", fromVersion: "0.2.0" }),
-        capabilities: async () => ({
-          managementApiVersion: 1,
-          minManagementApiVersion: 1,
-          wireVersion: "1",
-          minWireVersion: "1",
-          maxWireVersion: "1",
-          hostKind: "headless",
-          owner: "self-managed",
-          origin: "installer-script",
-          canCheck: true,
-          canSelfUpdate: true,
-          canChangePolicy: true,
-          canRollback: true,
-          canRestart: true,
-          canSchedule: true,
-          supportedChannels: ["stable"],
-        }),
-        inspect: async () => ({
-          capabilities: {
-            managementApiVersion: 1,
-            minManagementApiVersion: 1,
-            wireVersion: "1",
-            minWireVersion: "1",
-            maxWireVersion: "1",
-            hostKind: "headless",
-            owner: "self-managed",
-            origin: "installer-script",
-            canCheck: true,
-            canSelfUpdate: true,
-            canChangePolicy: true,
-            canRollback: true,
-            canRestart: true,
-            canSchedule: true,
-            supportedChannels: ["stable"],
-          },
-          status: { hostKind: "headless", state: "idle", fromVersion: "0.2.0" },
-          policy: {
-            schemaVersion: 1,
-            mode: "manual",
-            ring: "stable",
-            cadenceHours: 24,
-            updatedAt: NOW_ISO as never,
-          },
-          history: [],
-          runningVersion: "0.2.0",
-          quarantinedVersions: [],
-          workInFlightCount: 0,
-          pendingApprovalCount: 0,
-        }),
+        update: async () => pairedHostSnapshot.status,
+        capabilities: async () => pairedHostSnapshot.capabilities,
+        inspect: async () => pairedHostSnapshot,
         setPolicy: async () => {
           throw new Error("unused");
         },
