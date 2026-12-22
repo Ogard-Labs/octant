@@ -15,6 +15,29 @@ export interface RemoteProductFetchOptions {
   readonly bridge: RemoteSessionBridge;
 }
 
+// A browser can keep a client while its bridge replaces a session. Give
+// readers an identity to compare without retaining the session's credentials.
+const bridges = new WeakMap<typeof globalThis.fetch, RemoteSessionBridge>();
+const sessions = new WeakMap<object, object>();
+
+/** Renew before a list reader chooses the baseline for its request. */
+export function renewProductSessionIfSpent(fetch: typeof globalThis.fetch | undefined) {
+  return fetch && bridges.get(fetch)?.connection()?.renewIfSpent();
+}
+
+export function productFetchSession(
+  fetch: typeof globalThis.fetch | undefined,
+): object | undefined {
+  const session = fetch && bridges.get(fetch)?.connection()?.session();
+  if (session === undefined) return undefined;
+  let identity = sessions.get(session);
+  if (identity === undefined) {
+    identity = {};
+    sessions.set(session, identity);
+  }
+  return identity;
+}
+
 /**
  * A `fetch` that carries product requests over the authenticated remote
  * session, so the ordinary Chat, Work, and Code clients can drive a paired
@@ -32,7 +55,7 @@ export interface RemoteProductFetchOptions {
 export function createRemoteProductFetch(
   options: RemoteProductFetchOptions,
 ): typeof globalThis.fetch {
-  return async (input, init) => {
+  const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(request?.url ?? (input instanceof URL ? input.href : String(input)));
     if (!url.pathname.startsWith("/api/")) {
@@ -78,6 +101,8 @@ export function createRemoteProductFetch(
       ...(signal === undefined || signal === null ? {} : { signal }),
     });
   };
+  bridges.set(fetch, options.bridge);
+  return fetch;
 }
 
 async function readBody(body: BodyInit | null): Promise<string | Uint8Array | undefined> {

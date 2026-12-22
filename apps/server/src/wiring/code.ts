@@ -1679,6 +1679,7 @@ export function wireCode(deps: CodeDependencies) {
           runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           runningTerminalCounts: () => codeOperationRuntime?.runningTerminalCounts?.() ?? new Map(),
           ...(threadsWaitingSince === undefined ? {} : { threadsWaitingSince }),
+          withNavigationSummaries: (read) => codeBoardEventStore.withNavigationSummaries(read),
           awaitsHarnessApproval: threadAwaitsHarnessApproval,
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),

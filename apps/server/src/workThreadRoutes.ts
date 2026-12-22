@@ -1,3 +1,4 @@
+import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
@@ -45,7 +46,7 @@ import { DEFAULT_ARCHIVED_THREADS_PAGE, isArchivedThreadsLimit } from "./archive
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
-  authenticateRouteWindowId,
+  authenticateRoutePrincipal,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
@@ -140,6 +141,7 @@ export interface WorkThreadRouteDependencies {
 
 export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDependencies) {
   const now = dependencies.now ?? Date.now;
+  const changes = new ListChanges(now);
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
@@ -208,7 +210,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       return undefined;
     }
 
-    let authenticatedWindowId: WindowId;
+    let authenticated: ReturnType<typeof authenticateRoutePrincipal>;
     try {
       if (url.searchParams.has("windowId")) {
         throw new WorkThreadRouteRejected(
@@ -216,7 +218,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
           400,
         );
       }
-      authenticatedWindowId = authenticateRouteWindowId({
+      authenticated = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -236,6 +238,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       );
     }
 
+    const authenticatedWindowId = authenticated.scopeId;
     // The bootstrap decorates both its runtime and its activity rows from one
     // lookup; looking up for each list ran the same query twice per read.
     let workPositions: ReadonlyMap<string, ThreadReadState> | undefined;
@@ -325,16 +328,23 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         );
       }
       if (isNavigation) {
-        if (request.method !== "GET" || url.search !== "") {
+        const query = listChangesQuery(url.searchParams);
+        if (
+          request.method !== "GET" ||
+          query === "invalid" ||
+          url.searchParams.size !== (query === undefined ? 0 : 1)
+        ) {
           throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
         }
-        return jsonResponse(
-          decodeWorkThreadNavigation(
-            withWorkReadState(await dependencies.service.navigation(authenticatedWindowId)),
-          ),
-          200,
-          origin,
+        const value = withWorkReadState(
+          await dependencies.service.navigation(authenticatedWindowId),
         );
+        const answer = changes.answer(query, authenticated.principal, value);
+        const checked =
+          "value" in answer
+            ? { ...answer, value: decodeWorkThreadNavigation(answer.value) }
+            : decodeWorkThreadNavigation(answer);
+        return advertiseListChanges(jsonResponse(checked, 200, origin));
       }
       if (coordinatorProjectId !== undefined) {
         if (request.method !== "GET" || url.search !== "") {

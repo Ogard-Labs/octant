@@ -13,7 +13,7 @@ import {
   UtcTimestamp,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
-  decodeWorkThreadNavigation,
+  GlobalSequence,
   decodeThreadWorkingDirectory,
   decodeWorkThreadCommand,
   DEFAULT_WORK_ACCESS,
@@ -195,6 +195,7 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeProviderSessionId = Schema.decodeUnknownSync(ProviderSessionId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
+const decodeTurnSequence = Schema.decodeUnknownSync(GlobalSequence);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeWorkThreadFailure = Schema.decodeUnknownSync(WorkThreadFailureSchema);
 const decodeWorkSettings = Schema.decodeUnknownSync(WorkSettingsSchema);
@@ -784,12 +785,11 @@ export class WorkThreadService {
       ) {
         for (const thread of threads) {
           if (thread.lifecycle === "archived" || thread.lifecycle === "deleted") continue;
-          const activity =
-            this.#observeRuntime === undefined
-              ? { executing: false }
-              : await this.#observeRuntime(thread.id);
+          const observation = this.#observeRuntime?.(thread.id) ?? { executing: false };
+          const activity = observation instanceof Promise ? await observation : observation;
           const due = reminders.get(String(thread.id));
-          const waitingFacts = this.#waitingFacts(thread, activity);
+          const turn = this.#latestTurn(thread.id);
+          const waitingFacts = this.#waitingFacts(thread, activity, turn);
           const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
           const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
           const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
@@ -802,7 +802,7 @@ export class WorkThreadService {
             ...(waitingSince === undefined ? {} : { waitingSince }),
             ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
             ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-            ...this.#lastTurnFacts(thread.id),
+            ...this.#lastTurnFacts(thread.id, turn),
           });
         }
       }
@@ -848,14 +848,17 @@ export class WorkThreadService {
    * `updatedAt` where it was, so a list ages the row by this time, the one the
    * Board, the inactivity sweep and a snooze already read.
    */
-  #lastTurnFacts(threadId: WorkThreadId): {
-    readonly lastSequence?: number;
+  #lastTurnFacts(
+    threadId: WorkThreadId,
+    turn: WorkTurnState | undefined,
+  ): {
+    readonly lastSequence?: GlobalSequence;
     readonly lastTurnAt?: UtcTimestamp;
   } {
     const lastSequence = this.#turnProjection.lastSequenceOf?.(threadId);
-    const lastTurnAt = this.#latestTurn(threadId)?.updatedAt;
+    const lastTurnAt = turn?.updatedAt;
     return {
-      ...(lastSequence === undefined ? {} : { lastSequence }),
+      ...(lastSequence === undefined ? {} : { lastSequence: decodeTurnSequence(lastSequence) }),
       ...(lastTurnAt === undefined ? {} : { lastTurnAt }),
     };
   }
@@ -907,11 +910,11 @@ export class WorkThreadService {
   #waitingFacts(
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
+    turn: WorkTurnState | undefined,
   ): Pick<
     WorkThreadNavigationRuntime,
     "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
   > {
-    const turn = this.#latestTurn(thread.id);
     const stop = currentUsageLimitStop(
       thread,
       turn === undefined
@@ -975,7 +978,8 @@ export class WorkThreadService {
     nowIso: string,
     waits?: ReadonlyMap<string, string>,
   ): Partial<SidebarThreadStatusInput> {
-    const waitingFacts = this.#waitingFacts(thread, activity);
+    const turn = this.#latestTurn(thread.id);
+    const waitingFacts = this.#waitingFacts(thread, activity, turn);
     const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
     const working = activity.executing;
     const awaitingInput = waitingFacts.awaitingInput === true;
@@ -1094,12 +1098,11 @@ export class WorkThreadService {
       const runningTerminals = this.#runningTerminalCounts?.();
       const runtime = [];
       for (const thread of threads) {
-        const activity =
-          this.#observeRuntime === undefined
-            ? { executing: false }
-            : await this.#observeRuntime(thread.id);
+        const observation = this.#observeRuntime?.(thread.id) ?? { executing: false };
+        const activity = observation instanceof Promise ? await observation : observation;
         const due = reminders.get(String(thread.id));
-        const waitingFacts = this.#waitingFacts(thread, activity);
+        const turn = this.#latestTurn(thread.id);
+        const waitingFacts = this.#waitingFacts(thread, activity, turn);
         const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
         const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
         const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
@@ -1112,15 +1115,17 @@ export class WorkThreadService {
           ...(waitingSince === undefined ? {} : { waitingSince }),
           ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-          ...this.#lastTurnFacts(thread.id),
+          ...this.#lastTurnFacts(thread.id, turn),
         });
       }
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
-      return decodeWorkThreadNavigation({
+      // The projection already checked the thread records. Only the current
+      // runtime facts above are assembled here.
+      return {
         threads,
         runtime,
         ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
-      });
+      };
     } catch (error) {
       throw this.#mapFailure(error);
     }
@@ -3541,7 +3546,9 @@ export interface WorkThreadRuntimeActivity {
 
 function liveTurnFacts(activity: WorkThreadRuntimeActivity) {
   return {
-    ...(activity.turnStartedAt === undefined ? {} : { turnStartedAt: activity.turnStartedAt }),
+    ...(activity.turnStartedAt === undefined
+      ? {}
+      : { turnStartedAt: decodeTimestamp(activity.turnStartedAt) }),
     ...(activity.liveStep === undefined ? {} : { liveStep: activity.liveStep }),
     ...(activity.turnProgress === undefined ? {} : { turnProgress: activity.turnProgress }),
   };

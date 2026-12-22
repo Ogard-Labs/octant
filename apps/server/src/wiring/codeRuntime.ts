@@ -169,6 +169,7 @@ import {
   boardRuntimeActivityFromWorks,
   type CodeBoardThread,
   CodeThreadBoardService,
+  threadListBoardCards,
 } from "../code/codeThreadBoardService";
 import { CodeFollowUpService } from "../code/codeFollowUpService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
@@ -4695,6 +4696,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed((rows) => {
       void failingChecksFollowUps.observe(rows);
     });
+    const boardMetadata = (ids: ReadonlyArray<CodeThreadId>) => {
+      try {
+        return metadataFor(codeBoardEventStore.summariesForThreads(ids));
+      } catch {
+        // A failed batch still permits recovery for individual threads.
+        return codeThreadMetadataService;
+      }
+    };
     const codeBoardOf = (
       windowId: WindowId,
       boardThreads: ReadonlyArray<Omit<CodeBoardThread, "followUp">>,
@@ -4709,10 +4718,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const followUps = codeFollowUpService.openForListedThreads(ids);
       const outsideContent = readThreadsWithExternalContent(persistence.connection, ids);
       let worksByThread: ReturnType<typeof persistence.readCodeRuntimeWorksForThreads> | undefined;
-      let metadata = codeThreadMetadataService;
       try {
         worksByThread = persistence.readCodeRuntimeWorksForThreads(ids);
-        metadata = metadataFor(codeBoardEventStore.summariesForThreads(ids));
       } catch {
         // A bad row must only affect its own card. Individual observations
         // below retain the board's per-thread recovery behavior.
@@ -4725,7 +4732,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               followUp: followUps.has(String(entry.thread.id)),
             })),
         },
-        metadata,
+        metadata: boardMetadata(ids),
         runtime: {
           observe: (threadId) => {
             const thread = threads.get(threadId);
@@ -4776,19 +4783,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const readsAsCoordinator = (thread: CodeThread, plannerThreadIds: ReadonlySet<string>) =>
       thread.coordinator === true ||
       (thread.coordinatorThreadId === undefined && plannerThreadIds.has(String(thread.id)));
-    const boardRouteCodeService: CodeRouteService = withCodeBoard(
-      baseRouteCodeService,
-      async (windowId, query) => {
-        const bootstrap = await baseRouteCodeService.bootstrap(windowId);
-        const projects = await projectService.bootstrap(windowId);
-        const projectById = new Map(
-          projects.active.map((project) => [String(project.id), project] as const),
-        );
-        const checkoutById = new Map(
-          bootstrap.checkouts.map((checkout) => [String(checkout.id), checkout] as const),
-        );
-        const plannerThreadIds = new Set((bootstrap.plannerThreadIds ?? []).map(String));
-        const boardThreads = bootstrap.threads
+    const boardThreadsFor = async (windowId: WindowId) => {
+      const bootstrap = await baseRouteCodeService.bootstrap(windowId);
+      const projects = await projectService.bootstrap(windowId);
+      const projectById = new Map(
+        projects.active.map((project) => [String(project.id), project] as const),
+      );
+      const checkoutById = new Map(
+        bootstrap.checkouts.map((checkout) => [String(checkout.id), checkout] as const),
+      );
+      const plannerThreadIds = new Set((bootstrap.plannerThreadIds ?? []).map(String));
+      return (
+        bootstrap.threads
           // A coordinator is never a board card: it has no delivery and no
           // Done.
           .filter(
@@ -4803,9 +4809,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               projectById.get(String(thread.projectId))?.name,
               checkoutById.get(String(thread.checkoutId)),
             ),
-          );
-        return codeBoardOf(windowId, boardThreads).query(query);
-      },
+          )
+      );
+    };
+    const boardRouteCodeService: CodeRouteService = withCodeBoard(
+      baseRouteCodeService,
+      async (windowId, query) =>
+        codeBoardOf(windowId, await boardThreadsFor(windowId)).query(query),
     );
     // The same derivation over the sidebar's own thread list, coordinators
     // included: a navigation read, so no checkout is observed for it.
@@ -5148,6 +5158,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
+      queryThreadListBoard: async (windowId) => {
+        const entries = await boardThreadsFor(windowId);
+        const metadata = boardMetadata(entries.map(({ thread }) => thread.id));
+        return threadListBoardCards(
+          entries,
+          metadata,
+          await projectPullRequestService.boardSnapshot(windowId),
+        );
+      },
       readFollowUp: (_windowId, threadId) => codeFollowUpService.read(threadId),
       executeFollowUp: (_windowId, command) => codeFollowUpService.execute(command),
       readPlanner: (windowId, projectId) => codePlannerService.readView(windowId, projectId),

@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createChatClient } from "./chatClient";
+import { createCodeClient } from "./codeClient";
+import { RemoteConnectionError } from "./remoteConnection";
 import { createSpeechClient } from "./speechClient";
+import { createWorkThreadClient } from "./workThreadClient";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteProductFetch } from "./remoteProductFetch";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -66,6 +69,108 @@ async function readyBridge(
 }
 
 describe("remote product fetch", () => {
+  it("reports each navigation client's own failure and forgets the cursor when renewal fails", async () => {
+    const { bridge } = await readyBridge(() =>
+      Response.json({ threads: [] }, { headers: { "x-octant-list-changes": "1" } }),
+    );
+    const connection = bridge.connection();
+    if (!connection) throw new Error("Expected the paired connection.");
+    const requests = vi.spyOn(connection, "authenticatedFetch");
+    const port = {
+      baseUrl: "http://127.0.0.1",
+      fetch: createRemoteProductFetch({ bridge }),
+      windowCapability: "",
+    };
+    const chat = createChatClient(port);
+    await chat.navigation();
+    requests.mockResolvedValueOnce(
+      Response.json({ kind: "full", cursor: TICKET_ID, value: { threads: [] } }),
+    );
+    await chat.navigation();
+    const failure = new RemoteConnectionError("unavailable", "Offline");
+    vi.spyOn(connection, "renewIfSpent")
+      .mockRejectedValueOnce(failure)
+      .mockRejectedValueOnce(failure)
+      .mockRejectedValueOnce(failure);
+    await expect(chat.navigation()).rejects.toMatchObject({
+      name: "ChatClientFailure",
+      category: "unavailable",
+    });
+    await expect(createCodeClient(port).navigation()).rejects.toMatchObject({
+      name: "CodeClientFailure",
+      category: "disconnected",
+    });
+    await expect(createWorkThreadClient(port).navigation()).rejects.toMatchObject({
+      name: "WorkThreadClientFailure",
+      status: 0,
+    });
+    await chat.navigation();
+    expect(requests.mock.calls.map(([request]) => request.query)).toEqual([
+      undefined,
+      "?changes=start",
+      undefined,
+    ]);
+  });
+
+  it("renews after sleep before choosing a navigation cursor", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { bridge } = await readyBridge(() =>
+        Response.json({ threads: [] }, { headers: { "x-octant-list-changes": "1" } }),
+      );
+      const connection = bridge.connection();
+      if (!connection) throw new Error("Expected the paired connection.");
+      const requests = vi.spyOn(connection, "authenticatedFetch");
+      const chat = createChatClient({
+        baseUrl: ORIGIN,
+        fetch: createRemoteProductFetch({ bridge }),
+        windowCapability: "",
+      });
+      await chat.navigation();
+      const first = connection.session()?.sessionId;
+      vi.setSystemTime(Date.now() + 20 * 60_000);
+      await expect(chat.navigation()).resolves.toEqual({ threads: [] });
+      expect(connection.session()?.sessionId).not.toBe(first);
+      expect(requests.mock.calls.map(([request]) => request.query)).toEqual([undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("discards a pending list from a disconnected session and negotiates anew on reconnect", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const value = { threads: [] };
+    const { bridge } = await readyBridge(() => Response.json(value));
+    const connection = bridge.connection();
+    if (connection === undefined) throw new Error("Expected the paired connection.");
+    const requests = vi
+      .spyOn(connection, "authenticatedFetch")
+      .mockResolvedValueOnce(Response.json(value, { headers: { "x-octant-list-changes": "1" } }))
+      .mockResolvedValueOnce(Response.json({ kind: "full", cursor: TICKET_ID, value }))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(Response.json(value));
+    const chat = createChatClient({
+      baseUrl: ORIGIN,
+      fetch: createRemoteProductFetch({ bridge }),
+      windowCapability: "",
+    });
+    await chat.navigation();
+    await chat.navigation();
+    const delayed = chat.navigation();
+    await waitUntil(() => requests.mock.calls.length === 3);
+    connection.disconnect();
+    await connection.reconnect();
+    pending.resolve(Response.json(value));
+    await expect(delayed).rejects.toMatchObject({ name: "ChatClientFailure" });
+    await chat.navigation();
+    expect(requests.mock.calls.map(([request]) => request.query)).toEqual([
+      undefined,
+      "?changes=start",
+      "?changes=" + TICKET_ID,
+      undefined,
+    ]);
+  });
+
   it("lets an ordinary Chat client read and send over the paired session without a window identity", async () => {
     const seen: Array<{ method: string; path: string; headers: Headers; body: unknown }> = [];
     const { bridge, server } = await readyBridge((input) => {

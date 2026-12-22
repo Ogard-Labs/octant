@@ -1,4 +1,4 @@
-import type { ChatThread, CodeThread, Project } from "@octant/contracts";
+import type { ChatThread, CodeThread, CodeThreadActivity, Project } from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
 
 /**
@@ -60,10 +60,9 @@ export class KeptRows<V> {
     const value = decode();
     this.#rows.set(id, { stamp, text: row.text, value });
     this.#characters += row.text.length;
-    for (const [oldestId, oldest] of this.#rows) {
+    for (const oldestId of this.#rows.keys()) {
       if (this.#characters <= MAX_KEPT_ROW_CHARACTERS || oldestId === id) break;
-      this.#rows.delete(oldestId);
-      this.#characters -= oldest.text.length;
+      this.forget(oldestId);
     }
     return value;
   }
@@ -80,6 +79,14 @@ export class KeptRows<V> {
     this.#characters = 0;
   }
 
+  protected holdsAll(ids: ReadonlyArray<{ readonly id: string }>): boolean {
+    return (
+      this.#characters <= MAX_KEPT_ROW_CHARACTERS &&
+      ids.length <= this.#rows.size &&
+      ids.every(({ id }) => this.#rows.has(id))
+    );
+  }
+
   // `size` and `decodes` exist for the tests: they are how a test proves that a
   // second list read decodes only the rows that changed, and that a commit, a
   // purge or a rebuild leaves nothing kept that could outlive its row.
@@ -92,8 +99,45 @@ export class KeptRows<V> {
   }
 }
 
+class KeptCodeThreads extends KeptRows<CodeThread> {
+  #navigation:
+    | { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
+    | undefined;
+
+  /** Only the host service observes commits. Direct projection reads always read SQLite. */
+  navigation(
+    connection: SqliteConnection,
+    read: () => ReadonlyArray<CodeThread>,
+  ): ReadonlyArray<CodeThread> {
+    // data_version covers other connections. Local commits, purges and
+    // rebuilds call forget or clear, as does any replacement or eviction.
+    const dataVersion = connection.pragma("data_version", { simple: true });
+    if (typeof dataVersion !== "number") return read();
+    if (this.#navigation?.dataVersion === dataVersion) return this.#navigation.threads;
+    this.#navigation = undefined;
+    const threads = read();
+    // Never extend the row budget or retain a joined usage-resume record.
+    if (this.holdsAll(threads) && threads.every((thread) => thread.usageResume === undefined)) {
+      this.#navigation = { dataVersion, threads };
+    }
+    return threads;
+  }
+
+  override forget(id: string): void {
+    // A newly created thread has no previous row but changes the list too.
+    this.#navigation = undefined;
+    super.forget(id);
+  }
+
+  override clear(): void {
+    this.#navigation = undefined;
+    super.clear();
+  }
+}
+
 export interface StoreKeptRows {
-  readonly codeThreads: KeptRows<CodeThread>;
+  readonly codeThreads: KeptCodeThreads;
+  codeActivity: ReadonlyArray<CodeThreadActivity>;
   readonly chatThreads: KeptRows<ChatThread>;
   readonly projects: KeptRows<Project>;
 }
@@ -105,7 +149,8 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
   let kept = keptByConnection.get(connection);
   if (kept === undefined) {
     kept = {
-      codeThreads: new KeptRows<CodeThread>(),
+      codeThreads: new KeptCodeThreads(),
+      codeActivity: [],
       chatThreads: new KeptRows<ChatThread>(),
       projects: new KeptRows<Project>(),
     };
@@ -122,8 +167,10 @@ export function forgetKeptAggregate(
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
   const id = String(aggregate.aggregateId);
-  if (aggregate.aggregateType === "code-thread") kept.codeThreads.forget(id);
-  else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
+  if (aggregate.aggregateType === "code-thread") {
+    // Schedules, settlements and cancellations also journal on the thread.
+    kept.codeThreads.forget(id);
+  } else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
   else if (aggregate.aggregateType === "project") kept.projects.forget(id);
 }
 
@@ -132,6 +179,7 @@ export function forgetKeptRows(connection: SqliteConnection): void {
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
   kept.codeThreads.clear();
+  kept.codeActivity = [];
   kept.chatThreads.clear();
   kept.projects.clear();
 }

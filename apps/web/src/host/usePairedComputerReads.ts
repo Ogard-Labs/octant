@@ -1,5 +1,5 @@
 import { createRemoteProductFetch } from "@octant/client-runtime";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   mergeAllHostsReadModels,
   refreshAllHostsReadModels,
@@ -53,6 +53,9 @@ export function usePairedComputerReads(input: {
     // word, so it lives as long as the computer's session and each poll after
     // the first sends one request, not two.
     const pendingRequestClients = new WeakMap<object, PendingRequestClient>();
+    // A list baseline belongs to the paired session, even when a reconnect
+    // reuses the same bridge. Keep it across polls of that session only.
+    const codeClients = new WeakMap<object, CodeClient>();
     const refresh = async () => {
       onRefreshStarted.current?.();
       if (running) return;
@@ -73,8 +76,14 @@ export function usePairedComputerReads(input: {
               pendingRequestClient = createPendingRequestClient(port);
               pendingRequestClients.set(slot.bridge, pendingRequestClient);
             }
+            const session = slot.connection?.session() ?? slot.bridge;
+            let codeClient = codeClients.get(session);
+            if (codeClient === undefined) {
+              codeClient = createCodeClient({ ...port, threadEvents: "poll" });
+              codeClients.set(session, codeClient);
+            }
             const [navigation, pendingRequests] = await Promise.all([
-              createCodeClient({ ...port, threadEvents: "poll" }).navigation(),
+              codeClient.navigation(),
               pendingRequestClient.list().catch(() => undefined),
             ]);
             return pairedComputerReadItems({

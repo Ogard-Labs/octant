@@ -2,6 +2,8 @@ import {
   decodeBindingRevisionId,
   decodeCodeBoardQuery,
   decodeCodeBoardView,
+  MAX_CODE_BOARD_CARDS,
+  MAX_CODE_THREAD_METADATA_VIEW_SIZE,
   decodeCodeCheckoutHead,
   decodeCodeCheckoutIdentity,
   decodeCodeThread,
@@ -27,6 +29,7 @@ import {
 import {
   boardRuntimeActivityFromWorks,
   CodeThreadBoardService,
+  threadListBoardCards,
   type CodeBoardOutsideContentSource,
   type CodeBoardPlanProgressSource,
   type CodeBoardRuntimeActivity,
@@ -360,6 +363,17 @@ describe("CodeThreadBoardService derivation", () => {
     expect(decodeCodeBoardView(view)).toEqual(view);
   });
 
+  it("omits phone board facts when the full board would exceed its limit", async () => {
+    const limit = Math.min(MAX_CODE_BOARD_CARDS, MAX_CODE_THREAD_METADATA_VIEW_SIZE);
+    const entry = boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) });
+    const entries = Array.from({ length: limit + 1 }, () => entry);
+    const metadata = { threadListFields: vi.fn() };
+    await expect(
+      threadListBoardCards(entries, metadata, emptyPullRequestSnapshot()),
+    ).resolves.toEqual([]);
+    expect(metadata.threadListFields).not.toHaveBeenCalled();
+  });
+
   it("makes zero GitHub calls and shows only already-cached PR evidence with freshness", async () => {
     const github = { observe: vi.fn() };
     const history = {
@@ -391,15 +405,16 @@ describe("CodeThreadBoardService derivation", () => {
         } as unknown as CodeThreadOperationHistory;
       }),
     };
+    const entry = boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) });
+    const metadata = new CodeThreadMetadataService({
+      git: { observe: () => ({ status: "unavailable" }) },
+      history,
+    });
+    const runtime = runtimeSource();
     const board = new CodeThreadBoardService({
-      threads: {
-        list: () => [boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) })],
-      },
-      metadata: new CodeThreadMetadataService({
-        git: { observe: () => gitObserved() },
-        history,
-      }),
-      runtime: runtimeSource(),
+      threads: { list: () => [entry] },
+      metadata,
+      runtime,
       pullRequests: { snapshot: () => emptyPullRequestSnapshot() },
       clock: () => now,
     });
@@ -416,6 +431,17 @@ describe("CodeThreadBoardService derivation", () => {
     expect(card.githubFreshness).toBe("stale");
     expect(card.status).toBe("waiting");
     expect(card.statusReason).toBe("delivery-waiting");
+    const [phone] = await threadListBoardCards([entry], metadata, emptyPullRequestSnapshot());
+    expect(phone).toEqual({
+      threadId: card.threadId,
+      projectId: card.projectId,
+      worktree: card.worktree,
+      reviewState: card.reviewState,
+      linkedPullRequest: card.linkedPullRequest,
+      pullRequestSummaries: card.pullRequestSummaries,
+    });
+    expect(phone?.worktree).toMatchObject({ kind: "available", head: branchHead });
+    expect(runtime.observe).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a recovering thread visible and in Waiting", async () => {

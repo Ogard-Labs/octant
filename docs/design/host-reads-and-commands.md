@@ -15,10 +15,41 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
 
+The three navigation routes and the [current shelf](#thread-list-for-paired-devices)
+can refresh incrementally. Without `changes` the answer has its original shape.
+A successful current read advertises `x-octant-list-changes: 1`. A client that
+sees it may ask for `changes=start` on its next refresh. The response is
+`{kind: "full", cursor, value}`, where the value is the complete current answer.
+For later reads of that same list the client sends `changes=<cursor>`. Never
+send it for a paged Chat read or a settled or archived shelf.
+
+A `delta` names its `base` cursor and the next `cursor`. Its `value` contains
+only new or changed rows in each table, including live progress between journal
+events. It replaces all other fields in full, including planner and coordinator
+ids, counts and paging boundaries. Navigation keys are the thread id in each
+of `threads`, `activity` and `runtime`. Combined `rows` use `mode:threadId`.
+For each table, remove the keys in `removed`, replace existing rows in place
+and append new rows. When `order` names a table, use its complete key order
+instead. An archive, purge, move outside the visible list or a row falling
+past the settled cut removes that key. A move within the list replaces the row.
+Apply the whole response only to its matching baseline.
+
+Every read runs the same authority, visibility and live state checks. A cursor
+is a random, one-use handle to a comparison in memory on this host, scoped to
+the route, authenticated principal including session or window generation,
+and modes. It grants no access. After a restart, a change of scope, eviction,
+60 seconds or more than 512 changed or removed table rows, the host sends a
+full replacement. Each route keeps at most 32 baselines and eight million
+characters of keys and serialized rows. A list too large to keep stays in the
+ordinary format. A client discards its baseline on an ordinary answer, access
+loss or a change of transport. A silent renewal that changes the session
+forces a full answer from the host. If an older host refuses the query with 400, retry
+once without it. The Machine change feed and its sequence are independent.
+
 Chat navigation answers at most 1,000 rows by descending `updatedAt`, cut in
 SQL. A reader that sends `reads=pages` is told the list was cut with `truncated` and
-`nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. Any
-other query is refused, and a reader that does not ask gets the rows alone. The
+`nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. A
+plain read gets the rows alone. Paging and changes cannot be combined. The
 running-thread read lists a running Chat of any age. The desktop sidebar takes
 its Chat rows from the Chat bootstrap and their activity marks from the newest
 page alone, so a Chat past the first 1,000 stays listed without a mark. A new,

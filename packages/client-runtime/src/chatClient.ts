@@ -23,6 +23,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
+import { ListReader } from "./listReader";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
 
 export { MAX_CHAT_NDJSON_LINE_BYTES };
@@ -119,6 +120,7 @@ export class ChatClientFailure extends Error {
 export function createChatClient(options: ChatClientOptions): ChatClient {
   const fetch = bindFetchPort(options.fetch);
   const headers = { "x-octant-window-capability": options.windowCapability };
+  const lists = new ListReader(ChatNavigation, fetch);
   const questionHeaders = { ...headers, accept: HARNESS_QUESTION_FILES_MEDIA_TYPE };
   const toolsOffReadOnly = options.windowCapability.length === 0;
   return {
@@ -132,11 +134,17 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       );
     },
     navigation(signal) {
-      return request(
-        fetch,
-        new URL("/api/chat/navigation", options.baseUrl).toString(),
-        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
-        decodeHostAnswer(ChatNavigation),
+      return lists.navigation(
+        new URL("/api/chat/navigation", options.baseUrl),
+        (url) =>
+          requestRaw(fetch, url, {
+            method: "GET",
+            headers,
+            ...(signal === undefined ? {} : { signal }),
+          }),
+        readResponse,
+        unavailable,
+        signal,
       );
     },
     archivedThreads(page) {
@@ -426,7 +434,7 @@ async function requestRaw(
   try {
     return await fetch(url, init);
   } catch {
-    throw unavailable("Octant Chat service is unavailable.");
+    throw unavailable();
   }
 }
 
@@ -446,8 +454,11 @@ function decodeThreadArray(value: unknown): ReadonlyArray<ChatBootstrap["threads
   return value.map((item) => decodeHostAnswer(ChatThread)(item));
 }
 
-function unavailable(message: string): ChatClientFailure {
-  return new ChatClientFailure({ category: "unavailable", message });
+function unavailable(): ChatClientFailure {
+  return new ChatClientFailure({
+    category: "unavailable",
+    message: "Octant Chat service is unavailable.",
+  });
 }
 
 function invalidCommand(): ChatClientFailure {

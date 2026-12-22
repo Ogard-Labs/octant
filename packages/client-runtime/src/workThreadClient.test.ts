@@ -160,6 +160,39 @@ describe("createWorkThreadClient", () => {
     );
   });
 
+  it("removes a Work thread and its runtime while appending new rows after the survivors", async () => {
+    const survivor = { ...thread(), id: "21000000-0000-4000-8000-000000000004" };
+    const added = { ...thread(), id: "21000000-0000-4000-8000-000000000005" };
+    const before = {
+      threads: [thread(), survivor],
+      runtime: [{ threadId, executing: true }],
+      coordinatorThreadIds: [threadId],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(before, { headers: { "x-octant-list-changes": "1" } }))
+      .mockResolvedValueOnce(Response.json({ kind: "full", cursor: survivor.id, value: before }))
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "delta",
+          base: survivor.id,
+          cursor: added.id,
+          value: { threads: [added], runtime: [] },
+          removed: { threads: [threadId], runtime: [threadId] },
+          order: {},
+        }),
+      );
+    const client = createWorkThreadClient({ baseUrl, fetch, windowCapability: capability });
+    await client.navigation();
+    await client.navigation();
+    expect(await client.navigation()).toEqual({ threads: [survivor, added], runtime: [] });
+    expect(fetch.mock.calls.map(([input]) => input)).toEqual([
+      baseUrl + "/api/work/navigation",
+      baseUrl + "/api/work/navigation?changes=start",
+      baseUrl + "/api/work/navigation?changes=" + survivor.id,
+    ]);
+  });
+
   it("posts Work thread commands to the authenticated route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(successResult()), {

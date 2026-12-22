@@ -1,3 +1,4 @@
+import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
@@ -126,6 +127,7 @@ const DEFAULT_IDLE_WAIT_MS = 8_000;
 
 export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
   const now = dependencies.now ?? Date.now;
+  const changes = new ListChanges(now);
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const attachmentLimit = dependencies.maxAttachmentBodySize ?? MAX_CHAT_ATTACHMENT_BYTES;
   const citedHostContent = dependencies.citedHostContent ?? new CitedHostContentStore();
@@ -318,8 +320,14 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         );
       }
       if (isNavigation) {
-        const navigationRead = readNavigationQuery(url.searchParams);
-        if (request.method !== "GET" || navigationRead === undefined) {
+        const query = listChangesQuery(url.searchParams);
+        const navigationRead =
+          query === undefined
+            ? readNavigationQuery(url.searchParams)
+            : query !== "invalid" && url.searchParams.size === 1
+              ? {}
+              : undefined;
+        if (request.method !== "GET" || navigationRead === undefined || query === "invalid") {
           return failureResponse(
             { category: "invalid", message: "Chat request is invalid." },
             400,
@@ -327,18 +335,18 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         const navigation = dependencies.service.navigation({ ...navigationRead, ...visibility });
-        return jsonResponse(
-          {
-            ...navigation,
-            threads: withReadStateForRequest(
-              request,
-              navigation.threads,
-              (thread) => String(thread.id),
-              () => dependencies.readPositions?.("chat"),
-            ),
-          },
-          200,
-          origin,
+        const value = {
+          ...navigation,
+          threads: withReadStateForRequest(
+            request,
+            navigation.threads,
+            (thread) => String(thread.id),
+            () => dependencies.readPositions?.("chat"),
+          ),
+        };
+        if ("pages" in navigationRead) return jsonResponse(value, 200, origin);
+        return advertiseListChanges(
+          jsonResponse(changes.answer(query, authenticated.principal, value), 200, origin),
         );
       }
       if (isArchived) {

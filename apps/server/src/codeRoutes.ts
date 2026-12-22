@@ -1,3 +1,4 @@
+import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -251,6 +252,7 @@ import {
 import type { CodeDebugService } from "./code/codeDebugService";
 import type { CodeLanguageService } from "./code/codeLanguageService";
 import type { CodeService, CodeServiceExecutionContext } from "./code/codeService";
+import type { ThreadListBoardCard } from "./code/codeThreadBoardService";
 import type { FileIdentity } from "./code/fileOperationPort";
 import type {
   ProjectTerminalService,
@@ -468,6 +470,10 @@ export interface CodeRouteService {
     authenticatedWindowId: WindowId,
     query: CodeBoardQuery,
   ) => Promise<CodeBoardView> | CodeBoardView;
+  /** Internal current-list enrichment. No separate route. */
+  readonly queryThreadListBoard?: (
+    authenticatedWindowId: WindowId,
+  ) => Promise<ReadonlyArray<ThreadListBoardCard>>;
   readonly queryProjectPullRequests?: (
     authenticatedWindowId: WindowId,
     query: CodeProjectPullRequestQuery,
@@ -827,6 +833,7 @@ export interface CodeRouteDependencies {
 
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
   const now = dependencies.now ?? Date.now;
+  const changes = new ListChanges(now);
   const jsonLimit = dependencies.maxJsonBodySize ?? MAX_CODE_JSON_BODY_SIZE;
   const fileLimit = dependencies.maxFileBodySize ?? MAX_CODE_FILE_BODY_SIZE;
 
@@ -864,6 +871,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
     let operationInitiator: "user" | "agent";
     // The transport the request arrived on: only a local window holds a
     // capability to recheck.
+    let principalContext: ReturnType<typeof authenticateRoutePrincipal>;
     let callerKind: "local-window" | "remote-device";
     // Whose rules the request is judged by. A device the person paired is
     // judged as a local window is; it stays the principal and the actor.
@@ -886,7 +894,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       if (url.searchParams.has("windowId")) {
         throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
       }
-      const principalContext = authenticateRoutePrincipal({
+      principalContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -1088,13 +1096,22 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             200,
             origin,
           );
-        case "navigation":
-          requireMethodAndEmptyQuery(request, url, "GET");
-          return jsonResponse(
-            withCodeReadState(await dependencies.service.navigation(authenticatedWindowId)),
-            200,
-            origin,
+        case "navigation": {
+          const query = listChangesQuery(url.searchParams);
+          if (
+            request.method !== "GET" ||
+            query === "invalid" ||
+            url.searchParams.size !== (query === undefined ? 0 : 1)
+          ) {
+            throw new CodeRouteRejected("Code request is invalid.", 400);
+          }
+          const value = withCodeReadState(
+            await dependencies.service.navigation(authenticatedWindowId),
           );
+          return advertiseListChanges(
+            jsonResponse(changes.answer(query, principalContext.principal, value), 200, origin),
+          );
+        }
         case "archived": {
           const request_ = archivedPageRequest(request, url);
           if (dependencies.service.archivedThreads === undefined) {

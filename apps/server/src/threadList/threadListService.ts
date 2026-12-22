@@ -126,6 +126,9 @@ export interface ThreadListSources {
   };
   readonly code: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<CodeNavigationRead> | CodeNavigationRead;
+    readonly queryThreadListBoard?:
+      | ((windowId: WindowId) => Promise<ReadonlyArray<BoardCard>>)
+      | undefined;
     readonly queryBoard?:
       | ((windowId: WindowId, query: { readonly version: 1 }) => Promise<BoardRead> | BoardRead)
       | undefined;
@@ -258,7 +261,9 @@ export class ThreadListService {
         ),
       });
     }
-    return decodeThreadListPage(await this.#current(windowId, query, active, settled));
+    // The route validates the current page after decorating read positions
+    // and selecting the rows to emit. Historical pages never negotiate.
+    return this.#current(windowId, query, active, settled);
   }
 
   async #current(
@@ -320,11 +325,13 @@ export class ThreadListService {
   }
 
   async #board(windowId: WindowId): Promise<BoardFacts | undefined> {
-    const queryBoard = this.#sources.code.queryBoard;
-    if (queryBoard === undefined) return undefined;
+    const { queryBoard, queryThreadListBoard } = this.#sources.code;
     try {
-      const view = await queryBoard(windowId, { version: 1 });
-      return new Map(view.cards.map((card) => [String(card.threadId), card] as const));
+      const cards =
+        queryThreadListBoard === undefined
+          ? (await queryBoard?.(windowId, { version: 1 }))?.cards
+          : await queryThreadListBoard(windowId);
+      return cards && new Map(cards.map((card) => [String(card.threadId), card] as const));
     } catch {
       // The board is a convenience: without it a Code row keeps its identity
       // and runtime facts and leaves out review state, branch and pull requests.

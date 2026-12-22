@@ -1,4 +1,9 @@
-import { decodeThreadListFailure, THREAD_LIST_PATH } from "@octant/contracts/thread-list";
+import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
+import {
+  decodeThreadListFailure,
+  decodeThreadListPage,
+  THREAD_LIST_PATH,
+} from "@octant/contracts/thread-list";
 import type { ThreadListPage } from "@octant/contracts/thread-list";
 import type { OctantMode, WindowId } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -20,11 +25,14 @@ const MODE_NAMES: ReadonlyArray<ThreadListMode> = ["chat", "work", "code"];
  * refused there rather than ignored.
  */
 export function parseThreadListQuery(params: URLSearchParams): ThreadListQuery | undefined {
-  const keys = [...params.keys()];
+  const changes = listChangesQuery(params);
+  if (changes === "invalid") return undefined;
+  const keys = [...params.keys()].filter((key) => key !== "changes");
   if (new Set(keys).size !== keys.length) return undefined;
   if (keys.some((key) => key !== "shelf" && key !== "before" && key !== "modes")) return undefined;
   const shelf = params.get("shelf") ?? "current";
   if (shelf !== "current" && shelf !== "settled" && shelf !== "archived") return undefined;
+  if (shelf !== "current" && changes !== undefined) return undefined;
   const before = params.get("before") ?? undefined;
   if (before !== undefined) {
     if (shelf === "current") return undefined;
@@ -82,23 +90,38 @@ function withThreadListReadState(
  * paired at Full. A narrower device keeps the modes' own reads.
  */
 export function createThreadListRouteHandler(dependencies: ThreadListRouteDependencies) {
-  return createLocalWindowReadRoute({
+  const changes = new ListChanges(dependencies.now);
+  const handle = createLocalWindowReadRoute({
     path: THREAD_LIST_PATH,
     noun: "Thread list",
     plural: "Thread lists",
     acceptsQuery: (query) => parseThreadListQuery(query) !== undefined,
-    read: async (windowId, _reader, request) => {
-      const query = parseThreadListQuery(new URL(request.url).searchParams);
-      if (query === undefined) throw new Error("The thread list query was already checked.");
-      return withThreadListReadState(
+    read: async (windowId, _reader, request, principal) => {
+      const params = new URL(request.url).searchParams;
+      const query = parseThreadListQuery(params);
+      const cursor = listChangesQuery(params);
+      if (query === undefined || cursor === "invalid")
+        throw new Error("The thread list query was already checked.");
+      const page = withThreadListReadState(
         request,
         await dependencies.service.read(windowId, query),
         query,
         dependencies.readPositions,
       );
+      if (query.shelf !== "current") return page;
+      const answer = changes.answer(cursor, principal, page, query.modes);
+      return "value" in answer
+        ? { ...answer, value: decodeThreadListPage(answer.value) }
+        : decodeThreadListPage(answer);
     },
     decodeFailure: decodeThreadListFailure,
     windowAuthorityStore: dependencies.windowAuthorityStore,
     ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
   });
+  return async (request: Request) => {
+    const response = await handle(request);
+    if (response?.status !== 200) return response;
+    const shelf = new URL(request.url).searchParams.get("shelf");
+    return shelf === null || shelf === "current" ? advertiseListChanges(response) : response;
+  };
 }

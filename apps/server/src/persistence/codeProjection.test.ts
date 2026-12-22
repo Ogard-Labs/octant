@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,8 +9,12 @@ import {
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
   decodeCodeThreadId,
+  USAGE_RESUME_CANCELLED,
+  USAGE_RESUME_SCHEDULED,
+  USAGE_RESUME_SETTLED,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CODE_SETTINGS_AGGREGATE_ID,
@@ -35,6 +40,7 @@ import {
 } from "./codeProjection";
 import { Journal } from "./journal";
 import { keptRowsOf } from "./keptRows";
+import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
 import { erasePurgedThread } from "./threadPurge";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -280,9 +286,11 @@ describe("CodeProjection", () => {
       const [first] = readCodeThreadActivity(connection);
       expect(String(first?.threadId)).toBe(ids.thread);
       expect(first?.lastSequence).toBeGreaterThan(0);
+      expect(readCodeThreadActivity(connection)[0]).toBe(first);
 
       appendOperationEvent(journal, 2, "completed");
       const [second] = readCodeThreadActivity(connection);
+      expect(second).not.toBe(first);
       // The turn finishing is exactly the moment an unread mark has to notice,
       // and it is invisible on the thread aggregate: same version, same
       // `updatedAt`, higher activity sequence.
@@ -1032,6 +1040,128 @@ describe("reconcileCodeRestart", () => {
 });
 
 describe("decoded Code thread rows kept between list reads", () => {
+  function withHost(check: (store: PersistenceService) => void) {
+    const directory = mkdtempSync(join(tmpdir(), "octant-navigation-"));
+    directories.push(directory);
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.map(Persistence, check).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+  }
+
+  it("reuses the listed rows across operation frames and reloads on every usage-resume change", () =>
+    withHost(({ connection, journal, readListedCodeThreads: list }) => {
+      const navigation = () => list("navigation");
+      expect(navigation()).toEqual([]);
+      appendFixture(journal);
+      const first = navigation();
+      expect(first).toHaveLength(1);
+      appendOperationEvent(journal, 1, "running");
+      expect(navigation()).toBe(first);
+      expect(list()).not.toBe(first);
+      expect(readCodeThreadActivity(connection)[0]?.lastSequence).toBe(journal.headSequence());
+
+      const resetsAt = "2026-07-21T13:00:00.000Z";
+      const resume = {
+        threadId: ids.thread,
+        turnId: ids.operation,
+        providerInstanceId: ids.provider,
+        usageLimit: { kind: "exhausted", resetsAt },
+        scheduledAt: now,
+        resetsAt,
+      };
+      const append = (expectedVersion: number, eventName: string, payload: object) =>
+        journal.append({
+          aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+          expectedVersion,
+          events: [
+            {
+              eventName,
+              payload,
+              eventId: randomUUID(),
+              eventVersion: 1,
+              correlationId: ids.correlation,
+              actor: { kind: "system", actorId: ids.actor },
+              occurredAt: now,
+            },
+          ],
+        });
+      append(2, USAGE_RESUME_SCHEDULED, { resume });
+      const scheduled = navigation();
+      expect(scheduled[0]?.usageResume?.status).toBe("scheduled");
+      expect(navigation()).not.toBe(scheduled);
+      append(3, USAGE_RESUME_SETTLED, { resume, outcome: "failed" });
+      expect(navigation()[0]?.usageResume?.status).toBe("failed");
+      append(4, USAGE_RESUME_CANCELLED, { resume });
+      expect(navigation()).toEqual(first);
+
+      const archive = () =>
+        append(5, "code.thread-updated@1", {
+          kind: "thread-updated",
+          thread: { ...first[0], lifecycle: "archived", version: 6 },
+        });
+      expect(() =>
+        journal.transaction(() => {
+          archive();
+          expect(navigation()).toEqual([]);
+          throw new Error("rollback");
+        }),
+      ).toThrow("rollback");
+      expect(navigation()).toEqual(first);
+      // Even the first observer of a multi-append commit sees the archive.
+      const observed: number[] = [];
+      const unsubscribe = journal.subscribeCommitted(() => observed.push(navigation().length));
+      journal.transaction(() => {
+        appendOperationEvent(journal, 2, "completed");
+        archive();
+      });
+      unsubscribe();
+      expect(observed).toEqual([0, 0]);
+      expect(navigation()).toEqual([]);
+    }));
+
+  it("leaves a list larger than the decoded row budget uncached", () =>
+    withHost(({ connection, journal, readListedCodeThreads: list }) => {
+      appendFixture(journal);
+      cloneThread(connection, 1);
+      connection
+        .prepare("UPDATE code_thread_projection SET thread_json = thread_json || ?")
+        .run(" ".repeat(2_000_000));
+      const first = list("navigation");
+      expect(first).toHaveLength(2);
+      expect(keptRowsOf(connection).codeThreads.size).toBe(1);
+      expect(list("navigation")).not.toBe(first);
+    }));
+
+  it("reloads navigation after another connection writes, a projection rebuild or a purge", () =>
+    withHost(({ connection, journal, projections, dataDirectory, readListedCodeThreads: list }) => {
+      appendFixture(journal);
+      expect(list("navigation")).toHaveLength(1);
+      const writer = openSqlite(join(dataDirectory, "octant.sqlite3"));
+      try {
+        cloneThread(writer, 1);
+        expect(list("navigation")).toHaveLength(2);
+      } finally {
+        writer.close();
+      }
+      cloneThread(connection, 2);
+      expect(readListedCodeThreads(connection)).toHaveLength(3);
+      expect(list("navigation")).toHaveLength(3);
+      const projection = projections.get("code");
+      if (!projection) throw new Error("Code projection must be registered");
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(list("navigation")).toHaveLength(1);
+      erasePurgedThread({
+        connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(ids.thread),
+      });
+      expect(list("navigation")).toEqual([]);
+    }));
+
   it("a second list read after one append decodes only the changed thread", () => {
     const { connection, journal } = openStore();
     try {

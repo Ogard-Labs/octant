@@ -70,6 +70,34 @@ describe("Chat routes", () => {
     expect(response?.status).toBe(401);
   });
 
+  it("reports Chat removals on current reads and keeps paging separate", async () => {
+    const row = {
+      id: threadId,
+      title: "Replay",
+      providerInstanceId: threadFixture.providerInstanceId,
+      updatedAt: now,
+      lastSequence: 7,
+    };
+    const navigation = vi.fn(() => ({ threads: [row] }));
+    const route = routeFixture({ navigation });
+    const start = await route(request("/api/chat/navigation?changes=start"));
+    const first = (await start?.json()) as { readonly cursor: string };
+    expect(first).toMatchObject({ kind: "full", value: { threads: [row] } });
+    navigation.mockReturnValueOnce({ threads: [] });
+    const response = await route(request(`/api/chat/navigation?changes=${first.cursor}`));
+    expect(await response?.json()).toMatchObject({
+      kind: "delta",
+      removed: { threads: [threadId] },
+      value: { threads: [] },
+    });
+    expect((await route(request("/api/chat/navigation?reads=pages&changes=start")))?.status).toBe(
+      400,
+    );
+    const page = await route(request("/api/chat/navigation?reads=pages"));
+    expect(page?.headers.has("x-octant-list-changes")).toBe(false);
+    expect(await page?.json()).toEqual({ threads: [row] });
+  });
+
   it("returns the authenticated bounded navigation projection", async () => {
     const navigation = vi.fn(() => ({
       threads: [

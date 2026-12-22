@@ -218,7 +218,7 @@ import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjecti
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
 import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
-import { forgetKeptAggregate } from "./keptRows";
+import { forgetKeptAggregate, keptRowsOf } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
   readonly path: string;
@@ -329,7 +329,7 @@ export interface PersistenceService {
   ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
-  readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
   /** One page of archived threads, newest first. */
   readonly readArchivedCodeThreads: (page: ArchivedThreadsPage) => ReadonlyArray<CodeThread>;
   readonly searchCodeTranscript: (
@@ -576,8 +576,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
     // A committed append rewrote the rows of the aggregates it touched.
-    journal.subscribeCommitted(({ events }) => {
+    let publishedHead = 0;
+    journal.subscribeCommitted(({ events, firstSequence, lastSequence }) => {
+      // A gap or a reused sequence leaves the list's intervening writes unknown.
+      if (firstSequence !== publishedHead + 1) keptRowsOf(connection).codeThreads.clear();
       for (const event of events) forgetKeptAggregate(connection, event);
+      publishedHead = lastSequence;
     });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
@@ -813,6 +817,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // Diagnostics that must look again pass `fresh`, and the gates then
     // follow what that inspection found.
     let inspectedStatus = status;
+    publishedHead = status.journalHead;
     startProgress?.clear();
     // Last, after migration, repair and every startup write: nothing above
     // restores, rebuilds or imports into the store while it runs. Restore,
@@ -865,6 +870,18 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // overlapped on the worker wrote and checked the same snapshot path: both
     // were refused, or one put an empty store in place of the other's.
     let earlierBackups: Promise<unknown> = Promise.resolve();
+    const listed = () => readListedCodeThreads(connection);
+    const navigationHead = connection.prepare(
+      "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
+    );
+    const navigationThreads = () => {
+      // A transaction publishes one append at a time. An earlier listener
+      // already sees all its writes, including ones we have yet to invalidate.
+      // Inside an open journal transaction the new head is unpublished too.
+      const head = navigationHead.get() as { readonly sequence: number };
+      if (head.sequence !== publishedHead) return listed();
+      return keptRowsOf(connection).codeThreads.navigation(connection, listed);
+    };
     return {
       dataDirectory: store.directory,
       connection,
@@ -938,7 +955,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatAndCodeThreadIdsAmong: (threadIds) =>
         readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
-      readListedCodeThreads: () => readListedCodeThreads(connection),
+      readListedCodeThreads: (scope) => (scope === "navigation" ? navigationThreads() : listed()),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),

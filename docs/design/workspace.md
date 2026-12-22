@@ -3998,6 +3998,13 @@ Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 96.8 to 27.4 ms on Bun, and code-navigation from 96.9 to 17.0 ms on Node and
 from 77.9 to 19.9 ms on Bun.
 
+These full-read budgets still apply when a client can
+[refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads).
+The refresh benchmark follows 28 active turns with one window and one phone.
+Report host thread time against 10 percent, window parsing and decoding against
+100 ms per second, and the full combined list median against 50 ms on Node
+and 70 ms on Bun. These are performance targets, not wall-clock CI gates.
+
 On 2026-12-17 the statement budgets fell again, to 17 for Work bootstrap, 25
 for Work navigation and 97 for the phone's combined thread list. Work checks
 the latest turn and pending requests for each thread. It checks Project and

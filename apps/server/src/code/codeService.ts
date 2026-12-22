@@ -602,7 +602,7 @@ export interface CodePersistencePort {
   /** The modes whose journaled thread answers to this id. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
   readonly readArchivedCodeThreads: (page: {
     readonly before?: ArchivedThreadsPosition;
     readonly limit: number;
@@ -1021,6 +1021,7 @@ export interface CodeServiceOptions {
    * row says so.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
+  readonly withNavigationSummaries?: <T>(read: () => T) => T;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
@@ -1745,6 +1746,7 @@ export class CodeService {
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
+  readonly #withNavigationSummaries: <T>(read: () => T) => T;
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -1841,6 +1843,7 @@ export class CodeService {
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
+    this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read());
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
     this.#projectReportPage = options.projectReportPage;
@@ -1860,7 +1863,7 @@ export class CodeService {
 
   async navigation(authenticatedWindowId: WindowId): Promise<CodeNavigation> {
     const [threads, pullRequests] = await Promise.all([
-      this.#visibleThreads(authenticatedWindowId, "listed"),
+      this.#visibleThreads(authenticatedWindowId, "navigation"),
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     return {
@@ -2338,15 +2341,17 @@ export class CodeService {
 
   async #visibleThreads(
     authenticatedWindowId: WindowId,
-    scope: "listed" | "all",
+    scope: "navigation" | "listed" | "all",
   ): Promise<CodeThread[]> {
     const threads: CodeThread[] = [];
     const canBrowseProject = oncePerProject((projectId) =>
       this.#access.canBrowseProject(projectId),
     );
-    for (const thread of scope === "listed"
-      ? this.#persistence.readListedCodeThreads()
-      : this.#persistence.readCodeThreads()) {
+    const stored =
+      scope === "all"
+        ? this.#persistence.readCodeThreads()
+        : this.#persistence.readListedCodeThreads(scope);
+    for (const thread of stored) {
       if (canBrowseProject(thread.projectId)) {
         threads.push(this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread));
       }
@@ -2359,19 +2364,19 @@ export class CodeService {
     // window that cannot see a thread must not learn that it is running from
     // its activity sequence either.
     const threadIds = new Set(threads.map((thread) => String(thread.id)));
-    const activity = new Map(
-      this.#persistence
-        .readCodeThreadActivity()
-        .filter((row) => threadIds.has(String(row.threadId)))
-        .map((row) => [row.threadId, row]),
-    );
+    const visible = this.#persistence
+      .readCodeThreadActivity()
+      .filter((row) => threadIds.has(String(row.threadId)));
+    if (this.#projectReportActivity === undefined || !threads.some((thread) => thread.coordinator))
+      return visible;
+    const activity = new Map(visible.map((row) => [row.threadId, row]));
     for (const thread of threads) {
       if (
         thread.coordinator !== true ||
         projectConversationId(this.#persistence.journal, thread.projectId) !== thread.id
       )
         continue;
-      const reports = this.#projectReportActivity?.(thread.projectId);
+      const reports = this.#projectReportActivity(thread.projectId);
       if (reports && reports.projectReportSequence !== null) {
         // The reports are added to the row the thread already has, so what the
         // projection keeps for it, its last turn among it, is still listed.
@@ -2528,10 +2533,12 @@ export class CodeService {
     threads: ReadonlyArray<CodeThread>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
   ): ReadonlyArray<CodeNavigationRuntime> {
-    const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+    const { waits, touchedIssueContext } = this.#withNavigationSummaries(() => ({
+      waits: this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id))),
+      touchedIssueContext: this.#prepareTouchedIssueContext(pullRequests, threads),
+    }));
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
-    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests, threads);
     // One read of each table for the whole list: a read per row took 85 ms
     // against 32 ms for the thread rows alone at 6,000 threads.
     const worksByThread = this.#persistence.readCodeRuntimeWorksForThreads(
@@ -2554,16 +2561,16 @@ export class CodeService {
       // The board's three for clients that know only `pullRequestSummaries`,
       // and the whole list for those that read `threadPullRequests`.
       const pullRequestSummaries =
-        pullRequests === undefined
+        pullRequests === undefined || pullRequests.rows.length === 0 || pullRequests.githubRevoked
           ? undefined
           : joinCodeThreadBoardPullRequests({ threadId: thread.id, snapshot: pullRequests });
-      const threadPullRequests =
-        pullRequests === undefined
-          ? undefined
-          : joinCodeThreadNavigationPullRequests({ threadId: thread.id, snapshot: pullRequests });
       const hasPullRequests =
         pullRequestSummaries !== undefined &&
         (pullRequestSummaries.items.length > 0 || pullRequestSummaries.hiddenCount > 0);
+      const threadPullRequests =
+        hasPullRequests && pullRequests !== undefined
+          ? joinCodeThreadNavigationPullRequests({ threadId: thread.id, snapshot: pullRequests })
+          : undefined;
       const parked = awaitingKind !== undefined;
       const live = parked ? undefined : this.#liveTurns?.read(String(thread.id));
       // A thread waits between turns only: a turn running or parked on the
@@ -2811,6 +2818,10 @@ export class CodeService {
   ): { readonly touchedIssues?: ThreadTouchedIssues } {
     if (context === undefined) return {};
     try {
+      const issues =
+        context.issuesByThread?.get(String(thread.id)) ??
+        context.source.issuesFor(thread.id, thread);
+      if (issues.length === 0) return {};
       const host = context.hostOf(thread.projectId);
       const own = thread.deliveryTarget.proposedBaseRepository.split("/");
       const ownRepository =
@@ -2818,9 +2829,7 @@ export class CodeService {
           ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
-        issues:
-          context.issuesByThread?.get(String(thread.id)) ??
-          context.source.issuesFor(thread.id, thread),
+        issues,
         readableRepositories: [...ownRepository, ...context.pullRequestRepositories],
         githubRevoked: context.githubRevoked,
         linearConnected: context.linearConnected,

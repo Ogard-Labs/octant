@@ -317,6 +317,47 @@ describe("code client", () => {
     );
   });
 
+  it("keeps unchanged Code threads while replacing live steps, activity and planner membership", async () => {
+    const runtime = { threadId: ids.thread, executing: true };
+    const before = {
+      threads: [thread],
+      activity: [{ threadId: ids.thread, lastSequence: 7 }],
+      runtime: [runtime],
+      plannerThreadIds: [ids.thread],
+    };
+    const changed = {
+      threads: [],
+      activity: [{ threadId: ids.thread, lastSequence: 8 }],
+      runtime: [{ ...runtime, liveStep: { kind: "tool", tool: "Read" } }],
+      projectConversationIds: [ids.thread],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(before, { headers: { "x-octant-list-changes": "1" } }))
+      .mockResolvedValueOnce(Response.json({ kind: "full", cursor: ids.operation, value: before }))
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "delta",
+          base: ids.operation,
+          cursor: ids.terminal,
+          value: changed,
+          removed: {},
+          order: {},
+        }),
+      );
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    await client.navigation();
+    const baseline = await client.navigation();
+    const after = await client.navigation();
+    expect(after).toEqual({ ...changed, threads: [thread] });
+    expect(after.threads[0]).toBe(baseline.threads[0]);
+    expect(fetch.mock.calls.map(([input]) => input)).toEqual([
+      baseUrl + "/api/code/navigation",
+      baseUrl + "/api/code/navigation?changes=start",
+      baseUrl + "/api/code/navigation?changes=" + ids.operation,
+    ]);
+  });
+
   it("reads a page of archived Code threads by cursor from the archive route", async () => {
     const fetch = vi
       .fn()

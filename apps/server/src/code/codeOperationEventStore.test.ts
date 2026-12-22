@@ -73,6 +73,35 @@ afterEach(() => {
 });
 
 describe("CodeOperationEventStore", () => {
+  it("shares operation heads only within one synchronous navigation read", () => {
+    const { journal, connection } = openJournal();
+    try {
+      const store = createStore(journal);
+      const heads = vi.spyOn(journal, "aggregateTypeThreadHeads");
+      const ids = [threadId, otherThreadId];
+      store.withNavigationSummaries(() => {
+        const observed = store.summariesForThreads(ids);
+        expect(store.summariesForThreads(ids)).toBe(observed);
+        expect(heads).toHaveBeenCalledTimes(1);
+        expect([...store.summariesForThreads([otherThreadId]).keys()]).toEqual([otherThreadId]);
+        expect(heads).toHaveBeenCalledTimes(2);
+      });
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      store.withNavigationSummaries(() => store.summariesForThreads(ids));
+      expect(heads).toHaveBeenCalledTimes(3);
+      expect(() =>
+        store.withNavigationSummaries(() => {
+          store.summariesForThreads(ids);
+          throw new Error("interrupted");
+        }),
+      ).toThrow("interrupted");
+      store.summariesForThreads(ids);
+      expect(heads).toHaveBeenCalledTimes(5);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("appends one strict frame with optimistic operation cursor/version", () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);

@@ -175,6 +175,32 @@ export class CodeThreadMetadataService {
     return decodeCodeThreadOperationalMetadataView({ version: 1, threads: projected });
   }
 
+  /** The phone doesn't derive a delivery status or carry a previous board view. */
+  async threadListFields(thread: CodeThread) {
+    const { worktree, linkedPullRequest, reviewState } = await this.#observations(thread);
+    return { worktree, linkedPullRequest, reviewState };
+  }
+
+  async #observations(thread: CodeThread, previous?: CodeThreadOperationalMetadata) {
+    const history = await this.#readHistory(thread.id);
+    const git = await this.#observeGit(thread);
+    const github = await this.#observeGithub(thread, history);
+    return {
+      history,
+      git,
+      github,
+      worktree: buildWorktree(git, thread.checkoutId),
+      linkedPullRequest: buildLinkedPullRequest(
+        github,
+        thread.deliveryTarget,
+        previous,
+        thread.projectId,
+        this.#pullRequestLinks,
+      ),
+      reviewState: buildReviewState(github, previous),
+    };
+  }
+
   async #projectThread(
     entry: CodeThreadMetadataInput,
     previous: CodeThreadOperationalMetadata | undefined,
@@ -182,26 +208,14 @@ export class CodeThreadMetadataService {
     const { thread } = entry;
     const deliveryTarget = thread.deliveryTarget;
 
-    const history = await this.#readHistory(thread.id);
+    const { history, git, github, worktree, linkedPullRequest, reviewState } =
+      await this.#observations(thread, previous);
     const historyFresh = history.status === "ok";
-
-    const git = await this.#observeGit(thread);
-    const github = await this.#observeGithub(thread, history);
-
-    const worktree = buildWorktree(git, thread.checkoutId);
     const changedFiles = buildChangedFiles(git, previous, history);
 
     const githubFreshness: CodeMetadataFreshness =
       github.status === "observed" ? (github.freshness ?? "fresh") : "stale";
-    const linkedPullRequest = buildLinkedPullRequest(
-      github,
-      deliveryTarget,
-      previous,
-      thread.projectId,
-      this.#pullRequestLinks,
-    );
     const checks = buildCheckState(github, previous);
-    const reviewState = buildReviewState(github, previous);
 
     const childAgents = historyFresh
       ? summarizeChildAgents(history.frames)

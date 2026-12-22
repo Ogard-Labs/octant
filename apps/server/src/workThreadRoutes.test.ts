@@ -21,6 +21,38 @@ const threadId = decodeWorkThreadId("73000000-0000-4000-8000-000000000003");
 const now = "2026-07-26T22:00:00.000Z";
 
 describe("Work thread routes", () => {
+  it("returns only a changed live step, then reports a thread leaving navigation", async () => {
+    const other = { ...thread(), id: decodeWorkThreadId("73000000-0000-4000-8000-000000000005") };
+    let tool = "Read";
+    let present = true;
+    const route = routeFixture({
+      navigation: async () => ({
+        threads: present ? [other, thread()] : [other],
+        runtime: present ? [{ threadId, executing: true, liveStep: { kind: "tool", tool } }] : [],
+      }),
+    });
+    const read = async (changes: string) => {
+      const response = await route(request(`/api/work/navigation?changes=${changes}`));
+      expect(response?.status).toBe(200);
+      return (await response?.json()) as { readonly cursor: string };
+    };
+    const first = await read("start");
+    expect(first).toMatchObject({ kind: "full", value: { threads: [other, thread()] } });
+    tool = "Edit";
+    const step = await read(first.cursor);
+    expect(step).toMatchObject({
+      kind: "delta",
+      base: first.cursor,
+      value: { threads: [], runtime: [{ threadId, liveStep: { tool } }] },
+    });
+    present = false;
+    expect(await read(step.cursor)).toMatchObject({
+      kind: "delta",
+      value: { threads: [], runtime: [] },
+      removed: { threads: [threadId], runtime: [threadId] },
+    });
+  });
+
   it("returns an authenticated Work thread bootstrap", async () => {
     const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime: [] }));
     const route = routeFixture({ bootstrap });
