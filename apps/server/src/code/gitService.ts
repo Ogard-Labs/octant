@@ -245,6 +245,7 @@ export class GitService {
       root,
       options?.untrackedFiles ?? "",
       options?.ignoreWhitespace === true ? "w" : "",
+      ...(options?.diffPaths ?? []),
     ].join("\0");
     let shared = this.#inFlightObservations.get(key);
     if (shared === undefined) {

@@ -12257,6 +12257,40 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("passes literal paths to the checkout and serves a large filtered patch as operation evidence", async () => {
+    const patch = "x".repeat(262_144);
+    const gitObservationAt = vi.fn(() => ({
+      ...readyGitObservation([]),
+      diff: { text: patch, byteLength: patch.length, truncated: true },
+    }));
+    const fixture = runtimeFixture({ gitObservationAt });
+    try {
+      const result = await fixture.runtime.execute(windowId, {
+        kind: "observe-git",
+        operationId: operationId(31),
+        threadId,
+        checkoutId,
+        gitOperationId: operationId(32),
+        maxDiffBytes: 262_144,
+        diffPaths: ["old.ts", "new.ts"],
+      });
+      expect(gitObservationAt).toHaveBeenCalledWith("/private/exact", {
+        diffPaths: ["old.ts", "new.ts"],
+      });
+      if (result.kind !== "git-observed") throw new Error("Missing observation");
+      expect(result.diff.truncated).toBe(true);
+      const evidence = await fixture.runtime.readEvidence(
+        windowId,
+        threadId,
+        result.operationId,
+        result.diff.contentId,
+      );
+      expect(new TextDecoder().decode(evidence.bytes)).toBe(patch);
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("normalizes scp remotes and preserves worktree and truncation evidence", async () => {
     const fixture = runtimeFixture({
       gitObservation: {
@@ -18093,7 +18127,10 @@ function runtimeFixture(options: {
   credentialReferences?: readonly { environmentName: string; reference: string }[];
   gitObservation?: GitObservationResult;
   /** What another worktree of the repository holds; left out, every root reads `gitObservation`. */
-  gitObservationAt?: (root: string) => GitObservationResult | undefined;
+  gitObservationAt?: (
+    root: string,
+    options: Parameters<GitObservationPort["observe"]>[2],
+  ) => GitObservationResult | undefined;
   /** Where a local branch is checked out, for a pull request from a named head. */
   gitBranchWorktree?: (
     root: string,
@@ -18812,8 +18849,8 @@ function runtimeFixture(options: {
     ...(options.pullRequestPort === undefined ? {} : { pullRequestPort: options.pullRequestPort }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
     gitObservationPort: options.liveGit?.observation ?? {
-      observe: async (root: string) =>
-        options.gitObservationAt?.(root) ??
+      observe: async (root, _signal, observationOptions) =>
+        options.gitObservationAt?.(root, observationOptions) ??
         (gitObservationReadHook === undefined
           ? (options.gitObservation ?? { status: "unavailable" as const })
           : await gitObservationReadHook()),
