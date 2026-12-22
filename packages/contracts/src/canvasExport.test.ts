@@ -379,6 +379,23 @@ describe("a Canvas HTML file", () => {
     }
   });
 
+  it("accepts only a workbook choice for Excel and still reads older requests", () => {
+    const legacy = { ...request, form: "xlsx" };
+    const xlsx = { blockId: "budget" };
+    expect(decodeCanvasHtmlFileRequest(legacy)).toEqual(legacy);
+    expect(decodeCanvasHtmlFileRequest({ ...legacy, xlsx }).xlsx).toEqual(xlsx);
+    for (const form of ["csv", "docx", "document", "mockups-tsx", undefined]) {
+      expect(() => decodeCanvasHtmlFileRequest({ ...request, form, xlsx })).toThrow();
+    }
+    for (const invalid of [null, {}, { blockId: "" }, { ...xlsx, sheetId: "costs" }]) {
+      expect(() => decodeCanvasHtmlFileRequest({ ...legacy, xlsx: invalid })).toThrow();
+    }
+    const csv = { ...xlsx, sheetId: "rates" };
+    for (const form of ["csv", "xlsx"]) {
+      expect(() => decodeCanvasHtmlFileRequest({ ...request, form, xlsx, csv })).toThrow();
+    }
+  });
+
   it("names one frame for a frame picture, and only for one", () => {
     const frame = { blockId: "screens", frameId: "checkout" };
     const picture = { ...request, form: "frame-png", frame };

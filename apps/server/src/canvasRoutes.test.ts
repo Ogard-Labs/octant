@@ -5805,7 +5805,11 @@ describe("editable Canvas downloads", () => {
       },
     });
     projection.applyVersionAppended({ canvasId, version: head });
-    const download = async (form: string, versionId = selected.versionId, csv?: unknown) => {
+    const download = async (
+      form: string,
+      versionId = selected.versionId,
+      choice: { readonly csv?: unknown; readonly xlsx?: unknown } = {},
+    ) => {
       const response = await route(
         new Request("http://127.0.0.1/api/canvas/html-file", {
           method: "POST",
@@ -5819,7 +5823,7 @@ describe("editable Canvas downloads", () => {
             canvasId,
             versionId,
             form,
-            csv,
+            ...choice,
           }),
         }),
       );
@@ -5915,6 +5919,125 @@ describe("editable Canvas downloads", () => {
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });
 
+  it("reopens all sheets and formats of just the chosen historical workbook", async () => {
+    const forecast = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "forecast",
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "inputs",
+          name: "Inputs",
+          columns: [
+            { id: "team", label: "Team", type: "text", widthPx: 160 },
+            { id: "net", label: "Net", type: "currency", currencyCode: "EUR", total: "sum" },
+          ],
+          rows: [
+            { id: "design", cells: ["Design", 1250.5] },
+            { id: "private", cells: ["/private/forecast.txt", 250] },
+          ],
+          frozenColumns: 1,
+          banded: true,
+        },
+        {
+          sheetId: "rates",
+          name: "Rates",
+          columns: [{ id: "projected", label: "Projected", type: "number" }],
+          rows: [{ id: "cost", cells: [{ formula: "=Inputs!B1*2" }] }],
+          cellFormats: [{ range: "A1", format: "currency", currencyCode: "EUR" }],
+        },
+      ],
+    });
+    const { download, selected, projection, journal, refreshCanvasExportTargets } = setup([
+      forecast,
+    ]);
+    const before = journal.headSequence();
+    const file = await download("xlsx", selected.versionId, {
+      xlsx: { blockId: forecast.blockId },
+    });
+    if (file.kind !== "ready-binary") throw new Error("Expected the selected workbook.");
+    expect(file).toMatchObject({
+      canvasId,
+      versionId: selected.versionId,
+      fileName: "Costs Q3.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-xlsx-"));
+    directories.push(folder);
+    const path = join(folder, file.fileName);
+    writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
+    const bytes = readFileSync(path);
+    const expected = buildCanvasSpreadsheetXlsx(
+      forecast,
+      new Date(selected.createdAt),
+      canvasPaperLook(selected.definition.designSystem),
+    );
+    expect(bytes.equals(expected)).toBe(true);
+    for (const omitted of [
+      "Discarded",
+      "Café, Oslo",
+      "/private/",
+      "New head",
+      threadId,
+      canvasId,
+    ]) {
+      expect(bytes.includes(omitted)).toBe(false);
+    }
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "reopened", title: "Reopened" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.warnings).toEqual([]);
+    expect(reopened.block.sheets).toMatchObject([
+      {
+        name: "Inputs",
+        frozenColumns: 1,
+        banded: true,
+        columns: [{ widthPx: 160 }, { type: "currency", currencyCode: "EUR", total: "sum" }],
+        rows: [{ cells: ["Design", 1250.5] }, { cells: ["[redacted]", 250] }],
+      },
+      {
+        name: "Rates",
+        cellFormats: forecast.sheets[1]?.cellFormats,
+        rows: [{ cells: [{ formula: "=Inputs!B1*2", cached: 2501 }] }],
+      },
+    ]);
+    expect(projection.getById(canvasId)?.currentVersion.sequence).toBe(3);
+    expect(journal.headSequence()).toBe(before);
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+  });
+
+  it("refuses an invalid Excel choice without switching workbooks or versions", async () => {
+    const { download, head, selected, switchProject, projection } = setup();
+    const unavailable = { kind: "refused", code: "unavailable" };
+    for (const blockId of ["missing", "old-budget", "block-1"]) {
+      expect(await download("xlsx", selected.versionId, { xlsx: { blockId } })).toMatchObject(
+        unavailable,
+      );
+    }
+    const choice = { xlsx: { blockId: "budget" } };
+    expect(await download("xlsx", head.versionId, choice)).toMatchObject(unavailable);
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce(head);
+    expect(await download("xlsx", selected.versionId, choice)).toMatchObject(unavailable);
+    expect(await download("csv", selected.versionId, choice)).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    const budget = selected.definition.blocks.find(
+      (block) => block.blockId === choice.xlsx.blockId,
+    );
+    if (budget === undefined) throw new Error("Expected the selected budget.");
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce({
+      ...selected,
+      definition: { ...selected.definition, blocks: [...selected.definition.blocks, budget] },
+    });
+    expect(await download("xlsx", selected.versionId, choice)).toMatchObject(unavailable);
+    switchProject();
+    expect(await download("xlsx", selected.versionId, choice)).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+  });
+
   it("downloads only the chosen historical worksheet and never falls back for an invalid choice", async () => {
     const other = decodeCanvasSpreadsheetBlock({
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -5941,7 +6064,7 @@ describe("editable Canvas downloads", () => {
     ]);
     const before = journal.headSequence();
     const csv = { blockId: "other", sheetId: "rates" };
-    const file = await download("csv", selected.versionId, csv);
+    const file = await download("csv", selected.versionId, { csv });
     expect(file).toMatchObject({
       kind: "ready-binary",
       versionId: selected.versionId,
@@ -5955,21 +6078,23 @@ describe("editable Canvas downloads", () => {
       { blockId: "budget", sheetId: "inputs" },
       { blockId: "other", sheetId: "missing" },
     ]) {
-      expect(await download("csv", selected.versionId, invalid)).toMatchObject({
+      expect(await download("csv", selected.versionId, { csv: invalid })).toMatchObject({
         kind: "refused",
         code: "unavailable",
       });
     }
-    expect(await download("csv", head.versionId, { ...csv, blockId: "budget" })).toMatchObject({
+    expect(
+      await download("csv", head.versionId, { csv: { ...csv, blockId: "budget" } }),
+    ).toMatchObject({
       kind: "refused",
       code: "unavailable",
     });
-    expect(await download("xlsx", selected.versionId, csv)).toMatchObject({
+    expect(await download("xlsx", selected.versionId, { csv })).toMatchObject({
       kind: "refused",
       code: "malformed",
     });
     switchProject();
-    expect(await download("csv", selected.versionId, csv)).toMatchObject({
+    expect(await download("csv", selected.versionId, { csv })).toMatchObject({
       kind: "refused",
       code: "unauthorized",
     });

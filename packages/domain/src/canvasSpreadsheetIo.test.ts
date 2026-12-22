@@ -651,6 +651,52 @@ describe("canvasSpreadsheetIo", () => {
     if (!refused.ok) expect(refused.message).toContain("DOCTYPE");
   });
 
+  it("leaves sensitive validation, formatting and range names out of the workbook", () => {
+    const base = sampleSpreadsheet();
+    const path = "/private/forecast.txt";
+    const key = "ghp_" + "a".repeat(24);
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      names: [
+        { name: key, sheetId: "s1", range: "A1" },
+        { name: "Items", sheetId: "s1", range: "A1:A2" },
+      ],
+      sheets: [
+        {
+          ...base.sheets[0],
+          columns: [
+            {
+              id: "c1",
+              label: "Item",
+              type: "text",
+              validation: { kind: "list", values: ["Hosting", path] },
+            },
+            { id: "c2", label: "Amount", type: "number" },
+          ],
+          conditionalFormats: [
+            {
+              ruleId: "private",
+              range: "A1:A2",
+              predicate: "contains",
+              value: path,
+              tone: "warning",
+            },
+            { ruleId: "safe", range: "A1:A2", predicate: "eq", value: "Hosting", tone: "success" },
+          ],
+        },
+      ],
+    });
+    const bytes = buildCanvasSpreadsheetXlsx(block, undefined, { bodyFont: path });
+    const text = new TextDecoder().decode(bytes);
+    expect(text).not.toContain(path);
+    expect(text).not.toContain(key);
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "fresh", title: "Report" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.block.names).toMatchObject([{ name: "Items" }]);
+    expect(reopened.block.sheets[0]?.columns[0]?.validation).toBeUndefined();
+    expect(reopened.block.sheets[0]?.conditionalFormats).toMatchObject([{ value: "Hosting" }]);
+  });
+
   it("redacts unsafe formula source in XLSX exports instead of emitting secret formulas", () => {
     const base = sampleSpreadsheet();
     const baseSheet = base.sheets[0];

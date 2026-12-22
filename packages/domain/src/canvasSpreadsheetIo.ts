@@ -298,6 +298,29 @@ export function parseCanvasSpreadsheetCsv(
   }
 }
 
+/** Use the exported names in both the download preview and the workbook.
+ * Excel limits names to 31 characters and compares them without case. */
+export function canvasSpreadsheetXlsxSheetNames(
+  block: CanvasSpreadsheetBlock,
+): ReadonlyArray<string> {
+  const usedLowerNames = new Set<string>();
+  return block.sheets.map((sheet, idx) => {
+    const cleaned =
+      redactCellText(sheet.name)
+        .replace(/[:\\/?*[\]]/g, " ")
+        .trim() || `Sheet ${String(idx + 1)}`;
+    let candidate = cleaned.slice(0, 31).trim() || `Sheet ${String(idx + 1)}`;
+    let suffix = 2;
+    while (usedLowerNames.has(candidate.toLowerCase())) {
+      const tag = ` (${String(suffix)})`;
+      candidate = `${cleaned.slice(0, Math.max(1, 31 - tag.length)).trim()}${tag}`;
+      suffix += 1;
+    }
+    usedLowerNames.add(candidate.toLowerCase());
+    return candidate;
+  });
+}
+
 /**
  * Write a spreadsheet block as an XLSX workbook, in stored ZIP entries
  * (`buildSupportBundleZip`), with secrets and host paths redacted and formula
@@ -345,29 +368,13 @@ export function buildCanvasSpreadsheetXlsx(
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
-  // Excel caps worksheet names at 31 characters and requires uniqueness
-  // case-insensitively. Build a collision-free exported-name map and apply it
-  // to both workbook sheet declarations and qualified formula references.
-  const usedLowerNames = new Set<string>();
-  const exportedSheetNames: string[] = [];
+  const exportedSheetNames = canvasSpreadsheetXlsxSheetNames(evaluated);
+  // Qualified formulas must refer to the same names as the sheet declarations.
   const exportedRenames = new Map<string, string>();
   evaluated.sheets.forEach((sheet, idx) => {
-    const cleaned =
-      redactCellText(sheet.name)
-        .replace(/[:\\/?*[\]]/g, " ")
-        .trim() || `Sheet ${String(idx + 1)}`;
-    let candidate = cleaned.slice(0, 31).trim() || `Sheet ${String(idx + 1)}`;
-    let suffix = 2;
-    while (usedLowerNames.has(candidate.toLowerCase())) {
-      const tag = ` (${String(suffix)})`;
-      candidate = `${cleaned.slice(0, Math.max(1, 31 - tag.length)).trim()}${tag}`;
-      suffix += 1;
-    }
-    usedLowerNames.add(candidate.toLowerCase());
-    exportedSheetNames.push(candidate);
-    if (candidate !== sheet.name) {
-      exportedRenames.set(sheet.name.toLowerCase(), candidate);
-    }
+    const name = exportedSheetNames[idx];
+    if (name !== undefined && name !== sheet.name)
+      exportedRenames.set(sheet.name.toLowerCase(), name);
   });
 
   const workbookSheetsXml = evaluated.sheets
@@ -393,6 +400,7 @@ export function buildCanvasSpreadsheetXlsx(
   // The block's named ranges become the workbook's own names, so a formula
   // that reads one by name reads the same range in the file.
   const rangeNames = (evaluated.names ?? []).flatMap((entry) => {
+    if (!isCanvasShareSafeText(entry.name)) return [];
     const sheetIdx = evaluated.sheets.findIndex(
       (sheet) => String(sheet.sheetId) === String(entry.sheetId),
     );
