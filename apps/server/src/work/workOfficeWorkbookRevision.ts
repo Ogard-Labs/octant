@@ -2,7 +2,9 @@ import type { OfficePackage } from "./workOfficePackage";
 import {
   type OfficeEdit,
   type OfficeNode,
+  editOfficeNumber,
   editText,
+  escapeOfficeText,
   officeAttribute,
   officeChild,
   officeText,
@@ -11,6 +13,7 @@ import {
 import { parseCellRef, parseCsv, quoteCsvField } from "./workXlsxAdapter";
 
 const workbookPath = "xl/workbook.xml";
+const firstSheetPath = "xl/worksheets/sheet1.xml";
 const sheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 // Keep at most 15 significant decimal digits. A finite JS number can
@@ -25,18 +28,18 @@ function supportedNumber(value: string): boolean {
   return significant.length <= 15 && magnitude >= 2 ** -1022 && magnitude <= 9.99999999999999e307;
 }
 
+function supportedText(value: string): boolean {
+  return value.length <= 32767 && !/_x[\da-f]{4}_/i.test(value);
+}
+
 function editInput(cell: OfficeNode, value: string): OfficeEdit {
-  requireOffice(
-    cell.children.length === 1 && !cell.attributes.has("cm") && !cell.attributes.has("vm"),
-  );
   const type = cell.attributes.get("t") ?? "n";
   if (type === "inlineStr") {
     const inline = officeChild(cell, "is");
     const text = officeChild(inline, "t");
     requireOffice(
       inline.children.length === 1 &&
-        value.length <= 32767 &&
-        !/_x[\da-f]{4}_/i.test(value) &&
+        supportedText(value) &&
         (value.trim() === value || text.attributes.get("xml:space") === "preserve"),
     );
     return editText(text, value);
@@ -48,6 +51,111 @@ function editInput(cell: OfficeNode, value: string): OfficeEdit {
   }
   requireOffice(type === "n" && supportedNumber(value));
   return editText(stored, value);
+}
+
+interface SharedCell {
+  readonly cell: OfficeNode;
+  readonly replacement: string | undefined;
+}
+
+/** Only a single plain text node can be edited or reused without transferring formatting. */
+function plainString(item: OfficeNode): string | undefined {
+  const text = item.children[0];
+  const space = text?.attributes.get("xml:space");
+  if (
+    item.attributes.size ||
+    item.children.length !== 1 ||
+    text?.name !== "t" ||
+    text.children.length ||
+    text.attributes.size !== (space === undefined ? 0 : 1) ||
+    (space !== undefined && space !== "preserve" && space !== "default") ||
+    item.xml.slice(item.openEnd, text.start).trim() ||
+    item.xml.slice(text.end, item.closeStart).trim()
+  )
+    return undefined;
+  const value = officeText(text);
+  return supportedText(value) && (value.trim() === value || space === "preserve")
+    ? value
+    : undefined;
+}
+
+function editSharedStrings(
+  file: OfficePackage,
+  cells: readonly SharedCell[],
+  firstEdits: OfficeEdit[],
+): void {
+  if (!cells.length) return;
+  const path = file.singleTarget(workbookPath, "sharedStrings");
+  requireOffice(path === "xl/sharedStrings.xml");
+  const table = file.part(path, "spreadsheetml.sharedStrings", "sst");
+  requireOffice(table.attributes.get("xmlns") === sheetNs);
+  const items = table.children.filter((child) => child.name === "si");
+  const retained = new Set<number>();
+  const changes: { stored: OfficeNode; index: number; value: string }[] = [];
+  for (const { cell, replacement } of cells) {
+    const stored = officeChild(cell, "v");
+    const raw = officeText(stored);
+    const index = Number(raw);
+    // Validate every sheet against the original table before allocating any new index.
+    requireOffice(/^\d+$/.test(raw) && index < items.length);
+    if (replacement === undefined) retained.add(index);
+    else {
+      requireOffice(!stored.attributes.size && supportedText(replacement));
+      changes.push({ stored, index, value: replacement });
+    }
+  }
+  if (!changes.length) return;
+  requireOffice(items.length === table.children.length);
+  for (const [key, total] of [
+    ["count", cells.length],
+    ["uniqueCount", items.length],
+  ] as const) {
+    const count = table.attributes.get(key);
+    requireOffice(count === undefined || (/^\d+$/.test(count) && Number(count) === total));
+  }
+
+  const plain = items.map(plainString);
+  const byText = new Map<string, number>();
+  for (const [index, text] of plain.entries()) if (text !== undefined) byText.set(text, index);
+  // Reserve existing destinations too, including swaps in a single revision.
+  for (const { index, value } of changes) {
+    requireOffice(plain[index] !== undefined);
+    const destination = byText.get(value);
+    if (destination !== undefined) retained.add(destination);
+  }
+  // A previous edit can leave a plain entry unused when two labels become equal.
+  // Reuse those slots without moving any other index or growing the table on every split.
+  const available: number[] = [];
+  for (const [index, text] of plain.entries())
+    if (text !== undefined && !retained.has(index)) available.push(index);
+  const edits: OfficeEdit[] = [];
+  const additions: string[] = [];
+  for (const { stored, index, value } of changes) {
+    let destination = byText.get(value);
+    if (destination === undefined) {
+      destination = available.pop() ?? items.length + additions.length;
+      byText.set(value, destination);
+      const text = items[destination]?.children[0];
+      if (
+        text &&
+        text.openEnd < text.end &&
+        (value.trim() === value || text.attributes.get("xml:space") === "preserve")
+      ) {
+        edits.push(editText(text, value));
+      } else {
+        const replacement = `<t xml:space="preserve">${escapeOfficeText(value)}</t>`;
+        if (text) edits.push({ start: text.start, end: text.end, replacement });
+        else additions.push(`<si>${replacement}</si>`);
+      }
+    }
+    if (destination !== index) firstEdits.push(editText(stored, String(destination)));
+  }
+  if (additions.length) {
+    edits.push({ start: table.closeStart, end: table.closeStart, replacement: additions.join("") });
+    if (table.attributes.has("uniqueCount"))
+      edits.push(editOfficeNumber(table, "uniqueCount", items.length + additions.length));
+  }
+  file.edit(path, edits);
 }
 
 function recalculate(workbook: OfficeNode): OfficeEdit {
@@ -62,11 +170,13 @@ function recalculate(workbook: OfficeNode): OfficeEdit {
     return { start: previous.end, end: previous.end, replacement: '<calcPr fullCalcOnLoad="1"/>' };
   }
   requireOffice(calc.length === 1 && (node.attributes.get("calcMode") ?? "auto") === "auto");
+  const fullCalc = node.attributes.get("fullCalcOnLoad");
+  if (fullCalc !== undefined) {
+    requireOffice(["true", "false", "1", "0"].includes(fullCalc));
+    return editOfficeNumber(node, "fullCalcOnLoad", 1);
+  }
   const tag = node.xml.slice(node.start, node.openEnd);
-  const replacement = node.attributes.has("fullCalcOnLoad")
-    ? tag.replace(/(\sfullCalcOnLoad\s*=\s*)(["'])(?:true|false|1|0)\2/, '$1"1"')
-    : tag.replace(/(\/?>)$/, ' fullCalcOnLoad="1"$1');
-  requireOffice(/\sfullCalcOnLoad\s*=\s*["']1["']/.test(replacement));
+  const replacement = tag.replace(/(\/?>)$/, ' fullCalcOnLoad="1"$1');
   return { start: node.start, end: node.openEnd, replacement };
 }
 
@@ -101,7 +211,8 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
   requireOffice(changed.size);
   const ids = new Set<number>();
   const paths = new Set<string>();
-  let shared: readonly OfficeNode[] | undefined;
+  const shared: SharedCell[] = [];
+  const firstEdits: OfficeEdit[] = [];
   let formulas = false;
   for (const [index, sheet] of sheets.entries()) {
     const id = Number(officeAttribute(sheet, "sheetId"));
@@ -114,8 +225,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
     );
     requireOffice(
       index > 0 ||
-        (path === "xl/worksheets/sheet1.xml" &&
-          (sheet.attributes.get("state") ?? "visible") === "visible"),
+        (path === firstSheetPath && (sheet.attributes.get("state") ?? "visible") === "visible"),
     );
     ids.add(id);
     paths.add(path);
@@ -126,7 +236,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
           (node) => node.name === "sheetProtection" || (index === 0 && node.name === "tableParts"),
         ),
     );
-    const edits: OfficeEdit[] = [];
+    const edits: OfficeEdit[] = index === 0 ? firstEdits : [];
     let lastRow = 0;
     for (const row of officeChild(root, "sheetData").children) {
       const y = Number(officeAttribute(row, "r"));
@@ -140,17 +250,6 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
         );
         lastColumn = ref.col;
         const key = `${y - 1}:${ref.col}`;
-        if (cell.attributes.get("t") === "s") {
-          if (!shared) {
-            const strings = file.singleTarget(workbookPath, "sharedStrings");
-            requireOffice(strings === "xl/sharedStrings.xml");
-            const table = file.part(strings, "spreadsheetml.sharedStrings", "sst");
-            requireOffice(table.attributes.get("xmlns") === sheetNs);
-            shared = table.children.filter((child) => child.name === "si");
-          }
-          const value = officeText(officeChild(cell, "v"));
-          requireOffice(/^\d+$/.test(value) && Number(value) < shared.length);
-        }
         const formula = cell.children.find((child) => child.name === "f");
         if (formula) {
           // Without a dependency graph, every stored formula result may be stale.
@@ -175,17 +274,24 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
             requireOffice(values && ref.col < values.length && !changed.has(key));
             values[ref.col] = "";
           }
-        } else if (index === 0 && changed.delete(key)) {
-          const value = after[y - 1]?.[ref.col];
-          requireOffice(value !== undefined);
-          edits.push(editInput(cell, value));
+          continue;
         }
+        const replacement =
+          index === 0 && changed.delete(key) ? after[y - 1]?.[ref.col] : undefined;
+        if (replacement !== undefined)
+          requireOffice(
+            cell.children.length === 1 && !cell.attributes.has("cm") && !cell.attributes.has("vm"),
+          );
+        if (cell.attributes.get("t") === "s") shared.push({ cell, replacement });
+        else if (replacement !== undefined) edits.push(editInput(cell, replacement));
       }
     }
-    file.edit(path, edits);
+    if (index > 0) file.edit(path, edits);
   }
   // A CSV value for a sparse hole has no existing cell to own its format or type.
   requireOffice(!changed.size);
+  editSharedStrings(file, shared, firstEdits);
+  file.edit(firstSheetPath, firstEdits);
   if (formulas) file.edit(workbookPath, [recalculate(workbook)]);
   return csv(after);
 }

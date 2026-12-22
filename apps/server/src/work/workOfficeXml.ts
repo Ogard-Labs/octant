@@ -2,6 +2,7 @@ import { ooxmlTags, ooxmlText } from "@octant/domain/canvas-ooxml-archive";
 import { WorkAdapterUnsupportedInputError } from "./workFormatAdapter";
 
 export const OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+export const MAX_OFFICE_XML_NODES = 150_000;
 const namespaces = new Map([
   ["w", "http://schemas.openxmlformats.org/wordprocessingml/2006/main"],
   ["a", "http://schemas.openxmlformats.org/drawingml/2006/main"],
@@ -60,14 +61,18 @@ export function officeText(node: OfficeNode): string {
   return ooxmlText(node.xml.slice(node.openEnd, node.closeStart));
 }
 
-export function editText(node: OfficeNode, value: string): OfficeEdit {
-  requireOffice(node.openEnd < node.end && node.children.length === 0 && isOfficeXmlText(value));
-  const replacement = value
+export function escapeOfficeText(value: string): string {
+  requireOffice(isOfficeXmlText(value));
+  return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll("\r", "&#13;");
-  return { start: node.openEnd, end: node.closeStart, replacement };
+}
+
+export function editText(node: OfficeNode, value: string): OfficeEdit {
+  requireOffice(node.openEnd < node.end && node.children.length === 0);
+  return { start: node.openEnd, end: node.closeStart, replacement: escapeOfficeText(value) };
 }
 
 export function editXml(xml: string, edits: readonly OfficeEdit[]): string {
@@ -83,9 +88,26 @@ export function editXml(xml: string, edits: readonly OfficeEdit[]): string {
 }
 
 const qualifiedName = /^[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?$/;
+function attributePattern(): RegExp {
+  return /[ \t\r\n]+([\w.:-]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<]*)"|'([^'<]*)')/y;
+}
+
+/** Skip whole quoted values, even if one contains text that looks like an attribute. */
+export function editOfficeNumber(node: OfficeNode, key: string, value: number): OfficeEdit {
+  const pattern = attributePattern();
+  pattern.lastIndex = node.start + 1 + node.name.length;
+  for (let match = pattern.exec(node.xml); match; match = pattern.exec(node.xml)) {
+    if (match[1] !== key) continue;
+    const end = pattern.lastIndex - 1;
+    const start = end - (match[2] ?? match[3] ?? "").length;
+    return { start, end, replacement: String(value) };
+  }
+  throw new WorkAdapterUnsupportedInputError("Missing Office attribute");
+}
+
 function readAttributes(source: string): Map<string, string> {
   const attributes = new Map<string, string>();
-  const pattern = /[ \t\r\n]+([\w.:-]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<]*)"|'([^'<]*)')/y;
+  const pattern = attributePattern();
   let offset = 0;
   while (offset < source.length) {
     const match = pattern.exec(source);
@@ -104,7 +126,7 @@ function readAttributes(source: string): Map<string, string> {
  * Retain exact offsets so an edit never serializes surrounding markup.
  * Reject constructs the shared scanner skips or cannot parse unambiguously.
  */
-export function parseOfficeXml(data: Uint8Array, limit = 150_000) {
+export function parseOfficeXml(data: Uint8Array, limit = MAX_OFFICE_XML_NODES) {
   const xml = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
   const prologue =
     /^\uFEFF?(?:<\?xml\s+version=(?:"1\.0"|'1\.0')(?:\s+encoding=(?:"UTF-8"|'UTF-8'))?(?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>)?/i.exec(

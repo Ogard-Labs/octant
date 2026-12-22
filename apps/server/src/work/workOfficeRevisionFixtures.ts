@@ -188,6 +188,31 @@ export function workbookParts(): Parts {
   return parts;
 }
 
+/** Two first-sheet labels and a cell on Totals share the same plain string. */
+export function sharedWorkbookParts(): Parts {
+  const parts = workbookParts();
+  const first = "xl/worksheets/sheet1.xml";
+  const totals = "xl/worksheets/totals.xml";
+  const strings = "xl/sharedStrings.xml";
+  substitute(parts, strings, 'count="1" uniqueCount="1"', 'count="4" uniqueCount="2"');
+  substitute(parts, strings, "</sst>", "<si><t>Sales</t></si></sst>");
+  substitute(
+    parts,
+    first,
+    '<c r="A1" t="inlineStr"><is><t>Label</t></is></c>',
+    '<c r="A1" s="0" t="s"><v>1</v></c>',
+  );
+  substitute(parts, first, "</row>", '<c r="F1" t="s"><v>1</v></c></row>');
+  substitute(
+    parts,
+    totals,
+    '<c r="B2" t="inlineStr"><is><t>Sales</t></is></c>',
+    '<c r="B2" t="s"><v>1</v></c>',
+  );
+  substitute(parts, totals, "Sheet1!B1+23</f><v>42", "LEN(Sheet1!A1)</f><v>5");
+  return parts;
+}
+
 export function tableParts(): Parts {
   const parts = workbookParts();
   substitute(

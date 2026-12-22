@@ -1,6 +1,7 @@
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
 import { openWorkZipRevision, type WorkZipRevision } from "./workZipPort";
 import {
+  MAX_OFFICE_XML_NODES,
   OFFICE_REL,
   type OfficeEdit,
   type OfficeNode,
@@ -85,33 +86,34 @@ export class OfficePackage {
   readonly #archive: WorkZipRevision;
   readonly #types: ReadonlyMap<string, string>;
   readonly #links = new Map<string, Map<string, Relationship>>();
-  readonly #xml = new Map<string, OfficeNode>();
+  readonly #xml = new Map<string, ReturnType<typeof parseOfficeXml>>();
   readonly #changes = new Map<string, Uint8Array>();
   #xmlBytes = 0;
+  #remainingNodes = MAX_OFFICE_XML_NODES;
 
   constructor(bytes: Uint8Array) {
     this.#archive = openWorkZipRevision(bytes);
     const { entries } = this.#archive;
     const manifest = entries.get("[Content_Types].xml");
     requireOffice(manifest);
-    let remaining = 150_000;
     const readXml = (data: Uint8Array) => {
       this.#xmlBytes += data.length;
       requireOffice(this.#xmlBytes <= MAX_WORK_OUTPUT_BYTES);
-      const { root, count } = parseOfficeXml(data, remaining);
-      remaining -= count;
-      return root;
+      const parsed = parseOfficeXml(data, this.#remainingNodes);
+      this.#remainingNodes -= parsed.count;
+      return parsed;
     };
-    this.#types = typesFor(entries, readXml(manifest));
+    this.#types = typesFor(entries, readXml(manifest).root);
     for (const [name, type] of this.#types) {
       const data = entries.get(name);
       requireOffice(data);
       if (!type.endsWith("+xml") && !name.endsWith(".xml")) continue;
-      const root = readXml(data);
+      const parsed = readXml(data);
       if (type !== relsMime) {
-        this.#xml.set(name, root);
+        this.#xml.set(name, parsed);
         continue;
       }
+      const { root } = parsed;
       requireOffice(
         root.name === "Relationships" && root.attributes.get("xmlns") === relationships,
       );
@@ -137,7 +139,7 @@ export class OfficePackage {
       }
       this.#links.set(owner, links);
     }
-    for (const [name, root] of this.#xml) {
+    for (const [name, { root }] of this.#xml) {
       const links = this.#links.get(name);
       function validate(node: OfficeNode) {
         requireOffice(
@@ -186,24 +188,25 @@ export class OfficePackage {
     requireOffice(
       this.#types.get(name) === `application/vnd.openxmlformats-officedocument.${type}+xml`,
     );
-    const node = this.#xml.get(name);
+    const node = this.#xml.get(name)?.root;
     requireOffice(node?.name === root);
     return node;
   }
 
   edit(name: string, edits: readonly OfficeEdit[]): void {
     if (!edits.length) return;
-    const node = this.#xml.get(name);
-    requireOffice(node && !this.#changes.has(name));
-    const bytes = new TextEncoder().encode(editXml(node.xml, edits));
-    this.#xmlBytes += bytes.length - Buffer.byteLength(node.xml);
+    const original = this.#xml.get(name);
+    requireOffice(original && !this.#changes.has(name));
+    const bytes = new TextEncoder().encode(editXml(original.root.xml, edits));
+    this.#xmlBytes += bytes.length - Buffer.byteLength(original.root.xml);
     requireOffice(this.#xmlBytes <= MAX_WORK_OUTPUT_BYTES);
-    parseOfficeXml(bytes);
+    this.#remainingNodes += original.count - parseOfficeXml(bytes).count;
     this.#changes.set(name, bytes);
   }
 
   save(): Uint8Array {
-    requireOffice(this.#changes.size);
+    // Added shared strings and cleared formula caches can affect different parts.
+    requireOffice(this.#changes.size && this.#remainingNodes >= 0);
     return this.#archive.replace(this.#changes);
   }
 }
