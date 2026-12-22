@@ -2252,6 +2252,13 @@ answer, is still refused. B then:
    message, and artifact references), which A records as an external-content
    tool result. Nothing B returns becomes an instruction on A.
 
+When a linked computer starts a thread in Plan with a first message and no
+output schema, the receiving host asks for a direct reply if the helper can
+answer from the supplied text and general knowledge alone. That request sits
+outside the agent's data frame. It tells the helper that the sending agent can
+read the reply. The message grants no permission to call tools or share
+private information.
+
 A delegated thread on B belongs to B: it appears in B's sidebar and board, and
 only a person can mark it Done there. A's thread shows the remote child's
 state as read through B, and cancelling the parent asks B to interrupt the
