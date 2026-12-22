@@ -2,6 +2,9 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
+See the [parallel Code proposal](#parallel-code-proposal) for how reviewed
+batches would use managed runs.
+
 ## Delegation and managed child runs
 
 A child AgentRun starts only when the thread's agent delegates through
@@ -693,3 +696,203 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   Vibe names no tool and the thread's level decides it, and a custom agent
   may approve its own tools as in Vibe itself (maintainer decisions,
   2026-11-14; [detail](provider-runtimes.md#key-providers)).
+
+## Parallel Code proposal
+
+**For technical review.** The agreed workflow covers comparing alternatives,
+running a reviewed plan and combining selected branches in one Code Project.
+Propose one bound repository per run so one commit identifies the base.
+Maintainer approval is required before changing billed dispatch, authority,
+isolation or journal events. Bots stay off. This adds no mode, broadcast,
+general task board or automatic judge ([Roadmap](../roadmap.md#not-planned)).
+
+### One action authorizes one selection
+
+Show the Project, repository, base branch and full commit, inputs, worker
+count, models and options, branches, worktrees, concurrency, checks, effective
+access and potential provider charges inline. **Send**, **Run tasks** or
+**Integrate** authorizes that exact selection once, without a second start
+prompt or one approval per worker. Reuse that start on follow-ups within scope.
+Changed inputs, order, targets, access or extra paid attempts require a fresh
+selection. Ordinary tool and provider approvals still apply.
+
+The host builds the preview and binds its revision to the caller. Reject a
+stale or altered selection before creating work. Recheck the following before
+each effect, including queued starts and resume.
+
+- Require a host window or an eligible [Full device](remote-client-authority.md#remote-client-authority-and-pairing).
+  Keep native and local-only actions local. Restricted observers get only
+  permitted reads. No unattended routine starts. A future authorized Octo
+  could prepare and initiate the same selection only within both its grants
+  and the person's recorded authorization. It cannot choose a winner, discard
+  work or extend the grant.
+- Verify the principal, live Project binding, repository, checkout and thread
+  authority. Refuse execution in Plan or an ineligible Project. Block starts
+  from Done, archived or paused threads and reject unsupported targets or
+  tasks whose required helpers are disabled.
+  Intersect the recorded ceiling with the current Project default, caller,
+  parent and provider limits in every child. Preserve Strict, outside-content
+  marks and tool restrictions. A worktree separates edits. It cannot confine
+  a Full access runtime. Even with Strict off, refuse a target that cannot
+  enforce the selected limits.
+- Check model readiness, input compatibility, capacity and
+  [spend ceilings](provider-usage.md#spend-ceilings-and-accounting).
+  Default to three active workers per run, adjustable from one to eight.
+  Share host slots across simultaneous runs, including comparisons in the
+  same Project. Take the lowest applicable run, helper, host and provider
+  limit. Queue eligible work in request order, skipping blocked targets.
+  Show why each waits. Dependency and capacity waits hold no worker slot.
+  Keep excess tasks in the run queue until helper admission has room.
+- Budget one first turn per entrant or one attempt per unfinished task.
+  The batch cannot fund extra entrants. Include billed wakes, deliveries or
+  follow-ups in the displayed allowance or leave them pending.
+  Use `ProviderCapacityScheduler` and `SpendCeilingService` at dispatch.
+  Carry the origin into admission and usage accounting so a new thread
+  respects the originating thread's ceilings. Charge each turn once.
+  Release reservations for turns proven unsent. Preserve token, turn,
+  time, money and unknown-spend rules.
+  Show estimates and unmeasured providers explicitly. Concurrent model turns
+  can exceed a money ceiling before they settle.
+
+### Compare alternatives
+
+Reuse the [Code composer](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
+picker. Today [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+creates threads independently. For comparison, submit one request with 2–4
+distinct ready `(providerInstanceId, modelId)` pairs. Effort cannot distinguish
+duplicates. Resolve the reviewed base once. Give each entrant the same prompt,
+quotes and attachments and a separate ordinary Code thread and managed worktree.
+Link origin, comparison and entrants both ways. From a new draft, use the first
+created thread as the return link. No coordinator or extra billed lead.
+
+Reuse the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
+turn lookup of [`benchmarkCodePort.ts`](../../apps/server/src/benchmarks/benchmarkCodePort.ts)
+under the caller's scope. The [benchmark runner](model-benchmarks.md#benchmarks-and-code-cases)
+uses host authority, permits a Plan default to become Ask first and archives
+settled cells. None of those choices carries over. Confirm the managed receipt,
+binding, branch and starting commit before dispatch. Preserve existing setup
+and dependency-copy permissions. Record partial setup failures and every
+created resource. One provider failure leaves the other entrants running.
+
+Compare first-turn status, elapsed time, reported tokens and cost, changed paths
+and additions/deletions from the base through staged, unstaged and eligible
+untracked changes. Bind metrics to the first operation, since later turns
+share the thread. Show **Not reported** for missing or ambiguous figures.
+Capture the head, index and working tree identities with the diff. Label
+truncated lists and stale evidence.
+
+At admission enforce one optional single-line command of at most 500
+characters. The benchmark schema alone allows 1,000 and line breaks. Run
+once per completed entrant via [`benchmarkCheckCommand.ts`](../../apps/server/src/benchmarks/benchmarkCheckCommand.ts)
+with confinement, network off, private home and temporary files, a ten-minute
+timeout and at most 4 KiB of redacted output. Never fall back to an unconfined
+shell. Distinguish no check, unavailable, timeout, failure and success.
+Run only on the captured state and invalidate the pass if that state changes.
+
+Only the person can choose **Keep this one**. Record one winner, leave its
+thread usable and close or delete nothing. **Close the others** separately
+names the affected threads and worktrees. Protect unreviewed work from
+automatic sweeps and suppress cleanup on archive for these closures.
+Only opt-in [restorable cleanup](code-worktrees.md#rebinding-and-managing-worktrees)
+may reclaim eligible folders. Under the receipt lock, recheck ownership,
+reviewed state, idle status and cleanliness. Keep active, shared, dirty or
+unreviewed work, ignored files by default, branches and restore points.
+
+### Delegate or run a reviewed plan
+
+Ordinary independent work continues through `octant_agents` within existing
+limits without Canvas, a new coordinator or a prompt per helper. For a
+structured run, show requirements, design and a [plan block](canvas.md#plan-block)
+in a Feature spec Canvas. Show the exact version and head sequence, task IDs,
+dependencies, assignments and parallelism. Today's task Start opens a draft.
+**Run tasks** would snapshot the reviewed version under its owning Code thread.
+Validate the full graph before starting. Reject stale heads, duplicate IDs
+or edges, missing references and cycles. Limit execution to 20 tasks and
+eight dependencies per task. Canvas itself accepts 256 and 16 respectively.
+
+Today only the thread's agent starts helpers. Propose a host adapter restricted
+to those approved tasks through [`admitAgentRunControlRequest`](../../apps/server/src/agentRun/agentRunControlAdmission.ts),
+with stable request IDs, one isolated managed checkout per worker and the
+reviewed base pinned in each receipt. No general child creation route. An
+eligible Code coordinator may use [playbooks](coordinator-threads.md#playbooks)
+within its own limits. Map tasks to steps in dependency order. In that case
+the coordinator alone delegates through the same admission checks and binds
+each step to its helper. The adapter cannot also launch it.
+
+Skip completed tasks. Start eligible unfinished tasks only after their
+prerequisites succeed. A failure or cancellation blocks descendants while
+unrelated tasks continue. An interrupted prerequisite waits for recovery.
+Pass only authorized sibling results through managed dependencies. Missing
+required evidence blocks the task. A reply transfers no files. Overlay worker,
+branch, tested revision, status and result by version, block and task ID.
+Keep live status in the run projection. Later human edits stay intact and
+cannot retarget the run.
+
+### Integrate selected branches
+
+From the [Board](workspace.md#boards-and-integrations) or plan run, review
+2–6 ordered source branches, their full commits, base and acceptance criteria.
+Require distinct, present, clean sources in the same Project and repository.
+Check the live refs and worktrees at selection, start and before each step.
+Refuse moved or dirty sources, including untracked changes. Create one fresh
+managed worktree, local branch and Code thread linked both ways to every
+source. No provider turn is implicit.
+
+Use a typed local Git operation to merge each pinned commit in order on the
+integration branch only. Require the expected destination head and a clean
+index and tree before each merge. Record a two-parent merge commit per step
+or mark an ancestor already included. Leave source refs and files untouched.
+Stop on conflict or a failed required check. Show the step and preserve the
+worktree. Resume only after verifying the receipt, source pins, previous
+progress, resolved tree and expected parents. Recheck the repaired revision
+before advancing. Verify the final combined commit against the original
+criteria and link its base diff, tests and outstanding risks. A [push or pull
+request](pull-requests.md#local-actions) needs separate personal authorization.
+No PR stack, merge to base, release, deployment or source deletion is granted.
+
+### Journal and recovery
+
+Propose one [journal](journal-and-replay.md#persistence) stream per
+`parallel-code-run`. Check the expected version on every append. Keep a
+stable run ID per principal and start request. Return the same run on an
+identical retry and refuse changed content under that key. Give each entrant,
+plan task or ordered source a stable task ID. Derive receiver IDs from run,
+task, attempt and step so a lost reply cannot create a second worker.
+
+| Proposed event                     | Durable facts                                                                                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code.parallel-started@1`          | Actor, origin, binding, operation kind, reviewed scope and limits, immutable input references and ordered task IDs before setup             |
+| `code.parallel-action-claimed@1`   | Run, task, attempt and step identity before each setup, dispatch, check, Git or cleanup action, with expected state and receiver request ID |
+| `code.parallel-action-observed@1`  | Matching receipt, thread, checkout, turn or AgentRun and generation, wait reason, observed outcome and tested state or failure evidence     |
+| `code.parallel-control-recorded@1` | Actor, target and stop, pause, resume, winner or explicit closure and reclaim selection                                                     |
+| `code.parallel-settled@1`          | Final disposition of all work, including partial failure and preserved resources. Later review choices cannot restart execution             |
+
+Keep content in existing subject-owned evidence stores with their redaction
+and purge rules. Rebuild links, status and queue from events without effects.
+After restart, reconcile claims with managed receipts, Code operations,
+AgentRun generations, process outcomes and Git parents. Reattach to known
+work, skip completed steps and re-admit unclaimed queued work. Honor existing
+helper recovery holds. Retry only a proven non-start under the same identity.
+Park uncertain starts, interrupted checks, conflicts and pauses for review.
+Reject late or superseded results without losing usage accounting.
+
+Stop one worker or the run by recording the stop immediately. Each receiver
+checks the claim and stop state at final admission. Cancel pending work in
+scope, interrupt active turns and checks, and confirm exit before releasing
+slots. Preserve edits. On authority loss block further effects and interrupt
+affected work under host lifecycle controls. Record revocation separately.
+
+### Verification matrix
+
+The examples use synthetic provider instances A and B. The current picker,
+Canvas validator, helper dependency policy and pinned checkout command can
+exercise the inputs offline. The outcomes below require implementation.
+
+| Exercise                                                                             | Required evidence                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare `A/small`, `A/large`, `B/small` on “Parse ranges”                            | One Send, three identical inputs at one SHA, separate worktrees. Refuse 1, 5, duplicates and unavailable pairs before setup. A second run queues overflow                                                     |
+| Check each completed entrant with `bun run test`                                     | Reject multiline and 501 characters. Exercise timeout, output redaction and truncation, missing metrics, dirty diffs and stale passes. Keep alone removes nothing. Reclaim and restore only eligible losers   |
+| Run `parser` and `formatter`, then `examples` depending on both                      | Exercise direct delegation, limits 1/3/8 and lower host capacity, 20/21 tasks, 8/9 edges, invalid graphs, failed prerequisites, concurrent edits and stale versions                                           |
+| Combine `feature/parser`, `feature/formatter`, `docs/examples` into `feature/ranges` | Verify order, unchanged sources and final checks. Refuse mixed Projects, duplicates, moved, dirty or missing refs. Recover a conflict and a failed check without repeating a merge                            |
+| Interrupt setup, a check, dependency wait and integration                            | Rebuild twice. Match receipts, keep pauses, prevent duplicate charges and starts. Race stop, revocation and late delivery independently. Test Full, restricted, Plan, Done, helper-off and exhausted ceilings |
+| Inspect comparison, Canvas, Board selection and source links                         | Keyboard access and focus at narrow and desktop widths. Record a real two-provider comparison separately only with account-owner authorization                                                                |
