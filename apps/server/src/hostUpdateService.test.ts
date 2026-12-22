@@ -2,17 +2,23 @@ import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign } f
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { format } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
+  ActorId,
   AggregateId,
+  GlobalSequence,
   HOST_UPDATE_REQUESTED_EVENT_NAME,
   HOST_UPDATE_STEP_EVENT_NAME,
+  decodeHostUpdateManagementSnapshot,
   decodeHostUpdateStatus,
   decodeUtcTimestamp,
+  decodeWorkRequestRecordInput,
   type EventActor,
+  type HostUpdateRequest,
 } from "@octant/contracts";
 import { decodeHeadlessBuildRelease } from "@octant/contracts/app-updates";
-import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   authorizeHostControlAction,
   authorizePrincipalAction,
@@ -21,17 +27,22 @@ import {
 import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  HostUpdatePolicyStore,
   HostUpdateStateStore,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
   isPathConfinedWithin,
+  readHostUpdateContextFile,
+  readHostUpdatePendingFile,
+  readInstallationRecord,
   resolveHostRuntimePaths,
   signHeadlessArtifactManifest,
   writeHostUpdateResultFile,
+  writeInstallationRecord,
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createAuthenticatedProductDispatch } from "./authenticatedProductRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import {
@@ -39,8 +50,13 @@ import {
   DESKTOP_HOST_UPDATE_ROUTE,
 } from "./desktopHostUpdateRoutes";
 import { createHostControlRouteHandler } from "./hostControlRoutes";
+import { HostAutoUpdateScheduler } from "./hostAutoUpdateScheduler";
 import { HostDrain } from "./hostDrain";
-import { launchOutOfServiceUpgrade, resolveHostUpdateEnvironment } from "./hostUpdateRunner";
+import {
+  launchOutOfServiceUpgrade,
+  resolveHostUpdateEnvironment,
+  type LaunchOutOfServiceUpgradeInput,
+} from "./hostUpdateRunner";
 import { HostUpdateService } from "./hostUpdateService";
 import { Journal } from "./persistence/journal";
 import { MIGRATIONS, applyMigrations } from "./persistence/migrations";
@@ -49,6 +65,9 @@ import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { createRemoteRoutePolicy } from "./remoteRoutePolicy";
 import { createHeadlessBuilds } from "./shield/headlessBuilds";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
+import { WorkRequestEventStore } from "./work/workRequestEventStore";
+import { WorkRequestProjection } from "./work/workRequestProjection";
+import { WorkRequestService } from "./work/workRequestService";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const TARGET =
@@ -78,17 +97,19 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function createJournalFixture() {
-  const dir = makeTempDir("octant-host-update-db-");
+function createJournalFixture(
+  dir = makeTempDir("octant-host-update-db-"),
+  clock = () => new Date(NOW_MS).toISOString(),
+) {
   const connection = openSqlite(join(dir, "octant.sqlite3"));
   connections.push(connection);
-  applyMigrations(connection, MIGRATIONS, () => "2026-11-28T14:00:00.000Z");
+  applyMigrations(connection, MIGRATIONS, clock);
   const registries = createPhase1RuntimeRegistries();
   const journal = new Journal({
     connection,
     projections: registries.projections,
     registry: registries.events,
-    clock: () => "2026-11-28T14:00:00.000Z",
+    clock,
   });
   return { dir, connection, journal };
 }
@@ -232,6 +253,25 @@ function readJournalEvents(connection: SqliteConnection, eventName: string) {
     .all(eventName) as ReadonlyArray<{ readonly payload: string; readonly actor: string }>;
 }
 
+const makePrincipal = (options: {
+  readonly suffix: string;
+  readonly admittedBy: "host-person" | "hub-roster";
+  readonly accessLevel?: "read-only" | "approve-and-steer";
+}) =>
+  createRemoteDevicePrincipal({
+    hostId: decodeStableHostId("11111111-1111-4111-8111-111111111111"),
+    deviceId: Schema.decodeUnknownSync(DeviceId)(
+      `10000000-0000-4000-8000-00000000000${options.suffix}`,
+    ),
+    sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+    credentialGeneration: 1,
+    origin: "https://octant.example:8443",
+    protocolVersion: 1,
+    capabilityDigest: options.suffix.repeat(64).slice(0, 64),
+    admittedBy: options.admittedBy,
+    ...(options.accessLevel !== undefined ? { accessLevel: options.accessLevel } : {}),
+  });
+
 describe("host.service.update policy and /api/host-control/update authorization", () => {
   it("allows only local windows and person-paired Full devices, refusing restricted, hub-introduced, agent, and peer callers", async () => {
     expect(
@@ -301,23 +341,6 @@ describe("host.service.update policy and /api/host-control/update authorization"
         method: "POST",
         headers: { "content-type": "application/json" },
         body,
-      });
-
-    const makePrincipal = (options: {
-      readonly suffix: string;
-      readonly admittedBy: "host-person" | "hub-roster";
-      readonly accessLevel?: "read-only" | "approve-and-steer";
-    }) =>
-      createRemoteDevicePrincipal({
-        hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
-        deviceId: `10000000-0000-4000-8000-00000000000${options.suffix}` as DeviceId,
-        sessionId: `20000000-0000-4000-8000-00000000000${options.suffix}` as RemoteSessionId,
-        credentialGeneration: 1,
-        origin: "https://octant.example:8443",
-        protocolVersion: 1,
-        capabilityDigest: options.suffix.repeat(64).slice(0, 64),
-        admittedBy: options.admittedBy,
-        ...(options.accessLevel !== undefined ? { accessLevel: options.accessLevel } : {}),
       });
 
     // Person-paired Full device is admitted.
@@ -1187,4 +1210,446 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(downloadCalls).toHaveLength(2);
     service.dispose();
   });
+});
+
+describe("scheduled headless upgrades with disconnected paired clients", () => {
+  const schedule = {
+    action: "set-policy",
+    policy: {
+      mode: "scheduled",
+      ring: "stable",
+      maintenanceWindow: { timeZone: "UTC", startHour: 14, startMinute: 0, durationMinutes: 30 },
+    },
+  } as const;
+  const owner = { suffix: "1", admittedBy: "host-person" } as const;
+  const credential = "synthetic-paired-session-token";
+  const callback = "private-provider-callback";
+
+  function expectRedacted(text: string, dir: string) {
+    for (const privateValue of [credential, callback, dir, "https://"]) {
+      expect(text).not.toContain(privateValue);
+    }
+  }
+
+  function pairedClients(service: HostUpdateService, dir: string) {
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: createHostControlRouteHandler({
+        windowAuthorityStore: new WindowAuthorityStore(),
+        diagnostics: () => undefined,
+        hostUpdate: service,
+      }),
+    });
+    return function connect(device: Parameters<typeof makePrincipal>[0]) {
+      const principal = makePrincipal(device);
+      const session = new AbortController();
+      return {
+        disconnect: () => session.abort(),
+        async post(body: HostUpdateRequest, expectedStatus = 200) {
+          session.signal.throwIfAborted();
+          const response = await dispatch({
+            principal,
+            abortSignal: session.signal,
+            request: new Request(`${principal.origin}/api/host-control/update`, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                authorization: `Bearer ${credential}`,
+              },
+              body: JSON.stringify(body),
+              signal: session.signal,
+            }),
+          });
+          if (!response) throw new Error("Missing host control response");
+          expect(response.status).toBe(expectedStatus);
+          const text = await response.text();
+          expectRedacted(text, dir);
+          expect(text).not.toContain(principal.capabilityDigest);
+          expect(text).not.toContain(principal.sessionId);
+          return JSON.parse(text) as unknown;
+        },
+      };
+    };
+  }
+
+  async function setup() {
+    const dir = makeTempDir("octant-scheduled-update-");
+    const logs: string[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args) => {
+        logs.push(format(...args));
+      }),
+    );
+    onTestFinished(() => {
+      for (const spy of spies) spy.mockRestore();
+      expectRedacted(logs.join("\n"), dir);
+    });
+    const installRoot = join(dir, "install");
+    const pendingPath = join(dir, "host-update-pending.json");
+    const resultPath = join(dir, "host-update-result.json");
+    let now = NOW_MS - 60_000;
+    const clock = () => new Date(now).toISOString();
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      ring: "stable",
+      installedAt: clock(),
+      updatedAt: clock(),
+      lastHealthyVersion: "0.1.0",
+      lastHealthyStoreVersion: 1,
+    });
+    const keys = makeKeyPair();
+    const release = buildSignedHeadlessFixture({
+      version: "0.2.0",
+      storeVersion: 2,
+      ring: "stable",
+      privateKeyBase64: keys.privateKeyBase64,
+    });
+    const baseUrl = "https://updates.octant.example";
+    const listingUrl = `${baseUrl}/stable/${TARGET}.octant-headless.json`;
+    const fetchRelease = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      if (String(input) === listingUrl) return Response.json(release.feedDocument);
+      if (String(input) === release.artifactUrl)
+        return new Response(new Uint8Array(release.tarBytes));
+      return new Response(null, { status: 404 });
+    });
+    const launchUpgrade = vi.fn(async (_input: LaunchOutOfServiceUpgradeInput) => ({
+      status: "launched" as const,
+    }));
+    const answerApproval = vi.fn(async () => undefined);
+    const approval = decodeWorkRequestRecordInput({
+      projectId: randomUUID(),
+      threadId: randomUUID(),
+      requestId: randomUUID(),
+      providerInstanceId: randomUUID(),
+      providerSessionId: randomUUID(),
+      providerCallbackId: callback,
+      detail: {
+        kind: "approval",
+        action: "run-terminal-command",
+        description: "Run a fixture command.",
+      },
+    });
+    const actor = {
+      kind: "local-user",
+      actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()),
+    } as const;
+
+    function boot(version: "0.1.0" | "0.2.0") {
+      const { connection, journal } = createJournalFixture(dir, clock);
+      const requests = new WorkRequestService({
+        eventStore: new WorkRequestEventStore({ journal, uuid: randomUUID }),
+        projection: new WorkRequestProjection(),
+        actor,
+        clock,
+        providerSessions: { answerApproval },
+        projects: {
+          projectType: () => "work",
+          isActiveWorkProject: () => true,
+          workCanonicalRoot: () => dir,
+          threadProjectId: () => approval.projectId,
+          threadProviderInstanceId: () => approval.providerInstanceId,
+          threadApprovalPosture: () => "ask-first",
+        },
+      });
+      requests.hydrate();
+      const policyStore = new HostUpdatePolicyStore({ path: join(dir, "policy.json"), now: clock });
+      const stateStore = new HostUpdateStateStore({ path: join(dir, "state.json") });
+      const drain = new HostDrain({ now: () => now });
+      const workCounts = () => ({
+        active: 0,
+        pendingApprovals: requests.listPending(approval.projectId).length,
+      });
+      const currentVersion = () => version;
+      const readInstalledStoreVersion = async () => (version === "0.1.0" ? 1 : 2);
+      const service = new HostUpdateService({
+        hostKind: "headless",
+        currentVersion,
+        currentRing: () => "stable",
+        platform: PLATFORM,
+        arch: ARCH,
+        uid: process.getuid?.() ?? 0,
+        stateDirectory: dir,
+        installRoot,
+        resultPath,
+        pendingPath,
+        policyStore,
+        stateStore,
+        workCounts,
+        drain,
+        connection,
+        journal,
+        clock,
+        uuid: randomUUID,
+        readInstalledStoreVersion,
+        launchUpgrade,
+        builds: createHeadlessBuilds({
+          folder: join(dir, "builds"),
+          trustedKeys: { stable: [keys.publicKeyBase64], candidate: [], preview: [] },
+          feed: {
+            baseUrl,
+            ring: () => "stable",
+            fetch: asFetch(fetchRelease),
+          },
+        }),
+      });
+      const scheduler = new HostAutoUpdateScheduler({
+        policyStore,
+        stateStore,
+        nowMs: () => now,
+        host: {
+          hostId: "fixture",
+          installRoot,
+          currentVersion,
+          readInstalledStoreVersion,
+          workCounts,
+          isUpdateInFlight: () => service.isUpdateInFlight(),
+          checkAndDownload: (input) => service.checkForScheduler(input),
+          startUnattendedInstall: (input) => service.startUnattended(input),
+        },
+      });
+      const stop = () => {
+        scheduler.dispose();
+        service.dispose();
+        connection.close();
+      };
+      onTestFinished(stop);
+      return {
+        service,
+        scheduler,
+        drain,
+        requests,
+        connect: pairedClients(service, dir),
+        stateStore,
+        replay: () =>
+          journal.replay({
+            afterSequence: Schema.decodeUnknownSync(GlobalSequence)(0),
+            limit: 100,
+          }),
+        stop,
+      };
+    }
+    return {
+      boot,
+      installRoot,
+      pendingPath,
+      resultPath,
+      approval,
+      answerApproval,
+      fetchRelease,
+      launchUpgrade,
+      advance: (seconds: number) => {
+        now += seconds * 1000;
+      },
+      clock,
+      dir,
+    };
+  }
+
+  it("refuses paired clients below Full before any scheduled policy change, fetch or install", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    for (const accessLevel of ["read-only", "approve-and-steer"] as const) {
+      const client = host.connect({ suffix: "2", admittedBy: "host-person", accessLevel });
+      const intent = {
+        requestId: decodeAggregateId(randomUUID()),
+        expectedCurrentVersion: "0.1.0",
+      };
+      await client.post(schedule, 403);
+      await client.post({ action: "prepare", ...intent }, 403);
+      await client.post({ action: "start", ...intent, drain: { kind: "stop-now" } }, 403);
+      client.disconnect();
+    }
+    expect(await host.scheduler.tick()).toEqual({ kind: "idle", reason: "manual" });
+    expect(fixture.fetchRelease).not.toHaveBeenCalled();
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    expect(host.replay()).toEqual([]);
+  });
+
+  it("lifts the drain when a Work approval arrives after the scheduler's last check", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post(schedule);
+    client.disconnect();
+    fixture.advance(60);
+
+    const enter = host.drain.enter.bind(host.drain);
+    vi.spyOn(host.drain, "enter").mockImplementationOnce((minutes) => {
+      host.requests.record(fixture.approval);
+      return enter(minutes);
+    });
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    const snapshot = decodeHostUpdateManagementSnapshot(
+      await host.connect(owner).post({ action: "inspect" }),
+    );
+    expect(snapshot).toMatchObject({
+      pendingApprovalCount: 1,
+      status: { state: "deferred", step: "drain", failureReason: "deferred-busy" },
+      history: [{ outcome: "waiting-for-work", step: "drain", failureReason: "deferred-busy" }],
+    });
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(fixture.answerApproval).not.toHaveBeenCalled();
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it.each(["updated", "rolled-back"] as const)(
+    "waits for an explicit Work decision and reports one %s result after reconnect",
+    async (outcome) => {
+      const fixture = await setup();
+      const { approval, answerApproval, launchUpgrade, fetchRelease } = fixture;
+      const host = fixture.boot("0.1.0");
+      const recorded = host.requests.record(approval);
+      if (recorded.status !== "ok") throw new Error("Could not record fixture approval");
+      const client = host.connect(owner);
+      expect(decodeHostUpdateManagementSnapshot(await client.post(schedule))).toMatchObject({
+        policy: schedule.policy,
+        pendingApprovalCount: 1,
+        history: [],
+      });
+      client.disconnect();
+      expect(await host.scheduler.tick()).toMatchObject({
+        kind: "defer",
+        reason: "outside-window",
+      });
+      fixture.advance(60);
+      expect(await host.scheduler.tick()).toMatchObject({
+        kind: "defer",
+        reason: "pending-approval",
+      });
+      expect(await host.stateStore.read()).toMatchObject({
+        lastDeferredReason: "pending-approval",
+      });
+      expect(host.requests.lookup(approval.requestId)).toEqual(recorded.request);
+      expect(answerApproval).not.toHaveBeenCalled();
+      expect(launchUpgrade).not.toHaveBeenCalled();
+      expect(host.drain.status()).toEqual({ state: "not-draining" });
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      expect(host.replay()).toHaveLength(1);
+
+      const decision = { kind: "approval", approved: false } as const;
+      const resolved = await host.requests.resolve({
+        kind: "resolve-work-request",
+        requestId: approval.requestId,
+        expectedVersion: recorded.request.version,
+        resolution: decision,
+      });
+      expect(resolved).toMatchObject({
+        status: "ok",
+        request: { status: "resolved", resolution: decision },
+      });
+      expect(answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ requestId: callback, approved: false }),
+      );
+      const history = host.replay();
+
+      expect(await host.scheduler.tick()).toEqual({
+        kind: "install",
+        version: "0.2.0",
+        ring: "stable",
+      });
+      expect(await host.scheduler.tick()).toEqual({ kind: "idle", reason: "update-in-flight" });
+      await vi.waitFor(() => expect(launchUpgrade).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      const [launch] = launchUpgrade.mock.calls[0] ?? [];
+      if (!launch) throw new Error("No upgrade handoff");
+      const context = await readHostUpdateContextFile(launch.updateContextPath);
+      if (!context) throw new Error("Missing runner context");
+      const { resultPath, cleanupWorkDir: _dir, cleanupLaunchdPlist: _plist, ...intent } = context;
+      expect(intent).toMatchObject({
+        requestId: launch.requestId,
+        fromVersion: "0.1.0",
+        toVersion: "0.2.0",
+        ring: "stable",
+        storeMigration: true,
+        drain: { kind: "wait", minutes: 1 },
+      });
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toMatchObject(intent);
+      expect(resultPath).toBe(fixture.resultPath);
+      host.stop();
+
+      // Simulate the detached runner's result, then reopen the original database and stores.
+      const rolledBack = outcome === "rolled-back";
+      const version = rolledBack ? "0.1.0" : "0.2.0";
+      const step = rolledBack ? "roll-back" : "health-check";
+      const failure = rolledBack
+        ? { failureReason: "health-check-failed" as const, storeRestored: true }
+        : {};
+      await writeHostUpdateResultFile(resultPath, {
+        ...intent,
+        outcome,
+        step,
+        ...failure,
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      const restarted = fixture.boot(version);
+      await restarted.service.reconcileStartupResult();
+      expect(await restarted.service.reconcileStartupResult()).toBeUndefined();
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      const reconnected = restarted.connect(owner);
+      const snapshot = decodeHostUpdateManagementSnapshot(
+        await reconnected.post({ action: "inspect" }),
+      );
+      expect(snapshot).toMatchObject({
+        runningVersion: version,
+        policy: schedule.policy,
+        pendingApprovalCount: 0,
+        quarantinedVersions: rolledBack ? ["0.2.0"] : [],
+        status: { requestId: intent.requestId, state: outcome, step, ...failure },
+        history: [
+          {
+            requestId: intent.requestId,
+            outcome: rolledBack ? "rolled-back" : "succeeded",
+            step,
+            ...failure,
+          },
+        ],
+      });
+      expect(
+        decodeHostUpdateStatus(
+          await reconnected.post({ action: "status", requestId: intent.requestId }),
+        ),
+      ).toEqual(snapshot.status);
+      expect(
+        decodeHostUpdateStatus(
+          await reconnected.post({
+            action: "start",
+            requestId: intent.requestId,
+            expectedCurrentVersion: intent.fromVersion,
+            drain: intent.drain,
+          }),
+        ),
+      ).toEqual(snapshot.status);
+      expect(await readInstallationRecord(fixture.installRoot)).toMatchObject({
+        status: "ok",
+        record: { lastHealthyVersion: version, lastHealthyStoreVersion: rolledBack ? 1 : 2 },
+      });
+      fixture.advance(361);
+      expect(await restarted.scheduler.tick()).toMatchObject(
+        rolledBack
+          ? { kind: "defer", reason: "quarantined" }
+          : { kind: "idle", reason: "up-to-date" },
+      );
+      expect(restarted.requests.lookup(approval.requestId)).toMatchObject({
+        status: "resolved",
+        resolution: decision,
+      });
+      const replayed = restarted.replay();
+      expect(replayed.slice(0, history.length)).toEqual(history);
+      const updateEvents = replayed.slice(history.length);
+      expect(updateEvents).toMatchObject([
+        { eventName: HOST_UPDATE_REQUESTED_EVENT_NAME, aggregateId: intent.requestId },
+        { eventName: HOST_UPDATE_STEP_EVENT_NAME, aggregateId: intent.requestId },
+      ]);
+      expectRedacted(JSON.stringify(updateEvents), fixture.dir);
+      expect(fetchRelease).toHaveBeenCalledTimes(2);
+      for (const [, init] of fetchRelease.mock.calls) {
+        expect(init?.credentials).toBe("omit");
+        expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      }
+      expect(launchUpgrade).toHaveBeenCalledTimes(1);
+      expect(answerApproval).toHaveBeenCalledTimes(1);
+    },
+  );
 });
