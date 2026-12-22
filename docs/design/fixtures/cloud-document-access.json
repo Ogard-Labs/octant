@@ -1,5 +1,6 @@
 {
   "google": {
+    "resource": "https://drivemcp.googleapis.com/mcp/v1",
     "metadata": {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",
       "io.modelcontextprotocol/clientInfo": { "name": "Octant", "version": "1.0.0" },
@@ -10,7 +11,14 @@
         "id": 1,
         "method": "server/discover",
         "params": {},
-        "headers": { "Mcp-Method": "server/discover" }
+        "headers": { "Mcp-Method": "server/discover" },
+        "result": {
+          "supportedVersions": ["2026-07-28"],
+          "capabilities": { "tools": {} },
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": { "name": "fixture-drive", "version": "1.0" }
+          }
+        }
       },
       {
         "id": 2,
@@ -85,16 +93,37 @@
     {
       "case": "work drive changes during upload",
       "grant": "Files.ReadWrite",
-      "item": { "tenant": "org", "drive": "work", "id": "book-A", "revision": "v1" },
-      "commit": { "condition": "v1", "current": "v2", "status": 412 },
-      "expect": { "outcome": "conflict", "keepEdit": true, "replacements": 0 }
+      "item": {
+        "account": "work-user",
+        "tenant": "org",
+        "drive": "work",
+        "id": "book-A",
+        "revision": "\"book-A,1\""
+      },
+      "conditionAt": "final",
+      "commit": {
+        "condition": "\"book-A,1\"",
+        "current": "\"book-A,2\"",
+        "status": 412,
+        "body": {
+          "error": { "code": "preconditionFailed", "message": "The item has changed." }
+        }
+      },
+      "expect": { "outcome": "conflict", "keepEdit": true, "uploadRequests": 1, "replacements": 0 }
     },
     {
       "case": "personal drive can check only at session start",
       "grant": "Files.ReadWrite",
-      "item": { "tenant": "personal", "drive": "home", "id": "book-A", "revision": "v1" },
+      "item": {
+        "account": "home-user",
+        "tenant": "personal",
+        "drive": "home",
+        "id": "book-A",
+        "revision": "\"book-A,1\""
+      },
+      "conditionAt": "session-start",
       "commit": { "condition": null },
-      "expect": { "outcome": "copy-only", "uploadRequests": 0, "replacements": 0 }
+      "expect": { "outcome": "copy-only", "keepEdit": true, "uploadRequests": 0, "replacements": 0 }
     },
     {
       "case": "mail denied while files remain readable",

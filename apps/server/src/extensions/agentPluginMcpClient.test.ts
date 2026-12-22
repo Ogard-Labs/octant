@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import { google } from "../../../../docs/design/fixtures/cloud-document-access.json";
 import { MCP_APP_PAGE_MAX_BYTES, connectAgentPluginMcpSession } from "./agentPluginMcpClient";
 
 type Reply = (params: Readonly<Record<string, unknown>>) => unknown;
@@ -33,6 +34,38 @@ async function connect(replies: Readonly<Record<string, Reply>>) {
   );
   return { session, requests: server.requests };
 }
+
+it("uses Drive discovery and sends Google metadata on every catalogue page without calling a tool", async () => {
+  const posts: unknown[] = [];
+  const fetchImpl = (async (url, init) => {
+    expect(url).toBe(google.resource);
+    expect(init?.redirect).toBe("error");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("mcp-protocol-version")).toBe(
+      google.metadata["io.modelcontextprotocol/protocolVersion"],
+    );
+    const message = JSON.parse(String(init?.body)) as { id: number };
+    posts.push(message);
+    const step = google.posts[posts.length - 1];
+    return Response.json({ jsonrpc: "2.0", id: message.id, result: step?.result });
+  }) as typeof fetch;
+  const session = await connectAgentPluginMcpSession(
+    { transport: "streamable-http", name: "Drive", url: google.resource, headers: {} },
+    { fetch: fetchImpl },
+  );
+  await session.close();
+  expect(posts).toEqual([
+    expect.objectContaining({ jsonrpc: "2.0", id: 1, method: "server/discover" }),
+    { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: google.metadata } },
+    {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/list",
+      params: { _meta: google.metadata, cursor: "page-2" },
+    },
+  ]);
+  expect(session.tools).toEqual([{ name: "fixture_edit", inputSchema: { type: "object" } }]);
+});
 
 const appTools = {
   "tools/list": () => ({

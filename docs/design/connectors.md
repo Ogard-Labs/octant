@@ -2033,20 +2033,39 @@ records and diagnostics.
 
 ### Offline examples
 
-The [synthetic exchanges](fixtures/cloud-document-access.json) contain no
-credentials. For the Google example, build each JSON-RPC 2.0 message from
+Run the [synthetic exchanges](fixtures/cloud-document-access.json) for
+Drive discovery, listing and OneDrive replacement from the repository root.
+
+```sh
+bun run --cwd apps/server test -- src/extensions/agentPluginMcpClient.test.ts src/extensions/googleDriveDiscovery.test.ts src/extensions/oneDriveSave.test.ts
+```
+
+The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
+uses an in-memory HTTP response to exercise today's Drive path. The
+[proposed exchange](../../apps/server/src/extensions/googleDriveDiscovery.test.ts)
+shares the client's catalogue paging code and checks the additional discovery
+metadata, reserved headers, reply IDs, supported version and tool capability.
+It stops after listing. Neither test contacts Google.
+
+For the Google example, build each JSON-RPC 2.0 message from
 `method`, optional `id` and `params`, adding the shared `metadata` as
 `params._meta` and its version as `Mcp-Protocol-Version` alongside the listed
-headers. Assume compatible discovery. Feed each supplied `result` back under
-the corresponding request ID. The second list page supplies the tool. The
-first call requests input. Cancelling the pending continuation leaves the
-edit unconfirmed. Dropping discovery metadata, swapping a method or changing
+headers. Feed each supplied `result` back under the corresponding request ID.
+The second list page supplies the tool. The remaining steps illustrate
+confirmation and cancellation. The first call requests input. Cancelling
+the pending continuation leaves the edit unconfirmed. Dropping discovery
+metadata, swapping a method or changing
 the wire name should fail the exchange. Revoking before the answer must
 prevent the continuation entirely.
 
-The Graph examples give a fake adapter's observations and expected outcomes.
-The same item ID in two drives exercises identity separation. A failed final
-condition and a missing final condition both protect the original, but only
-the former reaches commit. Neither a denied service nor a reference in a
-message can borrow the other service's permissions. These examples establish
-no live provider capability.
+The [OneDrive tests](../../apps/server/src/extensions/oneDriveSave.test.ts)
+use a local Graph model. The same item ID in two drives exercises identity
+separation. A stale baseline prevents dispatch. If a collaborator changes
+the item after that check, the conditional replacement returns HTTP 412.
+Both edits survive. With a session-start condition alone, the model
+offers a copy and sends no upload. A lost reply or mismatched read-back
+leaves the edit unconfirmed without a retry. Final condition support is an
+input to the model. These checks establish no live provider capability.
+
+The Mail examples remain illustrative. Neither a denied service nor a
+reference in a message can borrow the other service's permissions.
