@@ -276,6 +276,7 @@ export const MOBILE_COPY = {
   settingsPrivacy: "Privacy and security",
   settingsConnect: "Octant Connect",
   connectSignIn: "Sign in to Octant Connect",
+  connectNotAccepted: "This phone is not accepted yet",
   connectBesidePairing:
     "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   settingsReconnect: "Reconnect",

@@ -124,6 +124,11 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
       return undefined;
     },
     account: async () => ({ status: "ok", value: account(entries) }),
+    confirm: async (code) => {
+      calls.push(["confirm", code]);
+      become(signedInAnd({ kind: "in" }));
+      return undefined;
+    },
     signOut: async () => {
       become({});
       return "unreachable";
@@ -304,6 +309,21 @@ describe("the person's computers on this phone", () => {
     root = createRoot(container);
     await show({ connect: phone(signedInAnd({ kind: "service-older" })).connect });
     expect(seen("mobile-connect-older")?.textContent).toContain("Update it where it runs");
+  });
+
+  it("asks about the code when the list was started over, and signs out when it differs", async () => {
+    const again = signedInAnd({ kind: "confirm", code: "418 052" });
+    const { calls, connect } = phone(again);
+    await show({ connect });
+    expect(seen("mobile-connect-join-code")?.textContent).toBe("418 052");
+    await press("mobile-connect-same-code");
+    expect(calls).toEqual([["confirm", "418 052"]]);
+    expect(seen("mobile-connect-confirm")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(again).connect });
+    await press("mobile-connect-not-same");
+    expect(seen("mobile-connect-address")).not.toBeNull();
   });
 
   it("asks before it signs another device out, and leaves this phone's own row to Sign out", async () => {

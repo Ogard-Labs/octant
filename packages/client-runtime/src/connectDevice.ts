@@ -45,6 +45,7 @@ import {
 } from "@octant/domain/octant-connect-policy";
 import type { ConnectComputer } from "./connectComputers";
 import {
+  confirmConnectCircle,
   followConnectCircle,
   introduceConnectDevice,
   signWithConnectKey,
@@ -271,6 +272,16 @@ export class ConnectDevice {
       if (JSON.stringify(standing) !== before) this.#tell();
       return refusal;
     });
+  }
+
+  /** The person saw the same code on the computer that accepted this phone. */
+  async confirm(code: string): Promise<Refusal> {
+    const refusal = await this.#command(async () => {
+      const { signedIn } = await this.#read();
+      if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
+      return await confirmConnectCircle(this.#circlePort(signedIn), code);
+    });
+    return refusal ?? (await this.follow());
   }
 
   /** The person's computers this phone may add, once it is accepted. */

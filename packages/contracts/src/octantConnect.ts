@@ -566,6 +566,8 @@ export const ConnectDeviceRecord = Schema.Struct({
           joinId: ConnectJoinId,
           nonce: base64Url(43, 43),
           answered: Schema.optional(Schema.Struct({ circleId: digest, random: base64Url(43, 43) })),
+          /** It was in another circle before, so its person confirms the code of this one. */
+          again: Schema.optional(Schema.Literal(true)),
         }),
       ),
     }),

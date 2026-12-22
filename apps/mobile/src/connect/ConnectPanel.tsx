@@ -48,6 +48,7 @@ export type PhoneConnect = Pick<
   | "enterCode"
   | "stopSignIn"
   | "account"
+  | "confirm"
   | "signOut"
   | "signOutEntry"
 >;
@@ -312,7 +313,9 @@ function Account(
     );
   return (
     <>
-      {signedIn.standing.kind === "in" ? null : <Standing standing={signedIn.standing} />}
+      {signedIn.standing.kind === "in" ? null : (
+        <Standing connect={connect} standing={signedIn.standing} />
+      )}
       <ListSection testID="mobile-connect-account" title="Signed in">
         {problem === undefined ? null : (
           <ListNote testID="mobile-connect-problem" text={problem} tone={colors.danger} />
@@ -334,10 +337,12 @@ function Account(
 
 /** What is left before this phone has the person's computers. */
 function Standing(props: {
+  readonly connect: PhoneConnect;
   readonly standing: NonNullable<ConnectDeviceStatus["signedIn"]>["standing"];
 }) {
-  const { standing } = props;
+  const { connect, standing } = props;
   const { colors } = useTheme();
+  const { busy, problem, run } = useStep();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -353,6 +358,16 @@ function Standing(props: {
       }),
     [colors],
   );
+  const shown = (code: string) => (
+    <Text
+      accessibilityLabel={`Code ${code}`}
+      accessibilityLiveRegion="polite"
+      style={styles.code}
+      testID="mobile-connect-join-code"
+    >
+      {code}
+    </Text>
+  );
   switch (standing.kind) {
     case "waiting":
       return (
@@ -364,17 +379,49 @@ function Standing(props: {
           {standing.code === undefined ? (
             <ListNote last text="Waiting for one of your computers…" tone={colors.textSecondary} />
           ) : (
-            <Text
-              accessibilityLabel={`Code ${standing.code}`}
-              accessibilityLiveRegion="polite"
-              style={styles.code}
-              testID="mobile-connect-join-code"
-            >
-              {standing.code}
-            </Text>
+            shown(standing.code)
           )}
         </ListSection>
       );
+    case "confirm": {
+      const { code } = standing;
+      return (
+        <ListSection
+          footer="Your list of computers was started over, so this phone was accepted again. If none of your computers showed this code, someone else did it. Signing out keeps your computers off their list, and you check who can open your mail."
+          testID="mobile-connect-confirm"
+          title="Did your computer show this code?"
+        >
+          {shown(code)}
+          {problem === undefined ? null : <ListNote text={problem} tone={colors.danger} />}
+          <ListRow
+            accessory="none"
+            label="Same code"
+            onPress={
+              busy
+                ? undefined
+                : () => void run(async () => refusalWords(await connect.confirm(code)))
+            }
+            testID="mobile-connect-same-code"
+          />
+          <ListRow
+            accessory="none"
+            label="Not the same, sign out"
+            labelTone={colors.danger}
+            last
+            onPress={
+              busy
+                ? undefined
+                : () =>
+                    void run(async () => {
+                      await connect.signOut();
+                      return undefined;
+                    })
+            }
+            testID="mobile-connect-not-same"
+          />
+        </ListSection>
+      );
+    }
     case "no-computer":
       return (
         <ListSection testID="mobile-connect-no-computer" title="Accept this phone">

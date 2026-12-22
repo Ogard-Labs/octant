@@ -6,6 +6,7 @@ import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPan
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
+import { useConnectStatus } from "../connect/useConnectStatus";
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
@@ -274,6 +275,7 @@ export function HostsScreen(props: {
     [colors],
   );
 
+  const connectStanding = useConnectStatus(connect)?.signedIn?.standing.kind;
   // One sign-in brings every computer, so it stands before pairing one of them.
   const connectBeside =
     connect === undefined || props.onOpenPage === undefined ? null : (
@@ -318,6 +320,7 @@ export function HostsScreen(props: {
     readonly words: string;
     readonly icon: MobileIconName;
     readonly tone: string;
+    readonly detail?: string | undefined;
     readonly onPress: (() => void) | undefined;
   }> = [
     {
@@ -364,6 +367,10 @@ export function HostsScreen(props: {
       words: SETTINGS_WORDS.connect,
       icon: "cloud-outline",
       tone: colors.paletteTeal,
+      detail:
+        connectStanding === "waiting" || connectStanding === "confirm"
+          ? MOBILE_COPY.connectNotAccepted
+          : undefined,
       onPress:
         connect === undefined || props.onOpenPage === undefined
           ? undefined
@@ -760,6 +767,7 @@ export function HostsScreen(props: {
                 {topicRows.map((topic, index) => (
                   <ListRow
                     accessory="chevron"
+                    detail={topic.detail}
                     icon={topic.icon}
                     iconTone={topic.tone}
                     key={topic.id}

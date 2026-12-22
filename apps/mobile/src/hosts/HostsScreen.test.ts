@@ -287,7 +287,10 @@ it("lists the computers and the topics on its first page, with no computer's pan
 });
 
 it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample workspace", async () => {
-  const connect = { status: async () => ({}), subscribe: () => () => undefined };
+  const connect = {
+    status: async (): Promise<object> => ({}),
+    subscribe: () => () => undefined,
+  };
   const onOpenPage = vi.fn();
   const computers = { current: () => [], subscribe: () => () => undefined };
   context.session = { ...pairedSession(), connect, computers };
@@ -301,6 +304,10 @@ it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample
   await show("manage", { page: { kind: "connect" } });
   expect(seen("title")?.textContent).toBe("Octant Connect");
   expect(seen("mobile-connect-address")).toBeDefined();
+  const waits = async () => ({ signedIn: { standing: { kind: "waiting" } } });
+  context.session = { ...pairedSession(), connect: { ...connect, status: waits }, computers };
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-connect")?.textContent).toContain("not accepted yet");
 
   context.session = sampleSession();
   await show("manage", { onOpenPage });

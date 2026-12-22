@@ -120,6 +120,7 @@ export function followConnectOnPhone(options: {
       case "unknown":
       case "no-computer":
         return NOBODY_THERE_MS;
+      case "confirm":
       case "service-older":
         return IN_MS;
       case undefined:

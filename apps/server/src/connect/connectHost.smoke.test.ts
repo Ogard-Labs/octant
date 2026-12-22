@@ -672,6 +672,40 @@ describe("accept once", () => {
     TEST_MS,
   );
 
+  it(
+    "follows nobody who starts over from the person's mail, unless the person says so",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await acceptPhone(at, first);
+      const key = pairingKey();
+      await phone.add({
+        hostId: first.identity.hostId as never,
+        devicePublicKey: key.spki as never,
+      });
+      const stranger = computer({}, "Stranger");
+      await signIn(stranger, at);
+      expect((await run(stranger, { kind: "start-over" })).standing).toEqual({ kind: "in" });
+      await vi.waitFor(() => expect(first.connect.status().standing.kind).toBe("waiting"), 10_000);
+      expect(first.devices).toMatchObject([{ fingerprint: key.fingerprint, state: "active" }]);
+      const code = await phoneCode(phone);
+      const request = await vi.waitFor(() => {
+        const asks = stranger.connect.status().asking.find(({ name }) => name === "Phone");
+        if (asks === undefined) throw new Error("The phone does not ask.");
+        return asks;
+      }, 10_000);
+      await run(stranger, { kind: "accept", joinId: request.joinId, code: code as never });
+      await phone.follow();
+      expect((await phone.status()).signedIn?.standing).toEqual({ kind: "confirm", code });
+      expect(await phone.computers()).toMatchObject({ status: "refused" });
+      expect(await phone.confirm("no code")).toBe("not-found");
+      expect((await phone.status()).signedIn?.standing.kind).toBe("confirm");
+      expect(await phone.confirm(code)).toBeUndefined();
+      const listed = await phone.computers();
+      expect(listed.status === "ok" && listed.value.map(({ name }) => name)).toEqual(["Stranger"]);
+    },
+    TEST_MS,
+  );
+
   async function acceptAgain(phone: ConnectDevice, host: Computer) {
     const code = await phoneCode(phone);
     const request = await asking(host);

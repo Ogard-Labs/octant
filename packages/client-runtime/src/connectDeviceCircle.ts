@@ -47,6 +47,12 @@ export type ConnectDeviceStanding =
   /** No computer is signed in yet, so nobody can accept this phone. */
   | { readonly kind: "no-computer" }
   | { readonly kind: "waiting"; readonly code?: string }
+  /**
+   * Accepted into another circle than the one it was in. Someone in the
+   * person's mail could have begun that one, so the person says whether their
+   * own computer showed the same code.
+   */
+  | { readonly kind: "confirm"; readonly code: string }
   | { readonly kind: "in" }
   | { readonly kind: "service-older" };
 
@@ -169,11 +175,12 @@ async function join(
   const { entryId, joining, key } = port.signedIn;
   const member: ConnectCircleMember = { role: "device", publicKey: key.publicKey };
   const answered = joining?.answered?.circleId === circle.id ? joining.answered : undefined;
-  if (joining !== undefined && answered !== undefined) {
-    if (circle.members.has(own)) {
-      await keepCircle(port, circle);
-      return { standing: { kind: "in" }, circle };
+  if (joining !== undefined && answered !== undefined && circle.members.has(own)) {
+    if (joining.again === true) {
+      return { standing: { kind: "confirm", code: await codeOf(member, joining, answered) } };
     }
+    await keepCircle(port, circle);
+    return { standing: { kind: "in" }, circle };
   }
   const open = joins.find((each) => each.entryId === entryId);
   const starts =
@@ -181,14 +188,11 @@ async function join(
     open?.joinId !== joining.joinId ||
     // The circle was started over after its answer.
     (joining.answered !== undefined && answered === undefined);
-  if (starts || open === undefined) return await askToJoin(port, member, entryId);
+  if (starts || open === undefined) return await askToJoin(port, member);
   if (open.answer === undefined) return { standing: { kind: "waiting" } };
   const random = answered?.random ?? open.answer.random;
   const { nonce } = joining;
-  const code = await connectJoinCode(
-    { circleId: circle.id, member, nonce, random },
-    connectWebCrypto,
-  );
+  const code = await codeOf(member, joining, { circleId: circle.id, random });
   const standing = { kind: "waiting", code } as const;
   if (open.nonce !== undefined) return { standing };
   if (answered === undefined) {
@@ -200,11 +204,34 @@ async function join(
   return shown.status === "ok" ? { standing } : { standing, refusal: shown.kind };
 }
 
+type Joining = NonNullable<SignedIn["joining"]>;
+
+const codeOf = (
+  member: ConnectCircleMember,
+  { nonce }: Joining,
+  { circleId, random }: NonNullable<Joining["answered"]>,
+): Promise<string> => connectJoinCode({ circleId, member, nonce, random }, connectWebCrypto);
+
+/** The person saw this code on their own computer. The next look lets the phone in. */
+export async function confirmConnectCircle(
+  port: ConnectDeviceCirclePort,
+  code: string,
+): Promise<ConnectHostRefusalKind | undefined> {
+  const { joining, key } = port.signedIn;
+  const member: ConnectCircleMember = { role: "device", publicKey: key.publicKey };
+  if (joining?.again !== true || joining.answered === undefined) return "not-found";
+  if ((await codeOf(member, joining, joining.answered)) !== code) return "not-found";
+  const { again: _again, ...confirmed } = joining;
+  await port.keep({ joining: confirmed });
+  return undefined;
+}
+
 async function askToJoin(
   port: ConnectDeviceCirclePort,
   member: ConnectCircleMember,
-  entryId: ConnectEntryId,
 ): Promise<ConnectDeviceCircleReading> {
+  const { circle, entryId, joining } = port.signedIn;
+  const again = circle !== undefined || joining?.again === true;
   const standing = { kind: "waiting" } as const;
   const nonce = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const commitment = await connectWebCrypto.digest({
@@ -216,7 +243,7 @@ async function askToJoin(
     (each) => each.entryId === entryId,
   )?.joinId;
   if (joinId === undefined) return { standing, refusal: "not-connect" };
-  await port.keep({ joining: { joinId, nonce } });
+  await port.keep({ joining: { joinId, nonce, ...(again ? { again: true as const } : {}) } });
   return { standing };
 }
 
