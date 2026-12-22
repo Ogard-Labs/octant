@@ -2064,6 +2064,27 @@ export class CodeService {
       this.#visibleThreads(authenticatedWindowId, "listed"),
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
+    const checkouts = await this.checkoutsForListedThreads(authenticatedWindowId, threads);
+    return {
+      settings: this.settings(),
+      threads,
+      checkouts,
+      activity: this.#visibleActivity(threads),
+      runtime: this.#visibleRuntime(threads, pullRequests),
+      ...this.#visiblePlanners(threads),
+      ...this.#visibleConversations(threads),
+    };
+  }
+
+  /**
+   * Internal to the host. Pass this window's authorized list before filtering
+   * out board non-members. The phone can be the first client after restart
+   * or a failed worktree bind, so it must run the same recovery as bootstrap.
+   */
+  async checkoutsForListedThreads(
+    authenticatedWindowId: WindowId,
+    threads: ReadonlyArray<CodeThread>,
+  ): Promise<ReadonlyArray<CodeCheckoutIdentity>> {
     const recoveredCheckouts = new Map<string, CodeCheckoutIdentity>();
     const observedExistingCheckouts = new Map<string, CodeCheckoutIdentity | undefined>();
     const observedExistingLinked = new Map<string, ReadonlyMap<string, CodeCheckoutIdentity>>();
@@ -2281,18 +2302,10 @@ export class CodeService {
         // restart will retry the compensation.
       }
     }
-    return {
-      settings: this.settings(),
-      threads,
-      checkouts: this.#persistence
-        .readCodeCheckouts()
-        .filter((checkout) => checkoutIds.has(String(checkout.id)))
-        .map((checkout) => recoveredCheckouts.get(String(checkout.id)) ?? checkout),
-      activity: this.#visibleActivity(threads),
-      runtime: this.#visibleRuntime(threads, pullRequests),
-      ...this.#visiblePlanners(threads),
-      ...this.#visibleConversations(threads),
-    };
+    return this.#persistence
+      .readCodeCheckouts()
+      .filter((checkout) => checkoutIds.has(String(checkout.id)))
+      .map((checkout) => recoveredCheckouts.get(String(checkout.id)) ?? checkout);
   }
 
   /**

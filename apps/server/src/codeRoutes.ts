@@ -473,6 +473,7 @@ export interface CodeRouteService {
   /** Internal current-list enrichment. No separate route. */
   readonly queryThreadListBoard?: (
     authenticatedWindowId: WindowId,
+    navigation: CodeNavigation,
   ) => Promise<ReadonlyArray<ThreadListBoardCard>>;
   readonly queryProjectPullRequests?: (
     authenticatedWindowId: WindowId,
