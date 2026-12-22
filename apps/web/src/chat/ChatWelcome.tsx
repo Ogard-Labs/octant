@@ -178,6 +178,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     ...(family === undefined ? {} : { providerFamily: family }),
   });
   const atMenu = useComposerAtMenu({
+    agentScope: { mode: "chat" },
     modelGroups: props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: prompt,
@@ -438,7 +439,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                 typedScope={typedScope}
                 // No onPasteAsFile: a first Chat message needs words, since its
                 // title is made from them, so a large paste stays text here.
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-activedescendant={
                   atMenu.active !== undefined
                     ? `${atMenu.listId}-${atMenu.active.id}`

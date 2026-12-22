@@ -12,6 +12,7 @@ import {
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";
 import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
+import { AGENT_MENTION_MAX_RESPONSE_BYTES } from "@octant/contracts/agent-mentions";
 import { AGENT_OAUTH_ROUTES, AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { SPEECH_SYNTHESIS_MAX_AUDIO_BYTES } from "@octant/contracts";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
@@ -1050,7 +1051,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
-    maxResponseBytes: 262_144,
+    maxResponseBytes: AGENT_MENTION_MAX_RESPONSE_BYTES,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,
@@ -2025,6 +2026,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 16 * 1_024,
+  },
+  // Full host-person only. Leave this out of the narrower device action catalogue.
+  {
+    kind: "exact" as const,
+    path: "/api/thread-mentions/agents",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+    maxResponseBytes: AGENT_MENTION_MAX_RESPONSE_BYTES,
   },
   // Server Projects (read, bind, rename, remove, saved actions, Developer
   // tools), server load, setup checks, relayed previews, cloud machines and

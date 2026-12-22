@@ -16,12 +16,10 @@ import type {
   ProviderMention,
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
-import {
-  insertSubagentModelTag,
-  type PickerGroup,
-  type SubagentModelTag,
-  type SubagentModelTagMatch,
-} from "@octant/domain";
+import type { PickerGroup } from "@octant/domain";
+import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { useComposerAgents } from "./useComposerAgents";
+import type { ComposerAgentScope } from "./agentMenu";
 import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
@@ -33,14 +31,8 @@ import {
   SERVER_THREAD_UNAVAILABLE_ROW,
   type ServerConnectorReach,
 } from "../chat/useServerConnectorReach";
-// The picker and chip load the first time a prompt shows one, so the start
-// screen's initial load carries neither them nor their styles.
-const loadSubagentModelPicker = () => import("./SubagentModelPicker");
 const SubagentModelPicker = lazy(() =>
-  loadSubagentModelPicker().then((module) => ({ default: module.SubagentModelPicker })),
-);
-const SubagentModelChip = lazy(() =>
-  loadSubagentModelPicker().then((module) => ({ default: module.SubagentModelChip })),
+  import("./SubagentModelPicker").then((module) => ({ default: module.SubagentModelPicker })),
 );
 
 /** How many skills, servers, and connectors one query lists before files. */
@@ -48,14 +40,13 @@ const MAX_EXTENSION_ROWS = 12;
 
 type AtMenuIcon = "skill" | "server" | "computer" | "browser" | "file" | "folder" | "model";
 
-/** The token that opens the subagent model picker. */
-const MODEL_TOKEN = "model";
-
 export interface AtMenuRow {
   readonly id: string;
   readonly title: string;
+  readonly label?: string;
   readonly meta: string;
   readonly icon: AtMenuIcon;
+  readonly provider?: { readonly driverKind: string; readonly name: string };
   /** Shown but not chosen; `meta` then says why. */
   readonly unavailable?: true;
   /** Runs after the `@…` token is out of the draft; never grants anything. */
@@ -210,7 +201,8 @@ export interface AtMenuFiles {
 /**
  * The one `@` picker every composer shares.
  *
- * It lists what the host's effective snapshot already offers — skills, plugin
+ * Agent choices come from the host's read-only catalog for this scope. The
+ * menu also lists what the host's effective snapshot offers — skills, plugin
  * MCP servers, and connectors — then the thread's provider's own skills and
  * plugins, labelled as the provider's, plus the files the thread's confined
  * listing returned in Work and Code. Choosing an Octant row only hands the
@@ -228,10 +220,8 @@ export function useComposerAtMenu(input: {
   readonly apps?: ReadonlyArray<AtMenuApp>;
   readonly files?: AtMenuFiles;
   readonly provider?: ComposerProviderMentions | undefined;
-  /**
-   * The provider catalog `@model` chooses a subagent's route from. Without it
-   * the composer offers no model picker and tags show their raw ids.
-   */
+  /** A bound thread or a new draft. The host checks the caller's actual reach. */
+  readonly agentScope?: ComposerAgentScope | undefined;
   readonly modelGroups?: ReadonlyArray<PickerGroup> | undefined;
   /**
    * The thread works in a Project on a server: only connectors reached over
@@ -243,19 +233,8 @@ export function useComposerAtMenu(input: {
   const listId = useId();
   const commands = useOctantCommands();
   const [token, setToken] = useState<ReturnType<typeof readPathMentionQuery>>();
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [highlightedId, setHighlightedId] = useState<string>();
   const [resolving, setResolving] = useState(false);
-  const [modelPicker, setModelPicker] = useState<
-    | {
-        readonly start: number;
-        readonly end: number;
-        /** Where the caret was when the picker opened; Escape returns it there. */
-        readonly caret?: number | undefined;
-        readonly initial?: SubagentModelTag | undefined;
-      }
-    | undefined
-  >(undefined);
-  const modelGroups = input.modelGroups;
   const [loadedMentions, setLoadedMentions] = useState<
     { readonly scopeKey: string; readonly mentions: ReadonlyArray<ProviderMention> } | undefined
   >(undefined);
@@ -307,71 +286,22 @@ export function useComposerAtMenu(input: {
       textarea.setSelectionRange(caret, caret);
     });
   };
-  const chooseModel = (tag: SubagentModelTag) => {
-    if (modelPicker === undefined) return;
-    const inserted = insertSubagentModelTag(input.draft, modelPicker, tag);
-    setModelPicker(undefined);
-    setToken(undefined);
-    input.onDraftChange(inserted.draft, inserted.caret);
-    focusPrompt(inserted.caret);
-  };
-  const dismissModelPicker = () => {
-    if (modelPicker === undefined) return;
-    setModelPicker(undefined);
-    setToken(undefined);
-    focusPrompt(modelPicker.caret ?? modelPicker.end);
-  };
-  const renderModelChip =
-    modelGroups === undefined
-      ? undefined
-      : (
-          match: SubagentModelTagMatch,
-          locate: () => { readonly start: number; readonly end: number },
-        ) =>
-          createElement(
-            Suspense,
-            { fallback: createElement("span", { className: "composer-chip__label" }, match.text) },
-            createElement(SubagentModelChip, {
-              groups: modelGroups,
-              tag: match.tag,
-              onActivate: () => {
-                const range = locate();
-                setModelPicker({ start: range.start, end: range.end, initial: match.tag });
-              },
-            }),
-          );
-
-  // `@model` is the menu's first row, not a picker that opens by itself: a
-  // file mention such as `@models/schema.ts` passes through `@model` while it
-  // is typed, and must keep the keyboard. Enter on the row opens the picker.
-  const rows: Array<AtMenuRow> = [];
-  if (tokenIsCurrent && modelGroups !== undefined) {
-    // The token runs past the caret when the caret sits inside it; the row
-    // is offered only when the whole word is `@model` or its prefix, and the
-    // chosen tag replaces all of it, not only the part before the caret.
-    const rest = input.draft.slice(token.start + raw.length).match(/^\S*/)?.[0] ?? "";
-    const word = `${token.query}${rest}`.toLowerCase();
-    if (word.length > 0 && MODEL_TOKEN.startsWith(word)) {
-      // Start loading the picker while the row is offered, so it is usually
-      // ready by the time Enter opens it.
-      // A failed early load is retried when the picker renders, where its
-      // own error surfaces; the warm-up itself has nothing to report.
-      loadSubagentModelPicker().catch(() => undefined);
-      const start = token.start;
-      const end = token.start + 1 + word.length;
-      rows.push({
-        id: "subagent-model",
-        title: "@model",
-        meta: "Choose an agent's provider, model, and reasoning",
-        icon: "model",
-        choose: () => setModelPicker({ start, end, caret: start + raw.length }),
-      });
-    }
-  }
+  const agents = useComposerAgents({
+    scope: input.agentScope,
+    groups: input.modelGroups,
+    draft: input.draft,
+    token: tokenIsCurrent ? token : undefined,
+    closeMenu: () => setToken(undefined),
+    onDraftChange: input.onDraftChange,
+    focus: focusPrompt,
+  });
+  const { modelPicker } = agents;
+  const extensions: Array<AtMenuRow> = [];
+  const paths: Array<AtMenuRow> = [];
   if (tokenIsCurrent) {
     for (const app of input.apps ?? []) {
       if (!app.controller.open) continue;
-      rows.push({
+      extensions.push({
         id: `app:${app.kind}`,
         title: app.kind === "computer" ? "Computer" : "Browser",
         meta: app.kind === "computer" ? "Computer use" : "Built-in browser",
@@ -390,7 +320,7 @@ export function useComposerAtMenu(input: {
         const reference = command.action.reference;
         const icon = command.group === "Skills" ? "skill" : "server";
         if (input.serverReach !== undefined && !input.serverReach.hostedReferences.has(reference)) {
-          rows.push({
+          extensions.push({
             id: command.id,
             title: command.title,
             meta: SERVER_THREAD_UNAVAILABLE_ROW,
@@ -400,7 +330,7 @@ export function useComposerAtMenu(input: {
           });
           continue;
         }
-        rows.push({
+        extensions.push({
           id: command.id,
           title: command.title,
           meta: command.detail ?? command.group,
@@ -434,7 +364,7 @@ export function useComposerAtMenu(input: {
         mention.scope === "project"
           ? `Project · ${providerLabel}'s own ${mention.kind}`
           : `${providerLabel}'s own ${mention.kind}`;
-      rows.push({
+      extensions.push({
         id: `provider-mention:${mention.kind}:${mention.name}`,
         title: reference,
         meta: [origin, mention.description]
@@ -459,29 +389,59 @@ export function useComposerAtMenu(input: {
     if (input.files?.open === true) {
       const files = input.files;
       for (const candidate of files.candidates) {
-        rows.push({
+        const split = candidate.path.lastIndexOf("/");
+        const kind = candidate.kind === "directory" ? "Folder" : "File";
+        paths.push({
           id: `file:${candidate.path}`,
-          title: candidate.path,
-          meta: candidate.kind === "directory" ? "Folder" : "File",
+          label: `${kind} ${candidate.path}`,
+          title: candidate.path.slice(split + 1),
+          meta: split > 0 ? candidate.path.slice(0, split) : kind,
           icon: candidate.kind === "directory" ? "folder" : "file",
           choose: () => files.choose(candidate),
         });
       }
     }
   }
-  const open = rows.length > 0 || modelPicker !== undefined;
-  const active = open ? rows[Math.min(activeIndex, rows.length - 1)] : undefined;
+  // Keep more than one kind visible before the menu scrolls. Full filenames
+  // and exact skill names still win over partial matches for an agent.
+  const query = token?.query.toLowerCase();
+  const exactPath =
+    query &&
+    (paths[0]?.title.toLowerCase() === query || paths[0]?.id.toLowerCase() === `file:${query}`);
+  const exactExtension = query && extensions[0]?.title.toLowerCase().replace(/^[@$]/, "") === query;
+  const rows =
+    agents.rows.length === 0
+      ? [...extensions, ...paths]
+      : [
+          ...(exactPath ? paths.splice(0, 1) : []),
+          ...(exactExtension ? extensions.splice(0, 1) : []),
+          ...agents.rows.slice(0, 3),
+          ...paths.slice(0, 2),
+          ...extensions.slice(0, 2),
+          ...agents.rows.slice(3),
+          ...extensions.slice(2),
+          ...paths.slice(2),
+        ];
+  const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
+  const open = rows.length > 0 || modelPicker !== undefined || waiting;
+  // A late catalog, skill or path result can move a highlighted row. Keep
+  // keyboard and pointer selection on the chosen item, not on its old index.
+  const activeIndex = Math.max(
+    0,
+    rows.findIndex((row) => row.id === highlightedId),
+  );
+  const setActiveIndex = (index: number) => setHighlightedId(rows[index]?.id);
 
   const sync = (draft: string, caret: number | null) => {
     const next = caret === null ? undefined : readPathMentionQuery(draft, caret);
     if (next?.query === token?.query && next?.start === token?.start) return;
     setToken(next);
-    setActiveIndex(0);
+    setHighlightedId(undefined);
   };
   const choose = (row: AtMenuRow) => {
     if (resolving || row.unavailable === true) return;
     setToken(undefined);
-    setActiveIndex(0);
+    setHighlightedId(undefined);
     row.choose();
   };
   const listbox = useOctantListbox({
@@ -513,7 +473,7 @@ export function useComposerAtMenu(input: {
     if (modelPicker !== undefined) {
       if (event.key === "Escape") {
         event.preventDefault();
-        dismissModelPicker();
+        modelPicker.onDismiss();
         return true;
       }
       if (event.key === "Enter" || event.key === "Tab") {
@@ -522,25 +482,22 @@ export function useComposerAtMenu(input: {
       }
       return false;
     }
+    if (waiting && (event.key === "Enter" || event.key === "Tab")) {
+      event.preventDefault();
+      return true;
+    }
     return listbox.handleKeyDown(event);
   };
   return {
-    active,
-    activeIndex,
+    active: rows[listbox.activeIndex],
+    activeIndex: listbox.activeIndex,
     choose,
     handleKeyDown,
     listId,
-    modelPicker:
-      modelPicker === undefined || modelGroups === undefined
-        ? undefined
-        : {
-            groups: modelGroups,
-            initial: modelPicker.initial,
-            choose: chooseModel,
-            dismiss: dismissModelPicker,
-          },
+    modelPicker,
     open,
-    renderModelChip,
+    waiting,
+    renderAgentChip: agents.renderAgentChip,
     resolving,
     rows,
     setActiveIndex,
@@ -565,16 +522,7 @@ export function ComposerAtTypeahead(props: {
   if (!controller.open) return null;
   const picker = controller.modelPicker;
   if (picker !== undefined) {
-    return createElement(
-      Suspense,
-      { fallback: null },
-      createElement(SubagentModelPicker, {
-        groups: picker.groups,
-        initial: picker.initial,
-        onChoose: picker.choose,
-        onDismiss: picker.dismiss,
-      }),
-    );
+    return createElement(Suspense, { fallback: null }, createElement(SubagentModelPicker, picker));
   }
   return createElement(
     "div",
@@ -586,11 +534,18 @@ export function ComposerAtTypeahead(props: {
           controller.active === undefined
             ? undefined
             : `${controller.listId}-${controller.active.id}`,
-        "aria-label": "Skills, tools, and files you can mention",
+        "aria-label": "Models, providers, computers, skills, tools and files you can mention",
         as: "ul",
         className: "chat-composer__command-list",
         id: controller.listId,
       },
+      controller.waiting
+        ? createElement(
+            "li",
+            { className: "chat-composer__command-empty", role: "status" },
+            "Loading…",
+          )
+        : null,
       ...controller.rows.map((row, index) =>
         createElement(
           "li",
@@ -599,6 +554,7 @@ export function ComposerAtTypeahead(props: {
             OctantListboxOption,
             {
               id: `${controller.listId}-${row.id}`,
+              ...(row.label === undefined ? {} : { "aria-label": row.label, title: row.label }),
               ...(row.unavailable === true ? { disabled: true } : {}),
               onClick: () => controller.choose(row),
               onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
@@ -607,8 +563,14 @@ export function ComposerAtTypeahead(props: {
               size: "sm",
               variant: row.id === controller.active?.id ? "secondary" : "ghost",
             },
-            createElement(ICONS[row.icon], { "aria-hidden": true, size: 16 }),
-            createElement("span", null, row.title),
+            row.provider === undefined
+              ? createElement(ICONS[row.icon], { "aria-hidden": true, size: 16 })
+              : createElement(ProviderGlyph, {
+                  driverKind: row.provider.driverKind,
+                  displayName: row.provider.name,
+                  size: 16,
+                }),
+            createElement("span", { className: "chat-composer__command-title" }, row.title),
             createElement("span", { className: "chat-composer__command-meta" }, row.meta),
           ),
         ),

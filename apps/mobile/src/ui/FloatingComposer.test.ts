@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { formatAgentMention } from "@octant/domain/agent-mentions";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,16 +8,28 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { FloatingComposer, type FloatingComposerProps } from "./FloatingComposer";
 
-vi.mock("react-native", async () => ({
-  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
-  useWindowDimensions: () => ({ width: 390, height: 800, scale: 2, fontScale: 1 }),
-}));
+const phone = vi.hoisted(() => ({ width: 390, height: 800, scale: 2, fontScale: 1 }));
+const platform = vi.hoisted(() => ({ OS: "web" }));
+vi.mock("react-native", async () => {
+  const web = await vi.importActual<typeof import("react-native")>("react-native-web");
+  return {
+    ...web,
+    Platform: {
+      ...web.Platform,
+      get OS() {
+        return platform.OS;
+      },
+    },
+    useWindowDimensions: () => phone,
+  };
+});
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
+const copyText = vi.hoisted(() => vi.fn(async (_value: string) => true));
+vi.mock("expo-clipboard", () => ({ setStringAsync: copyText }));
 vi.mock("./haptics", () => ({ hapticSend: () => undefined, hapticSelect: () => undefined }));
 const room = vi.hoisted(() => ({ keyboard: 0 }));
 vi.mock("./KeyboardRoom", () => ({ useKeyboardHeight: () => room.keyboard }));
-vi.mock("./FileMentionSuggestions", () => ({ FileMentionSuggestions: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -29,7 +43,10 @@ const host = document.createElement("div");
 document.body.append(host);
 const root = createRoot(host);
 afterEach(() => {
+  platform.OS = "web";
+  phone.fontScale = 1;
   room.keyboard = 0;
+  vi.useRealTimers();
   act(() => root.render(null));
 });
 
@@ -133,6 +150,21 @@ it("leaves room above the keys for a long draft, keeps Queue and Stop separate a
   expect(host.querySelector("textarea")).toBe(field);
   expect(height()).toBe(closed);
   expect(all("mobile-composer-show-queue")).toHaveLength(0);
+});
+
+it("fits a wrapped mention at large text sizes when there is room above the keyboard", async () => {
+  phone.fontScale = 2.65;
+  room.keyboard = 300;
+  const value = "Ask @model(98000000-0000-4000-8000-000000000004/astra)";
+  await draw({ value });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing draft");
+  const line = parseFloat(getComputedStyle(field).minHeight);
+  expect(parseFloat(getComputedStyle(field).maxHeight)).toBeGreaterThanOrEqual(2 * line);
+
+  room.keyboard = 555;
+  await draw({ value });
+  expect(parseFloat(getComputedStyle(field).maxHeight)).toBe(line);
 });
 
 it("explains why a model is unavailable until the picker can open", async () => {
@@ -269,6 +301,382 @@ const inserts = {
   snippets: ["once more"],
   changeSnippet: vi.fn(),
 };
+
+const member = "98000000-0000-4000-8000-000000000001";
+const projectId = "98000000-0000-4000-8000-000000000002";
+const threadId = "98000000-0000-4000-8000-000000000003";
+const providerInstanceId = "98000000-0000-4000-8000-000000000004";
+const computer = { memberId: member, name: "Cabin" };
+const project = { projectId, name: "Research", mode: "work" };
+const target = {
+  driverKind: "codex",
+  displayName: "Personal",
+  providerInstanceId,
+  modelIds: ["swift"],
+  models: [{ id: "swift", label: "Swift" }],
+  reasoningByModel: { swift: ["low", "high"] },
+};
+const emptyCatalog = { computers: [], projects: [], targets: [] };
+const catalog = { ...emptyCatalog, computers: [computer], targets: [target] };
+const modelRow = "mobile-at-model-" + providerInstanceId + "/swift";
+
+it("puts the provider below the model at accessibility text sizes", async () => {
+  const authenticatedFetch = vi.fn(async () => Response.json(catalog));
+  const props = {
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const, threadId },
+    value: "@swift",
+  };
+  const labels = () => {
+    const container = Array.from(all(modelRow)[0]?.children ?? []).find((node) =>
+      node.textContent?.includes("Swift"),
+    );
+    if (!container) throw new Error("Missing model label");
+    expect(container.textContent).toContain("Personal");
+    return getComputedStyle(container).flexDirection;
+  };
+  await draw(props);
+  expect(labels()).toBe("row");
+  phone.fontScale = 2;
+  await draw(props);
+  expect(labels()).toBe("column");
+  expect(authenticatedFetch).toHaveBeenCalledOnce();
+});
+
+it("sizes an iOS pick from its visible words until the next keystroke, keeping the field", async () => {
+  platform.OS = "ios";
+  phone.fontScale = 2.65;
+  const authenticatedFetch = vi.fn(async () => Response.json(catalog));
+  const onChangeText = vi.fn<(text: string) => void>();
+  const props = {
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const, threadId },
+    onChangeText,
+  };
+  await draw({ ...props, value: "Ask @swift" });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing draft");
+  const limit = getComputedStyle(field).maxHeight;
+  await click(modelRow);
+  await click("mobile-at-reasoning-high");
+  const value = onChangeText.mock.calls[0]?.[0];
+  if (!value) throw new Error("No mention selected");
+  await draw({ ...props, value });
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(field.value).toBe("Ask @[Swift · Personal · high] ");
+  expect(getComputedStyle(field).position).toBe("absolute");
+  expect(getComputedStyle(field).maxHeight).not.toBe(limit);
+  expect(field.selectionStart).toBe(field.value.length);
+  expect(host.textContent).not.toContain(providerInstanceId);
+  await act(async () => enterText(field, field.value + "a"));
+  expect(getComputedStyle(field).position).not.toBe("absolute");
+  expect(getComputedStyle(field).maxHeight).toBe(limit);
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(onChangeText).toHaveBeenLastCalledWith(value + "a");
+});
+
+it("uses a narrow search only on the source host when a model is beyond the first page", async () => {
+  vi.useFakeTimers();
+  const requests: unknown[] = [];
+  const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(
+    async ({ body }) => {
+      const request = JSON.parse(String(body));
+      requests.push(request);
+      return Response.json(
+        request.search
+          ? catalog
+          : {
+              ...catalog,
+              targets: [{ ...target, modelIds: ["other"], models: [], omittedModels: 1 }],
+            },
+      );
+    },
+  );
+  await draw({
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat", threadId },
+    onChangeText: vi.fn(),
+    value: "Review @swift",
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(210);
+  });
+  expect(all(modelRow)).toHaveLength(1);
+  expect(requests).toEqual([
+    { mode: "chat", threadId },
+    { mode: "chat", threadId, search: "swift" },
+  ]);
+});
+
+it("mixes account, model and computer picks with bound files and keeps file metadata", async () => {
+  vi.useFakeTimers();
+  const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async ({ path }) =>
+    path === "/api/thread-mentions/agents"
+      ? Response.json({
+          ...catalog,
+          targets: [{ ...target, modelIds: ["swift", "swift.md-v2", "balanced"] }],
+        })
+      : Response.json({
+          status: "listed",
+          listing: {
+            kind: "work-file-listing",
+            threadId,
+            projectId,
+            entries: [{ kind: "file", path: "swift.md", byteLength: 18, origin: "untouched" }],
+            truncated: false,
+            observedAt: "2026-11-29T10:00:00.000Z",
+          },
+        }),
+  );
+  const transport = { hostId: "a", authenticatedFetch };
+  const onChangeText = vi.fn();
+  const onChooseFileMention = vi.fn();
+  const onSubmit = vi.fn();
+  const props = {
+    inserts: { ...inserts, transport },
+    agentMentionScope: { mode: "work" as const, threadId },
+    fileMentionScope: { mode: "work" as const, threadId, projectId },
+    fileMentionTransport: transport,
+    onChangeText,
+    onChooseFileMention,
+    onSubmit,
+  };
+  room.keyboard = 440;
+  await draw({ ...props, value: "Review @" });
+  // Move to the last model before the independent file response arrives.
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(210);
+  });
+  const list = all("mobile-at-mention-suggestions")[0];
+  if (!list) throw new Error("Missing suggestions");
+  expect(parseFloat(getComputedStyle(list).maxHeight)).toBeLessThanOrEqual(160);
+  expect(list.textContent).toContain("Personal");
+  expect(list.textContent).toContain("Swift");
+  expect(list.textContent).toContain("Cabin");
+  expect(list.textContent).toContain("swift.md");
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  });
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith(
+    "Review " +
+      formatAgentMention({ kind: "model", modelId: "balanced", providerInstanceId }) +
+      " ",
+  );
+  expect(onChooseFileMention).not.toHaveBeenCalled();
+  onChangeText.mockClear();
+  await draw({ ...props, value: "Review @swi" });
+  expect(all("mobile-file-mention-swift.md")).toHaveLength(0);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(210);
+  });
+  expect(all(modelRow)).toHaveLength(1);
+  expect(all("mobile-at-computer-" + member)).toHaveLength(0);
+  await click("mobile-file-mention-swift.md");
+  expect(onChooseFileMention).toHaveBeenCalledExactlyOnceWith("swift.md");
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith("Review @swift.md ");
+
+  // A complete filename beats a partial model name with the same prefix.
+  await draw({ ...props, value: "Review @swift.md" });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(210);
+  });
+  onChangeText.mockClear();
+  onChooseFileMention.mockClear();
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  });
+  expect(onChooseFileMention).toHaveBeenCalledExactlyOnceWith("swift.md");
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith("Review @swift.md ");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("opens a provider's models, lets hardware Return tag the provider itself and Escape dismiss", async () => {
+  const authenticatedFetch = vi.fn(async () => Response.json(catalog));
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  const props = {
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const },
+    value: "Ask @personal",
+    onChangeText,
+    onSubmit,
+  };
+  await draw(props);
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing composer");
+  const key = async (key: string) =>
+    act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+  expect(all(modelRow)).toHaveLength(1);
+  await key("Escape");
+  expect(all("mobile-at-mention-suggestions")).toHaveLength(0);
+  await draw({ ...props, value: "Ask @provider" });
+  expect(all(modelRow)).toHaveLength(0);
+  await key("Enter");
+  const value = "Ask " + formatAgentMention({ kind: "provider", providerInstanceId }) + " ";
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith(value);
+  expect(onSubmit).not.toHaveBeenCalled();
+  await draw({ ...props, value });
+  expect(field.value).toBe("Ask @[Personal] ");
+  expect(typedClaimFor("test", value).typedByPerson).toBe(true);
+  await act(async () => enterText(field, field.value + "now"));
+  expect(onChangeText).toHaveBeenLastCalledWith(value + "now");
+  await draw({ ...props, value, inserts: { ...inserts, pairingKey: "b" } });
+  expect(field.value).not.toContain("Personal");
+  expect(field.value).not.toContain(providerInstanceId);
+});
+
+it("reads only a picked computer and Project and binds its provider, model and reasoning", async () => {
+  const authenticatedFetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockResolvedValueOnce(Response.json(catalog))
+    .mockResolvedValueOnce(Response.json({ ...emptyCatalog, projects: [project] }))
+    .mockResolvedValueOnce(
+      Response.json({ ...emptyCatalog, targets: [{ ...target, displayName: "Remote" }] }),
+    );
+  const onChangeText = vi.fn();
+  const agentMentionScope = { mode: "code" as const, projectId: threadId };
+  const rememberAgentLabel = vi.fn();
+  const props = {
+    inserts: { ...inserts, rememberAgentLabel, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope,
+    onChangeText,
+  };
+  await draw({ ...props, value: "Check private text @cab" });
+  expect(authenticatedFetch).toHaveBeenCalledOnce();
+  await click("mobile-at-computer-" + member);
+  expect(host.textContent).not.toContain("Personal");
+  await click("mobile-at-project-" + projectId);
+  expect(host.textContent).toContain("Remote");
+  expect(all("mobile-at-destination")).toHaveLength(1);
+  await click(modelRow);
+  expect(onChangeText).not.toHaveBeenCalled();
+  await click("mobile-at-reasoning-high");
+  expect(
+    authenticatedFetch.mock.calls.map(([request]) => JSON.parse(String(request.body))),
+  ).toEqual([
+    agentMentionScope,
+    { ...agentMentionScope, member },
+    { ...agentMentionScope, member, destinationProjectId: projectId },
+  ]);
+  const tag = formatAgentMention({
+    kind: "model",
+    providerInstanceId,
+    modelId: "swift",
+    reasoning: "high",
+    destination: { member, projectId },
+  });
+  expect(rememberAgentLabel).toHaveBeenCalledExactlyOnceWith(
+    tag,
+    "@[Swift · Remote · high · Cabin / Research]",
+  );
+  const value = "Check private text " + tag + " ";
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith(value);
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing composer");
+  // Native reports content size; react-native-web obtains it from scrollHeight.
+  Object.defineProperty(field, "scrollHeight", { configurable: true, value: 66 });
+  await draw({ ...props, value });
+  expect(all("mobile-composer-tall")).toHaveLength(1);
+  expect(all("mobile-composer-tall")[0]?.querySelector("textarea")).toBe(field);
+  expect(
+    all("mobile-composer-tall")[0]?.querySelector('[data-testid="mobile-composer-send"]'),
+  ).toBeNull();
+  expect(field.value).toBe("Check private text @[Swift · Remote · high · Cabin / Research] ");
+  expect(field.selectionStart).toBe(field.value.length);
+  expect(all("mobile-at-mention-suggestions")).toHaveLength(0);
+  await act(async () => {
+    field.focus();
+    field.setSelectionRange(24, 24);
+    field.dispatchEvent(new Event("select", { bubbles: true }));
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await click("mobile-copy-agent-reference");
+  expect(copyText).toHaveBeenCalledExactlyOnceWith(tag);
+  expect(host.textContent).toContain("Copied");
+  await act(async () => enterText(field, field.value.replaceAll("]", "")));
+  expect(onChangeText).toHaveBeenLastCalledWith("Check private text  ");
+});
+
+it.each(["computer", "provider", "model"] as const)(
+  "keeps both destination IDs when tagging a linked %s without explicit reasoning",
+  async (kind) => {
+    const authenticatedFetch = vi
+      .fn<MobileRemoteTransport["authenticatedFetch"]>()
+      .mockResolvedValueOnce(Response.json(catalog))
+      .mockResolvedValueOnce(Response.json({ ...emptyCatalog, projects: [project] }))
+      .mockResolvedValueOnce(Response.json({ ...emptyCatalog, targets: [target] }));
+    const onChangeText = vi.fn();
+    await draw({
+      value: "Build on @computer",
+      inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+      agentMentionScope: { mode: "chat", threadId },
+      onChangeText,
+    });
+    await click("mobile-at-computer-" + member);
+    await click("mobile-at-project-" + projectId);
+    if (kind === "computer") await click("mobile-at-destination");
+    else if (kind === "provider") await click("mobile-at-provider-" + providerInstanceId);
+    else {
+      await click(modelRow);
+      await click("mobile-at-default");
+    }
+    const destination = { member, projectId };
+    const canonical = formatAgentMention(
+      kind === "computer"
+        ? { kind, destination }
+        : kind === "provider"
+          ? { kind, destination, providerInstanceId }
+          : { kind, destination, providerInstanceId, modelId: "swift" },
+    );
+    expect(onChangeText).toHaveBeenCalledExactlyOnceWith("Build on " + canonical + " ");
+  },
+);
+
+it("drops late computer choices across threads and never falls back to a different target", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const authenticatedFetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockResolvedValueOnce(Response.json(catalog))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json(catalog))
+    .mockResolvedValueOnce(Response.json({ ...emptyCatalog, projects: [project] }))
+    .mockResolvedValueOnce(Response.json(emptyCatalog));
+  const onChangeText = vi.fn();
+  const props = {
+    value: "@",
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const, threadId },
+    onChangeText,
+  };
+  await draw({ ...props, editable: false });
+  await draw({ ...props, inserts: { ...props.inserts, demo: true } });
+  await draw({ ...props, inserts: undefined });
+  expect(authenticatedFetch).not.toHaveBeenCalled();
+  await draw(props);
+  await click("mobile-at-computer-" + member);
+  expect(host.textContent).toContain("Loading");
+  await draw({ ...props, agentMentionScope: { mode: "chat", threadId: projectId } });
+  expect(authenticatedFetch.mock.calls[1]?.[0].signal?.aborted).toBe(true);
+  await act(async () => pending.resolve(Response.json({ ...emptyCatalog, projects: [project] })));
+  expect(host.textContent).not.toContain("Research");
+  await click("mobile-at-computer-" + member);
+  await click("mobile-at-project-" + projectId);
+  expect(host.textContent).toContain("No models are available");
+  expect(all("mobile-at-destination")).toHaveLength(0);
+  expect(all(modelRow)).toHaveLength(0);
+  expect(onChangeText).not.toHaveBeenCalled();
+});
 
 it("replaces only the selected words with a snippet, leaves the caret after it and never sends", async () => {
   const onChangeText = vi.fn();

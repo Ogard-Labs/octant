@@ -47,8 +47,10 @@ with an explanation. A draft targeting a future managed checkout refuses until
 that thread exists; it never remaps a dropped Project path into another checkout.
 Names retain spaces and Unicode; duplicate canonical references are inserted once.
 Draft edits and ordinary image attachments survive validation and refusal.
-Unknown `@` text stays ordinary text. `@` is the one composer
-picker in every composer: it lists the effective snapshot's available skills,
+Unknown `@` text stays ordinary text. The same picker offers
+[models, provider profiles and linked computers](thread-view.md#choosing-a-subagent-model-in-a-prompt)
+for helpers alongside the available files. On desktop and web it also lists
+the effective snapshot's available skills,
 effective plugin MCP servers, and connectors the person added (a disabled or
 untrusted item is absent), then the thread's provider's own skills and plugins
 its runtime listed on the observation (`mentions`; Codex's account skills and

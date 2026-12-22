@@ -154,9 +154,9 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
   const draftScope = useContext(NewTaskDraftScopeContext);
   const [draft, setDraft] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
-  // The quick start offers `@model` as every thread composer does, so the
-  // first message can name a subagent's route; it has no other `@` mentions.
+  // A first message can already name an agent's route.
   const atMenu = useComposerAtMenu({
+    agentScope: { mode: "chat", projectId: props.projectId },
     modelGroups: props.providerGroups,
     draft,
     onDraftChange: (next) => setDraft(next),
@@ -270,7 +270,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
                 }}
                 placeholder="Start a new thread…"
                 ref={input}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 value={draft}
               />
             }

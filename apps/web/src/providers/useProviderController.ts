@@ -2311,6 +2311,7 @@ export function useProviderController(options: ProviderControllerOptions) {
         ? undefined
         : {
             revision: threadNativeSetupRevision,
+            readAgentMentions: client.readAgentMentions,
             read: async (threadId: string) =>
               (await client.threadNativeSetup?.({ kind: "get", threadId }))?.choice ?? "inherit",
             change: async (

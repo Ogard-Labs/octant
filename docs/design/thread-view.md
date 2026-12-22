@@ -955,49 +955,62 @@ clear.
 
 ## Choosing a subagent model in a prompt
 
-Typing `@model` (or a prefix of it) offers **@model** as the first row of the
-`@` menu at the caret, and Enter on it opens a searchable picker. The row does
-not open the picker by itself, so a file mention that passes through `@model`
-while it is typed (`@models/schema.ts`) keeps the keyboard. The picker lists
-every model a ready (or degraded) configured provider serves that can run
-Octant's tools, the rule the host applies to a subagent's target; a model
-served by two configured providers appears twice, with each provider's logo
-and name.
-Choosing a row opens the reasoning choices advertised for that route (the
-model's `reasoning` or `effort` values), including **Provider default**; a
-model that advertises none is inserted at once. Enter inserts the selection.
-Escape dismisses the picker and preserves the draft. Every thread composer
-and the Chat Project quick start offer it.
+Type `@` at a word boundary to search the eligible models, configured provider
+profiles and directly linked computers alongside the composer's other
+[mentions](thread-messaging.md). This works in existing threads, first messages
+and the Chat Project quick start. The [phone](mobile-maturity.md) shares the
+agent choices and adds files in bound Work and Code threads. A computer is
+the one that runs the helper. The thread stays where it is.
 
-The composer renders the selection inline as **provider logo – model –
-reasoning**. The provider's name is the chip's accessible name and its tooltip,
-and stands in for the logo when the provider has none. Activating the chip
-reopens the picker with its current values. The prompt holds the selection as
-plain text, `@model(<provider instance id>/<model id>, reasoning=<value>)`,
-so copying it preserves the exact provider instance, model ID and optional
-reasoning setting, and pasting a valid tag restores the chip. Omitting
-reasoning selects the provider default. The caret and deletion treat a chip as
-one unit.
+- An empty query mixes kinds. A model name finds a row per provider profile,
+  with the logo, model and profile name together. Searching a provider offers
+  the profile itself and its models. `@name:profile` narrows a model search.
+  A short identifier distinguishes repeated names. A matching file shows its
+  filename and containing path. Keep exact paths and existing shortcuts easy
+  to select even when many models match.
+- `@model`, `@provider` and `@computer` narrow the agent results. On desktop
+  and web the **@model** shortcut still opens the searchable model picker on
+  selection. A prefix alone never takes the keyboard away from a path such
+  as `@models/schema.ts`. Up and Down move the highlight, Enter or Tab chooses
+  the active suggestion and Escape dismisses without editing. Preserve a
+  deliberate highlight across late results and let the input method finish
+  composing before handling a key.
+- Choosing a model offers the advertised reasoning values and **Provider
+  default**. A model with no choices goes straight into the draft. Choosing a
+  provider leaves the model open within that profile.
+- Choosing a computer loads its available Work and Code Projects. Choose a
+  Project even if only one is offered. Once it reports eligible targets,
+  **Use this computer** leaves routing to the destination, or a provider or
+  model can be chosen there. Show the computer and Project in the same chip.
+  Never use the current computer's account for a remote ID. Dismissal, an
+  offline link or an empty list leaves the draft intact.
 
-A tag qualifies the subagent requested in the prompt. The parent thread keeps
-its model. At launch the host resolves the exact configured provider instance
-and model and validates any explicit reasoning setting against the values that
-model advertises; an explicit route never falls back to another one. A chip
-whose choice is unavailable (provider removed or not ready, model gone,
-reasoning no longer offered) is outlined as needing attention and says why in
-its name and tooltip, so the person can revise it before sending. Sending is
-not blocked: the launch refuses the unavailable route, and the delegation tool
-tells the parent agent to report which choice is unavailable rather than pick
-another route. The child thread identifies the selected provider, model and
-reasoning setting in its row.
+Store the exact selection in plain text. Existing
+`@model(<provider instance id>/<model id>, reasoning=<value>)` references
+remain valid with or without reasoning. A profile is `@provider(<provider
+instance id>)`. Both accept the suffix `, member=<computer id>, project=<Project
+id>` inside the parentheses. A destination alone is `@computer(<computer id>,
+project=<Project id>)`. The two destination IDs always travel together. A
+partial address stays plain text. A complete address cannot double as a plugin
+or tracker reference.
 
-Every composer's prompt is an editable element rather than a text field so the
-chip can sit in the text (maintainer decision, 2026-11-23). It keeps a text
-field's behavior for callers: its value is the plain-text prompt, Enter and
-Shift+Enter, paste (as plain text), copy, cut and undo work as in a text
-field, and a label names it. Rejected: a chip row above a text field with the
-tag kept as text (not inline), and a styled highlight behind the tag text (no
-logo or names).
+On desktop and web the prompt remains an editable element so the chip sits
+in the sentence (maintainer decision, 2026-11-23). It keeps text-field
+behavior for Enter, Shift+Enter and a labelled, plain-text value. Render a
+single chip with the logo or profile name, model, explicit reasoning and
+chosen destination. Name the profile and reasoning default in the accessible
+label and tooltip when omitted from the chip.
+Activating it reopens the picker.
+Copy, cut, paste, undo, queues and sent messages preserve the exact reference.
+The caret and deletion treat a chip as one unit. Show a known unavailable
+local selection with an outline and a reason. A pasted or restored destination
+can use short IDs until names are known. Display alone never contacts a link.
+
+A tag qualifies the requested helper, leaving the lead model unchanged.
+Choosing a row sends nothing and grants no authority. Sending remains possible
+if a route has gone away. The lead checks the selection and reports an
+unavailable choice. [Agent runs](agent-runs.md) revalidate each explicit route
+at launch. A mention starts no work by itself.
 
 ## Mentioning a thread in a prompt
 

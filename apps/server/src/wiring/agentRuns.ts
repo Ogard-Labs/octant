@@ -1,7 +1,9 @@
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
+  enabledModes,
   isAgentRunActiveStatus,
+  readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   workThreadAccessOf,
 } from "@octant/domain";
@@ -100,6 +102,7 @@ import {
   type RemoteAgentRunDelegationPort,
 } from "../agentRun/agentRunManagedTools";
 import { filterCapabilityTargets } from "../agentRun/agentRunDelegation";
+import { agentMentionTargets, createAgentMentionSearch } from "../agentRun/agentMentionCatalog";
 import {
   answerChildQuestionAsAgent,
   childQuestion,
@@ -476,6 +479,20 @@ export function devicePartOfAgentRunParent(input: {
   } catch {
     return undefined;
   }
+}
+
+/** Resolve Full devices from host records. A restricted device never falls through to a window. */
+export function authorizeScopedAgentRunCreation(
+  input: Omit<Parameters<typeof authorizeAgentRunCreation>[0], "deviceParent"> &
+    Pick<AuthorityWiring, "isPairedDeviceScope" | "isRestrictedDeviceScope">,
+) {
+  const scope = decodeWindowId(input.windowId);
+  if (!input.isPairedDeviceScope(scope)) return authorizeAgentRunCreation(input);
+  if (input.isRestrictedDeviceScope(scope)) return undefined;
+  const deviceParent = devicePartOfAgentRunParent(input);
+  return deviceParent === undefined
+    ? undefined
+    : authorizeAgentRunCreation({ ...input, deviceParent });
 }
 
 /**
@@ -868,6 +885,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
     | "selectCodeConversation"
+    | "workCoordinatorProjection"
     | "workThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
@@ -1208,10 +1226,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // the child's own run and the parent's grant, window and tools on each call,
   // and every area that contributes an inherited tool builds it from that.
   const parentToolFacts = (
-    run: AgentRun,
+    id: string,
+    mode: OctantMode,
+    forComposer = false,
   ): ReturnType<Parameters<typeof createAgentRunChildToolHosts>[0]["parent"]> => {
     try {
-      const id = String(run.parentThreadId);
       const carries = (
         thread: { readonly providerInstanceId: ProviderInstanceId; readonly modelId: unknown },
         level?: AppToolThreadLevel,
@@ -1221,7 +1240,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           String(thread.modelId),
           level,
         ) === true;
-      switch (run.routingReceipt.mode) {
+      switch (mode) {
         case "chat": {
           const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(id));
           return thread?.lifecycle === "active"
@@ -1230,31 +1249,51 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }
         case "work": {
           const thread = workThreadProjection.read(decodeWorkThreadId(id));
-          return thread?.lifecycle === "active"
-            ? {
-                toolConstraints: [],
-                inPlan: (runningWorkTurnAccess(id) ?? thread.access) === "plan",
-                // The level the lead's own gate judges, Strict included.
-                carriesTools: carries(
-                  thread,
-                  appToolLevelForThread(persistence, thread, resolveThreadStrict(id)),
-                ),
-              }
-            : undefined;
+          if (thread?.lifecycle !== "active") return undefined;
+          const strict = resolveThreadStrict(id);
+          // Before a turn starts its live grant has no running level to
+          // clamp to. A Strict coordinator's own next turn runs in Plan.
+          const coordinatorPlan =
+            forComposer &&
+            strict &&
+            readsAsWorkCoordinator({
+              thread,
+              designation: deps.workCoordinatorProjection.readDesignation(thread.projectId),
+            });
+          return {
+            toolConstraints: [],
+            inPlan: coordinatorPlan || (runningWorkTurnAccess(id) ?? thread.access) === "plan",
+            // The level the lead's own gate judges, Strict included.
+            carriesTools: carries(
+              thread,
+              appToolLevelForThread(
+                persistence,
+                coordinatorPlan ? { ...thread, access: "plan" } : thread,
+                strict,
+              ),
+            ),
+          };
         }
         case "code": {
           const thread = persistence.readCodeThread(decodeCodeThreadId(id));
-          return thread?.lifecycle === "active"
-            ? {
-                toolConstraints: thread.toolConstraints ?? [],
-                inPlan: codeParentActiveTurn(thread).executionPolicy === "plan",
-                // The level the lead's own gate judges, Strict included.
-                carriesTools: carries(
-                  thread,
-                  appToolLevelForThread(persistence, thread, resolveThreadStrict(id)),
-                ),
-              }
-            : undefined;
+          if (thread?.lifecycle !== "active") return undefined;
+          const strict = resolveThreadStrict(id);
+          if (forComposer && strict && process.platform === "win32") return undefined;
+          const coordinatorPlan =
+            forComposer && strict && coordinatorWorkersHolder.isCoordinator?.(id) === true;
+          return {
+            toolConstraints: thread.toolConstraints ?? [],
+            inPlan: coordinatorPlan || codeParentActiveTurn(thread).executionPolicy === "plan",
+            // The level the lead's own gate judges, Strict included.
+            carriesTools: carries(
+              thread,
+              appToolLevelForThread(
+                persistence,
+                coordinatorPlan ? { ...thread, executionPolicy: "plan" } : thread,
+                strict,
+              ),
+            ),
+          };
         }
       }
     } catch {
@@ -1269,7 +1308,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         String(modelId),
         { executionPolicy },
       ) === true,
-    parent: parentToolFacts,
+    parent: (run) => parentToolFacts(String(run.parentThreadId), run.routingReceipt.mode),
     window: (run) => {
       const owner = agentRunRequestOwner(run);
       return owner === undefined ? undefined : decodeWindowId(owner);
@@ -1627,6 +1666,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   const agentRunProcessSupervisor = options.agentRunProcessSupervisor ?? agentRunSessionSupervisor;
   const retryResourceWaiters = () => agentRunOrchestration.retryResourceWaiters();
+  const parentPaused = (id: string) => {
+    const status = nativeHarnessSessions.read(id)?.session.status;
+    return (
+      status === "paused-by-user" ||
+      status === "paused-by-advisor" ||
+      status === "recovery-required"
+    );
+  };
   const agentRunOrchestration = new AgentRunOrchestrationService({
     persistence: agentRunPersistence,
     capacity: createInMemoryCapacityPort(
@@ -1685,15 +1732,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     parentSessions: {
       // The same rule `octant_agents` refuses by: a draining host, a paused
       // session, or one a restart left needing a check starts no queued child.
-      isHeld: (parentThreadId) => {
-        if (hostDrain.refusal() !== undefined) return true;
-        const status = nativeHarnessSessions.read(String(parentThreadId))?.session.status;
-        return (
-          status === "paused-by-user" ||
-          status === "paused-by-advisor" ||
-          status === "recovery-required"
-        );
-      },
+      isHeld: (parentThreadId) =>
+        hostDrain.refusal() !== undefined || parentPaused(String(parentThreadId)),
     },
   });
   // Admits the subagents a thread's agent delegates through
@@ -1748,11 +1788,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       };
     },
     authorizeCreation: ({ parentThreadId, windowId }) =>
-      authorizeAgentRunCreation({
+      authorizeScopedAgentRunCreation({
         persistence,
-        workThreadProjection: workThreadProjection,
+        workThreadProjection,
         parentThreadId,
         windowId,
+        isPairedDeviceScope,
+        isRestrictedDeviceScope,
         codeSessionAuthority,
         activeTurn: codeParentActiveTurn,
         liveTurnProvider: (threadId) => liveTurns.connection(threadId)?.providerInstanceId,
@@ -1873,10 +1915,21 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readonly projectId?: ProjectId;
     readonly search?: string;
     readonly ceiling?: WorkAccess;
+    readonly forComposer?: true;
   }) => {
     const executionPolicy =
       input.ceiling === undefined ? undefined : workThreadAccessOf(input.ceiling).executionPolicy;
     const raw = agentRunTargetsFor(input.projectId, executionPolicy);
+    if (input.forComposer) {
+      return {
+        targets: agentMentionTargets(
+          raw.targets,
+          input.search,
+          persistence.readProviderDefaults().hiddenModels,
+        ),
+        unavailableTargets: [],
+      };
+    }
     return filterCapabilityTargets(raw.targets, raw.unavailable, input.search);
   };
   const nativeHarnessRoutingStore = new NativeHarnessRoutingStore({
@@ -1912,6 +1965,24 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     >;
     remoteDelegation?: RemoteAgentRunDelegationPort;
   } = {};
+  const agentRunRouteAuthority = createAgentRunRouteAuthority({
+    persistence,
+    workThreadProjection,
+    isPairedDeviceScope,
+    isRestrictedDeviceScope,
+  });
+  const agentMentionSearch = createAgentMentionSearch({
+    persistence,
+    admission: agentRunAdmission,
+    isPersonDevice: (scope) => isPairedDeviceScope(scope) && !isRestrictedDeviceScope(scope),
+    modeEnabled: (mode) =>
+      enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+        mode,
+      ),
+    parentTools: (id, mode) => (parentPaused(id) ? undefined : parentToolFacts(id, mode, true)),
+    localTargets: (input) => readHostCapabilities({ ...input, forComposer: true }).targets,
+    linked: () => computerLinksHolder.remoteDelegation,
+  });
   const structuredOutputs = new StructuredOutputStore();
   // Which parent turn `wait` told about which helper's pending question; a
   // report ends when its question settles, however it settled.
@@ -2127,14 +2198,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           nativeHarnessSessions.recordRouteDecision(input.parentThreadId, decision);
         },
       },
-      isPaused: () => {
-        const status = nativeHarnessSessions.read(input.parentThreadId)?.session.status;
-        return (
-          status === "paused-by-user" ||
-          status === "paused-by-advisor" ||
-          status === "recovery-required"
-        );
-      },
+      isPaused: () => parentPaused(input.parentThreadId),
       // The person's answer for the thread, journaled, lifts the gate for the
       // rest of the thread; Full access never has one to lift.
       isTainted: () =>
@@ -2146,9 +2210,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ) && !threadStandingAnswers.covers(input.parentThreadId, "delegation", true),
       ...(askMarkedDelegation === undefined ? {} : { askMarkedDelegation }),
       authorizeCancel: (run) =>
-        authorizeAgentRunCancellation({
-          persistence,
-          workThreadProjection: workThreadProjection,
+        agentRunRouteAuthority.authorizeCancellation({
           run,
           windowId: input.windowId,
         }),
@@ -2393,12 +2455,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     // own thread stores and the window's own workspace (or, for the person's
     // own paired device, the thread's active Project), never from a scope
     // the caller supplied.
-    ...createAgentRunRouteAuthority({
-      persistence,
-      workThreadProjection,
-      isPairedDeviceScope,
-      isRestrictedDeviceScope,
-    }),
+    ...agentRunRouteAuthority,
     coordinatorWorkers: (coordinatorThreadId) =>
       coordinatorWorkersHolder.read?.(coordinatorThreadId),
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
@@ -2499,6 +2556,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     nativeHarnessRoutingStore,
     computerLinksHolder,
     readHostCapabilities,
+    agentMentionSearch,
     helperQuestions,
     runtimeOutsideContentMarks,
     sideTasks,

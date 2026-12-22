@@ -254,16 +254,20 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
 function parentWorkAccess(
   options: AgentRunDelegationOptions,
   requestedLevel?: AgentRunHelperLevel,
+  operation?: "delegate",
 ):
   | { readonly ok: true; readonly level: WorkAccess }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
   const authorized = authorizeParentForRemoteHelper(options);
   if (!authorized.ok) return authorized;
-  if (authorized.parent.helperRunRefusal !== undefined) {
+  const refusal =
+    authorized.parent.helperRunRefusal ??
+    (operation === "delegate" ? authorized.parent.newDelegationRefusal : undefined);
+  if (refusal !== undefined) {
     return {
       ok: false,
       reason: "helper-runs-refused",
-      message: authorized.parent.helperRunRefusal,
+      message: refusal,
     };
   }
   if (options.mode === "chat") {
@@ -375,7 +379,8 @@ export async function remoteDelegationCapabilities(input: {
     return { ok: false, message: authorized.message };
   }
   const callerLevel = authorized.ceiling;
-  const refused = authorized.parent.helperRunRefusal !== undefined;
+  const refused =
+    (authorized.parent.helperRunRefusal ?? authorized.parent.newDelegationRefusal) !== undefined;
   if (port.remote.capabilities === undefined) {
     return { ok: false, message: "That computer does not support capability inspection yet." };
   }
@@ -533,7 +538,7 @@ export async function startRemoteAgentRunDelegation(input: {
       message: "This thread is paused and cannot start helpers.",
     };
   }
-  const levelDecision = parentWorkAccess(options, input.level);
+  const levelDecision = parentWorkAccess(options, input.level, "delegate");
   if (!levelDecision.ok) {
     return {
       ok: false,

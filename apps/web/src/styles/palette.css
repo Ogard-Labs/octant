@@ -35,6 +35,17 @@
   padding-inline: var(--oct-menu-row-inset);
 }
 
+.chat-composer__command-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-composer__command-title + .chat-composer__command-meta {
+  max-width: 48%;
+}
+
 /* Commands stand under their group's label, the navigation group role, said
    once per group (maintainer request, 2026-11-29). */
 .chat-composer__command-group {

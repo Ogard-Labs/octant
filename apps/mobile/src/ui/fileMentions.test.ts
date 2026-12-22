@@ -28,15 +28,29 @@ describe("composer @ file mention detection and insertion", () => {
     expect(activeFileMentionQuery("plain text")).toBeUndefined();
   });
 
+  it("uses the whole token when the caret is within a name", () => {
+    expect(activeFileMentionQuery("Ask @swift, too", 7)).toEqual({
+      start: 4,
+      end: 10,
+      query: "swift",
+    });
+    expect(activeFileMentionQuery("See @src/App.tsx.", 9)?.query).toBe("src/App.tsx");
+  });
+
   it("inserts the chosen relative path with a trailing space without disturbing surrounding words", () => {
     const draft = "Check @app and fix it";
     const active = activeFileMentionQuery(draft, 10);
     expect(active).toEqual({ start: 6, end: 10, query: "app" });
     if (active === undefined) throw new Error("Expected active mention");
-    expect(applyFileMention(draft, active, "src/App.tsx")).toBe("Check @src/App.tsx and fix it");
-    expect(applyFileMention("Check @app", { start: 6, end: 10, query: "app" }, "src/App.tsx")).toBe(
-      "Check @src/App.tsx ",
-    );
+    expect(applyFileMention(draft, active, "src/App.tsx")).toEqual({
+      draft: "Check @src/App.tsx and fix it",
+      caret: "Check @src/App.tsx ".length,
+    });
+    expect(applyFileMention("Check @app", active, "src/App.tsx").draft).toBe("Check @src/App.tsx ");
+    expect(applyFileMention("Check @app, too", active, "src/App.tsx")).toEqual({
+      draft: "Check @src/App.tsx, too",
+      caret: "Check @src/App.tsx".length,
+    });
   });
 
   it("records unique picked paths up to the contract limit and prunes paths removed from the draft", () => {

@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
@@ -20,7 +21,8 @@ vi.mock("../../ui/useScreenReader", () => ({
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
-vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+const copyText = vi.hoisted(() => vi.fn(async (_value: string) => true));
+vi.mock("expo-clipboard", () => ({ setStringAsync: copyText }));
 vi.mock("../../../design-system", async () => ({
   ...(await import("../../../design-system/theme")),
   ...(await import("../../../design-system/tokens")),
@@ -52,6 +54,7 @@ const turn = (index: number): MobileCodeConversationTurn => ({
 function render(
   turns: ReadonlyArray<MobileCodeConversationTurn>,
   onContinueOnDesktop?: (turnId: string) => void,
+  agentLabels?: ReadonlyMap<string, string>,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -68,6 +71,7 @@ function render(
           codeConversation: { turns, hasEarlier: false, hasLater: false } as never,
           replyDetail: "low",
           onContinueOnDesktop,
+          agentLabels,
           turnActionsFor: () => [
             {
               id: "fork",
@@ -85,6 +89,30 @@ function render(
 }
 
 describe("message actions in a long thread", () => {
+  it("keeps picked computer and Project names in a sent bubble and copies the exact route", async () => {
+    accessibility.screenReader = true;
+    const tag =
+      "@computer(98000000-0000-4000-8000-000000000001, project=98000000-0000-4000-8000-000000000002)";
+    const prompt = "Build on " + tag;
+    const labels = new Map([[tag, "@[Cabin / Research]"]]);
+    const host = render([{ ...turn(1), prompt }], undefined, labels);
+    expect(host.textContent).toContain("Build on @[Cabin / Research]");
+    expect(host.textContent).not.toContain("98000000");
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenCalledWith(prompt);
+  });
+
+  it("shows short references while Copy keeps the original prompt", async () => {
+    accessibility.screenReader = true;
+    const provider = "ff000000-0000-4000-8000-000000000456";
+    const prompt = "Review @model(" + provider + "/swift)";
+    const host = render([{ ...turn(1), prompt }]);
+    expect(host.textContent).toContain("swift");
+    expect(host.textContent).not.toContain(provider);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenCalledWith(prompt);
+  });
+
   it.each(["chat", "work", "code"])(
     "withholds %s message menus and accessible actions until the live read",
     (mode) => {
@@ -148,6 +176,65 @@ describe("message actions in a long thread", () => {
       }
     },
   );
+
+  it("renders and copies a streamed Chat reply as one answer across fragment boundaries", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const draw = (outcome: "streaming" | "completed", tail: string) => {
+      const reply = ["SIL", "VER-OT", "TER-417\n\n```octant-", tail].map((body, index) => ({
+        body,
+        parts: resolveChatMessageParts({ role: "assistant", body }),
+        role: "assistant",
+        contentId: `answer-${index}`,
+        digest: String(index),
+      }));
+      const view = {
+        thread: { id: "chat" },
+        turns: [
+          {
+            id: "t1",
+            userMessageRef: { contentId: "question" },
+            attempts: [{ outcome, responseRefs: reply }],
+          },
+        ],
+        contents: [
+          { contentId: "question", role: "user", body: "Ask the other computer" },
+          ...reply.toReversed(),
+        ],
+        attachments: [],
+        citations: [],
+        workItems: [],
+      };
+      act(() =>
+        root.render(
+          createElement(
+            ThemeProvider,
+            null,
+            createElement(ThreadTranscript, {
+              chat: { view } as never,
+              workTurns: undefined,
+              codeConversation: undefined,
+              focus: { turnId: "t1", message: { role: "assistant", contentId: "answer-2" } },
+              allowProductMutations: true,
+              turnActionsFor: () => [],
+              replyDetail: "low",
+            }),
+          ),
+        ),
+      );
+      const focused = host.querySelector('[data-testid="mobile-thread-focused-message"]');
+      expect(focused?.textContent).toContain("SILVER-OTTER-417");
+      expect(host.textContent).not.toMatch(/octant-|suggestions/);
+      expect(host.querySelector('[data-testid="mobile-message-answer-0"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="mobile-message-answer-1"]')).toBeNull();
+    };
+    draw("streaming", "follow");
+    draw("completed", 'follow-ups\n{"suggestions":[]}\n```');
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenLastCalledWith("SILVER-OTTER-417");
+  });
 
   it("shows only committed Tools off text and paging without turn or retry actions", () => {
     const host = document.createElement("div");
@@ -388,9 +475,6 @@ describe("loading earlier turns", () => {
     expect(rows.map((row) => row.key)).toContain("chat:m1");
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
     const replies = changedRows(rows, { key: "chat:m1", status: "streaming" });
-    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([
-      ["chat:m2", "message"],
-      ["chat:m3", "completed"],
-    ]);
+    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([["chat:m2", "completed"]]);
   });
 });

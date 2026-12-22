@@ -1,5 +1,14 @@
 import type { TrackerMention } from "@octant/contracts";
 import {
+  findAgentMentions,
+  maskAgentMentions,
+  type AgentMentionMatch,
+} from "@octant/domain/agent-mentions";
+import {
+  useAgentLabels,
+  useThreadNativeSetupServices,
+} from "../providers/ThreadNativeSetupContext";
+import {
   findSentThreadMentions,
   findTrackerMentionSpans,
   maskTrackerMentions,
@@ -11,6 +20,35 @@ import { useThreadReferences } from "../threadReferences/useThreadReferences";
 import { useTrackerReferenceResolutions } from "../tracker/TrackerReferenceContext";
 import { renderWithTrackerReferences } from "../tracker/TrackerReferenceText";
 import { renderPromptTokens } from "./promptTokens";
+
+/** Do not contact a linked computer to draw a message, even on first load. */
+function SentAgentMention({ match }: { readonly match: AgentMentionMatch }) {
+  const services = useThreadNativeSetupServices();
+  const picked = useAgentLabels()?.destinations?.get(match.text);
+  const { tag } = match;
+  const parts: string[] = [];
+  if (tag.kind === "model") {
+    parts.push(picked?.account?.kind === "model" ? picked.account.modelName : tag.modelId);
+  }
+  if (tag.kind !== "computer") {
+    const provider =
+      tag.destination === undefined
+        ? services?.instances.find((item) => String(item.id) === tag.providerInstanceId)
+            ?.displayName
+        : picked?.account?.providerName;
+    parts.push(provider ?? `Provider …${tag.providerInstanceId.slice(-6)}`);
+  }
+  if (tag.kind === "model" && tag.reasoning) parts.push(tag.reasoning);
+  if (tag.destination !== undefined) {
+    parts.push(picked?.computer.name ?? `Computer …${tag.destination.member.slice(-6)}`);
+    parts.push(picked?.project.name ?? `Project …${tag.destination.projectId.slice(-6)}`);
+  }
+  return (
+    <span className="prompt-token prompt-token--agent" data-prompt-token="agent" title={match.text}>
+      @{parts.join(" · ")}
+    </span>
+  );
+}
 
 /**
  * A message's text with its tracker tags and what it mentioned as chips. The
@@ -24,9 +62,7 @@ export function SentMentionText(props: {
   readonly trackerMentions: ReadonlyArray<TrackerMention>;
 }) {
   const { text } = props;
-  const { spans, byIdentity } = useTrackerReferenceResolutions(
-    maskTrackerMentions(text, props.trackerMentions),
-  );
+
   const references = useThreadReferences();
   const threads = findSentThreadMentions(
     text,
@@ -63,6 +99,21 @@ export function SentMentionText(props: {
           },
         ];
   });
+  // A model ID can itself look like an issue key. Keep these characters
+  // out of tracker lookup and preserve all other offsets in the prompt.
+  const mentions = [...threads, ...items];
+  const agents = findAgentMentions(text).filter(
+    (match) => !mentions.some((item) => item.start < match.end && match.start < item.end),
+  );
+  const masked = maskAgentMentions(maskTrackerMentions(text, props.trackerMentions), agents);
+  for (const match of agents) {
+    mentions.push({
+      start: match.start,
+      end: match.end,
+      chip: <SentAgentMention key={`agent-${match.start}`} match={match} />,
+    });
+  }
+  const { spans, byIdentity } = useTrackerReferenceResolutions(masked);
   const between = (start: number, end: number): ReactNode =>
     renderWithTrackerReferences(
       text.slice(start, end),
@@ -74,7 +125,7 @@ export function SentMentionText(props: {
     );
   const parts: ReactNode[] = [];
   let cursor = 0;
-  for (const mention of [...threads, ...items].sort((left, right) => left.start - right.start)) {
+  for (const mention of mentions.sort((left, right) => left.start - right.start)) {
     parts.push(
       <Fragment key={`text-${String(cursor)}`}>{between(cursor, mention.start)}</Fragment>,
       mention.chip,

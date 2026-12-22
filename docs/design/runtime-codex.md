@@ -421,6 +421,13 @@ about 780 KB. Every `thread/resume` asks for `excludeTurns` from `0.143.0`
 turns and a thread whose history held such an image could not be resumed
 again. An older release is not asked, and resumes as before.
 
+**Installed plugin discovery.** Codex returns the entire installed plugin
+catalog in one response. With codex-cli 0.179.0 a 1.56 MiB catalog closed the
+connection during discovery, leaving Chat unable to offer linked helpers.
+While a `plugin/installed` request is pending, Octant can buffer up to 4 MiB
+for its reply. Only a successful response matching that request ID gets the
+extra room. Other replies, errors and notifications retain the normal limit.
+
 **Codex background compaction** (built). With the person's Background
 compaction switch on, a thread on codex-cli 0.177.4 or later carries
 `features.async_compaction = true` and `suppress_unstable_features_warning =

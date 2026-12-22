@@ -1,3 +1,4 @@
+import { atMentionTail, insertAtMentionText } from "@octant/domain/agent-mentions";
 import { MAX_FILE_MENTIONS_PER_TURN } from "@octant/contracts";
 
 export interface ActiveFileMention {
@@ -12,7 +13,7 @@ export interface ActiveFileMention {
 const VALID_MENTION_QUERY = /^[^\s@]*$/;
 
 /**
- * Finds an active `@file` mention token at the caret (or end of draft).
+ * Finds an active `@` mention token at the caret (or end of draft).
  * Requires `@` to stand at the start of the text or right after whitespace so
  * email addresses like `name@example.com` do not open the file picker.
  */
@@ -27,7 +28,10 @@ export function activeFileMentionQuery(
   if (atIndex > 0 && !/\s/.test(prefix[atIndex - 1] ?? "")) return undefined;
   const query = prefix.slice(atIndex + 1);
   if (!VALID_MENTION_QUERY.test(query)) return undefined;
-  return { start: atIndex, end: clamped, query };
+  // A tap can put the caret midway through a name. Replace the whole name,
+  // leaving punctuation and the next word in place.
+  const rest = atMentionTail(draft, clamped);
+  return { start: atIndex, end: clamped + rest.length, query: query + rest };
 }
 
 /**
@@ -38,11 +42,8 @@ export function applyFileMention(
   draft: string,
   active: ActiveFileMention,
   relativePath: string,
-): string {
-  const before = draft.slice(0, active.start);
-  const after = draft.slice(active.end);
-  const needsSpace = after.length === 0 || !/^\s/.test(after);
-  return `${before}@${relativePath}${needsSpace ? " " : ""}${after}`;
+): { readonly draft: string; readonly caret: number } {
+  return insertAtMentionText(draft, active, "@" + relativePath);
 }
 
 function escapeRegExp(value: string): string {
