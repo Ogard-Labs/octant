@@ -53,7 +53,10 @@ and a proxy that holds the certificates. The person sets one domain, such as
   would share one limit.
 - Mail and OpenID Connect secrets are read from the environment or secret files.
   They are never stored in its database, answered or logged. Mail is sent only
-  over TLS, except to a mail server on the same computer.
+  over TLS, except to a mail server on the same computer. It goes through a mail
+  server the person names, or through Resend when they give an API key. Neither
+  is set by default. The mail service can read the codes it carries, so whoever
+  controls the sending account can sign in as any address on the list.
 - Several people may use one Connect service. Each sees only their own
   computers, devices and profile. Nothing is shared between accounts.
 
