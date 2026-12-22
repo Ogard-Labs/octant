@@ -127,7 +127,12 @@ function paragraphRuns(
  * A plain text edit needs exactly one possible owner, even for repeated
  * text or insertions on a style boundary.
  */
-function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[]): void {
+function editParagraph(
+  paragraph: OfficeNode,
+  next: string,
+  edits: OfficeEdit[],
+  allowJoining = true,
+): void {
   const prefix = paragraph.name === "w:p" ? "w" : "a";
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
@@ -142,7 +147,8 @@ function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[])
   let groupStart = 0;
   let change: readonly TextRun[] | undefined;
   for (const [index, run] of runs.entries()) {
-    if (run.format !== undefined && run.format === runs[index + 1]?.format) continue;
+    if (allowJoining && run.format !== undefined && run.format === runs[index + 1]?.format)
+      continue;
     const tail = text.length - run.end;
     if (prefixLength >= groupStart && suffixLength >= tail && groupStart + tail <= next.length) {
       requireOffice(!change);
@@ -221,8 +227,7 @@ export function reviseWord(file: OfficePackage, content: string): void {
   file.edit(path, edits);
 }
 
-function shapeText(shape: OfficeNode): OfficeNode[] {
-  const body = officeChild(shape, "p:txBody");
+function shapeText(body: OfficeNode): OfficeNode[] {
   return body.children.filter(
     (child) =>
       child.name === "a:p" &&
@@ -285,11 +290,19 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       const type = placeholders[0]?.attributes.get("type");
       if (type !== "title" && type !== "ctrTitle" && type !== "body") continue;
       const before = edits.length;
-      for (const paragraph of shapeText(shape)) {
+      const body = officeChild(shape, "p:txBody");
+      // Default and level-specific list styles can supply links to runs with
+      // no explicit properties. Keep the runs separate if any level does.
+      const plainList = body.children.every(
+        (child) =>
+          child.name !== "a:lstStyle" ||
+          [...officeDescendants(child, "a:defRPr")].every(plainDrawingFormat),
+      );
+      for (const paragraph of shapeText(body)) {
         const line = type === "body" ? next.bullets[bullet++] : title;
         requireOffice(line !== undefined);
         if (type !== "body") title = undefined;
-        editParagraph(paragraph, line, edits);
+        editParagraph(paragraph, line, edits, plainList);
       }
       if (edits.length !== before) {
         const shapeId = Number(officeAttribute(officeChild(nonVisual, "p:cNvPr"), "id"));

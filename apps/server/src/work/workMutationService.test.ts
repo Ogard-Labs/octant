@@ -1140,6 +1140,27 @@ describe("WorkMutationService", () => {
 
     const linked =
       '<a:rPr><a:hlinkClick action="ppaction://hlinkshowjump?jump=nextslide"/></a:rPr>';
+    it.each(["a:defPPr", "a:lvl1pPr"])(
+      "preserves a hyperlink inherited from the text body's %s defaults",
+      async (level) => {
+        const parts = presentationParts();
+        const defaults = linked.replaceAll("a:rPr", "a:defRPr");
+        substitute(
+          parts,
+          slidePath,
+          "<a:lstStyle/><a:p>" + originalBody,
+          `<a:lstStyle><${level}>${defaults}</${level}></a:lstStyle><a:p>` + splitBody(),
+        );
+        const file = await open("pptx", parts);
+        expect(await file.revise("# First\n- Sales\n---\n# Last\n- Fixed")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+        expect(await file.revise("# First\n- Revenue!\n---\n# Last\n- Fixed")).toBe("revised");
+        substitute(parts, slidePath, ">enue<", ">enue!<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
     it.each([
       ["different styles", originalBody, "Sales"],
       [

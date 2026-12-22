@@ -2298,7 +2298,7 @@ existing positions and patches only the corresponding XML in memory.
   absent. The host keeps each run and its formatting. It refuses changes to
   text-locked shapes, shapes with character-range animations and paragraphs
   with fields or line breaks. Edits cannot cross styles, hyperlinks (including
-  paragraph defaults) or extensions. The slide count, masters, notes,
+  paragraph and text-body list defaults) or extensions. The slide count, masters, notes,
   groups, tables, size and placement stay intact. On an edited slide the host
   corrects the old Work shape transforms inside `p:spPr` to `a:xfrm`, keeping
   the coordinates. Graphic frames keep `p:xfrm`.
