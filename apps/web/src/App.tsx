@@ -701,7 +701,8 @@ import {
   showWrittenDocument,
   type LocalDocument,
   localDocumentBinding,
-  selectLocalDocument,
+  type LocalDocumentsByScope,
+  updateLocalDocuments,
   type WrittenDocument,
   type WrittenDocumentOffers,
 } from "./shell/writtenDocuments";
@@ -4840,12 +4841,10 @@ function LaunchedShell(
     activePaneSurface && "hostId" in activePaneSurface ? activePaneSurface.hostId : undefined,
     localDocumentBinding(documentProject),
   ]);
-  const [selectedDocuments, setSelectedDocuments] = useState<{
-    readonly scope: string;
-    readonly choices: ReadonlyArray<LocalDocument>;
-  }>();
-  const localDocuments =
-    selectedDocuments?.scope === documentScope ? selectedDocuments.choices : undefined;
+  const [selectedDocuments, setSelectedDocuments] = useState<LocalDocumentsByScope>(
+    () => new Map(),
+  );
+  const localDocuments = selectedDocuments.get(documentScope);
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
@@ -4963,12 +4962,13 @@ function LaunchedShell(
     if (next === offers) return;
     setWrittenDocumentsByThread((current) => new Map(current).set(key, next));
     if (!open) return;
-    setSelectedDocuments(undefined);
+    setSelectedDocuments((current) => updateLocalDocuments(current, documentScope, undefined));
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
     activeCodeThreadId,
     activeCodeWrittenDocumentPaths,
+    documentScope,
     setDockStatesByThread,
     setDockVisible,
     writtenDocumentsByThread,
@@ -5175,10 +5175,7 @@ function LaunchedShell(
           dockServerWork)
     )
       return;
-    setSelectedDocuments((current) => ({
-      scope,
-      choices: selectLocalDocument(current?.scope === scope ? current.choices : [], document),
-    }));
+    setSelectedDocuments((current) => updateLocalDocuments(current, scope, document));
     setRequestedCitedFile((request) =>
       request?.threadKey === dockThreadKey ? undefined : request,
     );
@@ -5186,8 +5183,9 @@ function LaunchedShell(
   }
   /** The person picked one of the dock thread's outputs: its tool opens on it. */
   function openWrittenDocument(document: WrittenDocument): void {
-    if (document.kind === "file") setSelectedDocuments(undefined);
     if (dockThreadKey === undefined) return;
+    if (document.kind === "file")
+      setSelectedDocuments((current) => updateLocalDocuments(current, documentScope, undefined));
     const key = dockThreadKey;
     setWrittenDocumentsByThread((current) =>
       new Map(current).set(

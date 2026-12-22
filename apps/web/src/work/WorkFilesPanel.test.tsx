@@ -1,5 +1,5 @@
 import { decodeProjectId, decodeWorkThreadId } from "@octant/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WorkFilesPanel } from "./WorkFilesPanel";
@@ -111,6 +111,55 @@ describe("WorkFilesPanel", () => {
     expect(within(folder).getByTitle("notes.txt")).toHaveTextContent("notes.txt");
     expect(within(folder).getByText("research")).toBeVisible();
     expect(within(folder).getByText("Folder")).toBeVisible();
+  });
+
+  it("ignores a delayed Work citation after selecting another file", async () => {
+    const citation = Promise.withResolvers<unknown>();
+    const onOpenDocument = vi.fn();
+    const user = userEvent.setup();
+    const client = {
+      list: vi.fn().mockResolvedValue({
+        status: "listed",
+        listing: {
+          threadId,
+          projectId,
+          previewHostId: "host",
+          entries: [
+            {
+              kind: "file",
+              path: "new.pdf",
+              byteLength: 5,
+              origin: "untouched",
+              preview: { targetId: "new", opaqueRef: "new-ref" },
+            },
+          ],
+        },
+      }),
+      openCitedFile: vi.fn().mockReturnValue(citation.promise),
+    };
+    render(
+      <WorkFilesPanel
+        client={client}
+        projectId={projectId}
+        threadId={threadId}
+        requestedFile={{ file: { path: "old.pdf" } }}
+        onOpenFile={vi.fn()}
+        onOpenDocument={onOpenDocument}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /new.pdf/ }));
+    await act(async () =>
+      citation.resolve({
+        status: "project-file",
+        path: "old.pdf",
+        previewHostId: "host",
+        preview: { targetId: "old", opaqueRef: "old-ref" },
+      }),
+    );
+    expect(onOpenDocument).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ targetId: "new" }),
+      "Main folder",
+    );
   });
 
   it("opens same-named local documents beside the thread with the chosen host reference", async () => {

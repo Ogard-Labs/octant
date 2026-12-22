@@ -8,7 +8,10 @@ import type {
   CodeFileListingResult,
   CodeThreadId,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
+import { RightUtilityDockSurface } from "../shell/RightUtilityDockSurface";
+import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeFilesViewer, type CodeFilesViewerProps } from "./CodeFilesViewer";
@@ -52,7 +55,14 @@ vi.mock("./MonacoEditorPane", () => ({
     readonly revealAt?: { readonly line: number };
   }) => (
     <section aria-label={`Code editor for ${props.file.path}`}>
-      {props.readOnly === true ? <p>Read only on this device</p> : null}
+      {props.readOnly === true ? (
+        <p>Read only on this device</p>
+      ) : (
+        <textarea
+          aria-label={`Draft for ${props.file.path}`}
+          onChange={() => props.onDirtyChange?.(true)}
+        />
+      )}
       {props.revealAt === undefined ? null : <p>Showing line {props.revealAt.line}</p>}
       <button
         onClick={() => {
@@ -157,10 +167,36 @@ const listing = {
   },
 } as unknown as CodeFileListingResult;
 
+function DocumentDock(props: { readonly files: (openDocument: () => void) => ReactNode }) {
+  const [active, setActive] = useState("files");
+  const tab = (id: string) => RIGHT_UTILITY_DOCK_SURFACES.find((item) => item.id === id)!;
+  return (
+    <RightUtilityDockSurface
+      tabs={[tab("files"), tab("document")]}
+      activeTabId={active}
+      onSelectSurface={setActive}
+      onCloseTab={vi.fn()}
+      resolution={{ kind: "surface", surface: tab(active) }}
+      panel={{
+        narrow: false,
+        resolveSurface: (id) => ({ kind: "surface", surface: tab(id) }),
+        onMoveTab: vi.fn(),
+        onShowBeside: vi.fn(),
+        onShowAlone: vi.fn(),
+        onResizeSplit: vi.fn(),
+        add: { tools: [], onChoose: vi.fn() },
+      }}
+      document={<p>Reading brief.PDF</p>}
+      files={props.files(() => setActive("document"))}
+    />
+  );
+}
+
 function mount(
   options: {
     readonly status?: ReadonlyArray<unknown>;
     readonly listingFails?: boolean;
+    readonly dock?: boolean;
     readonly onOpenDocument?: CodeFilesViewerProps["onOpenDocument"];
     readonly hostBridge?: CodeFilesViewerProps["hostBridge"];
     readonly checkoutKind?: "worktree" | "remote-root";
@@ -186,7 +222,7 @@ function mount(
       head: { kind: "branch", name: "main" },
     },
   } as unknown as CodeFilesViewerProps["view"];
-  render(
+  const files = (onOpenDocument = options.onOpenDocument) => (
     <div>
       <p>Thread conversation</p>
       <CodeFilesViewer
@@ -217,9 +253,7 @@ function mount(
           } as never,
         }}
         {...(options.hostBridge === undefined ? {} : { hostBridge: options.hostBridge })}
-        {...(options.onOpenDocument === undefined
-          ? {}
-          : { onOpenDocument: options.onOpenDocument })}
+        {...(onOpenDocument === undefined ? {} : { onOpenDocument })}
         filesCloseScope={scope}
         onOpenInMainArea={onOpenInMainArea}
         {...(options.readOnly === true ? { readOnly: true } : {})}
@@ -227,7 +261,14 @@ function mount(
         view={view}
       />
       <FilesClosePrompt />
-    </div>,
+    </div>
+  );
+  render(
+    options.dock ? (
+      <DocumentDock files={(openDocument) => files(async () => openDocument())} />
+    ) : (
+      files()
+    ),
   );
   return { onOpenInMainArea, setPendingDraft };
 }
@@ -235,6 +276,59 @@ function mount(
 const tabNames = () => screen.queryAllByRole("tab").map((tab) => tab.textContent);
 
 describe("CodeFilesViewer", () => {
+  it("keeps an unsaved editor and its other tabs across Files → Document → Files", async () => {
+    const user = userEvent.setup();
+    mount({ dock: true });
+    await user.dblClick(await screen.findByRole("treeitem", { name: "b.ts" }));
+    await user.click(screen.getByRole("treeitem", { name: "a.ts" }));
+    await user.type(await screen.findByRole("textbox", { name: "Draft for a.ts" }), "pending edit");
+    await user.click(screen.getByRole("treeitem", { name: "brief.PDF" }));
+    expect(await screen.findByText("Reading brief.PDF")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Code editor for a.ts" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Files" }));
+    expect(await screen.findByRole("region", { name: "Code editor for a.ts" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Draft for a.ts" })).toHaveValue("pending edit");
+    expect(screen.getByRole("tab", { name: "a.ts, unsaved changes" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "b.ts" })).toBeVisible();
+  });
+
+  it("ignores a delayed citation once a later tree choice starts", async () => {
+    const user = userEvent.setup();
+    const citation = Promise.withResolvers<unknown>();
+    const onOpenDocument = vi.fn(async (_path: string, _signal: AbortSignal) => undefined);
+    mount({
+      onOpenDocument,
+      openCitedFile: () => citation.promise,
+      requestedFile: { file: { path: "older.pdf" } },
+    });
+    await user.click(await screen.findByRole("treeitem", { name: "brief.PDF" }));
+    await act(async () => citation.resolve({ status: "checkout", relativePath: "older.pdf" }));
+    expect(onOpenDocument).toHaveBeenCalledTimes(1);
+    expect(onOpenDocument.mock.calls[0]?.[1].aborted).toBe(false);
+  });
+
+  it("cancels a delayed document lookup on selecting an existing editor tab", async () => {
+    const user = userEvent.setup();
+    const lookup = Promise.withResolvers<void>();
+    const show = vi.fn();
+    mount({
+      onOpenDocument: async (path, signal) => {
+        await lookup.promise;
+        if (!signal.aborted) show(path);
+      },
+    });
+    await user.dblClick(await screen.findByRole("treeitem", { name: "b.ts" }));
+    await user.click(screen.getByRole("treeitem", { name: "a.ts" }));
+    await user.click(screen.getByRole("treeitem", { name: "brief.PDF" }));
+    await user.click(screen.getByRole("tab", { name: "b.ts" }));
+    await act(async () => lookup.resolve());
+    expect(show).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Code editor for b.ts" })).toBeVisible();
+  });
+
   it("hands explicit local Office and PDF choices to Document and preserves the source editor", async () => {
     const user = userEvent.setup();
     const onOpenDocument = vi.fn(async () => undefined);

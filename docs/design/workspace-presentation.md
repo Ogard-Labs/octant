@@ -1339,9 +1339,12 @@ renders Markdown with the preview's own viewer.
 In a local Work or Code thread, choosing an existing Office or PDF file in
 Files opens Document beside the conversation. Show its name, folder and
 read-only status. A compact picker switches among the last eight explicit
-choices in this pane and thread. Keep those choices separate from Outputs
-and from the Canvas in Artifacts. **Open in tab** opens the loaded file in
-the workspace. **Refresh** keeps the reader's place following the
+choices in this pane and thread. Keep those choices for up to eight pane and
+thread combinations in this window. A later choice supersedes a pending
+citation or file lookup. While Document replaces Files in an unsplit dock,
+suspend Files and preserve its editor tabs and drafts until the person
+returns. Keep these choices separate from Outputs and from the Canvas in
+Artifacts. **Open in tab** opens the loaded file in the workspace. **Refresh** keeps the reader's place following the
 [preview rules](workspace.md#panes-and-content-navigation). An existing Code
 checkout change notice can refresh the selected document when its path is
 affected. It never picks a file or opens a closed tool.

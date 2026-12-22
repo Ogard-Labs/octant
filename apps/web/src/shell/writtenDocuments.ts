@@ -29,6 +29,27 @@ export function selectLocalDocument(
   ].slice(0, 8);
 }
 
+export type LocalDocumentsByScope = ReadonlyMap<string, ReadonlyArray<LocalDocument>>;
+
+/** A new choice touches its own pane and thread only. Keep no document content. */
+export function updateLocalDocuments(
+  scopes: LocalDocumentsByScope,
+  scope: string,
+  selected: LocalDocument | undefined,
+): LocalDocumentsByScope {
+  if (selected === undefined && !scopes.has(scope)) return scopes;
+  const next = new Map(scopes);
+  next.delete(scope);
+  if (selected !== undefined) {
+    next.set(scope, selectLocalDocument(scopes.get(scope) ?? [], selected));
+    if (next.size > 8) {
+      const oldest = next.keys().next();
+      if (!oldest.done) next.delete(oldest.value);
+    }
+  }
+  return next;
+}
+
 /**
  * Documents an agent turn wrote for a thread, and which of them the dock has
  * already shown.

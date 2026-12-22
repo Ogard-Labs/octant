@@ -10,6 +10,7 @@ import {
   noteWrittenDocument,
   showWrittenDocument,
   selectLocalDocument,
+  updateLocalDocuments,
 } from "./writtenDocuments";
 
 describe("documents an agent turn writes", () => {
@@ -50,6 +51,21 @@ describe("documents an agent turn writes", () => {
     expect(shown.current).toEqual(drawn);
     // Asking to see it is not new writing: a later turn's offer stays quiet.
     expect(noteWrittenDocument(shown, drawn).open).toBe(false);
+  });
+
+  it("keeps choices for separate panes and clears a Markdown offer only in its own scope", () => {
+    const a = { target: buildTarget("A.pdf"), origin: "A" };
+    const b = { target: buildTarget("B.pdf"), origin: "B" };
+    const first = updateLocalDocuments(new Map(), "pane A", a);
+    let panes = updateLocalDocuments(first, "pane B", b);
+    expect(panes.get("pane A")).toEqual([a]);
+    expect(panes.get("pane B")).toEqual([b]);
+    panes = updateLocalDocuments(panes, "pane B", undefined);
+    expect(panes.get("pane A")).toEqual([a]);
+    expect(panes.has("pane B")).toBe(false);
+    for (let i = 0; i < 8; i++) panes = updateLocalDocuments(panes, String(i), b);
+    expect(panes.size).toBe(8);
+    expect(panes.has("pane A")).toBe(false);
   });
 
   it("keeps a bounded picker of explicit document identities without changing outputs", () => {
