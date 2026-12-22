@@ -1057,10 +1057,6 @@ export class PersonalThreadMoves {
     const head = this.#out(threadId);
     if (head?.record.move.moveId === move.moveId && head.record.checkpointOutcome)
       return { status: "checkpoint-settled", outcome: head.record.checkpointOutcome };
-    // The link still admits reports but its original grant is gone. Acknowledge
-    // the separate copy without giving an old report authority to lock this one.
-    if (permissionVersion(sender) !== move.sendVersion)
-      return { status: "checkpoint-settled", outcome: "both-continue" };
     // Never replace a planned move or resurrect an older checkpoint.
     if (
       head &&
@@ -1069,17 +1065,21 @@ export class PersonalThreadMoves {
           head.record.move.checkpoint.takenAt >= move.checkpoint.takenAt))
     )
       return { status: "checkpoint-settled", outcome: "both-continue" };
-    const snapshot = this.#stillIdle(threadId, move.revision)
-      ? await this.#snapshot(
-          threadId,
-          ROUTINE_HOST_SCOPE_ID,
-          { paths: [], checkpoint: true },
-          move.code?.checkout.commits?.base,
-        ).catch(() => undefined)
-      : undefined;
+    // A renewed grant admits the report but cannot lock the original.
+    // Keep the fork warning in the journal before acknowledging either case.
+    const grant = permissionVersion(sender);
+    const snapshot =
+      grant === move.sendVersion && this.#stillIdle(threadId, move.revision)
+        ? await this.#snapshot(
+            threadId,
+            ROUTINE_HOST_SCOPE_ID,
+            { paths: [], checkpoint: true },
+            move.code?.checkout.commits?.base,
+          ).catch(() => undefined)
+        : undefined;
     if (
       !current() ||
-      permissionVersion(sender) !== move.sendVersion ||
+      permissionVersion(sender) !== grant ||
       this.#out(threadId)?.version !== head?.version
     )
       return denied;

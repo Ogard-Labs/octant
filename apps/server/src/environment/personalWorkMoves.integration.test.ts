@@ -520,10 +520,26 @@ async function moveWork(
             expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.checkpointOutcome).toBe(
               "both-continue",
             );
+            const recorded = moveHead(a.journal, OUTGOING_MOVE, threadId);
+            expect(recorded?.record).toMatchObject({
+              phase: "cancelled",
+              checkpointOutcome: "both-continue",
+              destinationThreadId: staged.destinationThreadId,
+              move: { moveId: move.moveId },
+            });
+            expect(
+              await origin.command(
+                { kind: "inspect", threadId },
+                actor,
+                () => true,
+                source.windowId,
+              ),
+            ).toMatchObject({ status: "available", alsoContinuesOn: "Desktop" });
             busy = false;
             expect(await origin.receive(target.id, { kind: "checkpoint-continued", move })).toEqual(
               { status: "checkpoint-settled", outcome: "both-continue" },
             );
+            expect(moveHead(a.journal, OUTGOING_MOVE, threadId)?.version).toBe(recorded?.version);
             expect(threadMoveHeld(a.journal, threadId)).toBe(false);
             expect(threadMoveHeld(b.journal, staged.destinationThreadId)).toBe(false);
             return;
