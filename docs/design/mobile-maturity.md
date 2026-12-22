@@ -245,6 +245,10 @@ These rules hold for every phase and are not reopened by any slice:
   messages for the same Full pairing. Keep them in memory only. Allow short IDs
   when the name is unknown and never contact a linked computer to display an
   old reference.
+- **Streamed Chat replies.** Display each attempt's plain text as one reply in
+  the order the host records its fragments. Keep the same row as text arrives.
+  A link to any fragment focuses that reply. Keep internal follow-up blocks
+  out of the displayed, copied and spoken answer, even across fragment boundaries.
 - **Briefing and Project overview.** Activity compares changes since the
   last visit in memory, even after dismissal of the recap. Today and Last
   7 days use local calendar dates and the latest visible active thread

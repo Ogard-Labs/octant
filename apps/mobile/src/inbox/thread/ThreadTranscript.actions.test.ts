@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
@@ -175,6 +176,65 @@ describe("message actions in a long thread", () => {
       }
     },
   );
+
+  it("renders and copies a streamed Chat reply as one answer across fragment boundaries", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const draw = (outcome: "streaming" | "completed", tail: string) => {
+      const reply = ["SIL", "VER-OT", "TER-417\n\n```octant-", tail].map((body, index) => ({
+        body,
+        parts: resolveChatMessageParts({ role: "assistant", body }),
+        role: "assistant",
+        contentId: `answer-${index}`,
+        digest: String(index),
+      }));
+      const view = {
+        thread: { id: "chat" },
+        turns: [
+          {
+            id: "t1",
+            userMessageRef: { contentId: "question" },
+            attempts: [{ outcome, responseRefs: reply }],
+          },
+        ],
+        contents: [
+          { contentId: "question", role: "user", body: "Ask the other computer" },
+          ...reply.toReversed(),
+        ],
+        attachments: [],
+        citations: [],
+        workItems: [],
+      };
+      act(() =>
+        root.render(
+          createElement(
+            ThemeProvider,
+            null,
+            createElement(ThreadTranscript, {
+              chat: { view } as never,
+              workTurns: undefined,
+              codeConversation: undefined,
+              focus: { turnId: "t1", message: { role: "assistant", contentId: "answer-2" } },
+              allowProductMutations: true,
+              turnActionsFor: () => [],
+              replyDetail: "low",
+            }),
+          ),
+        ),
+      );
+      const focused = host.querySelector('[data-testid="mobile-thread-focused-message"]');
+      expect(focused?.textContent).toContain("SILVER-OTTER-417");
+      expect(host.textContent).not.toMatch(/octant-|suggestions/);
+      expect(host.querySelector('[data-testid="mobile-message-answer-0"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="mobile-message-answer-1"]')).toBeNull();
+    };
+    draw("streaming", "follow");
+    draw("completed", 'follow-ups\n{"suggestions":[]}\n```');
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenLastCalledWith("SILVER-OTTER-417");
+  });
 
   it("shows only committed Tools off text and paging without turn or retry actions", () => {
     const host = document.createElement("div");
@@ -415,9 +475,6 @@ describe("loading earlier turns", () => {
     expect(rows.map((row) => row.key)).toContain("chat:m1");
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
     const replies = changedRows(rows, { key: "chat:m1", status: "streaming" });
-    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([
-      ["chat:m2", "message"],
-      ["chat:m3", "completed"],
-    ]);
+    expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([["chat:m2", "completed"]]);
   });
 });

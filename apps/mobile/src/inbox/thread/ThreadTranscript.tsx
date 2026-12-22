@@ -6,7 +6,6 @@ import { Text } from "../../ui/Text";
 import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
   chatAttemptStatusLabel,
-  mobileChatMessages,
   mobileCodeTurnTargets,
   mobileWorkTurnTargets,
   threadRoutineReceipts,
@@ -50,6 +49,7 @@ import {
 import { TurnActivityView, TurnFilesView } from "./TurnActivityView";
 import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
 import { placeAttachments } from "./attachmentPlacement";
+import { chatTranscriptMessages } from "./chatTranscriptMessages";
 import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
@@ -286,7 +286,7 @@ export function useThreadTranscriptRows(
           },
     [attachmentsMode, attachmentsThreadId, attachmentsTransport],
   );
-  const messages = useMemo(() => (view === undefined ? [] : mobileChatMessages(view)), [view]);
+  const messages = useMemo(() => (view === undefined ? [] : chatTranscriptMessages(view)), [view]);
   // A Chat's message holds no time; the turn it opened does.
   const sentAt = useMemo(
     () =>
@@ -850,7 +850,12 @@ export function useThreadTranscriptRows(
           }
         }
       }
-      messages.forEach(({ content, targets }, index) => {
+      messages.forEach(({ content, targets, reply }, index) => {
+        const focused =
+          String(content.contentId) === focusContentId ||
+          (focusContentId !== undefined &&
+            reply?.refs.some((ref) => ref.contentId === focusContentId) === true);
+        const lastId = reply?.refs.at(-1)?.contentId ?? content.contentId;
         const fallbackNote = fallbackByContentId.get(String(content.contentId));
         const responseAttempt = attemptByResponseContentId.get(String(content.contentId));
         const responseAttemptHasActivity =
@@ -873,10 +878,7 @@ export function useThreadTranscriptRows(
         row(
           `chat:${String(content.contentId)}`,
           <View
-            {...focusMark(
-              String(content.contentId) === focusContentId,
-              "mobile-thread-focused-message",
-            )}
+            {...focusMark(focused, "mobile-thread-focused-message")}
             style={styles.messageWithAttachments}
           >
             {annotationsBefore.map((annotation, itemIndex) =>
@@ -929,7 +931,7 @@ export function useThreadTranscriptRows(
             <MessageBubble
               at={sentAt.get(String(content.contentId))}
               replyDetail={replyDetail}
-              body={content.body}
+              body={reply?.body ?? content.body}
               role={content.role}
               providerDirectory={providerDirectory}
               agentLabels={props.agentLabels}
@@ -946,7 +948,9 @@ export function useThreadTranscriptRows(
                 },
                 targets,
               )}
-              {...(content.parts === undefined ? {} : { parts: content.parts })}
+              {...(reply === undefined && content.parts !== undefined
+                ? { parts: content.parts }
+                : {})}
               {...(content.role === "user"
                 ? {
                     extraActions: promptActions({ mode: "chat", prompt: content.body }),
@@ -998,8 +1002,8 @@ export function useThreadTranscriptRows(
               ),
             )}
           </View>,
-          String(content.contentId) === focusContentId,
-          { status: outcomeByContentId.get(String(content.contentId)) ?? "message" },
+          focused,
+          { status: outcomeByContentId.get(String(lastId)) ?? "message" },
         );
       });
       if (chatAnnotations.trailing.length > 0)
