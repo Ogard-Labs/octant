@@ -186,6 +186,31 @@ These rules hold for every phase and are not reopened by any slice:
   one of those reads succeeds. Cancelled requests and results from old
   sessions cannot change health. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
+- **Computer updates.** In Settings, open a computer to see its version,
+  channel, automatic policy and work that a restart could interrupt. Use
+  the [host-owned management API](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy)
+  over that computer’s authenticated session. Check for active Full access
+  before reading update details and again before acting. Respect the
+  management version, capabilities, pins and quarantine. A refused or
+  revoked session loses its controls immediately. Keep connection health
+  and recovery guidance available when the computer cannot be reached.
+  With multiple computers, **Updates across computers** shows a separate
+  result or reason to skip each one. **Check eligible computers** prepares
+  releases. **Update** covers only the reviewed targets with a prepared
+  request. Recheck the version, channel, work and approvals before sending.
+  The host waits up to ten minutes for work before restarting.
+- **Resuming an update.** Before starting, save the request ID, computer ID
+  and key fingerprint, current and target versions, channel and start time.
+  Hold no credentials in this record. Pause observation in the background.
+  On return, reconnect or reopening the panel, look up the same request
+  on the paired computer. If another restart has lost the live result,
+  use a matching terminal journal entry. Confirm the running version before
+  reporting an update or rollback. A timeout is inconclusive. Retry status
+  only reads. After 30 seconds without acknowledgment, a person can explicitly
+  retry the same request if its starting version and channel still match
+  and no update is active. After a confirmed failure, rollback or deferral,
+  check again for a new offer. Each computer keeps its own progress and
+  recovery message without changing the current conversation or its drafts.
 - **When away.** A computer's Settings page holds one choice of three:
   private network only (the start), its public entrance or
   [Octant Connect](octant-connect.md). Picking Octant Connect
