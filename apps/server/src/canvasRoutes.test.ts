@@ -1,6 +1,11 @@
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
-import { CANVAS_HTML_FILE_IMAGES_MAX_BYTES } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
+  decodeCanvasHtmlFileResult,
+} from "@octant/contracts/canvas-export";
+import { decodeCanvasSpreadsheetBlock, decodeCanvasVersion } from "@octant/contracts/canvas";
+import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -42,10 +47,15 @@ import {
 } from "@octant/contracts";
 import { EventActor, ReplayCursor } from "@octant/contracts/events";
 import {
+  buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
   canvasChoiceQuestionFingerprint,
   canvasLookDesignSystem,
+  canvasPaperLook,
   defaultShellSettings,
   defaultWindowWorkspace,
+  parseCanvasSpreadsheetCsv,
+  parseCanvasSpreadsheetXlsx,
 } from "@octant/domain";
 import { AggregateHeadsProjection } from "./persistence/aggregateHeadsProjection";
 import { EventRegistry } from "./persistence/eventRegistry";
@@ -5702,6 +5712,225 @@ describe("keeping what a person chose", () => {
       kind: "canvas-library-refused",
       reason: "not-a-look",
     });
+  });
+});
+
+describe("editable Canvas downloads", () => {
+  function setup() {
+    const projection = new CanvasProjection();
+    const refreshCanvasExportTargets = vi.fn(async () => {});
+    let active = projectId;
+    let journal: Journal | undefined;
+    const route = createRevisionRoute(projection, {
+      activeContextResolver: async () => ({ mode: "chat", projectId: active }),
+      refreshCanvasExportTargets,
+      journal: (store) => {
+        journal = store;
+      },
+    });
+    const first = projection.getById(canvasId)?.currentVersion;
+    if (first === undefined || journal === undefined) throw new Error("Expected a seeded Canvas.");
+    const budget = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "budget",
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "costs",
+          name: "Costs",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "rent", cells: ["Café, Oslo", 40] },
+            { id: "extra", cells: ["=literal", { formula: "=B1+Rates!A1", cached: 42 }] },
+            { id: "private", cells: ["/private/notes.txt", 0] },
+          ],
+        },
+        {
+          sheetId: "rates",
+          name: "Rates",
+          columns: [{ id: "fee", label: "Fee", type: "number" }],
+          rows: [{ id: "base", cells: [2] }],
+        },
+      ],
+    });
+    const selected = decodeCanvasVersion({
+      ...first,
+      sequence: 2,
+      versionId: "33333333-3333-4333-8333-333333333333",
+      createdAt: later,
+      definition: {
+        ...first.definition,
+        title: "Costs: Q3",
+        document: { subtitle: "Selected budget" },
+        designSystem: canvasLookDesignSystem("editorial", "dark"),
+        blocks: [
+          ...first.definition.blocks,
+          {
+            ...budget,
+            blockId: "old-budget",
+            sheets: [{ ...budget.sheets[0], rows: [{ id: "old", cells: ["Discarded", 999] }] }],
+          },
+          budget,
+        ],
+        directions: [
+          {
+            directionId: "old",
+            name: "Old plan",
+            status: "discarded",
+            origin: { versionId: first.versionId, sequence: 1, blockId: "block-1" },
+            blockIds: ["old-budget"],
+            createdAt: now,
+          },
+        ],
+      },
+    });
+    projection.applyVersionAppended({ canvasId, version: selected });
+    const head = decodeCanvasVersion({
+      ...selected,
+      versionId: "44444444-4444-4444-8444-444444444444",
+      sequence: 3,
+      definition: {
+        ...selected.definition,
+        title: "New head /private/notes.txt",
+        blocks: selected.definition.blocks.filter((block) => block.blockId !== budget.blockId),
+      },
+    });
+    projection.applyVersionAppended({ canvasId, version: head });
+    const download = async (form: string, versionId = selected.versionId) => {
+      const response = await route(
+        new Request("http://127.0.0.1/api/canvas/html-file", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": windowCapability,
+          },
+          body: JSON.stringify({
+            schemaVersion: 1,
+            kind: "canvas-html-file",
+            canvasId,
+            versionId,
+            form,
+          }),
+        }),
+      );
+      expect(response?.status).toBe(200);
+      return decodeCanvasHtmlFileResult(await response?.json());
+    };
+    return {
+      budget,
+      first,
+      selected,
+      head,
+      download,
+      journal,
+      projection,
+      refreshCanvasExportTargets,
+      switchProject: () => {
+        active = otherProjectId;
+      },
+    };
+  }
+
+  it("reopens the selected version's exact Word, workbook and CSV bytes without discarded blocks", async () => {
+    const { budget, first, selected, download, journal, refreshCanvasExportTargets } = setup();
+    const before = journal.headSequence();
+    const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-editable-"));
+    directories.push(folder);
+    const reopen = async (form: string, mimeType: string, expected: Uint8Array) => {
+      const file = await download(form);
+      if (file.kind !== "ready-binary") throw new Error(`Expected a ${form} file.`);
+      expect(file).toMatchObject({
+        canvasId,
+        versionId: selected.versionId,
+        mimeType,
+        fileName: `Costs Q3.${form}`,
+      });
+      const path = join(folder, file.fileName);
+      writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
+      const bytes = readFileSync(path);
+      expect(bytes.equals(expected)).toBe(true);
+      for (const omitted of ["Discarded", "New head", "/private/notes.txt", threadId, canvasId]) {
+        expect(bytes.includes(omitted)).toBe(false);
+      }
+      return bytes;
+    };
+    const date = new Date(selected.createdAt);
+    const look = canvasPaperLook(selected.definition.designSystem);
+    const docx = await reopen(
+      "docx",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buildCanvasDocx(
+        { ...selected.definition, blocks: [...first.definition.blocks, budget] },
+        date,
+        look,
+      ),
+    );
+    const word = readCanvasWordImport(docx, undefined);
+    if (!word.ok) throw new Error(word.message);
+    expect(word.parts).toContainEqual({ kind: "heading", level: 1, text: "A bounded Canvas" });
+    expect(word.parts).toContainEqual({ kind: "text", markdown: "Selected budget" });
+    expect(word.parts).toContainEqual(
+      expect.objectContaining({
+        kind: "table",
+        header: ["Item", "Cost"],
+        rows: expect.arrayContaining([["Café, Oslo", "40"]]),
+      }),
+    );
+
+    const xlsx = await reopen(
+      "xlsx",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buildCanvasSpreadsheetXlsx(budget, date, look),
+    );
+    const options = { blockId: "reopened", title: "Reopened" };
+    const book = parseCanvasSpreadsheetXlsx(xlsx, options);
+    if (!book.ok) throw new Error(book.message);
+    expect(book.warnings).toEqual([]);
+    expect(book.block.sheets.map((sheet) => sheet.name)).toEqual(["Costs", "Rates"]);
+    expect(book.block.sheets[0]?.rows[1]?.cells).toEqual([
+      "=literal",
+      { formula: "=B1+Rates!A1", cached: 42 },
+    ]);
+
+    const csv = await reopen(
+      "csv",
+      "text/csv;charset=utf-8",
+      Buffer.from('Item,Cost\r\n"Café, Oslo",40\r\n\'=literal,42\r\n[redacted],0\r\n'),
+    );
+    const sheet = parseCanvasSpreadsheetCsv(csv.toString("utf8"), options);
+    if (!sheet.ok) throw new Error(sheet.message);
+    expect(sheet.block.sheets[0]?.rows[0]?.cells).toEqual(["Café, Oslo", 40]);
+    expect(sheet.block.sheets[0]?.rows[1]?.cells[1]).toBe(42);
+    expect(journal.headSequence()).toBe(before);
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+  });
+
+  it("keeps paths out of file names and refuses a different version returned by the reader", async () => {
+    const { head, projection, download } = setup();
+    expect(await download("docx", head.versionId)).toMatchObject({
+      kind: "ready-binary",
+      fileName: "canvas.docx",
+      versionId: head.versionId,
+    });
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce(head);
+    expect(await download("docx")).toMatchObject({ kind: "refused", code: "unavailable" });
+  });
+
+  it("refuses missing versions, a discarded-only workbook and another Project's window", async () => {
+    const { head, download, switchProject } = setup();
+    const missing = decodeCanvasVersionId("99999999-9999-4999-8999-999999999999");
+    const unavailable = { kind: "refused", code: "unavailable" };
+    expect(await download("docx", missing)).toMatchObject(unavailable);
+    expect(await download("xlsx", head.versionId)).toMatchObject(unavailable);
+    expect(await download("csv", head.versionId)).toMatchObject(unavailable);
+    switchProject();
+    for (const form of ["docx", "xlsx", "csv"]) {
+      expect(await download(form)).toMatchObject({ kind: "refused", code: "unauthorized" });
+    }
   });
 });
 
