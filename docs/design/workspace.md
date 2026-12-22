@@ -3998,6 +3998,12 @@ Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 96.8 to 27.4 ms on Bun, and code-navigation from 96.9 to 17.0 ms on Node and
 from 77.9 to 19.9 ms on Bun.
 
+The phone's combined list now uses one Chat runtime query, Work navigation
+and the same authorized Code rows for navigation and board facts. The seeded
+read uses 71 statements, down from 97, with the same 1,557,309 response
+bytes and 4,200 listed threads. The host still checks checkout recovery and
+reads current pull request facts.
+
 These full-read budgets still apply when a client can
 [refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads).
 The refresh benchmark follows 28 active turns with one window and one phone.

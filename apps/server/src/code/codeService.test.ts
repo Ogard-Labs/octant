@@ -7625,9 +7625,11 @@ describe("CodeService managed thread creation", () => {
       checkout: orphanCheckout,
     });
 
-    // Bootstrap should detect the orphan (available checkout with no thread)
-    // and append a compensating checkout-removed event.
-    await fixture.service.bootstrap(ids.window);
+    // A phone-only session must recover even with no visible board cards.
+    const navigation = await fixture.service.navigation(ids.window);
+    expect(await fixture.service.checkoutsForListedThreads(ids.window, navigation.threads)).toEqual(
+      [],
+    );
 
     type AppendArg = {
       events: { eventName: string; payload: { kind: string; checkoutId?: string } }[];

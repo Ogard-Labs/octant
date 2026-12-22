@@ -1,4 +1,5 @@
 import {
+  MAX_CHAT_NAVIGATION_THREADS,
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
   type ThreadQuietUpdate,
@@ -104,10 +105,10 @@ interface FolderThreadListSource {
 }
 
 /** The three modes' own listing reads, which this read composes on the host. */
-export interface ThreadListSources {
+export interface ThreadListSources<Navigation extends CodeNavigationRead = CodeNavigationRead> {
   readonly now: () => number;
   readonly chat: {
-    /** Active and archived Chats; hidden sidecars are already left out. */
+    /** Active and archived Chats in navigation order, without hidden sidecars. */
     readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
     readonly navigation: () => { readonly threads: ReadonlyArray<ChatRuntime> };
     /**
@@ -118,16 +119,16 @@ export interface ThreadListSources {
     readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
   };
   readonly work: FolderThreadListSource & {
-    readonly bootstrap: (windowId: WindowId) => Promise<{
+    readonly navigation: (windowId: WindowId) => Promise<{
       readonly threads: ReadonlyArray<ListedThread>;
       readonly runtime: ReadonlyArray<ThreadRuntime>;
       readonly coordinatorThreadIds?: ReadonlyArray<string> | undefined;
     }>;
   };
   readonly code: FolderThreadListSource & {
-    readonly navigation: (windowId: WindowId) => Promise<CodeNavigationRead> | CodeNavigationRead;
+    readonly navigation: (windowId: WindowId) => Promise<Navigation> | Navigation;
     readonly queryThreadListBoard?:
-      | ((windowId: WindowId) => Promise<ReadonlyArray<BoardCard>>)
+      | ((windowId: WindowId, navigation: Navigation) => Promise<ReadonlyArray<BoardCard>>)
       | undefined;
     readonly queryBoard?:
       | ((windowId: WindowId, query: { readonly version: 1 }) => Promise<BoardRead> | BoardRead)
@@ -224,13 +225,12 @@ export function pageThreadList(
 
 /**
  * One computer's threads across Chat, Work and Code for a person-paired
- * device. It composes the modes' own listing reads, so it saves bytes and
- * round trips on the phone, not host time.
+ * device. Board facts follow the same authorized navigation read.
  */
-export class ThreadListService {
-  readonly #sources: ThreadListSources;
+export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavigationRead> {
+  readonly #sources: ThreadListSources<Navigation>;
 
-  constructor(sources: ThreadListSources) {
+  constructor(sources: ThreadListSources<Navigation>) {
     this.#sources = sources;
   }
 
@@ -263,15 +263,10 @@ export class ThreadListService {
     }
     // The route validates the current page after decorating read positions
     // and selecting the rows to emit. Historical pages never negotiate.
-    return this.#current(windowId, query, active, settled);
+    return this.#current(active, settled);
   }
 
-  async #current(
-    windowId: WindowId,
-    query: ThreadListQuery,
-    active: ReadonlyArray<Candidate>,
-    settled: ReadonlyArray<Candidate>,
-  ): Promise<ThreadListPage> {
+  #current(active: ReadonlyArray<Candidate>, settled: ReadonlyArray<Candidate>): ThreadListPage {
     const withFacts = (candidate: Candidate): ThreadListRow => ({
       ...candidate.identity,
       ...candidate.facts,
@@ -303,11 +298,10 @@ export class ThreadListService {
     const heldSettled = ordered.slice(0, take);
     const last = heldSettled.at(-1);
     const rows = [...kept, ...heldSettled];
-    const board = query.modes.includes("code") ? await this.#board(windowId) : undefined;
     return {
       version: 1,
       shelf: "current",
-      rows: board === undefined ? rows : rows.map((row) => withBoard(row, board)),
+      rows,
       ...(take < ordered.length
         ? {
             olderSettled: {
@@ -324,13 +318,13 @@ export class ThreadListService {
     };
   }
 
-  async #board(windowId: WindowId): Promise<BoardFacts | undefined> {
+  async #board(windowId: WindowId, navigation: Navigation): Promise<BoardFacts | undefined> {
     const { queryBoard, queryThreadListBoard } = this.#sources.code;
     try {
       const cards =
         queryThreadListBoard === undefined
           ? (await queryBoard?.(windowId, { version: 1 }))?.cards
-          : await queryThreadListBoard(windowId);
+          : await queryThreadListBoard(windowId, navigation);
       return cards && new Map(cards.map((card) => [String(card.threadId), card] as const));
     } catch {
       // The board is a convenience: without it a Code row keeps its identity
@@ -357,28 +351,34 @@ export class ThreadListService {
       }
     }
     if (mode === "chat") {
-      const navigation = new Map(
-        this.#sources.chat.navigation().threads.map((row) => [String(row.id), row] as const),
+      const chat = this.#sources.chat;
+      const visible = chat.listSearchableThreads();
+      if (shelf === "archived") {
+        return visible.flatMap((thread) =>
+          thread.lifecycle === "archived" ? candidate(mode, thread, undefined, now, {}) : [],
+        );
+      }
+      // Both reads order active Chats by updated time then id. Decide which
+      // runtime query to run before reading even the first page. Older settled
+      // rows still get no runtime facts when a neighbour needs the full read.
+      const active = visible.filter((thread) => thread.lifecycle === "active");
+      const needsRuntime = (thread: ListedThread) =>
+        thread.completedAt === undefined || thread.snooze !== undefined;
+      const expanded = active.some(
+        (thread, index) => index >= MAX_CHAT_NAVIGATION_THREADS && needsRuntime(thread),
       );
-      let unbounded: ReadonlyMap<string, ChatRuntime> | undefined;
-      return this.#sources.chat.listSearchableThreads().flatMap((thread) => {
-        // A Chat past the navigation bound can only be current when it was
-        // never put away or is snoozed; only then is its row worth fetching.
-        const mayBeCurrent =
-          thread.lifecycle === "active" &&
-          (thread.completedAt === undefined || thread.snooze !== undefined);
-        let row = navigation.get(String(thread.id));
-        if (row === undefined && mayBeCurrent) {
-          unbounded ??= new Map(
-            this.#sources.chat.navigationRows().map((entry) => [String(entry.id), entry] as const),
-          );
-          row = unbounded.get(String(thread.id));
-        }
-        return candidate("chat", thread, row, now, {});
+      const rows = expanded ? chat.navigationRows() : chat.navigation().threads;
+      const navigation = new Map(rows.map((row) => [String(row.id), row]));
+      return active.flatMap((thread, index) => {
+        const row =
+          index < MAX_CHAT_NAVIGATION_THREADS || needsRuntime(thread)
+            ? navigation.get(String(thread.id))
+            : undefined;
+        return candidate(mode, thread, row, now, {});
       });
     }
     if (mode === "work") {
-      const work = await this.#sources.work.bootstrap(windowId);
+      const work = await this.#sources.work.navigation(windowId);
       const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
       const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
       return work.threads.flatMap((thread) =>
@@ -392,6 +392,7 @@ export class ThreadListService {
       );
     }
     const code = await this.#sources.code.navigation(windowId);
+    const board = shelf === "current" ? await this.#board(windowId, code) : undefined;
     const reports = new Map(code.runtime.map((row) => [String(row.threadId), row] as const));
     const activity = new Map(code.activity.map((row) => [String(row.threadId), row]));
     const planners = new Set((code.plannerThreadIds ?? []).map(String));
@@ -410,6 +411,7 @@ export class ThreadListService {
           // A turn leaves the thread's own `updatedAt` where it was, so the
           // row carries when its last turn moved for the reader to age it by.
           ...(moved?.lastTurnAt === undefined ? {} : { lastTurnAt: moved.lastTurnAt }),
+          ...boardFields(board?.get(String(thread.id))),
         },
       );
     });
@@ -418,13 +420,11 @@ export class ThreadListService {
 
 type BoardFacts = ReadonlyMap<string, BoardCard>;
 
-function withBoard(row: ThreadListRow, board: BoardFacts): ThreadListRow {
-  const card = row.mode === "code" ? board.get(row.threadId) : undefined;
-  if (card === undefined) return row;
+function boardFields(card: BoardCard | undefined): Partial<ThreadListRow> {
+  if (card === undefined) return {};
   // A detached head or a checkout the host could not read names no branch.
   const head = card.worktree.kind === "available" ? card.worktree.head : undefined;
   return {
-    ...row,
     reviewState: card.reviewState.state,
     pullRequestSummaries: card.pullRequestSummaries,
     linkedPullRequest: card.linkedPullRequest,
@@ -472,7 +472,6 @@ function candidate(
   };
   const shelf = threadShelf(thread, { executing, awaitingInput, now });
   const facts: Partial<ThreadListRow> = {
-    ...extra,
     ...(executing ? { executing: true as const } : {}),
     ...(awaitingInput ? { awaitingInput: true as const } : {}),
     ...(awaitingInput && report?.awaitingKind ? { awaitingKind: report.awaitingKind } : {}),
@@ -486,6 +485,7 @@ function candidate(
     ...(report?.pullRequestSummaries === undefined
       ? {}
       : { pullRequestSummaries: report.pullRequestSummaries }),
+    ...extra,
   };
   return [
     {

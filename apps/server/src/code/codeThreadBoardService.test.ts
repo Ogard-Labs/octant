@@ -30,6 +30,7 @@ import {
   boardRuntimeActivityFromWorks,
   CodeThreadBoardService,
   threadListBoardCards,
+  threadListBoardEntries,
   type CodeBoardOutsideContentSource,
   type CodeBoardPlanProgressSource,
   type CodeBoardRuntimeActivity,
@@ -361,6 +362,32 @@ describe("CodeThreadBoardService derivation", () => {
     expect(view.generatedAt).toBe(now);
     // The whole view round-trips through the strict contract decoder.
     expect(decodeCodeBoardView(view)).toEqual(view);
+  });
+
+  it("uses the authorized navigation rows and persisted checkouts for phone board facts", () => {
+    const waiting = thread({ id: ids.waiting, lifecycle: "waiting" });
+    const child = { ...thread({ id: ids.executing }), coordinatorThreadId: ids.done };
+    const navigation = {
+      threads: [
+        waiting,
+        child,
+        { ...thread({ id: ids.done }), coordinator: true as const },
+        thread({ id: ids.ready }),
+        thread({ id: ids.archived, lifecycle: "archived" }),
+        thread({ id: ids.completed, completedAt: now }),
+      ],
+      plannerThreadIds: [ids.ready, child.id],
+    };
+    const checkout = boardThread({ thread: waiting }).checkout;
+    if (!checkout) throw new Error("missing test checkout");
+    expect(threadListBoardEntries(navigation, [checkout])).toEqual([
+      { thread: waiting, checkout },
+      { thread: child, checkout },
+    ]);
+    expect(threadListBoardEntries(navigation, [])[0]).toEqual({
+      thread: waiting,
+      checkout: undefined,
+    });
   });
 
   it("omits phone board facts when the full board would exceed its limit", async () => {
