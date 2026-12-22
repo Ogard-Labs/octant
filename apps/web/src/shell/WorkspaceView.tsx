@@ -547,6 +547,7 @@ export interface WorkspaceViewProps {
   readonly workCreateThreadAvailable?: boolean;
   readonly onCommitResize: (splitNodeId: LayoutNodeId, ratio: number) => void;
   readonly onFocus: (paneId: PaneId) => void;
+  readonly onPinCodeThread?: (threadId: string, pinned: boolean) => void;
   readonly onOpenCodeThread: (threadId: CodeThreadId, title: string, projectId?: ProjectId) => void;
   /** A pane's own thread items for its header menu, such as a Code thread's coordinator items. */
   readonly threadMenuItems?: SplitWorkspaceProps["threadMenuItems"];
@@ -3596,6 +3597,7 @@ function renderNonCodeTab(
                 codeOverview: (
                   <CodeOverview
                     controller={props.codeController}
+                    onPinThread={props.onPinCodeThread}
                     {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
                     onOpenThread={(threadId) => {
                       const thread = props.codeController.bootstrap?.threads.find(

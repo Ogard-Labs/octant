@@ -3476,6 +3476,7 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     let next = current;
     if (command.kind === "pin-chat-thread") {
+      if (current.projectId !== undefined) this.#assertActiveChatProject(current.projectId);
       next = {
         ...withThreadPin(current, command.pinned),
         ...quietUpdate(current, timestamp),

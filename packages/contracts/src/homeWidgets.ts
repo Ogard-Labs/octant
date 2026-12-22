@@ -215,7 +215,7 @@ export const HOME_WIDGET_READ_DESCRIPTIONS: {
   },
   "pinned-threads": {
     label: "Pinned threads",
-    summary: "Active Code threads you pinned",
+    summary: "Active threads pinned to the sidebar",
   },
 };
 

@@ -1,6 +1,6 @@
 import type { CodeThread } from "@octant/contracts/code";
 import { decodeCodeThread } from "@octant/contracts/code";
-import { decodeUtcTimestamp } from "@octant/contracts";
+import { decodeAggregateVersion, decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   archiveCodeThread,
@@ -56,6 +56,18 @@ describe("Code thread commands", () => {
     ["wakes a thread", wakeCodeThread(thread), "wake-code-thread"],
   ])("%s with the observed version", (_description, command, kind) => {
     expect(command).toMatchObject({ kind, expectedVersion: thread.version });
+  });
+
+  it("keeps Undo at its preceding command's version even when the thread is newer", () => {
+    const expectedVersion = decodeAggregateVersion(5);
+    for (const command of [
+      pinCodeThread(thread, true, expectedVersion),
+      completeCodeThread(thread, expectedVersion),
+      reopenCodeThread(thread, { expectedVersion }),
+      markCodeThreadDone(thread, expectedVersion),
+    ]) {
+      expect(command).toMatchObject({ expectedVersion });
+    }
   });
 
   it("marks the Undo of a Settle only where the host recorded that Settle", () => {

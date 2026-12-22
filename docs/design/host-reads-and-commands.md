@@ -203,6 +203,12 @@ for every mode. A host that predates the Chat and Work pin commands refuses
 them as unknown commands, and its rows carry no pin; the phone then shows that
 refusal's sentence.
 
+Old journals replay with the pin absent. The reverse is unsafe. A host
+whose strict event reader predates Chat and Work pins may reject a journal
+that contains one, even after a later unpin. Keep the newer host and
+upgrade older clients that reject the added field. The event registry
+keeps strict validation and the original history.
+
 A pin, a rename and a snooze are not activity
 ([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
 The mode's pin, rename and snooze commands, the snooze until a usage reset

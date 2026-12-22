@@ -178,6 +178,7 @@ export interface MobileInboxRow {
 }
 
 function restFields(thread: {
+  readonly pinned?: boolean | undefined;
   readonly version: number;
   readonly completedAt?: string | undefined;
   readonly settledBy?: ThreadSettledBy | undefined;
@@ -188,10 +189,11 @@ function restFields(thread: {
     | undefined;
 }): Pick<
   MobileInboxRow,
-  "version" | "completedAt" | "settledBy" | "settledFrom" | "autoSettle" | "snooze"
+  "pinned" | "version" | "completedAt" | "settledBy" | "settledFrom" | "autoSettle" | "snooze"
 > {
   return {
     version: thread.version,
+    ...(thread.pinned === true ? { pinned: true } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
     ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
@@ -407,7 +409,6 @@ function codeRow(
     providerInstanceId: String(thread.providerInstanceId),
     projectId: String(thread.projectId),
     ...restFields(thread),
-    ...(thread.pinned === true ? { pinned: true } : {}),
     ...(reviewState === undefined ? {} : { reviewState }),
     ...(live === undefined ? {} : { live }),
     ...(lastSequence === undefined ? {} : { lastSequence }),

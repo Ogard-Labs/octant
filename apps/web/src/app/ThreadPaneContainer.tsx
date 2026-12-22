@@ -98,6 +98,7 @@ export interface ThreadPaneContainerProps {
   readonly actions: Pick<
     ShellActions,
     | "restoreArchivedThread"
+    | "pinCodeThread"
     | "setCodeThreadCoordinator"
     | "editCodeThreadCoordinatorBounds"
     | "setCodeThreadCoordinatorWake"
@@ -1113,6 +1114,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         );
                       }}
                       onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
+                      onPinCodeThread={actions.pinCodeThread}
                       onOpenCodeThread={(threadId, title, projectId) =>
                         void openCodeThread(threadId, title, undefined, projectId)
                       }

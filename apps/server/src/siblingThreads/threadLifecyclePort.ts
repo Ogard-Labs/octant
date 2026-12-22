@@ -193,6 +193,8 @@ export interface ThreadLifecycleToolPort {
       readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadOrganizeAction;
+      /** Recheck the turn and its authority over the named thread after a pin approval. */
+      readonly mayPin?: () => boolean;
       readonly snoozedUntil?: string;
     },
     signal?: AbortSignal,

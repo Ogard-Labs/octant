@@ -1,4 +1,4 @@
-import { decodeUtcTimestamp, decodeWorkThreadId } from "@octant/contracts";
+import { decodeUtcTimestamp, decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
@@ -44,6 +44,8 @@ export function inverseThreadRestChange(
   before: ThreadRestRow | undefined,
   now: Date,
 ): ReadonlyArray<ThreadRestChange> | { readonly kind: "none"; readonly reason: string } {
+  const preservingPin = (...steps: ThreadRestChange[]): ReadonlyArray<ThreadRestChange> =>
+    before?.pinned === true ? [...steps, { kind: "pin" }] : steps;
   switch (change.kind) {
     case "pin":
       return [{ kind: "unpin" }];
@@ -51,18 +53,18 @@ export function inverseThreadRestChange(
       return [{ kind: "pin" }];
     case "settle": {
       // The host leaves the row's place and age as they were before the Settle.
-      const reopen = { kind: "reopen", undoesSettle: true } as const;
-      return before?.pinned === true ? [reopen, { kind: "pin" }] : [reopen];
+      return preservingPin({ kind: "reopen", undoesSettle: true });
     }
     case "mark-done":
-      if (before?.completedAt === undefined) return [{ kind: "reopen" }];
-      return before.pinned === true
-        ? [{ kind: "reopen" }, { kind: "settle" }, { kind: "pin" }]
-        : [{ kind: "reopen" }, { kind: "settle" }];
+      return before?.completedAt === undefined
+        ? preservingPin({ kind: "reopen" })
+        : preservingPin({ kind: "reopen" }, { kind: "settle" });
     case "reopen":
-      return before?.markedDone === true || before?.workDone === true
-        ? [{ kind: "mark-done" }]
-        : [{ kind: "settle" }];
+      return preservingPin(
+        before?.markedDone === true || before?.workDone === true
+          ? { kind: "mark-done" }
+          : { kind: "settle" },
+      );
     case "snooze":
       return [{ kind: "wake" }];
     case "wake": {
@@ -84,20 +86,33 @@ export function inverseThreadRestChange(
 }
 
 function senders(actions: ThreadRestShellActions) {
-  const sendCode = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
+  const sendCode = async (
+    threadId: string,
+    change: ThreadRestChange,
+    version?: AggregateVersion,
+  ): Promise<RestOutcome> => {
     const id = decodeCodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
-        return actions.setCodeThreadPin(id, change.kind === "pin");
+        return version === undefined
+          ? actions.setCodeThreadPin(id, change.kind === "pin")
+          : actions.setCodeThreadPin(id, change.kind === "pin", version);
       case "settle":
-        return actions.completeCodeThread(id);
+        return version === undefined
+          ? actions.completeCodeThread(id)
+          : actions.completeCodeThread(id, version);
       case "mark-done":
-        return actions.markCodeThreadDone(id);
+        return version === undefined
+          ? actions.markCodeThreadDone(id)
+          : actions.markCodeThreadDone(id, version);
       case "reopen":
-        return change.undoesSettle === true
-          ? actions.reopenCodeThread(id, { undoesSettle: true })
-          : actions.reopenCodeThread(id);
+        return version === undefined
+          ? actions.reopenCodeThread(id)
+          : actions.reopenCodeThread(id, {
+              expectedVersion: version,
+              ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
+            });
       case "snooze":
         return actions.snoozeCodeThread(id, change.until);
       case "wake":
@@ -108,18 +123,29 @@ function senders(actions: ThreadRestShellActions) {
         return actions.restoreCodeThread(id);
     }
   };
-  const sendChat = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
+  const sendChat = async (
+    threadId: string,
+    change: ThreadRestChange,
+    version?: AggregateVersion,
+  ): Promise<RestOutcome> => {
     const id = decodeChatThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
-        return actions.setChatThreadPin(id, change.kind === "pin");
+        return version === undefined
+          ? actions.setChatThreadPin(id, change.kind === "pin")
+          : actions.setChatThreadPin(id, change.kind === "pin", version);
       case "settle":
-        return actions.completeChatThread(id);
+        return version === undefined
+          ? actions.completeChatThread(id)
+          : actions.completeChatThread(id, version);
       case "reopen":
-        return change.undoesSettle === true
-          ? actions.reopenChatThread(id, { undoesSettle: true })
-          : actions.reopenChatThread(id);
+        return version === undefined
+          ? actions.reopenChatThread(id)
+          : actions.reopenChatThread(id, {
+              expectedVersion: version,
+              ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
+            });
       case "snooze":
         return actions.snoozeChatThread(id, change.until);
       case "wake":
@@ -137,7 +163,11 @@ function senders(actions: ThreadRestShellActions) {
   // Work has no controller of its own for thread metadata: a rest command
   // goes straight to the client with the version the sidebar last saw.
   // Each change names its own command.
-  const sendWork = async (threadId: string, change: ThreadRestChange): Promise<RestOutcome> => {
+  const sendWork = async (
+    threadId: string,
+    change: ThreadRestChange,
+    version?: AggregateVersion,
+  ): Promise<RestOutcome> => {
     const workThreadId = decodeWorkThreadId(threadId);
     switch (change.kind) {
       case "pin":
@@ -145,20 +175,20 @@ function senders(actions: ThreadRestShellActions) {
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "pin-work-thread",
           threadId: workThreadId,
-          expectedVersion,
+          expectedVersion: version ?? expectedVersion,
           pinned: change.kind === "pin",
         }));
       case "settle":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "complete-work-thread",
           threadId: workThreadId,
-          expectedVersion,
+          expectedVersion: version ?? expectedVersion,
         }));
       case "reopen":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
           kind: "reopen-work-thread",
           threadId: workThreadId,
-          expectedVersion,
+          expectedVersion: version ?? expectedVersion,
           ...(change.undoesSettle === true && reopenMayMarkSettleUndo(thread)
             ? { undoesSettle: true as const }
             : {}),
@@ -169,7 +199,7 @@ function senders(actions: ThreadRestShellActions) {
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
           kind: "confirm-work-thread-completion",
           threadId: workThreadId,
-          expectedVersion,
+          expectedVersion: version ?? expectedVersion,
           deliveryTarget: thread.title,
         }));
       case "snooze":
@@ -197,9 +227,68 @@ function senders(actions: ThreadRestShellActions) {
   };
   const send: Record<
     OctantMode,
-    (threadId: string, change: ThreadRestChange) => Promise<RestOutcome>
+    (threadId: string, change: ThreadRestChange, version?: AggregateVersion) => Promise<RestOutcome>
   > = { code: sendCode, chat: sendChat, work: sendWork };
   return send;
+}
+
+type Accepted = Extract<RestOutcome, { status: "ok" }>;
+
+function pinUnchanged(change: ThreadRestChange, outcome: Accepted): boolean {
+  return (
+    (change.kind === "pin" || change.kind === "unpin") &&
+    outcome.wasPinned === (change.kind === "pin")
+  );
+}
+
+// Use the record the host accepted, even if the list changed between the click
+// and dispatch. In particular, a Chat row reads its version just before sending.
+async function undoChange(
+  item: ThreadRestBatchItem,
+  accepted: Accepted,
+  sequence: number,
+): Promise<RestOutcome | undefined> {
+  const { actions, mode, threadId, change, before } = item;
+  const inverse = inverseThreadRestChange(
+    change,
+    accepted.wasPinned === undefined
+      ? before
+      : { ...before, title: before?.title ?? "The thread", pinned: accepted.wasPinned },
+    new Date(),
+  );
+  if ("kind" in inverse) return { status: "refused", message: inverse.reason };
+  const send = senders(actions)[mode];
+  let previous = accepted;
+  let lastStep: ThreadRestChange | undefined;
+  for (const step of inverse) {
+    if (threadRestUndoStore.retired(sequence)) return undefined;
+    if (step.kind === "pin" && previous.pinned === true) continue;
+    if (
+      previous.version === undefined &&
+      (change.kind === "pin" ||
+        change.kind === "unpin" ||
+        change.kind === "settle" ||
+        change.kind === "reopen" ||
+        change.kind === "mark-done")
+    ) {
+      return {
+        status: "refused",
+        message: "The computer didn’t confirm the thread version. Check the list.",
+      };
+    }
+    const outcome = await send(threadId, step, previous.version);
+    if (outcome.status === "refused") {
+      return lastStep !== undefined && step.kind === "pin"
+        ? {
+            status: "refused",
+            message: `${DONE_TITLES[lastStep.kind]}, but could not pin. ${outcome.message}`,
+          }
+        : outcome;
+    }
+    previous = outcome;
+    lastStep = step;
+  }
+  return { status: "ok" };
 }
 
 /**
@@ -221,36 +310,25 @@ export function runThreadRestChange(input: {
   const noteRefusal = (outcome: RestOutcome): void => {
     if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
   };
+  if (threadRestUndoStore.retired(input.sequence))
+    return Promise.resolve({ status: "refused", message: "The window changed computers." });
   return send(threadId, change).then((outcome) => {
+    if (threadRestUndoStore.retired(input.sequence)) return outcome;
     noteRefusal(outcome);
-    if (outcome.status !== "ok") return outcome;
+    if (outcome.status !== "ok" || pinUnchanged(change, outcome)) return outcome;
     threadRestUndoStore.offer({
       sequence: input.sequence,
       title: DONE_TITLES[change.kind],
-      detail: before?.title ?? "The thread",
+      detail:
+        change.kind === "pin"
+          ? "This thread won’t settle from inactivity."
+          : (before?.title ?? "The thread"),
       undo: () => {
-        const inverse = inverseThreadRestChange(change, before, new Date());
-        if ("kind" in inverse) {
-          actions.setWindowNotice({
-            title: "Couldn't undo",
-            detail: inverse.reason,
-            tone: "warning",
-          });
-          return;
-        }
-        // Each step waits for the one before, and a refusal stops the rest.
-        void inverse
-          .reduce<Promise<RestOutcome>>(
-            (previous, step) =>
-              previous.then((outcome) =>
-                outcome.status === "ok" ? send(threadId, step) : outcome,
-              ),
-            Promise.resolve({ status: "ok" }),
-          )
-          .then((undone) => {
-            noteRefusal(undone);
-            if (undone.status === "ok") input.onUndone?.();
-          });
+        void undoChange(input, outcome, input.sequence).then((undone) => {
+          if (undone === undefined || threadRestUndoStore.retired(input.sequence)) return;
+          noteRefusal(undone);
+          if (undone.status === "ok") input.onUndone?.();
+        });
       },
     });
     return outcome;
@@ -267,32 +345,24 @@ export async function runThreadRestBatch(input: {
   readonly items: ReadonlyArray<ThreadRestBatchItem>;
   readonly sequence: number;
 }): Promise<void> {
-  const accepted: Array<ThreadRestBatchItem> = [];
+  const accepted: Array<{ item: ThreadRestBatchItem; outcome: Accepted }> = [];
   const refused: Array<{ readonly title: string; readonly message: string }> = [];
   for (const item of input.items) {
+    if (threadRestUndoStore.retired(input.sequence)) return;
     const outcome = await senders(item.actions)[item.mode](item.threadId, item.change);
-    if (outcome.status === "ok") accepted.push(item);
-    else refused.push({ title: item.before?.title ?? "A thread", message: outcome.message });
+    if (outcome.status === "ok") {
+      if (!pinUnchanged(item.change, outcome)) accepted.push({ item, outcome });
+    } else refused.push({ title: item.before?.title ?? "A thread", message: outcome.message });
   }
   const first = input.items[0];
-  if (first === undefined) return;
+  if (first === undefined || threadRestUndoStore.retired(input.sequence)) return;
   const notes = refused.map((entry) => `${entry.title}: ${entry.message}`);
   if (accepted.length === 0) {
-    first.actions.setWindowNotice(couldNotDo(notes.join(" ")));
+    if (notes.length > 0) first.actions.setWindowNotice(couldNotDo(notes.join(" ")));
     return;
   }
   const change = first.change;
-  const sendInverse = (item: ThreadRestBatchItem): Promise<RestOutcome> => {
-    const inverse = inverseThreadRestChange(item.change, item.before, new Date());
-    if ("kind" in inverse) return Promise.resolve({ status: "ok" });
-    return inverse.reduce<Promise<RestOutcome>>(
-      (previous, step) =>
-        previous.then((outcome) =>
-          outcome.status === "ok" ? senders(item.actions)[item.mode](item.threadId, step) : outcome,
-        ),
-      Promise.resolve({ status: "ok" }),
-    );
-  };
+  if (change.kind === "pin") notes.push("Pinned threads won’t settle from inactivity.");
   threadRestUndoStore.offer({
     sequence: input.sequence,
     title: `${DONE_TITLES[change.kind]} ${String(accepted.length)}${
@@ -302,8 +372,9 @@ export async function runThreadRestBatch(input: {
     undo: () => {
       void (async () => {
         const undoRefused: Array<string> = [];
-        for (const item of accepted) {
-          const outcome = await sendInverse(item);
+        for (const { item, outcome: original } of accepted) {
+          const outcome = await undoChange(item, original, input.sequence);
+          if (outcome === undefined || threadRestUndoStore.retired(input.sequence)) return;
           if (outcome.status === "refused") {
             undoRefused.push(`${item.before?.title ?? "A thread"}: ${outcome.message}`);
           }

@@ -33,11 +33,15 @@ export function moveCodeThread(thread: CodeThread, projectId: ProjectId): CodeCo
   };
 }
 
-export function pinCodeThread(thread: CodeThread, pinned: boolean): CodeCommand {
+export function pinCodeThread(
+  thread: CodeThread,
+  pinned: boolean,
+  expectedVersion = thread.version,
+): CodeCommand {
   return {
     kind: "pin-code-thread",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
     pinned,
   };
 }
@@ -61,11 +65,14 @@ export function restoreCodeThread(thread: CodeThread): CodeCommand {
   };
 }
 
-export function completeCodeThread(thread: CodeThread): CodeCommand {
+export function completeCodeThread(
+  thread: CodeThread,
+  expectedVersion = thread.version,
+): CodeCommand {
   return {
     kind: "complete-code-thread",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
   };
 }
 
@@ -76,12 +83,12 @@ export function completeCodeThread(thread: CodeThread): CodeCommand {
  */
 export function reopenCodeThread(
   thread: CodeThread,
-  options: { readonly undoesSettle?: true } = {},
+  options: { readonly undoesSettle?: true; readonly expectedVersion?: CodeThread["version"] } = {},
 ): CodeCommand {
   return {
     kind: "reopen-code-thread",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion: options.expectedVersion ?? thread.version,
     ...(options.undoesSettle === true && reopenMayMarkSettleUndo(thread)
       ? { undoesSettle: true }
       : {}),
@@ -89,11 +96,14 @@ export function reopenCodeThread(
 }
 
 /** The person's override: Done whatever the delivery target says. */
-export function markCodeThreadDone(thread: CodeThread): CodeCommand {
+export function markCodeThreadDone(
+  thread: CodeThread,
+  expectedVersion = thread.version,
+): CodeCommand {
   return {
     kind: "mark-code-thread-done",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
   };
 }
 

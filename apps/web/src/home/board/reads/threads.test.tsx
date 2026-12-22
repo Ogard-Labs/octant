@@ -364,7 +364,7 @@ describe("Pinned threads on Home", () => {
           },
           {
             mode: "work",
-            threadId: "work-1",
+            threadId: "code-1",
             title: "Weekly brief",
             projectId: "proj-2",
             pinned: true,
@@ -374,7 +374,7 @@ describe("Pinned threads on Home", () => {
           {
             // A Chat thread filed under no Project names none.
             mode: "chat",
-            threadId: "chat-1",
+            threadId: "code-1",
             title: "Naming ideas",
             pinned: true,
             lifecycle: "active",
@@ -422,11 +422,11 @@ describe("Pinned threads on Home", () => {
 
     await user.click(within(tile).getByRole("button", { name: /Ship Home widgets/ }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("code-1", "code");
-    // A Chat or Work thread opens in its own mode.
+    // Matching IDs in three modes must still open their own rows.
     await user.click(within(tile).getByRole("button", { name: /Weekly brief/ }));
     await user.click(within(tile).getByRole("button", { name: /Naming ideas/ }));
-    expect(onOpenThread).toHaveBeenNthCalledWith(2, "work-1", "work");
-    expect(onOpenThread).toHaveBeenNthCalledWith(3, "chat-1", "chat");
+    expect(onOpenThread).toHaveBeenNthCalledWith(2, "code-1", "work");
+    expect(onOpenThread).toHaveBeenNthCalledWith(3, "code-1", "chat");
 
     await user.click(within(tile).getByRole("button", { name: "See all of Pinned threads" }));
     expect(onOpenList).toHaveBeenCalledTimes(1);

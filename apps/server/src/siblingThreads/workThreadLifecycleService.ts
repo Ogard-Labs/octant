@@ -237,7 +237,7 @@ const ATTACHMENT_MEDIA_TYPES: Readonly<Record<string, string>> = {
  * Project, in the order the Code port uses: resolve the target, ask when the
  * rule says so, mark the target before any text reaches it, frame that text
  * as data, then act through Work's own command as the turn's window. Actions
- * a Work thread has no state for (pin, unpin, mark-unread, merge-back, the
+ * a Work thread has no state for (mark-unread, merge-back, the
  * worktree reads) refuse with {@link NOT_AVAILABLE_IN_WORK}.
  */
 export function createWorkThreadLifecyclePort(
@@ -695,7 +695,7 @@ export function createWorkThreadLifecyclePort(
     },
 
     organize: async (input, signal) => {
-      if (input.action === "pin" || input.action === "unpin" || input.action === "mark-unread") {
+      if (input.action === "mark-unread") {
         return notInWork();
       }
       const resolved = resolveTarget(input.callerThreadId, input.reference);
@@ -709,6 +709,9 @@ export function createWorkThreadLifecyclePort(
           return fail("invalid-input", "snoozedUntil must be an ISO timestamp.");
         }
       }
+      const pin = input.action === "pin" || input.action === "unpin";
+      if (pin && target.lifecycle !== "active")
+        return fail("thread-not-found", "Target thread is not active.");
       const gate = await requireApproval(
         input.callerThreadId,
         input.strict,
@@ -716,9 +719,13 @@ export function createWorkThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
+      if (pin && (signal?.aborted || input.mayPin?.() === false)) {
+        return fail("unauthorized", "This action is no longer available.");
+      }
       const fields = { threadId: target.id, expectedVersion: target.version };
-      const command: WorkThreadCommand =
-        input.action === "snooze" && until !== undefined
+      const command: WorkThreadCommand = pin
+        ? { kind: "pin-work-thread", ...fields, pinned: input.action === "pin" }
+        : input.action === "snooze" && until !== undefined
           ? { kind: "snooze-work-thread", ...fields, until }
           : input.action === "unsnooze"
             ? { kind: "wake-work-thread", ...fields }

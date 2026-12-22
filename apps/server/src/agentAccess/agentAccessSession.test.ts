@@ -360,6 +360,25 @@ describe("managing a thread's lifecycle and model", () => {
       { tools: ["start_work", "archive_thread"], ...overrides },
     );
 
+  it("keeps direct pins outside an agent grant, even with permission to archive", () => {
+    for (const [path, kind, threadId] of [
+      ["/api/chat/commands", "pin-chat-thread", chatThread],
+      ["/api/work/threads/commands", "pin-work-thread", workThread],
+      ["/api/code/commands", "pin-code-thread", ownThread],
+    ] as const) {
+      expect(
+        guard(
+          { path, method: "POST", body: { kind, threadId, expectedVersion: 1, pinned: true } },
+          {
+            tools: ["archive_thread", "start_work"],
+            threads: "project",
+            modes: ["chat", "work", "code"],
+          },
+        ),
+      ).toBe("refused");
+    }
+  });
+
   it("archive_thread archives only the grant's own threads", () => {
     expect(archive(ownThread)).toBe("allowed");
     expect(archive(projectThread)).toBe("refused");

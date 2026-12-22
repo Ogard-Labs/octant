@@ -13423,6 +13423,21 @@ describe("pinning a Chat thread to the sidebar", () => {
     expect(navigationRow(persistence.connection, thread.id)).not.toHaveProperty("pinned");
   });
 
+  it("refuses a pin when the thread's Chat Project is no longer accessible", async () => {
+    const { service, persistence } = openFixture();
+    const thread = await createThread(service);
+    await service.execute({
+      kind: "move-chat-thread",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      projectId: ids.project,
+    });
+    const before = service.read(thread.id).thread;
+    vi.spyOn(persistence, "readProject").mockReturnValue(undefined);
+    await expect(setPin(service, thread.id, true)).rejects.toThrow(/project membership/i);
+    expect(persistence.readChatThread(thread.id)).toEqual(before);
+  });
+
   it("keeps a pin across a restart, and a thread restored from the Archive is pinned as it was", async () => {
     const fixture = openFixture();
     const thread = await createThread(fixture.service);

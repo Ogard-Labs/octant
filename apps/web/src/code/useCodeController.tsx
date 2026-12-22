@@ -168,6 +168,7 @@ import {
   snoozeCodeThread,
   wakeCodeThread,
 } from "./codeThreadCommands";
+import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
 export type { CodeConversationMessage, CodeProviderRequest, CodeReadCursorStore };
@@ -177,9 +178,7 @@ export type CodeControllerStatus = "loading" | "ready" | "disconnected" | "confl
 export type CodeTurnStatus = "idle" | "sending" | "running" | "waiting" | "interrupted" | "failed";
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
-export type CodeThreadRestOutcome =
-  | { readonly status: "ok" }
-  | { readonly status: "refused"; readonly message: string };
+export type CodeThreadRestOutcome = ThreadRestOutcome;
 
 /**
  * A move's answer: the rest outcome, a queued intent dropped by its own
@@ -3527,16 +3526,6 @@ export function useCodeController(options: CodeControllerOptions) {
     [execute],
   );
 
-  const pinThread = useCallback(
-    async (threadId: CodeThreadId, pinned: boolean): Promise<boolean> => {
-      const thread = findCodeThread(bootstrapRef.current?.threads, threadId);
-      if (thread === undefined) return false;
-      const result = await execute(pinCodeThread(thread, pinned));
-      return result !== undefined;
-    },
-    [execute],
-  );
-
   /**
    * Complete, reopen, snooze, and wake all carry the version the renderer
    * last saw, like archiving. Whether completing or snoozing would hide work
@@ -3556,14 +3545,35 @@ export function useCodeController(options: CodeControllerOptions) {
       if (thread === undefined) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
-      const result = await execute(command(thread));
+      const request = command(thread);
+      const tracksPin =
+        request.kind === "pin-code-thread" ||
+        request.kind === "complete-code-thread" ||
+        request.kind === "reopen-code-thread" ||
+        request.kind === "mark-code-thread-done";
+      const result = await execute(request);
+      if (tracksPin && result?.kind === "thread-updated") {
+        return {
+          status: "ok",
+          version: result.thread.version,
+          ...(result.thread.pinned ? { pinned: true as const } : {}),
+          wasPinned: thread.pinned === true,
+        };
+      }
       if (result !== undefined) return { status: "ok" };
+      if (
+        tracksPin &&
+        lastExecuteError.current?.category !== "stale" &&
+        lastExecuteError.current?.category !== "conflict"
+      ) {
+        void loadBootstrap("conflict");
+      }
       return {
         status: "refused",
         message: lastExecuteError.current?.message ?? "This computer could not change this thread.",
       };
     },
-    [execute],
+    [execute, loadBootstrap],
   );
   /**
    * Move a thread out of the lists without deleting it. Archiving carries the
@@ -3604,16 +3614,20 @@ export function useCodeController(options: CodeControllerOptions) {
     [client, execute, rememberListedThreads],
   );
   const completeThread = useCallback(
-    (threadId: CodeThreadId) => restCommand(threadId, completeCodeThread),
+    (threadId: CodeThreadId, expectedVersion?: CodeThread["version"]) =>
+      restCommand(threadId, (thread) => completeCodeThread(thread, expectedVersion)),
     [restCommand],
   );
   const reopenThread = useCallback(
-    (threadId: CodeThreadId, options?: { readonly undoesSettle?: true }) =>
-      restCommand(threadId, (thread) => reopenCodeThread(thread, options)),
+    (
+      threadId: CodeThreadId,
+      options?: { readonly undoesSettle?: true; readonly expectedVersion?: CodeThread["version"] },
+    ) => restCommand(threadId, (thread) => reopenCodeThread(thread, options)),
     [restCommand],
   );
   const markThreadDone = useCallback(
-    (threadId: CodeThreadId) => restCommand(threadId, markCodeThreadDone),
+    (threadId: CodeThreadId, expectedVersion?: CodeThread["version"]) =>
+      restCommand(threadId, (thread) => markCodeThreadDone(thread, expectedVersion)),
     [restCommand],
   );
   const unlinkPullRequest = useCallback(
@@ -3637,8 +3651,8 @@ export function useCodeController(options: CodeControllerOptions) {
   );
   /** A list pin from a sidebar row, which has nowhere else to show a refusal. */
   const setThreadPin = useCallback(
-    (threadId: CodeThreadId, pinned: boolean) =>
-      restCommand(threadId, (thread) => pinCodeThread(thread, pinned)),
+    (threadId: CodeThreadId, pinned: boolean, expectedVersion?: CodeThread["version"]) =>
+      restCommand(threadId, (thread) => pinCodeThread(thread, pinned, expectedVersion)),
     [restCommand],
   );
   /**
@@ -4867,7 +4881,6 @@ export function useCodeController(options: CodeControllerOptions) {
     draftPersistError: composerDraft.persistError,
     markDraftStagedDropped: composerDraft.markStagedDropped,
     purgeThreadDraft: composerDraft.purge,
-    pinThread,
     setThreadPin,
     setThreadCoordinator,
     setThreadCoordinatorBounds,

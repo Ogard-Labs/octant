@@ -35,6 +35,13 @@ export function useSendThreadChange() {
       if (action.kind === "unarchive") return restoreArchivedMobileThread({ transport, row });
       if (row.version !== undefined) return setMobileThreadRest({ transport, row, action });
 
+      // Never replace a missing pin or settlement receipt with another device's later version.
+      if (action.kind === "pin" || (action.kind === "reopen" && action.undoesSettle === true)) {
+        return {
+          status: "refused",
+          message: "The computer didn’t confirm the thread version. Check the refreshed list.",
+        };
+      }
       // Only an Undo can lack a version. A host that omitted it from the reply
       // must still show the expected state before we use the version it lists.
       const latest = await readMobileHostInbox(transport, {
@@ -44,8 +51,7 @@ export function useSendThreadChange() {
       if (
         current === undefined ||
         (action.kind === "reopen" && current.completedAt === undefined) ||
-        (action.kind === "wake" && current.snooze === undefined) ||
-        (action.kind === "pin" && current.completedAt !== undefined)
+        (action.kind === "wake" && current.snooze === undefined)
       ) {
         return {
           status: "refused",

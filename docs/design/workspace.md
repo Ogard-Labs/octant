@@ -1171,8 +1171,9 @@ was. The host admits a pin as it admits that mode's Archive (the
 mode is on, the thread is one the window may use, in a Project it may use,
 at the version the client last saw) and only then journals the thread update;
 a Code Project's conversation refuses it with its other lifecycle commands. A
-pin adds no refusal of its own: a thread that runs, waits on the person, is
-marked Done or sits in the Archive can be pinned and unpinned.
+person can pin or unpin a thread that runs, waits on the person, is marked
+Done or sits in the Archive. [Agent actions](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)
+can change pins only on active Work and Code threads.
 
 For both a manual snooze and a usage-limit snooze, record the last conversation
 activity as `snooze.lastActivityAt` using the same activity time as the inactivity
@@ -1596,8 +1597,19 @@ thread had been pinned (since Settle clears the pin); any refused step stops
 there. Undoing a wake restores an indefinite snooze or a time still ahead.
 If the time has passed, the thread stays awake and the notice says so.
 A newer change replaces the notice.
-Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
-after the reopen. Archive is undone by Restore, the same lifecycle command with
+
+Pin and Unpin take effect in one action from a row or a Project page.
+The confirmation explains that a pinned thread won’t settle from inactivity.
+Undo uses the original computer, mode and thread ID, the previous pin and
+the version the host returned. A batch takes back only pins that changed.
+Undo of a Settle reopens at the Settle version and restores a previous pin
+at the returned reopen version. Undo of Mark done or Reopen also restores a
+previous pin if the host dropped it. Each step uses the version returned by
+the preceding step. Never substitute a newer version. A refusal
+or lost access stops that thread's Undo. Refresh the list and say what
+succeeded if only the reopen went through.
+
+Archive is undone by Restore, the same lifecycle command with
 `active` (maintainer request, 2026-12-19), and Restore by Archive; an archived
 Work task that was marked Done is marked Done again after its Restore. Archive
 leaves the pin on the record, so Undo needs no pin of its own, and a Code

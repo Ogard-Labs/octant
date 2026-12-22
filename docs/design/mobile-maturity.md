@@ -86,7 +86,11 @@ These rules hold for every phase and are not reopened by any slice:
   Settle or Un-settle. Pin and Unpin reach a Chat, Work or Code thread alike
   through that mode's own pin command (maintainer request, 2026-12-19); a
   computer that predates the Chat and Work pin commands refuses them, and the
-  phone shows its sentence. A full swipe past the
+  phone shows its sentence. Pin and Unpin act immediately on an individual
+  row and offer Undo for five seconds. Select has no bulk pin action.
+  The phone restores the prior pin on the same computer and thread at the
+  [version returned by the command](workspace.md#thread-visibility-and-completion).
+  A refusal or a lost reply refreshes the list. A full swipe past the
   open buttons invokes the outermost action on that side. Snooze opens the
   preset picker and Settle retains Undo. The row menu also offers the actions.
   **Select** in the list header's More menu starts a selection in Threads,
