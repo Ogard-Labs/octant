@@ -22,6 +22,7 @@ import type { ToolActionAuthority, ToolActionRequest } from "@octant/contracts";
 import {
   type AggregateVersion,
   type UtcTimestamp,
+  decodeBindingRevisionId,
   decodeThreadWorkingDirectory,
   decodeUtcTimestamp,
   decodeProjectExtraFolder,
@@ -3237,6 +3238,7 @@ function serviceFixture(
   };
   const persistence = {
     status: vi.fn(() => ({ state: "current", integrity: "ok" })),
+    readShellSettings: vi.fn(() => ({ settings: { workEnabled: true } })),
     readProject: vi.fn(() => options.project ?? workProject()),
     readProviderInstance: vi.fn(() => {
       const driverKind = options.providerDriverKind ?? "openai-compatible";
@@ -3999,6 +4001,48 @@ describe("pinning a Work thread to the sidebar", () => {
         thread: { pinned: true },
       });
     }
+  });
+
+  it("rejects a changed local or server Project binding before journaling a pin", async () => {
+    const changed = serviceFixture({
+      threads: [thread({ bindingRevisionId: decodeBindingRevisionId(ids.project) })],
+    });
+    const moved = serviceFixture({
+      accessibleProjects: [],
+      serverProjects: {
+        holdsThread: vi.fn(() => false).mockReturnValueOnce(true),
+        bindingRevisionId: () => decodeBindingRevisionId(ids.binding),
+      },
+    });
+    for (const fixture of [changed, moved]) {
+      await expect(fixture.service.execute(ids.window, pin(true))).rejects.toMatchObject({
+        failure: { category: "stale" },
+      });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses pins while Work is off, including server Projects, or the thread is being deleted", async () => {
+    for (const fixture of [
+      serviceFixture({ threads: [thread()] }),
+      serviceFixture({
+        threads: [thread()],
+        accessibleProjects: [],
+        serverProjects: {
+          holdsThread: () => true,
+          bindingRevisionId: () => decodeBindingRevisionId(ids.binding),
+        },
+      }),
+    ]) {
+      fixture.persistence.readShellSettings.mockReturnValue({ settings: { workEnabled: false } });
+      await expect(fixture.service.execute(ids.window, pin(true))).rejects.toThrow(
+        "Work mode is disabled",
+      );
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    }
+    const deleting = serviceFixture({ threads: [thread({ lifecycle: "deleting" })] });
+    await expect(deleting.service.execute(ids.window, pin(true))).rejects.toThrow(/delet/);
+    expect(deleting.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("drops the pin on every settle: the person's, Mark done when it settles, and the host's own", async () => {

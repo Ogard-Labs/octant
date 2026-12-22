@@ -2340,6 +2340,20 @@ export function createThreadsTools(input: {
           fields,
           lifecycle: port,
           ...(across === undefined ? {} : { launchAcross: across }),
+          mayPin: () => {
+            if (currentPosture() === "plan" || (!strict && (input.strict?.() ?? true)))
+              return false;
+            const caller = callerOf(input.source, callerThreadId);
+            const target = actionTargetOf(lifecycleRef ?? String(callerThreadId));
+            return (
+              caller !== undefined &&
+              target !== undefined &&
+              caller.mode === input.mode &&
+              caller.projectId === actingCaller?.projectId &&
+              siblingThreadActionable(caller, target) &&
+              heldMayChange(target)
+            );
+          },
           windowId: input.windowId,
           callerThreadId: String(callerThreadId),
           mode: input.mode === "work" ? "work" : "code",
@@ -3156,6 +3170,7 @@ export async function executeLifecycleOperation(input: {
   readonly lifecycle: ThreadLifecycleToolPort;
   /** A launch into another Project: its mode, and where its threads start. */
   readonly launchAcross?: LaunchAcross;
+  readonly mayPin?: () => boolean;
   readonly windowId: WindowId;
   readonly callerThreadId: string;
   readonly mode: "work" | "code";
@@ -3222,6 +3237,7 @@ export async function executeLifecycleOperation(input: {
         strict,
         ...(ref === undefined ? {} : { reference: ref }),
         action: action as ThreadOrganizeAction,
+        ...(input.mayPin === undefined ? {} : { mayPin: input.mayPin }),
         ...(typeof fields.snoozedUntil === "string" ? { snoozedUntil: fields.snoozedUntil } : {}),
       },
       signal,

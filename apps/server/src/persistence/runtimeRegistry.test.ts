@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { ChatThread, decodeHostAnswer, WorkThread } from "@octant/contracts";
+import { EventRegistry } from "./eventRegistry";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import { HOST_PUSH_SENDER_EVENT_NAMES } from "@octant/contracts/remote-push-notifications";
 import { SERVER_ATTACHMENT_CLEANUP_EVENT_NAMES } from "@octant/contracts/server-projects";
@@ -746,6 +749,48 @@ describe("createPhase1RuntimeRegistries", () => {
     );
     expect(registry.decodePersisted("code.follow-up-updated@1", 1, legacy)).toEqual(legacy);
   });
+
+  it.each(["work", "chat"] as const)(
+    "replays old and pinned %s updates while a pre-pin host still rejects the added field",
+    (mode) => {
+      const registry = createPhase1RuntimeRegistries().events;
+      const name = `${mode}.thread-updated@1`;
+      const thread = {
+        id: "83000000-0000-4000-8000-000000000001",
+        providerInstanceId: "83000000-0000-4000-8000-000000000003",
+        modelId: "model-a",
+        title: "Draft",
+        lifecycle: "active",
+        version: 2,
+        createdAt: "2026-07-26T22:00:00.000Z",
+        updatedAt: "2026-07-26T22:05:00.000Z",
+        ...(mode === "work"
+          ? { projectId: "83000000-0000-4000-8000-000000000002", access: "ask-first" }
+          : {
+              researchEnabled: false,
+              researchRouting: "automatic",
+              personalityInstructions: "Be brief.",
+            }),
+      };
+      const update = { kind: "thread-updated", thread };
+      const withPin = (pinned: unknown) => ({ ...update, thread: { ...thread, pinned } });
+      for (const payload of [update, withPin(true), withPin(false)]) {
+        expect(registry.decodePersisted(name, 1, payload)).toEqual(payload);
+      }
+      expect(() => registry.decodePersisted(name, 1, withPin("yes"))).toThrow(EventPayloadInvalid);
+
+      // Model the previous field set on both sides of the compatibility boundary.
+      const { pinned: _pin, ...fields } = (mode === "work" ? WorkThread : ChatThread).fields;
+      const previous = Schema.Struct({
+        kind: Schema.Literal("thread-updated"),
+        thread: Schema.Struct(fields),
+      });
+      const oldHost = new EventRegistry().register(name, 1, previous);
+      expect(oldHost.decodePersisted(name, 1, update)).toEqual(update);
+      expect(() => oldHost.decodePersisted(name, 1, withPin(true))).toThrow(EventPayloadInvalid);
+      expect(decodeHostAnswer(previous)(withPin(true))).toEqual(update);
+    },
+  );
 
   it("registers strict Work thread event schemas", () => {
     const registry = createPhase1RuntimeRegistries().events;

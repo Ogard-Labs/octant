@@ -829,6 +829,9 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
+      const pin = input.action === "pin" || input.action === "unpin";
+      if (pin && target.lifecycle !== "active")
+        return fail("thread-not-found", "Target thread is not active.");
       const gate = await requireApproval(
         input.callerThreadId,
         input.strict,
@@ -836,6 +839,9 @@ export function createCodeThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
+      if (pin && (signal?.aborted || input.mayPin?.() === false)) {
+        return fail("unauthorized", "This action is no longer available.");
+      }
 
       if (input.action === "mark-unread") {
         await deps.onUnreadMarked?.(target.id);
@@ -846,47 +852,46 @@ export function createCodeThreadLifecyclePort(
         });
       }
 
-      const command: CodeCommand | undefined =
-        input.action === "pin" || input.action === "unpin"
-          ? {
-              kind: "pin-code-thread",
+      const command: CodeCommand | undefined = pin
+        ? {
+            kind: "pin-code-thread",
+            threadId: target.id,
+            expectedVersion: target.version,
+            pinned: input.action === "pin",
+          }
+        : input.action === "snooze"
+          ? ({
+              kind: "snooze-code-thread",
               threadId: target.id,
               expectedVersion: target.version,
-              pinned: input.action === "pin",
-            }
-          : input.action === "snooze"
-            ? ({
-                kind: "snooze-code-thread",
+              until: input.snoozedUntil,
+            } as CodeCommand)
+          : input.action === "unsnooze"
+            ? {
+                kind: "wake-code-thread",
                 threadId: target.id,
                 expectedVersion: target.version,
-                until: input.snoozedUntil,
-              } as CodeCommand)
-            : input.action === "unsnooze"
+              }
+            : input.action === "settle"
               ? {
-                  kind: "wake-code-thread",
+                  kind: "complete-code-thread",
                   threadId: target.id,
                   expectedVersion: target.version,
                 }
-              : input.action === "settle"
+              : input.action === "unsettle"
                 ? {
-                    kind: "complete-code-thread",
+                    kind: "reopen-code-thread",
                     threadId: target.id,
                     expectedVersion: target.version,
                   }
-                : input.action === "unsettle"
+                : input.action === "archive" || input.action === "unarchive"
                   ? {
-                      kind: "reopen-code-thread",
+                      kind: "change-code-thread-lifecycle",
                       threadId: target.id,
                       expectedVersion: target.version,
+                      lifecycle: input.action === "archive" ? "archived" : "active",
                     }
-                  : input.action === "archive" || input.action === "unarchive"
-                    ? {
-                        kind: "change-code-thread-lifecycle",
-                        threadId: target.id,
-                        expectedVersion: target.version,
-                        lifecycle: input.action === "archive" ? "archived" : "active",
-                      }
-                    : undefined;
+                  : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
         await deps.executeCodeCommand(
