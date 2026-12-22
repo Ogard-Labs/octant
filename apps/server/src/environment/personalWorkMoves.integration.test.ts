@@ -42,12 +42,14 @@ import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { ThreadExportService } from "../threadExportService";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkThreadService } from "../work/workThreadService";
+import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import { MovePhoneApprovals } from "./movePhoneApprovals";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { personalWorkMoves } from "./personalWorkMoves";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { receivedMoves } from "./receivedMoves";
+import { scratchDocuments } from "./scratchDocuments";
 
 const now = "2026-12-14T08:00:00.000Z";
 const clock = () => now;
@@ -262,6 +264,32 @@ it("requires a fresh review of the chosen non-Git Work Project and never switche
 
 it("waits for the selected phone, refusing changed work, a denial, expiry or revocation before sending any content", () =>
   moveWork(false, "phone"));
+it.each(["agenda.md", "new.md", "notes/new.md"])(
+  "refuses the scratch inventory if %s changes while a later document is being read",
+  async (path) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "octant-scratch-move-")));
+    const open = liveWorkFilesystem.openFile;
+    const last = join(root, "z.csv");
+    const changed = join(root, path);
+    const read = vi.spyOn(liveWorkFilesystem, "openFile");
+    try {
+      await mkdir(join(root, "notes"));
+      await writeFile(join(root, "notes", "intro.md"), "Intro");
+      await writeFile(join(root, "agenda.md"), "Draft");
+      await writeFile(last, "price,quantity");
+      expect((await scratchDocuments(root))?.files).toHaveLength(3);
+      read.mockImplementation(async (name) => {
+        if (name === last) await writeFile(changed, "An intervening edit");
+        return open(name);
+      });
+      expect(await scratchDocuments(root)).toBeUndefined();
+      expect(await readFile(changed, "utf8")).toBe("An intervening edit");
+    } finally {
+      read.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 it("moves reviewed documents into the selected empty scratch folder and refuses a named Project", () =>
   moveWork(false, "scratch"));
 it("keeps an intervening document and resumes the reviewed copy from its durable preparation", () =>
