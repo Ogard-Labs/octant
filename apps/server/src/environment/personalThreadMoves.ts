@@ -976,9 +976,24 @@ export class PersonalThreadMoves {
       .map(({ canvasId, currentVersion }) => [canvasId, currentVersion.versionId]);
     return JSON.stringify([
       state,
+      this.#turnHead(threadId, !!sourceCode),
       latestJournalPlan(persistence.journal, threadId)?.version,
       canvases,
     ]);
+  }
+
+  #turnHead(threadId: string, code: boolean) {
+    return this.#options.persistence.journal.aggregateTypeThreadHead({
+      aggregateType: code ? "code-operation" : "work-turn",
+      threadId,
+    });
+  }
+
+  #threadHead(move: Omit<PersonalMove, "moveId">) {
+    return this.#options.persistence.journal.latestAggregateEvent({
+      aggregateType: move.code ? "code-thread" : "work-thread",
+      aggregateId: move.threadId,
+    });
   }
   #held(threadId: string) {
     const head = this.#out(threadId);
@@ -991,10 +1006,7 @@ export class PersonalThreadMoves {
     inventory: string | undefined,
     planVersion: number | undefined,
   ) {
-    const event = this.#options.persistence.journal.latestAggregateEvent({
-      aggregateType: move.code ? "code-thread" : "work-thread",
-      aggregateId: move.threadId,
-    });
+    const event = this.#threadHead(move);
     if (!event) throw Error("Missing checkpoint thread.");
     return deterministicUuid(
       JSON.stringify([
@@ -1024,6 +1036,7 @@ export class PersonalThreadMoves {
     if (!projectMode || !allowed()) return "skip" as const;
     const scope = ROUTINE_HOST_SCOPE_ID;
     await projectMode.authorized(threadId, scope);
+    const turns = this.#turnHead(threadId, projectMode === code);
     const ready = await this.#ready(
       { kind: "preview", threadId, destination },
       scope,
@@ -1032,10 +1045,14 @@ export class PersonalThreadMoves {
     );
     if (ready.status === "failed") return;
     if (ready.status !== "ready") return "skip" as const;
-    const { peer, snapshot, selection, authorized } = ready;
+    const { peer, snapshot, authorized } = ready;
     if (!peer.canReceiveCheckpoint || !peer.canReceiveNote || peer.phoneRequired)
       return "skip" as const;
     const { conversation, revision, newFiles } = snapshot;
+    // A turn or rewind is journaled separately from the thread. Count only
+    // this thread's events so the order survives restart without exposing
+    // unrelated activity on the source.
+    const selection = { ...ready.selection, revision: revision + turns.eventCount };
     const inventory = newFiles?.resume.inventory;
     const plan = latestJournalPlan(persistence.journal, threadId);
     const sum = digest(JSON.stringify([reviewOf(selection), inventory, plan?.version]));
@@ -1056,7 +1073,10 @@ export class PersonalThreadMoves {
       projectTerminals: this.#options.activity?.(threadId).projectTerminalCount ?? 0,
     });
     await projectMode.authorized(threadId, scope);
-    const idle = () => authorized() && this.#stillIdle(threadId, revision);
+    const idle = () =>
+      authorized() &&
+      this.#stillIdle(threadId, revision) &&
+      this.#turnHead(threadId, projectMode === code).lastSequence === turns.lastSequence;
     if (!note || !idle()) return "skip" as const;
     const outgoing = {
       ...selection,
@@ -1095,6 +1115,15 @@ export class PersonalThreadMoves {
       move.code?.checkout.commits?.base,
     );
     if ("error" in snapshot) return;
+    if (
+      move.work?.source.scratch &&
+      !(await this.#options.work?.scratchUnchanged(
+        threadId,
+        move.work.source,
+        snapshot.conversation,
+      ))
+    )
+      return;
     if (projectMove && windowId && (await this.#sourceFingerprint(threadId, windowId)) !== before)
       return;
     return snapshot;
@@ -1122,8 +1151,9 @@ export class PersonalThreadMoves {
     // A renewed grant admits the report but cannot lock the original.
     // Keep the fork warning in the journal before acknowledging either case.
     const grant = permissionVersion(sender);
+    const threadVersion = this.#threadHead(move)?.aggregateVersion;
     const snapshot =
-      grant === move.sendVersion && this.#stillIdle(threadId, move.revision)
+      grant === move.sendVersion && threadVersion && this.#stillIdle(threadId, threadVersion)
         ? await this.#snapshotForRelease(move, ROUTINE_HOST_SCOPE_ID, {
             paths: [],
             checkpoint: true,
@@ -1138,7 +1168,10 @@ export class PersonalThreadMoves {
     const same =
       snapshot &&
       snapshot.digest === move.digest &&
-      snapshot.revision === move.revision &&
+      // Earlier checkpoints used the thread version alone. Their digest
+      // and source journal event still have to match.
+      (snapshot.revision === move.revision ||
+        snapshot.revision + this.#turnHead(threadId, !!move.code).eventCount === move.revision) &&
       sameCheckout(snapshot.checkout, move.code?.checkout) &&
       sameWorkSource(snapshot.work, move.work?.source) &&
       this.#checkpointId(
@@ -1146,7 +1179,7 @@ export class PersonalThreadMoves {
         snapshot.newFiles?.resume.inventory,
         latestJournalPlan(this.#options.persistence.journal, threadId)?.version,
       ) === move.moveId &&
-      this.#stillIdle(threadId, move.revision);
+      this.#stillIdle(threadId, snapshot.revision);
     const outcome = same ? "source-read-only" : "both-continue";
     this.#durable(() =>
       this.#record(

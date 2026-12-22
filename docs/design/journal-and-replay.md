@@ -20,7 +20,9 @@ afterward. The private listener sends receipts after durable commit.
    Keep only a digest of the related source schedule revisions and armed
    completion waits. Check it again before release, including after restart.
    Also retain the reviewed presence of a running Project terminal.
-   The schedule and terminal checks stay local.
+   The schedule and terminal checks stay local. Before releasing a Work
+   thread, recheck any reviewed scratch documents after the conversation
+   export. A changed document leaves the preparation cancellable.
    With untracked files the source records a digest of the ordered local
    inventory and the selected positions. On retry, resolve positions only
    after checking that digest. Neither file names nor file bodies enter
@@ -59,7 +61,11 @@ same copy after a restart. Replacing or expiring a checkpoint records
 `cancelled` and removes staged text and note together. Sweep on startup,
 hourly, on link changes and when listing.
 Compare checkpoints of one source thread by revision first and then by
-capture time so a clock correction cannot undo a later turn. Activating a
+capture time so a clock correction cannot undo a later turn. For checkpoints,
+the revision adds the number of journaled turn events for that thread to
+its thread version. Turns and rewinds have their own streams. Check those
+streams across the export, including while attachments are read. Planned
+moves keep the thread version alone, as did earlier checkpoints. Activating a
 planned move or recording a read-only source retires the original's remaining
 checkpoints on that destination. Reject late deliveries of those copies.
 

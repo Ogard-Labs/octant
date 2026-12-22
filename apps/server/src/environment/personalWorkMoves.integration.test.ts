@@ -153,7 +153,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
     }),
   );
   const turns: WorkTurnState[] = [];
-  const turnProjection = { listForThread: () => turns };
+  const turnProjection = { listForThread: () => turns.slice() };
   const store = new ExternalContentIngestionStore({
     journal: db.journal,
     connection: db.connection,
@@ -195,12 +195,13 @@ async function host(db: PersistenceService, root: string, scratch = false) {
       },
     },
   });
+  const readAttachment = vi.fn(async () => Buffer.from("Agenda"));
   const work = personalWorkMoves({
     persistence,
     service,
     projection,
     turnProjection,
-    readAttachment: async () => Buffer.from("Agenda"),
+    readAttachment,
     exporter,
     busy: () => false,
   });
@@ -219,6 +220,8 @@ async function host(db: PersistenceService, root: string, scratch = false) {
   };
   return {
     service,
+    exporter,
+    readAttachment,
     projection,
     turns,
     windowId,
@@ -241,6 +244,10 @@ it("settles a report under a renewed grant without locking the original", () =>
   moveWork(false, "renewed"));
 it("keeps both copies writable when only the source plan changed after the checkpoint", () =>
   moveWork(false, "plan-changed"));
+it("keeps the later Work turn after a clock correction without a thread edit", () =>
+  moveWork(false, "clock"));
+it("keeps both copies writable after a Work rewind during the wake attachment read", () =>
+  moveWork(false, "rewind"));
 it("retires a retried checkpoint when the original becomes read-only after reconnecting", () =>
   moveWork(false, "retry-before-report"));
 it("reconciles an offline Work continuation while the source is busy without waiting or holding either copy", () =>
@@ -277,6 +284,8 @@ async function moveWork(
   scenario?:
     | "renewed"
     | "plan-changed"
+    | "clock"
+    | "rewind"
     | "retry-before-report"
     | "planned"
     | "retention"
@@ -349,7 +358,7 @@ async function moveWork(
           projectId: source.projectId,
           authority: { ...authority, confinementPosture: "project-root-confined" },
           status: "completed",
-          ...(choose
+          ...(choose || scenario === "rewind"
             ? {
                 attachments: [
                   {
@@ -394,12 +403,52 @@ async function moveWork(
         if (
           scenario === "retention" ||
           scenario === "plan-changed" ||
+          scenario === "clock" ||
+          scenario === "rewind" ||
           scenario === "retry-before-report" ||
           scenario === "busy" ||
           scenario === "planned" ||
           scenario === "renewed"
         ) {
           source.turns[0] = turn;
+          const event = (eventName: string, payload: unknown) => ({
+            eventName,
+            payload,
+            eventVersion: 1,
+            eventId: randomUUID(),
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+          });
+          const journalTurn = (completed: WorkTurnState) => {
+            const {
+              status,
+              response,
+              transcript,
+              version: _version,
+              updatedAt,
+              ...accepted
+            } = completed;
+            const { requestId, turnId } = completed;
+            a.journal.append({
+              aggregate: { aggregateType: "work-turn", aggregateId: requestId },
+              expectedVersion: 0,
+              events: [
+                event("work.turn-accepted@1", { ...accepted, kind: "turn-accepted" }),
+                event("work.turn-updated@1", {
+                  kind: "turn-updated",
+                  threadId,
+                  requestId,
+                  turnId,
+                  status,
+                  response,
+                  transcript,
+                  updatedAt,
+                }),
+              ],
+            });
+          };
+          journalTurn(turn);
           let receive = false;
           let sendVersion = 1;
           let busy = false;
@@ -491,6 +540,54 @@ async function moveWork(
             items: [{ moveId: move.moveId, mode: "work" }],
           });
           const resume = { kind: "continue-checkpoint", moveId: move.moveId } as const;
+          const sendLaterTurn = async () => {
+            const next = decodeWorkTurnState({
+              ...turn,
+              requestId: randomUUID(),
+              turnId: randomUUID(),
+              prompt: "What time?",
+              response: "Noon.",
+            });
+            journalTurn(next);
+            source.turns.push(next);
+            expect(source.projection.read(threadId)?.version).toBe(1);
+            vi.useFakeTimers({ toFake: ["Date"] });
+            try {
+              vi.setSystemTime(Date.now() - 90_000);
+              expect(await checkpoint()).toHaveProperty("digest");
+            } finally {
+              vi.useRealTimers();
+            }
+            const later = messages[1];
+            if (!later) throw Error("Missing the later conversation.");
+            expect(later.move.checkpoint?.takenAt).toBeDefined();
+            expect(later.conversation.turns.at(-1)?.userText).toBe("What time?");
+            expect(moveHead(b.journal, INCOMING_MOVE, later.move.moveId)?.record.phase).toBe(
+              "kept",
+            );
+            return later;
+          };
+          if (scenario === "clock") {
+            const later = await sendLaterTurn();
+            expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.phase).toBe("cancelled");
+            expect(
+              await destination.receive(source.id, {
+                ...first,
+                move: { ...move, moveId: randomUUID() },
+              }),
+            ).toEqual({ status: "refused" });
+            const started = await destination.command(
+              { ...resume, moveId: later.move.moveId },
+              actor,
+              () => true,
+              target.windowId,
+            );
+            expect(started).toMatchObject({ status: "checkpoint-started" });
+            offline = false;
+            await destination.reportCheckpoints();
+            expect(threadMoveHeld(a.journal, threadId)).toBe(true);
+            return;
+          }
           if (scenario === "planned") {
             const planned = { ...plain, moveId: randomUUID() };
             const prepared = await destination.receive(source.id, { ...first, move: planned });
@@ -555,6 +652,26 @@ async function moveWork(
               const before = await origin.checkpointFingerprint(threadId);
               await approvePlan();
               expect(await origin.checkpointFingerprint(threadId)).not.toBe(before);
+            } else if (scenario === "rewind") {
+              source.readAttachment.mockImplementationOnce(async () => {
+                const rewindId = randomUUID();
+                a.journal.append({
+                  aggregate: { aggregateType: "work-turn", aggregateId: rewindId },
+                  expectedVersion: 0,
+                  events: [
+                    event("work.thread-rewound@1", {
+                      kind: "thread-rewound",
+                      threadId,
+                      rewindId,
+                      fromRequestId: turn.requestId,
+                      removedRequestIds: [turn.requestId],
+                      rewoundAt: now,
+                    }),
+                  ],
+                });
+                source.turns.pop();
+                return Buffer.from("Agenda");
+              });
             } else if (scenario === "renewed") sendVersion++;
             else busy = true;
             offline = false;
@@ -589,19 +706,8 @@ async function moveWork(
               await checkpoint(sent.digest);
               expect(messages[1]?.note).toContain("Launch checklist (approved)");
             } else {
-              expect(
-                await destination.receive(source.id, {
-                  ...first,
-                  move: {
-                    ...move,
-                    moveId: randomUUID(),
-                    revision: move.revision + 1,
-                    checkpoint: {
-                      takenAt: decodeUtcTimestamp(new Date(Date.now() - 90_000).toISOString()),
-                    },
-                  },
-                }),
-              ).toMatchObject({ status: "prepared" });
+              if (scenario === "rewind") expect(source.turns).toHaveLength(0);
+              else await sendLaterTurn();
               allowed = false;
               expect(origin.checkpointDestination()).toBeUndefined();
               await expect(approvePlan()).resolves.toMatchObject({ plan: { status: "approved" } });
@@ -707,6 +813,20 @@ async function moveWork(
               decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
             ),
           );
+          if (
+            scratch &&
+            loseReceipt &&
+            sent === 1 &&
+            request.kind === "prepare" &&
+            reply.status === "prepared"
+          ) {
+            const exportThread = source.exporter.exportThread.bind(source.exporter);
+            vi.spyOn(source.exporter, "exportThread").mockImplementationOnce(async (...args) => {
+              const result = await exportThread(...args);
+              await writeFile(join(root, "source", "agenda.md"), "Late draft");
+              return result;
+            });
+          }
           if (
             (scenario === "recover" || scenario === "cancel") &&
             request.kind === "prepare" &&
@@ -957,6 +1077,13 @@ async function moveWork(
           expect(complete).not.toHaveBeenCalled();
         }
         let receipt = await run(confirm);
+        if (scratch && loseReceipt) {
+          expect(receipt).toMatchObject({ status: "pending", canCancel: true });
+          expect(target.projection.list()).toHaveLength(0);
+          expect(await readFile(join(root, "source", "agenda.md"), "utf8")).toBe("Late draft");
+          await writeFile(join(root, "source", "agenda.md"), "Revised draft");
+          receipt = await run({ kind: "retry", threadId });
+        }
         if (scenario === "recover" || scenario === "cancel") {
           expect(receipt).toMatchObject({ status: "pending", canCancel: true });
           const count = (db: PersistenceService) =>

@@ -35,6 +35,8 @@ import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const bindingDigest = (project: WorkProject, bindingRevisionId: string) =>
+  digest(JSON.stringify([project.id, project.version, bindingRevisionId]));
 
 async function exists(path: string) {
   try {
@@ -190,6 +192,26 @@ export function personalWorkMoves(options: {
     },
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeWorkThreadId(id)),
+    async scratchUnchanged(id: string, expected: MoveWorkSource, conversation: MovedConversation) {
+      const source = projection.read(decodeWorkThreadId(id));
+      const project = source && persistence.readProject(source.projectId);
+      if (
+        !source?.bindingRevisionId ||
+        project?.type !== "work" ||
+        project.origin !== "scratch" ||
+        bindingDigest(project, source.bindingRevisionId) !== expected.bindingDigest
+      )
+        return false;
+      const current = await scratchDocuments(project.binding.canonicalRoot);
+      const files = conversation.files ?? [];
+      return (
+        current?.files.length === files.length &&
+        current.files.every(
+          (file, i) => file.path === files[i]?.path && file.unstaged === files[i]?.unstaged,
+        ) &&
+        persistence.readProject(project.id)?.version === project.version
+      );
+    },
     canReceiveDocuments(move: PersonalMove, conversation: MovedConversation) {
       if (!move.work?.source.scratch || conversation.commits || !conversation.files) return false;
       const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
@@ -386,9 +408,7 @@ export function personalWorkMoves(options: {
         work: {
           ...(scratch ? { scratch: true as const } : {}),
           nameDigest: digest(scratch ? "No Project" : project.name),
-          bindingDigest: digest(
-            JSON.stringify([project.id, project.version, source.bindingRevisionId]),
-          ),
+          bindingDigest: bindingDigest(project, source.bindingRevisionId),
           plan: source.access === "plan",
         },
       };
