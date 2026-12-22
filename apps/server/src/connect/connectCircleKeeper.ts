@@ -211,9 +211,13 @@ export class ConnectCircleKeeper {
   async leave(): Promise<void> {
     this.#asks = 0;
     const member = this.#options.identity().identityFingerprint;
-    const circle = (await this.held()) ?? this.#theirs;
-    if (circle?.members.has(member) === true) {
-      await this.#push({ circle, change: { kind: "remove", member } });
+    // Another computer may have left a moment before; then once more, on top of it.
+    for (let turn = 0; turn < 2; turn += 1) {
+      const circle = (await this.held()) ?? this.#theirs;
+      if (circle?.members.has(member) !== true) break;
+      const refusal = await this.#push({ circle, change: { kind: "remove", member } });
+      if (refusal !== "circle-changed") break;
+      await this.#look();
     }
     this.#options.keep({ circle: undefined, joining: undefined });
     this.reset();

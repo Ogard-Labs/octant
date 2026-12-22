@@ -64,14 +64,20 @@ async function circleOf(first: Person, ...others: ReadonlyArray<ConnectJoin["mem
 
 function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
   const said: ConnectCircleState = { status: "ok", entries: [], joins: [], devices: [] };
-  const service = { state: said, asked: [] as unknown[] };
+  const service = { state: said, asked: [] as unknown[], late: false };
   let kept: ReturnType<ConnectCircleKeeperOptions["kept"]> =
     held === undefined ? {} : { circle: held };
   const made = new ConnectCircleKeeper({
     identity: () => who.identity,
     entryId: () => ENTRY,
     ask: async ({ body }) => {
-      if (body !== undefined) service.asked.push(body);
+      if (body !== undefined) {
+        service.asked.push(body);
+        if (service.late) {
+          service.late = false;
+          return { status: "refused", kind: "circle-changed" };
+        }
+      }
       return { status: "ok", value: service.state };
     },
     kept: () => kept,
@@ -170,6 +176,30 @@ describe("a computer and a service that lies about the circle", () => {
     }
     const answers = service.asked.filter((each) => (each as ConnectJoinStep).kind === "answer");
     expect(answers).toHaveLength(10);
+  });
+});
+
+describe("a computer that signs out", () => {
+  it("leaves the circle even when another one left a moment before", async () => {
+    const me = person();
+    const other = person();
+    const entries = await circleOf(me, other.member);
+    const { kept, made, service } = keeper(me, entries);
+    const unsigned = nextConnectCircleEntry({
+      circle: await readConnectCircle(entries, connectCircleCrypto),
+      by: other.key.fingerprint,
+      change: { kind: "remove", member: other.key.fingerprint },
+      at: AT,
+    });
+    const left = { ...unsigned, signature: other.key.sign(connectCircleEntryText(unsigned)) };
+    service.late = true;
+    service.state = { ...service.state, entries: [...entries, left as ConnectCircleEntry] };
+    await made.leave();
+    expect(service.asked.at(-1)).toMatchObject({
+      after: 3,
+      entries: [{ kind: "remove", member: me.key.fingerprint }],
+    });
+    expect(kept().circle).toBeUndefined();
   });
 });
 

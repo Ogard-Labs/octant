@@ -39,7 +39,8 @@ export interface ConnectPairedDevice {
   /** SHA-256 of the key it paired with, as Connect and the device name it. */
   readonly fingerprint: string;
   readonly origin: string;
-  readonly state: "active" | "revoked" | "expired";
+  /** `left`: the device signed itself out, which keeps nobody from adding it again. */
+  readonly state: "active" | "revoked" | "left" | "expired";
 }
 
 /** This computer's paired devices and the listener they come in on. */

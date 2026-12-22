@@ -1788,7 +1788,7 @@ export function wireRemote(deps: RemoteDependencies) {
           deviceId: String(device.deviceId),
           fingerprint: device.deviceKeyFingerprint,
           origin: device.origin,
-          state: device.state,
+          state: device.revokedReason === "self-revoked" ? "left" : device.state,
         })),
       admit: ({ label, publicKeyPem }) => {
         const gateway = currentRemoteGateway;

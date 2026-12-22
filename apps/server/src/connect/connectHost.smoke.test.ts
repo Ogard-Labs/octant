@@ -584,8 +584,10 @@ describe("accept once", () => {
       expect(account.removedHere).toHaveLength(1);
       await run(first, { kind: "let-back-in", entryId: account.removedHere[0] as never });
       expect(await add()).toMatchObject({ status: "added" });
-      // One that ran out is simply added again.
+      // One that ran out, or signed itself out, is simply added again.
       first.setDevice(first.devices[1]?.deviceId ?? "", "expired");
+      expect(await add()).toMatchObject({ status: "added" });
+      first.setDevice(first.devices[2]?.deviceId ?? "", "left");
       expect(await add()).toMatchObject({ status: "added" });
     },
     TEST_MS,
