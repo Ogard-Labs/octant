@@ -3,7 +3,7 @@ import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
 import type { CodeOperationServiceOptions } from "../code/codeOperationService";
 import type { WorktreePreparationService } from "../code/worktreePreparationService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import {
   decodeCodeCommand,
   decodeCodeThreadId,
@@ -15,6 +15,7 @@ import {
   type MoveCheckout,
   type MoveProjectChoice,
   type MovePreflightIssue,
+  type MoveRuleFile,
   type PersonalMove,
   type MovedConversation,
 } from "@octant/contracts/thread-move-requests";
@@ -235,7 +236,7 @@ export function personalCodeMoves(options: {
     if (!settings) return;
     const { providerVersion, ...configured } = settings;
     const matches = [];
-    let issue: MovePreflightIssue | undefined;
+    let issue: { reason: MovePreflightIssue; rule?: MoveRuleFile } | undefined;
     for (const project of persistence.readProjects()) {
       if (
         project.type !== "code" ||
@@ -256,11 +257,17 @@ export function personalCodeMoves(options: {
       const local = await cleanMoveCheckout(root, checkout, undefined, findBase);
       if ("reason" in local) {
         // An unrelated dirty copy must not hide a usable base in another Project.
-        if (local.reason !== "origin" && issue !== "revision") issue = local.reason;
+        if (local.reason !== "origin" && issue?.reason !== "revision") {
+          const rule = local.path && basename(local.path).toLowerCase();
+          issue =
+            rule === ".gitignore" || rule === ".gitattributes"
+              ? { reason: local.reason, rule }
+              : { reason: local.reason };
+        }
         continue;
       }
       if (withFiles && !(await fileWriter.canRestoreWorkingTree(root))) {
-        if (issue !== "revision") issue = "checkout";
+        if (issue?.reason !== "revision") issue = { reason: "checkout" };
         continue;
       }
       const location = resolveWorktreeSettingsForProject(
@@ -279,7 +286,7 @@ export function personalCodeMoves(options: {
           base.status === "will-create",
         ))
       ) {
-        if (issue !== "revision") issue = "location";
+        if (issue?.reason !== "revision") issue = { reason: "location" };
         continue;
       }
       matches.push({
@@ -310,7 +317,7 @@ export function personalCodeMoves(options: {
         !destination.actions?.some((action) => action.preparesWorktrees);
       return { ...configured, project, ...(canContinue ? { canContinueCode: true as const } : {}) };
     }
-    if (issue) return { reason: issue };
+    if (issue) return issue;
     if (!choice && !findBase) return { reason: "origin" as const };
   };
   const current = (move: PersonalMove) => currentCodeTarget(persistence, move);

@@ -26,7 +26,10 @@ import {
   decodeWindowId,
   type CodeThread,
 } from "@octant/contracts";
-import { type PersonalMoveRequest } from "@octant/contracts/thread-move-requests";
+import {
+  decodePersonalMoveReply,
+  type PersonalMoveRequest,
+} from "@octant/contracts/thread-move-requests";
 import { Effect } from "effect";
 import { startHubTestHost, HubTestNetwork } from "../hub/hubHost.test-support";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -62,6 +65,7 @@ import { PersonalThreadMoves } from "./personalThreadMoves";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { receivedMoves } from "./receivedMoves";
+import { movePreflightMessage } from "./movePreflight";
 
 const exec = promisify(execFile);
 const git = async (...args: string[]) =>
@@ -349,6 +353,15 @@ async function host(
   };
 }
 
+it("accepts only fixed Git rule names from a destination and supports older refusals", () => {
+  const refused = { status: "refused", reason: "dirty" };
+  expect(() => decodePersonalMoveReply({ ...refused, rule: "private/.gitignore" })).toThrow();
+  expect(decodePersonalMoveReply(refused)).toEqual(refused);
+  expect(movePreflightMessage("dirty", true)).toBe(
+    "On the destination, commit or stash changes to .gitignore or .gitattributes first.",
+  );
+});
+
 it.each([
   "handover",
   "clean",
@@ -541,16 +554,36 @@ it.each([
             sender().command(command, actor, () => true, source.windowId);
           const preview = { kind: "preview", threadId, destination: target.id } as const;
           const unsaved = join(devbox, "private-notes.md");
-          await writeFile(unsaved, "Private text stays here.");
-          const blocked = await run(preview);
-          expect(blocked).toMatchObject({
-            status: "refused",
-            message: expect.stringMatching(/destination.*working files/i),
+          const localDraft = join(devbox, "notes draft.md");
+          const destinationWork = async () => ({
+            branch: await git("-C", devbox, "symbolic-ref", "HEAD"),
+            head: await git("-C", devbox, "rev-parse", "HEAD"),
+            staged: await git("-C", devbox, "diff", "--cached"),
+            index: await readFile(join(devbox, ".git", "index")),
+            draft: await readFile(localDraft),
+            privateNotes: await readFile(unsaved),
           });
-          expect(JSON.stringify(blocked)).not.toContain("private-notes");
-          expect(blocked).not.toHaveProperty("setup");
-          expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
-          await rm(unsaved);
+          if (state === "edited") {
+            await writeFile(unsaved, "Private text stays here.");
+            await writeFile(localDraft, "Local staged edit.\n");
+            await git("-C", devbox, "add", "notes draft.md");
+            await writeFile(localDraft, "Local working edit.\n");
+            const folder = join(devbox, "private folder");
+            await mkdir(folder);
+            const rules = join(folder, ".gitignore");
+            await writeFile(rules, "*.tmp\n");
+            const blocked = await run(preview);
+            expect(blocked).toMatchObject({
+              status: "refused",
+              message:
+                "On the destination, commit or stash changes to .gitignore first. Other working files stay as they are.",
+            });
+            expect(JSON.stringify(blocked)).not.toContain("private");
+            expect(blocked).not.toHaveProperty("setup");
+            expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
+            await rm(rules);
+          }
+          const beforeMove = state === "edited" ? await destinationWork() : undefined;
           const checkoutRoot = source.folder(created.thread);
           const notes = join(checkoutRoot, "notes draft.md");
           if (state === "handover") {
@@ -1270,7 +1303,10 @@ it.each([
                 code: "ENOENT",
               });
             }
-            expect(await git("-C", devbox, "status", "--porcelain")).toBe("");
+            expect(await destinationWork()).toEqual(beforeMove);
+            await expect(
+              stat(join(target.folder(thread), "private-notes.md")),
+            ).rejects.toMatchObject({ code: "ENOENT" });
             expect(await git("-C", laptop, "status", "--porcelain")).toBe("");
             // A return uses a fresh worktree. The two earlier checkouts remain evidence
             // of the staged and working versions at their respective handoffs.

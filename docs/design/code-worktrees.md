@@ -41,10 +41,16 @@ the repository.
 Preflight reads Git metadata, the index, commit and working status locally
 without fetching, invoking checkout filters or refreshing the index. It blocks
 unresolved Git operations, locked or incomplete checkouts, hidden index
-changes, nested untracked repositories, submodules, repository-defined
+changes, nested untracked repositories on the source, submodules, repository-defined
 filters and Git LFS rules or pointers. These cases can omit work, execute
 a repository program or create an incomplete checkout even with Strict off.
-Ignored files stay on the original computer. A clean destination is required.
+Ignored files stay on the original computer. A move never writes to the
+destination Project's working files, index or current branch. Of its local
+edits, only unmerged paths and staged, unstaged or untracked changes to
+`.gitignore` or `.gitattributes` block the move. Resolve these first so
+the two checkouts agree on which files Git ignores and how it treats them.
+Only the rule's fixed filename may travel in a refusal. Directory names
+and other local paths stay on the destination.
 For working changes the destination also runs a confined Git index check
 during review and again before accepting files. If the Git sandbox cannot
 start, the source remains writable.

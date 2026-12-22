@@ -927,7 +927,10 @@ export async function cleanMoveCheckout(
   selection?: NewFileSelection,
   findBase = false,
 ) {
-  const blocked = (reason: MovePreflightIssue) => ({ reason });
+  const blocked = (reason: MovePreflightIssue, path?: string) => ({
+    reason,
+    ...(path ? { path } : {}),
+  });
   const signal = AbortSignal.timeout(15_000);
   const env = moveEnvironment();
   const runGit = async (args: readonly string[]) => {
@@ -1093,13 +1096,42 @@ export async function cleanMoveCheckout(
     if (state.exitCode !== 0 || state.stderr) return blocked("checkout");
     const lines = state.stdout.split("\0").filter(Boolean);
     let newFiles;
-    if (lines.some((line) => line.startsWith("? "))) {
+    if (expected) {
+      // The move creates a separate worktree. Only changed Git rules can
+      // affect the interpretation of the files restored into it.
+      if (lines.some((line) => line.startsWith("u "))) return blocked("checkout");
+      let rows = lines;
+      if (lines.some((line) => line.startsWith("? ") && line.endsWith("/"))) {
+        // Normal status collapses new directories. Expand only rule files,
+        // without enumerating the destination's other private files.
+        const rules = await read(
+          "status",
+          "--porcelain=v2",
+          "-z",
+          "--no-renames",
+          "--untracked-files=all",
+          "--ignore-submodules=all",
+          "--",
+          ":(glob,icase)**/.gitignore",
+          ":(glob,icase)**/.gitattributes",
+        );
+        if (rules.exitCode !== 0 || rules.stderr) return blocked("checkout");
+        rows = rules.stdout.split("\0").filter(Boolean);
+      }
+      for (const row of rows) {
+        if (row.startsWith("# ")) continue;
+        // With --no-renames a tracked record has seven fields before its path.
+        const path = row.startsWith("? ") ? row.slice(2) : /^1 (?:\S+ ){7}(.+)$/s.exec(row)?.[1];
+        if (!path) return blocked("checkout");
+        if (/(?:^|\/)\.(?:gitignore|gitattributes)$/i.test(path)) return blocked("dirty", path);
+      }
+    } else if (lines.some((line) => line.startsWith("? "))) {
       // Without --directory Git lists untracked files individually, but an
       // embedded repository as one directory ending in a slash.
       const extra = await read("ls-files", "--others", "--exclude-standard", "-z");
       if (extra.exitCode !== 0 || extra.stderr || !extra.stdout) return blocked("checkout");
       if (extra.stdout.includes("/\0")) return blocked("nested");
-      if (expected || !selection) return blocked("dirty");
+      if (!selection) return blocked("dirty");
       newFiles = await selectNewFiles(
         root,
         extra.stdout.split("\0").filter(Boolean).sort(),
@@ -1113,8 +1145,9 @@ export async function cleanMoveCheckout(
     ) {
       return blocked("dirty");
     }
-    const changes = lines.filter((line) => !line.startsWith("# ") && !line.startsWith("? "));
-    if (changes.length && expected) return blocked("dirty");
+    const changes = expected
+      ? []
+      : lines.filter((line) => !line.startsWith("# ") && !line.startsWith("? "));
     const selected = newFiles?.review.selectedUntracked ?? [];
     const edited = changes.length || selected.length;
     const files = edited ? await readMoveChanges(root, changes, read, selected) : undefined;

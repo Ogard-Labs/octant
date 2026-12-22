@@ -679,6 +679,8 @@ const MovePreflightIssue = Schema.Literals([
   "location",
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
+const MoveRuleFile = Schema.Literals([".gitignore", ".gitattributes"]);
+export type MoveRuleFile = typeof MoveRuleFile.Type;
 export const PersonalMoveReply = Schema.Union([
   Schema.Struct({ status: Schema.Literal("handover-received"), handoverId: GuidString }),
   Schema.Struct({
@@ -712,7 +714,11 @@ export const PersonalMoveReply = Schema.Union([
     providerName: bounded(256),
     ...provider,
   }),
-  Schema.Struct({ status: Schema.Literal("refused"), reason: Schema.optional(MovePreflightIssue) }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.optional(MovePreflightIssue),
+    rule: Schema.optional(MoveRuleFile),
+  }),
   Schema.Struct({ status: Schema.Literal("cancelled"), moveId: GuidString }),
   Schema.Struct({
     status: Schema.Literals(["prepared", "active"]),
