@@ -50,6 +50,7 @@ import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActions
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import type { StatusTone } from "@octant/theme/status-presentation";
+import { useDiffDisplay } from "./diffDisplayMask";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -1336,11 +1337,12 @@ function PullRequestTimelineEntry(props: {
 }
 
 function ChangedFiles(props: { readonly files: CodeProjectPullRequestDetailObserved["files"] }) {
+  const display = useDiffDisplay();
   return (
     <ul className="pr-detail__rows">
       {props.files.map((file) => (
         <li key={file.path}>
-          <span className="pr-detail__name">{file.path}</span>
+          <span className="pr-detail__name">{display.text(file.path)}</span>
           <span className="pr-detail__delta">
             <span data-tone="added">+{file.additions}</span>
             <span data-tone="removed">−{file.deletions}</span>

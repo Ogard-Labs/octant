@@ -5,6 +5,7 @@ import type { AgentRunResultPacket, AgentRunReviewResponse } from "@octant/contr
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentResultWorkspaceLabel } from "../agents/AgentRunResults";
 import { parseUnifiedDiff } from "../code/unifiedDiff";
+import { useDiffDisplay } from "../code/diffDisplayMask";
 import { UnifiedDiffList } from "../code/UnifiedDiffList";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -66,6 +67,7 @@ export function SavedAgentReview(props: {
     };
   }, [canRead, review, packet.runId, packet.parentThreadId, packet.generation, retry]);
   const snapshot = response?.status === "available" ? response.snapshot : undefined;
+  const display = useDiffDisplay();
   const files = useMemo(() => parseUnifiedDiff(snapshot?.diff ?? ""), [snapshot?.diff]);
   const selected =
     filePath === undefined ? undefined : files.find((file) => file.path === filePath);
@@ -145,8 +147,8 @@ export function SavedAgentReview(props: {
             {filePath !== undefined && selected === undefined ? (
               <p className="git-history__notice">
                 {snapshot.changedPaths.includes(filePath)
-                  ? `${filePath} has no retained diff in this comparison.`
-                  : `${filePath} is not in this captured comparison.`}{" "}
+                  ? `${display.text(filePath)} has no retained diff in this comparison.`
+                  : `${display.text(filePath)} is not in this captured comparison.`}{" "}
                 Open all captured changes to inspect the retained files.
               </p>
             ) : (
@@ -161,7 +163,7 @@ export function SavedAgentReview(props: {
                   .filter((path) => !files.some((file) => file.path === path))
                   .map((path) => (
                     <p key={path} className="git-history__notice">
-                      {path} has no retained diff in this comparison.
+                      {display.text(path)} has no retained diff in this comparison.
                     </p>
                   ))}
               </>

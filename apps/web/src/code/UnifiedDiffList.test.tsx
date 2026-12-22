@@ -1,9 +1,114 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
 describe("UnifiedDiffList", () => {
+  it("masks rename paths and highlighted lines only for display, keeping actions on the original file", () => {
+    const path = "src/home/fixture/.env";
+    const previousPath = "src/Users/previous/.env";
+    const patch = [
+      `diff --git a/${previousPath} b/${path}`,
+      `rename from ${previousPath}`,
+      `rename to ${path}`,
+      "@@ -10,2 +11,2 @@",
+      " Contact lea@example.test on 192.0.2.8",
+      "-old APP_TOKEN=before-value",
+      "+new APP_TOKEN=after-value",
+    ].join("\n");
+    const files = parseUnifiedDiff(patch, { retainSource: true });
+    const original = JSON.stringify(files);
+    const onSelectLine = vi.fn();
+    const onOpenFile = vi.fn();
+    const onDiscardFile = vi.fn();
+    const preview = (
+      <UnifiedDiffList
+        files={files}
+        onSelectLine={onSelectLine}
+        onOpenFile={onOpenFile}
+        onDiscardFile={onDiscardFile}
+        canDiscardFile={() => true}
+      />
+    );
+    const { container, rerender } = render(preview);
+    const unmasked = container.innerHTML;
+    expect(screen.getByRole("heading", { name: path })).toHaveAttribute("title", path);
+    expect(container).toHaveTextContent("new APP_TOKEN=after-value");
+    rerender(<DiffDisplayMaskContext value={{ enabled: true }}>{preview}</DiffDisplayMaskContext>);
+    expect(container.innerHTML).not.toMatch(
+      /fixture|previous|lea@|192\.0|before-value|after-value/,
+    );
+    expect(screen.getByRole("heading", { name: "src/home/••••/.env" })).toHaveAttribute(
+      "title",
+      "src/home/••••/.env",
+    );
+    expect(screen.getByTitle("src/Users/••••/.env")).toHaveTextContent("from src/Users/••••/.env");
+    const table = screen.getByRole("table", { name: "Diff for src/home/••••/.env" });
+    expect(table).toHaveTextContent("Contact •••• on ••••");
+    expect(table).toHaveTextContent("old APP_••••");
+    expect(table).toHaveTextContent("new APP_••••");
+    expect([...table.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual([
+      "old",
+      "new",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes to src/home/••••/.env" }));
+    expect(onOpenFile).toHaveBeenCalledWith(path);
+    expect(onDiscardFile).toHaveBeenCalledWith(path);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Comment on src/home/••••/.env modified line 12" }),
+    );
+    expect(onSelectLine).toHaveBeenCalledWith({
+      path,
+      side: "modified",
+      line: 12,
+      text: "new APP_TOKEN=after-value",
+    });
+    rerender(<DiffDisplayMaskContext value={{ enabled: false }}>{preview}</DiffDisplayMaskContext>);
+    expect(container.innerHTML).toBe(unmasked);
+    expect(JSON.stringify(files)).toBe(original);
+  });
+
+  it("checks both complete sides before virtualizing even when only one contains a key block", () => {
+    const files = parseUnifiedDiff(
+      [
+        "diff --git a/keys.txt b/keys.txt",
+        "@@ -1,3 +1,3 @@",
+        "-old start",
+        "+-----BEGIN PRIVATE KEY-----",
+        " shared-fragment",
+        "-old end",
+        "+-----END PRIVATE KEY-----",
+        "@@ -20,72 +20,72 @@",
+        "------BEGIN PRIVATE KEY-----",
+        "+new start",
+        ...Array.from({ length: 70 }, (_, index) => ` hidden-fragment-${index}`),
+        "------END PRIVATE KEY-----",
+        "+new end",
+      ].join("\n"),
+    );
+    const { scroller, cleanup } = createScrollContainer(400);
+    try {
+      render(
+        <DiffDisplayMaskContext value={{ enabled: true }}>
+          <UnifiedDiffList files={files} />
+        </DiffDisplayMaskContext>,
+        { container: scroller },
+      );
+      expect(scroller.querySelector(".unified-diff--virtualized")).toBeInTheDocument();
+      expect(scroller).toHaveTextContent("old start");
+      expect(scroller).toHaveTextContent("new start");
+      expect(
+        scroller.querySelectorAll('[data-kind="context"] .unified-diff__code').length,
+      ).toBeGreaterThan(1);
+      expect(scroller).toHaveTextContent("••••");
+      expect(scroller.innerHTML).not.toMatch(/PRIVATE KEY|fragment/);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("keeps the filename separate from the directory in each diff heading", () => {
     const paths = ["ThreadComposer.tsx", "ThreadComposer.test.tsx"].map(
       (name) => `apps/web/src/composer/${name}`,

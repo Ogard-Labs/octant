@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { parseUnifiedDiff } from "../code/unifiedDiff";
+import { DiffDisplayMaskContext } from "../code/diffDisplayMask";
 import { ReviewPage, type ReviewPageProps } from "./ReviewPage";
 import type { ReviewEntry } from "./reviewModel";
 import type { ReviewFacts, ReviewSource } from "./reviewSource";
@@ -179,6 +180,37 @@ describe("ReviewPage decisions", () => {
 });
 
 describe("ReviewPage", () => {
+  it("selects the right diff when masking makes two changed paths look identical", async () => {
+    const files = parseUnifiedDiff(
+      DIFF.replaceAll("src/a.ts", "src/home/first/config.ts")
+        .replaceAll("src/b.ts", "src/home/second/config.ts")
+        .replace("+after", "+after ops@example.test"),
+    );
+    const source = makeSource({
+      loadDiff: vi.fn(async () => ({ status: "ready" as const, files, truncated: false })),
+    });
+    const page = props({ entries: [first], source });
+    const view = (enabled: boolean) => (
+      <DiffDisplayMaskContext value={{ enabled }}>
+        <ReviewPage {...page} />
+      </DiffDisplayMaskContext>
+    );
+    const { container, rerender } = render(view(true));
+    const list = await screen.findByRole("list", { name: "Files" });
+    const buttons = within(list).getAllByRole("button", { name: /src\/home\/••••\/config.ts/ });
+    expect(buttons).toHaveLength(2);
+    await userEvent.click(buttons[1] as HTMLElement);
+    expect(
+      screen.getByRole("table", { name: "Diff for src/home/••••/config.ts" }),
+    ).toHaveTextContent("after ••••");
+    expect(container.innerHTML).not.toMatch(/home\/(first|second)|ops@example/);
+    rerender(view(false));
+    expect(
+      screen.getByRole("table", { name: "Diff for src/home/second/config.ts" }),
+    ).toHaveTextContent("after ops@example.test");
+    expect(source.loadDiff).toHaveBeenCalledOnce();
+  });
+
   it("asks to open a Code thread's Project instead of reading what the window may not read", async () => {
     const elsewhere: ReviewEntry = { ...first, projectId: "p2", projectName: "Billing" };
     const source = makeSource();

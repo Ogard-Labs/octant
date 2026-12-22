@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { CodePullRequestReview } from "@octant/contracts/code-operations";
 import { BrowserAutomationClientFailure } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -6,6 +7,8 @@ import { decodeCodeProjectPullRequestView, type BrowserThreadId } from "@octant/
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
+import { DiffDisplayMaskContext } from "./diffDisplayMask";
+import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { codeClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 function observedReview(
@@ -40,6 +43,71 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it.each(["added", "removed"])(
+    "masks both sides of a raw diff when a block is extended on the %s side",
+    async (side) => {
+      const end = "-----END PRIVATE KEY-----";
+      const patch = [
+        " before",
+        " -----BEGIN PRIVATE KEY-----",
+        " shared-example",
+        ...(side === "added"
+          ? [`-${end}`, "+extra-example", `+${end}`]
+          : [`+${end}`, "-extra-example", `-${end}`]),
+        " after",
+      ].join("\n");
+      const { container } = render(
+        <DiffDisplayMaskContext value={{ enabled: true }}>
+          <PullRequestDiffWithNotes
+            diff={patch}
+            diffTruncated={false}
+            linkedThreads={[]}
+            noticeClassName="notice"
+          />
+          <CodePullRequestPane
+            client={codeClient({ evidence: patch })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            review={observedReview()}
+            scope={scope}
+          />
+        </DiffDisplayMaskContext>,
+      );
+      await waitFor(() => expect(container.querySelectorAll("pre code")).toHaveLength(2));
+      for (const code of container.querySelectorAll("pre code")) {
+        expect(code.textContent).toContain("before");
+        expect(code.textContent).toContain("after");
+        expect(code.textContent?.split("\n")).toHaveLength(7);
+        expect(code.textContent).not.toMatch(/example|PRIVATE KEY/);
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "keeps Copy code tied to the displayed raw diff with masking set to %s",
+    async (enabled) => {
+      const user = userEvent.setup();
+      const patch =
+        "--- a/home/localuser/.env\n+++ b/home/localuser/.env\n-APP_TOKEN=old-value\n+APP_TOKEN=new-value\n";
+      const { container } = render(
+        <DiffDisplayMaskContext value={{ enabled }}>
+          <PullRequestDiffWithNotes
+            diff={patch}
+            diffTruncated={false}
+            linkedThreads={[]}
+            noticeClassName="notice"
+          />
+        </DiffDisplayMaskContext>,
+      );
+      const shown = enabled
+        ? "--- a/home/••••/.env\n+++ b/home/••••/.env\n-APP_••••\n+APP_••••\n"
+        : patch;
+      expect(container.querySelector("pre code")?.textContent).toBe(shown);
+      await user.click(screen.getByRole("button", { name: "Copy code" }));
+      expect(await navigator.clipboard.readText()).toBe(shown);
+    },
+  );
+
   it("one action commits staged files, pushes and creates, and stops at the first failure", async () => {
     const git = {
       observation: gitObservation,

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeGitHistoryQuery, decodeGitHistoryResult } from "@octant/contracts/git-history";
 import { GitHistoryPanel } from "./GitHistoryPanel";
+import { DiffDisplayMaskContext } from "../code/diffDisplayMask";
 
 vi.mock("../code/MonacoDiffAdapter", () => ({
   MonacoDiffAdapter: (props: {
@@ -74,16 +75,27 @@ describe("Git history panel", () => {
           }),
     );
     const user = userEvent.setup();
-    render(
-      <GitHistoryPanel reader={{ read }} threadId={scope.threadId} checkoutId={scope.checkoutId} />,
+    const reader = { read };
+    const history = (enabled: boolean) => (
+      <DiffDisplayMaskContext value={{ enabled, identities: ["note.txt", "Hello"] }}>
+        <GitHistoryPanel reader={reader} threadId={scope.threadId} checkoutId={scope.checkoutId} />
+      </DiffDisplayMaskContext>
     );
+    const { container, rerender } = render(history(false));
     await user.click(await screen.findByRole("button", { name: /Save the first note/ }));
     expect(await screen.findByText("Hello")).toBeVisible();
     expect(read).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "commit", oid: commit.oid, parent: 0 }),
       expect.any(AbortSignal),
     );
+    rerender(history(true));
+    expect(container.innerHTML).not.toMatch(/note\.txt|Hello/);
     await user.click(screen.getByRole("button", { name: "Side by side" }));
+    expect(await screen.findByRole("region", { name: "Historical comparison" })).toHaveTextContent(
+      "••••",
+    );
+    expect(container.innerHTML).not.toMatch(/note\.txt|Hello/);
+    rerender(history(false));
     expect(await screen.findByRole("region", { name: "Historical comparison" })).toHaveTextContent(
       "Hello",
     );

@@ -23,6 +23,7 @@ import {
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedDiffFile } from "../code/unifiedDiff";
+import { useDiffDisplay } from "../code/diffDisplayMask";
 import { UnifiedDiffList } from "../code/UnifiedDiffList";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
@@ -883,6 +884,7 @@ function ChangedFiles(props: {
   readonly fileId: string | undefined;
   readonly onSelectFile: (id: string) => void;
 }) {
+  const display = useDiffDisplay();
   if (props.workPaths) {
     const paths = props.reply.status === "ready" ? (props.reply.value?.wrotePaths ?? []) : [];
     if (paths.length === 0) return null;
@@ -893,7 +895,7 @@ function ChangedFiles(props: {
           {paths.map((path) => (
             <li key={path}>
               <span className="review-file__face">
-                <span className="review-file__path">{path}</span>
+                <span className="review-file__path">{display.text(path)}</span>
               </span>
             </li>
           ))}
@@ -936,6 +938,7 @@ function DiffFiles(props: {
   readonly fileId: string | undefined;
   readonly onSelectFile: (id: string) => void;
 }) {
+  const display = useDiffDisplay();
   const selected = props.files.find((file) => file.id === props.fileId) ?? props.files[0];
   const selectedFiles = useMemo(() => (selected === undefined ? [] : [selected]), [selected]);
   if (selected === undefined)
@@ -958,7 +961,7 @@ function DiffFiles(props: {
               variant="bare"
             >
               <span className="review-file__face">
-                <span className="review-file__path">{file.path}</span>
+                <span className="review-file__path">{display.text(file.path)}</span>
                 <span className="review-file__counts">
                   {file.binary ? (
                     "binary"

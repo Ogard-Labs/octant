@@ -18,6 +18,7 @@ import { ArrowDown, GitBranch, RefreshCw, RotateCcw, Sparkles } from "../ui/icon
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
+import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeGitFileDiff } from "./CodeGitFileDiff";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
@@ -82,6 +83,7 @@ export interface CodeGitPaneProps {
 }
 
 export function CodeGitPane(props: CodeGitPaneProps) {
+  const display = useDiffDisplay();
   const messageId = useId();
   const [commitMessage, setCommitMessage] = useState("");
   const [failure, setFailure] = useState<string>();
@@ -457,11 +459,12 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             {status.map((entry) => {
               const word = gitStatusWord(entry.index, entry.worktree);
               const partly = isStaged(entry) && !isFullyStaged(entry);
-              const slash = String(entry.path).lastIndexOf("/");
+              const path = display.text(entry.path);
+              const slash = path.lastIndexOf("/");
               // No trailing slash: the folder is cut from its start (right to
               // left), where a trailing slash was drawn at the front ("/src").
-              const folder = slash < 0 ? "" : String(entry.path).slice(0, slash);
-              const name = String(entry.path).slice(slash + 1);
+              const folder = slash < 0 ? "" : path.slice(0, slash);
+              const name = path.slice(slash + 1);
               return (
                 <li
                   className="code-git-pane__file"
@@ -470,7 +473,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                 >
                   {plan ? null : (
                     <OctantCheckbox
-                      aria-label={`Include ${entry.path}`}
+                      aria-label={`Include ${path}`}
                       checked={isFullyStaged(entry)}
                       disabled={busy}
                       onChange={(event) =>
@@ -479,7 +482,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                     />
                   )}
                   {readDiff === undefined ? (
-                    <span className="code-git-pane__path" title={entry.path}>
+                    <span className="code-git-pane__path" title={path}>
                       <span className="code-git-pane__name">{name}</span>
                       {folder === "" ? null : (
                         <span className="code-git-pane__folder">{folder}</span>
@@ -488,10 +491,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                   ) : (
                     <OctantButton
                       aria-current={entry === shown}
-                      aria-label={`Show the changes in ${entry.path}`}
+                      aria-label={`Show the changes in ${path}`}
                       className="code-git-pane__path"
                       onClick={() => setShownPath(String(entry.path))}
-                      title={entry.path}
+                      title={path}
                       type="button"
                       variant="bare"
                     >
@@ -509,7 +512,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       <OctantIconButton
                         className="code-git-pane__discard"
                         disabled={busy}
-                        label={`Discard changes to ${entry.path}`}
+                        label={`Discard changes to ${path}`}
                         onClick={() => setDiscarding(entry)}
                         title=""
                         type="button"
@@ -525,7 +528,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           {readDiff === undefined || shown === undefined ? null : (
             <CodeGitFileDiff
               evidence={props.observation.diff}
-              name={String(shown.path).slice(String(shown.path).lastIndexOf("/") + 1)}
               operationId={props.observation.operationId}
               path={String(shown.path)}
               read={readDiff}
@@ -557,7 +559,8 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               });
             }}
           >
-            Discard the uncommitted changes to {discarding.path}? This cannot be undone.
+            Discard the uncommitted changes to {display.text(discarding.path)}? This cannot be
+            undone.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>

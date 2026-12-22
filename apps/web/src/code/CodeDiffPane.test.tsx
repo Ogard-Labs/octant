@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { CodeDiffPane, type CodeDiffProjection } from "./CodeDiffPane";
+import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { chooseReviewView, reviewMenuRows, reviewViewIsOn } from "./reviewMenuTestHelpers";
 
@@ -39,6 +40,64 @@ async function chooseSideBySide() {
 }
 
 describe("CodeDiffPane", () => {
+  it("toggles display masking in both layouts without rereading evidence or changing review anchors", async () => {
+    const path = "config/owner/.env";
+    const patch = [
+      `diff --git a/${path} b/${path}`,
+      "@@ -1,3 +1,3 @@",
+      " -----BEGIN PRIVATE KEY-----",
+      "-private-old",
+      "+private-new",
+      " -----END PRIVATE KEY-----",
+      "@@ -12 +12 @@",
+      "-café old@example.test",
+      "+café new@example.test",
+      "",
+    ].join("\n");
+    const bytes = new TextEncoder().encode(patch);
+    const originalBytes = bytes.slice();
+    const code = client({ bytes });
+    const fixture = runtime();
+    const select = vi.fn();
+    const diff = available();
+    const preview = (enabled: boolean) => (
+      <DiffDisplayMaskContext value={{ enabled, identities: ["owner"] }}>
+        <CodeDiffPane
+          client={code}
+          diff={diff}
+          loadRuntime={fixture.loadRuntime}
+          onSelectReviewLine={select}
+        />
+      </DiffDisplayMaskContext>
+    );
+    const { container, rerender } = render(preview(false));
+    expect(await screen.findByRole("table", { name: `Diff for ${path}` })).toHaveTextContent(
+      "private-new",
+    );
+    rerender(preview(true));
+    expect(screen.getByRole("table", { name: "Diff for config/••••/.env" })).toHaveTextContent(
+      "café ••••",
+    );
+    expect(container.innerHTML).not.toMatch(/owner|private-|PRIVATE KEY|example\.test/);
+    await chooseSideBySide();
+    expect(screen.getByRole("region", { name: "Diff for config/••••/.env" })).toBeVisible();
+    expect(container.innerHTML).not.toMatch(/owner|private-|PRIVATE KEY|example\.test/);
+    await waitFor(() => expect(fixture.options?.original).toBe("••••\n••••\n••••\n\ncafé ••••"));
+    expect(fixture.options?.modified).toBe("••••\n••••\n••••\n\ncafé ••••");
+    fixture.options?.onSelectLine?.({ side: "original", line: 5 });
+    expect(select).toHaveBeenCalledWith(
+      { path, side: "original", line: 12, reviewOperationId: ids.operation },
+      "café old@example.test",
+    );
+    rerender(preview(false));
+    await waitFor(() => expect(fixture.options?.modified).toContain("private-new"));
+    expect(fixture.options?.original).toContain("private-old");
+    expect(screen.getByRole("heading", { name: path })).toHaveAttribute("title", path);
+    expect(code.operationContent).toHaveBeenCalledOnce();
+    expect(code.executeOperation).not.toHaveBeenCalled();
+    expect(bytes).toEqual(originalBytes);
+  });
+
   it("toggles a file's modified gutter and legend using the shown comparison", async () => {
     const bytes = new TextEncoder().encode(
       DIFF.replace(

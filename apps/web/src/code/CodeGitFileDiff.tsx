@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { parseUnifiedDiff } from "./unifiedDiff";
+import { useDiffDisplay } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 
 type Content =
@@ -23,7 +24,6 @@ export function CodeGitFileDiff(props: {
   readonly operationId: CodeOperationId;
   readonly evidence: CodeEvidenceReference;
   readonly path: string;
-  readonly name: string;
   /** A file Git does not track is never in its diff. */
   readonly untracked: boolean;
 }) {
@@ -51,10 +51,13 @@ export function CodeGitFileDiff(props: {
   // The host keeps a bounded part of a large diff. A file past the cut is not
   // a file without changes, and a file at the cut may show only its start.
   const cut = props.evidence.truncated === true;
+  const display = useDiffDisplay();
+  const path = display.text(props.path);
+  const name = path.slice(path.lastIndexOf("/") + 1);
 
   return (
     <div
-      aria-label={`Changes in ${props.path}`}
+      aria-label={`Changes in ${path}`}
       className="code-git-pane__diff"
       ref={scroller}
       role="region"
@@ -71,10 +74,10 @@ export function CodeGitFileDiff(props: {
         <OctantEmpty
           detail={
             props.untracked
-              ? `${props.name} is new and Git does not track it yet, so it has no lines to compare.`
+              ? `${name} is new and Git does not track it yet, so it has no lines to compare.`
               : cut
-                ? `The diff is too large to keep whole, and it was cut before ${props.name}.`
-                : `Git's diff holds no lines for ${props.name}.`
+                ? `The diff is too large to keep whole, and it was cut before ${name}.`
+                : `Git's diff holds no lines for ${name}.`
           }
           layout="line"
           title={
