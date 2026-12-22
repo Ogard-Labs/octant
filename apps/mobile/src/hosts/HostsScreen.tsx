@@ -17,6 +17,7 @@ import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNot
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
+import { NotificationsOffer } from "../notifications/NotificationsOffer";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
 import { createUnavailableDeviceIntegrityPort } from "../security/deviceIntegrityPort";
 import { mobileKeyStorageProtection, mobileScreenshotPrivacy } from "../security/deviceProtection";
@@ -82,6 +83,10 @@ export function HostsScreen(props: {
   /** Opens Add computer; Settings lists it for a phone that pairs. */
   readonly onAddComputer?: (() => void) | undefined;
   readonly onPaired: () => void;
+  /** Opens pairing at the camera, for a person who has no Octant Connect. */
+  readonly onPairWithCode?: (() => void) | undefined;
+  /** Leaves for the threads once Octant Connect has brought the computers here. */
+  readonly onConnected?: (() => void) | undefined;
   /** Opens the Usage screen; Settings lists it when the phone has a computer. */
   readonly onOpenUsage?: (() => void) | undefined;
   /** Opens the Clone repositories screen to clone GitHub repos onto a paired computer. */
@@ -191,6 +196,30 @@ export function HostsScreen(props: {
       removeMobileHostInTurn,
       transportForHost,
     ],
+  );
+  const deviceIdOf = useCallback(
+    (host: { readonly hostId: string; readonly origin: string }) =>
+      deviceKeyStore
+        .findByOrigin(host.origin)
+        .then((found) => (found?.hostId === host.hostId ? found.deviceId : undefined)),
+    [deviceKeyStore],
+  );
+  const reachableComputers = useMemo(
+    () =>
+      hosts.flatMap((host) => {
+        const transport = transports.find(({ hostId }) => hostId === host.hostId);
+        return transport === undefined
+          ? []
+          : [
+              {
+                hostId: host.hostId,
+                label: host.label,
+                transport,
+                deviceId: () => deviceIdOf(host),
+              },
+            ];
+      }),
+    [deviceIdOf, hosts, transports],
   );
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   const unlockKey = useMemo(() => createExpoPhoneUnlockKey(), []);
@@ -424,7 +453,13 @@ export function HostsScreen(props: {
                       : MOBILE_COPY.settingsPrivacy
         }
       />
-      <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="automatic">
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.body}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+      >
         {props.entryMode !== "manage" ? (
           environment.kind === "mock" ? (
             <ListSection
@@ -473,13 +508,7 @@ export function HostsScreen(props: {
                             permission={notificationPermission}
                             transport={transportForHost(paired.hostId)}
                             book={pushRegistrations}
-                            resolveDeviceId={() =>
-                              deviceKeyStore
-                                .findByOrigin(paired.origin)
-                                .then((found) =>
-                                  found?.hostId === paired.hostId ? found.deviceId : undefined,
-                                )
-                            }
+                            resolveDeviceId={() => deviceIdOf(paired)}
                           />
                         ),
                       }
@@ -506,7 +535,20 @@ export function HostsScreen(props: {
               computers={computers}
               connect={connect}
               hosts={hosts}
+              notifications={
+                environment.kind === "live" ? (
+                  <NotificationsOffer
+                    book={pushRegistrations}
+                    computers={reachableComputers}
+                    decisionsOnly={focus.decisionsOnly}
+                    onRegistrationChange={focus.notifications?.retry}
+                    permission={notificationPermission}
+                  />
+                ) : undefined
+              }
               offersProvider={PHONE_OFFERS_PROVIDER}
+              onDone={props.onConnected}
+              onPairInstead={props.onPairWithCode}
               onOpenComputer={
                 props.onOpenPage && ((hostId) => props.onOpenPage?.({ kind: "computer", hostId }))
               }
@@ -574,13 +616,7 @@ export function HostsScreen(props: {
                           permission={notificationPermission}
                           transport={transport}
                           book={pushRegistrations}
-                          resolveDeviceId={() =>
-                            deviceKeyStore
-                              .findByOrigin(host.origin)
-                              .then((found) =>
-                                found?.hostId === host.hostId ? found.deviceId : undefined,
-                              )
-                          }
+                          resolveDeviceId={() => deviceIdOf(host)}
                         />
                         <ConnectorSignInPanel transport={transport} />
                         <DesktopSettingsPanel transport={transport} />
@@ -703,7 +739,7 @@ export function HostsScreen(props: {
                 title={MOBILE_COPY.workspaces}
                 footer={
                   environment.kind === "live" && computerRows.length > 0 && props.onOpenPage
-                    ? "Choose a computer to check connection health."
+                    ? "Choose one for its connection, notifications and access."
                     : undefined
                 }
               >

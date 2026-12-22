@@ -272,7 +272,7 @@ it("lists the computers and the topics on its first page, with no computer's pan
   });
 
   expect(seen(`mobile-host-${studio.hostId}`)?.textContent).toContain("Studio Mac");
-  expect(container.textContent).toContain("connection health");
+  expect(container.textContent).toContain("Choose one for its connection");
   expect(seen(`mobile-host-${laptop.hostId}`)?.textContent).toContain("Travel MacBook");
   for (const id of ["add-computer", "usage", "appearance", "privacy"])
     expect(seen(`mobile-settings-${id}`)).toBeDefined();

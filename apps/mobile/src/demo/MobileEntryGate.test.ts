@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileHostRegistration, MobileHostRegistryRead } from "../hosts/HostRegistry";
 import { AppVaultGate } from "../security/AppVaultGate";
 import type { DeviceAuthenticator } from "../security/AppVault";
-import { MobileEntryGate, WelcomeReturnLink } from "./MobileEntryGate";
+import { MobileEntryGate, useWelcomeChoice, WelcomeReturnLink } from "./MobileEntryGate";
 
 interface ElementProps {
   readonly children?: ReactNode;
@@ -106,11 +106,26 @@ describe("public offline entry", () => {
     expect(container.textContent).toContain("Offline sample");
     expect(mounted).not.toHaveBeenCalled();
     await click("leave-demo");
-    expect(container.textContent).toContain("Connect a computer");
+    expect(shown("mobile-entry-connect")).toBe(true);
     expect(mounted).not.toHaveBeenCalled();
     expect(readHosts).toHaveBeenCalledTimes(1);
     await click("mobile-entry-connect");
     expect(mounted).toHaveBeenCalledTimes(1);
+  });
+  it("tells the app once which way in was chosen, so unlocking it opens that page", async () => {
+    for (const choice of ["connect", "pair"] as const) {
+      const given: Array<string | undefined> = [];
+      const Way = () => {
+        const take = useWelcomeChoice();
+        useEffect(() => void given.push(take(), take()), [take]);
+        return null;
+      };
+      await mount(async () => ({ kind: "ok", hosts: [] }), createElement(Way));
+      await click(`mobile-entry-${choice}`);
+      expect(given).toEqual([choice, undefined]);
+      await act(async () => root?.unmount());
+      document.body.replaceChildren();
+    }
   });
   it("preserves the normal vault route for a phone with a saved computer", async () => {
     const { mounted } = await mount(async () => ({

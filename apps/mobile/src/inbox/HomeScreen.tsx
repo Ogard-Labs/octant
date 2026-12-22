@@ -12,6 +12,7 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { StartChoices } from "../connect/StartChoices";
 import { CountTile } from "../ui/CountTile";
 import { GroupHeading } from "../ui/GroupHeading";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
@@ -90,9 +91,6 @@ export function HomeScreen(props: HomeScreenProps) {
           width: "100%",
           maxWidth: 680,
           alignSelf: "center",
-          // The tiles and lists already have gutters. Only the full-width
-          // pairing card needs the column to supply them.
-          paddingHorizontal: pairing ? space.md : 0,
           gap: space.md,
         },
         stageCard: {
@@ -106,58 +104,23 @@ export function HomeScreen(props: HomeScreenProps) {
         },
         firstRun: {
           gap: space.md,
-          padding: space.lg,
-          marginHorizontal: embedded ? 0 : space.md,
-          marginTop: embedded ? space.xl : 0,
-          width: embedded ? "100%" : undefined,
-          maxWidth: embedded ? 460 : undefined,
-          alignSelf: embedded ? "center" : undefined,
-          borderRadius: radii.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          backgroundColor: colors.surfaceElevatedSolid,
+          paddingHorizontal: space.md,
+          marginTop: embedded ? space.xl : space.sm,
+          width: "100%",
+          maxWidth: 460 + space.md * 2,
+          alignSelf: "center",
         },
+        firstRunWords: { gap: space.xs },
         firstRunTitle: {
           color: colors.textStrong,
-          fontSize: typography.title.fontSize,
-          fontWeight: typography.title.fontWeight,
-          letterSpacing: typography.title.letterSpacing,
+          fontSize: typography.heading.fontSize,
+          fontWeight: "600",
+          letterSpacing: -0.3,
         },
         firstRunBody: {
           color: colors.textSecondary,
           fontSize: typography.body.fontSize,
           lineHeight: 21,
-        },
-        firstRunButton: {
-          backgroundColor: colors.send,
-          minHeight: 50,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: radii.md,
-          paddingHorizontal: space.md,
-          paddingVertical: space.sm,
-        },
-        firstRunButtonLabel: {
-          color: colors.sendLabel,
-          fontWeight: "600",
-          fontSize: typography.pageTitle.fontSize,
-          textAlign: "center",
-        },
-        firstRunLink: {
-          minHeight: 50,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: radii.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          paddingHorizontal: space.md,
-          paddingVertical: space.sm,
-        },
-        firstRunLinkLabel: {
-          color: colors.textStrong,
-          fontWeight: "600",
-          fontSize: typography.pageTitle.fontSize,
-          textAlign: "center",
         },
         computer: {
           minHeight: 60,
@@ -192,7 +155,7 @@ export function HomeScreen(props: HomeScreenProps) {
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
-    [colors, embedded, pairing, stacked],
+    [colors, embedded, stacked],
   );
 
   return (
@@ -229,32 +192,24 @@ export function HomeScreen(props: HomeScreenProps) {
         showsVerticalScrollIndicator={false}
       >
         <View style={embedded ? styles.stageColumn : undefined}>
-          <ThreadListNotices />
+          {/* Before the first computer there is no session to explain. */}
+          {pairing ? null : <ThreadListNotices />}
           {transports.map((transport) => (
             <IncomingMoveCards key={transport.hostId} transport={transport} />
           ))}
           {pairing ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
-              <Text style={styles.firstRunTitle}>{emptyState.title}</Text>
-              <Text style={styles.firstRunBody}>{emptyState.body}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={props.onScanToPair}
-                style={styles.firstRunButton}
-                testID="mobile-home-scan-to-pair"
-              >
-                <Text style={styles.firstRunButtonLabel}>{emptyState.actionLabel}</Text>
-              </Pressable>
-              {connect === undefined ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={props.onOpenConnect}
-                  style={styles.firstRunLink}
-                  testID="mobile-home-connect"
-                >
-                  <Text style={styles.firstRunLinkLabel}>{MOBILE_COPY.connectSignIn}</Text>
-                </Pressable>
-              )}
+              <View style={styles.firstRunWords}>
+                <Text accessibilityRole="header" style={styles.firstRunTitle}>
+                  {emptyState.title}
+                </Text>
+                <Text style={styles.firstRunBody}>{emptyState.body}</Text>
+              </View>
+              <StartChoices
+                onConnect={connect === undefined ? undefined : props.onOpenConnect}
+                onPair={props.onScanToPair}
+                testIDs={{ connect: "mobile-home-connect", pair: "mobile-home-scan-to-pair" }}
+              />
               <WelcomeReturnLink testID="mobile-home-welcome-return" />
             </View>
           ) : (

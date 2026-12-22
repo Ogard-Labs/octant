@@ -69,6 +69,19 @@ export function connectAddressName(address: string): string {
   return address.replace(/^https:\/\//, "");
 }
 
+/**
+ * Why a code did not sign the person in. The address is named, since a code
+ * made for another one is refused in the same way.
+ */
+export function connectCodeRefusalWords(
+  kind: ConnectHostRefusalKind,
+  { via }: Pick<ConnectHostSignIn, "via">,
+): string {
+  return kind === "code-refused" && via.kind === "email"
+    ? `That code did not work. It must be the newest one for ${via.email}.`
+    : REFUSALS[kind];
+}
+
 /** Where the person finds the code a sign-in waits for. */
 export function connectCodeWords({ address, linking, via }: ConnectHostSignIn): string {
   if (via.kind === "provider") {

@@ -13,6 +13,7 @@ import {
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
 import { ConnectPanel, type ConnectPanelProps, type PhoneConnect } from "./ConnectPanel";
+import { groupedCode } from "./ConnectSignIn";
 
 interface Asked {
   readonly title: string;
@@ -39,6 +40,7 @@ vi.mock("../../design-system", async () => ({
 
 const ADDRESS = "https://connect.example.com";
 const STUDIO = "11111111-1111-4111-8111-111111111111";
+const LAPTOP = "22222222-2222-4222-8222-222222222222";
 const FINGERPRINT = "a".repeat(64);
 const about = decodeConnectAbout({
   service: "octant-connect",
@@ -90,6 +92,7 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     status = next;
     for (const listener of listeners) listener();
   };
+  let codes = 0;
   const connect: PhoneConnect = {
     status: async () => status,
     subscribe: (listener) => {
@@ -104,7 +107,9 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     },
     askEmailCode: async (_about, email) => {
       calls.push(["email", email]);
-      become(waiting({ kind: "email", email, delivery: "mail" }));
+      codes += 1;
+      const { signIn } = waiting({ kind: "email", email, delivery: "mail" });
+      become({ signIn: { ...signIn!, requestId: `asked-${String(codes)}` as never } });
       return undefined;
     },
     askProvider: async () => {
@@ -138,7 +143,7 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
       return undefined;
     },
   };
-  return { connect, calls };
+  return { become, connect, calls };
 }
 
 /** The person's computers as this phone has them, with what it was told to do with one. */
@@ -152,6 +157,23 @@ function computersHere(shown: ReadonlyArray<ConnectComputerHere> = []) {
   };
   return { computers, used };
 }
+const paired = {
+  hostId: STUDIO,
+  origin: "https://100.101.102.103:8443",
+  label: "Studio Mac",
+  keyId: "key",
+  credentialGeneration: 1,
+  hostKeyFingerprint: FINGERPRINT,
+};
+const studio: ConnectComputerHere = {
+  hostId: STUDIO,
+  identityFingerprint: FINGERPRINT,
+  name: "whatever it says",
+  platform: "macos",
+  online: true,
+  reachable: true,
+  here: "on",
+};
 const NONE = computersHere().computers;
 
 let container: HTMLDivElement;
@@ -197,6 +219,16 @@ async function type(id: string, text: string): Promise<void> {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+/** Touch and hold, through the action a screen reader names. */
+async function hold(id: string): Promise<void> {
+  const found = seen(id);
+  if (found === null) throw new Error(`No ${id}.`);
+  await act(async () => {
+    found.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+  });
+}
 async function answer(text: string): Promise<void> {
   const button = alerts.at(-1)?.buttons.find((each) => each.text === text);
   if (button === undefined) throw new Error(`Nothing asked with ${text}.`);
@@ -221,15 +253,77 @@ describe("signing this phone in to Octant Connect", () => {
     await type("mobile-connect-email", "me@example.com");
     await press("mobile-connect-email-submit");
     expect(container.textContent).toContain("If me@example.com may sign in to connect.example.com");
-    await type("mobile-connect-code", "0000 0000");
-    await press("mobile-connect-code-submit");
-    expect(seen("mobile-connect-problem")?.textContent).toContain("That code did not work");
-    await type("mobile-connect-code", "1234 5678");
-    await press("mobile-connect-code-submit");
-    expect(seen("mobile-connect-account")?.textContent).toContain("me@example.com");
+    // A whole code is sent as it is finished; the button is there for a retry.
+    await type("mobile-connect-code", "00000000");
+    expect((seen("mobile-connect-code") as HTMLInputElement).value).toBe("0000 0000");
+    expect(seen("mobile-connect-problem")?.textContent).toBe(
+      "That code did not work. It must be the newest one for me@example.com.",
+    );
+    await type("mobile-connect-code", "12345678");
+    expect(seen("mobile-connect-waiting")?.textContent).toContain("Accept this phone");
     expect(seen("mobile-connect-join-code")?.textContent).toBe("123 456");
     expect(container.textContent).not.toContain("Your computers");
     expect(calls.map(([kind]) => kind)).toEqual(["look", "look", "email", "code", "code"]);
+  });
+
+  it("asks for a new code from the code page, and leads back to another email address", async () => {
+    const { calls, connect } = phone(
+      waiting({ kind: "email", email: "wrong@example.com", delivery: "mail" } as never),
+    );
+    await show({ connect });
+    expect(container.textContent).toContain("wrong@example.com");
+    expect(container.textContent).not.toContain("Only the newest works");
+    await press("mobile-connect-new-code");
+    expect(calls).toEqual([
+      ["look", ADDRESS],
+      ["email", "wrong@example.com"],
+    ]);
+    expect(container.textContent).toContain("Only the newest works");
+    await press("mobile-connect-cancel");
+    expect((seen("mobile-connect-email") as HTMLInputElement).value).toBe("wrong@example.com");
+    await press("mobile-connect-change-address");
+    expect((seen("mobile-connect-address") as HTMLInputElement).value).toBe("connect.example.com");
+  });
+
+  it("leaves a code that was printed for the person to send, in the groups it is printed in", async () => {
+    const { calls, connect } = phone(
+      waiting({ kind: "email", email: "me@example.com", delivery: "not-set-up" } as never),
+    );
+    await show({ connect });
+    expect(seen("mobile-connect-new-code")).toBeNull();
+    await type("mobile-connect-code", "abcd efgh");
+    expect((seen("mobile-connect-code") as HTMLInputElement).value).toBe("ABCD-EFGH");
+    expect(calls).toEqual([]);
+    expect(groupedCode("abcdefgh23456789zz")).toBe("ABCD-EFGH-2345-6789");
+    expect(groupedCode("1234")).toBe("1234");
+    expect(groupedCode("12345")).toBe("1234 5");
+  });
+
+  it("offers pairing with a code to a person who has no Octant Connect", async () => {
+    const onPairInstead = vi.fn();
+    await show({ connect: phone({}).connect, onPairInstead });
+    await press("mobile-connect-pair-instead");
+    expect(onPairInstead).toHaveBeenCalledOnce();
+  });
+
+  it("shows the computers as they come once this phone is accepted, then leads to the threads", async () => {
+    const { become, connect } = phone(signedInAnd({ kind: "waiting", code: "123 456" }));
+    const { computers } = computersHere([studio, { ...studio, hostId: LAPTOP, here: "adding" }]);
+    const onDone = vi.fn();
+    const props = { connect, computers, hosts: [paired], notifications: "Notifications", onDone };
+    await show(props);
+    expect(seen("mobile-connect-arrival")).toBeNull();
+    await act(async () => become(signedIn));
+    const arrival = seen("mobile-connect-arrival");
+    expect(arrival?.textContent).toContain("Your computers are here");
+    expect(arrival?.textContent).toContain("Notifications");
+    expect(seen(`mobile-connect-arrived-${STUDIO}`)?.textContent).toContain("Ready");
+    expect(seen(`mobile-connect-arrived-${LAPTOP}`)?.textContent).toContain("Being added");
+    await press("mobile-connect-done");
+    expect(onDone).toHaveBeenCalledOnce();
+    // The page behind it is the list from then on.
+    expect(seen("mobile-connect-arrival")).toBeNull();
+    expect(seen(`mobile-connect-computer-${STUDIO}`)).not.toBeNull();
   });
 
   it("offers the service's provider only where the phone may, and opens its page in the browser", async () => {
@@ -248,7 +342,7 @@ describe("signing this phone in to Octant Connect", () => {
     expect(opened).toEqual([`${ADDRESS}/sign-in/go`]);
     expect(container.textContent).toContain("type the code it shows");
     await press("mobile-connect-cancel");
-    expect(seen("mobile-connect-address")).not.toBeNull();
+    expect(seen("mobile-connect-provider")).not.toBeNull();
   });
 
   it("starts again from the same address when the sign-in ended", async () => {
@@ -260,44 +354,35 @@ describe("signing this phone in to Octant Connect", () => {
 });
 
 describe("the person's computers on this phone", () => {
-  const paired = {
-    hostId: STUDIO,
-    origin: "https://100.101.102.103:8443",
-    label: "Studio Mac",
-    keyId: "key",
-    credentialGeneration: 1,
-    hostKeyFingerprint: FINGERPRINT,
-  };
-  const studio: ConnectComputerHere = {
-    hostId: STUDIO,
-    identityFingerprint: FINGERPRINT,
-    name: "whatever it says",
-    platform: "macos",
-    online: true,
-    reachable: true,
-    here: "on",
-  };
   const id = (letter: string) =>
     `mobile-connect-entry-${letter.repeat(8)}-1111-4111-8111-111111111111`;
 
   it("shows them once this phone is accepted, opens one, and takes one off", async () => {
-    const other = "22222222-2222-4222-8222-222222222222";
     const { computers, used } = computersHere([
       studio,
-      { ...studio, hostId: other, name: "Laptop", here: "waiting", refusal: "removed-there" },
+      { ...studio, hostId: LAPTOP, name: "Laptop", here: "waiting", refusal: "removed-there" },
     ]);
     const onOpenComputer = vi.fn();
     await show({ connect: phone(signedIn).connect, computers, hosts: [paired], onOpenComputer });
     const row = `mobile-connect-computer-${STUDIO}`;
     expect(seen(row)?.textContent).toContain("Studio Mac");
-    expect(seen(row)?.textContent).toContain("Online · On this phone");
-    expect(seen(`mobile-connect-computer-${other}`)?.textContent).toContain("was removed there");
+    expect(seen(row)?.textContent).toContain("Online");
+    const waitingRow = `mobile-connect-computer-${LAPTOP}`;
+    expect(seen(waitingRow)?.textContent).toContain("Not on this phone yet");
+    expect(seen(waitingRow)?.textContent).toContain("was removed there");
     await press(row);
-    await answer("Open");
     expect(onOpenComputer).toHaveBeenCalledWith(STUDIO);
-    await press(row);
+    expect(alerts).toEqual([]);
+    await hold(row);
     await answer("Take off this phone");
-    expect(used).toEqual([[STUDIO, false]]);
+    // One that is not here has no page to open, so a tap asks what to do with it.
+    await press(waitingRow);
+    await answer("Take off this phone");
+    expect(used).toEqual([
+      [STUDIO, false],
+      [LAPTOP, false],
+    ]);
+    expect(onOpenComputer).toHaveBeenCalledOnce();
   });
 
   it("says when nobody can accept this phone, and when the service is older", async () => {

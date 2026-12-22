@@ -29,7 +29,7 @@ import {
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
   formatEnableRefusal,
-  type EnablePhoneNotificationsRefusalReason,
+  hostDeliveryBlock,
 } from "./enablePhoneNotifications";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -64,21 +64,6 @@ function unavailableCopy(reason: PushUnavailableReason | undefined): string {
     default:
       return "Push notifications are unavailable in this build. Open Octant to check for updates from your paired hosts.";
   }
-}
-
-function hostDeliveryBlock(
-  status: MobilePushStatusResult | undefined,
-  platform: MobileNotificationPermissionPort["platform"],
-): EnablePhoneNotificationsRefusalReason | undefined {
-  if (status === undefined) return undefined;
-  if (status.status === "rejected") return "host-rejected";
-  if (status.status === "unavailable") return "host-unreachable";
-  if (status.status === "update-host") return "update-host";
-  if (status.push.status === "unavailable")
-    return status.push.reason === "no-credentials" ? "host-no-credentials" : "host-push-off";
-  if (status.push.platforms?.[platform] === false)
-    return platform === "ios" ? "host-missing-ios-credential" : "host-missing-android-credential";
-  return undefined;
 }
 
 export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
