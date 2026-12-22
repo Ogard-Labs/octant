@@ -17,7 +17,7 @@ import {
   DEFAULT_SSH_SESSION_IDLE_TIMEOUT_MINUTES,
   recommendSshHostAction,
 } from "@octant/domain";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import type { ServerConnection } from "../serverProjects/serverConnection";
 import type { HeadlessBuilds } from "./headlessBuilds";
 import type { openKeptKeyAgentForServer } from "./keptKeyServerConnection";
@@ -31,6 +31,15 @@ import {
 import { openSshHostLoopbackForward, type SshLoopbackForward } from "./sshHostLoopbackForward";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
+const decodeHealth = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      product: Schema.Literal("Octant"),
+      status: Schema.Literal("ok"),
+      activeAgentCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  ),
+);
 const PLAN_LIFETIME_MS = 10 * 60 * 1_000;
 const PROBE_TIMEOUT_MS = 20_000;
 const COPY_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -145,32 +154,64 @@ done
 [ -n "$port" ] || { kill "$pid" 2>/dev/null || true; exit 10; }
 printf 'pid=%s\\nport=%s\\nhostId=%s\\n' "$pid" "$port" "$host_id"`;
 
-/** Args: `$1` sessionDir, `$2` sessionId, `$3` expectedPid. Only stops/removes proven session files. */
-const STOP_TEMP_SCRIPT = `set -u
+/** Args: `$1` sessionDir, `$2` sessionId, `$3` expectedPid. */
+const TEMP_SESSION_SCOPE = `set -u
 session_dir="$1"
 session_id="$2"
 expected_pid="$3"
 case "$session_dir" in
-  */ssh-sessions/*) ;;
+  */ssh-sessions/"$session_id") ;;
   *) exit 2 ;;
 esac
-if [ -f "$session_dir/session-id" ] && [ "$(cat "$session_dir/session-id" 2>/dev/null)" = "$session_id" ]; then
-  if [ -f "$session_dir/runtime.pid" ] && [ "$(cat "$session_dir/runtime.pid" 2>/dev/null)" = "$expected_pid" ]; then
-    kill -TERM "$expected_pid" 2>/dev/null || true
-    i=0
-    while [ "$i" -lt 20 ] && kill -0 "$expected_pid" 2>/dev/null; do
-      i=$((i + 1))
-      sleep 0.2
-    done
-    kill -KILL "$expected_pid" 2>/dev/null || true
+[ ! -L "$session_dir" ] || exit 2
+matches() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ "$(cat "$1" 2>/dev/null)" = "$2" ]
+}
+owns_session() {
+  matches "$session_dir/session-id" "$session_id" && matches "$session_dir/runtime.pid" "$expected_pid"
+}`;
+
+const STOP_TEMP_SCRIPT = `${TEMP_SESSION_SCOPE}
+if [ "$expected_pid" != "0" ]; then
+  owns_session || exit 3
+  kill -TERM "$expected_pid" 2>/dev/null || exit 4
+  i=0
+  while [ "$i" -lt 20 ] && kill -0 "$expected_pid" 2>/dev/null; do
+    i=$((i + 1))
+    sleep 0.2
+  done
+  if kill -0 "$expected_pid" 2>/dev/null; then
+    kill -KILL "$expected_pid" 2>/dev/null || exit 4
+    sleep 0.2
+    if kill -0 "$expected_pid" 2>/dev/null; then exit 4; fi
   fi
-  rm -rf -- "$session_dir"
+  owns_session || exit 3
+else
+  matches "$session_dir/session-id" "$session_id" && [ ! -e "$session_dir/runtime.pid" ] || exit 3
 fi
-exit 0`;
+rm -rf -- "$session_dir"`;
+
+/** SSH may drop before or after cleanup. A failed kill -0 alone can mean permission denied. */
+const CHECK_TEMP_SCRIPT = `${TEMP_SESSION_SCOPE}
+if kill -0 "$expected_pid" 2>/dev/null; then
+  owns_session || exit 3
+  printf running
+else
+  found=$(ps -p "$expected_pid" -o pid= 2>&1)
+  [ "$?" -eq 1 ] && [ -z "$found" ] && [ -x "\${session_dir%/*}" ] || exit 4
+  if [ -e "$session_dir" ]; then
+    owns_session || exit 3
+    rm -rf -- "$session_dir" || exit 4
+  fi
+  printf stopped
+fi`;
 
 /** Args: `$1` remote loopback port. Reads activeAgentCount from local `/health`. */
-const READ_TURNS_SCRIPT = `out=$(curl -fsS --max-time 3 "http://127.0.0.1:$1/health" 2>/dev/null || true)
-printf '%s' "$out"`;
+const READ_TURNS_SCRIPT = `out=$(curl -qfsS --noproxy '*' --max-time 3 -w '%{http_code}' "http://127.0.0.1:$1/health") || exit 1
+case "$out" in
+  *200) printf '%s' "\${out%200}" ;;
+  *) exit 1 ;;
+esac`;
 
 export interface SshHostSessionServiceOptions {
   readonly servers: () => ReadonlyArray<ShieldServer>;
@@ -203,7 +244,6 @@ interface ActiveSession {
   readonly sessionId: AggregateId;
   readonly serverId: AggregateId;
   readonly alias: ShieldServer["alias"];
-  readonly server: ShieldServer;
   readonly serverBinding: string;
   readonly ownership: SshHostSessionOwnership;
   readonly version: string;
@@ -218,9 +258,14 @@ interface ActiveSession {
   idleDeadlineMs?: number | undefined;
   forward?: SshLoopbackForward | undefined;
   idleTimer?: ReturnType<typeof setTimeout> | undefined;
+  drain?: AbortController | undefined;
+  stopping?: Promise<void>;
+  stopUnconfirmed?: boolean;
 }
 
-function refused(reason: MemberInstallRefusalReason, message: string): MemberInstallResult {
+type Refusal = Extract<MemberInstallResult, { kind: "member-install-refused" }>;
+
+function refused(reason: MemberInstallRefusalReason, message: string): Refusal {
   return { kind: "member-install-refused", reason, message };
 }
 
@@ -458,6 +503,27 @@ export class SshHostSessionService {
     return await promise;
   }
 
+  #registeredServer(serverKey: string, expectedBinding: string): ShieldServer | Refusal {
+    if (this.#disposed) return refused("unavailable", "The SSH session controller has shut down.");
+    const server = this.#options.servers().find((entry) => String(entry.serverId) === serverKey);
+    if (server === undefined) {
+      return refused("server-not-found", "That registered SSH server no longer exists.");
+    }
+    const refusal = this.#options.connection.refusal(server);
+    if (refusal !== undefined) {
+      return refused("server-unreachable", refusal);
+    }
+    const binding = serverBindingOf(server, this.#options.connection.pinnedKnownHostsFile(server));
+    if (binding !== expectedBinding) {
+      return refused(
+        "identity-mismatch",
+        "The registered SSH server or host key changed since inspection. Inspect it again.",
+      );
+    }
+
+    return server;
+  }
+
   async #openSerialized(
     stored: StoredPlan,
     input: {
@@ -470,27 +536,41 @@ export class SshHostSessionService {
     signal: AbortSignal,
   ): Promise<MemberInstallResult> {
     const serverKey = String(stored.plan.serverId);
-    const server = this.#options.servers().find((entry) => String(entry.serverId) === serverKey);
-    if (server === undefined) {
-      return refused("server-not-found", "That registered SSH server no longer exists.");
-    }
-    const refusal = this.#options.connection.refusal(server);
-    if (refusal !== undefined) {
-      return refused("server-unreachable", refusal);
-    }
-    const binding = serverBindingOf(server, this.#options.connection.pinnedKnownHostsFile(server));
-    if (binding !== stored.serverBinding) {
-      return refused(
-        "identity-mismatch",
-        "The registered SSH server or host key changed since inspection. Inspect it again.",
-      );
-    }
-
     // Reuse an existing active/draining session for this server instead of spawning a duplicate.
     const existingSessionId = this.#sessionByServer.get(serverKey);
     const existingSession =
       existingSessionId === undefined ? undefined : this.#sessions.get(existingSessionId);
+    // Once the stop command has left, the old forward cannot be reopened safely.
+    if (existingSession?.stopping !== undefined) await existingSession.stopping;
+    const server = this.#registeredServer(serverKey, stored.serverBinding);
+    if ("kind" in server) return server;
+    if (signal.aborted) return refused("unavailable", "Opening the SSH session was cancelled.");
+    if (this.#options.now() > stored.expiresAtMs) {
+      return refused("plan-expired", "That SSH session review expired. Inspect the server again.");
+    }
+    // Verification, startup and binding a forward can each outlive the reviewed destination.
+    const revalidate = (): Refusal | undefined => {
+      if (signal.aborted) return refused("unavailable", "Opening the SSH session was cancelled.");
+      const current = this.#registeredServer(serverKey, stored.serverBinding);
+      return "kind" in current ? current : undefined;
+    };
     if (existingSession !== undefined && existingSession.state !== "closed") {
+      if (existingSession.serverBinding !== stored.serverBinding) {
+        return refused(
+          "identity-mismatch",
+          "The registered server or host key changed during the SSH session.",
+        );
+      }
+      if (existingSession.stopUnconfirmed) {
+        if (existingSession.drain === undefined) {
+          existingSession.drain = new AbortController();
+          this.#scheduleCheck(existingSession, existingSession.drain.signal);
+        }
+        return refused(
+          "unavailable",
+          "The temporary runtime's shutdown could not be confirmed. Try again after the next check.",
+        );
+      }
       if (
         input.expectedHostId !== undefined &&
         existingSession.hostId !== undefined &&
@@ -501,11 +581,7 @@ export class SshHostSessionService {
           "Connected session host identity does not match expected host id.",
         );
       }
-      if (existingSession.idleTimer !== undefined) {
-        this.#clear(existingSession.idleTimer);
-        existingSession.idleTimer = undefined;
-      }
-      existingSession.idleDeadlineMs = undefined;
+      this.#cancelDrain(existingSession);
       if (existingSession.forward === undefined) {
         try {
           existingSession.forward = await this.#openForward(
@@ -513,7 +589,13 @@ export class SshHostSessionService {
             existingSession.remotePort,
             signal,
           );
+          const invalid = revalidate();
+          if (invalid !== undefined) {
+            await this.#beginDrain(existingSession);
+            return invalid;
+          }
         } catch (error) {
+          await this.#beginDrain(existingSession);
           return refused(
             "server-unreachable",
             error instanceof Error ? error.message : "Could not reopen SSH loopback forward.",
@@ -550,6 +632,11 @@ export class SshHostSessionService {
       let forward: SshLoopbackForward;
       try {
         forward = await this.#openForward(server, listenPort, signal);
+        const invalid = revalidate();
+        if (invalid !== undefined) {
+          await forward.close().catch(() => undefined);
+          return invalid;
+        }
       } catch (error) {
         return refused(
           "server-unreachable",
@@ -560,8 +647,7 @@ export class SshHostSessionService {
         sessionId,
         serverId: server.serverId,
         alias: server.alias,
-        server,
-        serverBinding: binding,
+        serverBinding: stored.serverBinding,
         ownership: "pre-existing",
         version,
         remotePort: listenPort,
@@ -593,8 +679,10 @@ export class SshHostSessionService {
         await forward.close().catch(() => undefined);
         forward = undefined;
       }
+      const current = this.#registeredServer(serverKey, stored.serverBinding);
+      if ("kind" in current) return;
       await this.#options.connection
-        .run(server, {
+        .run(current, {
           script: STOP_TEMP_SCRIPT,
           args: [sessionDir, String(sessionId), remotePid ?? "0"],
           timeoutMs: 30_000,
@@ -604,6 +692,8 @@ export class SshHostSessionService {
     };
 
     try {
+      const beforeCopy = revalidate();
+      if (beforeCopy !== undefined) return beforeCopy;
       const copyCall = await this.#options.connection.run(server, {
         script: COPY_SCRIPT,
         args: [sessionDir],
@@ -623,6 +713,8 @@ export class SshHostSessionService {
           "Could not copy and verify the signed headless archive over SSH.",
         );
       }
+      const beforeVerify = revalidate();
+      if (beforeVerify !== undefined) return beforeVerify;
       const verifyCall = await this.#options.connection.run(server, {
         script: VERIFY_SCRIPT,
         args: [sessionDir],
@@ -645,6 +737,8 @@ export class SshHostSessionService {
           "Unpacked remote archive did not match the verified manifest and signature digests.",
         );
       }
+      const beforeStart = revalidate();
+      if (beforeStart !== undefined) return beforeStart;
       const startCall = await this.#options.connection.run(server, {
         script: START_TEMP_SCRIPT,
         args: [
@@ -681,13 +775,22 @@ export class SshHostSessionService {
         );
       }
       remotePid = parsedPid;
+      const beforeForward = revalidate();
+      if (beforeForward !== undefined) {
+        await cleanupTemporary();
+        return beforeForward;
+      }
       forward = await this.#openForward(server, parsedPort, signal);
+      const beforePublish = revalidate();
+      if (beforePublish !== undefined) {
+        await cleanupTemporary();
+        return beforePublish;
+      }
       const session: ActiveSession = {
         sessionId,
         serverId: server.serverId,
         alias: server.alias,
-        server,
-        serverBinding: binding,
+        serverBinding: stored.serverBinding,
         ownership: "temporary-ssh",
         version: checked.version,
         remotePort: parsedPort,
@@ -734,108 +837,175 @@ export class SshHostSessionService {
     if (session === undefined) {
       return refused("session-not-found", "SSH session not found.");
     }
-    if (session.state === "closed") {
+    if (session.state === "closed" || session.attachedClients === 0) {
       return { kind: "ssh-host-session", session: toView(session) };
     }
-    session.attachedClients = Math.max(0, session.attachedClients - 1);
-    if (session.attachedClients === 0 && session.forward !== undefined) {
-      await session.forward.close().catch(() => undefined);
-      session.forward = undefined;
-    }
-    await this.#evaluateDisconnect(session);
+    session.attachedClients -= 1;
+    if (session.attachedClients === 0) await this.#beginDrain(session);
     return { kind: "ssh-host-session", session: toView(session) };
   }
 
-  async #evaluateDisconnect(session: ActiveSession): Promise<void> {
+  #cancelDrain(session: ActiveSession): void {
+    session.drain?.abort();
+    session.drain = undefined;
+    session.idleDeadlineMs = undefined;
     if (session.idleTimer !== undefined) {
       this.#clear(session.idleTimer);
       session.idleTimer = undefined;
     }
-    if (session.attachedClients > 0) {
-      session.state = "connected";
-      session.idleDeadlineMs = undefined;
-      return;
-    }
+  }
+
+  async #beginDrain(session: ActiveSession): Promise<void> {
+    const forward = session.forward;
+    session.forward = undefined;
     if (session.ownership === "pre-existing") {
       session.state = "closed";
-      session.idleDeadlineMs = undefined;
       this.#sessionByServer.delete(String(session.serverId));
+      await forward?.close().catch(() => undefined);
       return;
     }
-    session.activeTurns = await this.#readActiveTurns(session);
-    const nowMs = this.#options.now();
+    session.state = "draining-idle";
+    const drain = new AbortController();
+    session.drain = drain;
+    await forward?.close().catch(() => undefined);
+    await this.#evaluateDisconnect(session, drain.signal);
+  }
+
+  #scheduleCheck(session: ActiveSession, signal: AbortSignal, deadline?: number): void {
+    if (signal.aborted || this.#disposed) return;
+    session.idleDeadlineMs = deadline;
+    const delay =
+      deadline === undefined ? ACTIVE_TURN_RECHECK_MS : Math.max(0, deadline - this.#options.now());
+    session.idleTimer = this.#schedule(() => {
+      void this.#evaluateDisconnect(session, signal).catch(() => undefined);
+    }, delay);
+  }
+
+  #drainServer(session: ActiveSession, signal: AbortSignal): ShieldServer | undefined {
+    const server = this.#registeredServer(String(session.serverId), session.serverBinding);
+    if (!("kind" in server)) return server;
+    if (server.reason === "server-unreachable") this.#scheduleCheck(session, signal);
+    else this.#cancelDrain(session);
+    return undefined;
+  }
+
+  async #evaluateDisconnect(session: ActiveSession, signal: AbortSignal): Promise<void> {
+    if (this.#disposed || signal.aborted) return;
+    const server = this.#drainServer(session, signal);
+    if (server === undefined) return;
+    if (session.stopUnconfirmed) {
+      const state = await this.#checkStop(session, server, signal);
+      if (signal.aborted || this.#disposed) return;
+      if (state === "stopped") {
+        this.#closeTemporary(session);
+        return;
+      }
+      session.stopUnconfirmed = state !== "running";
+      this.#scheduleCheck(session, signal);
+      return;
+    }
+    const activeTurns = await this.#readActiveTurns(server, session.remotePort, signal);
+    // A reconnect can supersede this probe even if the client has since disconnected again.
+    if (this.#disposed || signal.aborted) return;
+    if (activeTurns !== undefined) session.activeTurns = activeTurns;
     const decision = decideSshHostDisconnect({
       ownership: session.ownership,
       remainingClients: session.attachedClients,
-      activeTurns: session.activeTurns,
-      nowMs,
+      activeTurns,
+      nowMs: this.#options.now(),
       idleTimeoutMs: session.idleTimeoutMs,
       ...(session.idleDeadlineMs === undefined ? {} : { idleDeadlineMs: session.idleDeadlineMs }),
     });
-    if (decision.action === "wait-for-active-turns") {
-      session.state = "draining-idle";
-      session.idleDeadlineMs = undefined;
-      if (!this.#disposed) {
-        session.idleTimer = this.#schedule(() => {
-          void this.#evaluateDisconnect(session).catch(() => undefined);
-        }, ACTIVE_TURN_RECHECK_MS);
-      }
-      return;
-    }
-    if (decision.action === "schedule-idle-stop") {
-      session.state = "draining-idle";
-      session.idleDeadlineMs = decision.stopAtMs;
-      if (!this.#disposed) {
-        session.idleTimer = this.#schedule(
-          () => {
-            void this.#evaluateDisconnect(session).catch(() => undefined);
-          },
-          Math.max(0, decision.stopAtMs - nowMs),
-        );
-      }
-      return;
-    }
     if (decision.action === "stop-temporary-now") {
-      await this.#stopTemporary(session);
+      const current = this.#drainServer(session, signal);
+      if (current === undefined) return;
+      session.idleDeadlineMs = undefined;
+      session.stopping = this.#stopTemporary(session, current, signal);
+      await session.stopping;
+      delete session.stopping;
+    } else if (
+      decision.action === "wait-for-active-turns" ||
+      decision.action === "schedule-idle-stop"
+    ) {
+      this.#scheduleCheck(
+        session,
+        signal,
+        decision.action === "schedule-idle-stop" ? decision.stopAtMs : undefined,
+      );
     }
   }
 
-  async #readActiveTurns(session: ActiveSession): Promise<number> {
-    const call = await this.#options.connection
-      .run(session.server, {
+  async #readActiveTurns(
+    server: ShieldServer,
+    port: number,
+    signal: AbortSignal,
+  ): Promise<number | undefined> {
+    try {
+      const call = await this.#options.connection.run(server, {
         script: READ_TURNS_SCRIPT,
-        args: [String(session.remotePort)],
+        args: [String(port)],
         timeoutMs: 10_000,
+        maxOutputBytes: 4 * 1024,
+        signal,
+      });
+      if (call.status !== "ran" || call.exitCode !== 0 || call.truncated) return undefined;
+      return Option.getOrUndefined(decodeHealth(call.output.toString("utf8")))?.activeAgentCount;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async #checkStop(
+    session: ActiveSession,
+    server: ShieldServer,
+    signal: AbortSignal,
+  ): Promise<"running" | "stopped" | undefined> {
+    if (session.sessionDir === undefined || session.remotePid === undefined) return undefined;
+    const call = await this.#options.connection
+      .run(server, {
+        script: CHECK_TEMP_SCRIPT,
+        args: [session.sessionDir, String(session.sessionId), session.remotePid],
+        timeoutMs: 10_000,
+        maxOutputBytes: 4 * 1024,
+        signal,
+      })
+      .catch(() => undefined);
+    if (call?.status !== "ran" || call.exitCode !== 0 || call.truncated) return undefined;
+    const status = call.output.toString("utf8");
+    return status === "running" || status === "stopped" ? status : undefined;
+  }
+
+  async #stopTemporary(
+    session: ActiveSession,
+    server: ShieldServer,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (
+      session.ownership !== "temporary-ssh" ||
+      session.sessionDir === undefined ||
+      session.remotePid === undefined
+    )
+      return;
+    const call = await this.#options.connection
+      .run(server, {
+        script: STOP_TEMP_SCRIPT,
+        args: [session.sessionDir, String(session.sessionId), session.remotePid],
+        timeoutMs: 30_000,
         maxOutputBytes: 4 * 1024,
       })
       .catch(() => undefined);
-    if (call?.status !== "ran" || call.exitCode !== 0) return 0;
-    try {
-      const parsed: unknown = JSON.parse(call.output.toString("utf8"));
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        const count = (parsed as { readonly activeAgentCount?: unknown }).activeAgentCount;
-        return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : 0;
-      }
-    } catch {
-      // Unreachable/non-JSON health means nothing confirmed active.
+    if (call?.status === "ran" && call.exitCode === 0) {
+      this.#closeTemporary(session);
+      return;
     }
-    return 0;
+    // Only a refusal before SSH started proves the old runtime is still available.
+    session.stopUnconfirmed = !(call?.status === "unreachable" && call.notStarted);
+    this.#scheduleCheck(session, signal);
   }
 
-  async #stopTemporary(session: ActiveSession): Promise<void> {
-    if (session.ownership !== "temporary-ssh") return;
-    if (session.sessionDir !== undefined && session.remotePid !== undefined) {
-      await this.#options.connection
-        .run(session.server, {
-          script: STOP_TEMP_SCRIPT,
-          args: [session.sessionDir, String(session.sessionId), session.remotePid],
-          timeoutMs: 30_000,
-          maxOutputBytes: 4 * 1024,
-        })
-        .catch(() => undefined);
-    }
+  #closeTemporary(session: ActiveSession): void {
+    this.#cancelDrain(session);
     session.state = "closed";
-    session.idleDeadlineMs = undefined;
     this.#sessionByServer.delete(String(session.serverId));
   }
 
@@ -863,10 +1033,7 @@ export class SshHostSessionService {
   async dispose(): Promise<void> {
     this.#disposed = true;
     for (const session of this.#sessions.values()) {
-      if (session.idleTimer !== undefined) {
-        this.#clear(session.idleTimer);
-        session.idleTimer = undefined;
-      }
+      this.#cancelDrain(session);
       if (session.forward !== undefined) {
         await session.forward.close().catch(() => undefined);
         session.forward = undefined;

@@ -141,14 +141,15 @@ export function decideSshHostSessionOpen(input: {
 export type SshHostDisconnectDecision =
   | { readonly action: "keep-connected"; readonly remainingClients: number }
   | { readonly action: "close-tunnel-only" }
-  | { readonly action: "wait-for-active-turns"; readonly activeTurns: number }
+  | { readonly action: "wait-for-active-turns"; readonly activeTurns: number | undefined }
   | { readonly action: "schedule-idle-stop"; readonly stopAtMs: number }
   | { readonly action: "stop-temporary-now" };
 
 export function decideSshHostDisconnect(input: {
   readonly ownership: SshHostSessionOwnership;
   readonly remainingClients: number;
-  readonly activeTurns: number;
+  /** Only a fresh, confirmed zero can start or complete the idle interval. */
+  readonly activeTurns: number | undefined;
   readonly nowMs: number;
   readonly idleTimeoutMs: number;
   readonly idleDeadlineMs?: number;
@@ -159,7 +160,7 @@ export function decideSshHostDisconnect(input: {
   if (input.ownership === "pre-existing") {
     return { action: "close-tunnel-only" };
   }
-  if (input.activeTurns > 0) {
+  if (input.activeTurns !== 0) {
     return { action: "wait-for-active-turns", activeTurns: input.activeTurns };
   }
   const deadline = input.idleDeadlineMs ?? input.nowMs + Math.max(0, input.idleTimeoutMs);
