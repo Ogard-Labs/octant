@@ -375,12 +375,44 @@ const DocumentPayload = Schema.Struct({
   ),
 });
 
+const OffsetRange = Schema.Struct({ startOffset: NonNegativeInt, endOffset: NonNegativeInt }).check(
+  Schema.makeFilter((range) => range.endOffset >= range.startOffset),
+);
+
+// Local previews reuse slideText. Each cell is a half-open UTF-16 range
+// in that string, with equal offsets for a blank cell.
+const SlideTable = Schema.Struct({
+  headerRow: Schema.Boolean,
+  headerColumn: Schema.Boolean,
+  rows: Schema.Array(Schema.Array(OffsetRange).check(Schema.isMinLength(1))).check(
+    Schema.isMinLength(1),
+  ),
+});
+export type SlideTable = typeof SlideTable.Type;
+
 const SlidesPayload = Schema.Struct({
   kind: Schema.Literal("slides"),
   slideText: Schema.String,
+  tables: Schema.optional(Schema.Array(SlideTable)),
   speakerNotes: Schema.optional(Schema.String),
   renderedRef: Schema.optional(NonEmptyTrimmedString),
-});
+}).check(
+  Schema.makeFilter(({ slideText, tables }) => {
+    if (!tables) return true;
+    const newline = slideText.indexOf("\n");
+    let cursor = newline < 0 ? slideText.length : newline;
+    for (const { rows } of tables) {
+      for (const row of rows) {
+        if (row.length !== rows[0]?.length) return false;
+        for (const { startOffset, endOffset } of row) {
+          if (startOffset < cursor || endOffset > slideText.length) return false;
+          cursor = endOffset;
+        }
+      }
+    }
+    return true;
+  }),
+);
 
 export const PreviewChunkPayload = Schema.Union([
   TextPayload,
@@ -414,10 +446,6 @@ const SelectionTargetFields = {
   targetId: PreviewTargetId,
   sourceVersion: PreviewSourceVersion,
 } as const;
-
-const OffsetRange = Schema.Struct({ startOffset: NonNegativeInt, endOffset: NonNegativeInt }).check(
-  Schema.makeFilter((range) => range.endOffset >= range.startOffset),
-);
 
 export const PreviewSelection = Schema.Union([
   Schema.Struct({

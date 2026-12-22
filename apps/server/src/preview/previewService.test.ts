@@ -22,6 +22,7 @@ import {
   buildReviewDocumentFixture,
   buildReviewWorkbookFixture,
   buildReviewSlidesFixture,
+  buildTableSlidesFixture,
   buildXlsxFixture,
 } from "./previewTestFixtures";
 
@@ -494,6 +495,12 @@ describe("PreviewService.readChunks", () => {
       build: buildReviewSlidesFixture,
       field: "speakerNotes",
       text: "Explain the variance",
+    },
+    {
+      fileName: "tables.pptx",
+      build: buildTableSlidesFixture,
+      field: "tables",
+      text: '"headerRow":true',
     },
   ])(
     "keeps $field local on repeated reads of a cached parse",

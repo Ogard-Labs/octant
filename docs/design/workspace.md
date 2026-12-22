@@ -1827,14 +1827,22 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
-For a presentation, follow slide IDs in presentation order. Read speaker notes
-only from the internal notes part linked by the current slide. Use the numbered
+For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.
+After the title, keep text and simple native tables in shape order, including
+inside groups. Use the table's actual rows and cells, including blank cells,
+and keep paragraph and line breaks within a cell. Use only the file's first
+row and first column flags for headers. Merged, nested or irregular tables
+fall back to their text in reading order. Read speaker notes only from the
+internal notes part linked by the current slide.
+
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details and speaker notes travel only in authorized
-local file chunks, including on a cache hit. They use the existing chunk and
-render budgets. Prefer paragraph text when Word structure does not fit.
+Word structure, formula details, slide table ranges and speaker notes travel
+only in authorized local file chunks, including on a cache hit. They use the
+existing chunk and render budgets. Prefer paragraph text when Word structure
+does not fit. Omit slide table ranges when the slide text is clipped or the
+ranges would displace slide text or notes.
 
 A Work listing or citation binds the reference to the exact approved folder
 addition and the file within it. For Code, `POST /api/preview/code-file`

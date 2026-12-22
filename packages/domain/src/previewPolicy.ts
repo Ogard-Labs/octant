@@ -154,7 +154,7 @@ const INHERENT_LIMIT_NOTICES: Readonly<Record<string, string>> = {
   document:
     "Document preview preserves structure and text; complex layout, fonts, fields, and tracked changes may require external handoff",
   slides:
-    "Slide preview shows thumbnails, text, and notes; transitions, media playback, and pixel-perfect layout are not guaranteed",
+    "Tables may appear as plain text. Slide layout, images, media and transitions are omitted.",
 };
 
 /**
