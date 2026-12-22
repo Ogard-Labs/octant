@@ -996,6 +996,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   const authenticatedFetch = async (input: AuthenticatedRequestInput): Promise<Response> => {
+    const requestedSession = session;
     await renewIfSpent();
     if (session === undefined || deviceIdentity === undefined) {
       throw new RemoteConnectionError("unauthorized", "No authenticated session is available.");
@@ -1033,6 +1034,11 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       sign: (payload) => config.deviceKey.sign(payload),
       now: now(),
     });
+    // Signing can span a background renewal. Never send a reviewed update
+    // with the replacement session, even on the same connection.
+    if (input.path === "/api/host-control/update" && session !== requestedSession) {
+      return new Response(null, { status: 401 });
+    }
     // Apply caller headers first (filtered to exclude reserved names), then
     // apply the connection's authoritative reserved headers after so a caller
     // can never override the session cookie, device proof, CSRF token, command
