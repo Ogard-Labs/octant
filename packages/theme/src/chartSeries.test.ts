@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CHART_SERIES_HUES, chartSeriesColors } from "./chartSeries";
-import { contrastRatio, hexToOklch } from "./color";
+import {
+  CHART_SERIES_AMBER_BAND,
+  CHART_SERIES_HUES,
+  CHART_SERIES_WARNING_DISTANCE,
+  chartSeriesColors,
+  readsAsAmber,
+} from "./chartSeries";
+import { contrastRatio, hexToOklch, oklabDistance } from "./color";
 import { getDefaultToken } from "./tokens";
-
-/**
- * The amber and yellow band of the hue circle (oklch degrees), the same band
- * a Project's mark never takes, because amber means something is held.
- */
-const AMBER_BAND = { from: 50, to: 120 } as const;
 
 describe("chart series", () => {
   it("assigns six hues in a fixed order, blue then orange first", () => {
@@ -35,12 +35,30 @@ describe("chart series", () => {
 
   it.each(["light", "dark"] as const)("draws no %s series in amber or yellow", (mode) => {
     // The band holds the warning tone itself, so a series never reads as one.
-    const warning = hexToOklch(getDefaultToken("warning-border", mode)).h;
-    expect(warning).toBeGreaterThan(AMBER_BAND.from);
-    expect(warning).toBeLessThan(AMBER_BAND.to);
+    const warning = getDefaultToken("warning-border", mode);
+    expect(hexToOklch(warning).h).toBeGreaterThan(CHART_SERIES_AMBER_BAND.from);
+    expect(hexToOklch(warning).h).toBeLessThan(CHART_SERIES_AMBER_BAND.to);
+    expect(readsAsAmber(warning)).toBe(true);
     for (const color of chartSeriesColors(mode)) {
-      const { h } = hexToOklch(color);
-      expect(h < AMBER_BAND.from || h > AMBER_BAND.to, `${color} at ${String(h)}°`).toBe(true);
+      expect(readsAsAmber(color), `${color} at ${String(hexToOklch(color).h)}°`).toBe(false);
+      expect(oklabDistance(color, warning), color).toBeGreaterThanOrEqual(
+        CHART_SERIES_WARNING_DISTANCE,
+      );
     }
+  });
+
+  it("calls a grey, black or white never amber, whatever its hue", () => {
+    expect(readsAsAmber("#000000")).toBe(false);
+    expect(readsAsAmber("#ffffff")).toBe(false);
+    expect(readsAsAmber("#7a7870")).toBe(false);
+    expect(readsAsAmber("#a16207")).toBe(true);
+    expect(readsAsAmber("#fbbf24")).toBe(true);
+  });
+
+  it("measures how far apart two colours look", () => {
+    expect(oklabDistance("#000000", "#ffffff")).toBeCloseTo(100, 0);
+    expect(oklabDistance("#b45309", "#b45309")).toBe(0);
+    // Editorial's old rust series and warning tone, which read as one colour.
+    expect(oklabDistance("#9a3412", "#92400e")).toBeLessThan(CHART_SERIES_WARNING_DISTANCE);
   });
 });

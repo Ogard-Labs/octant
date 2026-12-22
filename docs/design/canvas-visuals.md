@@ -38,7 +38,8 @@ every typed block it holds; the tones, text, and the second channel stay as
 here ([Project design systems](design-systems.md#where-it-is-used)). A Canvas
 wearing a [look](canvas.md#looks) draws all six in the look's chart colours,
 filling any it leaves out from its scheme, on every surface that draws a
-chart, exports included; the axis, grid, and label inks keep the roles below,
+chart, exports included. Octant's own looks and that scheme base keep amber
+off their series too. The axis, grid, and label inks keep the roles below,
 restated in the look's lines and inks. A seventh series
 restarts the order, and the legend, the dash pattern, and the data table keep
 them apart. A series label is drawn in `--oct-fg-2`, never in the series hue: a

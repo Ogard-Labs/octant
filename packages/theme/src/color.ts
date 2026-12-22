@@ -74,6 +74,22 @@ export function hexToOklch(value: string): OklchColor {
   return { l: lightness, c: Math.hypot(a, bb), h: hue < 0 ? hue + 360 : hue };
 }
 
+/**
+ * How far apart two hex colours look: their distance in OKLab, times 100.
+ * About 2 is the least difference most people see side by side.
+ */
+export function oklabDistance(first: string, second: string): number {
+  const one = hexToOklch(first);
+  const two = hexToOklch(second);
+  const toLab = ({ l, c, h }: OklchColor) => {
+    const radians = (h * Math.PI) / 180;
+    return [l, c * Math.cos(radians), c * Math.sin(radians)] as const;
+  };
+  const [l1, a1, b1] = toLab(one);
+  const [l2, a2, b2] = toLab(two);
+  return 100 * Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
 function linearToSrgbChannel(value: number): number {
   const clamped = Math.min(1, Math.max(0, value));
   const gamma = clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * clamped ** (1 / 2.4) - 0.055;
