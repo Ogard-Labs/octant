@@ -43,6 +43,7 @@ import {
   type ToggleEvent,
 } from "react";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
+import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import "./turn-activity-quiet.css";
 import {
@@ -308,6 +309,26 @@ function rowKey(row: TurnActivityRow): string {
   return `${row.kind}:${row.id}`;
 }
 
+// Project before deriving folded file names, clipped summaries, accessible
+// names and preview attributes. Never change a row or its record lookup id.
+function displayRow(row: TurnActivityRow, mask: (text: string) => string): TurnActivityRow {
+  if (row.kind === "tool") {
+    return {
+      ...row,
+      ...(row.argument === undefined ? {} : { argument: mask(row.argument) }),
+      ...(row.summary === undefined ? {} : { summary: mask(row.summary) }),
+    };
+  }
+  if (row.kind === "review" && row.decision.reason !== undefined) {
+    return {
+      ...row,
+      summary: mask(row.summary),
+      decision: { ...row.decision, reason: mask(row.decision.reason) },
+    };
+  }
+  return { ...row, summary: mask(row.summary) };
+}
+
 /** Disclosure ids beside the rows', which are always `kind:id` and cannot collide. */
 const THINKING_ID = "thinking";
 
@@ -338,9 +359,8 @@ function collapsedName(row: DisclosureRow): string {
   return row.kind === "tool" ? toolDisplayName(row.toolName) : row.summary;
 }
 
-function disclosureName(row: DisclosureRow, settled: boolean): string {
-  const name =
-    row.kind === "tool" ? toolDisplayName(row.toolName) : boundAccessibleSummary(row.summary);
+function disclosureName(row: DisclosureRow, label: string, settled: boolean): string {
+  const name = row.kind === "tool" ? label : boundAccessibleSummary(label);
   const outside =
     row.kind === "tool" && row.outsideContent !== undefined
       ? `, ${outsideContentText(row.outsideContent)}`
@@ -446,7 +466,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       ? ({ "aria-label": "Steps", role: "group", tabIndex: -1 } as const)
       : {};
   // The full read replaces the page's first steps once it arrives.
-  const activity = allSteps?.status === "read" ? allSteps.activity : props.activity;
+  const source = allSteps?.status === "read" ? allSteps.activity : props.activity;
+  const mask = useTranscriptDisplayMask();
+  const activity = mask
+    ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
+    : source;
   const { running } = props;
   // The full read is a snapshot, so it is offered only once the turn has finished:
   // taken while the turn runs, it froze the steps and later tool calls never showed.
@@ -588,8 +612,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
 
   const thinkingOpen = disclosures.isOpen(THINKING_ID, opening.thinking);
   const thinkingLabel = thinkingDurationLabel(activity.reasoningMs);
+  const reasoning = mask?.(activity.reasoning) ?? activity.reasoning;
   const thinkingPreview =
-    opening.thinkingPreview && !thinkingOpen ? thinkingPreviewLine(activity.reasoning) : "";
+    opening.thinkingPreview && !thinkingOpen ? thinkingPreviewLine(reasoning) : "";
   const thinkingDisclosure = hasReasoning ? (
     <details
       className="turn-activity__disclosure turn-activity__disclosure--thinking"
@@ -618,7 +643,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           reasoning was re-parsed as Markdown on every streamed delta. The raw
           text stays in place so find-in-page and the opened state still have it. */}
       <div className="turn-activity__thinking-body">
-        {thinkingOpen ? <ChatRichText body={activity.reasoning} /> : activity.reasoning}
+        {thinkingOpen ? <ChatRichText body={activity.reasoning} /> : reasoning}
       </div>
     </details>
   ) : hasReasoningTiming ? (
@@ -992,10 +1017,17 @@ function ActivityDisclosure(props: {
     (row.state === "started" || row.state === "running");
   const stateIcon = heldOnPerson ? Clock : outcomeIcon(row, props.settled);
   const KindIcon = rowKindIcon(row);
-  const preview =
+  // The original tool name determines grouping, counts and which argument
+  // becomes the preview. Only its label may be replaced.
+  const mask = useTranscriptDisplayMask();
+  const label = collapsedName(row);
+  const name = mask && row.kind === "tool" ? mask(label) : label;
+  const argument =
     row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
       ? toolPreview(toolKind(row.toolName), row.argument ?? row.summary)
       : undefined;
+  // Extracting a JSON argument can decode text absent from the raw summary.
+  const preview = mask && argument !== undefined ? mask(argument) : argument;
   const { onLoadRecords, open } = props;
   const state = row.state;
   useEffect(() => {
@@ -1021,15 +1053,15 @@ function ActivityDisclosure(props: {
         aria-expanded={props.open}
         aria-label={
           heldOnPerson && row.kind === "tool"
-            ? `${toolDisplayName(row.toolName)}, needs you`
-            : disclosureName(row, props.settled)
+            ? `${name}, needs you`
+            : disclosureName(row, name, props.settled)
         }
         onKeyDown={props.onKeyDown}
         role="button"
       >
         <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
         <KindIcon aria-hidden="true" className="turn-activity__kind-icon" size={16} />
-        <span className="turn-activity__name">{collapsedName(row)}</span>
+        <span className="turn-activity__name">{name}</span>
         {row.kind !== "tool" ? null : (
           // The words are drawn from the attribute, so the row's text stays its
           // name and the detail below stays the one place the summary is read.
@@ -1179,12 +1211,13 @@ function ToolCallRecordPart(props: {
   readonly label: string;
   readonly part: { readonly text: string; readonly truncated: boolean };
 }) {
+  const mask = useTranscriptDisplayMask();
   return (
     <>
       <p className="turn-activity__empty-detail">
         {props.part.truncated ? `${props.label} (cut to what is kept)` : props.label}
       </p>
-      <p className="turn-activity__pre">{props.part.text}</p>
+      <p className="turn-activity__pre">{mask?.(props.part.text) ?? props.part.text}</p>
     </>
   );
 }

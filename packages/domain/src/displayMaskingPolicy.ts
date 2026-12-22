@@ -110,6 +110,30 @@ export function displayMaskSpans(
   return hostDisplayMaskSpans(text, [], options);
 }
 
+function replaceSpans(text: string, spans: ReadonlyArray<DisplayMaskSpan>): string {
+  if (spans.length === 0) return text;
+  let result = "";
+  let cursor = 0;
+  for (const [start, end] of spans) {
+    result += text.slice(cursor, start) + "••••";
+    cursor = end;
+  }
+  return result + text.slice(cursor);
+}
+
+/** Project one complete value for display. Keep the original for every other use. */
+export function displayText(text: string, options?: DisplayMaskOptions): string {
+  return replaceSpans(text, displayMaskSpans(text, options));
+}
+
+/** Host only. A display copy made with known forms must never default to passing them through. */
+export function maskedHostDisplayText(
+  text: string,
+  hostSecretForms: ReadonlyArray<string>,
+): string {
+  return replaceSpans(text, hostDisplayMaskSpans(text, hostSecretForms, { enabled: true }));
+}
+
 /**
  * Run only where the forms are already held. Keep them separate from display
  * options so neither values nor encodings travel with a client preference.

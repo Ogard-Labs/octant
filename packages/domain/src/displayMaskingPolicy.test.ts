@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   displayMaskSpans,
+  displayText,
   hostDisplayMaskSpans,
   type DisplayMaskOptions,
 } from "./displayMaskingPolicy";
@@ -11,22 +12,21 @@ const enabled = { enabled: true };
 const mask = "••••";
 
 function displayed(text: string, options: DisplayMaskOptions = enabled): string {
-  let output = "";
   let cursor = 0;
   for (const [start, end] of displayMaskSpans(text, options)) {
     expect(start).toBeGreaterThanOrEqual(cursor);
     expect(end).toBeGreaterThan(start);
     expect(end).toBeLessThanOrEqual(text.length);
-    output += text.slice(cursor, start) + mask;
     cursor = end;
   }
-  return output + text.slice(cursor);
+  return displayText(text, options);
 }
 
 describe("display mask boundaries", () => {
   it("returns nothing unless explicitly enabled and never masks an empty value", () => {
     const text = "Ada <ada@example.test> at 192.0.2.1";
     expect(displayMaskSpans(text)).toEqual([]);
+    expect(displayText(text)).toBe(text);
     expect(displayMaskSpans(text, { enabled: false, sensitiveField: "account" })).toEqual([]);
     expect(displayMaskSpans("", { ...enabled, sensitiveField: "secret" })).toEqual([]);
   });

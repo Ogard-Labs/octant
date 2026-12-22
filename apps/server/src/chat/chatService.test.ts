@@ -37,6 +37,7 @@ import {
 import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
+import { displayText } from "@octant/domain/display-masking-policy";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
 import { ImageGenerationOfferService } from "../image/imageGenerationOfferService";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
@@ -4322,6 +4323,30 @@ describe("ChatService", () => {
       expect(fixture.fakeDriver.sentTurns[1]?.prompt).toBe(
         "Build the report\n\nUse staging.\n\nSkip the charts.",
       );
+    });
+
+    it("keeps the stored prompt and the provider's retry input intact across display masking", async () => {
+      const prompt = "Check ada@example.test at 192.0.2.1";
+      const followUp = "Use /home/demo/report.md";
+      const fixture = await chatWithSteeredTurn(undefined, prompt, [followUp]);
+      const read = () => fixture.service.read(fixture.threadId);
+      const view = read();
+      const turn = view.turns[0];
+      if (turn === undefined) throw new Error("Expected a turn.");
+      const content = () =>
+        fixture.persistence.readChatContent(String(turn.userMessageRef.contentId));
+      const stored = content();
+      if (stored === undefined) throw new Error("Expected the stored prompt.");
+      const before = Buffer.from(JSON.stringify(view));
+      expect(displayText(stored.body, { enabled: true })).toBe("Check •••• at ••••");
+      expect(displayText(stored.body, { enabled: false })).toBe(prompt);
+      expect(Buffer.from(JSON.stringify(read()))).toEqual(before);
+      await retryFirstTurn(fixture);
+      expect(fixture.fakeDriver.sentTurns.map((sent) => sent.prompt)).toEqual([
+        prompt,
+        `${prompt}\n\n${followUp}`,
+      ]);
+      expect(content()).toEqual(stored);
     });
 
     it("retries a turn whose message is a / command with that message alone", async () => {

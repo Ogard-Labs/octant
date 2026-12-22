@@ -4,6 +4,7 @@ import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ChevronRight } from "../ui/icons";
 import { memo, useContext, useMemo, type ToggleEvent } from "react";
 import { ChatRichText } from "../chat/ChatRichText";
+import { useTranscriptDisplayMask } from "./displayMask";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { SelectionThreadSurface } from "./SelectionThread";
 import { useEvenReveal } from "./useEvenReveal";
@@ -14,9 +15,13 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
   readonly streaming?: boolean;
 }) {
   const streamReplies = useContext(StreamRepliesContext);
+  const mask = useTranscriptDisplayMask();
   const hidePartialAnswer = props.streaming === true && !streamReplies;
-  const body = useEvenReveal(props.body, props.streaming === true);
+  // A prefix can look harmless until the rest of a credential arrives.
+  const streaming = props.streaming === true;
+  const body = useEvenReveal(mask && streaming ? "" : props.body, streaming && !mask);
   const parts = useMemo(() => resolveChatMessageParts({ role: "assistant", body }), [body]);
+  if (mask && streaming) return null;
   // The parts, not the raw body: the parser leaves out what a person should
   // not read, such as a reply's follow-up suggestion block.
   const prose = parts.flatMap((part) => (part.kind === "markdown" ? [part.text] : []));
@@ -41,6 +46,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
 
 function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
   const part = props.part;
+  const mask = useTranscriptDisplayMask();
   // Hooks run for prose parts too, so a part keeps its hook order if a
   // streaming parse turns it from one kind into another.
   const disclosures = useReplyDisclosures();
@@ -52,20 +58,21 @@ function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
   const onToggle = (event: ToggleEvent<HTMLDetailsElement>) =>
     disclosures.choose("part", event.currentTarget.open);
   if (part.kind === "tool") {
+    const name = mask?.(part.name) ?? part.name;
     return (
       <details className="thinking" onToggle={onToggle} open={open}>
-        <summary aria-label={`Tool · ${part.name} · ${part.status}`}>
+        <summary aria-label={`Tool · ${name} · ${part.status}`}>
           <ChevronRight aria-hidden="true" className="chev" size={16} />
-          <span>{`Tool · ${part.name}`}</span>
+          <span>{`Tool · ${name}`}</span>
           <span>{part.status}</span>
         </summary>
-        <div className="thinking-body">{part.summary}</div>
+        <div className="thinking-body">{mask?.(part.summary) ?? part.summary}</div>
       </details>
     );
   }
   if (part.kind === "reasoning") {
-    const preview =
-      disclosures.opening.thinkingPreview && !open ? thinkingPreviewLine(part.text) : "";
+    const text = mask?.(part.text) ?? part.text;
+    const preview = disclosures.opening.thinkingPreview && !open ? thinkingPreviewLine(text) : "";
     return (
       <details className="thinking" onToggle={onToggle} open={open}>
         <summary aria-label="Thinking">
@@ -82,7 +89,7 @@ function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
         </summary>
         {/* A closed disclosure shows no body, so it does not parse one; the
             raw text stays for find-in-page. */}
-        <div className="thinking-body">{open ? <ChatRichText body={part.text} /> : part.text}</div>
+        <div className="thinking-body">{open ? <ChatRichText body={part.text} /> : text}</div>
       </details>
     );
   }

@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { displayMaskSpans, hostDisplayMaskSpans } from "@octant/domain/display-masking-policy";
-import { secretForms } from "./secretRedaction";
+import {
+  displayMaskSpans,
+  hostDisplayMaskSpans,
+  maskedHostDisplayText,
+} from "@octant/domain/display-masking-policy";
+import { noteIssuedSecret, readInMemoryHostSecrets, secretForms } from "./secretRedaction";
 
 describe("display matching where the host already has a secret", () => {
   const value = 'synthetic "a/b" + \\ ~?';
   const hostSecretForms = secretForms(value);
   const options = { enabled: true };
   const hex = Buffer.from(value).toString("hex");
+
+  it("produces only a masked display copy for broker values and their encodings", () => {
+    noteIssuedSecret(value);
+    const text = `result ${value} / ${hex} / ${encodeURIComponent(value)} ready`;
+    // None of these strings has a shape the renderer could recognize.
+    expect(displayMaskSpans(text, options)).toEqual([]);
+    const copy = maskedHostDisplayText(text, readInMemoryHostSecrets());
+    expect(copy).toBe("result •••• / •••• / •••• ready");
+  });
 
   it.each([
     value,
