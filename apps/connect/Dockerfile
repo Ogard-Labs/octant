@@ -9,13 +9,13 @@ COPY . .
 # --ignore-scripts: the service is pure TypeScript, so the native modules other
 # workspaces declare are never loaded and must not be compiled in this image.
 RUN bun install --frozen-lockfile --ignore-scripts --filter '@octant/connect' \
-  && bun build apps/connect/src/main.ts apps/connect/src/admin.ts --target=bun --outdir=/out \
+  && bun build apps/connect/src/main.ts apps/connect/src/adminCli.ts --target=bun --outdir=/out \
   && cp -R apps/connect/src/page /out/page
 
 # What runs holds two files of program, the page and nothing else of the repository.
 FROM oven/bun:1.4.4
 RUN mkdir /data && chown bun:bun /data \
-  && printf '#!/bin/sh\nexec bun /app/admin.js "$@"\n' > /usr/local/bin/octant-connect \
+  && printf '#!/bin/sh\nexec bun /app/adminCli.js "$@"\n' > /usr/local/bin/octant-connect \
   && chmod 755 /usr/local/bin/octant-connect
 COPY --from=build /out /app
 WORKDIR /app

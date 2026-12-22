@@ -89,7 +89,7 @@ export async function startConnectService(
     await ended;
   };
   const admin = (...args: ReadonlyArray<string>) =>
-    execFileSync("bun", [join(SERVICE, "admin.ts"), ...args], { env, encoding: "utf8" }).trim();
+    execFileSync("bun", [join(SERVICE, "adminCli.ts"), ...args], { env, encoding: "utf8" }).trim();
   cleanups.push(async () => {
     await stop();
     rmSync(dataDir, { recursive: true, force: true });

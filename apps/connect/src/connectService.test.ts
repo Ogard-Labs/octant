@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
 import type { UserProfile } from "@octant/contracts/user-profile";
-import { runAdmin } from "./admin.ts";
+import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
 import { networkKey } from "./limits.ts";
 import type { Mail } from "./mail.ts";
@@ -18,7 +18,7 @@ import {
   symmetricToken,
   testKey,
   type TestKey,
-} from "./testing.ts";
+} from "./connect.test-support.ts";
 
 const START = Date.parse("2026-12-22T08:00:00.000Z");
 const MINUTE = 60_000;
