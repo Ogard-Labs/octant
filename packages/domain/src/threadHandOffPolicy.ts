@@ -9,8 +9,12 @@
  */
 
 import type { CanvasBlock } from "@octant/contracts/canvas";
-import type { ThreadExportBundle } from "@octant/contracts/thread-export";
+import type {
+  ThreadExportBundle,
+  ThreadExportTranscriptEntry,
+} from "@octant/contracts/thread-export";
 import type { ThreadHandOffRefusalReason } from "@octant/contracts/thread-hand-off";
+import type { MovedConversation } from "@octant/contracts/thread-move-requests";
 
 /** Transcript text the prompt carries at most; older entries are named, not sent. */
 const MAX_TRANSCRIPT_CHARS = 48_000;
@@ -85,7 +89,7 @@ export function buildThreadHandOffPrompt(bundle: ThreadExportBundle): string {
     );
   }
   lines.push("", "--- transcript ---");
-  const { entries, dropped } = boundedTranscript(bundle);
+  const { entries, dropped } = boundedTranscript(bundle.transcript.entries);
   if (dropped > 0) {
     lines.push(
       `[${String(dropped)} earlier entries omitted for length; the most recent are below]`,
@@ -109,12 +113,12 @@ export const HANDOVER_SUMMARY_SECTIONS = ["Where the work stands", "What comes n
  */
 export function buildHandoverSummaryPrompt(
   bundle: ThreadExportBundle,
-  purpose: "git-handover" | "move",
+  purpose: "git-handover" | { readonly kind: "move"; readonly turns: MovedConversation["turns"] },
 ): string {
   const lines: string[] = [
-    purpose === "move"
-      ? "This thread is moving to another computer of the same person."
-      : "This thread is being handed over through its Git branch to continue on another computer, without you.",
+    purpose === "git-handover"
+      ? "This thread is being handed over through its Git branch to continue on another computer, without you."
+      : "This thread is moving to another computer of the same person.",
     "Write a short summary for whoever continues it: where the work stands and what comes next.",
     "Use only what the transcript below says; do not invent detail, and say plainly when something is unknown.",
     // Third-level headings: the note files the answer under its own `##` heading.
@@ -130,7 +134,11 @@ export function buildHandoverSummaryPrompt(
     );
   }
   lines.push("", "--- transcript ---");
-  const { entries, dropped } = boundedTranscript(bundle);
+  // The reviewed move already includes both inherited and local turns.
+  // Apply the budget once, without appending the local export a second time.
+  const { entries, dropped } = boundedTranscript(
+    purpose === "git-handover" ? bundle.transcript.entries : moveTranscript(purpose.turns),
+  );
   if (dropped > 0) {
     lines.push(
       `[${String(dropped)} earlier entries omitted for length; the most recent are below]`,
@@ -143,13 +151,27 @@ export function buildHandoverSummaryPrompt(
   return lines.join("\n");
 }
 
-function boundedTranscript(bundle: ThreadExportBundle): {
-  readonly entries: ReadonlyArray<{ role: string; status: string; text: string }>;
+type PromptEntry = Pick<ThreadExportTranscriptEntry, "role" | "status" | "text">;
+
+function moveTranscript(turns: MovedConversation["turns"]): readonly PromptEntry[] {
+  return turns.flatMap<PromptEntry>((turn) => [
+    { role: "user", status: "completed", text: turn.userText },
+    ...turn.attempts.flatMap((attempt) =>
+      attempt.responses.map<PromptEntry>((text) => ({
+        role: "assistant",
+        status: "completed",
+        text,
+      })),
+    ),
+  ]);
+}
+
+function boundedTranscript(entries: readonly PromptEntry[]): {
+  readonly entries: readonly PromptEntry[];
   readonly dropped: number;
 } {
-  const kept: Array<{ role: string; status: string; text: string }> = [];
+  const kept: PromptEntry[] = [];
   let budget = MAX_TRANSCRIPT_CHARS;
-  const entries = bundle.transcript.entries;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
     if (entry === undefined) continue;

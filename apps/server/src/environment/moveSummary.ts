@@ -1,5 +1,5 @@
 import type { ThreadExportBundle } from "@octant/contracts/thread-export";
-import type { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
+import type { MovedConversation, PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
 import { buildHandoverSummaryPrompt } from "@octant/domain";
 import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { safeMoveText } from "./moveNote";
@@ -14,10 +14,14 @@ export interface MoveSummary {
 export async function summarizeMove(
   provider: ThreadHandOffProviderPort,
   bundle: ThreadExportBundle,
+  turns: MovedConversation["turns"],
   sourceName: string,
   timeoutMs = 120_000,
 ): Promise<MoveSummary> {
-  const prompt = safeMoveText(buildHandoverSummaryPrompt(bundle, "move"), sourceName);
+  const prompt = safeMoveText(
+    buildHandoverSummaryPrompt(bundle, { kind: "move", turns }),
+    sourceName,
+  );
   if (!prompt) return { status: "unavailable" };
   const controller = new AbortController();
   const { providerInstanceId, modelId, mode, threadId } = bundle.provenance;

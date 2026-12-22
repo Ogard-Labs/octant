@@ -1,5 +1,6 @@
 import { decodeCanvasBlock } from "@octant/contracts/canvas";
 import { THREAD_EXPORT_FORMAT, type ThreadExportBundle } from "@octant/contracts/thread-export";
+import { decodeMovedConversation } from "@octant/contracts/thread-move-requests";
 import { describe, expect, it } from "vitest";
 import {
   buildHandoverSummaryPrompt,
@@ -94,13 +95,33 @@ describe("handing off a thread", () => {
     expect(prompt).toContain("Agreed; evidence next.");
   });
 
-  it("asks for a short summary for another computer of the same person", () => {
-    const prompt = buildHandoverSummaryPrompt(bundle(), "move");
+  it("bounds the reviewed move history once and keeps the most recent exchanges", () => {
+    const { turns } = decodeMovedConversation({
+      title: "Launch plan",
+      turns: Array.from({ length: 3 }, (_, index) => ({
+        userText: `Question ${index} ${"x".repeat(9000)}`,
+        createdAt: now,
+        attempts: [
+          {
+            modelId: "model-a",
+            responses: [`Answer ${index} ${"y".repeat(9000)}`],
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      })),
+    });
+    const prompt = buildHandoverSummaryPrompt(bundle(), { kind: "move", turns });
     expect(prompt).toMatch(/^This thread is moving to another computer of the same person/);
     expect(prompt).not.toContain("Git branch");
     expect(prompt).toContain("### Where the work stands");
     expect(prompt).toContain("### What comes next");
     expect(prompt).toContain("300 words");
+    expect(prompt).toContain("[1 earlier entries omitted for length");
+    expect(prompt).not.toContain("Question 0");
+    expect(prompt).toContain("Answer 0");
+    expect(prompt).toContain("Answer 2");
+    expect(prompt).not.toContain("Agreed; evidence next.");
   });
 
   it("keeps the most recent turns when the transcript is longer than the prompt allows", () => {

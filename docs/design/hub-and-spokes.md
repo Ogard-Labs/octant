@@ -2786,8 +2786,10 @@ move. Name the source provider, model and possible charge before the
 person chooses it. Only the confirming local window can ask for this
 one extra turn, after any phone approval. Use the thread's available
 provider and model in a fresh, tool-free Plan session with an empty
-working folder and a bounded transcript. Never send a provider session,
-resume identifier, credential or tool result. Keep the source writable
+working folder. Include turns from previous computers in chronological
+order and apply the transcript limits once to the reviewed conversation.
+Exclude earlier notes. Never send a provider session, resume identifier,
+credential or tool result. Keep the source writable
 while waiting. Prepend up to 8 KiB of checked summary text. On failure,
 unavailability or a 120-second timeout keep the free note and record
 the reason. Recheck authority and the snapshot before preparation.

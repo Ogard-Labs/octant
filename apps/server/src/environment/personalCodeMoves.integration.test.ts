@@ -59,6 +59,7 @@ import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { ProjectService } from "../projectService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { ThreadExportService } from "../threadExportService";
+import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { inspectMovedCodeTurn, personalCodeMoves } from "./personalCodeMoves";
 import { WorktreePreparationService } from "../code/worktreePreparationService";
 import { personalMoveHistory } from "./personalMoveHistory";
@@ -103,9 +104,13 @@ const evidence = (text: string) => ({
 });
 
 // Only the two content blobs and their completed provider turn are synthetic.
-function transcript(service: CodeService, file = false) {
-  const user = evidence(prompt);
-  const assistant = evidence(answer);
+function transcript(
+  service: CodeService,
+  file: boolean,
+  exchange: { readonly prompt: string; readonly answer: string },
+) {
+  const user = evidence(exchange.prompt);
+  const assistant = evidence(exchange.answer);
   return new ThreadExportService({
     hostId: decodeHostId("local"),
     clock,
@@ -156,7 +161,7 @@ function transcript(service: CodeService, file = false) {
       readEvidence: async (_window, _thread, _operation, id) => {
         if (id !== user.contentId && id !== assistant.contentId)
           throw new Error("Unexpected evidence.");
-        return { bytes: Buffer.from(id === user.contentId ? prompt : answer) };
+        return { bytes: Buffer.from(id === user.contentId ? exchange.prompt : exchange.answer) };
       },
     },
   });
@@ -169,6 +174,7 @@ async function host(
   name: string,
   id: string,
   file = false,
+  exchange = { prompt, answer },
 ) {
   const windowId = decodeWindowId(randomUUID());
   const projectId = decodeProjectId(randomUUID());
@@ -324,7 +330,7 @@ async function host(
       fileWriter: writer,
       persistence,
       service,
-      exporter: transcript(service, file),
+      exporter: transcript(service, file, exchange),
       readRepositoryTestStatus: async (_window, threadId, checkoutId) =>
         decodeCodeRepositoryTestStatus({
           kind: "code-repository-test-status",
@@ -496,11 +502,16 @@ it.each([
           const source = await host(sourceDb, laptop, a, "Laptop", left.hostId, withAttachment);
           if (withAttachment)
             vi.spyOn(source.service, "readAttachment").mockResolvedValue(Buffer.from("Draft"));
-          const target = await host(targetDb, devbox, b, "Devbox", right.hostId);
+          const next = { prompt: "Which release?", answer: "The December release." };
+          const target = await host(targetDb, devbox, b, "Devbox", right.hostId, false, next);
+          const returnSummary = vi.fn<ThreadHandOffProviderPort["complete"]>(
+            async () => "Review the December notes.",
+          );
           let grantReplaced = false;
           const receiver: PersonalThreadMoves = new PersonalThreadMoves({
             ...target.options,
             ...right.moves,
+            threadHandOffProvider: { readiness: () => "ready", complete: returnSummary },
             sourceName: right.direct.moveSourceName,
             permissionVersion: (id: string) =>
               right.direct.permissionVersion(id) + (grantReplaced ? 1 : 0),
@@ -1437,10 +1448,20 @@ it.each([
             const reviewed = await back(goBack);
             expect(reviewed).toMatchObject({ status: "preview" });
             if (reviewed.status !== "preview") throw new Error("Missing return preview");
-            const returned = await back({ ...goBack, kind: "confirm", review: reviewed.review });
+            expect(reviewed.canSummarize).toBe(true);
+            const returned = await back({
+              ...goBack,
+              kind: "confirm",
+              review: reviewed.review,
+              summarize: true,
+            });
             expect(returned).toMatchObject({ status: "complete" });
             if (returned.status !== "complete") throw new Error("Return move failed");
             expect(await back({ kind: "retry", threadId: id })).toMatchObject(returned);
+            expect(returnSummary).toHaveBeenCalledOnce();
+            expect(returnSummary.mock.calls[0]?.[0].prompt.split("--- transcript ---")[1]).toBe(
+              `\n\nuser:\n${prompt}\n\nassistant:\n${answer}\n\nuser:\n${next.prompt}\n\nassistant:\n${next.answer}`,
+            );
             const again = decodeCodeThreadId(returned.destinationThreadId);
             const current = await source.service.read(source.windowId, again);
             const restored = source.folder(current.thread);

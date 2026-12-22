@@ -229,7 +229,8 @@ async function host(db: PersistenceService, root: string, scratch = false) {
 
 it("moves text-only Work once, refusing file edits and a Git destination before locking the source", () =>
   moveWork(true));
-it("offers one first Work message only on the fresh activation receipt", () => moveWork(false));
+it("offers one first Work message on activation and can summarize inherited turns on the return move", () =>
+  moveWork(false));
 
 it("requires a fresh review of the chosen non-Git Work Project and never switches to a sibling", () =>
   moveWork(true, "choose"));
@@ -887,6 +888,31 @@ async function moveWork(
           },
           { role: "assistant", text: "Wednesday." },
         ]);
+        if (!loseReceipt && !scenario && !summary) {
+          const laptop = new PersonalThreadMoves({
+            ...source.options,
+            targets: () => [],
+            permissionVersion: () => 1,
+            permitted: (id, dir) => id === target.id && dir === "receive",
+            send: async () => undefined,
+          });
+          const desktop = new PersonalThreadMoves({
+            ...target.options,
+            threadHandOffProvider: { readiness: () => "ready", complete },
+            targets: () => [{ name: "Laptop", memberId: source.id }],
+            permissionVersion: () => 1,
+            permitted: (id, dir) => id === source.id && dir === "send",
+            send: (_, request) => laptop.receive(target.id, request),
+          });
+          const back = await desktop.command(
+            { kind: "preview", threadId: moved.id, destination: source.id },
+            actor,
+            () => true,
+            target.windowId,
+          );
+          expect(back).toMatchObject({ status: "preview", turns: 1, canSummarize: true });
+          expect(complete).not.toHaveBeenCalled();
+        }
       }),
     );
   } finally {

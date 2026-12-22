@@ -1035,7 +1035,8 @@ export class PersonalThreadMoves {
           notes &&
           projectMode &&
           threadHandOffProvider &&
-          bundle?.transcript.entries.length &&
+          bundle &&
+          conversation.turns.length > 0 &&
           (command.kind === "preview" || command.summarize || phoneRequestId) &&
           (await projectMode.allowsSummary(threadId).catch(() => false));
         if (maySummarize && command.kind === "confirm" && windowId && projectMode)
@@ -1167,6 +1168,7 @@ export class PersonalThreadMoves {
               summary = await summarizeMove(
                 threadHandOffProvider,
                 bundle,
+                conversation.turns,
                 sourceName,
                 this.#options.summaryTimeoutMs,
               );
