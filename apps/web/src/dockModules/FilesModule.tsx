@@ -103,7 +103,7 @@ export default function FilesModule(props: Props) {
               target.boundCodeThreadId !== explorer.threadId ||
               target.displayName !== pathBasename(relativePath)
             ) {
-              throw new Error("Unexpected Code document target.");
+              throw new Error("The preview did not match the selected file.");
             }
             openDocument({
               target,
