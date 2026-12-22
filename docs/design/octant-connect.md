@@ -425,20 +425,24 @@ computers the person does not have, and that none of their own ever asked.
 
 ## Where it appears
 
-- **First run** offers **Octant Connect** under Optional setup, after Computer
-  use, in a window on that computer. It is not a counted step, and leaving it
-  closed is the way to skip it. It asks for the address, then for a sign-in, then
-  shows the code this computer is accepted by. Reach is on and the profile is
-  offered. Nothing is contacted before the person continues from the address.
+- **First run** offers **Octant Connect** on its last step, under **Your other
+  devices**, in a window on that computer. It stands in view rather than among
+  the folds of Optional setup, because on a second computer it is what brings the
+  others there. It is not a counted step, and leaving it is the way to skip it.
+  **Set up** opens it: it asks for the address, then for a sign-in, then shows the
+  code this computer is accepted by. Reach is on and the profile is offered.
+  Nothing is contacted before the person continues from the address.
 - **Any desktop window** asks whether to accept a new device, on whatever page is
   open, and adds the person's computers to its list by itself.
 - **Settings › Octant Connect** holds the same question and choices, the computers
   and devices, linking a provider, the profile copy, a guide to setting a service
   up and Sign out ([Settings](settings.md#octant-connect)). A paired browser says
   that a computer is signed in on that computer.
-- **The phone** offers it on its first screen beside scanning a code, first under
-  Add computer, and in Settings. It shows the code it is accepted by, and then
-  the computers, each with a way to take it off the phone. The phone's key and a
+- **The phone** offers it on its first screen beside pairing with a code, first
+  under Add computer, and in Settings. It asks one thing on each page, shows the
+  code it is accepted by, and ends on the person's computers and an offer to turn
+  notifications on for them. From then on it lists the computers, each with a way
+  to take it off the phone. The phone's key and a
   sign-in that waits for its code are in protected storage, because the app locks
   while the person reads their mail; it opens again where the code is typed, or
   shown while no computer is there yet. Accepting others, linking a provider,
