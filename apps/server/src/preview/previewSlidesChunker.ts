@@ -82,6 +82,7 @@ function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBud
   let tableDepth = 0;
   let gridWidth = 0;
   let cellStart: number | undefined;
+  let cellParagraphs = 0;
   // Even empty cells consume space. Bound the ranges while reading, then
   // charge the exact serialized size after the title and notes are known.
   let cellsLeft = Math.floor(Math.min(limit, tableBudget) / MIN_CELL_BYTES);
@@ -106,6 +107,10 @@ function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBud
         cellStart = undefined;
         gridWidth = 0;
       }
+      if (name === "a:tc" && shape === "p:graphicFrame" && tableDepth > 0 && !notes) {
+        cellStart = body.length;
+        cellParagraphs = 0;
+      }
       if (!table) return;
       if (name === "a:tblPr" && parent === "a:tbl") {
         table.headerRow = /^(1|true)$/.test(attrs.get("firstRow") ?? "");
@@ -127,7 +132,6 @@ function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBud
           table = undefined;
         } else {
           cellsLeft--;
-          cellStart = body.length;
         }
       }
       if (name === "a:p" && cellStart === undefined) table = undefined;
@@ -136,9 +140,9 @@ function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBud
       if (name === "a:tbl") tableDepth--;
       if (name === "p:sp" || name === "p:graphicFrame") shape = undefined;
       if (!shape) return;
-      if (table && name === "a:tc" && cellStart !== undefined) {
+      if (name === "a:tc" && cellStart !== undefined) {
         // Skip the separator before the first paragraph, keeping internal breaks.
-        table.rows.at(-1)?.push({
+        table?.rows.at(-1)?.push({
           startOffset: cellStart < body.length ? cellStart + 1 : cellStart,
           endOffset: body.length,
         });
@@ -156,7 +160,13 @@ function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBud
       // Keep one extra code unit to detect clipping before the UTF-8 cut.
       if (name === "a:t" && paragraph.length <= limit)
         paragraph += text.slice(0, limit + 1 - paragraph.length);
-      if (name !== "a:p" || !paragraph || (notes && type !== "body")) return;
+      if (name !== "a:p" || (notes && type !== "body")) return;
+      if (cellStart !== undefined) {
+        cellParagraphs++;
+        // A lone empty paragraph is a blank cell. Add its break only if another follows.
+        if (cellParagraphs === 2 && cellStart === body.length) paragraph = "\n" + paragraph;
+      }
+      if (!paragraph && (cellStart === undefined || cellParagraphs === 1)) return;
       if (!title && shape === "p:sp" && (type === "title" || type === "ctrTitle"))
         title = paragraph;
       else if (type !== "dt" && type !== "sldNum" && type !== "ftr" && body.length <= limit + 1)

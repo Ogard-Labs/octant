@@ -81,6 +81,21 @@ describe("parseSlides", () => {
     expect(parsed?.tables.get(1)).toMatchObject([{ headerRow: false, headerColumn: false }]);
   });
 
+  it("keeps leading, internal and trailing empty paragraphs inside a cell", () => {
+    const bytes = tableDeck(
+      "<d:p/>",
+      "<d:p/><d:p><d:r><d:t>First</d:t></d:r></d:p><d:p/><d:p><d:r><d:t>Last</d:t></d:r></d:p><d:p/>",
+    );
+    const parsed = parseSlides(bytes, DEFAULT_SLIDES_BUDGET);
+    const cell = parsed?.tables.get(1)?.[0]?.rows[1]?.[1];
+    if (!cell) throw new Error("Expected the May value cell");
+    expect(parsed?.slides[0]?.slice(cell.startOffset, cell.endOffset)).toBe("\nFirst\n\nLast\n");
+    expect(parsed?.slides[0]).toContain("May\n\nFirst\n\nLast\n\nJune");
+    const flat = parseSlides(bytes, { ...DEFAULT_SLIDES_BUDGET, maxRenderBytes: 0 });
+    expect(flat?.tables.size).toBe(0);
+    expect(flat?.slides).toEqual(parsed?.slides);
+  });
+
   it.each([
     ["<d:tc>", '<d:tc gridSpan="999999999">'],
     ["<d:tc>", '<d:tc rowSpan="2">'],

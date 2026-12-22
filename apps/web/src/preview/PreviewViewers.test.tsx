@@ -619,6 +619,43 @@ describe("SlidesViewer", () => {
     expect(screen.getByText("Plain text")).toBeVisible();
   });
 
+  it("starts the next slide's table at its first column after horizontal scrolling", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "slides", displayName: "review.pptx" });
+    const chunks = [1, 2].map((slide) =>
+      buildChunk({
+        kind: "slides",
+        sequence: slide - 1,
+        descriptor: { kind: "slides", slide },
+        payload: {
+          kind: "slides",
+          slideText: `Slide ${slide}\nItem\nCost`,
+          tables: [
+            {
+              headerRow: true,
+              headerColumn: false,
+              rows: [
+                [
+                  { startOffset: 8, endOffset: 12 },
+                  { startOffset: 13, endOffset: 17 },
+                ],
+              ],
+            },
+          ],
+        },
+        isFinal: slide === 2,
+      }),
+    );
+    render(<SlidesViewer manifest={manifest} chunks={chunks} />);
+    const first = screen.getByRole("region", { name: "Table 1 contents" });
+    first.focus();
+    first.scrollLeft = 120;
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("document", { name: "Slide 2 text" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Table 1 contents" }).scrollLeft).toBe(0);
+  });
+
   it("renders slide title and body with slide navigation", async () => {
     const user = userEvent.setup();
     const manifest = buildManifest({

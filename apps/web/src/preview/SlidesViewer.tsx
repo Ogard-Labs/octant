@@ -4,7 +4,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildSlidesViewModel } from "./previewChunkModel";
 
-function renderBody(text: string, titleLength: number, tables: readonly SlideTable[]) {
+function renderBody(
+  text: string,
+  titleLength: number,
+  tables: readonly SlideTable[],
+  slide: number,
+) {
   const blocks: ReactNode[] = [];
   let cursor = titleLength;
   function addText(end: number) {
@@ -25,7 +30,7 @@ function renderBody(text: string, titleLength: number, tables: readonly SlideTab
     const label = `Table ${index + 1}`;
     blocks.push(
       <div
-        key={label}
+        key={`${slide}:${index}`}
         className="table-scroll"
         role="region"
         aria-label={`${label} contents`}
@@ -173,7 +178,7 @@ export function SlidesViewer(props: {
                 <span className="preview-pdf__page--empty">Untitled slide</span>
               )}
             </h3>
-            {renderBody(slideText, title.length, tables)}
+            {renderBody(slideText, title.length, tables, current)}
           </div>
           {speakerNotes ? (
             <section className="preview-slides__notes" aria-label="Speaker notes">
