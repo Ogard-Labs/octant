@@ -2,6 +2,7 @@ export * from "./color";
 export * from "./contrast";
 export * from "./tokens";
 export * from "./chartScales";
+export * from "./chartSeries";
 export * from "./chartMarks";
 export * from "./fallback";
 export * from "./import";

@@ -6,6 +6,7 @@ import {
   DESIGN_FRAME_KIT,
   type CanvasShareImage,
   canvasLookFaceRules,
+  defaultWorkspaceFrameTheme,
   designBrandStyleTags,
   withDrawnDesignAssetAddresses,
 } from "./shareKit.ts";
@@ -105,6 +106,16 @@ const THEME_SHARED = [
   "--oct-radius-md: 8px",
   "--oct-radius-pill: 999px",
 ];
+/**
+ * A design's chart series, as the app draws them in each mode, so a chart in a
+ * design keeps its colours on a link. None is the warning tone's amber.
+ */
+function chartSeries(scheme: "light" | "dark"): ReadonlyArray<string> {
+  return defaultWorkspaceFrameTheme(scheme)
+    .tokens.filter(([name]) => name.startsWith("--oct-series-"))
+    .map(([name, value]) => `${name}: ${value}`);
+}
+
 const THEME_LIGHT = [
   "--oct-bg: #ffffff",
   "--oct-surface: #f6f6f7",
@@ -130,12 +141,7 @@ const THEME_LIGHT = [
   "--oct-danger: #b3261e",
   "--oct-danger-fg: #b3261e",
   "--oct-danger-soft: #fbe6e4",
-  "--oct-series-1: #2f5fd0",
-  "--oct-series-2: #1f7a4d",
-  "--oct-series-3: #a86400",
-  "--oct-series-4: #8a3fb0",
-  "--oct-series-5: #b3261e",
-  "--oct-series-6: #3a8a9a",
+  ...chartSeries("light"),
 ];
 const THEME_DARK = [
   "--oct-bg: #131315",
@@ -162,12 +168,7 @@ const THEME_DARK = [
   "--oct-danger: #f08a82",
   "--oct-danger-fg: #f08a82",
   "--oct-danger-soft: #3a1b19",
-  "--oct-series-1: #7ea2f5",
-  "--oct-series-2: #5fc592",
-  "--oct-series-3: #e0a23c",
-  "--oct-series-4: #c58be6",
-  "--oct-series-5: #f08a82",
-  "--oct-series-6: #6cc4d4",
+  ...chartSeries("dark"),
 ];
 
 function themeStyles(): string {

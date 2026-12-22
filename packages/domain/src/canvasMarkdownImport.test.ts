@@ -15,6 +15,15 @@ import {
  */
 const REFUSED_IN_TIME_MS = 4_000;
 
+/**
+ * How long reading a file at one of its bounds may take. Each read takes a
+ * quarter of a second or so on an idle machine; a loaded Windows runner has
+ * taken anywhere from under one to five seconds over the same file. A read
+ * that scaled with the square of these inputs (thousands of lines or items
+ * each) would take minutes, so this headroom still catches one.
+ */
+const READ_IN_TIME_MS = 15_000;
+
 const table = (rows: number, columns = 2) =>
   [
     `|${" Head |".repeat(columns)}`,
@@ -291,7 +300,7 @@ describe("reading a Markdown file", () => {
       const text = at();
       const started = performance.now();
       expect(readCanvasMarkdownImport(text).ok).toBe(true);
-      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(performance.now() - started).toBeLessThan(READ_IN_TIME_MS);
       expect(readCanvasMarkdownImport(past())).toMatchObject({
         ok: false,
         reason: "too-large",
@@ -325,7 +334,7 @@ describe("reading a Markdown file", () => {
     ] as const) {
       const started = performance.now();
       const read = readCanvasMarkdownImport(text);
-      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(performance.now() - started).toBeLessThan(READ_IN_TIME_MS);
       if (!read.ok) throw new Error(read.message);
       expect(
         read.parts.map((part) =>
@@ -422,7 +431,7 @@ describe("reading a Markdown file", () => {
     const text = make();
     const started = performance.now();
     expect(readCanvasMarkdownImport(text).ok).toBe(true);
-    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(performance.now() - started).toBeLessThan(READ_IN_TIME_MS);
   });
 
   it("refuses deep quotes and lists before parsing them, lazy lines and mixed markers included", () => {

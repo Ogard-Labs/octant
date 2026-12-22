@@ -37,6 +37,7 @@ import {
   CHART_DOT_RADIUS,
   CHART_GRID_LINE_COUNT,
   CHART_LINE_WIDTH,
+  chartSeriesColors,
   DEFAULT_LIGHT_TOKENS,
 } from "@octant/theme";
 import { escapeXml } from "./artifactRender";
@@ -71,18 +72,10 @@ type Label = (value: string) => string;
 const token = (id: string, fallback: string): string => DEFAULT_LIGHT_TOKENS[id] ?? fallback;
 
 /**
- * The six series hues. The theme states that its palette follows the chart
- * series (yellow is series 1; teal, pink, purple, green, and blue follow), so
- * an export reads them from the theme rather than restating colours.
+ * The six series hues in the light mode an export draws in, read from the
+ * theme's one series list rather than restated.
  */
-export const EXPORT_SERIES_COLORS: ReadonlyArray<string> = [
-  token("palette-yellow", "#8a6218"),
-  token("palette-teal", "#0f6f68"),
-  token("palette-pink", "#b3356e"),
-  token("palette-purple", "#5b4bb0"),
-  token("palette-green", "#41761c"),
-  token("palette-blue", "#1e5fae"),
-];
+export const EXPORT_SERIES_COLORS: ReadonlyArray<string> = chartSeriesColors("light");
 /** A line is also told apart by its dash, so colour is never the only difference. */
 const SERIES_DASHES: ReadonlyArray<string | undefined> = [
   undefined,
