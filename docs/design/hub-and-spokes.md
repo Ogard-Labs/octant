@@ -2764,6 +2764,45 @@ requires a new review. The receiving host cannot start work as a side effect.
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 [durable ownership](journal-and-replay.md#personal-thread-ownership).
 
+**Note for the agent.** For a Work or Code move, the sending computer
+asks whether the destination accepts a note. A strict older peer may
+reject this check. Retry the read-only check without the note flag,
+keeping Code continuation available. Drop the continuation flag only
+if that check is also rejected. Never retry a confirmed transfer this way.
+A peer without note support receives the usual conversation alone.
+Chat keeps its existing import.
+
+On confirmation, build the note locally at no model cost. Include the
+objective and available delivery target, up to 4,000 characters each of
+the latest instructions and answer, and the current plan. For Code include
+up to 200 distinct changed paths from the reviewed changes and commits
+and the last recorded test verdict. Count new files left behind, running
+Project terminals and schedules without disclosing their names. Sign-ins,
+memory and tool activity stay here. Redact secrets, replace local folders
+and omit unsafe text. Drop trailing sections to fit 32 KiB of UTF-8.
+
+**Ask the agent to summarize** starts unchecked on an eligible single
+move. Name the source provider, model and possible charge before the
+person chooses it. Only the confirming local window can ask for this
+one extra turn, after any phone approval. Use the thread's available
+provider and model in a fresh, tool-free Plan session with an empty
+working folder and a bounded transcript. Never send a provider session,
+resume identifier, credential or tool result. Keep the source writable
+while waiting. Prepend up to 8 KiB of checked summary text. On failure,
+unavailability or a 120-second timeout keep the free note and record
+the reason. Recheck authority and the snapshot before preparation.
+Reserve this thread through the final checks and durable preparation so
+two windows cannot pay twice. Changed work needs a new review. Recovery
+never repeats a summary.
+Preparing to shut down has no summary option. A destination continuation
+is a separate choice and charge.
+
+Send the note only with preparation or its first part. Verify its own
+SHA-256 digest, size and portability separately from the conversation
+digest and phone review. Discard an invalid note and keep the move.
+Show the note under **Earlier conversation on another computer** and
+include it once in the first turn's outside-content frame.
+
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local Chat, Work and Code threads and review
 the moves together. The threads stand in groups under their mode's name, drawn

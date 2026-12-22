@@ -3,7 +3,7 @@ import type { ChatThreadId } from "@octant/contracts";
 export const CHAT_PROJECTION_SCHEMA_VERSION = 1;
 export const CHAT_SETTINGS_KEY = "chat-settings";
 
-export type ChatContentRole = "user" | "assistant" | "research" | "snippet";
+export type ChatContentRole = "user" | "assistant" | "research" | "snippet" | "move-note";
 export type ChatPurgeState = "pending" | "completed";
 
 export interface ChatSettingsProjectionRow {

@@ -28,8 +28,11 @@ import {
   makePersistenceLive,
   type PersistenceService,
 } from "../persistence/persistenceService";
-import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { JournalPlanStore } from "../plan/journalPlanStore";
+import { PlanService } from "../plan/planService";
 import { ProjectService } from "../projectService";
+import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { ThreadExportService } from "../threadExportService";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkThreadService } from "../work/workThreadService";
@@ -239,7 +242,22 @@ it("keeps an intervening document and resumes the reviewed copy from its durable
   moveWork(true, "scratch"));
 it("keeps a long conversation readable while providing one intact recent excerpt to the destination", () =>
   moveWork(true, "long"));
-async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "scratch" | "long") {
+it("moves without a note or a summary offer when the peer does not support notes", () =>
+  moveWork(false, "legacy"));
+it("drops a mismatched note without losing the conversation", () => moveWork(false, "tampered"));
+it("reuses the same checked note after a lost preparation receipt and never repeats a paid turn", () =>
+  moveWork(false, "recover", "added"));
+it("removes both staged notes after cancellation without running another turn", () =>
+  moveWork(false, "cancel", "added"));
+it.each(["added", "failed", "timed-out", "unavailable", "changed", "revoked"] as const)(
+  "runs at most one explicitly confirmed source turn and checks the snapshot and authority again (%s)",
+  async (result) => moveWork(false, undefined, result),
+);
+async function moveWork(
+  loseReceipt: boolean,
+  scenario?: "choose" | "phone" | "scratch" | "long" | "legacy" | "tampered" | "recover" | "cancel",
+  summary?: "added" | "failed" | "timed-out" | "unavailable" | "changed" | "revoked",
+) {
   const choose = scenario === "choose";
   const requirePhone = scenario === "phone";
   const scratch = scenario === "scratch";
@@ -265,7 +283,25 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
           title: "Plan the launch",
           access: "plan",
         });
+        const planService = new PlanService({
+          store: new JournalPlanStore({ journal: a.journal }),
+          clock,
+        });
+        await planService.execute({
+          kind: "propose-thread-plan",
+          threadId,
+          expectedVersion: 0,
+          planId: randomUUID(),
+          revisionId: randomUUID(),
+          title: "Launch checklist",
+          steps: [
+            { stepId: randomUUID(), title: "Book the venue" },
+            { stepId: randomUUID(), title: "Review /Users/local-user/private-info" },
+          ],
+        });
+        const providerSessionId = randomUUID();
         const turn = decodeWorkTurnState({
+          providerSessionId,
           requestId: randomUUID(),
           turnId: randomUUID(),
           threadId,
@@ -326,8 +362,34 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         let lost = false;
         let moveId: string | undefined;
         let sent = 0;
+        let firstNote: string | undefined;
         const send = async (_id: string, request: PersonalMoveRequest) => {
-          if (request.kind === "prepare" || request.kind === "prepare-part") sent++;
+          if (request.kind === "prepare" || request.kind === "prepare-part") {
+            sent++;
+            expect(JSON.stringify(request)).not.toMatch(
+              /providerSessionId|resumeId|providerResume/i,
+            );
+            expect(JSON.stringify(request)).not.toContain(providerSessionId);
+            if (scenario === "legacy") {
+              expect(request).not.toHaveProperty("note");
+              expect(request.move).not.toHaveProperty("noteDigest");
+            } else {
+              expect(request.note).toContain("## Objective");
+              expect(request.note).toMatch(/## Plan.*Launch checklist.*Book the venue/s);
+              expect(request.note).not.toContain("private-info");
+              expect(request.move.noteDigest).toBe(
+                createHash("sha256")
+                  .update(request.note ?? "")
+                  .digest("hex"),
+              );
+            }
+            if (scenario === "tampered") request = { ...request, note: "changed" };
+          }
+          if (request.kind === "check" && scenario === "legacy") {
+            const { withNote, ...legacy } = request;
+            expect(withNote).toBe(true);
+            request = legacy;
+          }
           if (request.kind === "prepare" && requirePhone) {
             const wrong = { ...request.move, moveId: randomUUID() };
             expect(await receiver().receive(source.id, { ...request, move: wrong })).toMatchObject({
@@ -343,6 +405,17 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
               decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
             ),
           );
+          if (
+            (scenario === "recover" || scenario === "cancel") &&
+            request.kind === "prepare" &&
+            reply.status === "prepared"
+          ) {
+            if (sent === 1) {
+              firstNote = request.note;
+              return undefined;
+            }
+            expect(request.note).toEqual(firstNote);
+          }
           if (loseReceipt && reply.status === "active" && !lost) {
             lost = true;
             return undefined;
@@ -350,16 +423,28 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
           return reply;
         };
         let version = 1;
+        let ready = true;
+        const complete = vi.fn<ThreadHandOffProviderPort["complete"]>(async () => {
+          expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+          if (summary === "failed") throw Error("provider diagnostic");
+          if (summary === "timed-out") return new Promise(() => {});
+          if (summary === "changed") source.turns[0] = { ...turn, response: "Another answer" };
+          if (summary === "revoked") version++;
+          return "Start Wednesday. /Users/private-name/work\n" + "漢".repeat(4000);
+        });
         const sender = () =>
           new PersonalThreadMoves({
+            threadHandOffProvider: { readiness: () => (ready ? "ready" : undefined), complete },
+            ...(summary === "timed-out" ? { summaryTimeoutMs: 10 } : {}),
             ...source.options,
             targets: () => [{ name: "Desktop", memberId: target.id }],
             permissionVersion: () => version,
             permitted: (id, dir) => id === target.id && dir === "send",
             send,
           });
+        const local = sender();
         const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
-          sender().command(command, actor, () => true, source.windowId);
+          local.command(command, actor, () => true, source.windowId);
         const proposals = sender();
         const thread = { mode: "work", threadId } as const;
         const request = { thread, memberId: target.id, reason: "Work there." };
@@ -536,15 +621,100 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
           expect(threadMoveHeld(a.journal, threadId)).toBe(false);
           expect(sent).toBe(0);
           const latest = await ask();
-          expect(await run(latest.confirm)).toMatchObject({
+          expect(await run({ ...latest.confirm, summarize: true })).toMatchObject({
             status: "preview",
             phoneRequired: true,
           });
           expect(phones.answer(phoneId, latest.card.requestId, true)).toBe(true);
           phoneRequestId = latest.confirm.phoneRequestId;
         }
-        const receipt = await run({ ...command, ...(phoneRequestId ? { phoneRequestId } : {}) });
-        if (loseReceipt) expect(receipt).toMatchObject({ status: "pending", canCancel: false });
+        expect(complete).not.toHaveBeenCalled();
+        if (scenario === "legacy") expect(result.canSummarize).toBe(false);
+        else
+          expect(result).toMatchObject({
+            canSummarize: true,
+            summaryProvider: "Personal",
+            summaryModel: "model-a",
+          });
+        if (summary === "unavailable") ready = false;
+        const confirm = {
+          ...command,
+          ...(phoneRequestId ? { phoneRequestId } : {}),
+          ...(summary ? { summarize: true as const } : {}),
+        };
+        if (summary === "added") {
+          expect(await sender().command(confirm, actor, () => true, source.windowId)).toMatchObject(
+            { status: "refused" },
+          );
+          expect(await local.command(confirm, actor, () => false, source.windowId)).toMatchObject({
+            status: "refused",
+          });
+          expect(await run({ ...confirm, review: "a".repeat(64) })).toMatchObject({
+            status: "refused",
+          });
+          expect(complete).not.toHaveBeenCalled();
+        }
+        let receipt = await run(confirm);
+        if (scenario === "recover" || scenario === "cancel") {
+          expect(receipt).toMatchObject({ status: "pending", canCancel: true });
+          const count = (db: PersistenceService) =>
+            db.connection
+              .prepare("SELECT content_id FROM chat_content_store WHERE content_role='move-note'")
+              .all().length;
+          expect([count(a), count(b)]).toEqual([1, 1]);
+          const restarted = sender();
+          if (scenario === "cancel") {
+            expect(
+              await restarted.command(
+                { kind: "cancel", threadId },
+                actor,
+                () => true,
+                source.windowId,
+              ),
+            ).toMatchObject({ status: "available" });
+            expect([count(a), count(b)]).toEqual([0, 0]);
+            expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+            expect(complete).toHaveBeenCalledTimes(1);
+            return;
+          }
+          receipt = await restarted.command(
+            { kind: "retry", threadId },
+            actor,
+            () => true,
+            source.windowId,
+          );
+          expect(receipt).not.toHaveProperty("nextWork");
+          expect(sent).toBe(2);
+          expect([count(a), count(b)]).toEqual([1, 1]);
+        }
+        if (summary === "changed" || summary === "revoked") {
+          expect(receipt).toMatchObject({ status: "refused" });
+          if (summary === "changed")
+            expect(receipt).toMatchObject({
+              message: "The thread changed while the agent was summarizing. Review the move again.",
+            });
+          expect(sent).toBe(0);
+          expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+          expect(await run(confirm)).toMatchObject({ status: "refused" });
+          expect(complete).toHaveBeenCalledTimes(1);
+          return;
+        }
+        if (summary && summary !== "unavailable") {
+          expect(complete).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+              providerInstanceId: source.provider.id,
+              modelId: "model-a",
+              mode: "work",
+              prompt: expect.stringMatching(/moving to another computer.*Which day/s),
+            }),
+          );
+          expect(complete.mock.calls[0]?.[0].signal.aborted).toBe(summary === "timed-out");
+        } else expect(complete).not.toHaveBeenCalled();
+        if (summary)
+          expect(moveHead(a.journal, OUTGOING_MOVE, threadId)?.record.note?.summary).toBe(summary);
+        if (scenario === "recover") expect(receipt).toMatchObject({ status: "complete" });
+        else if (loseReceipt)
+          expect(receipt).toMatchObject({ status: "pending", canCancel: false });
         else
           expect(receipt).toMatchObject({
             status: "complete",
@@ -635,7 +805,35 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         );
         expect(target.turns).toEqual([]);
         const history = target.options.work.history;
-        expect(history.peek(moved.id)?.text).toContain("Wednesday.");
+        const context = history.peek(moved.id)?.text;
+        expect(context).toContain("Wednesday.");
+        const inspected = await receiver().command(
+          { kind: "inspect", threadId: moved.id },
+          actor,
+          () => true,
+          target.windowId,
+        );
+        if (scenario === "legacy" || scenario === "tampered") {
+          expect(context).not.toContain("agent-note");
+          expect(inspected).not.toHaveProperty("note");
+        } else {
+          expect(context).toMatch(
+            /agent-note.*## Objective.*Plan the launch.*Earlier conversation.*Wednesday/s,
+          );
+          expect(context).not.toMatch(/private-name|provider diagnostic/);
+          expect(inspected).toMatchObject({ note: expect.stringContaining("## Objective") });
+          if (summary === "added") {
+            expect(context).toMatch(/## The agent's summary.*Start Wednesday.*## Objective/s);
+            const excerpt = history
+              .note(moved.id)
+              ?.split("## Objective")[0]
+              ?.replace("## The agent's summary\n", "")
+              .trim();
+            expect(Buffer.byteLength(excerpt ?? "")).toBeLessThanOrEqual(8192);
+            expect(excerpt).not.toContain("�");
+          } else expect(context).not.toContain("## The agent's summary");
+        }
+        expect(complete).toHaveBeenCalledTimes(summary && summary !== "unavailable" ? 1 : 0);
         if (scenario === "long") {
           const excerpt = history.peek(moved.id)?.text;
           expect(excerpt).toContain("Earlier text omitted.");
@@ -673,6 +871,8 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         }
         history.consume(moved.id);
         expect(history.peek(moved.id)).toBeUndefined();
+        if (scenario !== "legacy" && scenario !== "tampered")
+          expect(history.note(moved.id)).toContain("## Objective");
         expect(history.entries(moved.id)).toEqual([
           {
             role: "user",

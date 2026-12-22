@@ -719,6 +719,14 @@ describe("Project terminal actions", () => {
     expect(terminals.writes).toEqual([]);
   });
 
+  it("counts the active Project terminals without exposing shell details", async () => {
+    const { service } = harness();
+    await service.execute(windowId, "local-window", start());
+    await service.execute(windowId, "local-window", start({ terminalId: ids.secondTerminal }));
+    expect(service.runningCount(projectId)).toBe(2);
+    expect(service.runningCount(decodeProjectId(ids.otherProject))).toBe(0);
+  });
+
   it("counts a shell as running from the moment it starts resolving its folder, so a cleanup that checks then waits for it", async () => {
     let release: (folder: string) => void = () => undefined;
     const { service } = harness({

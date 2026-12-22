@@ -87,11 +87,20 @@ describe("handing off a thread", () => {
   });
 
   it("asks the agent of a handed-over thread where the work stands and what comes next, under the note's heading level", () => {
-    const prompt = buildHandoverSummaryPrompt(bundle());
+    const prompt = buildHandoverSummaryPrompt(bundle(), "git-handover");
     expect(prompt).toContain("### Where the work stands");
     expect(prompt).toContain("### What comes next");
     expect(prompt).not.toMatch(/^## /m);
     expect(prompt).toContain("Agreed; evidence next.");
+  });
+
+  it("asks for a short summary for another computer of the same person", () => {
+    const prompt = buildHandoverSummaryPrompt(bundle(), "move");
+    expect(prompt).toMatch(/^This thread is moving to another computer of the same person/);
+    expect(prompt).not.toContain("Git branch");
+    expect(prompt).toContain("### Where the work stands");
+    expect(prompt).toContain("### What comes next");
+    expect(prompt).toContain("300 words");
   });
 
   it("keeps the most recent turns when the transcript is longer than the prompt allows", () => {

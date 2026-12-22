@@ -49,14 +49,23 @@ import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./mov
 import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
 import { bindMoveCanvases, reviewCanvases } from "./moveCanvases";
 import type { CanvasService } from "../canvas/canvasService";
+import type { ThreadExportBundle } from "@octant/contracts/thread-export";
+import type { ThreadHandOffProviderPort } from "../threadHandOffService";
+import { latestJournalPlan } from "../plan/journalPlanStore";
+import { summarizeMove, type MoveSummary } from "./moveSummary";
+import { buildMoveNote, checkedMoveNote, readMoveNote, storeMoveNote } from "./moveNote";
 import { MoveParts, sendMovePreparation } from "./moveParts";
 
 export type PersonalMoveActivity = (threadId: string) => {
   readonly projectTerminal: boolean;
+  readonly projectTerminalCount: number;
   readonly blocking: "debugger" | "provider" | "thread-terminal" | undefined;
 };
 
 interface MoveOptions {
+  readonly threadHandOffProvider?: ThreadHandOffProviderPort;
+  readonly summaryTimeoutMs?: number;
+  readonly localName?: () => string;
   readonly sourceName?: (id: string) => string | undefined;
   readonly canvases?: Pick<CanvasService, "carryMovedCanvas">;
   readonly phones?: import("./movePhoneApprovals").MovePhoneApprovals;
@@ -65,7 +74,12 @@ interface MoveOptions {
   readonly code?: ReturnType<typeof personalCodeMoves>;
   readonly persistence: Pick<
     PersistenceService,
-    "journal" | "connection" | "dataDirectory" | "automationProjection" | "canvasProjection"
+    | "journal"
+    | "connection"
+    | "dataDirectory"
+    | "automationProjection"
+    | "canvasProjection"
+    | "readProviderInstance"
   >;
   readonly chat: Pick<
     ChatService,
@@ -231,6 +245,10 @@ const remoteActor: EventActor = decodeEventActor({
 export class PersonalThreadMoves {
   readonly #options: MoveOptions;
   readonly #parts = new MoveParts();
+  // A billed turn needs a fresh local preview of this exact provider and
+  // model. Consume the offer before awaiting the model, never on retry.
+  readonly #summaryOffers = new Map<string, string>();
+  readonly #preparing = new Set<string>();
   constructor(options: MoveOptions) {
     this.#options = options;
   }
@@ -272,7 +290,13 @@ export class PersonalThreadMoves {
           correlationId: move.moveId,
           actor,
           occurredAt: new Date().toISOString(),
-          payload: record,
+          payload:
+            outgoing &&
+            previous?.record.note &&
+            previous.record.move.moveId === move.moveId &&
+            record.phase !== "cancelled"
+              ? { ...record, note: previous.record.note }
+              : record,
         },
       ],
     });
@@ -354,6 +378,8 @@ export class PersonalThreadMoves {
       | { readonly error: string }
       | {
           readonly conversation: MovedConversation;
+          readonly bundle?: ThreadExportBundle;
+          readonly deliveryTarget?: string | undefined;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
           readonly sourceCodeProject?: string;
@@ -410,6 +436,8 @@ export class PersonalThreadMoves {
       conversation,
       bytes,
       estimatedDestinationBytes: journalEstimate(bytes) + (input.checkoutBytes ?? 0),
+      bundle: input.bundle,
+      deliveryTarget: input.deliveryTarget,
       newFiles: input.newFiles,
       sourceCodeProject: input.sourceCodeProject,
       revision,
@@ -711,11 +739,12 @@ export class PersonalThreadMoves {
             ? { previousComputer: previous }
             : {};
         const history = projectMode?.history.entries(threadId);
+        const note = projectMode?.history.note(threadId);
         return (status.status === "available" ||
           status.status === "pending" ||
           status.status === "complete") &&
           history
-          ? { ...status, ...origin, history }
+          ? { ...status, ...origin, history, ...(note ? { note } : {}) }
           : { ...status, ...origin };
       }
       if (command.kind === "preview-handover" || command.kind === "publish-handover") {
@@ -782,6 +811,7 @@ export class PersonalThreadMoves {
         const check = (findBase = false) =>
           send(destination, {
             kind: "check",
+            ...(snapshot.work || snapshot.checkout ? { withNote: true as const } : {}),
             ...(canvasReview ? { withCanvases: true as const } : {}),
             ...(researchReview ? { withResearch: true as const } : {}),
             ...(attachmentReview.length ? { withAttachments: true as const } : {}),
@@ -924,7 +954,7 @@ export class PersonalThreadMoves {
               )
             : snapshot.checkout
               ? refuse(
-                  "The destination needs a matching clean Code Project at this commit and an enabled provider.",
+                  "The destination needs a matching Code Project at this commit and an enabled provider.",
                 )
               : unavailable;
         const target =
@@ -997,8 +1027,56 @@ export class PersonalThreadMoves {
           }
         } else if (command.kind === "preview" ? command.askPhone : command.phoneRequestId)
           return unavailable;
-        if (command.kind === "preview" || phoneRequestId)
+        const notes = !!(peer.canReceiveNote && projectMode && windowId);
+        const { bundle } = snapshot;
+        const { persistence, threadHandOffProvider } = this.#options;
+        const offerKey = windowId + ":" + threadId;
+        const maySummarize =
+          notes &&
+          projectMode &&
+          threadHandOffProvider &&
+          bundle?.transcript.entries.length &&
+          (command.kind === "preview" || command.summarize || phoneRequestId) &&
+          (await projectMode.allowsSummary(threadId).catch(() => false));
+        if (maySummarize && command.kind === "confirm" && windowId && projectMode)
+          await projectMode.authorized(threadId, windowId);
+        if (
+          !authorized() ||
+          this.#out(threadId)?.version !== head?.version ||
+          this.#preparing.has(threadId)
+        )
+          return unavailable;
+        const instance =
+          maySummarize && bundle
+            ? persistence.readProviderInstance(bundle.provenance.providerInstanceId)
+            : undefined;
+        const offer =
+          instance?.enabled && bundle && threadHandOffProvider?.readiness(instance.id) === "ready"
+            ? {
+                key: JSON.stringify([
+                  review,
+                  instance.id,
+                  instance.version,
+                  bundle.provenance.modelId,
+                ]),
+                summaryProvider: instance.displayName,
+                summaryModel: bundle.provenance.modelId,
+              }
+            : undefined;
+        if (command.kind === "preview" || phoneRequestId) {
+          this.#summaryOffers.delete(offerKey);
+          if (offer) {
+            this.#summaryOffers.set(offerKey, offer.key);
+            if (this.#summaryOffers.size > 256) {
+              const oldest = this.#summaryOffers.keys().next().value;
+              if (oldest) this.#summaryOffers.delete(oldest);
+            }
+          }
           return {
+            ...(projectMode ? { canSummarize: !!offer } : {}),
+            ...(offer
+              ? { summaryProvider: offer.summaryProvider, summaryModel: offer.summaryModel }
+              : {}),
             ...(peer.phoneRequired ? { phoneRequired: true as const } : {}),
             ...(phoneRequestId ? { phoneRequestId } : {}),
             status: "preview",
@@ -1052,6 +1130,7 @@ export class PersonalThreadMoves {
               : {}),
             bytes,
           };
+        }
         if (command.continueCode && !canContinueCode) return unavailable;
         if (command.continueChat && (snapshot.checkout || snapshot.work || attachmentReview.length))
           return unavailable;
@@ -1062,25 +1141,119 @@ export class PersonalThreadMoves {
           return unavailable;
         if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
-        const move = {
-          ...selection,
-          moveId: command.phoneRequestId ?? randomUUID(),
-          ...(command.continueCode ? { continueCode: true as const } : {}),
-        };
-        this.#durable(() =>
-          this.#record(
-            true,
-            head,
-            {
-              phase: "preparing",
-              move,
-              ...(newFiles ? { newFiles: newFiles.resume } : {}),
-              ...localActivity,
-              ...(schedules ? { sourceScheduleDigest: schedules.digest } : {}),
-            },
-            actor,
-          ),
-        );
+        const sourceName = notes ? (this.#options.localName?.() ?? "the source computer") : "";
+        // Keep the per-thread reservation through the final asynchronous
+        // checks, until the durable move head protects against another charge.
+        this.#preparing.add(threadId);
+        try {
+          let summary: MoveSummary | undefined;
+          if (command.summarize) {
+            const shown = this.#summaryOffers.get(offerKey);
+            if (
+              !notes ||
+              !shown ||
+              !bundle ||
+              !windowId ||
+              !projectMode ||
+              !threadHandOffProvider ||
+              (offer && shown !== offer.key)
+            )
+              return refuse(
+                "Review the source provider and model again before asking for a summary.",
+              );
+            this.#summaryOffers.delete(offerKey);
+            if (!offer) summary = { status: "unavailable" };
+            else {
+              summary = await summarizeMove(
+                threadHandOffProvider,
+                bundle,
+                sourceName,
+                this.#options.summaryTimeoutMs,
+              );
+              if (!authorized()) return unavailable;
+              const fresh = await this.#snapshot(
+                threadId,
+                windowId,
+                pathSelection,
+                snapshot.checkout?.commits?.base,
+              );
+              if (
+                "error" in fresh ||
+                fresh.digest !== sum ||
+                fresh.revision !== revision ||
+                !sameCheckout(fresh.checkout, snapshot.checkout) ||
+                !sameWorkSource(fresh.work, snapshot.work) ||
+                JSON.stringify(fresh.newFiles?.resume) !== JSON.stringify(newFiles?.resume)
+              )
+                return refuse(
+                  "The thread changed while the agent was summarizing. Review the move again.",
+                );
+            }
+          }
+          let note: string | undefined;
+          if (notes && windowId && projectMode) {
+            const testVerdict = snapshot.checkout
+              ? await this.#options.code?.testVerdict(threadId, windowId)
+              : undefined;
+            await projectMode.authorized(threadId, windowId);
+            if (
+              !authorized() ||
+              this.#out(threadId)?.version !== head?.version ||
+              !this.#stillIdle(threadId, revision) ||
+              this.#sourceSchedules(threadId)?.digest !== schedules?.digest ||
+              Boolean(this.#options.activity?.(threadId).projectTerminal) !== terminal
+            )
+              return unavailable;
+            note = buildMoveNote({
+              conversation,
+              sourceName,
+              mode: snapshot.checkout ? "code" : "work",
+              deliveryTarget: snapshot.deliveryTarget,
+              plan: latestJournalPlan(persistence.journal, threadId),
+              testVerdict,
+              summary: summary?.text,
+              newFiles: newFiles
+                ? newFiles.review.untracked.length -
+                  newFiles.review.selectedUntracked.length +
+                  (newFiles.review.excludedUntracked ?? 0)
+                : 0,
+              schedules: schedules ? schedules.counts.routines + schedules.counts.followUps : 0,
+              projectTerminals: this.#options.activity?.(threadId).projectTerminalCount ?? 0,
+            });
+          }
+          this.#summaryOffers.delete(offerKey);
+          this.#durable(() => {
+            const stored = note && storeMoveNote(persistence.connection, threadId, note);
+            const move = {
+              ...selection,
+              moveId: command.phoneRequestId ?? randomUUID(),
+              ...(stored ? { noteDigest: stored.digest } : {}),
+              ...(command.continueCode ? { continueCode: true as const } : {}),
+            };
+            this.#record(
+              true,
+              head,
+              {
+                phase: "preparing",
+                move,
+                ...(stored
+                  ? {
+                      note: {
+                        contentId: stored.contentId,
+                        ...(summary ? { summary: summary.status } : {}),
+                      },
+                    }
+                  : {}),
+                ...(newFiles ? { newFiles: newFiles.resume } : {}),
+                ...localActivity,
+                ...(schedules ? { sourceScheduleDigest: schedules.digest } : {}),
+              },
+              actor,
+            );
+          });
+        } finally {
+          this.#preparing.delete(threadId);
+        }
         this.#proposals.delete(threadId);
         head = this.#out(threadId);
       }
@@ -1098,7 +1271,15 @@ export class PersonalThreadMoves {
       if (head?.record.phase === "cancelling") {
         const reply = await send(destination, { kind: "cancel", move });
         if (reply?.status === "cancelled" && reply.moveId === moveId && allowed())
-          this.#durable(() => this.#record(true, head, { phase: "cancelled", move }, actor));
+          this.#durable(() => {
+            if (head?.record.note)
+              this.#options.persistence.connection
+                .prepare(
+                  "DELETE FROM chat_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
+                )
+                .run(head.record.note.contentId, threadId);
+            this.#record(true, head, { phase: "cancelled", move }, actor);
+          });
         return this.#status(this.#out(threadId));
       }
       if (command.kind === "cancel") return this.#status(head);
@@ -1129,6 +1310,12 @@ export class PersonalThreadMoves {
           before,
           () => unchanged() && this.#out(threadId)?.version === preparingVersion,
           send,
+          readMoveNote(
+            this.#options.persistence.connection,
+            threadId,
+            head.record.note?.contentId,
+            move.noteDigest,
+          ),
         );
         if (
           peer?.status !== "prepared" ||
@@ -1314,6 +1501,7 @@ export class PersonalThreadMoves {
           ...(phoneRequired ? { phoneRequired: true as const } : {}),
           receiveVersion,
           ...target,
+          ...(request.withNote ? { canReceiveNote: true as const } : {}),
           ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
           ...(request.withCanvases ? { canReceiveCanvases: true as const } : {}),
           ...(request.withImages ? { canReceiveImages: true as const } : {}),
@@ -1329,6 +1517,7 @@ export class PersonalThreadMoves {
         move.source !== sender ||
         move.destination !== self() ||
         (move.work && move.code) ||
+        (move.noteDigest && !move.work && !move.code) ||
         (move.continueCode && !move.code?.project.versions)
       )
         return denied;
@@ -1346,10 +1535,17 @@ export class PersonalThreadMoves {
       }
       if (
         prior &&
-        (reviewOf(prior.move) !== reviewOf(move) || prior.move.continueCode !== move.continueCode)
+        (reviewOf(prior.move) !== reviewOf(move) ||
+          prior.move.continueCode !== move.continueCode ||
+          prior.move.noteDigest !== move.noteDigest)
       )
         return denied;
-      const key = moveId + ":" + reviewOf(move) + (move.continueCode ? ":continue" : "");
+      const key =
+        moveId +
+        ":" +
+        reviewOf(move) +
+        (move.continueCode ? ":continue" : "") +
+        (move.noteDigest ?? "");
       const discard = () => {
         if (prior?.contentId)
           connection
@@ -1363,6 +1559,12 @@ export class PersonalThreadMoves {
         if (prior?.phase !== "cancelled")
           this.#durable(() => {
             discard();
+            if (prior?.noteContentId)
+              connection
+                .prepare(
+                  "DELETE FROM chat_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
+                )
+                .run(prior.noteContentId, prior.destinationThreadId);
             this.#record(false, head, { phase: "cancelled", move }, remoteActor);
           });
         return { status: "cancelled", moveId };
@@ -1399,7 +1601,12 @@ export class PersonalThreadMoves {
           return denied;
         const result = this.#parts.accept(key, request, current);
         if (result.status !== "assembled") return result;
-        return this.receive(sender, { kind: "prepare", move, conversation: result.conversation });
+        return this.receive(sender, {
+          kind: "prepare",
+          move,
+          conversation: result.conversation,
+          ...(result.note ? { note: result.note } : {}),
+        });
       }
       const bytes =
         request.kind === "prepare" ? Buffer.byteLength(JSON.stringify(request.conversation)) : 0;
@@ -1481,7 +1688,9 @@ export class PersonalThreadMoves {
         if (move.work) workMoveCommand(move, destinationThreadId, request.conversation.title);
         if (!prior) {
           const contentId = randomUUID();
+          const note = checkedMoveNote(request.note, move.noteDigest);
           this.#durable(() => {
+            const stored = note && storeMoveNote(connection, destinationThreadId, note);
             writeChatContent(connection, {
               contentId,
               threadId: destinationThreadId,
@@ -1493,7 +1702,13 @@ export class PersonalThreadMoves {
             this.#record(
               false,
               head,
-              { phase: "prepared", move, destinationThreadId, contentId },
+              {
+                phase: "prepared",
+                move,
+                destinationThreadId,
+                contentId,
+                ...(stored ? { noteContentId: stored.contentId } : {}),
+              },
               remoteActor,
             );
           });
@@ -1531,6 +1746,10 @@ export class PersonalThreadMoves {
             });
           }
           const projectMode = move.code ? code : move.work ? work : undefined;
+          const note =
+            prior.noteContentId && move.noteDigest
+              ? { contentId: prior.noteContentId, digest: move.noteDigest }
+              : undefined;
           if (
             projectMode &&
             (conversation.files || conversation.commits || conversation.canvases)
@@ -1552,10 +1771,10 @@ export class PersonalThreadMoves {
               digest: sum,
               byteLength: Buffer.byteLength(body),
             });
-            projectMode.history.record(destinationThreadId, contentId, sum);
+            projectMode.history.record(destinationThreadId, contentId, sum, note);
             discard();
           } else if (projectMode && prior.contentId)
-            projectMode.history.record(destinationThreadId, prior.contentId, move.digest);
+            projectMode.history.record(destinationThreadId, prior.contentId, move.digest, note);
           else discard();
           const codeStart =
             request.claimCodeStart &&

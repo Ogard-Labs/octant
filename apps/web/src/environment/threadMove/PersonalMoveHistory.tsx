@@ -7,10 +7,16 @@ export function PersonalMoveHistory({
 }: {
   readonly transfer: PersonalMoveControl | undefined;
 }) {
-  return transfer?.history?.length ? (
+  return transfer?.history?.length || transfer?.note ? (
     <details className="personal-move-history">
       <summary>Earlier conversation on another computer</summary>
-      {transfer.history.map((entry, index) => (
+      {transfer.note ? (
+        <section>
+          <strong>Note for the agent</strong>
+          <p>{transfer.note}</p>
+        </section>
+      ) : null}
+      {transfer.history?.map((entry, index) => (
         <section key={index}>
           <strong>{entry.role === "user" ? "You" : "Assistant"}</strong>
           <p>{entry.text}</p>

@@ -233,6 +233,7 @@ export const PersonalMoveCommand = Schema.Union([
     ...choice,
     ...selection,
     review: moveDigest,
+    summarize: Schema.optional(Schema.Literal(true)),
     continueChat: Schema.optional(Schema.Literal(true)),
     continueWork: Schema.optional(Schema.Literal(true)),
     continueCode: Schema.optional(Schema.Literal(true)),
@@ -286,7 +287,9 @@ const projectTarget = {
 };
 
 const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
+export const PERSONAL_MOVE_NOTE_BYTES = 32_768;
 const priorConversation = {
+  note: Schema.optional(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_NOTE_BYTES))),
   history: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -375,6 +378,9 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("preview"),
+    canSummarize: Schema.optional(Schema.Boolean),
+    summaryProvider: Schema.optional(bounded(256)),
+    summaryModel: Schema.optional(bounded(256)),
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
     canContinueCode: Schema.optional(Schema.Literal(true)),
@@ -541,6 +547,7 @@ export const decodeMovedConversation = Schema.decodeUnknownSync(
 
 const permissionVersion = Schema.Int.check(Schema.isGreaterThan(0));
 const transfer = {
+  noteDigest: Schema.optional(moveDigest),
   continueCode: Schema.optional(Schema.Literal(true)),
   moveId: GuidString,
   sendVersion: permissionVersion,
@@ -556,6 +563,13 @@ const transfer = {
 export const PersonalMove = Schema.Struct(transfer);
 export type PersonalMove = typeof PersonalMove.Type;
 export const PersonalMoveRecord = Schema.Struct({
+  note: Schema.optional(
+    Schema.Struct({
+      contentId: GuidString,
+      summary: Schema.optional(Schema.Literals(["added", "unavailable", "failed", "timed-out"])),
+    }),
+  ),
+  noteContentId: Schema.optional(GuidString),
   // Outgoing preparation only. No paths or file bodies enter the journal.
   newFiles: Schema.optional(
     Schema.Struct({
@@ -615,6 +629,7 @@ export const PersonalMoveRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withNote: Schema.optional(Schema.Literal(true)),
     withCanvases: Schema.optional(Schema.Literal(true)),
     withResearch: Schema.optional(Schema.Literal(true)),
     withAttachments: Schema.optional(Schema.Literal(true)),
@@ -632,11 +647,13 @@ export const PersonalMoveRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare"),
+    note: Schema.optional(Schema.String),
     move: PersonalMove,
     conversation: MovedConversation,
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare-part"),
+    note: Schema.optional(Schema.String),
     move: PersonalMove,
     totalBytes: Schema.Int.check(
       Schema.isBetween({
@@ -701,6 +718,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
     phoneRequired: Schema.optional(Schema.Literal(true)),
+    canReceiveNote: Schema.optional(Schema.Literal(true)),
     canReceiveDocuments: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
     canReceiveCanvases: Schema.optional(Schema.Literal(true)),
@@ -753,6 +771,7 @@ export type ReceivedMoves = typeof ReceivedMoves.Type;
 export const decodeReceivedMoves = Schema.decodeUnknownSync(ReceivedMoves, STRICT_DECODE_OPTIONS);
 
 export const PersonalMoveHistory = Schema.Struct({
+  note: Schema.optional(Schema.Struct({ contentId: GuidString, digest: moveDigest })),
   contentId: GuidString,
   digest: moveDigest,
   delivered: Schema.Boolean,

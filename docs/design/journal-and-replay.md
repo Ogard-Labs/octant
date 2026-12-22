@@ -57,9 +57,16 @@ restart recovery may launch that message again.
 For Work and Code the staged text becomes retained conversation history under the
 destination thread id. Its `thread.personal-history@1` record on
 `personal-thread-history` names the content id, digest and first-turn
-delivery state. Replay retains the read-only text after delivery while
-preventing repeated provider handoff. Purging that thread deletes the
-retained bytes.
+delivery state. An optional note has its own content id and digest.
+Store its text under the `move-note` role in the same thread's content
+store. The outgoing preparation records the reference and any summary
+outcome. Retries read the same checked bytes without a provider call.
+The incoming preparation records a local reference and binds it to
+history on activation, even when the conversation is separated from
+staged files. Cancellation removes the staged note. Earlier records
+without note fields keep the same behavior. Replay retains the read-only
+text after delivery while preventing repeated provider handoff. Purging
+that thread deletes the retained bytes.
 
 A signed [Git handover](code-worktrees.md#git-handover) records
 `thread.git-handover@1` in a separate `personal-git-handover` stream.

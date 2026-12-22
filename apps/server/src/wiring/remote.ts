@@ -2201,6 +2201,8 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const personalMoves = new PersonalThreadMoves({
+    threadHandOffProvider,
+    localName: () => resolveHubIdentity().displayName,
     canvases: deps.canvasService,
     sourceName: directLinks.moveSourceName,
     phones: moveApprovals,
@@ -2225,6 +2227,9 @@ export function wireRemote(deps: RemoteDependencies) {
     ...(deps.codeService instanceof CodeService
       ? {
           code: personalCodeMoves({
+            ...(deps.codeOperationRuntime
+              ? { readRepositoryTestStatus: deps.codeOperationRuntime.readRepositoryTestStatus }
+              : {}),
             persistence,
             service: deps.codeService,
             exporter: threadExportService,

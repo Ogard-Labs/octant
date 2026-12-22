@@ -776,6 +776,14 @@ export class ProjectTerminalService {
     );
   }
 
+  runningCount(projectId: ProjectId): number {
+    let count = 0;
+    for (const owner of this.#owners.values()) {
+      if (!owner.ended && owner.projectId === projectId) count++;
+    }
+    return count;
+  }
+
   /**
    * Whether any shell of the Project is running or still starting. A terminal
    * records its Project and not a folder, so the host cannot say which of the
@@ -784,9 +792,7 @@ export class ProjectTerminalService {
   hasRunning(projectId: ProjectId): boolean {
     return (
       this.#launching.has(String(projectId)) ||
-      [...this.#owners.values()].some(
-        (owner) => !owner.ended && String(owner.projectId) === String(projectId),
-      ) ||
+      this.runningCount(projectId) > 0 ||
       [...this.#startingServerWork.values()].some(
         (starting) => !starting.cancelled && String(starting.projectId) === String(projectId),
       )

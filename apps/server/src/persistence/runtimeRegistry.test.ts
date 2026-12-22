@@ -97,6 +97,35 @@ describe("createPhase1RuntimeRegistries", () => {
     expect(registry.events.decode("agent-run-settings.updated@1", 1, payload)).toEqual(payload);
   });
 
+  it("replays older move and history records and keeps note bodies out of both events", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const id = "11111111-1111-4111-8111-111111111111";
+    const digest = "a".repeat(64);
+    const move = {
+      moveId: id,
+      sendVersion: 1,
+      receiveVersion: 1,
+      source: id,
+      threadId: id,
+      destination: id,
+      revision: 1,
+      digest,
+      provider: id,
+      model: "model-a",
+    };
+    const outgoing = { phase: "preparing", move };
+    const history = { contentId: id, digest, delivered: false };
+    for (const [event, payload] of [
+      ["thread.personal-move@1", outgoing],
+      ["thread.personal-history@1", history],
+    ] as const) {
+      expect(registry.decodePersisted(event, 1, payload)).toEqual(payload);
+      expect(() =>
+        registry.decode(event, 1, { ...payload, note: { contentId: id, digest, body: "private" } }),
+      ).toThrow(EventPayloadInvalid);
+    }
+  });
+
   it("imports the conversation without transferring a computer's moves or handovers to Nightly", () => {
     expect(isExcludedOctantEvent("personal-thread-move-out", "thread.personal-move@1")).toBe(true);
     expect(isExcludedOctantEvent("personal-thread-move-in", "thread.personal-move@1")).toBe(true);

@@ -10,6 +10,8 @@ import {
   type PersonalMoveRequest,
 } from "@octant/contracts/thread-move-requests";
 
+import { checkedMoveNote } from "./moveNote";
+
 type Part = Extract<PersonalMoveRequest, { kind: "prepare-part" }>;
 
 export async function sendMovePreparation(
@@ -20,15 +22,22 @@ export async function sendMovePreparation(
     destination: string,
     request: PersonalMoveRequest,
   ) => Promise<PersonalMoveReply | undefined>,
+  note?: string,
 ) {
   if (snapshot.bytes <= PERSONAL_MOVE_INLINE_BYTES)
-    return send(move.destination, { kind: "prepare", move, conversation: snapshot.conversation });
+    return send(move.destination, {
+      kind: "prepare",
+      move,
+      ...(note ? { note } : {}),
+      conversation: snapshot.conversation,
+    });
   const body = Buffer.from(JSON.stringify(snapshot.conversation));
   let offset = 0;
   while (offset < body.length && current()) {
     const end = Math.min(offset + PERSONAL_MOVE_PART_BYTES, body.length);
     const response = await send(move.destination, {
       kind: "prepare-part",
+      ...(offset === 0 && note ? { note } : {}),
       move,
       totalBytes: body.length,
       offset,
@@ -50,6 +59,7 @@ export async function sendMovePreparation(
 
 interface Upload {
   readonly key: string;
+  readonly note: string | undefined;
   readonly bytes: Buffer;
   readonly expires: ReturnType<typeof setTimeout>;
   readonly current: () => boolean;
@@ -74,7 +84,11 @@ export class MoveParts {
     current: () => boolean,
   ):
     | PersonalMoveReply
-    | { readonly status: "assembled"; readonly conversation: MovedConversation } {
+    | {
+        readonly status: "assembled";
+        readonly note: string | undefined;
+        readonly conversation: MovedConversation;
+      } {
     const refused = { status: "refused" } as const;
     const { move, offset, totalBytes, data } = part;
     if (this.#upload && !this.#upload.current()) this.discard(this.#upload.key);
@@ -95,7 +109,14 @@ export class MoveParts {
       if (offset !== 0) return refused;
       const expires = setTimeout(() => this.discard(key), 120_000);
       expires.unref();
-      this.#upload = { key, expires, current, bytes: Buffer.alloc(totalBytes), offset: 0 };
+      this.#upload = {
+        key,
+        expires,
+        current,
+        note: checkedMoveNote(part.note, move.noteDigest),
+        bytes: Buffer.alloc(totalBytes),
+        offset: 0,
+      };
     }
     const upload = this.#upload;
     if (upload.key !== key || upload.bytes.length !== totalBytes || offset > upload.offset)
@@ -118,6 +139,7 @@ export class MoveParts {
     if (createHash("sha256").update(upload.bytes).digest("hex") !== move.digest) return refused;
     return {
       status: "assembled",
+      note: upload.note,
       conversation: decodeMovedConversation(JSON.parse(upload.bytes.toString("utf8"))),
     };
   }

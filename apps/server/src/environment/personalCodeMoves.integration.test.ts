@@ -17,6 +17,7 @@ import {
   decodeCodeConversationPage,
   decodeCodeFileId,
   decodeCodeOperationId,
+  decodeCodeRepositoryTestStatus,
   decodeCodeSettings,
   decodeCodeThreadId,
   decodeEventActor,
@@ -244,6 +245,7 @@ async function host(
     actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
   });
   const allowed = new Set([projectId]);
+  const windows = new Set([windowId]);
   // The native CI job has Bubblewrap and user namespaces. Unit shards run
   // the same Git commands through the repository's test sandbox.
   const sandbox =
@@ -290,7 +292,7 @@ async function host(
     access: {
       canBrowseProject: (candidate) => allowed.has(candidate),
       canAccessProject: (scope, candidate) =>
-        allowed.has(candidate) && (scope === windowId || isRoutineHostScope(scope)),
+        allowed.has(candidate) && (isRoutineHostScope(scope) || windows.has(scope)),
     },
     isProviderModelAllowed: (candidate) =>
       candidate.providerInstanceId === provider.id && candidate.modelId === modelId,
@@ -323,6 +325,20 @@ async function host(
       persistence,
       service,
       exporter: transcript(service, file),
+      readRepositoryTestStatus: async (_window, threadId, checkoutId) =>
+        decodeCodeRepositoryTestStatus({
+          kind: "code-repository-test-status",
+          threadId,
+          checkoutId,
+          result: {
+            kind: "repository-test-state",
+            operationId: randomUUID(),
+            testRunId: randomUUID(),
+            state: "completed",
+            verdict: "passed",
+            concerns: [],
+          },
+        }),
       busy: () => false,
     }),
     chat: {
@@ -339,6 +355,7 @@ async function host(
   return {
     id,
     allowed,
+    windows,
     canRestoreFiles,
     managedThreadCreation,
     restoredRoot: () => restoredRoot,
@@ -413,6 +430,7 @@ it.each([
           const network = new HubTestNetwork();
           const started = Date.now();
           let olderDestination = false;
+          const continuationOnly = state === "continued";
           let returnReceiver: PersonalThreadMoves | undefined;
           const left = await startHubTestHost({
             name: "Laptop",
@@ -428,6 +446,8 @@ it.each([
             },
             directTransport: (transport) => (target) => async (url, init) => {
               if (olderDestination && init?.body?.includes('"withUntracked"'))
+                return new Response(null, { status: 400 });
+              if ((olderDestination || continuationOnly) && init?.body?.includes('"withNote"'))
                 return new Response(null, { status: 400 });
               if (olderDestination && init?.body?.includes('"offerCodeContinuation"'))
                 return new Response(null, { status: 400 });
@@ -524,6 +544,20 @@ it.each([
                 /keep-local|local-cache|[.]env|unselected text|projectTerminal|sourceTerminal/i,
               );
             }
+            if (request.kind === "prepare") {
+              expect(request.move.digest).toBe(
+                createHash("sha256").update(JSON.stringify(request.conversation)).digest("hex"),
+              );
+              if (continuationOnly) {
+                expect(request).not.toHaveProperty("note");
+                expect(request.move).not.toHaveProperty("noteDigest");
+              } else expect(request.note).toContain("## Last test result\npassed");
+              if (projectTerminal) expect(request.note).toContain("2 Project terminals");
+            }
+            if (request.kind === "prepare-part") {
+              if (request.offset === 0) expect(request.note).toContain("## Objective");
+              else expect(request).not.toHaveProperty("note");
+            }
             const reply = await left.moves.send(peer, request);
             if (state === "untracked" && request.kind === "prepare" && ++preparations === 1)
               return undefined;
@@ -542,12 +576,18 @@ it.each([
             }
             return reply;
           };
+          const complete = vi.fn(async () => "Check the release notes.");
           const sender = () =>
             new PersonalThreadMoves({
+              threadHandOffProvider: { readiness: () => "ready", complete },
               ...source.options,
               ...left.moves,
               permissionVersion: left.direct.permissionVersion,
-              activity: () => ({ projectTerminal, blocking }),
+              activity: () => ({
+                projectTerminal,
+                projectTerminalCount: projectTerminal ? 2 : 0,
+                blocking,
+              }),
               send,
             });
           const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
@@ -898,7 +938,7 @@ it.each([
           if (state === "clean") {
             olderDestination = true;
             const paused = await run(preview);
-            expect(paused).toMatchObject({ status: "preview" });
+            expect(paused).toMatchObject({ status: "preview", canSummarize: false });
             expect(paused).not.toHaveProperty("canContinueCode");
             if (paused.status !== "preview") throw new Error("Missing compatible preview.");
             expect(
@@ -1025,6 +1065,7 @@ it.each([
             },
           });
           if (review.status !== "preview") throw new Error("Missing preview.");
+          if (continuationOnly) expect(review.canSummarize).toBe(false);
           if (withCommits) {
             expect(review).toMatchObject({
               code: { checkout: { commits: { base: head, count: 2 } } },
@@ -1122,7 +1163,48 @@ it.each([
           expect(await run({ ...confirm, continueWork: true })).toMatchObject({
             status: "refused",
           });
-          const confirmed = await run(confirm);
+          // Two windows can have valid offers for the same review. Pause after the
+          // paid turn while the final test result is still being read.
+          const confirmFromTwoWindows = async () => {
+            const local = sender();
+            const second = decodeWindowId(randomUUID());
+            source.windows.add(second);
+            for (const windowId of [source.windowId, second])
+              expect(await local.command(preview, actor, () => true, windowId)).toMatchObject({
+                status: "preview",
+                review: confirm.review,
+                canSummarize: true,
+              });
+            const entered = Promise.withResolvers<void>();
+            const release = Promise.withResolvers<void>();
+            const verdict = source.options.code.testVerdict;
+            vi.spyOn(source.options.code, "testVerdict").mockImplementationOnce(async (...args) => {
+              entered.resolve();
+              await release.promise;
+              return verdict(...args);
+            });
+            const paid = { ...confirm, summarize: true } as const;
+            const first = local.command(paid, actor, () => true, source.windowId);
+            try {
+              await Promise.race([
+                entered.promise,
+                first.then(() => {
+                  throw new Error("No verdict requested.");
+                }),
+              ]);
+              expect(complete).toHaveBeenCalledOnce();
+              expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
+              expect(await local.command(paid, actor, () => true, second)).toMatchObject({
+                status: "refused",
+              });
+              expect(complete).toHaveBeenCalledOnce();
+            } finally {
+              release.resolve();
+            }
+            return first;
+          };
+          const confirmed = state === "clean" ? await confirmFromTwoWindows() : await run(confirm);
+          expect(complete).toHaveBeenCalledTimes(state === "clean" ? 1 : 0);
           if (continued) {
             expect(confirmed).toMatchObject({
               status: "complete",
@@ -1210,7 +1292,7 @@ it.each([
             const retained = targetDb.connection
               .prepare("SELECT body_text FROM chat_content_store WHERE thread_id = ?")
               .all(id);
-            expect(retained).toHaveLength(1);
+            expect(retained).toHaveLength(2);
             expect(JSON.stringify(retained)).not.toContain("Revise the chapter");
             expect(await git("-C", devbox, "rev-parse", "HEAD")).toBe(head);
             expect(await git("-C", devbox, "status", "--porcelain")).toBe("");
@@ -1396,6 +1478,15 @@ it.each([
           return;
         }
         expect(history.peek(destinationThreadId)?.text).toContain(prompt);
+        if (state === "continued") expect(history.note(destinationThreadId)).toBeUndefined();
+        else
+          expect(history.peek(destinationThreadId)?.text).toContain("## Last test result\npassed");
+        if (state === "clean")
+          expect(history.note(destinationThreadId)).toContain("Check the release notes.");
+        if (state === "edited" || state === "committed only" || state === "large")
+          expect(history.peek(destinationThreadId)?.text).toMatch(
+            /## Changed files.*notes draft.md/s,
+          );
         if (state === "committed only")
           expect(history.read(destinationThreadId)?.attachments?.[0]).toMatchObject({
             text: "Draft",

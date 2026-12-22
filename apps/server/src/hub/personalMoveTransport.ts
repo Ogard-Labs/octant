@@ -77,18 +77,18 @@ export function personalMoveTransport(options: {
             maxResponseBytes: request.kind === "check" ? 64 * 1024 : 4096,
           });
         let sent = await transmit(request);
-        // Strict peers predating Code continuation can still accept a paused
-        // move. Only retry the read-only check, never a confirmed transfer.
-        if (
-          request.kind === "check" &&
-          request.offerCodeContinuation &&
-          sent.status !== "unreachable" &&
-          sent.response.status === 400 &&
-          resolved.current?.() !== false &&
-          permitted(memberId, "send")
-        ) {
-          const { offerCodeContinuation: _, ...legacy } = request;
-          sent = await transmit(legacy);
+        // A peer can support Code continuation and still reject the newer
+        // note flag. Downgrade one capability at a time, only for read-only checks.
+        if (request.kind === "check") {
+          const rejected = () =>
+            sent.status !== "unreachable" &&
+            sent.response.status === 400 &&
+            resolved.current?.() !== false &&
+            permitted(memberId, "send");
+          const { withNote, ...withoutNote } = request;
+          if (withNote && rejected()) sent = await transmit(withoutNote);
+          const { offerCodeContinuation, ...legacy } = withoutNote;
+          if (offerCodeContinuation && rejected()) sent = await transmit(legacy);
         }
         if (sent.status === "unreachable" || sent.response.status !== 200) return undefined;
         const reply = decodePersonalMoveReply(await sent.response.json());

@@ -107,9 +107,14 @@ export const HANDOVER_SUMMARY_SECTIONS = ["Where the work stands", "What comes n
  * the answer is asked to stay short and not repeat them; it is clipped,
  * redacted, and stripped of local paths after it returns.
  */
-export function buildHandoverSummaryPrompt(bundle: ThreadExportBundle): string {
+export function buildHandoverSummaryPrompt(
+  bundle: ThreadExportBundle,
+  purpose: "git-handover" | "move",
+): string {
   const lines: string[] = [
-    "This thread is being handed over through its Git branch to continue on another computer, without you.",
+    purpose === "move"
+      ? "This thread is moving to another computer of the same person."
+      : "This thread is being handed over through its Git branch to continue on another computer, without you.",
     "Write a short summary for whoever continues it: where the work stands and what comes next.",
     "Use only what the transcript below says; do not invent detail, and say plainly when something is unknown.",
     // Third-level headings: the note files the answer under its own `##` heading.

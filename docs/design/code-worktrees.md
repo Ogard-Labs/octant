@@ -115,9 +115,13 @@ branch and commit. Refuse an unexpected edit without overwriting it. The destina
 starts with Strict on to preserve protections across different host defaults.
 Plan stays Plan. Other conversations start with approvals required. The
 person can change permissions there. Earlier conversation text is available
-to read on the new thread. Its next accepted message carries up to the last
-12,000 characters of framed history once to limit context consumption. The
-review discloses this limit. The original remains readable under
+to read on the new thread. Its next accepted message carries the
+[move note](hub-and-spokes.md#moving-a-personal-conversation) when
+supported, then up to the last 12,000 characters of history, framed once
+as outside content. The note includes reviewed relative paths and the
+latest recorded test verdict when available. It omits file bodies, test
+logs and names of new files left behind. The review discloses the history
+limit. The original remains readable under
 [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
 **Move and pause** is the default. With a ready direct pairing and a

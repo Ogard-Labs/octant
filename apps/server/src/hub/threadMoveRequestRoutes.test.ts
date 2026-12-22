@@ -9,6 +9,22 @@ import { Schema } from "effect";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 
+function bindRemoteOwner(remote: Request, windowId: ReturnType<typeof decodeWindowId>) {
+  bindPrincipalRouteContext(remote, {
+    scopeId: windowId,
+    principal: createRemoteDevicePrincipal({
+      hostId: decodeStableHostId(randomUUID()),
+      deviceId: Schema.decodeUnknownSync(DeviceId)(randomUUID()),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+      credentialGeneration: 1,
+      origin: "https://example.invalid",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    }),
+  });
+}
+
 it("lists received threads only for the authenticated local window without accepting a caller scope", async () => {
   const store = new WindowAuthorityStore();
   const capability = "A".repeat(43);
@@ -30,19 +46,7 @@ it("lists received threads only for the authenticated local window without accep
     );
   expect((await read(""))?.status).toBe(401);
   const remote = new Request("http://127.0.0.1/api/thread-move-requests/received");
-  bindPrincipalRouteContext(remote, {
-    scopeId: windowId,
-    principal: createRemoteDevicePrincipal({
-      hostId: decodeStableHostId(randomUUID()),
-      deviceId: Schema.decodeUnknownSync(DeviceId)(randomUUID()),
-      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
-      credentialGeneration: 1,
-      origin: "https://example.invalid",
-      protocolVersion: 1,
-      capabilityDigest: "a".repeat(64),
-      admittedBy: "host-person",
-    }),
-  });
+  bindRemoteOwner(remote, windowId);
   expect((await route(remote))?.status).toBe(403);
   expect((await read(capability, "?windowId=other"))?.status).toBe(401);
   expect((await read(capability, "?mode=work"))?.status).toBe(400);
@@ -200,4 +204,21 @@ it("keeps transfer commands on an authenticated window and rejects unreviewed ex
   expect((await send("", selection))?.status).toBe(401);
   expect((await send(capability, selection))?.status).toBe(200);
   expect(command).toHaveBeenCalledTimes(2);
+  const confirm = {
+    kind: "confirm",
+    destination: randomUUID(),
+    review: "a".repeat(64),
+    summarize: true,
+  };
+  const remote = new Request("http://127.0.0.1" + PERSONAL_MOVE_COMMAND_PATH, {
+    method: "POST",
+    body: JSON.stringify({ ...confirm, threadId }),
+  });
+  bindRemoteOwner(remote, decodeWindowId(randomUUID()));
+  expect((await route(remote))?.status).toBe(403);
+  expect((await send("", confirm))?.status).toBe(401);
+  expect((await send(capability, { ...selection, summarize: true }))?.status).toBe(400);
+  expect((await send(capability, { ...confirm, summaryModel: "other" }))?.status).toBe(400);
+  expect((await send(capability, confirm))?.status).toBe(200);
+  expect(command).toHaveBeenCalledTimes(3);
 });
