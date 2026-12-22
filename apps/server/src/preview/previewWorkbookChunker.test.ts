@@ -127,6 +127,7 @@ describe("local workbook dates", () => {
     ['<workbookPr date1904="true"/>', "39267", "2011-07-05"],
     ['<workbookPr date1904="1"/>', "0", "1904-01-01"],
     ['<workbookPr date1904="1"/>', "1e-500", "1e-500 (date unavailable)"],
+    ['<workbookPr date1904="1"/>', "-1e-400", "-1e-400 (date unavailable)"],
     ['<workbookPr date1904="1"/>', "59", "1904-02-29"],
     ['<workbookPr date1904="true"/>', "60", "1904-03-01"],
     ['<workbookPr date1904="1"/>', "2957003", "9999-12-31"],
@@ -152,7 +153,33 @@ describe("local workbook dates", () => {
     ]);
   });
 
-  it("recognizes calendar formats only in cellXfs, excluding times, escaped text, durations and disabled formats", () => {
+  it("reads the stored cell format even when subsequent style changes can override it", () => {
+    const inherited = `<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>
+      <cellXfs><xf/><xf xfId="0" numFmtId="14" applyNumberFormat="0"/><xf xfId="0" numFmtId="14" applyNumberFormat="false"/></cellXfs>`;
+    const rows = '<row><c s="1"><v>61</v></c><c s="2"><v>59</v></c></row>';
+    expect(chunks({ styles: inherited, rows })[0]).toMatchObject({
+      rows: [["1900-03-01", "1900-02-28"]],
+    });
+  });
+
+  it.each(["yyyy", "dddd", "mm", "mmm", "mmmm", "mmmmm", "[$-409]dddd;@"])(
+    "recognizes the standalone calendar format %s",
+    (code) => {
+      const custom = `<numFmts><numFmt numFmtId="164" formatCode="${code}"/></numFmts>
+      <cellXfs><xf/><xf numFmtId="164"/></cellXfs>`;
+      expect(
+        chunks({ styles: custom, rows: '<row><c s="1"><v>61</v></c></row>' })[0],
+      ).toMatchObject({ rows: [["1900-03-01"]] });
+    },
+  );
+
+  it("rejects duplicate numeric values and formulas before displaying a cached date", () => {
+    for (const body of ["<f>TODAY()</f><v>60</v><v>61</v>", "<f/><f>TODAY()</f><v>61</v>"]) {
+      expect(chunks({ styles, rows: `<row><c s="1">${body}</c></row>` })).toEqual([]);
+    }
+  });
+
+  it("recognizes calendar formats only in cellXfs, excluding times, escaped text and durations", () => {
     const custom = `<numFmts>
        <numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>
        <numFmt numFmtId="165" formatCode="yyyy-mm-dd&quot;T&quot;hh:mm:ss.000"/>
@@ -161,12 +188,14 @@ describe("local workbook dates", () => {
        <numFmt numFmtId="168" formatCode="[h]:mm"/>
        <numFmt numFmtId="169" formatCode="[Red]#,##0"/>
        <numFmt numFmtId="170" formatCode="[&gt;100]yyyy-mm-dd;0"/>
+       <numFmt numFmtId="171" formatCode="mm:ss.000"/>
+       <numFmt numFmtId="172" formatCode="h:mm AM/PM"/>
        </numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>
        <cellXfs><xf/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="167"/>
-       <xf numFmtId="168"/><xf numFmtId="169"/><xf numFmtId="18"/><xf numFmtId="46"/><xf numFmtId="14" applyNumberFormat="0"/><xf numFmtId="170"/></cellXfs>`;
+       <xf numFmtId="168"/><xf numFmtId="169"/><xf numFmtId="18"/><xf numFmtId="46"/><xf numFmtId="171"/><xf numFmtId="172"/><xf numFmtId="170"/></cellXfs>`;
     const rows =
       "<row>" +
-      Array.from({ length: 11 }, (_, i) => `<c s="${i}"><v>61</v></c>`).join("") +
+      Array.from({ length: 12 }, (_, i) => `<c s="${i}"><v>61</v></c>`).join("") +
       "</row>";
     expect(chunks({ styles: custom, rows })[0]).toMatchObject({
       rows: [
@@ -174,6 +203,7 @@ describe("local workbook dates", () => {
           61,
           "1900-03-01",
           "1900-03-01 00:00:00",
+          61,
           61,
           61,
           61,

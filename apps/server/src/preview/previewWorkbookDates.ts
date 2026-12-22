@@ -3,6 +3,11 @@ import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 export type WorkbookDateSystem = 1900 | 1904 | "unknown";
 type CellFormat = "number" | "date" | "dateTime" | "unknown";
 const DAY_MS = 86_400_000;
+// Excel's limits for cell formats and custom number formats. Count records
+// as read, regardless of declared sizes or repeated identifiers.
+const MAX_CELL_FORMATS = 65_430;
+const MAX_NUMBER_FORMATS = 206;
+class FormatLimitExceeded extends Error {}
 
 function builtInFormat(id: number): CellFormat {
   if (id >= 14 && id <= 17) return "date";
@@ -18,15 +23,15 @@ function customFormat(code: string): CellFormat {
   // colours, elapsed hours and clock minutes must not turn numbers into dates.
   const pattern = code
     .replace(/"[^"]*"|[\\_*]./g, "")
+    .replace(/am\/pm|a\/p/gi, "")
     .trim()
     .toLowerCase();
   const tokens = pattern.replace(/\[[^[\]]*\]/g, "");
-  if (!/[yd]/.test(tokens)) return "number";
-  const calendar = pattern
-    .replace(/^\[\$-[\da-f]+\]/, "")
-    .replace(/am\/pm/g, "")
-    .replace(/;@$/, "");
-  if (!/^[ymdhs\s,./:-]+(?:\.0{1,3})?$/.test(calendar) || !calendar.includes("m")) {
+  // A single m or mm can mean minutes in a clock, but mmm names a month.
+  const month = tokens.includes("m") && !/[hs]|\[[hms]+\]/.test(pattern);
+  if (!month && !/[yd]|mmm/.test(tokens)) return "number";
+  const calendar = pattern.replace(/^\[\$-[\da-f]+\]/, "").replace(/;@$/, "");
+  if (!/^[ymdhs\s,./:-]+(?:\.0{1,3})?$/.test(calendar) || /m{6}|y{5}|d{5}/.test(calendar)) {
     return "unknown";
   }
   return /[hs]/.test(calendar) ? "dateTime" : "date";
@@ -43,15 +48,27 @@ export function workbookFormats(entries: ReadonlyMap<string, Uint8Array>): reado
   if (paths.size !== 1) return paths.size ? [] : ["number"];
   const bytes = entries.get(paths.values().next().value ?? "");
   if (!bytes) return [];
+  try {
+    return readFormats(bytes);
+  } catch (error) {
+    // Discard the entire partial lookup. Later definitions could conflict.
+    if (error instanceof FormatLimitExceeded) return [];
+    throw error;
+  }
+}
+
+function readFormats(bytes: Uint8Array): readonly CellFormat[] {
   const custom = new Map<number, CellFormat>();
   const formats: CellFormat[] = [];
+  let numberFormats = 0;
+  let styleFormats = 0;
   let sawCellFormats = false;
   let ambiguous = false;
   visitOfficeXml(bytes, "x:styleSheet", {
     open(name, attrs, parent) {
-      if (name === "x:numFmts" && (parent !== "x:styleSheet" || sawCellFormats))
-        ambiguous = true;
+      if (name === "x:numFmts" && (parent !== "x:styleSheet" || sawCellFormats)) ambiguous = true;
       if (name === "x:numFmt" && parent === "x:numFmts") {
+        if (++numberFormats > MAX_NUMBER_FORMATS) throw new FormatLimitExceeded();
         const id = index(attrs.get("numFmtId") ?? "");
         const code = attrs.get("formatCode");
         const format = code ? customFormat(code) : "unknown";
@@ -62,11 +79,16 @@ export function workbookFormats(entries: ReadonlyMap<string, Uint8Array>): reado
         if (sawCellFormats || parent !== "x:styleSheet") ambiguous = true;
         sawCellFormats = true;
       }
-      if (name !== "x:xf" || parent !== "x:cellXfs") return;
+      if (name !== "x:xf") return;
+      if (parent === "x:cellStyleXfs" && ++styleFormats > MAX_CELL_FORMATS)
+        throw new FormatLimitExceeded();
+      if (parent !== "x:cellXfs") return;
+      if (formats.length >= MAX_CELL_FORMATS) throw new FormatLimitExceeded();
+      // In cellXfs this flag controls inheritance on future style edits.
+      // The stored numFmtId still applies when the flag is false.
       const apply = attrs.get("applyNumberFormat");
       const id = index(attrs.get("numFmtId") ?? "0");
-      if (apply === "0" || apply === "false") formats.push("number");
-      else if (id < 0 || (apply !== undefined && apply !== "1" && apply !== "true"))
+      if (id < 0 || (apply !== undefined && !/^(?:0|1|true|false)$/.test(apply)))
         formats.push("unknown");
       else formats.push(custom.get(id) ?? builtInFormat(id));
     },

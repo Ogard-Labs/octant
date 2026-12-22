@@ -197,8 +197,14 @@ function decodeWorksheet(
       if (!cell) return;
       if (name === "x:t" && (parent === "x:is" || parent === "x:r"))
         cell.inline = (cell.inline ?? "") + text;
-      if (name === "x:f" && parent === "x:c") cell.formula = text;
-      if (name === "x:v" && parent === "x:c") cell.value = text;
+      if (name === "x:f" && parent === "x:c") {
+        if (cell.formula !== undefined) throw new Error("Duplicate cell formula");
+        cell.formula = text;
+      }
+      if (name === "x:v" && parent === "x:c") {
+        if (cell.value !== undefined) throw new Error("Duplicate cell value");
+        cell.value = text;
+      }
       if (name !== "x:c" || parent !== "x:row") return;
       const { column, formula } = cell;
       const value = storedValue(cell, sharedStrings);

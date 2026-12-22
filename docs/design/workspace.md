@@ -1836,6 +1836,10 @@ to cached numeric results too. Keep ordinary numbers, clock-only and elapsed
 time values as stored. Do not infer dates from text, magnitude or headings.
 Show the original serial and an explanation for an unknown system, unresolved
 format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
+Count the actual format records. If a cell or style format list exceeds
+65,430 entries or the number format list exceeds 206 entries, discard the
+partial lookup and show stored values with an unknown format. Reject the
+preview if a cell has duplicate values or formulas.
 Other readers keep the stored values, including after a local cache hit.
 
 For a presentation, follow slide IDs in presentation order. Use numbered

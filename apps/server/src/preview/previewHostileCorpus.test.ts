@@ -141,6 +141,21 @@ describe("preview hostile corpus and resource budgets", () => {
     expect(digest(bytes)).toBe(before);
   });
 
+  it("bounds actual style records even when the declared count is small and IDs repeat", () => {
+    const rows = '<row><c s="1"><v>61</v></c></row>';
+    const budget = { maxRows: 1, maxColumns: 1, maxWorksheets: 1 };
+    for (const styles of [
+      `<cellXfs count="2"><xf/><xf numFmtId="14"/>${"<xf/>".repeat(65_429)}</cellXfs>`,
+      `<numFmts count="1">${'<numFmt numFmtId="164" formatCode="0"/>'.repeat(207)}</numFmts>
+        <cellXfs><xf/><xf numFmtId="14"/></cellXfs>`,
+    ]) {
+      const bytes = buildDateWorkbookFixture({ styles, rows });
+      expect(parseWorkbook(bytes, budget, "document")?.worksheets[0]?.rows).toEqual([
+        ["61 (unknown format)"],
+      ]);
+    }
+  });
+
   it("refuses active style declarations without altering the original workbook", () => {
     const bytes = buildDateWorkbookFixture({
       rows: '<row><c s="1"><v>61</v></c></row>',
