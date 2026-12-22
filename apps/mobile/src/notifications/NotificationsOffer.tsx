@@ -86,15 +86,13 @@ export function NotificationsOffer(props: {
   };
   return (
     <ListSection
-      footer="Sent straight from your computers. What you hear is chosen on each computer's page."
+      footer="Hear when a thread finishes, fails or waits for you, sent straight from your computers. Choose what you hear on each computer's page."
       testID="mobile-notifications-offer"
     >
       <ListRow
         accessory={left.length === 0 ? "check" : "none"}
         detail={
-          left.length === 0
-            ? `On for ${offered.map(({ label }) => label).join(", ")}`
-            : "Hear when a thread finishes, fails or waits for you"
+          left.length === 0 ? `On for ${offered.map(({ label }) => label).join(", ")}` : undefined
         }
         icon="notifications-outline"
         iconTone={colors.paletteOrange}
