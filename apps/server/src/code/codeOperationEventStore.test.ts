@@ -12,6 +12,7 @@ import {
   decodeProviderSessionId,
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
+  decodeCodeThreadActivity,
   decodeCodeThreadId,
   decodeProviderInstanceId,
   decodeCodeNativeSessionId,
@@ -73,6 +74,48 @@ afterEach(() => {
 });
 
 describe("CodeOperationEventStore", () => {
+  it("skips a history with no child reports or issue writes only until its activity moves", () => {
+    const { journal, connection } = openJournal();
+    try {
+      const store = createStore(journal);
+      const skipped = (lastSequence: number) =>
+        store.withNavigationSummaries(
+          (ids) => ids,
+          [decodeCodeThreadActivity({ threadId, lastSequence })],
+        );
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      expect(skipped(1)).toEqual(new Set());
+      store.summariesForThreads([threadId]);
+      expect(skipped(1)).toEqual(new Set([threadId]));
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({
+          kind: "tool-activity",
+          toolCallId: "close-issue",
+          toolName: "Bash",
+          state: "completed",
+          forgeReferences: [
+            {
+              forge: "github",
+              kind: "issue",
+              action: "closed",
+              owner: "acme",
+              repository: "site",
+              number: 3,
+            },
+          ],
+        }),
+      });
+      expect(skipped(2)).toEqual(new Set());
+      store.summariesForThreads([threadId]);
+      expect(skipped(2)).toEqual(new Set());
+    } finally {
+      connection.close();
+    }
+  });
+
   it("shares operation heads only within one synchronous navigation read", () => {
     const { journal, connection } = openJournal();
     try {
@@ -279,6 +322,13 @@ describe("CodeOperationEventStore", () => {
       frames: [{ event: { observation: report } }],
     });
     expect(store.historyForThread(otherThreadId)).toMatchObject({ status: "ok", frames: [] });
+    store.summariesForThreads([threadId]);
+    expect(
+      store.withNavigationSummaries(
+        (ids) => ids,
+        [decodeCodeThreadActivity({ threadId, lastSequence: 1 })],
+      ),
+    ).toEqual(new Set());
     fixture.connection.close();
   });
 

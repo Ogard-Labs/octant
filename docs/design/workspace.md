@@ -4011,10 +4011,11 @@ Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 from 77.9 to 19.9 ms on Bun.
 
 The phone's combined list now uses one Chat runtime query, Work navigation
-and the same authorized Code rows for navigation and board facts. The seeded
-read uses 71 statements, down from 97, with the same 1,557,309 response
-bytes and 4,200 listed threads. The host still checks checkout recovery and
-reads current pull request facts.
+and the same authorized Code rows for navigation and board facts. Skipping
+histories without child reports or issue writes brings the warmed seeded read
+from 71 to 65 statements for the same 1,557,309 bytes and 4,200 threads.
+Work navigation uses 24 statements and Work bootstrap 16. The host still
+checks checkout recovery and reads current pull request facts.
 
 These full-read budgets still apply when a client can
 [refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads).

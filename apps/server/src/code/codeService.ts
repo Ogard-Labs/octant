@@ -1016,12 +1016,14 @@ export interface CodeServiceOptions {
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
-   * When each thread began waiting on a pull request, by thread id. GitHub is
-   * a separable integration, so the composition root binds this; absent, no
-   * row says so.
+   * When each thread began waiting. The ids narrow only the provider child
+   * history read. Live tasks, wake-ups and other waits always contribute.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
-  readonly withNavigationSummaries?: <T>(read: () => T) => T;
+  readonly withNavigationSummaries?: <T>(
+    read: (withoutChildOrIssueEvents: ReadonlySet<CodeThreadId>) => T,
+    activity: ReadonlyArray<CodeThreadActivity>,
+  ) => T;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
@@ -1746,7 +1748,7 @@ export class CodeService {
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
-  readonly #withNavigationSummaries: <T>(read: () => T) => T;
+  readonly #withNavigationSummaries: NonNullable<CodeServiceOptions["withNavigationSummaries"]>;
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -1843,7 +1845,7 @@ export class CodeService {
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
-    this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read());
+    this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
     this.#projectReportPage = options.projectReportPage;
@@ -1866,10 +1868,11 @@ export class CodeService {
       this.#visibleThreads(authenticatedWindowId, "navigation"),
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
+    const activity = this.#visibleActivity(threads);
     return {
       threads,
-      activity: this.#visibleActivity(threads),
-      runtime: this.#visibleRuntime(threads, pullRequests),
+      activity,
+      runtime: this.#visibleRuntime(threads, pullRequests, activity),
       ...this.#visiblePlanners(threads),
       ...this.#visibleConversations(threads),
     };
@@ -2065,12 +2068,13 @@ export class CodeService {
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     const checkouts = await this.checkoutsForListedThreads(authenticatedWindowId, threads);
+    const activity = this.#visibleActivity(threads);
     return {
       settings: this.settings(),
       threads,
       checkouts,
-      activity: this.#visibleActivity(threads),
-      runtime: this.#visibleRuntime(threads, pullRequests),
+      activity,
+      runtime: this.#visibleRuntime(threads, pullRequests, activity),
       ...this.#visiblePlanners(threads),
       ...this.#visibleConversations(threads),
     };
@@ -2545,11 +2549,22 @@ export class CodeService {
   #visibleRuntime(
     threads: ReadonlyArray<CodeThread>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
+    activity: ReadonlyArray<CodeThreadActivity>,
   ): ReadonlyArray<CodeNavigationRuntime> {
-    const { waits, touchedIssueContext } = this.#withNavigationSummaries(() => ({
-      waits: this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id))),
-      touchedIssueContext: this.#prepareTouchedIssueContext(pullRequests, threads),
-    }));
+    const { waits, touchedIssueContext, withoutChildOrIssueEvents } = this.#withNavigationSummaries(
+      (withoutChildOrIssueEvents) => {
+        const candidates = threads.filter((thread) => !withoutChildOrIssueEvents.has(thread.id));
+        return {
+          waits: this.#threadsWaitingSince?.(candidates.map((thread) => String(thread.id))),
+          touchedIssueContext:
+            candidates.length === 0
+              ? undefined
+              : this.#prepareTouchedIssueContext(pullRequests, candidates),
+          withoutChildOrIssueEvents,
+        };
+      },
+      activity,
+    );
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
     // One read of each table for the whole list: a read per row took 85 ms
@@ -2607,7 +2622,9 @@ export class CodeService {
         ...(parked ? { awaitingInput: true as const, awaitingKind } : {}),
         ...(checkoutChip === undefined ? {} : { checkoutChip }),
         ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
-        ...this.#touchedIssuesFor(thread, touchedIssueContext),
+        ...(withoutChildOrIssueEvents.has(thread.id)
+          ? {}
+          : this.#touchedIssuesFor(thread, touchedIssueContext)),
         ...this.#linkedIssuesFor(thread, linkedIssuesByThread),
         ...this.#limitedFact(thread, works),
         ...latestTurnFailedFact(works),

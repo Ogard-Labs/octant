@@ -511,7 +511,18 @@ export class WorkTurnProjection {
 
   latestForThread(threadId: WorkThreadId): WorkTurnState | undefined {
     const requestId = this.#byThread.get(String(threadId))?.at(-1);
-    return requestId === undefined ? undefined : this.lookup(requestId);
+    const turn = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+    return turn === undefined ? undefined : snapshotExternalInput(turn);
+  }
+
+  /** Check the live projection without copying every turn for every sidebar row. */
+  hasChildObservations(threadId: WorkThreadId): boolean {
+    return (
+      this.#byThread
+        .get(String(threadId))
+        ?.some((requestId) => this.#byRequest.get(requestId)?.childObservations !== undefined) ??
+      false
+    );
   }
 
   listForThread(threadId: WorkThreadId): ReadonlyArray<WorkTurnState> {

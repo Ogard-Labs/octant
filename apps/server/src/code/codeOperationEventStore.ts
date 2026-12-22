@@ -37,6 +37,7 @@ import {
   type CodeProviderLimit,
   type CodeOperationId,
   type CodeTurnReviewCapture,
+  type CodeThreadActivity,
   type CodeThreadId,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
@@ -1535,15 +1536,34 @@ export class CodeOperationEventStore {
   }
 
   /**
-   * Waiting children and touched issues both read the same visible histories.
-   * Share their snapshot for this synchronous read only. A later navigation
-   * always checks the journal again, even on the same turn of the event loop.
+   * Every operation advances the activity row. A summary at that sequence
+   * retains every child report and forge reference, so it can prove both
+   * absent. A purge could remove an older frame without changing the last
+   * sequence, but cannot add one. Recheck positive or unknown histories
+   * against their full heads, sharing them only within this synchronous read.
    */
-  withNavigationSummaries<T>(read: () => T): T {
+  withNavigationSummaries<T>(
+    read: (withoutChildOrIssueEvents: ReadonlySet<CodeThreadId>) => T,
+    activity: ReadonlyArray<CodeThreadActivity> = [],
+  ): T {
+    const withoutChildOrIssueEvents = new Set<CodeThreadId>();
+    for (const { threadId, lastSequence } of activity) {
+      const summary = this.#summaries.byThread.get(String(threadId));
+      if (
+        summary?.lastSequence === lastSequence &&
+        !summary.frames.some(
+          ({ event }) =>
+            (event.kind === "child-activity" && event.observation !== undefined) ||
+            (event.kind === "tool-activity" && event.forgeReferences !== undefined),
+        )
+      ) {
+        withoutChildOrIssueEvents.add(threadId);
+      }
+    }
     const previous = this.#navigationRead;
     this.#navigationRead = {};
     try {
-      return read();
+      return read(withoutChildOrIssueEvents);
     } finally {
       this.#navigationRead = previous;
     }

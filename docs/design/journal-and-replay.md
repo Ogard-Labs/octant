@@ -537,10 +537,15 @@ flowchart LR
   through the (type, aggregate, sequence) index (migration 89) instead of
   replaying the global journal, and a held stream that wakes on every machine
   change decodes only its own thread's rows.
-  A list read asks for the heads of all its threads' slices in one grouped
-  statement on that index and reads rows only for the threads whose head moved;
-  it also answers each Project once, and which mode holds each listed id, the
-  linked-issue versions, and the touched issues once for the whole list. No
+  A list read asks for the heads of the histories it needs in one grouped
+  statement on that index and reads rows only for the threads whose head moved.
+  Every Code operation advances the thread's activity sequence. When a kept
+  summary at that sequence contains neither provider child reports nor forge
+  references, navigation can skip the history for both waits and touched issues.
+  A purge cannot add either fact. Work checks the current turn projection for
+  child reports before loading observations. Both modes still read live waits
+  and check visibility on every refresh. The list answers each Project once
+  and batches mode checks, linked-issue versions and touched issues. No
   Code list read runs a statement per listed thread (at 6,000 threads the Code
   lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
   and the phone's thread list still run some per thread; their budgets are in

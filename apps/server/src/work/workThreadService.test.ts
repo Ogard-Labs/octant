@@ -2666,18 +2666,27 @@ describe("WorkThreadService", () => {
       id: decodeWorkThreadId("72000000-0000-4000-8000-000000000023"),
       completedAt: decodeUtcTimestamp(now),
     });
-    const fixture = serviceFixture({
-      threads: [idleThread, busyThread, settledThread],
-      observeRuntime: (id) => ({ executing: String(id) === String(busyThread.id) }),
-      threadsWaitingSince: () =>
+    const threadsWaitingSince = vi.fn(
+      () =>
         new Map([
           [String(idleThread.id), waitingAt],
           [String(busyThread.id), waitingAt],
           [String(settledThread.id), waitingAt],
         ]),
+    );
+    const fixture = serviceFixture({
+      threads: [idleThread, busyThread, settledThread],
+      observeRuntime: (id) => ({ executing: String(id) === String(busyThread.id) }),
+      turnProjection: {
+        listForThread: () => [],
+        hasChildObservations: (id) => id === busyThread.id,
+      },
+      threadsWaitingSince,
     });
 
     const nav = await fixture.service.navigation(ids.window);
+    // The idle thread's wake-up is still reported without reading its child history.
+    expect(threadsWaitingSince).toHaveBeenCalledWith([busyThread.id]);
     expect(nav.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
       waitingSince: waitingAt,
     });
@@ -2689,6 +2698,7 @@ describe("WorkThreadService", () => {
     ).not.toHaveProperty("waitingSince");
 
     const boot = await fixture.service.bootstrap(ids.window);
+    expect(threadsWaitingSince).toHaveBeenLastCalledWith([busyThread.id]);
     expect(boot.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
       waitingSince: waitingAt,
     });

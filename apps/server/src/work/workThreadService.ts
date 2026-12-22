@@ -254,6 +254,7 @@ export interface WorkThreadServiceDependencies {
   readonly turnProjection: {
     readonly listForThread: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
     readonly latestForThread?: (threadId: WorkThreadId) => WorkTurnState | undefined;
+    readonly hasChildObservations?: (threadId: WorkThreadId) => boolean;
     /**
      * The journal position of the thread's latest turn event, which a client
      * compares with how far it has read; absent when the thread has none.
@@ -345,6 +346,7 @@ export interface WorkThreadServiceDependencies {
   /**
    * Earliest time each Work thread began waiting between turns (live tasks,
    * wake-ups, or working subagents), for the sidebar Waiting status.
+   * The ids narrow only the read of provider child observations.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
@@ -772,7 +774,7 @@ export class WorkThreadService {
               this.#serverProjects?.holdsThread(thread) === true),
         );
       const reminders = await this.#dueRemindersByThread(threads);
-      const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+      const waits = this.#visibleWaits(threads);
       const runningSubagents = this.#runningSubagentCounts?.();
       const runningTerminals = this.#runningTerminalCounts?.();
       const runtime = [];
@@ -893,6 +895,14 @@ export class WorkThreadService {
         .map((thread) => String(thread.id)),
     );
     return raw.filter((id) => listed.has(String(id)));
+  }
+
+  #visibleWaits(threads: ReadonlyArray<WorkThread>): ReadonlyMap<string, string> | undefined {
+    return this.#threadsWaitingSince?.(
+      threads
+        .filter((thread) => this.#turnProjection.hasChildObservations?.(thread.id) !== false)
+        .map((thread) => String(thread.id)),
+    );
   }
 
   #latestTurn(threadId: WorkThreadId): WorkTurnState | undefined {
@@ -1093,7 +1103,7 @@ export class WorkThreadService {
     try {
       const threads = this.listActiveThreads(_authenticatedWindowId);
       const reminders = await this.#dueRemindersByThread(threads);
-      const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+      const waits = this.#visibleWaits(threads);
       const runningSubagents = this.#runningSubagentCounts?.();
       const runningTerminals = this.#runningTerminalCounts?.();
       const runtime = [];
