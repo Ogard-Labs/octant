@@ -39,6 +39,81 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("checks the accumulated order in quarantine, reports ancestry and leaves all real objects and refs alone", async () => {
+    const root = createRepository();
+    const port = new GitObservationPort(confinedOptions());
+    const signal = new AbortController().signal;
+    const head = () => gitOutput(root, "rev-parse", "HEAD").trim();
+    const base = head();
+    const change = (branch: string, from: string, path: string) => {
+      git(root, "checkout", "-b", branch, from);
+      writeFileSync(join(root, path), branch);
+      git(root, "add", "--", path);
+      git(root, "commit", "-m", branch);
+      return head();
+    };
+    const first = change("parser", "main", "README.md");
+    const second = change("formatter", "main", "format.txt");
+    const third = change("examples", "parser", "example.txt");
+    const conflict = change("other", "main", "README.md");
+    const objects = allObjectNames(root);
+    const refs = gitOutput(root, "show-ref");
+    const preview = (...commits: string[]) => port.previewBranchOrder(root, base, commits, signal);
+    expect(await preview(first, second, third, first)).toEqual({
+      kind: "checked",
+      steps: [
+        { state: "clean", dependsOn: [] },
+        { state: "clean", dependsOn: [] },
+        { state: "clean", dependsOn: [1] },
+        { state: "included", dependsOn: [] },
+      ],
+    });
+    expect(await preview(first, second, conflict)).toEqual({ kind: "conflict", step: 3 });
+    expect(await preview(first, "0".repeat(40))).toBeUndefined();
+    expect(allObjectNames(root)).toEqual(objects);
+    expect(gitOutput(root, "show-ref")).toBe(refs);
+    expect(head()).toBe(conflict);
+    expect(gitOutput(root, "status", "--porcelain")).toBe("");
+  });
+
+  it("reads exact local refs and the worktree separately, including untracked files hidden by config", async () => {
+    const root = createRepository();
+    const port = new GitObservationPort(confinedOptions());
+    const signal = new AbortController().signal;
+    const base = gitOutput(root, "rev-parse", "HEAD").trim();
+    git(root, "checkout", "-b", "feature/a");
+    git(root, "commit", "--allow-empty", "-m", "next");
+    const commit = gitOutput(root, "rev-parse", "HEAD").trim();
+    git(root, "config", "status.showUntrackedFiles", "no");
+    const read = () => port.observeIntegrationSource(root, "main", "feature/a", signal);
+    expect(await read()).toMatchObject({
+      base,
+      commit,
+      worktree: { head: { name: "feature/a", oid: commit }, status: [] },
+    });
+    expect(await port.observeIntegrationSource(root, "missing", "feature", signal)).toMatchObject({
+      base: undefined,
+      commit: undefined,
+    });
+    writeFileSync(join(root, "new.txt"), "untracked");
+    expect((await read())?.worktree.status).toMatchObject([
+      { path: "new.txt", index: "?", worktree: "?" },
+    ]);
+    git(root, "add", "new.txt");
+    writeFileSync(join(root, "new.txt"), "modified");
+    expect((await read())?.worktree.status).toMatchObject([
+      { path: "new.txt", index: "A", worktree: "M" },
+    ]);
+    git(root, "checkout", "main");
+    expect(await read()).toMatchObject({
+      base,
+      commit,
+      worktree: { head: { name: "main", oid: base } },
+    });
+    git(root, "config", "merge.custom.driver", "false");
+    expect(await read()).toBeUndefined();
+  });
+
   it("keeps the reviewed paths and diff on the pinned commit after a branch switch", async () => {
     const checkoutRoot = createRepository();
     const port = new GitObservationPort(confinedOptions());

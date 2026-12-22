@@ -4,6 +4,7 @@ import { execFile as nodeExecFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
+import { decodeCodeRelativePath } from "@octant/contracts/code";
 import { folderContainsPath } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
@@ -1179,18 +1180,187 @@ export class GitObservationPort {
     }
   }
 
+  /** Resolve both local refs independently of the checkout's HEAD. No diff, remote or cached Board status. */
+  async observeIntegrationSource(root: string, base: string, branch: string, signal: AbortSignal) {
+    if (this.#onServer || !validRevision(base) || !validRevision(branch)) return undefined;
+    try {
+      const checkoutRoot = await this.#dependencies.realpath(root);
+      const run = async (...args: string[]) => {
+        const result = await this.#run(
+          ["-C", checkoutRoot, "--no-replace-objects", "-c", "core.fsmonitor=false", ...args],
+          signal,
+          { localOnly: true },
+        );
+        if (result.exitCode !== 0 || result.utf8Valid === false) throw new Error("Git read failed");
+        return result.stdout;
+      };
+      const [top, common] = (
+        await run("rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+      )
+        .trimEnd()
+        .split("\n");
+      if (!top || !common || (await this.#dependencies.realpath(top)) !== checkoutRoot)
+        return undefined;
+      const commonDirectory = await this.#dependencies.realpath(common);
+      // A preview must never launch a repository-supplied filter or merge driver.
+      const keys = await run("config", "--name-only", "-z", "--list");
+      if (
+        keys
+          .split("\0")
+          .some((key) => /^(?:filter\..+\.(?:clean|smudge|process)|merge\..+\.driver)$/i.test(key))
+      )
+        return undefined;
+      const refs = await run(
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(objecttype)",
+        `refs/heads/${base}`,
+        `refs/heads/${branch}`,
+      );
+      const pins = new Map<string, string>();
+      for (const line of refs.split("\n")) {
+        const [name, oid, type] = line.split("\0");
+        if (name && oid && type === "commit" && OBJECT_ID_PATTERN.test(oid)) pins.set(name, oid);
+      }
+      const ref = (name: string) => pins.get(`refs/heads/${name}`);
+      const symbolic = (await run("symbolic-ref", "--quiet", "HEAD")).trim();
+      const oid = (await run("rev-parse", "--verify", "HEAD")).trim();
+      if (!symbolic.startsWith("refs/heads/") || !OBJECT_ID_PATTERN.test(oid)) return undefined;
+      const entries = parseStatus(
+        await run(
+          "status",
+          "--porcelain=v1",
+          "-z",
+          "--untracked-files=all",
+          "--ignore-submodules=none",
+        ),
+      );
+      if (!entries) return undefined;
+      return {
+        commonDirectory,
+        base: ref(base),
+        commit: ref(branch),
+        worktree: {
+          head: { kind: "branch" as const, name: symbolic.slice("refs/heads/".length), oid },
+          status: entries.map(({ path, originalPath, index, worktree }) => ({
+            path: decodeCodeRelativePath(path),
+            index,
+            worktree,
+            ...(originalPath === undefined
+              ? {}
+              : { originalPath: decodeCodeRelativePath(originalPath) }),
+          })),
+        },
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Simulate each step against its predecessors. Only the quarantine receives objects.
+   * No refs, index, worktree or real commits are created or changed. */
+  async previewBranchOrder(
+    root: string,
+    base: string,
+    commits: ReadonlyArray<string>,
+    signal: AbortSignal,
+  ) {
+    if (
+      commits.length < 2 ||
+      commits.length > 6 ||
+      ![base, ...commits].every((oid) => OBJECT_ID_PATTERN.test(oid))
+    )
+      return undefined;
+    return this.#withQuarantine(root, signal, async (quarantine) => {
+      const run = (...args: string[]) =>
+        this.#run(["-C", root, "--no-replace-objects", ...args], signal, {
+          quarantine,
+          localOnly: true,
+        });
+      const steps: Array<{
+        readonly state: "clean" | "included";
+        readonly dependsOn: ReadonlyArray<number>;
+      }> = [];
+      let tip = base;
+      for (const [index, source] of commits.entries()) {
+        const step = index + 1;
+        const dependsOn: number[] = [];
+        const common = await run("merge-base", tip, source);
+        if (common.exitCode !== 0 || !OBJECT_ID_PATTERN.test(common.stdout.trim()))
+          return undefined;
+        if (common.stdout.trim() === source) {
+          steps.push({ state: "included", dependsOn });
+          continue;
+        }
+        for (const [prior, other] of commits.slice(0, index).entries()) {
+          const ancestor = await run("merge-base", other, source);
+          if (ancestor.exitCode !== 0) return undefined;
+          if (ancestor.stdout.trim() === other) dependsOn.push(prior + 1);
+        }
+        const merged = await run("merge-tree", "--write-tree", "--end-of-options", tip, source);
+        const tree = merged.stdout.split("\n")[0];
+        if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
+        if (merged.exitCode === 1) return { kind: "conflict" as const, step };
+        if (merged.exitCode !== 0) return undefined;
+        steps.push({ state: "clean", dependsOn });
+        if (step === commits.length) continue;
+        // Preserve both parents for the next merge-base calculation, including stacked branches.
+        const parent = await run(
+          "-c",
+          "user.name=Octant",
+          "-c",
+          "user.email=preview@localhost",
+          "-c",
+          "commit.gpgSign=false",
+          "commit-tree",
+          tree,
+          "-p",
+          tip,
+          "-p",
+          source,
+          "-m",
+          "Branch preview",
+        );
+        tip = parent.stdout.trim();
+        if (parent.exitCode !== 0 || !OBJECT_ID_PATTERN.test(tip)) return undefined;
+      }
+      return { kind: "checked" as const, steps };
+    });
+  }
+
   async #mergeability(
     checkoutRoot: string,
     baseOid: string,
     headOid: string,
     signal?: AbortSignal,
   ): Promise<"clean" | "conflicts" | "unknown"> {
+    return (
+      (await this.#withQuarantine(checkoutRoot, signal, async (quarantine) => {
+        const result = await this.#run(
+          ["-C", checkoutRoot, "merge-tree", "--write-tree", "--end-of-options", baseOid, headOid],
+          signal,
+          { quarantine },
+        );
+        // `merge-tree --write-tree` exits 0 for a clean merge and 1 for conflicts.
+        // Anything else is a Git that could not answer — an older one, or a
+        // repository state it refused to read — and is reported as such.
+        if (result.exitCode === 0) return "clean" as const;
+        if (result.exitCode === 1) return "conflicts" as const;
+        return "unknown" as const;
+      })) ?? "unknown"
+    );
+  }
+
+  async #withQuarantine<T>(
+    checkoutRoot: string,
+    signal: AbortSignal | undefined,
+    read: (quarantine: string) => Promise<T>,
+  ): Promise<T | undefined> {
     // The quarantine below is a directory of this host, which a server's Git
     // cannot read, and without it the merge tree would land in the server's
     // object database.
-    if (this.#onServer) return "unknown";
-    // `merge-tree --write-tree` is the one observation that writes: it puts the
-    // merged tree in the object database, which for a linked worktree lives
+    if (this.#onServer) return undefined;
+    // A merge preview writes temporary trees and parents. Its output cannot go to
+    // the real object database, which for a linked worktree lives
     // outside the bound root. Asking the launch for that write would hand the
     // authority to every caller of this port, none of which is policy-aware,
     // so a Plan thread — read-only always — could reach the parent
@@ -1201,14 +1371,15 @@ export class GitObservationPort {
     const objects = await this.#run(
       ["-C", checkoutRoot, "rev-parse", "--path-format=absolute", "--git-path", "objects"],
       signal,
+      { localOnly: true },
     );
     const objectDirectory = objects.stdout.trim();
-    if (objects.exitCode !== 0 || !isAbsolute(objectDirectory)) return "unknown";
+    if (objects.exitCode !== 0 || !isAbsolute(objectDirectory)) return undefined;
     let quarantine: string;
     try {
       quarantine = await mkdtemp(join(this.#confinement.temporaryDirectory, "octant-merge-"));
     } catch {
-      return "unknown";
+      return undefined;
     }
     try {
       // The real objects are named in the quarantine's own `info/alternates`
@@ -1220,19 +1391,9 @@ export class GitObservationPort {
         `${quotedAlternatesEntry(objectDirectory)}\n`,
         "utf8",
       );
-      const result = await this.#run(
-        ["-C", checkoutRoot, "merge-tree", "--write-tree", "--end-of-options", baseOid, headOid],
-        signal,
-        { quarantine },
-      );
-      // `merge-tree --write-tree` exits 0 for a clean merge and 1 for conflicts.
-      // Anything else is a Git that could not answer — an older one, or a
-      // repository state it refused to read — and is reported as such.
-      if (result.exitCode === 0) return "clean";
-      if (result.exitCode === 1) return "conflicts";
-      return "unknown";
+      return await read(quarantine);
     } catch {
-      return "unknown";
+      return undefined;
     } finally {
       await rm(quarantine, { recursive: true, force: true }).catch(() => undefined);
     }

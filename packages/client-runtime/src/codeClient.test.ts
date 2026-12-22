@@ -542,6 +542,35 @@ describe("code client", () => {
     ]);
   });
 
+  it("posts the ordered preview and reviewed revision without starting a Code operation", async () => {
+    const query = {
+      projectId: ids.project,
+      baseBranch: "main",
+      acceptanceCriteria: "Tests pass",
+      sources: [
+        { threadId: ids.thread, checkoutId: ids.checkout, branch: "feature/one" },
+        {
+          threadId: "10000000-0000-4000-8000-000000000002",
+          checkoutId: "40000000-0000-4000-8000-000000000002",
+          branch: "feature/two",
+        },
+      ],
+      expectedRevision: "c".repeat(64),
+    };
+    const answer = { kind: "refused", message: "Review the selection again." };
+    const fetch = vi.fn().mockResolvedValue(Response.json(answer));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.previewBranches?.(query as never)).resolves.toEqual(answer);
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/board/branch-preview`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(query) }),
+    );
+    await expect(
+      client.previewBranches?.({ ...query, authorization: true } as never),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("queries the Code Thread Board and decodes the resolved view", async () => {
     const view = {
       version: 1,

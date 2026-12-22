@@ -6,6 +6,7 @@ import type {
   WorkBoardQuery,
   WorkBoardView,
 } from "@octant/contracts";
+import type { CodeBranchPreview, CodeBranchPreviewQuery } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -144,6 +145,124 @@ function memoryStorage() {
 describe("CodeThreadBoard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  function branchCard(branch: string, index: number) {
+    const item = card({
+      id: String(index).padStart(2, "0"),
+      title: `Work on ${branch}`,
+      status: "ready",
+    });
+    const checkoutId =
+      `00000000-0000-4000-8000-0000000052${String(index).padStart(2, "0")}` as CodeBoardCard["checkoutId"];
+    return {
+      ...item,
+      checkoutId,
+      worktree: {
+        kind: "available",
+        checkoutId,
+        path: `/work/${branch}`,
+        head: { kind: "branch", name: branch, oid: "0".repeat(40) },
+      },
+    } as CodeBoardCard;
+  }
+
+  it("orders visible sources by keyboard, shows fresh pins, rechecks the same review and opens its source", async () => {
+    const user = userEvent.setup();
+    const rows = ["parser", "formatter", "examples"].map(branchCard);
+    const onOpenThread = vi.fn();
+    const previewBranches = vi.fn(
+      async (query: CodeBranchPreviewQuery): Promise<CodeBranchPreview> => ({
+        kind: "preview",
+        revision: "d".repeat(64),
+        projectId: projectA,
+        bindingRevisionId: "binding" as never,
+        repositoryId: "repo" as never,
+        base: { branch: "main", commit: "a".repeat(40) },
+        acceptanceCriteria: query.acceptanceCriteria,
+        sources: query.sources.map((source, index) => ({
+          ...source,
+          commit: (index + 1).toString().repeat(40),
+          state: "clean",
+          dependsOn: index === 2 ? [1] : [],
+        })),
+      }),
+    );
+    render(
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={async () => view(rows)}
+        previewBranches={previewBranches}
+        onOpenThread={onOpenThread}
+      />,
+    );
+    const trigger = await screen.findByRole("button", { name: "Preview branches" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+    const check = dialog.getByRole("button", { name: "Check branches" });
+    expect(check).toBeDisabled();
+    await user.type(dialog.getByLabelText("Base branch"), "main");
+    await user.type(dialog.getByLabelText("Acceptance criteria"), "Tests pass");
+    for (const row of rows) {
+      dialog.getByLabelText(new RegExp(`from ${row.title}$`)).focus();
+      await user.keyboard(" ");
+    }
+    dialog.getByRole("button", { name: "Move formatter up" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(check);
+    expect(previewBranches.mock.calls[0]?.[0].sources.map((row) => row.branch)).toEqual([
+      "formatter",
+      "parser",
+      "examples",
+    ]);
+    expect(await dialog.findByText("a".repeat(40))).toBeVisible();
+    expect(dialog.getByText("3".repeat(40))).toBeVisible();
+    expect(dialog.getByText(/Depends on 1/)).toBeVisible();
+    expect(dialog.queryByRole("button", { name: "Integrate" })).toBeNull();
+    previewBranches.mockResolvedValueOnce({ kind: "refused", step: 3, message: "Source 3 moved." });
+    await user.click(dialog.getByRole("button", { name: "Recheck" }));
+    expect(previewBranches.mock.calls[1]?.[0].expectedRevision).toBe("d".repeat(64));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Source 3 moved.");
+    expect(dialog.queryByText("a".repeat(40))).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Work on parser" }));
+    expect(onOpenThread).toHaveBeenCalledWith({ projectId: projectA, threadId: rows[0]?.threadId });
+  });
+
+  it("limits the selection to six and discards an answer arriving after an edit", async () => {
+    const user = userEvent.setup();
+    const rows = ["one", "two", "three", "four", "five", "six", "seven"].map(branchCard);
+    let finish: ((value: CodeBranchPreview) => void) | undefined;
+    const previewBranches = vi.fn(
+      (_query: CodeBranchPreviewQuery, _signal: AbortSignal) =>
+        new Promise<CodeBranchPreview>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <CodeThreadBoard
+        projects={projects}
+        isNarrow
+        loadBoard={async () => view(rows)}
+        previewBranches={previewBranches}
+      />,
+    );
+    const trigger = await screen.findByRole("button", { name: "Preview branches" });
+    await user.click(trigger);
+    const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+    fireEvent.change(dialog.getByLabelText("Base branch"), { target: { value: "main" } });
+    fireEvent.change(dialog.getByLabelText("Acceptance criteria"), { target: { value: "Test" } });
+    for (const row of rows.slice(0, 6))
+      fireEvent.click(dialog.getByLabelText(new RegExp(`from ${row.title}$`)));
+    expect(dialog.getByLabelText(/Select seven/)).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Check branches" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Move one down" }));
+    expect(previewBranches.mock.calls[0]?.[1].aborted).toBe(true);
+    finish?.({ kind: "refused", message: "Late result" });
+    await user.tab();
+    expect(screen.queryByText("Late result")).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("combines both host reads in one lane with separate unread, pending and open targets", async () => {

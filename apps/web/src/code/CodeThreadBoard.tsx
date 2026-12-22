@@ -1,3 +1,4 @@
+import { BoardBranchPreview, type PreviewBranches } from "./BoardBranchPreview";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
   CodeBoardCard,
@@ -100,6 +101,7 @@ export interface CodeThreadOpenTarget {
 }
 
 export interface CodeThreadBoardProps {
+  readonly previewBranches?: PreviewBranches | undefined;
   readonly loadBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** A second host projection only while its existing threads are enabled. */
   readonly work?: Pick<WorkThreadBoardProps, "loadBoard" | "onOpenThread" | "unreadThreadIds">;
@@ -304,6 +306,27 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     (filter) => filter.kind !== "search",
   ).length;
 
+  // A coordinator has no delivery target and is never Done, so it is
+  // never a card (docs/design/workspace.md#coordinators). The host
+  // leaves it out; an older host may not, so the window does too.
+  const visibleCards = (view: BoardRead) =>
+    view.cards.filter((entry) => {
+      const { card } = entry;
+      if ("binding" in card) return combined;
+      if (coordinatorTitles.has(String(card.threadId))) return false;
+      if (
+        card.coordinatorThreadId !== undefined &&
+        workersOnBoard?.(String(card.projectId)) === false
+      ) {
+        return false;
+      }
+      if (filters.pendingRequest === "any") return true;
+      const waiting =
+        pending.forCard(entry) !== undefined ||
+        card.statusReason === "awaiting-input" ||
+        card.statusReason === "decision-pending";
+      return waiting === (filters.pendingRequest === "only");
+    });
   return (
     <Surface
       ariaLabel="Thread board"
@@ -338,6 +361,14 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           <BoardFiltersToggle activeCount={activeAdvancedFilterCount} bar={filtersBar} />
         </div>
 
+        {board.status === "ready" && props.previewBranches && (
+          <BoardBranchPreview
+            entries={visibleCards(board.view)}
+            preview={props.previewBranches}
+            projectNames={projectNames}
+            onOpenThread={props.onOpenThread}
+          />
+        )}
         <div className="code-board__view-options">
           <OctantPopover
             className="code-board__view-popover"
@@ -592,28 +623,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             : undefined
         }
         board={board}
-        // A coordinator has no delivery target and is never Done, so it is
-        // never a card (docs/design/workspace.md#coordinators). The host
-        // leaves it out; an older host may not, so the window does too.
-        cardsOf={(view) =>
-          view.cards.filter((entry) => {
-            const { card } = entry;
-            if ("binding" in card) return combined;
-            if (coordinatorTitles.has(String(card.threadId))) return false;
-            if (
-              card.coordinatorThreadId !== undefined &&
-              workersOnBoard?.(String(card.projectId)) === false
-            ) {
-              return false;
-            }
-            if (filters.pendingRequest === "any") return true;
-            const waiting =
-              pending.forCard(entry) !== undefined ||
-              card.statusReason === "awaiting-input" ||
-              card.statusReason === "decision-pending";
-            return waiting === (filters.pendingRequest === "only");
-          })
-        }
+        cardsOf={visibleCards}
         copy={{
           eyebrow: "Thread board",
           emptyTitle: partial ? "No threads to show" : "No threads yet",

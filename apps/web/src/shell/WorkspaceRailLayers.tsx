@@ -348,6 +348,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               key={props.workBoard === undefined ? "code" : "combined"}
               isNarrow={props.isNarrow}
               loadBoard={(query) => props.codeClient.queryBoard(query)}
+              previewBranches={props.codeClient.previewBranches}
               resolveUnconfirmedStep={(card, workId, outcome) =>
                 resolveUnconfirmedStep(props.codeClient, card, workId, outcome)
               }

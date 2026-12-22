@@ -25,6 +25,8 @@ import {
   decodeCodeBoardStatus,
   decodeCodeBoardStatusReason,
   decodeCodeBoardQuery,
+  decodeCodeBranchPreview,
+  decodeCodeBranchPreviewQuery,
   decodeCodeBoardCard,
   decodeCodeBoardView,
   decodeCodeFileOpenResultEnvelope,
@@ -1744,6 +1746,52 @@ describe("Code file open contracts", () => {
 });
 
 describe("Code board contracts", () => {
+  it("bounds ordered branch requests and never accepts commands, paths or worktree claims", () => {
+    const sources = [
+      { threadId: boardIds.thread, checkoutId: boardIds.checkout, branch: "feature/one" },
+      { threadId: boardIds.other, checkoutId: ids.checkout, branch: "feature/two" },
+    ];
+    const query = {
+      projectId: boardIds.project,
+      baseBranch: "main",
+      acceptanceCriteria: "Verify both changes.",
+      sources,
+    };
+    expect(decodeCodeBranchPreviewQuery(query)).toEqual(query);
+    for (const change of [
+      { sources: sources.slice(1) },
+      { sources: [...sources, ...sources, ...sources, ...sources] },
+      { sources: sources.map((source) => ({ ...source, clean: true })) },
+      { expectedRevision: "short" },
+      { acceptanceCriteria: " " },
+      { acceptanceCriteria: "ø".repeat(2049) },
+      { checkoutRoot: "/elsewhere" },
+      { execute: true },
+    ]) {
+      expect(() => decodeCodeBranchPreviewQuery({ ...query, ...change })).toThrow();
+    }
+    const preview = {
+      kind: "preview",
+      revision: "a".repeat(64),
+      projectId: boardIds.project,
+      bindingRevisionId: ids.thread,
+      repositoryId: `repo_${"b".repeat(64)}`,
+      base: { branch: "main", commit: "c".repeat(40) },
+      acceptanceCriteria: query.acceptanceCriteria,
+      sources: sources.map((source) => ({
+        ...source,
+        state: "clean",
+        commit: "d".repeat(40),
+        dependsOn: [],
+      })),
+    };
+    expect(decodeCodeBranchPreview(preview)).toEqual(preview);
+    expect(() => decodeCodeBranchPreview({ ...preview, authorization: true })).toThrow();
+    expect(() =>
+      decodeCodeBranchPreview({ ...preview, base: { branch: "main", commit: "abc" } }),
+    ).toThrow();
+  });
+
   it("decodes the four board statuses and rejects unknown ones", () => {
     for (const status of ["ready", "in-progress", "waiting", "done"] as const) {
       expect(decodeCodeBoardStatus(status)).toBe(status);

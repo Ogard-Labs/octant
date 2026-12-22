@@ -2907,6 +2907,18 @@ Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
 
+**Preview branches** appears when the visible Code cards offer at least
+two different local branches in one Project. Choose a Project, enter its
+local base branch and acceptance criteria, and select two to six sources.
+Use the up and down buttons to change their order. Each row identifies
+the worktree and opens the source thread by title. **Check branches**
+shows the full base and source commits, steps already included and
+dependencies on earlier commits. A conflict stops the preview at its step.
+**Recheck** checks the same selection again. An edit clears the result,
+including a reply still in flight. Closing forgets the selection.
+The [preview](agent-runs.md#integrate-selected-branches) starts no work
+and gives no approval to integrate.
+
 Switching off the bundled Board plugin closes the page and removes its
 openers, including the sidebar, palette and history. Running tiles and
 cards open the sidebar's **Working** list instead. Nothing is

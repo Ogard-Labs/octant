@@ -1278,6 +1278,27 @@ have changed and must Refresh. An authorized replay reads that outcome instead
 of applying the same operation again; an uncertain native result stays failed
 rather than being presented as proof that nothing changed.
 
+## Previewing branches
+
+The [Board preview](agent-runs.md#integrate-selected-branches) is a local
+Git read for a host window or the host person's Full device. Ordinary Board
+read access cannot inspect worktrees. Start from the caller's listed, idle
+Code threads and resolve their current checkouts through the host's root
+authority. Require one active Project binding and one Git common directory.
+An alternate working folder, linked repository set, remote root or plain
+folder cannot stand in for a source. Even with Strict off, an ambiguous
+root or missing status cannot establish which work a preview covers.
+
+Resolve exact local branch refs independently of each worktree's HEAD.
+Include staged, unstaged and untracked changes. Refuse a dirty source,
+detached head or mismatched ref. Disable lazy fetching and decline configured
+filter commands and merge drivers. Calculate the combined tree in order
+with Git's read confinement, using a temporary object directory for trees
+and synthetic parents. This preserves ancestry across steps without
+writing to the repository. Mark a commit already reachable from the base
+or earlier steps as included. Report a conflict at the step that introduces
+it. An unavailable Git answer never counts as a clean result.
+
 ## Host reads of a bound root
 
 - **Host reads of a bound root.** Every read, listing, and search the host
