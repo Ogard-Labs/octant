@@ -261,7 +261,7 @@ export class PairedComputerPins {
   }
 
   /**
-   * Until when requests to a recorded computer go to the relay first. A new
+   * Whether requests to a recorded computer go through the relay. A new
    * pairing, choice, or relay address starts again from home.
    */
   relayAwayFor(origin: string): RelayAwayMemory | undefined {

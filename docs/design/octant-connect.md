@@ -162,10 +162,12 @@ out.
   through Connect** on the computer, for the paired devices they tick, and each
   device chooses Octant Connect for that computer. Turning it on also lists the
   computer. Taking the computer off the list turns it off and clears the ticks.
-- **Last, never silent.** A device tries its direct routes first. It uses
-  Connect only when they failed before anything was sent. A refused key, or a
-  failure after a request may have left, is never retried through Connect. The
-  window and phone say **Through Connect** while it is in use.
+- **Last, never silent.** A device uses its direct routes while they answer
+  and Connect while they do not, and [moves between them by
+  itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
+  for an address that has gone silent. A refused key, or a failure after a
+  request may have left, is never retried through Connect. The window and phone
+  say **Through Connect** while it is in use.
 - **How it runs.** While the switch is on, the computer gives Connect, over its
   one outgoing WebSocket, the pairing-key fingerprints of the ticked devices,
   which Connect holds only while that WebSocket is open. When a device asks,

@@ -66,7 +66,7 @@ export function createMobileListenerFetch(input: {
     origin: string,
   ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
 }): typeof globalThis.fetch {
-  // Per computer, until when its requests go to the relay first. `basis` is
+  // Per computer, whether its requests go through the relay. `basis` is
   // the pairing, choice, and address it was learned under.
   const awayByOrigin = new Map<
     string,

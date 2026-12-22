@@ -95,6 +95,7 @@ describe("a connection diagnosis", () => {
       direct: async () => {
         throw new ListenerUnreachable("reach");
       },
+      lookHome: () => Promise.reject(new ListenerUnreachable("reach")),
       relayed: () => async () => {
         throw new ListenerTrustRefused("pin-mismatch");
       },

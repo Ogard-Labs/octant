@@ -446,6 +446,7 @@ describe("your own devices through the hub", () => {
     let relayedRequests = 0;
     const fetch = createRelayFallbackFetch({
       direct,
+      lookHome: (signal) => direct(`${spoke.origin}/health`, { signal }),
       relayed: () => {
         const route = relayRouteFor({
           choice,

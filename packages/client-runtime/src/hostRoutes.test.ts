@@ -6,6 +6,7 @@ import {
   DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS,
   HOST_ROUTE_STAGGER_MS,
 } from "./hostRouteChoice";
+import { RELAY_LOOK_HOME_MS, createRelayAwayMemory } from "./pairedHostRelay";
 import { dialledOriginOf, hostRoutesFromResponse, hostRoutesOf } from "./hostRoutes";
 import { diagnoseConnectionFailure, formatHostConnectionReport } from "./hostConnectionDiagnosis";
 
@@ -118,19 +119,24 @@ describe("reaching a host over its routes", () => {
   it("never sends a request again on another route once it may have left", async () => {
     const relay = vi.fn<Fetch>(answered("relayed"));
     const { calls, directFor } = routeFetches({
-      [LAN]: () => Promise.reject(new TypeError("The listener connection failed.")),
+      [LAN]: answered("lan"),
       [TAILNET]: answered("tailnet"),
     });
     const fetch = createRouteFallbackFetch({
       primary: LAN,
       routes: [LAN, TAILNET],
-      directFor,
+      directFor: (origin) => (input, init) =>
+        init?.method === "POST"
+          ? directFor(origin)(input, init).then(() => {
+              throw new TypeError("The listener connection failed.");
+            })
+          : directFor(origin)(input, init),
       relayed: () => relay,
     });
     await expect(fetch(`${LAN}/api/chat/threads`, { method: "POST", body: "{}" })).rejects.toThrow(
       "The listener connection failed.",
     );
-    expect(calls.map((each) => each.origin)).toEqual([LAN]);
+    expect(calls.map((each) => each.url)).toEqual([`${LAN}/health`, `${LAN}/api/chat/threads`]);
     expect(relay).not.toHaveBeenCalled();
   });
 
@@ -373,6 +379,34 @@ describe("reaching a host over its routes", () => {
     });
     expect(await (await fetch(`${LAN}/api/chat/threads`)).text()).toBe("relayed");
     expect(calls.map((each) => each.origin)).toEqual([LAN]);
+  });
+
+  it("connects on another private address once it answers, when the primary stays out of reach", async () => {
+    const relay = vi.fn<Fetch>(answered("relayed"));
+    let tailnetUp = false;
+    const { directFor } = routeFetches({
+      [LAN]: unreachable,
+      [TAILNET]: () => (tailnetUp ? answered("tailnet")() : unreachable()),
+    });
+    const away = createRelayAwayMemory();
+    let now = 0;
+    const fetch = createRouteFallbackFetch({
+      primary: LAN,
+      routes: [LAN, TAILNET],
+      directFor,
+      relayed: () => relay,
+      away,
+      now: () => now,
+    });
+    const read = async (path: string) => (await fetch(`${LAN}${path}`)).text();
+    expect(await read("/api/remote/hello")).toBe("relayed");
+    tailnetUp = true;
+    now += RELAY_LOOK_HOME_MS;
+    expect(await read("/api/chat/threads")).toBe("relayed");
+    await vi.waitFor(() => expect(away.elsewhere).toBe(true));
+    // The open session keeps its origin; the next connection takes the private address.
+    expect(await read("/api/chat/threads")).toBe("relayed");
+    expect(await read("/api/remote/hello")).toBe("tailnet");
   });
 
   it("sends a request on another of the host's origins to that route alone", async () => {

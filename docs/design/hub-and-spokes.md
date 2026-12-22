@@ -4665,9 +4665,14 @@ between hosts on loopback; what is not built is listed below.
   holds the relay address that host told it, and the direct private
   connection failed before anything was sent. A refused host key, or a
   failure after a request may have left, is never retried through the hub.
-  After the relay answers, the device goes to the relay first for a minute,
-  then tries home again; a relayed request that fails, or a change to the
-  pairing, the choice, or the stored address, sends the next one home first.
+  After the relay answers, requests keep going through it. Every 30 seconds
+  one look at the private network runs beside them, and they move home once it
+  answers. At home, a request goes straight there while the last answer is
+  under 10 seconds old. After a pause the device looks first, for 2.5 seconds
+  at most, then takes the way that answers. A look asks only for `/health`, so
+  it carries nothing and can be given up on, while a request that was cut off
+  may have arrived. A relay that cannot be reached, or a change to the pairing,
+  the choice or the stored address, makes the device look home at once.
   Revoking the phone from the phone itself, or removing the computer there,
   forgets the choice and the address, so pairing again starts with it off.
 - **How a device learns the relay address.** The acting hub works out its

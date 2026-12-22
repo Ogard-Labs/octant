@@ -32,7 +32,14 @@ export const HOST_ROUTE_STAGGER_MS = 300;
  * relay still has most of the handshake's 15 s. A live private address
  * answers a hello well within it.
  */
-export const DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS = 6_000;
+export const DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS = 3_000;
+
+/**
+ * What a look at a private address asks for. The pinned connection already
+ * proves which host answers, and a hello would spend the host's small budget
+ * for new connections.
+ */
+const LOOK_PATH = "/health";
 
 /** Which route answered last, kept in memory for one host. */
 export interface HostRouteMemory {
@@ -227,6 +234,25 @@ export function createRouteFallbackFetch(input: {
     });
   };
 
+  const lookAt = (origin: string, signal: AbortSignal): Promise<Response> =>
+    input.directFor(origin)(`${origin}${LOOK_PATH}`, { method: "GET", signal });
+  const lookElsewhere = async (signal: AbortSignal): Promise<boolean> => {
+    const answers = await Promise.all(
+      saved
+        .filter((origin) => origin !== input.primary)
+        .map((origin) =>
+          lookAt(origin, signal).then(
+            (response) => {
+              void response.body?.cancel().catch(() => undefined);
+              return true;
+            },
+            () => false,
+          ),
+        ),
+    );
+    return answers.includes(true);
+  };
+
   return async (request, init) => {
     const url = urlOf(request);
     const onPrimary = url === input.primary || url.startsWith(`${input.primary}/`);
@@ -275,6 +301,8 @@ export function createRouteFallbackFetch(input: {
         ? direct
         : createRelayFallbackFetch({
             direct,
+            lookHome: (signal) => lookAt(input.primary, signal),
+            ...(saved.length < 2 ? {} : { lookElsewhere }),
             relayed: () => relayedListOnce()[0],
             relayedCandidates: relayedListOnce,
             ...(input.away === undefined ? {} : { away: input.away }),

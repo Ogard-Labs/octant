@@ -168,8 +168,10 @@ describe("a listener fetch over the phone's pinned exchange", () => {
     const named = "https://studio.tail1234.ts.net:8443";
     const host = listener({ served: PIN, addresses: row.addresses });
     const relayed = vi.fn(async () => new Response("through the hub"));
+    const direct = createExchangeListenerFetch({ origin: named, trust: PINNED, port: host.port });
     const fetch = createRelayFallbackFetch({
-      direct: createExchangeListenerFetch({ origin: named, trust: PINNED, port: host.port }),
+      direct,
+      lookHome: (signal) => direct(`${named}/health`, { signal }),
       relayed: () => relayed,
     });
 

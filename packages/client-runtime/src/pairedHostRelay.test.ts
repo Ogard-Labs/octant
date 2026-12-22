@@ -1,10 +1,14 @@
 import { decodeRelayAddress } from "@octant/contracts";
 import type { StableHostId } from "@octant/contracts/remote-access";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
 import {
+  HOME_FRESH_MS,
+  HOME_WAIT_MS,
+  RELAY_LOOK_HOME_MS,
   createPairingIdentifier,
   createRelayAdmissionSigner,
+  createRelayAwayMemory,
   createRelayFallbackFetch,
   relayRouteFor,
   pairedHostAwayRoute,
@@ -26,11 +30,19 @@ function fetchOf(answer: () => Promise<Response>) {
   return vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(answer);
 }
 
+/** Routes to one host whose private network answers a look the way `direct` answers a request. */
+function reaching(input: Omit<Parameters<typeof createRelayFallbackFetch>[0], "lookHome">) {
+  return createRelayFallbackFetch({
+    ...input,
+    lookHome: (signal) => input.direct(`${ORIGIN}/health`, { signal }),
+  });
+}
+
 describe("reaching a paired host through the hub", () => {
   it("never relays while the device's choice is off, even with an address and no direct path", async () => {
     const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
     const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    const fetch = createRelayFallbackFetch({
+    const fetch = reaching({
       direct,
       relayed: () =>
         relayRouteFor({ choice: { enabled: false, address: ADDRESS } }) === undefined
@@ -44,7 +56,7 @@ describe("reaching a paired host through the hub", () => {
   it("relays only once the direct connection failed before sending anything", async () => {
     const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
     const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    const fetch = createRelayFallbackFetch({ direct, relayed: () => relayed });
+    const fetch = reaching({ direct, relayed: () => relayed });
     expect(await (await fetch(`${ORIGIN}/api/remote/hello`)).text()).toBe("relayed");
     expect(direct).toHaveBeenCalledTimes(1);
   });
@@ -52,49 +64,141 @@ describe("reaching a paired host through the hub", () => {
   it("uses the direct path while it answers", async () => {
     const direct = fetchOf(() => Promise.resolve(new Response("direct")));
     const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    const fetch = createRelayFallbackFetch({ direct, relayed: () => relayed });
+    const fetch = reaching({ direct, relayed: () => relayed });
     expect(await (await fetch(`${ORIGIN}/api/remote/hello`)).text()).toBe("direct");
     expect(relayed).not.toHaveBeenCalled();
   });
 
-  it("never relays after a refusal of the host's key or a failure once the request was sent", async () => {
+  it("never relays after a refusal of the host's key", async () => {
     const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    for (const failure of [
-      new ListenerTrustRefused("pin-mismatch"),
-      new TypeError("The listener connection failed."),
-    ]) {
-      const direct = fetchOf(() => Promise.reject(failure));
-      const fetch = createRelayFallbackFetch({ direct, relayed: () => relayed });
-      await expect(fetch(`${ORIGIN}/api/work/turns`, { method: "POST" })).rejects.toBe(failure);
-    }
+    const refusal = new ListenerTrustRefused("pin-mismatch");
+    const fetch = reaching({
+      direct: fetchOf(() => Promise.reject(refusal)),
+      relayed: () => relayed,
+    });
+    await expect(fetch(`${ORIGIN}/api/work/turns`, { method: "POST" })).rejects.toBe(refusal);
+    await expect(fetch(`${ORIGIN}/api/remote/hello`)).rejects.toBe(refusal);
     expect(relayed).not.toHaveBeenCalled();
   });
 
-  it("goes straight to the relay for a while after the direct path failed, then tries it again", async () => {
-    let now = 1_000;
-    const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
+  it("never sends a request again once it may have left, on either way", async () => {
     const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    const fetch = createRelayFallbackFetch({ direct, relayed: () => relayed, now: () => now });
+    const direct = fetchOf(() => Promise.resolve(new Response("direct")));
+    const fetch = reaching({ direct, relayed: () => relayed });
     await fetch(`${ORIGIN}/api/remote/hello`);
-    now += 10_000;
+    const lost = new TypeError("The listener connection failed.");
+    direct.mockImplementationOnce(() => Promise.reject(lost));
+    await expect(fetch(`${ORIGIN}/api/work/turns`, { method: "POST" })).rejects.toBe(lost);
+    expect(relayed).not.toHaveBeenCalled();
+
+    direct.mockImplementation(() => Promise.reject(new ListenerUnreachable()));
     await fetch(`${ORIGIN}/api/remote/hello`);
-    expect(direct).toHaveBeenCalledTimes(1);
-    now += 60_000;
-    await fetch(`${ORIGIN}/api/remote/hello`);
-    expect(direct).toHaveBeenCalledTimes(2);
+    relayed.mockImplementationOnce(() => Promise.reject(lost));
+    direct.mockClear();
+    await expect(fetch(`${ORIGIN}/api/work/turns`, { method: "POST" })).rejects.toBe(lost);
+    expect(direct).not.toHaveBeenCalled();
   });
 
-  it("tries home again after a preferred relay failed, without sending that request twice", async () => {
-    const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
-    const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
-    const fetch = createRelayFallbackFetch({ direct, relayed: () => relayed });
-    await fetch(`${ORIGIN}/api/remote/hello`);
-    const lost = new TypeError("The listener could not be reached.");
-    relayed.mockImplementationOnce(() => Promise.reject(lost));
-    await expect(fetch(`${ORIGIN}/api/work/turns`, { method: "POST" })).rejects.toBe(lost);
-    expect(direct).toHaveBeenCalledTimes(1);
-    await fetch(`${ORIGIN}/api/remote/hello`);
-    expect(direct).toHaveBeenCalledTimes(2);
+  describe("away from an address that never answers", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A private network that is silent while `home` is false, as a dead address is. */
+    function network() {
+      const state = { home: false };
+      const direct = vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            if (state.home) return resolve(new Response("direct"));
+            init?.signal?.addEventListener("abort", () =>
+              reject(new TypeError("The listener connection failed.")),
+            );
+          }),
+      );
+      return { state, direct };
+    }
+    const sent = (direct: ReturnType<typeof network>["direct"]) =>
+      direct.mock.calls.map(([url]) => new URL(String(url)).pathname);
+
+    it("answers a request through the relay at once, however long the device has been away", async () => {
+      const { direct } = network();
+      const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
+      const away = createRelayAwayMemory();
+      away.away = true;
+      const fetch = reaching({ direct, relayed: () => relayed, away });
+      for (let minute = 0; minute < 5; minute += 1) {
+        const started = Date.now();
+        const answer = await fetch(`${ORIGIN}/api/work/turns`, { method: "POST" });
+        expect(await answer.text()).toBe("relayed");
+        expect(Date.now() - started).toBe(0);
+        await vi.advanceTimersByTimeAsync(60_000);
+      }
+      // Only looks went to the silent address, never one of the requests.
+      expect(new Set(sent(direct))).toEqual(new Set(["/health"]));
+    });
+
+    it("waits a moment, not a whole timeout, when the private network went silent", async () => {
+      const { state, direct } = network();
+      const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
+      const fetch = reaching({ direct, relayed: () => relayed });
+      state.home = true;
+      expect(await (await fetch(`${ORIGIN}/api/work`)).text()).toBe("direct");
+      state.home = false;
+      await vi.advanceTimersByTimeAsync(HOME_FRESH_MS);
+      direct.mockClear();
+      const answers = Promise.all([
+        fetch(`${ORIGIN}/api/work/turns`, { method: "POST" }),
+        fetch(`${ORIGIN}/api/work`),
+      ]);
+      await vi.advanceTimersByTimeAsync(HOME_WAIT_MS);
+      for (const answer of await answers) expect(await answer.text()).toBe("relayed");
+      expect(sent(direct)).toEqual(["/health"]);
+    });
+
+    it("goes back to the private network by itself once it answers", async () => {
+      const { state, direct } = network();
+      const relayed = fetchOf(() => Promise.resolve(new Response("relayed")));
+      const away = createRelayAwayMemory();
+      away.away = true;
+      const fetch = reaching({ direct, relayed: () => relayed, away });
+      await fetch(`${ORIGIN}/api/work`);
+      state.home = true;
+      await vi.advanceTimersByTimeAsync(RELAY_LOOK_HOME_MS);
+      expect(await (await fetch(`${ORIGIN}/api/work`)).text()).toBe("relayed");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await (await fetch(`${ORIGIN}/api/work`)).text()).toBe("direct");
+    });
+
+    it("goes back at once when the relay is out of reach", async () => {
+      const { state, direct } = network();
+      state.home = true;
+      const relayed = fetchOf(() => Promise.reject(new ListenerUnreachable("relay")));
+      const away = createRelayAwayMemory();
+      away.away = true;
+      away.lookedAt = Date.now();
+      const fetch = reaching({ direct, relayed: () => relayed, away });
+      expect(await (await fetch(`${ORIGIN}/api/work`)).text()).toBe("direct");
+      expect(away.away).toBe(false);
+    });
+
+    it("says the relay failed when neither way answers", async () => {
+      const { direct } = network();
+      const failure = new ListenerUnreachable("relay");
+      const away = createRelayAwayMemory();
+      away.away = true;
+      const fetch = reaching({
+        direct,
+        relayed: () => fetchOf(() => Promise.reject(failure)),
+        away,
+      });
+      const answer = expect(fetch(`${ORIGIN}/api/work`)).rejects.toBe(failure);
+      await vi.advanceTimersByTimeAsync(HOME_WAIT_MS);
+      await answer;
+    });
   });
 
   it("names no route without a stored address, and holds the route to the hub the host named", () => {
@@ -139,7 +243,7 @@ describe("reaching a paired host through the hub", () => {
     const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
     const primaryRelay = fetchOf(() => Promise.reject(new ListenerUnreachable()));
     const standbyRelay = fetchOf(() => Promise.resolve(new Response("standby-ok")));
-    const fetch = createRelayFallbackFetch({
+    const fetch = reaching({
       direct,
       relayed: () => primaryRelay,
       relayedCandidates: () => [primaryRelay, standbyRelay],
@@ -150,7 +254,7 @@ describe("reaching a paired host through the hub", () => {
 
     const refusedRelay = fetchOf(() => Promise.reject(new ListenerTrustRefused("pin-mismatch")));
     const neverCalled = fetchOf(() => Promise.resolve(new Response("nope")));
-    const strictFetch = createRelayFallbackFetch({
+    const strictFetch = reaching({
       direct,
       relayed: () => refusedRelay,
       relayedCandidates: () => [refusedRelay, neverCalled],
