@@ -40,24 +40,26 @@ export function ConnectStandingRows(props: {
           scope="host"
           settingId={`connect-accept-${joinId}`}
         >
-          <Code>{code}</Code>
-          <OctantButton
-            disabled={connect.busy}
-            onClick={() => void run({ kind: "accept", joinId, code })()}
-            size="sm"
-            type="button"
-          >
-            Accept
-          </OctantButton>
-          <OctantButton
-            disabled={connect.busy}
-            onClick={() => void run({ kind: "decline", joinId })()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Not mine
-          </OctantButton>
+          <div className="row">
+            <Code>{code}</Code>
+            <OctantButton
+              disabled={connect.busy}
+              onClick={() => void run({ kind: "accept", joinId, code })()}
+              size="sm"
+              type="button"
+            >
+              Accept
+            </OctantButton>
+            <OctantButton
+              disabled={connect.busy}
+              onClick={() => void run({ kind: "decline", joinId })()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Not mine
+            </OctantButton>
+          </div>
         </SettingRow>
       ))}
       {standing.kind !== "waiting" ? null : (
@@ -73,20 +75,22 @@ export function ConnectStandingRows(props: {
           scope="host"
           settingId="connect-accept"
         >
-          {standing.code === undefined ? null : <Code>{standing.code}</Code>}
-          <OctantButton
-            aria-haspopup="dialog"
-            disabled={connect.busy}
-            onClick={(event) => {
-              opener.current = event.currentTarget;
-              setStartingOver(true);
-            }}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Start over…
-          </OctantButton>
+          <div className="row">
+            {standing.code === undefined ? null : <Code>{standing.code}</Code>}
+            <OctantButton
+              aria-haspopup="dialog"
+              disabled={connect.busy}
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setStartingOver(true);
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Start over…
+            </OctantButton>
+          </div>
         </SettingRow>
       )}
       {standing.kind !== "confirm" ? null : (
@@ -97,24 +101,26 @@ export function ConnectStandingRows(props: {
           scope="host"
           settingId="connect-accept"
         >
-          <Code>{standing.code}</Code>
-          <OctantButton
-            disabled={connect.busy}
-            onClick={() => void run({ kind: "confirm", code: standing.code, matches: true })()}
-            size="sm"
-            type="button"
-          >
-            Same code
-          </OctantButton>
-          <OctantButton
-            disabled={connect.busy}
-            onClick={() => void run({ kind: "confirm", code: standing.code, matches: false })()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Not the same
-          </OctantButton>
+          <div className="row">
+            <Code>{standing.code}</Code>
+            <OctantButton
+              disabled={connect.busy}
+              onClick={() => void run({ kind: "confirm", code: standing.code, matches: true })()}
+              size="sm"
+              type="button"
+            >
+              Same code
+            </OctantButton>
+            <OctantButton
+              disabled={connect.busy}
+              onClick={() => void run({ kind: "confirm", code: standing.code, matches: false })()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Not the same
+            </OctantButton>
+          </div>
         </SettingRow>
       )}
       {standing.kind !== "service-older" ? null : (
