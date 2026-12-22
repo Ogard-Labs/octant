@@ -1,6 +1,5 @@
-import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import { connectRefusalWords } from "@octant/client-runtime/connect-words";
+import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/connect-words";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { useRef, useState } from "react";
@@ -11,7 +10,7 @@ import {
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
-import type { HubAdministrationBridge } from "../shell/hostBridge";
+import type { ConnectComputersBridge, HubAdministrationBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -22,16 +21,19 @@ import { ConnectComputerChoices } from "./ConnectComputerChoices";
 import { ConnectSetupGuide } from "./ConnectSetupGuide";
 import { ConnectShareAddress } from "./ConnectShareAddress";
 import { ConnectSignIn } from "./ConnectSignIn";
-import { useConnectHost, type ConnectHost } from "./useConnectHost";
+import { ConnectStandingRows, connectStandingNeedsPerson } from "./ConnectStandingRows";
+import { useConnectPage, type ConnectHost } from "./useConnectHost";
 
 /**
  * Settings › Octant Connect: sign this computer in to a service the person
- * runs, choose what it may do for this computer, and see the computers and
- * devices that are signed in. Rules live in docs/design/octant-connect.md.
+ * runs, accept their other computers and devices once, and choose which
+ * computers this app shows. Rules live in docs/design/octant-connect.md.
  */
 export interface OctantConnectSettingsProps {
   /** Absent in a paired browser: a computer is signed in on that computer. */
   readonly hub?: HubAdministrationBridge | undefined;
+  /** How this app adds the person's other computers. Desktop app only. */
+  readonly computers?: ConnectComputersBridge | undefined;
   readonly settings: Pick<ShellSettings, "userProfile">;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly publicLinks?:
@@ -43,21 +45,27 @@ export interface OctantConnectSettingsProps {
 }
 
 const INTRO =
-  "A service you run yourself. Sign in once to find your computers, reach them when away and carry your profile.";
+  "A service you run yourself. Sign in once on each device, and all your computers connect wherever you are.";
 
 export default function OctantConnectSettings(props: OctantConnectSettingsProps) {
-  const connect = useConnectHost(props.hub);
+  const { hub } = props;
+  return hub === undefined ? (
+    <SettingsSection description={INTRO} title="Sign in">
+      <SettingsEmptyRow>
+        Sign a computer in on that computer, in the Octant app or with octant connect.
+      </SettingsEmptyRow>
+    </SettingsSection>
+  ) : (
+    <ThisComputer {...props} hub={hub} />
+  );
+}
+
+type ThisComputerProps = OctantConnectSettingsProps & { readonly hub: HubAdministrationBridge };
+
+function ThisComputer(props: ThisComputerProps) {
+  const connect = useConnectPage(props.hub);
   const { status } = connect;
   const [ended, setEnded] = useState<string>();
-  if (props.hub === undefined) {
-    return (
-      <SettingsSection description={INTRO} title="Sign in">
-        <SettingsEmptyRow>
-          Sign a computer in on that computer, in the Octant app or with octant connect.
-        </SettingsEmptyRow>
-      </SettingsSection>
-    );
-  }
   if (status === undefined) {
     return (
       <SettingsSection description={INTRO} title="Sign in">
@@ -93,7 +101,7 @@ export default function OctantConnectSettings(props: OctantConnectSettingsProps)
           {signedIn === undefined ? null : (
             <SettingsState kind="error">
               This computer's sign-in to {connectAddressName(signedIn.address)} has ended. Sign in
-              again with the same address to keep what you chose here.
+              again with the same address.
             </SettingsState>
           )}
         </SettingsSection>
@@ -121,12 +129,11 @@ type SignedInStatus = NonNullable<ConnectHostStatus["signedIn"]>;
 const CONTACT: Readonly<Record<SignedInStatus["contact"], string>> = {
   connected: "In contact",
   connecting: "Trying to get in contact",
-  idle: "Signed in",
   ended: "Signed out",
 };
 
 function SignedIn(
-  props: OctantConnectSettingsProps & {
+  props: ThisComputerProps & {
     readonly connect: ConnectHost;
     readonly status: ConnectHostStatus;
     readonly signedIn: SignedInStatus;
@@ -145,7 +152,8 @@ function SignedIn(
   const focusedSetting =
     props.focusedSetting === "connect-setup" ||
     (props.focusedSetting === "connect-provider" && signedIn.provider === undefined) ||
-    (props.focusedSetting === "connect-share" && signedIn.shareAddress === undefined)
+    (props.focusedSetting === "connect-share" && signedIn.shareAddress === undefined) ||
+    (props.focusedSetting === "connect-accept" && !connectStandingNeedsPerson(status))
       ? "connect-address"
       : props.focusedSetting;
   const focused = (settingId: string) => focusedSetting === settingId;
@@ -206,6 +214,30 @@ function SignedIn(
         )}
         {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       </SettingsSection>
+      {!connectStandingNeedsPerson(status) ? null : (
+        <SettingsSection
+          description="You accept each computer and device once, on a computer you already use."
+          title="Accept"
+        >
+          <div className="setgroup">
+            <ConnectStandingRows
+              connect={connect}
+              focusedSetting={focusedSetting}
+              status={status}
+            />
+          </div>
+        </SettingsSection>
+      )}
+      <ConnectAccountSection
+        computers={props.computers}
+        connect={connect}
+        externalUrlHost={props.externalUrlHost}
+        focusedSetting={focusedSetting}
+        hub={props.hub}
+        signedIn={signedIn}
+        status={status}
+        {...(props.now === undefined ? {} : { now: props.now })}
+      />
       <SettingsSection title="This computer">
         <div className="setgroup">
           <ConnectComputerChoices
@@ -224,14 +256,6 @@ function SignedIn(
           )}
         </div>
       </SettingsSection>
-      <ConnectAccountSection
-        connect={connect}
-        externalUrlHost={props.externalUrlHost}
-        focusedSetting={focusedSetting}
-        signedIn={signedIn}
-        status={status}
-        {...(props.now === undefined ? {} : { now: props.now })}
-      />
       <OctantDialogPresence>
         {!leaving ? null : (
           <OctantConfirmDialog
@@ -251,8 +275,8 @@ function SignedIn(
             restoreFocus={leaveOpener}
             title="Sign this computer out?"
           >
-            It leaves your list, and connections through Octant Connect close now. Devices stay
-            paired with it and still connect directly.
+            It leaves your computers, and the ones added through Octant Connect leave this app. What
+            you paired with a code stays paired. If you sign in again, you accept it again.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

@@ -2557,10 +2557,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "octant connect computer name rename list",
         },
         {
-          id: settingId("connect-list"),
-          label: "Show this computer on your list",
+          id: settingId("connect-accept"),
+          label: "Accept a new phone or computer",
           scope: "host",
-          keywords: "octant connect list computer online visible",
+          keywords: "octant connect accept code new device phone computer waiting start over",
         },
         {
           id: settingId("connect-reach"),
@@ -2582,10 +2582,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("connect-devices"),
-          label: "Computers and devices signed in",
+          label: "Your computers and devices",
           scope: "host",
           keywords:
-            "octant connect computers devices list sign out everywhere lost phone link google",
+            "octant connect computers devices list show in this app sign out everywhere lost phone",
         },
         {
           id: settingId("connect-provider"),

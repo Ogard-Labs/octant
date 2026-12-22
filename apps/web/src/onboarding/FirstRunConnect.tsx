@@ -4,7 +4,8 @@ import type { UserProfile } from "@octant/contracts/user-profile";
 import { useState } from "react";
 import { ConnectComputerChoices } from "../connect/ConnectComputerChoices";
 import { ConnectSignIn } from "../connect/ConnectSignIn";
-import { useConnectHost } from "../connect/useConnectHost";
+import { ConnectStandingRows } from "../connect/ConnectStandingRows";
+import { useConnectPage } from "../connect/useConnectHost";
 import { SettingRow, SettingsPageScope, SettingsState } from "../settings/primitives";
 import {
   hubAdministrationOf,
@@ -68,14 +69,14 @@ function ConnectSteps(props: {
   readonly profile: UserProfile;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
 }) {
-  const connect = useConnectHost(props.hub);
+  const connect = useConnectPage(props.hub);
   const { status } = connect;
   const signedIn = status?.signedIn;
   return (
     <SettingsPageScope.Provider value="host">
       <p className="first-run__caveat" role="note">
-        If you run an Octant Connect, sign in to find your computers, reach them when away and carry
-        your profile between them. You can also set one up later in Settings › Octant Connect.
+        If you run an Octant Connect, sign in and accept this computer once, and all your computers
+        connect wherever you are. You can also set one up later in Settings › Octant Connect.
       </p>
       {status === undefined ? (
         <SettingsState kind={connect.unread === undefined ? "loading" : "error"}>
@@ -99,6 +100,7 @@ function ConnectSteps(props: {
               Signed in
             </OctantStatusChip>
           </SettingRow>
+          <ConnectStandingRows connect={connect} status={status} />
           <ConnectComputerChoices
             connect={connect}
             onSettingsChange={props.onSettingsChange}

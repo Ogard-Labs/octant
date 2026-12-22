@@ -349,7 +349,12 @@ import {
 } from "./shell/firstPartyPluginsEffective";
 import { isSettingsSectionAvailable, isThreadBoardAvailable } from "./shell/contributionRegistry";
 import { useWhatsNewAfterUpdate } from "./settings/useWhatsNewAfterUpdate";
-import { pairedComputersOf, type CodeDeepLink, type OctantHostBridge } from "./shell/hostBridge";
+import {
+  hubAdministrationOf,
+  pairedComputersOf,
+  type CodeDeepLink,
+  type OctantHostBridge,
+} from "./shell/hostBridge";
 import { windowIdFromHostBridge } from "./host/windowIdFromHostBridge";
 import { openExternalUrl } from "./shell/openExternalUrl";
 import {
@@ -569,6 +574,7 @@ const NewThreadProjectList = lazy(() =>
     default: module.NewThreadProjectList,
   })),
 );
+const ConnectInWindow = lazy(() => import("./connect/ConnectInWindow"));
 const BusyTerminalClosePrompt = lazy(() =>
   import("./code/BusyTerminalDialog").then((module) => ({
     default: module.BusyTerminalClosePrompt,
@@ -3214,6 +3220,8 @@ function LaunchedShell(
   }, [probeLinearAuthentication, linearTransport]);
   const observedHosts = useHostObservation(hostClient);
   const federation = useHostFederationLifecycle(props.hostBridge);
+  const connectHub =
+    props.hostBridge?.managedInOctant === true ? undefined : hubAdministrationOf(props.hostBridge);
   const hostFederationLifecycle = federation?.lifecycle;
   const hostFederationTransports = federation?.transports;
   const [federationRevision, setFederationRevision] = useState(0);
@@ -14061,6 +14069,17 @@ function LaunchedShell(
           notices={hostNotices}
           onDismiss={(id) => setHostNotices((current) => removeHostNotice(current, id))}
         />
+        {connectHub === undefined ? null : (
+          <LazyPartBoundary what="Octant Connect">
+            <Suspense fallback={null}>
+              <ConnectInWindow
+                addComputerThroughConnect={props.hostBridge?.addComputerThroughConnect}
+                hub={connectHub}
+                stack={federation}
+              />
+            </Suspense>
+          </LazyPartBoundary>
+        )}
         {windowNotice === undefined ? null : (
           <OctantToast
             {...(windowNotice.action === undefined ? {} : { action: windowNotice.action })}

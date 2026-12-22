@@ -155,7 +155,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
-  // Signed in to Octant Connect: this computer's choices, then the account's list.
+  // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
     narrow: true,
@@ -165,6 +165,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "settings-octant-connect-list",
     scrollTo: '[data-setting-id^="connect-entry-00000003"]',
   },
+  { id: "octant-connect-question", waitFor: ".toast" },
   // Signing in again: the address is known, so Continue asks what the service offers.
   {
     id: "settings-octant-connect-sign-in",

@@ -265,6 +265,13 @@ export interface ConnectComputersBridge {
   readonly addComputerThroughConnect: (request: ConnectHostAddRequest) => Promise<unknown>;
 }
 
+export function connectComputersOf(
+  bridge: OctantHostBridge | undefined,
+): ConnectComputersBridge | undefined {
+  const add = bridge?.addComputerThroughConnect;
+  return add === undefined ? undefined : { addComputerThroughConnect: add };
+}
+
 const pairedComputersByBridge = new WeakMap<OctantHostBridge, PairedComputersBridge>();
 
 /**

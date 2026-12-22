@@ -2,8 +2,21 @@
 // behalf, would not do what they asked. The window, the phone and `octant
 // connect` say it in the same words.
 
-import type { ConnectHostRefusalKind, ConnectHostSignIn } from "@octant/contracts/octant-connect";
+import type {
+  ConnectHostRefusalKind,
+  ConnectHostSignIn,
+  ConnectPlatform,
+} from "@octant/contracts/octant-connect";
 import type { ConnectAddRefusal } from "@octant/contracts/octant-connect-circle";
+
+export const PLATFORM_NAMES: Readonly<Record<ConnectPlatform, string>> = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+  ios: "iPhone or iPad",
+  android: "Android",
+  browser: "Browser",
+};
 
 const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "not-signed-in": "This sign-in has ended. Sign in to Octant Connect again.",

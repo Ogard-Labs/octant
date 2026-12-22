@@ -1001,7 +1001,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "custom-image-source-*": "custom-image-sources",
   "agent-eligible-*": "agent-eligible-models",
   "sync-bucket-*": "sync-bucket",
-  "connect-device-*": "connect-reach",
+  "connect-accept-*": "connect-accept",
   "connect-entry-*": "connect-devices",
   "connect-link-*": "connect-provider",
   "account-compaction-*-*": "account-compaction",
