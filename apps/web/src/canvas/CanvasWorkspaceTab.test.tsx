@@ -3,6 +3,7 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
+  decodeCanvasDefinition,
   decodeCanvasVersionId,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
@@ -4354,6 +4355,45 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       },
     ],
   });
+  it.each([true, false])(
+    "offers spreadsheet downloads only for an active workbook (discarded %s)",
+    async (discarded) => {
+      const definition = decodeCanvasDefinition({
+        ...canvasFixture,
+        blocks: [...canvasFixture.blocks, budget],
+        directions: discarded
+          ? [
+              {
+                directionId: "old",
+                name: "Old plan",
+                status: "discarded",
+                origin: {
+                  versionId: readyVersion.version.versionId,
+                  sequence: 1,
+                  blockId: canvasFixture.blocks[0]?.blockId,
+                },
+                blockIds: ["budget"],
+                createdAt: readyVersion.version.createdAt,
+              },
+            ]
+          : undefined,
+      });
+      const { client } = editable(definition);
+      render(
+        <CanvasWorkspaceTab client={{ ...client, htmlFile: vi.fn() } as never} tab={canvasTab} />,
+      );
+      await userEvent
+        .setup()
+        .click(await screen.findByRole("button", { name: "More Canvas actions" }));
+      expect(
+        await screen.findByRole("menuitem", { name: "Save as Word (.docx)" }),
+      ).toBeInTheDocument();
+      for (const name of ["Save as CSV", "Save as Excel (.xlsx)"]) {
+        expect(screen.queryByRole("menuitem", { name }) !== null).toBe(!discarded);
+      }
+    },
+  );
+
   // A text block whose last line is a `/`, so the editor opens on its menu.
   const slash = decodeCanvasBlock({
     blockId: "intro",
