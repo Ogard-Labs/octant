@@ -52,6 +52,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "localWindowReadRoute.ts": "a parameterless read; changes nothing",
   "machineChangeRoutes.ts":
     "streams metadata-only change frames to the person's devices; changes and journals nothing",
+  "pendingRequestService.ts":
+    "pendingRequestRoutes passes the authenticated actor for each deferral and decision resolution",
   "previewRoutes.ts": "reads and edits workspace files through PreviewService; journals nothing",
   "replica/syncedArtifactRoutes.ts":
     "reads synced artifact status and runs local pull/retry; journals nothing for the caller",

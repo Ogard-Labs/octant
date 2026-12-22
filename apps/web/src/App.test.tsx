@@ -1,3 +1,4 @@
+import { suggestion as otherThreadSuggestion } from "./decisions/decisions.test-fixtures";
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeBindingRevisionId,
@@ -2986,6 +2987,77 @@ describe("App", () => {
 
     expect(await screen.findByRole("region", { name: "Thread welcome" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Decisions/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Inbox/ })).toBeVisible();
+  });
+
+  function stubInboxRequests(suggestions: readonly (typeof otherThreadSuggestion)[] = []) {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      if (url.includes("/api/pending-requests")) {
+        return Response.json({ requests: [], truncated: false, suggestions });
+      }
+      return canvasFetchPassthrough(url) ?? new Response("not found", { status: 404 });
+    });
+  }
+
+  it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
+    const local = {
+      ...otherThreadSuggestion,
+      threadId: String(codeThreadId),
+      threadTitle: "Controller foundation",
+      text: "Should we keep the controller?",
+      deferralKey: "d".repeat(64),
+    };
+    stubInboxRequests([local, otherThreadSuggestion]);
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    // The empty side panel also offers the tool. Only the sidebar counts this thread's cards.
+    await user.click(await screen.findByRole("button", { name: "Decisions, 1 waiting" }));
+    const tabs = await screen.findByRole("tablist", { name: "Side panel" }, { timeout: 5000 });
+    expect(within(tabs).getByRole("tab", { name: "Decisions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText(local.text)).toBeVisible();
+    expect(screen.queryByText(otherThreadSuggestion.text)).toBeNull();
+    expect(pane).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();
+    const inbox = screen.getByRole("button", { name: /^Inbox/ });
+    await user.click(inbox);
+    expect(inbox).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
+    expect(screen.getByText(local.text)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    await user.click(screen.getByRole("button", { name: otherThreadSuggestion.threadTitle }));
+    expect(
+      await screen.findByRole("region", {
+        name: `Workspace pane: ${otherThreadSuggestion.threadTitle}`,
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveAttribute("aria-current");
+    await user.click(await screen.findByRole("button", { name: "Back to Inbox" }));
+    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Decide/, pressed: true })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();
   });
 
   it("marks Inbox as the active destination until a new thread starts", async () => {
@@ -3013,6 +3085,7 @@ describe("App", () => {
   });
 
   it("offers no Board from an empty Chat Inbox, because Chat has none", async () => {
+    stubInboxRequests();
     const user = userEvent.setup();
     render(
       <App

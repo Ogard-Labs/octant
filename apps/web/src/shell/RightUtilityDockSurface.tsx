@@ -96,6 +96,7 @@ export interface RightUtilityDockSurfaceProps {
   readonly vitals?: ReactNode;
   readonly artifacts?: ReactNode;
   readonly tasks?: ReactNode;
+  readonly decisions?: ReactNode;
   readonly onClose?: () => void;
   readonly onCloseTab: (tabId: string) => void;
   /** A Browser page's icon, and whether it is the dimmed icon a sleeping tab kept. */
@@ -310,6 +311,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     vitals: props.vitals,
     artifacts: props.artifacts,
     tasks: props.tasks,
+    decisions: props.decisions,
     plan: props.plan,
     navigator: props.navigator,
     "side-chat": props.sideChat,

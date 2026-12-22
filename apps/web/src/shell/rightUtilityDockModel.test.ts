@@ -330,6 +330,7 @@ describe("resolving what the right utility dock shows", () => {
         modes: ["chat", "work", "code"],
         scope: "thread",
       },
+      { id: "decisions", label: "Decisions", modes: ["chat", "work", "code"], scope: "thread" },
     ]);
   });
 
@@ -411,6 +412,7 @@ describe("resolving what the right utility dock shows", () => {
           id === "navigator" ||
           id === "files" ||
           id === "tasks" ||
+          id === "decisions" ||
           id === "artifacts" ||
           id === "pull-request"
           ? { kind: "surface", surface: surface(id) }

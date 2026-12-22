@@ -1998,6 +1998,12 @@ html[data-octant-native-host="true"]
   container-type: inline-size;
 }
 
+@container pane-header (max-width: 440px) {
+  .inbox-return > span {
+    display: none;
+  }
+}
+
 /* Once the menu has folded, give the title the toggles' room. At a
    narrow split's limit even the project mark yields to the thread name. */
 @container pane-header (max-width: 244px) {

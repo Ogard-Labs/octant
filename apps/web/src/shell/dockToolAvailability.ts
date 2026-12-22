@@ -74,6 +74,7 @@ const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "artifacts",
   "plan",
   "tasks",
+  "decisions",
   "agents",
   "terminal",
   "files",
@@ -94,6 +95,7 @@ const SERVER_WORK_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "artifacts",
   "plan",
   "tasks",
+  "decisions",
   "agents",
   "vitals",
 ]);
@@ -112,6 +114,7 @@ export function isDockToolLaunchable(
   if (surface === "files" && capabilities.chatMode === true) return false;
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
+  if (surface === "decisions") return capabilities.hasExistingThread;
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
   if (surface === "delivery") return capabilities.hasDelivery === true;
   if (surface === "document") return capabilities.hasWrittenDocument;
@@ -139,6 +142,7 @@ export function isDockToolStillOpenable(
   }
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
+  if (surface === "decisions") return capabilities.hasExistingThread;
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;
   if (surface === "delivery") return capabilities.hasDelivery !== false;
   if (surface === "document") return capabilities.hasWrittenDocument;

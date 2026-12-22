@@ -6,7 +6,8 @@ import type {
   WorkThreadId,
   WorkTurnState,
 } from "@octant/contracts";
-import { parseTurnDecision, turnDecisionIsOpen } from "@octant/domain";
+import type { DecisionHistoryRead } from "./decisionHistory";
+import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octant/domain";
 
 /**
  * The decision a Work thread's latest turn closed with, as a pending request
@@ -28,7 +29,7 @@ export function workTurnDecision(
     !turnDecisionIsOpen({
       latestTurnCompleted: latest.status === "completed",
       archived: thread.lifecycle !== "active",
-      completed: thread.completedAt !== undefined,
+      completed: workThreadIsDone(thread),
       snoozed: thread.snooze !== undefined,
     })
   ) {
@@ -36,6 +37,23 @@ export function workTurnDecision(
   }
   const decision = parseTurnDecision(latest.response ?? "");
   if (decision === undefined) return undefined;
+  return workDecisionRow(thread, latest, decision);
+}
+
+// A Done mark can leave the thread on the sidebar without putting it away.
+function workThreadIsDone(thread: WorkThread): boolean {
+  return (
+    thread.completedAt !== undefined ||
+    thread.markedDoneAt !== undefined ||
+    thread.completionConfirmed === true
+  );
+}
+
+function workDecisionRow(
+  thread: WorkThread,
+  latest: WorkTurnState,
+  decision: TurnDecision,
+): Extract<PendingRequest, { mode: "work"; kind: "decision" }> {
   return {
     mode: "work",
     kind: "decision",
@@ -93,6 +111,7 @@ export interface WorkTurnDecisionSources {
 export async function listWorkTurnDecisions(
   sources: WorkTurnDecisionSources,
   windowId: WindowId,
+  history?: DecisionHistoryRead,
 ): Promise<ReadonlyArray<PendingRequest>> {
   const [projects, { threads }] = await Promise.all([
     sources.projects(windowId),
@@ -106,7 +125,27 @@ export async function listWorkTurnDecisions(
   const pending: PendingRequest[] = [];
   for (const thread of threads) {
     if (!workProjects.has(String(thread.projectId))) continue;
-    const decision = workTurnDecision(thread, sources.turns(thread.id));
+    if (history?.threadId !== undefined && history.threadId !== String(thread.id)) continue;
+    if (thread.lifecycle !== "active" || workThreadIsDone(thread) || thread.snooze !== undefined)
+      continue;
+    const turns = sources.turns(thread.id);
+    if (history !== undefined) {
+      const rows = history.history.collect(
+        { ...thread, mode: "work" },
+        turns.map((turn) => ({
+          id: turn.turnId,
+          requestedAt: turn.updatedAt,
+          completed: turn.status === "completed",
+          turn,
+          read: () => ({ prompt: turn.prompt, reply: turn.response ?? "" }),
+        })),
+        history,
+        ({ turn }, decision) => workDecisionRow(thread, turn, decision),
+      );
+      for (const row of rows) pending.push(row);
+      continue;
+    }
+    const decision = workTurnDecision(thread, turns);
     if (decision !== undefined) pending.push(decision);
   }
   return pending;

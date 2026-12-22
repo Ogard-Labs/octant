@@ -27,7 +27,8 @@ export type RightUtilityDockSurfaceId =
   | "desktop"
   | "debug"
   | "vitals"
-  | "tasks";
+  | "tasks"
+  | "decisions";
 
 /**
  * What a panel answers for, and therefore what makes it truthful.
@@ -505,6 +506,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     modes: ["chat", "work", "code"],
     scope: "thread",
   },
+  { id: "decisions", label: "Decisions", modes: ["chat", "work", "code"], scope: "thread" },
 ] as const satisfies ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
 
 const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSurfaceDescriptor>> =
@@ -530,6 +532,7 @@ const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSu
     vitals: RIGHT_UTILITY_DOCK_SURFACES[18],
     artifacts: RIGHT_UTILITY_DOCK_SURFACES[19],
     tasks: RIGHT_UTILITY_DOCK_SURFACES[20],
+    decisions: RIGHT_UTILITY_DOCK_SURFACES[21],
   };
 
 export function resolveRightUtilityDockSurface(

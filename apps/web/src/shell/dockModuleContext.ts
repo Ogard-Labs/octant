@@ -64,6 +64,7 @@ export interface ThreadUtilityDockSubject {
 }
 
 export interface ThreadUtilityDockContentProps {
+  readonly decisionAccess?: import("../decisions/decisionAccess").DecisionAccess;
   readonly agentRunClient?: AgentRunClient;
   readonly agentRunSettingsClient?: AgentRunSettingsClient;
   /** A fresh request to show the Agents list or one child's detail. */

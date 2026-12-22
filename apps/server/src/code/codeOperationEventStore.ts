@@ -501,6 +501,10 @@ export class CodeOperationEventStore {
   readonly #frameWaiters = new Map<string, Set<() => void>>();
   readonly #histories: RememberedHistories;
   readonly #summaries: RememberedHistories;
+  readonly #removedTurns = new Map<
+    CodeThreadId,
+    { readonly sequence: number; readonly ids: ReadonlySet<string> }
+  >();
   /** Compact metadata for a few open turn comparisons, never their streamed text. */
   readonly #reviewSources = new Map<
     string,
@@ -1727,6 +1731,37 @@ export class CodeOperationEventStore {
     if (ranges.length === 0) return () => false;
     return (startSequence) =>
       ranges.some((range) => startSequence >= range.from && startSequence < range.to);
+  }
+
+  /**
+   * Runtime work outlives a conversation rewind. Match the same turn starts
+   * as the transcript, without loading replies. A later turn cannot be in the
+   * removed set until another conversation rewind commits.
+   */
+  rewoundTurnIds(threadId: CodeThreadId): ReadonlySet<string> {
+    const latest = this.#rewinds(threadId, 1)[0];
+    if (latest === undefined) return new Set();
+    const cached = this.#removedTurns.get(threadId);
+    if (cached?.sequence === latest.sequence) return cached.ids;
+    const removed = this.#rewoundTurns(threadId);
+    const ids = new Set<string>();
+    let beforeSequence = latest.sequence;
+    for (;;) {
+      const starts = this.#journal.latestThreadEvents({
+        aggregateType: "code-operation",
+        threadId: String(threadId),
+        kind: "conversation-turn-started",
+        beforeSequence,
+        limit: JOURNAL_REPLAY_BATCH_SIZE,
+      });
+      for (const start of starts) {
+        beforeSequence = start.globalSequence;
+        if (removed(start.globalSequence)) ids.add(String(start.aggregateId));
+      }
+      if (starts.length < JOURNAL_REPLAY_BATCH_SIZE) break;
+    }
+    this.#removedTurns.set(threadId, { sequence: latest.sequence, ids });
+    return ids;
   }
 
   conversation(input: ReadCodeConversationInput): CodeConversationPage {

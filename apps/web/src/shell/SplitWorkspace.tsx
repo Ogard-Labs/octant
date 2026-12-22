@@ -1,6 +1,7 @@
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { paneTerminalSlot, TerminalSlot } from "./terminalSlot";
 import { ProjectMark } from "../projects/ProjectMark";
+import { BackToInbox } from "../inbox/inboxNavigation";
 import type { ReactNode } from "react";
 import { useContext, useMemo } from "react";
 import { isThreadPullRequestTab, type WorkspaceContentTabs } from "./workspaceContentTabs";
@@ -940,6 +941,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   the tool buttons at its end stay put whatever opens beside
                   the thread (styles.css, .workspace-pane__lead). */}
               <div className="workspace-pane__lead" ref={lead}>
+                {active ? <BackToInbox /> : null}
                 {showHeader || showTabs ? (
                   <span
                     className="workspace-pane__grip window-no-drag"

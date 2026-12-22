@@ -33,6 +33,7 @@ import type { CodeBoardCoordinators } from "../code/codeBoardGrouping";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
+import type { DecisionAccess } from "../decisions/decisionAccess";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ThreadBoardProjectRef } from "../threadBoard/threadBoardGrouping";
@@ -190,6 +191,7 @@ export interface WorkspaceRailLayersProps {
   /** The Inbox is mode-independent: what waits on the user spans every mode. */
   readonly inboxOpen: boolean;
   readonly onCloseInbox: () => void;
+  readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReadonlyArray<InboxAttentionItem>;
   /** Decisions finished turns asked, answered in the Inbox; absent without a reader. */
   readonly inboxDecisions?: InboxDecisionSource;
@@ -246,6 +248,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           <LazyRailSurface label="Inbox">
             <InboxView
               attentionItems={props.inboxAttentionItems}
+              {...(props.decisionAccess === undefined
+                ? {}
+                : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
               onClose={props.onCloseInbox}
               onOpenThread={props.onOpenInboxThread}

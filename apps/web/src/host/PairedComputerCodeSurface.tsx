@@ -1,5 +1,6 @@
 import "../styles/remote-shell.css";
 import "../styles/local-servers.css";
+import { BackToInbox, InboxNavigationContext } from "../inbox/inboxNavigation";
 import {
   createLocalServerClient,
   createRemoteProductFetch,
@@ -91,6 +92,7 @@ export interface PairedComputerCodeSurfaceProps {
  * stays on top, so choosing this computer again brings back the local composer.
  */
 export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps) {
+  const inboxNavigation = useContext(InboxNavigationContext);
   const { bridge } = props;
   const clients = useMemo(() => createPairedComputerCodeClients(bridge), [bridge]);
   const localServers = useMemo(
@@ -204,6 +206,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
   return (
     <div className="draft-thread paired-computer-code" data-testid="paired-computer-code">
       <div className="draft-thread__context-strip" aria-label="Thread context">
+        <BackToInbox pairedHostId={String(props.selectedHostId)} />
         <HostSelector
           presentation="environment"
           hosts={props.hosts}
@@ -308,7 +311,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
                       );
                     },
                   })}
-              onNavigate={() => undefined}
+              onNavigate={() => inboxNavigation?.leave()}
               onOpenCanvas={() => undefined}
             />
             <OctantDialogPresence>

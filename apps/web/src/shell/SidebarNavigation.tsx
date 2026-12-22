@@ -5,6 +5,7 @@ import {
   GitPullRequest,
   Images,
   Inbox,
+  CircleHelp,
   Issue,
   Layers,
   Puzzle,
@@ -165,6 +166,8 @@ export function navigationIcon(
       return Puzzle;
     case "inbox":
       return Inbox;
+    case "decisions":
+      return CircleHelp;
     case "todos":
       // A checked box, so it does not read as the ticked circle of a finished state.
       return SquareCheck;

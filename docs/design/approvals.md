@@ -2085,7 +2085,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
 - **Turn decisions.** A Work or Code turn that cannot continue without the
   person's choice ends its reply with one closing `octant-decision` block: an
   ask (one line, at most 110 characters) and one to four options (at most 60
-  characters each), exactly one recommended. Three optional fields let a card
+  characters each), exactly one recommended. Prefer four distinct options
+  when useful and fewer when the choice is narrower. Three optional fields let a card
   be answered without opening the thread: `why` (one line, at most 240
   characters, the context needed to choose), a per-option `detail` (one line,
   at most 80 characters, its consequence or tradeoff), and `urgent` (a
@@ -2103,24 +2104,54 @@ approval-gated` command that undoes it. The terminal shows no one-time
   malformed block raises nothing. The pending-requests read lists it as a third
   kind, `decision`, under the same rule as the other two and the same per-mode
   reach (Code: the window's Code thread list; Work: an active Work Project and
-  the window's Work thread list), oldest first from the turn's end. A decision
-  is derived on read from the latest provider turn and the thread's rest state,
-  so replay rebuilds it and nothing new is journaled: it is open only while
-  that turn is the thread's latest and `completed`, and the thread is not
-  archived, completed, or snoozed. A newer turn (so one per thread), a turn
-  that was interrupted or failed (including one that died with the process),
-  or putting the thread away closes it; a snooze that ends shows it again. Its
-  answer is the thread's ordinary next turn through `start-provider-turn` or
-  `start-work-thread-turn`, with the option's words as the prompt and the
-  authority the composer has; there is no answer route, and an option performs
-  no host action. A person may add a note (at most 2,000 characters) when
-  choosing: the prompt is then the option's words, a blank line, and the note,
-  and the label alone otherwise; the host reads it as it reads any next turn.
-  A decision can be deferred like a pending question, through the same
-  `POST /api/pending-requests/defer` and the same journaled attention
-  preference; its key is a hash of the mode, thread, and asking turn, so it
-  is stable across reads and a later turn's decision is not deferred.
-  A decision may carry a **second opinion**, advisory only: when the person has
+  the window's Work thread list), oldest first from the turn's end.
+  By default this read follows the latest provider turn. The board and
+  unattended work also continue to check whether that turn left a choice.
+  Only completed replies can raise a choice. Archived, Done and snoozed
+  threads stay out of the list until they return to active use.
+- **Decisions across turns.** A local window or Full device paired by the
+  person can request `application/vnd.octant.decisions+json` on the same
+  read. It includes approval subjects and retains unanswered choices from
+  earlier turns, marked `historical`. Current requests take priority at the
+  cap. Each group is ordered oldest first. An agent grant never gets this
+  history. The optional `threadId` narrows the same authorized set before
+  applying the cap. A later turn on another topic leaves the question open.
+  A new block may name the exact previous ask in `supersedes`, replacing
+  the most recent matching open choice in this thread. Replaying the active
+  turns rebuilds the list, including after a rewind.
+  The separate `suggestions` list quotes up to three possible questions per
+  completed Chat, Work or Code reply. It carries the thread, source turn,
+  UTF-16 offset and a short excerpt. Only the newest 128 are sent and the
+  same `truncated` flag reports overflow. The host checks current visibility
+  and mode access on every read. It skips hidden and Tools off Chats. The
+  local parser reads assistant prose, excluding tool output and reasoning.
+  Suggestions have no answer handle, model review, urgency or authority.
+  They never put a thread into Waiting.
+  Answering a Work or Code decision sends a normal `start-provider-turn` or
+  `start-work-thread-turn` with current composer authority. The prompt is
+  the option label, optionally followed by a blank line and a note of up to
+  2,000 characters. In Decisions the person can instead write a standalone
+  answer of up to 2,000 characters. It requires a live check and a host that
+  records resolution by the card's key. A custom answer cannot satisfy a
+  pending approval or live question. For earlier choices, or a custom answer
+  starting with a pasted `Regarding “` reference, the client prefixes the prompt with
+  `Regarding “<ask>”` and a blank line. An exact option in the immediately
+  following message or an unambiguous contextual reply also settles the
+  corresponding choice on replay. This covers older clients and a lost
+  confirmation for those options. Arbitrary prose never implies resolution.
+  If the host accepted a custom reply but could not confirm resolution, keep
+  the reply disabled and offer **Mark answered** without sending twice.
+  The option never runs a host command itself.
+  A person can defer a choice or suggestion using
+  `POST /api/pending-requests/defer`. The same endpoint accepts the thread
+  and key with an outcome of `answered`, `dismissed` or `superseded`. The
+  host verifies current access and the exact open item. These outcomes
+  apply only to choices and suggestions. They grant no approval, answer no
+  live question and send no message. The `decision.resolved@1` payload keeps
+  just the outcome and a hash identifying that card. Explicit choices are
+  keyed by mode, thread and turn. Suggestions also include the quoted
+  text and offset in the hash, and the attempt for Chat.
+  A latest-turn decision may carry a **second opinion**, advisory only: when the person has
   chosen a model under Automatic model calls, the host asks it once per
   decision (by that same key) which option it backs, and the item gains an
   optional `review` (`pending`, `reviewed` with the model, option and one-line

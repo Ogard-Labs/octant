@@ -16,6 +16,13 @@ import {
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import { visibleModeOf, type VisibleMode } from "../shell/workKind";
 
+/** Thread IDs in attention signals and pending requests are local to their mode. */
+export function inboxThreadKey(
+  thread: { readonly mode: string; readonly threadId: string } | ThreadAttentionSignal,
+) {
+  return `${"mode" in thread ? thread.mode : thread.source}:${thread.threadId}`;
+}
+
 /**
  * One thread waiting on the user, ready to render: the raw signal plus the
  * Project name the sidebar already knows, so a row can say where the thread
@@ -201,6 +208,31 @@ export type InboxWaitingItem = {
   | { readonly kind: "attention"; readonly item: InboxAttentionItem }
 );
 
+export function inboxAskItem(ask: WaitingAsk): InboxWaitingItem {
+  return {
+    kind: "ask",
+    ask,
+    key: waitingAskKey(ask),
+    projectKey: ask.projectId === undefined ? undefined : String(ask.projectId),
+    urgent: false,
+    deferred: false,
+    since: Date.parse(ask.requestedAt),
+  };
+}
+
+export function inboxRequestItem(entry: PendingRequestRowEntry, now: number): InboxWaitingItem {
+  const { request } = entry;
+  return {
+    kind: "request",
+    entry,
+    key: pendingRequestKey(request),
+    projectKey: request.projectId === undefined ? undefined : String(request.projectId),
+    urgent: request.kind === "decision" && request.urgent === true,
+    deferred: request.deferredUntil !== undefined && Date.parse(request.deferredUntil) > now,
+    since: Date.parse(request.requestedAt),
+  };
+}
+
 export function inboxWaitingItems(
   requests: ReadonlyArray<PendingRequestRowEntry>,
   attention: ReadonlyArray<InboxAttentionItem>,
@@ -208,34 +240,13 @@ export function inboxWaitingItems(
   asks: ReadonlyArray<WaitingAsk> = [],
 ): ReadonlyArray<InboxWaitingItem> {
   return [
-    ...asks.map(
-      (ask): InboxWaitingItem => ({
-        kind: "ask",
-        ask,
-        key: waitingAskKey(ask),
-        projectKey: ask.projectId === undefined ? undefined : String(ask.projectId),
-        urgent: false,
-        deferred: false,
-        since: Date.parse(ask.requestedAt),
-      }),
-    ),
-    ...requests.map((entry): InboxWaitingItem => {
-      const { request } = entry;
-      return {
-        kind: "request",
-        entry,
-        key: pendingRequestKey(request),
-        projectKey: request.projectId === undefined ? undefined : String(request.projectId),
-        urgent: request.kind === "decision" && request.urgent === true,
-        deferred: request.deferredUntil !== undefined && Date.parse(request.deferredUntil) > now,
-        since: Date.parse(request.requestedAt),
-      };
-    }),
+    ...asks.map(inboxAskItem),
+    ...requests.map((entry) => inboxRequestItem(entry, now)),
     ...attention.map(
       (item): InboxWaitingItem => ({
         kind: "attention",
         item,
-        key: `${item.signal.threadId}:${item.signal.reason}`,
+        key: `${inboxThreadKey(item.signal)}:${item.signal.reason}`,
         projectKey: item.signal.projectId,
         urgent: false,
         deferred: false,
@@ -278,13 +289,14 @@ export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter):
 
 export function inboxFilterCounts(
   items: ReadonlyArray<InboxWaitingItem>,
+  suggestions = 0,
 ): Readonly<Record<InboxFilter, number>> {
   const count = (filter: InboxFilter) =>
     items.filter((item) => matchesInboxFilter(item, filter)).length;
   return {
-    all: count("all"),
+    all: count("all") + suggestions,
     urgent: count("urgent"),
-    decide: count("decide"),
+    decide: count("decide") + suggestions,
     stuck: count("stuck"),
     finished: count("finished"),
   };

@@ -1,0 +1,236 @@
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import DecisionsModule from "../dockModules/DecisionsModule";
+import {
+  chatQuestion,
+  decisionIds,
+  pendingIds,
+  workChildApproval,
+} from "../palette/pendingRequests.test-fixtures";
+import { usePendingRequests } from "../pendingRequests/usePendingRequests";
+import {
+  createDecisionAccess,
+  currentPendingRead,
+  decisionCount,
+  decisionWakeTimes,
+  inboxNeedsYouCount,
+} from "./decisionAccess";
+import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
+
+function setup() {
+  const actions = {
+    closeWorkspaceReaders: vi.fn(),
+    openSubagentRequest: vi.fn(),
+    openSearchResult: vi.fn(),
+    closeDock: vi.fn(),
+  };
+  const { decisions } = decisionsFixture();
+  return { actions, access: createDecisionAccess(decisions, actions, true) };
+}
+
+describe("the window's decisions", () => {
+  it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
+    const earlier = decodeThreadPendingRequest({
+      ...decision,
+      historical: true,
+      deferralKey: "9".repeat(64),
+    });
+    const { decisions } = decisionsFixture();
+    const shared = decisions.shared;
+    if (shared?.read.status !== "ready") throw new Error("Expected a loaded read.");
+    const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
+    const code = { mode: "code", threadId: pendingIds.codeThread } as const;
+    const work = { mode: "work", threadId: pendingIds.workThread } as const;
+    expect(decisionCount(read, decisions.now, code)).toBe(3);
+    expect(decisionCount(read, decisions.now, { ...code, mode: "work" })).toBe(0);
+    expect(decisionCount(read, decisions.now, work)).toBe(1);
+    expect(
+      inboxNeedsYouCount(
+        read,
+        [{ ...code, title: "Parser", reason: "question-asked", source: "code" }],
+        decisions.now,
+      ),
+    ).toBe(2);
+    // The watched thread suppresses ordinary attention but its decisions stay in Inbox.
+    expect(inboxNeedsYouCount(read, [], decisions.now, [], work)).toBe(1);
+    expect(inboxNeedsYouCount(read, [], decisions.now, [], code)).toBe(2);
+    expect(
+      inboxNeedsYouCount(
+        read,
+        [{ threadId: code.threadId, title: "Other", reason: "approval-required", source: "work" }],
+        decisions.now,
+      ),
+    ).toBe(3);
+    expect(decisionWakeTimes(read)).toEqual(["2026-10-06T12:00:00.000Z"]);
+    expect(decisionCount(read, Date.parse("2026-10-06T12:00:00.000Z"), work)).toBe(2);
+    expect(currentPendingRead({ ...shared, read }).read).toEqual(shared.read);
+  });
+
+  it("opens a title in its own thread and Project without jumping to a reply or opening Find", () => {
+    const { actions, access } = setup();
+    for (const row of [decision, suggestion, chatQuestion()]) {
+      access.decisions.onOpenThread(row);
+      expect(actions.openSearchResult).toHaveBeenLastCalledWith(
+        {
+          mode: row.mode,
+          threadId: row.threadId,
+          title: row.threadTitle,
+          ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+          folderLabel: "",
+          archived: false,
+        },
+        undefined,
+      );
+    }
+    expect(actions.closeWorkspaceReaders).toHaveBeenCalledTimes(3);
+    expect(actions.closeDock).toHaveBeenCalledTimes(3);
+  });
+
+  it("opens the source turn in its own Project and routes child asks through Agents", () => {
+    const { actions, access } = setup();
+    access.onOpenSource(suggestion);
+    expect(actions.closeDock).toHaveBeenCalledOnce();
+    expect(actions.openSearchResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "code",
+        threadId: pendingIds.codeThread,
+        projectId: pendingIds.project,
+        turnId: suggestion.sourceTurnId,
+        field: "reply",
+      }),
+      suggestion.text,
+    );
+    access.onOpenSource(decision);
+    expect(actions.openSearchResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({ turnId: decisionIds.operation }),
+      undefined,
+    );
+    access.onOpenSource(chatQuestion());
+    expect(actions.openSearchResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "chat", turnId: pendingIds.turn }),
+      undefined,
+    );
+    const child = workChildApproval();
+    access.decisions.onOpenThread(child);
+    access.onOpenSource(child);
+    expect(actions.openSubagentRequest).toHaveBeenCalledTimes(2);
+    expect(actions.openSubagentRequest).toHaveBeenCalledWith(child);
+    expect(actions.openSearchResult).toHaveBeenCalledTimes(3);
+  });
+
+  it("reuses a complete read, narrows before the limit, and never lends local cards to another host", async () => {
+    const { access } = setup();
+    const listDecisions = vi.fn(async () => ({
+      requests: [decision],
+      suggestions: [],
+      truncated: false,
+    }));
+    const decisions = {
+      ...access.decisions,
+      pendingRequestClient: { list: vi.fn(), listDecisions },
+    };
+    const subject = {
+      threadId: pendingIds.codeThread,
+      mode: "code",
+      hostId: String(LOCAL_HOST_ID),
+    } as const;
+    const { rerender } = render(
+      <DecisionsModule subject={subject} decisionAccess={{ ...access, decisions }} />,
+    );
+    expect(screen.getByText(suggestion.text)).toBeVisible();
+    expect(listDecisions).not.toHaveBeenCalled();
+    const { shared } = decisionsFixture({
+      truncated: true,
+      requests: [],
+      suggestions: [],
+    }).decisions;
+    if (shared === undefined) throw new Error("Expected a shared read.");
+    const truncated = { ...access, decisions: { ...decisions, shared } };
+    rerender(<DecisionsModule subject={subject} decisionAccess={truncated} />);
+    expect(await screen.findByText(decision.text)).toBeVisible();
+    expect(listDecisions).toHaveBeenCalledWith(pendingIds.codeThread, expect.any(AbortSignal));
+    rerender(
+      <DecisionsModule subject={{ ...subject, hostId: "paired" }} decisionAccess={truncated} />,
+    );
+    expect(screen.getByText("Decisions unavailable")).toBeVisible();
+    expect(screen.queryByText(decision.text)).toBeNull();
+    expect(listDecisions).toHaveBeenCalledOnce();
+  });
+
+  it("keeps matching thread IDs on paired computers separate and sends no answers locally", async () => {
+    const { access } = setup();
+    const user = userEvent.setup();
+    const host = { hostId: "paired", computer: "Office", request: decision, readOnly: false };
+    const paired = {
+      asks: [host, { ...host, hostId: "offline", computer: "Laptop", readOnly: true }],
+      onOpen: vi.fn(),
+    };
+    const subject = { threadId: pendingIds.codeThread, mode: "code", hostId: "paired" } as const;
+    const shared = access.decisions.shared;
+    if (!shared) throw new Error("Expected a shared read.");
+    expect(decisionCount(shared.read, access.decisions.now, subject, paired.asks)).toBe(1);
+    expect(
+      decisionCount(
+        shared.read,
+        access.decisions.now,
+        { ...subject, hostId: "offline" },
+        paired.asks,
+      ),
+    ).toBe(0);
+    expect(inboxNeedsYouCount(shared.read, [], access.decisions.now, [...paired.asks, host])).toBe(
+      3,
+    );
+    const { rerender } = render(
+      <DecisionsModule subject={subject} decisionAccess={{ ...access, paired }} />,
+    );
+    expect(screen.getByText("Office")).toBeVisible();
+    expect(screen.getByText(decision.threadTitle)).toBeVisible();
+    expect(screen.queryByText("Reply")).toBeNull();
+    expect(screen.queryByText(suggestion.text)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(paired.onOpen).toHaveBeenCalledWith("paired", pendingIds.codeThread);
+    rerender(
+      <DecisionsModule
+        subject={{ ...subject, hostId: "offline" }}
+        decisionAccess={{ ...access, paired }}
+      />,
+    );
+    expect(screen.getByText("Not connected")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open thread" })).toBeNull();
+    expect(screen.queryByText(decision.text)).toBeNull();
+  });
+
+  it("clears stale results on scope change and distinguishes refusal from an empty queue", async () => {
+    const client = {
+      list: vi.fn(),
+      listDecisions: vi
+        .fn()
+        .mockResolvedValueOnce({
+          requests: [decision],
+          suggestions: [suggestion],
+          truncated: false,
+        })
+        .mockRejectedValueOnce(new Error("Unavailable")),
+    };
+    const { result, rerender } = renderHook(
+      (workspace: string) =>
+        usePendingRequests(client, { feedRevision: 0, settings: "code", workspace }, "window"),
+      { initialProps: "one" },
+    );
+    await waitFor(() =>
+      expect(result.current.read).toMatchObject({ status: "ready", suggestions: [suggestion] }),
+    );
+    rerender("two");
+    await waitFor(() =>
+      expect(result.current.read).toMatchObject({
+        status: "ready",
+        unavailable: true,
+        requests: [],
+      }),
+    );
+    expect(client.list).not.toHaveBeenCalled();
+  });
+});

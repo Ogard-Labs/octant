@@ -1,14 +1,36 @@
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type { OctantMode } from "@octant/contracts/modes";
+import type {
+  DecisionSuggestion,
+  ThreadPendingRequest,
+  WaitingAsk,
+} from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { InboxNavigationContext } from "./inboxNavigation";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
+import type { DecisionAccess, PairedDecisions } from "../decisions/decisionAccess";
+import {
+  decisionGroups,
+  DecisionRequestCard,
+  DecisionSections,
+  PairedDecisionCards,
+} from "../decisions/DecisionsView";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
@@ -33,7 +55,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { useMinuteTick } from "../polling/useMinuteTick";
+import { useMinuteNow, useMinuteTick } from "../polling/useMinuteTick";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   assignedLinearIssueState,
@@ -42,9 +64,12 @@ import {
   INBOX_FILTERS,
   assignedWorkSeenKey,
   groupInboxByProject,
+  inboxAskItem,
   inboxAttentionMeta,
   inboxFilterCounts,
+  inboxRequestItem,
   inboxWaitingItems,
+  inboxThreadKey,
   linearIssueSeenKey,
   matchesInboxFilter,
   unseenAssignedItemCount,
@@ -69,7 +94,7 @@ export interface InboxDecisionSource extends PendingRequestRowsSource {
    * Opens the thread, where Reply… lets the person type their own answer; for a
    * waiting subagent, opens the thread's Agents tool on that subagent.
    */
-  readonly onOpenThread: (request: ThreadPendingRequest) => void;
+  readonly onOpenThread: (request: ThreadPendingRequest | DecisionSuggestion) => void;
   /** Opens the thread of an ask a host service holds, where its own card answers it. */
   readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
 }
@@ -77,6 +102,8 @@ export interface InboxDecisionSource extends PendingRequestRowsSource {
 export interface InboxViewProps {
   readonly attentionItems: ReadonlyArray<InboxAttentionItem>;
   readonly decisions?: InboxDecisionSource;
+  /** The window-wide read includes earlier turns, suggestions and paired hosts. */
+  readonly decisionAccess?: DecisionAccess;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
   readonly onClose: () => void;
   /** Absent while the GitHub issues read is not connected; hides the section. */
@@ -111,17 +138,20 @@ type LinearSection =
  * still render.
  */
 export function InboxView(props: InboxViewProps) {
+  const navigation = useContext(InboxNavigationContext);
+  const body = useRef<HTMLDivElement>(null);
+  const restoreScroll = useRef(navigation?.position?.scrollTop);
   const [github, setGithub] = useState<GithubSection>({ kind: "loading" });
   const [linear, setLinear] = useState<LinearSection>({ kind: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [filter, setFilter] = useState<InboxFilter>("all");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filter, setFilter] = useState<InboxFilter>(navigation?.position?.filter ?? "all");
+  const [filtersOpen, setFiltersOpen] = useState(navigation?.position?.filtersOpen ?? false);
   // The bar Filter shows is named by Filter's aria-controls, one per tab.
   const filtersId = useId();
   // GitHub and Linear filter to what the person has not opened yet; Needs you
   // keeps its own filters. Every tab has the same Filter beside its tabs.
   const [unseenOnly, setUnseenOnly] = useState(false);
-  const [chosenRequest, setChosenRequest] = useState<string>();
+  const [chosenRequest, setChosenRequest] = useState(navigation?.position?.current);
   const [tab, setTab] = useState("Needs you");
   const seenKeys = useSeenInboxKeys();
   const loadGithub = props.loadAssignedGithubWork;
@@ -211,7 +241,26 @@ export function InboxView(props: InboxViewProps) {
   }
 
   const externalSectionsPresent = loadGithub !== undefined || loadLinear !== undefined;
-  const decisions = props.decisions;
+  const now = useMinuteNow(props.decisionAccess?.decisions.now ?? 0);
+  const source = props.decisionAccess?.decisions ?? props.decisions;
+  const decisions: InboxDecisionSource | undefined = source && {
+    ...source,
+    now: props.decisionAccess ? now : source.now,
+    onOpenThread: fromInbox(source.onOpenThread),
+    ...(source.onOpenAsk ? { onOpenAsk: fromInbox(source.onOpenAsk) } : {}),
+  };
+  const access =
+    props.decisionAccess && decisions
+      ? {
+          ...props.decisionAccess,
+          decisions,
+          onOpenSource: fromInbox(props.decisionAccess.onOpenSource),
+        }
+      : undefined;
+  const read = access?.decisions.shared?.read;
+  const unavailable = read?.status === "ready" && read.unavailable;
+  const truncated = read?.status === "ready" && read.truncated;
+  const rows = usePendingRequestRows(decisions);
   const {
     rows: requestRows,
     answer,
@@ -221,31 +270,43 @@ export function InboxView(props: InboxViewProps) {
     answerAsk,
     offerLostInRestart,
     refresh,
-  } = usePendingRequestRows(decisions);
+  } = rows;
+  const loading = access !== undefined && requestRows === undefined;
+  useLayoutEffect(() => {
+    if (loading || restoreScroll.current === undefined || !body.current) return;
+    body.current.scrollTop = restoreScroll.current;
+    restoreScroll.current = undefined;
+  }, [loading]);
   const workflowRuns = useWorkflowRunsAccess();
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
-  const decisionRows = (requestRows ?? []).filter(
+  const decisionRows = (unavailable ? [] : (requestRows ?? [])).filter(
     (entry) =>
+      access !== undefined ||
       entry.request.kind === "question" ||
       entry.request.kind === "decision" ||
       isFindOnlyPendingRequest(entry.request),
   );
   // A thread whose agent waits on its own approval or question is listed once,
   // as that request, rather than again as the thread's attention signal for it.
-  const approving = threadsWith(decisionRows, isLeadApprovalPendingRequest);
+  const approving = threadsWith(
+    decisionRows,
+    (request) => request.kind === "approval" || isLeadApprovalPendingRequest(request),
+  );
   const asking = threadsWith(
     decisionRows,
     (request) => request.kind === "question" || isLeadQuestionPendingRequest(request),
   );
-  // A finished turn that closed with a decision is already listed as that
-  // decision, so it is not listed again under Finished.
-  const deciding = threadsWith(decisionRows, (request) => request.kind === "decision");
+  // Only a current decision accounts for the latest finished turn.
+  const deciding = threadsWith(
+    decisionRows,
+    (request) => request.kind === "decision" && !request.historical,
+  );
   const attentionItems = props.attentionItems.filter(
     (item) =>
-      !(item.signal.reason === "approval-required" && approving.has(item.signal.threadId)) &&
-      !(item.signal.reason === "question-asked" && asking.has(item.signal.threadId)) &&
-      !(item.signal.reason === "turn-finished" && deciding.has(item.signal.threadId)),
+      !(item.signal.reason === "approval-required" && approving.has(inboxThreadKey(item.signal))) &&
+      !(item.signal.reason === "question-asked" && asking.has(inboxThreadKey(item.signal))) &&
+      !(item.signal.reason === "turn-finished" && deciding.has(inboxThreadKey(item.signal))),
   );
 
   const waiting = [
@@ -268,8 +329,43 @@ export function InboxView(props: InboxViewProps) {
       decisions?.now ?? 0,
       decisions === undefined ? [] : asks,
     ),
-  ];
-  const counts = inboxFilterCounts(waiting);
+  ].filter((item) => access === undefined || !item.deferred);
+  // Open requests belong in their Project, next to the threads waiting for
+  // attention. Keep suggestions and snoozed items in their own sections.
+  const sections =
+    access === undefined || unavailable ? [] : decisionGroups(access.decisions, rows);
+  const suggestions = sections.find(({ title }) => title === "Suggested")?.items.length ?? 0;
+  const visibleSections = sections.filter(({ title }) =>
+    title === "Suggested"
+      ? filter === "all" || filter === "decide"
+      : title === "Later" && filter === "all",
+  );
+  const pairedOpen = (access?.paired?.asks ?? [])
+    .filter(({ readOnly }) => !readOnly)
+    .map((ask) => ({
+      ask,
+      item:
+        "askId" in ask.request
+          ? inboxAskItem(ask.request)
+          : inboxRequestItem({ request: ask.request, unlisted: false }, now),
+    }))
+    .filter(({ item }) => !item.deferred);
+  const pairedSource = access?.paired;
+  const paired: PairedDecisions | undefined = pairedSource && {
+    asks:
+      filter === "all"
+        ? pairedSource.asks
+        : pairedOpen.filter(({ item }) => matchesInboxFilter(item, filter)).map(({ ask }) => ask),
+    onOpen(hostId, threadId) {
+      remember("code", threadId, hostId);
+      pairedSource.onOpen(hostId, threadId);
+    },
+  };
+  const counts = inboxFilterCounts(
+    [...waiting, ...pairedOpen.map(({ item }) => item)],
+    suggestions,
+  );
+  const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -304,6 +400,25 @@ export function InboxView(props: InboxViewProps) {
       : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
+  function remember(mode: OctantMode, threadId: string, pairedHostId?: string) {
+    navigation?.visit({
+      mode,
+      threadId,
+      ...(pairedHostId === undefined ? {} : { pairedHostId }),
+      position: { filter, filtersOpen, current, scrollTop: body.current?.scrollTop ?? 0 },
+    });
+  }
+
+  // The Decisions panel shares the same source. Only Inbox rows start a return trip.
+  function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
+    open: (row: T) => void,
+  ) {
+    return (row: T) => {
+      remember(row.mode, row.threadId);
+      open(row);
+    };
+  }
+
   // A page left open past midnight must change its date, in a remote window
   // too, which has no decision source and so no app clock. The page keeps its
   // own minute tick, cleared on unmount.
@@ -313,6 +428,7 @@ export function InboxView(props: InboxViewProps) {
   return (
     <Surface
       ariaLabel="Inbox"
+      bodyRef={body}
       className="inbox-page"
       header={
         <SurfaceHeader
@@ -320,7 +436,14 @@ export function InboxView(props: InboxViewProps) {
           title="Inbox"
           {...(counts.all === 0
             ? {}
-            : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
+            : {
+                detail: inboxStateSentence(
+                  counts.all,
+                  counts.urgent,
+                  today.getTime(),
+                  access === undefined ? "thread" : "item",
+                ),
+              })}
         />
       }
     >
@@ -369,11 +492,14 @@ export function InboxView(props: InboxViewProps) {
                 <OctantStatusDot small tone="accent" className="work-list__active-dot" />
               )}
             </OctantButton>
-            {externalSectionsPresent ? (
+            {externalSectionsPresent || access !== undefined ? (
               <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"} side="top">
                 <OctantIconButton
                   label={refreshing ? "Refreshing…" : "Refresh"}
-                  onClick={() => setRefreshNonce((nonce) => nonce + 1)}
+                  onClick={() => {
+                    if (access !== undefined) refresh();
+                    setRefreshNonce((nonce) => nonce + 1);
+                  }}
                   title=""
                   type="button"
                 >
@@ -407,12 +533,25 @@ export function InboxView(props: InboxViewProps) {
           actionsId={filtersBarId("Needs you")}
           label="Needs you"
         >
+          {unavailable ? (
+            <OctantEmpty
+              state="warning"
+              title="Could not load decisions"
+              action={{ label: "Try again", onClick: refresh }}
+            />
+          ) : loading ? (
+            <OctantEmpty state="loading" title="Loading decisions" />
+          ) : truncated ? (
+            <OctantAlert layout="row" tone="warning">
+              More decisions are waiting. Resolve an item to see more.
+            </OctantAlert>
+          ) : null}
           {!offerLostInRestart ? null : (
             <p className="oct-row-detail inbox-card__note" role="status">
               {OFFER_RESTART_NOTICE}
             </p>
           )}
-          {groups.length === 0 ? (
+          {groups.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
             <div className="surface-page-empty">
               <OctantEmpty
                 icon={<Inbox size={20} />}
@@ -479,27 +618,48 @@ export function InboxView(props: InboxViewProps) {
                 <ul className="surface-list">
                   {group.items.map((item) =>
                     item.kind === "request" ? (
-                      <li className="surface-row inbox-row" key={item.key}>
-                        <PendingRequestRow
-                          presentation="inbox"
-                          onShowChoices={
-                            item.key !== current && choices.has(item.key)
-                              ? () => setChosenRequest(item.key)
-                              : undefined
-                          }
-                          coordinatorTitle={decisions?.coordinatorTitles?.get(
-                            String(item.entry.request.threadId),
-                          )}
-                          onDefer={defer}
-                          now={decisions?.now ?? 0}
-                          onAnswer={answer}
-                          onOpenThread={(request) => decisions?.onOpenThread(request)}
-                          projectName={decisions?.projectNames.get(
-                            String(item.entry.request.projectId),
-                          )}
-                          request={item.entry.request}
-                          settled={item.entry.unlisted}
-                        />
+                      <li
+                        className={
+                          access
+                            ? "surface-row inbox-row decisions-view__card"
+                            : "surface-row inbox-row"
+                        }
+                        key={item.key}
+                      >
+                        {access ? (
+                          <DecisionRequestCard
+                            {...access}
+                            entry={item.entry}
+                            projectInHeading={group.items.length > 1}
+                            rows={rows}
+                            onShowChoices={
+                              item.key !== current && choices.has(item.key)
+                                ? () => setChosenRequest(item.key)
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          <PendingRequestRow
+                            presentation="inbox"
+                            onShowChoices={
+                              item.key !== current && choices.has(item.key)
+                                ? () => setChosenRequest(item.key)
+                                : undefined
+                            }
+                            coordinatorTitle={decisions?.coordinatorTitles?.get(
+                              String(item.entry.request.threadId),
+                            )}
+                            onDefer={defer}
+                            now={decisions?.now ?? 0}
+                            onAnswer={answer}
+                            onOpenThread={(request) => decisions?.onOpenThread(request)}
+                            projectName={decisions?.projectNames.get(
+                              String(item.entry.request.projectId),
+                            )}
+                            request={item.entry.request}
+                            settled={item.entry.unlisted}
+                          />
+                        )}
                       </li>
                     ) : item.kind === "workflow" ? (
                       <li className="surface-row inbox-row" key={item.key}>
@@ -538,7 +698,10 @@ export function InboxView(props: InboxViewProps) {
                       <li className="surface-row inbox-row" key={item.key}>
                         <OctantButton
                           className="inbox-view__row"
-                          onClick={() => props.onOpenThread(item.item.signal)}
+                          onClick={() => {
+                            remember(item.item.signal.source, item.item.signal.threadId);
+                            props.onOpenThread(item.item.signal);
+                          }}
                           type="button"
                           variant="bare"
                         >
@@ -557,6 +720,14 @@ export function InboxView(props: InboxViewProps) {
               </section>
             ))
           )}
+          {access && showSections ? (
+            <div className="decisions-view">
+              <DecisionSections {...access} groups={visibleSections} rows={rows} />
+              {paired && paired.asks.length > 0 ? (
+                <PairedDecisionCards paired={paired} now={now} />
+              ) : null}
+            </div>
+          ) : null}
         </InboxCard>
         <div className="inbox-page__side">
           {loadGithub === undefined ? null : (
@@ -883,14 +1054,19 @@ function InboxCard(props: {
  * line: the card below already says nothing is there, so the header would say
  * it twice.
  */
-export function inboxStateSentence(waiting: number, urgent: number, now: number): string {
+export function inboxStateSentence(
+  waiting: number,
+  urgent: number,
+  now: number,
+  noun: "thread" | "item" = "thread",
+): string {
   const date = new Intl.DateTimeFormat(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(now);
   const state =
-    waiting === 1 ? "1 thread is waiting on you." : `${waiting} threads are waiting on you.`;
+    waiting === 1 ? `1 ${noun} is waiting on you.` : `${waiting} ${noun}s are waiting on you.`;
   return urgent === 0 ? `${date} · ${state}` : `${date} · ${state} ${urgent} urgent.`;
 }
 
@@ -900,6 +1076,6 @@ function threadsWith(
   matches: (request: ThreadPendingRequest) => boolean,
 ): ReadonlySet<string> {
   return new Set(
-    rows.filter((entry) => matches(entry.request)).map((entry) => String(entry.request.threadId)),
+    rows.filter((entry) => matches(entry.request)).map((entry) => inboxThreadKey(entry.request)),
   );
 }

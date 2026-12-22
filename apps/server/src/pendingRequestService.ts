@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
 import type { PrincipalKind } from "@octant/domain/remote-access-policy";
-import type { PendingQuestionDeferral, WaitingAsk } from "@octant/contracts/pending-requests";
+import type {
+  DecisionResolved,
+  DecisionSuggestion,
+  PendingQuestionDeferral,
+  ResolveDecision,
+  WaitingAsk,
+} from "@octant/contracts/pending-requests";
 import {
   decodePendingRequestList,
   MAX_PENDING_REQUESTS,
@@ -14,7 +20,12 @@ import {
 } from "@octant/contracts";
 import { enabledModes } from "@octant/domain";
 import { actsAsHostPerson } from "@octant/domain/remote-access-policy";
-import type { ClientPrincipal } from "./clientPrincipal";
+import { principalAuthorityKind, type ClientPrincipal } from "./clientPrincipal";
+import {
+  DecisionHistory,
+  decisionKeyFor,
+  type DecisionHistoryRead,
+} from "./turnDecisions/decisionHistory";
 
 /**
  * Who reads the list: a window of this computer or a paired device, by the
@@ -30,6 +41,8 @@ export interface PendingRequestReader {
 
 export interface PendingRequestSources {
   readonly deferrals?: {
+    readonly resolved?: (key: string) => boolean;
+    readonly resolve?: (change: DecisionResolved, actor?: EventActor) => void;
     readonly read: (key: string) => string | undefined;
     readonly record: (change: PendingQuestionDeferral, actor?: EventActor) => void;
   };
@@ -47,11 +60,18 @@ export interface PendingRequestSources {
   readonly now?: () => number;
   readonly readSettings: () => ProductSurfaceSettings;
   /** Work requests this window could answer, under the Work request service's own access check. */
-  readonly work: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
+  readonly work: (
+    windowId: WindowId,
+    history?: DecisionHistoryRead,
+  ) => Promise<ReadonlyArray<PendingRequest>>;
   /** Code requests this window could answer, under the scope the Code answer commands pass. */
-  readonly code: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
+  readonly code: (
+    windowId: WindowId,
+    history?: DecisionHistoryRead,
+  ) => Promise<ReadonlyArray<PendingRequest>>;
   /** Chat questions a running attempt is parked on; Chat has no per-window authority. */
   readonly chat: () => ReadonlyArray<PendingRequest>;
+  readonly chatSuggestions?: (threadId?: string) => ReadonlyArray<DecisionSuggestion>;
   /**
    * Subagents, and the agent itself, waiting on the person in a thread this
    * window can open. These rows carry no answer: they find the request, and
@@ -92,6 +112,7 @@ export interface PendingRequestSources {
  */
 export class PendingRequestService {
   readonly #sources: PendingRequestSources;
+  readonly #history = new DecisionHistory();
 
   constructor(sources: PendingRequestSources) {
     this.#sources = sources;
@@ -99,29 +120,48 @@ export class PendingRequestService {
 
   async defer(
     windowId: WindowId,
-    change: PendingQuestionDeferral,
+    change: PendingQuestionDeferral | ResolveDecision,
     current: () => boolean,
     actor?: EventActor,
+    principal?: ClientPrincipal,
   ): Promise<boolean> {
-    if (this.#sources.deferrals === undefined) return false;
+    const attention = this.#sources.deferrals;
+    const kind = principal === undefined ? "local-window" : principalAuthorityKind(principal);
+    if (attention === undefined || !actsAsHostPerson(kind)) return false;
     if (
+      "until" in change &&
       change.until !== null &&
       (!Number.isFinite(Date.parse(change.until)) ||
         Date.parse(change.until) <= (this.#sources.now?.() ?? Date.now()))
     )
       return false;
-    const list = await this.list(windowId);
-    if (
-      !current() ||
-      !list.requests.some(
+    const list = await this.list(
+      windowId,
+      kind,
+      principal,
+      false,
+      change.threadId,
+      false,
+      change.threadId !== undefined,
+      "outcome" in change && change.outcome === "answered" ? change.key : undefined,
+    );
+    if (!current() || attention.resolved?.(change.key)) return false;
+    const modes = enabledModes(this.#sources.readSettings());
+    const visible =
+      list.requests.some(
         (request) =>
-          (request.kind === "question" || request.kind === "decision") &&
+          (request.kind === "decision" || ("until" in change && request.kind === "question")) &&
           request.deferralKey === change.key &&
-          enabledModes(this.#sources.readSettings()).includes(request.mode),
-      )
-    )
-      return false;
-    this.#sources.deferrals.record(change, actor);
+          modes.includes(request.mode),
+      ) ||
+      list.suggestions?.some((row) => row.deferralKey === change.key && modes.includes(row.mode));
+    if (!visible) return false;
+    if ("outcome" in change) {
+      if (attention.resolve === undefined) return false;
+      attention.resolve({ key: change.key, outcome: change.outcome }, actor);
+    } else {
+      attention.record({ key: change.key, until: change.until }, actor);
+    }
     return true;
   }
 
@@ -132,6 +172,8 @@ export class PendingRequestService {
     imageOffersOnly = false,
     threadId?: string,
     readsWorkflowQuestions = false,
+    readsDecisions = false,
+    answeringKey?: string,
   ): Promise<PendingRequestList> {
     const modes = enabledModes(this.#sources.readSettings());
     const reader: PendingRequestReader = {
@@ -139,9 +181,22 @@ export class PendingRequestService {
       scopeId: windowId,
       ...(principal === undefined ? {} : { principal }),
     };
+    const history: DecisionHistoryRead | undefined =
+      readsDecisions && actsAsHostPerson(readerKind)
+        ? {
+            history: this.#history,
+            suggestions: [],
+            ...(threadId === undefined ? {} : { threadId }),
+            ...(answeringKey === undefined ? {} : { answeringKey }),
+          }
+        : undefined;
     const [work, code, children, waiting, workflowQuestions] = await Promise.all([
-      modes.includes("work") ? this.#sources.work(windowId) : [],
-      this.#sources.code(windowId),
+      modes.includes("work")
+        ? history === undefined
+          ? this.#sources.work(windowId)
+          : this.#sources.work(windowId, history)
+        : [],
+      history === undefined ? this.#sources.code(windowId) : this.#sources.code(windowId, history),
       this.#sources.children(reader),
       this.#sources.asks?.(reader, imageOffersOnly) ?? [],
       // A question is the person's to answer and an older reader cannot decode
@@ -163,6 +218,30 @@ export class PendingRequestService {
           left.askId.localeCompare(right.askId),
       );
     const chat = modes.includes("chat") ? this.#sources.chat() : [];
+    const attention = this.#sources.deferrals;
+    const now = this.#sources.now?.() ?? Date.now();
+    const deferred = (key: string) => {
+      const until = attention?.read(key);
+      return until !== undefined && Date.parse(until) > now ? { deferredUntil: until } : {};
+    };
+    const suggestions =
+      history === undefined
+        ? []
+        : [
+            ...history.suggestions,
+            ...(modes.includes("chat") ? (this.#sources.chatSuggestions?.(threadId) ?? []) : []),
+          ]
+            .filter(
+              (row) =>
+                (threadId === undefined || row.threadId === threadId) &&
+                modes.includes(row.mode) &&
+                !attention?.resolved?.(row.deferralKey),
+            )
+            .sort(
+              (a, b) =>
+                b.requestedAt.localeCompare(a.requestedAt) ||
+                a.deferralKey.localeCompare(b.deferralKey),
+            );
     const oldestFirst = [
       ...work,
       ...code,
@@ -171,15 +250,23 @@ export class PendingRequestService {
       ...workflowQuestions.filter((request) => modes.includes(request.mode)),
     ]
       .filter(inThread)
+      .filter(
+        (row) =>
+          row.kind !== "decision" ||
+          (!attention?.resolved?.(deferralKeyOf(row)) &&
+            (!row.historical || history !== undefined)),
+      )
       .sort(
         (left, right) =>
+          Number(left.kind === "decision" && left.historical === true) -
+            Number(right.kind === "decision" && right.historical === true) ||
           left.requestedAt.localeCompare(right.requestedAt) ||
           requestKey(left).localeCompare(requestKey(right)),
       );
     return decodePendingRequestList({
       requests: oldestFirst.slice(0, MAX_PENDING_REQUESTS).map((request) => {
         const review =
-          request.kind === "decision"
+          request.kind === "decision" && !request.historical
             ? this.#sources.reviews?.reviewFor(deferralKeyOf(request), request)
             : undefined;
         const reviewed = review === undefined ? request : { ...request, review };
@@ -189,16 +276,19 @@ export class PendingRequestService {
         )
           return reviewed;
         const deferralKey = deferralKeyOf(request);
-        const until = this.#sources.deferrals.read(deferralKey);
-        return {
-          ...reviewed,
-          deferralKey,
-          ...(until !== undefined && Date.parse(until) > (this.#sources.now?.() ?? Date.now())
-            ? { deferredUntil: until }
-            : {}),
-        };
+        return { ...reviewed, deferralKey, ...deferred(deferralKey) };
       }),
-      truncated: oldestFirst.length > MAX_PENDING_REQUESTS,
+      truncated:
+        oldestFirst.length > MAX_PENDING_REQUESTS ||
+        suggestions.length > MAX_PENDING_REQUESTS ||
+        asks.length > MAX_PENDING_REQUESTS,
+      ...(suggestions.length === 0
+        ? {}
+        : {
+            suggestions: suggestions
+              .slice(0, MAX_PENDING_REQUESTS)
+              .map((row) => ({ ...row, ...deferred(row.deferralKey) })),
+          }),
       // Absent when nothing waits, so the list reads as it did before asks.
       ...(asks.length === 0 ? {} : { asks: asks.slice(0, MAX_PENDING_REQUESTS) }),
       ...(this.#sources.offerHostRun === undefined
@@ -225,13 +315,7 @@ function deferralKeyOf(request: PendingRequest): string {
   // A decision is the ask of one finished turn and never changes, while its
   // answer authority follows the thread's current model. So its identity is
   // the turn that asked, and a later turn's decision starts undeferred.
-  if (request.kind === "decision") {
-    const turn =
-      request.mode === "code" ? String(request.answer.operationId) : String(request.answer.turnId);
-    return createHash("sha256")
-      .update(`decision:${request.mode}:${String(request.threadId)}:${turn}`)
-      .digest("hex");
-  }
+  if (request.kind === "decision") return decisionKeyFor(request);
   // Identity, choices, version and authority context participate. A changed
   // request cannot inherit a former question's attention preference.
   return createHash("sha256").update(JSON.stringify(request)).digest("hex");

@@ -42,6 +42,7 @@ import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
 } from "../pendingRequests/pendingRequests";
+import type { DecisionAccess } from "../decisions/decisionAccess";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
@@ -211,6 +212,7 @@ export interface ReaderPagesContainerProps {
   readonly hostBridge?: OctantHostBridge;
   readonly imageLibraryOpen: boolean;
   readonly imageProfiles: WorkspaceRailLayersProps["imageProfiles"];
+  readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReturnType<typeof buildInboxAttentionItems>;
   readonly inboxOpen: boolean;
   /** Present while the To-dos page is open. */
@@ -620,7 +622,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             now,
             onOpenThread: (request) => {
               actions.setInboxOpen(false);
-              if (isChildPendingRequest(request)) actions.openSubagentRequest(request);
+              if ("kind" in request && isChildPendingRequest(request))
+                actions.openSubagentRequest(request);
               else if (request.mode === "work") actions.selectWorkThread(String(request.threadId));
               else if (request.mode === "code") actions.selectCodeThread(String(request.threadId));
               else actions.selectChatThread(String(request.threadId));
@@ -935,6 +938,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(reviewPageProps === undefined ? {} : { reviewPage: reviewPageProps })}
         onCloseInbox={() => actions.setInboxOpen(false)}
         inboxAttentionItems={inboxAttentionItems}
+        {...(props.decisionAccess === undefined ? {} : { decisionAccess: props.decisionAccess })}
         {...(inboxDecisions === undefined ? {} : { inboxDecisions })}
         onOpenInboxThread={(signal) => {
           actions.setInboxOpen(false);

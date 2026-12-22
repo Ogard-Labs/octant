@@ -337,7 +337,8 @@ import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { visibleModeOf } from "./shell/workKind";
-import { useWindowHistory, type WindowPage, type WindowPlace } from "./shell/windowHistory";
+import type { WindowPage, WindowPlace } from "./shell/windowHistory";
+import { InboxNavigationContext, useInboxNavigation } from "./inbox/inboxNavigation";
 import {
   FirstPartyPluginsEffectiveContext,
   useHostFirstPartyPluginsEffective,
@@ -832,6 +833,15 @@ import type {
 import { answerPendingRequest, type ChildPendingRequest } from "./pendingRequests/pendingRequests";
 import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequests";
 import { usePendingRequests } from "./palette/usePendingRequests";
+import {
+  createDecisionAccess,
+  currentPendingRead,
+  decisionCount,
+  decisionWakeTimes,
+  inboxNeedsYouCount,
+} from "./decisions/decisionAccess";
+import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
+import { useDebouncedValue } from "./lib/useDebouncedValue";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import {
   createLazyWorkflowRunsAccess,
@@ -2884,7 +2894,7 @@ function LaunchedShell(
   // card sends it; the palette adds no route of its own.
   const answerNeedsYouDecision = (request: DecisionPendingRequest, option: string): void => {
     void answerPendingRequest(
-      { chatClient, codeClient, workRequestClient, workTurnClient },
+      { chatClient, codeClient, pendingRequestClient, workRequestClient, workTurnClient },
       request,
       { kind: "choice", label: option },
     ).then((outcome) => {
@@ -4108,12 +4118,22 @@ function LaunchedShell(
     () => pendingRequestWorkspaceScopeKey(controller.workspace),
     [controller.workspace],
   );
-  const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
-    feedRevision:
-      machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
-    settings: pendingRequestSettingsKey,
-    workspace: pendingRequestWorkspaceKey,
-  });
+  const settledChatRevision = useDebouncedValue(machineChanges.chatNavigation, 350);
+  const decisionRevision =
+    settledChatRevision +
+    machineChanges.workNavigation +
+    machineChanges.codeNavigation +
+    machineChanges.toolApprovals;
+  const decisionRead = usePendingRequestRead(
+    pendingRequestClient,
+    {
+      feedRevision: decisionRevision,
+      settings: pendingRequestSettingsKey,
+      workspace: pendingRequestWorkspaceKey,
+    },
+    "window",
+  );
+  const windowPendingRequestRead = useMemo(() => currentPendingRead(decisionRead), [decisionRead]);
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
     mode: visibleModeOf(activeMode),
@@ -4171,9 +4191,6 @@ function LaunchedShell(
     githubAvailable: githubIssuesReadAvailable,
     linearAvailable: linearIssuesRead,
   });
-  // The rail counts what the Inbox marks new: threads that need the person and
-  // unseen GitHub and Linear rows.
-  const inboxCount = threadsNeedingYouCount + inboxAssignedWork.unseenCount;
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
@@ -7644,7 +7661,29 @@ function LaunchedShell(
       workNavigation.navigation,
     ],
   );
-  const snoozeClockNow = useSnoozeClock(snoozeUntil);
+  const snoozeClockNow = useSnoozeClock([
+    ...snoozeUntil,
+    ...decisionWakeTimes(decisionRead.read, otherComputerAsks),
+  ]);
+  const inboxCount = useMemo(
+    () =>
+      inboxNeedsYouCount(
+        decisionRead.read,
+        attentionSignals,
+        snoozeClockNow.getTime(),
+        otherComputerAsks,
+        watchedThreadId === undefined ? undefined : { mode: activeMode, threadId: watchedThreadId },
+      ) + inboxAssignedWork.unseenCount,
+    [
+      activeMode,
+      watchedThreadId,
+      attentionSignals,
+      decisionRead.read,
+      inboxAssignedWork.unseenCount,
+      otherComputerAsks,
+      snoozeClockNow,
+    ],
+  );
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
     // still in the list; an archived one leaves the worker an ordinary row.
@@ -8288,6 +8327,7 @@ function LaunchedShell(
       openImageLibrary,
       openHome,
       openInbox,
+      openDecisions,
       openTodos,
       openLinearIssues,
       openLinkInApp,
@@ -8574,7 +8614,13 @@ function LaunchedShell(
       pendingRequestClient === undefined
         ? undefined
         : {
-            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+            answerClients: {
+              chatClient,
+              codeClient,
+              pendingRequestClient,
+              workRequestClient,
+              workTurnClient,
+            },
             chatRevision: sidebarChatRevision,
             now: snoozeClockNow.getTime(),
             shared: windowPendingRequestRead,
@@ -8762,6 +8808,60 @@ function LaunchedShell(
     sidePanelMaximizable &&
     sidePanelMaximizedFor !== undefined &&
     sidePanelMaximizedFor === maximizeKey;
+  const decisionCoordinators = useMemo(
+    () => coordinatorTitleByWorker(codeController.navigation),
+    [codeController.navigation],
+  );
+  const decisionAccess = useMemo(
+    () =>
+      pendingRequestClient === undefined
+        ? undefined
+        : createDecisionAccess(
+            {
+              answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+              askClients: needsYouAskClients,
+              coordinatorTitles: decisionCoordinators,
+              feedRevision: decisionRevision,
+              now: snoozeClockNow.getTime(),
+              pendingRequestClient,
+              projectNames: workingNowProjectNames,
+              settings: pendingRequestSettingsKey,
+              workspace: pendingRequestWorkspaceKey,
+              shared: decisionRead,
+            },
+            actions,
+            isNarrow || sidePanelMaximized,
+            { asks: otherComputerAsks, onOpen: openPairedComputerThreadLatest },
+          ),
+    [
+      actions,
+      chatClient,
+      codeClient,
+      decisionCoordinators,
+      otherComputerAsks,
+      openPairedComputerThreadLatest,
+      decisionRead,
+      decisionRevision,
+      isNarrow,
+      needsYouAskClients,
+      pendingRequestClient,
+      pendingRequestSettingsKey,
+      pendingRequestWorkspaceKey,
+      sidePanelMaximized,
+      snoozeClockNow,
+      workingNowProjectNames,
+      workRequestClient,
+      workTurnClient,
+    ],
+  );
+  const decisionSubject =
+    decisionAccess !== undefined &&
+    dockThreadKey !== undefined &&
+    dockThreadId !== undefined &&
+    dockThreadHostId !== undefined &&
+    dockToolSurfaces.some((surface) => surface.id === "decisions")
+      ? { mode: activeMode, threadId: String(dockThreadId), hostId: dockThreadHostId }
+      : undefined;
   useEffect(() => {
     if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
       setSidePanelMaximizedFor(undefined);
@@ -8782,15 +8882,14 @@ function LaunchedShell(
   // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
-  // A Chat thread showing a task list offers its tools so the person can open
-  // Tasks; the dock itself opens only once they pick one, which keeps its tab.
-  const dockOffersChatTasks =
+  // Chat offers Decisions and any task list without forcing the dock open.
+  const dockOffersChatTools =
     activeMode === "chat" &&
     dockThreadId !== undefined &&
-    dockThreadShowsTasks &&
+    (dockThreadShowsTasks || pendingRequestClient !== undefined) &&
     !startScreenActive;
   const dockToolButtonsKey = JSON.stringify(
-    dockAvailable || dockOffersChatTasks
+    dockAvailable || dockOffersChatTools
       ? buildDockToolButtons({
           surfaces: dockToolSurfaces,
           unavailable: Object.fromEntries(
@@ -9119,7 +9218,14 @@ function LaunchedShell(
           : { kind: "tab", mode: activeMode, paneId: historyPaneId, tabId: historyTabId },
     [activeMode, historyPage, historyPaneId, historyTabId],
   );
-  const windowHistory = useWindowHistory(currentWindowPlace, restoreWindowPlace);
+  const { history: windowHistory, navigation: inboxNavigation } = useInboxNavigation({
+    current: currentWindowPlace,
+    surface: readerOpen ? undefined : frontSurface,
+    workspace: controller.workspace,
+    paired: pairedThreadToOpenHere,
+    refused: controller.crossContextOffer !== undefined || controller.errorMessage !== undefined,
+    restore: restoreWindowPlace,
+  });
   // Restore the exact underlying layout before running that render's openers.
   // In particular, the issue lists still depend on the active layout.
   const pendingHistoryRestore = useRef<
@@ -10723,6 +10829,17 @@ function LaunchedShell(
   }
   function renameCodeThread(threadId: string, title: string): void {
     void codeController.renameThread(decodeCodeThreadId(threadId), title);
+  }
+
+  function openDecisions() {
+    if (decisionSubject === undefined) return;
+    closeWorkspaceReaders();
+    setSidebarDrawerOpen(false);
+    if (isNarrow && dockSplit.environmentTabId !== undefined) {
+      removeDockTab(dockSplit.environmentTabId);
+    }
+    setEmptyDockDismissed(false);
+    openDockTab("decisions");
   }
 
   function openInbox() {
@@ -12401,6 +12518,9 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
+      ...(decisionSubject === undefined
+        ? []
+        : [{ id: "decisions", label: "Decisions", onOpen: openDecisions }]),
       ...(threadBoardAvailable
         ? [{ id: "thread-board", label: "Board", onOpen: openThreadBoard }]
         : []),
@@ -12825,6 +12945,16 @@ function LaunchedShell(
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
+                  {...(decisionSubject === undefined
+                    ? {}
+                    : {
+                        decisionCount: decisionCount(
+                          decisionRead.read,
+                          snoozeClockNow.getTime(),
+                          decisionSubject,
+                          otherComputerAsks,
+                        ),
+                      })}
                   todosCount={todosCount}
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
@@ -13004,6 +13134,7 @@ function LaunchedShell(
                           imageLibraryOpen={imageLibraryOpen}
                           imageProfiles={imageGenerationProfiles ?? NO_IMAGE_PROFILES}
                           inboxAttentionItems={inboxAttentionItems}
+                          {...(inboxOpen && decisionAccess !== undefined ? { decisionAccess } : {})}
                           inboxOpen={inboxOpen}
                           {...(todosOpen ? { todosPage } : {})}
                           isNarrow={isNarrow}
@@ -13170,6 +13301,7 @@ function LaunchedShell(
                 </div>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
+                    {...(decisionAccess === undefined ? {} : { decisionAccess })}
                     focusedTool={focusedDockTool}
                     actions={actions}
                     splitPrimaryMinimum={dockSplitPrimaryMinimum}
@@ -14457,7 +14589,9 @@ function LaunchedShell(
           : undefined
       }
     >
-      {windowContents}
+      <InboxNavigationContext.Provider value={inboxNavigation}>
+        {windowContents}
+      </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>
   );
 }

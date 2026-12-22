@@ -338,6 +338,10 @@ import {
 import {
   QuestionCircle12Regular,
   QuestionCircle16Regular,
+  QuestionCircle20Regular,
+  QuestionCircle20Filled,
+  QuestionCircle24Regular,
+  QuestionCircle24Filled,
 } from "@fluentui/react-icons/headless/svg/question-circle";
 import { ReOrderDotsVertical16Regular } from "@fluentui/react-icons/headless/svg/re-order-dots-vertical";
 import {
@@ -553,10 +557,16 @@ export const CircleDot = /* @__PURE__ */ makeIcon("circle-dot", {
   12: Record12Regular,
   16: Record16Regular,
 });
-export const CircleHelp = /* @__PURE__ */ makeIcon("circle-help", {
-  12: QuestionCircle12Regular,
-  16: QuestionCircle16Regular,
-});
+export const CircleHelp = /* @__PURE__ */ makeIcon(
+  "circle-help",
+  {
+    12: QuestionCircle12Regular,
+    16: QuestionCircle16Regular,
+    20: QuestionCircle20Regular,
+    24: QuestionCircle24Regular,
+  },
+  { 20: QuestionCircle20Filled, 24: QuestionCircle24Filled },
+);
 export const CirclePause = /* @__PURE__ */ makeIcon("circle-pause", {
   12: PauseCircle12Regular,
   16: PauseCircle16Regular,

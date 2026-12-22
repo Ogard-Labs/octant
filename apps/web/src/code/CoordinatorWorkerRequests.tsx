@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import "../agents/agent-hierarchy.css";
 import "../followUps/follow-up-suggestions.css";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
+import { answeredHereWords } from "../pendingRequests/PendingRequestSlot";
 import { pendingRequestKey, type PendingRequestResponse } from "../pendingRequests/pendingRequests";
 import {
   usePendingRequestRows,
@@ -154,13 +155,6 @@ export function retainedWorkerAsks<T>(
   return new Map([...seen].filter(([key]) => !evicted.has(key)));
 }
 
-/** What an answer given in this row did, in the words its settled row reads. */
-function answeredHere(response: PendingRequestResponse): string {
-  if (response.kind === "approve") return "Approved here";
-  if (response.kind === "deny") return "Denied here";
-  return `Answered here: ${response.label}`;
-}
-
 /**
  * A request this row did not answer leaves the host's list when the person
  * answers it in the worker, in Needs you, or in the card above the composer,
@@ -237,7 +231,7 @@ export function CoordinatorWorkerAskRows(props: {
     const result = await answer(request, response);
     if (result.status === "answered")
       setAnswers((current) =>
-        new Map(current).set(pendingRequestKey(request), answeredHere(response)),
+        new Map(current).set(pendingRequestKey(request), answeredHereWords(response)),
       );
     return result;
   }

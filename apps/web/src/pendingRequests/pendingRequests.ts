@@ -1,3 +1,4 @@
+import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
@@ -26,13 +27,36 @@ export const NEEDS_YOU_ROW_LIMIT = 5;
 export type PendingRequestResponse =
   | { readonly kind: "approve" }
   | { readonly kind: "deny" }
-  | { readonly kind: "choice"; readonly label: string; readonly note?: string };
+  | { readonly kind: "choice"; readonly label: string; readonly note?: string }
+  | { readonly kind: "custom"; readonly text: string };
 
-/** A note rides in the next turn's prompt, so it is bounded like a short message. */
+/** A note or custom answer rides in the next turn's prompt as a short message. */
 export const MAX_DECISION_NOTE_LENGTH = 2_000;
 
-/** The words a decision answer sends: the label, then the note when there is one. */
-function decisionPrompt(response: { readonly label: string; readonly note?: string }): string {
+/** Free text cannot be matched to an option on replay. The host must support
+ * rechecking the decision and recording its exact resolution. */
+export function canSendCustomDecision(
+  request: ThreadPendingRequest,
+  client: PendingRequestClient | undefined,
+): boolean {
+  return (
+    request.kind === "decision" &&
+    request.deferralKey !== undefined &&
+    client?.listDecisions !== undefined &&
+    client.resolveDecision !== undefined
+  );
+}
+
+function decisionPrompt(
+  request: Extract<ThreadPendingRequest, { kind: "decision" }>,
+  response: PendingRequestResponse,
+): string | undefined {
+  if (response.kind === "custom") {
+    const text = response.text.trim();
+    return text.length > 0 && text.length <= MAX_DECISION_NOTE_LENGTH ? text : undefined;
+  }
+  if (response.kind !== "choice" || !request.options.some(({ label }) => label === response.label))
+    return undefined;
   const note = (response.note ?? "").trim().slice(0, MAX_DECISION_NOTE_LENGTH).trim();
   return note.length === 0 ? response.label : `${response.label}\n\n${note}`;
 }
@@ -42,7 +66,7 @@ function decisionPrompt(response: { readonly label: string; readonly note?: stri
  * unreachable. Its message is the one quiet line the row shows.
  */
 export type PendingRequestAnswerResult =
-  | { readonly status: "answered" }
+  | { readonly status: "answered"; readonly resolutionPending?: true }
   | { readonly status: "refused"; readonly message: string };
 
 /** The line a row shows when the host gave no reason of its own. */
@@ -63,6 +87,7 @@ export const NOT_SENT: PendingRequestAnswerResult = {
  * client is here beside its request client.
  */
 export interface PendingRequestAnswerClients {
+  readonly pendingRequestClient?: PendingRequestClient | undefined;
   readonly chatClient: ChatClient;
   readonly codeClient: CodeClient;
   readonly workRequestClient: WorkRequestClient;
@@ -329,7 +354,7 @@ export function pendingRequestChoices(request: ThreadPendingRequest): ReadonlyAr
 
 /**
  * Answer through the mode's existing command with the handle the host listed.
- * A decision's option is sent as the thread's ordinary next turn through the
+ * A decision's answer is sent as the thread's ordinary next turn through the
  * mode's own send command, exactly as the composer would send those words; it
  * asks the host to do nothing else. A refusal is a value, never a throw: the
  * card shows one quiet line and re-reads.
@@ -342,10 +367,51 @@ export async function answerPendingRequest(
   try {
     if (isFindOnlyPendingRequest(request) || approvedOnlyInThread(request)) return NOT_DELIVERED;
     if (request.kind === "decision") {
-      if (response.kind !== "choice") return NOT_DELIVERED;
-      if (!request.options.some((option) => option.label === response.label)) {
-        return NOT_DELIVERED;
+      const words = decisionPrompt(request, response);
+      if (words === undefined) return NOT_DELIVERED;
+      const attention = clients.pendingRequestClient;
+      const key = request.deferralKey;
+      if (response.kind === "custom" && !canSendCustomDecision(request, attention)) return NOT_SENT;
+      if (request.historical && (key === undefined || attention?.listDecisions === undefined))
+        return NOT_SENT;
+      if (key !== undefined && attention?.listDecisions !== undefined) {
+        // A current card can become historical in another window. Never send
+        // its bare answer as a reply to a newer choice.
+        const live = await attention.listDecisions(request.threadId);
+        if (
+          !live.requests.some(
+            (row) =>
+              row.kind === "decision" &&
+              row.threadId === request.threadId &&
+              row.deferralKey === key &&
+              row.historical === request.historical &&
+              (row.deferredUntil === undefined || row.deferredUntil === request.deferredUntil),
+          )
+        )
+          return NOT_SENT;
       }
+      // Replay treats a leading “Regarding” paragraph as a reference to an
+      // earlier card. Scope pasted references to the card being answered.
+      const contextual =
+        request.historical || (response.kind === "custom" && words.startsWith("Regarding “"));
+      const prompt = contextual ? "Regarding “" + request.text + "”\n\n" + words : words;
+      const sent = async (): Promise<PendingRequestAnswerResult> => {
+        let resolved = false;
+        if (key !== undefined && attention?.resolveDecision !== undefined) {
+          try {
+            resolved = await attention.resolveDecision({
+              threadId: request.threadId,
+              key,
+              outcome: "answered",
+            });
+          } catch {
+            // The turn has already started. Never invite a duplicate send.
+          }
+        }
+        return response.kind === "custom" && !resolved
+          ? { status: "answered", resolutionPending: true }
+          : { status: "answered" };
+      };
       if (request.mode === "code") {
         const started = await clients.codeClient.executeOperation({
           kind: "start-provider-turn",
@@ -353,13 +419,10 @@ export async function answerPendingRequest(
           threadId: request.answer.threadId,
           checkoutId: request.answer.checkoutId,
           sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
-          prompt: await clients.codeClient.putEvidence(
-            request.answer.threadId,
-            decisionPrompt(response),
-          ),
+          prompt: await clients.codeClient.putEvidence(request.answer.threadId, prompt),
         });
         if (started.kind === "provider-turn-state" && started.state === "running") {
-          return { status: "answered" };
+          return sent();
         }
         const refusal =
           started.kind === "operation-failed"
@@ -374,13 +437,13 @@ export async function answerPendingRequest(
         requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
         turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
-        prompt: decisionPrompt(response),
+        prompt,
         authority: request.answer.authority,
       });
-      return started.kind === "accepted" ? { status: "answered" } : NOT_SENT;
+      return started.kind === "accepted" ? sent() : NOT_SENT;
     }
     if (request.kind === "approval") {
-      if (response.kind === "choice") return NOT_DELIVERED;
+      if (response.kind !== "approve" && response.kind !== "deny") return NOT_DELIVERED;
       const approved = response.kind === "approve";
       if (request.mode === "work") {
         await clients.workRequestClient.execute({

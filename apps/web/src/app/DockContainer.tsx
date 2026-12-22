@@ -100,6 +100,7 @@ export interface DockOverviewThread {
 }
 
 export interface DockContainerProps {
+  readonly decisionAccess?: import("../decisions/decisionAccess").DecisionAccess;
   readonly actions: Pick<
     ShellActions,
     | "addDockTab"
@@ -478,6 +479,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             if (dockThread.mode === "work") actions.selectWorkThread(dockThread.threadId);
             else if (dockThread.mode === "code") actions.selectCodeThread(dockThread.threadId);
           }}
+          {...(surface === "decisions" && props.decisionAccess
+            ? { decisionAccess: props.decisionAccess }
+            : {})}
           agentRunClient={agentRunClient}
           agentRunSettingsClient={agentRunSettingsClient}
           {...(coordinatorWorkers === undefined
@@ -880,6 +884,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : threadUtility("artifacts")
         }
         tasks={threadUtility("tasks")}
+        decisions={threadUtility("decisions")}
         onClose={actions.closeDock}
         onCloseTab={closeDockTab}
         onCommitWidth={(width) => {

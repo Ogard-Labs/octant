@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octant/domain";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
+import type { DecisionHistoryRead } from "./decisionHistory";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 
 export interface CodeTurnDecisionSources {
@@ -25,6 +26,7 @@ export interface CodeTurnDecisionSources {
    * decision is offered only where its answer could land.
    */
   readonly admitsTurn: (windowId: WindowId, thread: CodeThread) => Promise<boolean>;
+  readonly rewoundTurnIds?: (threadId: CodeThreadId) => ReadonlySet<string>;
   readonly runtimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /**
    * One page of an operation's journaled frames after `afterCursor`, at most
@@ -62,30 +64,59 @@ export class CodeTurnDecisions {
     this.#sources = sources;
   }
 
-  /** The window's open decisions, one per thread at most. The caller orders and bounds them. */
-  async listForWindow(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>> {
+  /** Legacy readers ask only for the latest turn. Decisions opts into the full open set. */
+  async listForWindow(
+    windowId: WindowId,
+    history?: DecisionHistoryRead,
+  ): Promise<ReadonlyArray<PendingRequest>> {
     const pending: PendingRequest[] = [];
     for (const thread of await this.#sources.threads(windowId)) {
-      const open = this.forThread(thread);
-      if (open === undefined || !(await this.#sources.admitsTurn(windowId, thread))) continue;
-      pending.push({
-        mode: "code",
-        kind: "decision",
-        projectId: thread.projectId,
-        threadId: thread.id,
-        threadTitle: thread.title,
-        requestedAt: open.endedAt,
-        text: open.decision.ask,
-        ...(open.decision.why === undefined ? {} : { why: open.decision.why }),
-        ...(open.decision.urgent === true ? { urgent: true } : {}),
-        options: open.decision.options,
-        ...(open.askedBy === undefined ? {} : { askedBy: open.askedBy }),
-        answer: {
-          threadId: thread.id,
-          checkoutId: thread.checkoutId,
-          operationId: open.operationId,
-        },
-      });
+      if (history?.threadId !== undefined && history.threadId !== String(thread.id)) continue;
+      if (history === undefined) {
+        const open = this.forThread(thread);
+        if (open !== undefined && (await this.#sources.admitsTurn(windowId, thread))) {
+          pending.push(
+            codeDecisionRow(thread, open.operationId, open.endedAt, open.decision, open.askedBy),
+          );
+        }
+        continue;
+      }
+      if (
+        thread.lifecycle !== "active" ||
+        thread.completedAt !== undefined ||
+        thread.markedDoneAt !== undefined ||
+        thread.snooze !== undefined ||
+        !(await this.#sources.admitsTurn(windowId, thread))
+      )
+        continue;
+      const turns = this.#activeWorks(thread.id, this.#sources.runtimeWorks(thread.id))
+        .filter(({ work }) => work.kind === "provider-turn")
+        .toSorted((a, b) => a.firstSequence - b.firstSequence)
+        .flatMap(({ work }) => {
+          let id: CodeOperationId;
+          try {
+            id = decodeCodeOperationId(String(work.id));
+          } catch {
+            return [];
+          }
+          const completed = work.state === "completed";
+          return [
+            {
+              id,
+              requestedAt: work.updatedAt,
+              completed,
+              read: () => this.#read(thread.id, id, completed ? "history" : "prompt"),
+            },
+          ];
+        });
+      const rows = history.history.collect(
+        { ...thread, mode: "code" },
+        turns,
+        history,
+        (turn, decision, askedBy) =>
+          codeDecisionRow(thread, turn.id, turn.requestedAt, decision, askedBy),
+      );
+      for (const row of rows) pending.push(row);
     }
     return pending;
   }
@@ -103,13 +134,13 @@ export class CodeTurnDecisions {
         readonly askedBy: TurnDecisionAskedBy | undefined;
       }
     | undefined {
-    const latest = latestProviderTurn(works);
+    const latest = latestProviderTurn(this.#activeWorks(thread.id, works));
     if (
       latest === undefined ||
       !turnDecisionIsOpen({
         latestTurnCompleted: latest.work.state === "completed",
         archived: thread.lifecycle === "archived",
-        completed: thread.completedAt !== undefined,
+        completed: thread.completedAt !== undefined || thread.markedDoneAt !== undefined,
         snoozed: thread.snooze !== undefined,
       })
     ) {
@@ -130,6 +161,20 @@ export class CodeTurnDecisions {
           endedAt: latest.work.updatedAt,
           askedBy: read.askedBy,
         };
+  }
+
+  #activeWorks(
+    threadId: CodeThreadId,
+    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+  ): ReadonlyArray<ProjectedCodeRuntimeWork> {
+    // Only a completed provider turn can raise an ask. Avoid a journal lookup
+    // for every thread without one when the board reads its batched work.
+    if (!works.some(({ work }) => work.kind === "provider-turn" && work.state === "completed"))
+      return [];
+    const removed = this.#sources.rewoundTurnIds?.(threadId);
+    return removed === undefined || removed.size === 0
+      ? works
+      : works.filter(({ work }) => !removed.has(String(work.id)));
   }
 
   /** The turn's reply as its transcript shows it, or undefined when it cannot be replayed whole. */
@@ -162,9 +207,17 @@ export class CodeTurnDecisions {
   #read(
     threadId: CodeThreadId,
     operationId: CodeOperationId,
-  ): { readonly reply: string; readonly askedBy: TurnDecisionAskedBy | undefined } | undefined {
+    purpose: "latest" | "history" | "prompt" = "latest",
+  ):
+    | {
+        readonly prompt?: string | undefined;
+        readonly reply: string;
+        readonly askedBy: TurnDecisionAskedBy | undefined;
+      }
+    | undefined {
     const parts: string[] = [];
     let askedBy: TurnDecisionAskedBy | undefined;
+    let prompt: string | undefined;
     let afterCursor = 0;
     for (;;) {
       const frames = this.#sources.replay({ threadId, operationId, afterCursor });
@@ -173,6 +226,8 @@ export class CodeTurnDecisions {
         // The turn's own start record names what it ran on; the thread's
         // current model may have changed since.
         if (frame.event.kind === "conversation-turn-started") {
+          if (purpose !== "latest") prompt = this.#sources.readEvidence(frame.event.prompt);
+          if (purpose === "prompt") return { reply: "", prompt, askedBy };
           askedBy = {
             providerInstanceId: frame.event.providerInstanceId,
             modelId: frame.event.modelId,
@@ -187,7 +242,7 @@ export class CodeTurnDecisions {
       if (last === undefined || frames.length < MAX_CODE_OPERATION_REPLAY_LIMIT) break;
       afterCursor = last.cursor;
     }
-    return { reply: parts.join(""), askedBy };
+    return { reply: parts.join(""), askedBy, prompt };
   }
 }
 
@@ -204,4 +259,27 @@ export function latestProviderTurn(
     if (latest === undefined || entry.firstSequence > latest.firstSequence) latest = entry;
   }
   return latest;
+}
+
+function codeDecisionRow(
+  thread: CodeThread,
+  operationId: CodeOperationId,
+  requestedAt: PendingRequest["requestedAt"],
+  decision: TurnDecision,
+  askedBy: TurnDecisionAskedBy | undefined,
+): Extract<PendingRequest, { mode: "code"; kind: "decision" }> {
+  return {
+    mode: "code",
+    kind: "decision",
+    projectId: thread.projectId,
+    threadId: thread.id,
+    threadTitle: thread.title,
+    requestedAt,
+    text: decision.ask,
+    ...(decision.why === undefined ? {} : { why: decision.why }),
+    ...(decision.urgent === true ? { urgent: true } : {}),
+    options: decision.options,
+    ...(askedBy === undefined ? {} : { askedBy }),
+    answer: { threadId: thread.id, checkoutId: thread.checkoutId, operationId },
+  };
 }
