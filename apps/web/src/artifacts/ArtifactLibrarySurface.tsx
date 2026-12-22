@@ -344,6 +344,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 key={String(exportOffers.canvasId)}
                 folder={exportFolder}
                 offers={exportOffers}
+                loadHistory={exportClient.exportHistory}
                 onClose={closeExport}
                 onDecide={exportClient.decideExport}
                 {...(exportClient.dismissExportNotice === undefined

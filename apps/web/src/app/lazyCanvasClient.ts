@@ -132,6 +132,10 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
     exportOffers: callOptional("exportOffers", "Canvas exports are unavailable.") as NonNullable<
       CanvasClient["exportOffers"]
     >,
+    exportHistory: callOptional(
+      "exportHistory",
+      "Canvas export history is unavailable.",
+    ) as NonNullable<CanvasClient["exportHistory"]>,
     prepareExport: callOptional("prepareExport", "Canvas exports are unavailable.") as NonNullable<
       CanvasClient["prepareExport"]
     >,

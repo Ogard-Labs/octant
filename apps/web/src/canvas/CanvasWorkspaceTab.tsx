@@ -4538,8 +4538,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   versionId={selectedVersionId}
                   sequence={expectedSequence}
                   folder={exportFolder}
+                  headVersionId={tipVersionId}
                   loadOffers={props.client.exportOffers}
                   onClose={() => setDialog(undefined)}
+                  loadHistory={props.client.exportHistory}
                   onDecide={props.client.decideExport}
                   {...(props.client.dismissExportNotice === undefined
                     ? {}
@@ -4557,6 +4559,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
                 onClose={() => setDialog(undefined)}
+                loadHistory={props.client.exportHistory}
                 onDecide={props.client.decideExport}
                 {...(props.client.dismissExportNotice === undefined
                   ? {}

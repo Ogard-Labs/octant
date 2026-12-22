@@ -7005,6 +7005,30 @@
   color: var(--oct-muted);
 }
 
+.canvas-export__history {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.canvas-export__history p {
+  margin: 0;
+}
+
+.canvas-export__history .canvas-export__statuses li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.canvas-export__history li > span,
+.canvas-export__history .canvas-export__folder-path {
+  color: var(--oct-fg);
+}
+
 .canvas-export__form {
   display: flex;
   flex-direction: column;

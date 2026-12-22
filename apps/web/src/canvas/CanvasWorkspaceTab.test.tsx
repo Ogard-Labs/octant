@@ -575,7 +575,14 @@ describe("CanvasWorkspaceTab", () => {
         }),
     );
     const prepareExport = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    const exportHistory = vi.fn().mockResolvedValue({
+      canvasId: quarterlyCanvasId,
+      scope: "folder",
+      currentSequence: 2,
+      entries: [],
+    });
     const client = createCanvasClient(readyVersion, undefined, {
+      exportHistory,
       get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
         selected === older
           ? {
@@ -601,6 +608,7 @@ describe("CanvasWorkspaceTab", () => {
     await openCanvasTool("Save a copy…");
     await userEvent.setup().click(await screen.findByRole("button", { name: "Review copy" }));
     expect(exportOffers).toHaveBeenCalledWith(quarterlyCanvasId, older);
+    expect(exportHistory).toHaveBeenCalledWith(quarterlyCanvasId, "folder");
     expect(prepareExport).toHaveBeenCalledWith(
       expect.objectContaining({
         canvasId: quarterlyCanvasId,
