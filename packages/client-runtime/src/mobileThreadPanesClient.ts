@@ -5,10 +5,11 @@ import {
   ContextInspectorResult,
   ContextInspectorSnapshot,
   LocalServerCommandResult,
+  MAX_CODE_OPERATION_TEXT_BYTES,
+  decodeCodeOperationCommand,
   decodeContextInspectorRequest,
   decodeHostAnswer,
   type CodeBoardCard,
-  type CodeOperationCommand,
   type LocalServerSnapshot,
   type TurnMetricsSummary,
 } from "@octant/contracts";
@@ -16,8 +17,14 @@ import { GitHistoryResult, decodeGitHistoryQuery } from "@octant/contracts/git-h
 import type { GitHistoryPage } from "@octant/contracts/git-history";
 import { UsageQueryResponse } from "@octant/contracts/usage-rpc";
 import { parseUnifiedDiff } from "@octant/domain";
+import { createCodeClient } from "./codeClient";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
-import { fetchMobileCodeBoard, type MobileRemoteTransport } from "./mobileInboxClient";
+import {
+  fetchMobileCodeBoard,
+  MobileInboxFailure,
+  type MobileRemoteTransport,
+} from "./mobileInboxClient";
+import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 
 /*
  * The reads behind the phone's thread panes (Environment, Review, Context &
@@ -157,12 +164,14 @@ export interface MobileDiffFile {
    * says it is new instead of showing an empty diff.
    */
   readonly withoutDiff?: boolean;
+  /** A cut working-tree patch needs a separate read on open. The current name comes last. */
+  readonly pendingDiffPaths?: ReadonlyArray<string>;
 }
 
-type MobileGitStatus = Extract<
+type MobileGitObservation = Extract<
   Awaited<ReturnType<typeof executeMobileCodeOperation>>,
   { readonly kind: "git-observed" }
->["status"];
+>;
 
 /**
  * Every path Git reports as changed, with its diff where the diff has one. The
@@ -173,13 +182,15 @@ type MobileGitStatus = Extract<
 export function mobileChangedFiles(
   diffFiles: ReadonlyArray<MobileDiffFile>,
   changedPaths: ReadonlyArray<string>,
-  status: MobileGitStatus,
+  status: MobileGitObservation["status"],
+  cut?: { readonly completeFiles: number },
 ): ReadonlyArray<MobileDiffFile> {
   const seen = new Set(diffFiles.map((file) => file.path));
-  const tracked = new Set<string>();
+  const tracked = new Map<string, string | undefined>();
   const untracked = new Set<string>();
   for (const entry of status) {
-    (entry.index === "?" ? untracked : tracked).add(String(entry.path));
+    if (entry.index === "?") untracked.add(entry.path);
+    else tracked.set(entry.path, entry.originalPath);
   }
   // A rename's old name has no row of its own: the new name's row stands for
   // it, also when a cut diff left the new name out. A path with its own status
@@ -200,7 +211,13 @@ export function mobileChangedFiles(
         ...(untracked.has(path) && !tracked.has(path) ? { withoutDiff: true } : {}),
       }),
     );
-  return [...diffFiles, ...missing];
+  const files = [...diffFiles, ...missing];
+  if (!cut) return files;
+  return files.map((file, index) => {
+    if (index < cut.completeFiles || file.binary || file.withoutDiff) return file;
+    const from = tracked.get(file.path);
+    return { ...file, pendingDiffPaths: from === undefined ? [file.path] : [from, file.path] };
+  });
 }
 
 /**
@@ -259,86 +276,162 @@ export interface MobileWorkingTreeReview {
   readonly stateToken: string;
   readonly branch: string | undefined;
   readonly files: ReadonlyArray<MobileDiffFile>;
-  /** The host cut the diff at the phone's byte bound; later files may be missing. */
+  readonly totals?: { readonly additions: number; readonly deletions: number };
+  /** The host cut the initial patch text at the phone's byte bound. */
   readonly truncated: boolean;
 }
 
 /** The phone reads at most this much diff text, the bound its pull-request review uses. */
 export const MOBILE_REVIEW_DIFF_BYTES = 262_144;
 
-/**
- * The working tree's uncommitted changes, read the way desktop Review reads
- * them: the host observes Git for the thread's checkout and hands back a diff
- * reference, which the evidence batch resolves to text. Observing changes
- * nothing in the checkout.
- */
+type WorkingTreeScope = Pick<MobileThreadScope, "threadId" | "checkoutId">;
+
+async function readWorkingTreePatch(
+  transport: MobileRemoteTransport,
+  scope: WorkingTreeScope,
+  failure: string,
+  diffPaths?: ReadonlyArray<string>,
+): Promise<MobilePaneRead<{ readonly observation: MobileGitObservation; readonly text: string }>> {
+  const command = decodeCodeOperationCommand({
+    kind: "observe-git",
+    operationId: crypto.randomUUID(),
+    threadId: scope.threadId,
+    checkoutId: scope.checkoutId,
+    gitOperationId: crypto.randomUUID(),
+    maxDiffBytes: MOBILE_REVIEW_DIFF_BYTES,
+    ...(diffPaths === undefined ? {} : { diffPaths }),
+  });
+  const observation = await executeMobileCodeOperation(transport, command);
+  if (observation.kind === "operation-failed")
+    return { status: "refused", message: observation.failure.message };
+  if (observation.kind !== "git-observed") return { status: "unavailable", message: failure };
+  const { diff, operationId, reviewScope } = observation;
+  if (
+    diff.byteLength > MOBILE_REVIEW_DIFF_BYTES ||
+    (reviewScope &&
+      (reviewScope.threadId !== scope.threadId || reviewScope.checkoutId !== scope.checkoutId))
+  )
+    return { status: "unavailable", message: failure };
+  if (diff.byteLength === 0) return { status: "ready", value: { observation, text: "" } };
+
+  // The batch accepts 64 KiB per item, including on hosts predating diffPaths.
+  // Larger patches use the same operation's verified, unbatched evidence.
+  if (diff.byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
+    const code = createCodeClient({
+      baseUrl: MOBILE_PRODUCT_BASE_URL,
+      fetch: createMobileProductFetch(transport),
+      windowCapability: "",
+    });
+    const bytes = await code.operationContent(command.threadId, operationId, diff.contentId);
+    if (bytes.length !== diff.byteLength) return { status: "unavailable", message: failure };
+    return { status: "ready", value: { observation, text: new TextDecoder().decode(bytes) } };
+  }
+  const batch = await readJson(
+    await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/evidence/batch",
+      body: JSON.stringify({
+        threadId: scope.threadId,
+        items: [{ operationId, contentId: diff.contentId }],
+      }),
+    }),
+    decodeHostAnswer(CodeEvidenceBatchResponse),
+    failure,
+  );
+  if (batch.status !== "ready") return batch;
+  const text = batch.value.items.find(
+    (item) => item.operationId === operationId && item.contentId === diff.contentId,
+  )?.text;
+  if (batch.value.threadId !== scope.threadId || text === undefined)
+    return { status: "unavailable", message: failure };
+  return { status: "ready", value: { observation, text } };
+}
+
+/** Only the last patch can be incomplete. A partial header must never become a file name. */
+function workingTreeFiles(
+  observation: MobileGitObservation,
+  text: string,
+): ReadonlyArray<MobileDiffFile> {
+  const { changedPaths, status } = observation;
+  if (!observation.diff.truncated)
+    return mobileChangedFiles(parseMobileUnifiedDiff(text), changedPaths, status);
+  const lineStart = text.lastIndexOf("\n") + 1;
+  const lastLine = text.slice(lineStart);
+  const cutStart =
+    lastLine && "diff --git ".startsWith(lastLine)
+      ? lineStart
+      : text.lastIndexOf("\ndiff --git ") + 1;
+  const complete = parseMobileUnifiedDiff(text.slice(0, cutStart));
+  const [tail] = parseMobileUnifiedDiff(text.slice(cutStart));
+  // A header alone can misidentify a rename with spaces. Until Git reaches
+  // the hunks or identifies a binary, get the file's name from status.
+  const files =
+    tail && (tail.binary || tail.lines[0]?.kind === "hunk") ? [...complete, tail] : complete;
+  return mobileChangedFiles(files, changedPaths, status, { completeFiles: complete.length });
+}
+
 export function loadMobileWorkingTreeReview(
   transport: MobileRemoteTransport,
-  scope: Pick<MobileThreadScope, "threadId" | "checkoutId">,
+  scope: WorkingTreeScope,
 ): Promise<MobilePaneRead<MobileWorkingTreeReview>> {
   const failure = "Uncommitted changes could not be read.";
   return attempt(async () => {
-    const operationId = crypto.randomUUID();
-    const result = await executeMobileCodeOperation(transport, {
-      kind: "observe-git",
-      operationId: operationId as CodeOperationCommand["operationId"],
-      threadId: scope.threadId as CodeOperationCommand["threadId"],
-      checkoutId: scope.checkoutId as CodeOperationCommand["checkoutId"],
-      gitOperationId: crypto.randomUUID() as Extract<
-        CodeOperationCommand,
-        { readonly kind: "observe-git" }
-      >["gitOperationId"],
-      maxDiffBytes: MOBILE_REVIEW_DIFF_BYTES,
-    });
-    if (result.kind === "operation-failed") {
-      return { status: "refused", message: result.failure.message };
-    }
-    if (result.kind !== "git-observed") return { status: "unavailable", message: failure };
-    const branch = result.head.kind === "branch" ? result.head.name : undefined;
-    const changedPaths = result.changedPaths.map(String);
-    if (result.diff.byteLength === 0) {
-      return {
-        status: "ready",
-        value: {
-          branch,
-          stateToken: result.stateToken,
-          files: mobileChangedFiles([], changedPaths, result.status),
-          truncated: false,
-        },
-      };
-    }
-    const batch = await readJson(
-      await transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/code/evidence/batch",
-        body: JSON.stringify({
-          threadId: scope.threadId,
-          items: [{ operationId, contentId: String(result.diff.contentId) }],
-        }),
-      }),
-      decodeHostAnswer(CodeEvidenceBatchResponse),
-      failure,
-    );
-    if (batch.status !== "ready") return batch;
-    if (String(batch.value.threadId) !== scope.threadId) {
-      return { status: "unavailable", message: failure };
-    }
-    const text = batch.value.items.find(
-      (item) =>
-        String(item.operationId) === operationId &&
-        String(item.contentId) === String(result.diff.contentId),
-    )?.text;
-    if (text === undefined) return { status: "unavailable", message: failure };
+    const read = await readWorkingTreePatch(transport, scope, failure);
+    if (read.status !== "ready") return read;
+    const { observation, text } = read.value;
+    const { head, insertions, deletions } = observation;
     return {
       status: "ready",
       value: {
-        branch,
-        stateToken: result.stateToken,
-        files: mobileChangedFiles(parseMobileUnifiedDiff(text), changedPaths, result.status),
-        truncated: result.diff.truncated === true,
+        branch: head.kind === "branch" ? head.name : undefined,
+        stateToken: observation.stateToken,
+        files: workingTreeFiles(observation, text),
+        ...(insertions === undefined || deletions === undefined
+          ? {}
+          : { totals: { additions: insertions, deletions } }),
+        truncated: observation.diff.truncated === true,
       },
     };
   }, failure);
+}
+
+export type MobileWorkingTreeFileRead =
+  | MobilePaneRead<{
+      readonly file: MobileDiffFile;
+      readonly truncated: boolean;
+      readonly stateToken: string;
+    }>
+  | { readonly status: "update-required" };
+
+/** Read only the requested file. A rename includes its old path before the current one. */
+export async function loadMobileWorkingTreeFileDiff(
+  transport: MobileRemoteTransport,
+  scope: WorkingTreeScope,
+  paths: ReadonlyArray<string>,
+): Promise<MobileWorkingTreeFileRead> {
+  const failure = "This file's diff could not be read.";
+  try {
+    const read = await readWorkingTreePatch(transport, scope, failure, paths);
+    if (read.status !== "ready") return read;
+    const { observation, text } = read.value;
+    const file = parseMobileUnifiedDiff(text).find((entry) => entry.path === paths.at(-1));
+    if (!file)
+      return { status: "unavailable", message: "This file no longer has a readable diff." };
+    return {
+      status: "ready",
+      value: {
+        file,
+        truncated: observation.diff.truncated === true,
+        stateToken: observation.stateToken,
+      },
+    };
+  } catch (error) {
+    if (error instanceof MobileInboxFailure) {
+      if (error.category === "incompatible") return { status: "update-required" };
+      if (error.category === "rejected") return { status: "refused", message: error.message };
+    }
+    return { status: "unavailable", message: failure };
+  }
 }
 
 /**

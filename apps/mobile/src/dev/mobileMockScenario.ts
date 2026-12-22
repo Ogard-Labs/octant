@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { decodeUtcTimestamp } from "@octant/contracts";
+import { parseUnifiedDiff } from "@octant/domain";
 import { decodeTodoCommand, decodeTodoListView } from "@octant/contracts/todos";
 import {
   applyTodoEvent,
@@ -1963,6 +1964,8 @@ function createMockTransport(input: {
       if (request.method === "POST" && request.path === "/api/code/commands") {
         const command = JSON.parse(String(request.body ?? "{}")) as {
           readonly kind?: string;
+          readonly diffPaths?: ReadonlyArray<string>;
+          readonly gitOperationId?: string;
           readonly operationId?: string;
           readonly threadId?: string;
           readonly sessionId?: string;
@@ -2143,22 +2146,32 @@ function createMockTransport(input: {
         }
         if (command.kind === "observe-git" && command.operationId !== undefined) {
           const diffId = globalThis.crypto.randomUUID();
-          const byteLength = new TextEncoder().encode(MOCK_WORKING_TREE_DIFF).byteLength;
+          const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true });
+          const text = files
+            .filter((file) => !command.diffPaths || command.diffPaths.includes(file.path))
+            .map(({ source }) => MOCK_WORKING_TREE_DIFF.slice(source?.start, source?.end))
+            .join("");
+          const status = [
+            ...files.map(({ path }) => ({ path, index: " ", worktree: "M" })),
+            { path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" },
+          ];
+          const byteLength = new TextEncoder().encode(text).byteLength;
           codeEvidence.set(diffId, {
             contentId: diffId,
             digest: "8".repeat(64),
             byteLength,
-            text: MOCK_WORKING_TREE_DIFF,
+            text,
           });
           return mockJsonResponse({
             kind: "git-observed",
             operationId: command.operationId,
-            gitOperationId: (command as { readonly gitOperationId?: string }).gitOperationId,
+            gitOperationId: command.gitOperationId,
             head: codeCheckout.head,
             stateToken: "9".repeat(64),
-            // One untracked file beside the diff's edits, so Review shows a "New file" row.
-            status: [{ path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" }],
-            changedPaths: ["docs/notes/mobile-panes.md"],
+            status,
+            changedPaths: status.map(({ path }) => path),
+            insertions: 6,
+            deletions: 2,
             diff: { contentId: diffId, digest: "8".repeat(64), byteLength, truncated: false },
             remotes: [],
             upstream: null,

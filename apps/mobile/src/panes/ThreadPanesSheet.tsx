@@ -20,11 +20,12 @@ import {
   loadMobileLocalServers,
   loadMobileThreadTurnMetrics,
   loadMobileWorkFilePreview,
+  loadMobileWorkingTreeFileDiff,
   loadMobileWorkingTreeReview,
   pullMobileCodeBranch,
   readMobileServerProjectResources,
   type HostResourceRead,
-  type MobileDiffFile,
+  type MobileWorkingTreeFileRead,
   type MobileFilePreviewRead,
   type MobileInboxMode,
   type MobileMentionFileCandidate,
@@ -67,6 +68,7 @@ import {
 } from "./threadPanesPresentation";
 
 export interface ThreadPanesContentProps {
+  readonly hostLabel?: string | undefined;
   /** Whether the panes are currently visible (sheet open or inspector column shown). */
   readonly visible: boolean;
   readonly focusDiff?: MobileDiffFocus | undefined;
@@ -236,6 +238,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
           key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
+          hostLabel={props.hostLabel}
           focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
           scope={scope}
           transport={props.transport}
@@ -755,7 +758,34 @@ function EnvironmentPane(props: {
   );
 }
 
+/** A page change immediately hides the previous answer, even before the new effect runs. */
+function useWorkingTreeFile(
+  transport: MobileRemoteTransport,
+  { threadId, checkoutId }: PaneScope,
+  paths: ReadonlyArray<string> | undefined,
+): MobileWorkingTreeFileRead | undefined {
+  const [patch, setPatch] = useState<{
+    readonly paths: ReadonlyArray<string>;
+    readonly read: MobileWorkingTreeFileRead;
+  }>();
+  // Keep the last answer for a return from the list without retaining an entire large checkout.
+  const answer = patch?.paths === paths ? patch?.read : undefined;
+  const loaded = answer?.status === "ready";
+  useEffect(() => {
+    if (!paths || loaded) return;
+    let current = true;
+    void loadMobileWorkingTreeFileDiff(transport, { threadId, checkoutId }, paths).then((read) => {
+      if (current) setPatch({ paths, read });
+    });
+    return () => {
+      current = false;
+    };
+  }, [transport, threadId, checkoutId, paths, loaded]);
+  return answer;
+}
+
 function ReviewPane(props: {
+  readonly hostLabel: string | undefined;
   readonly focus?: MobileDiffFocus | undefined;
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
@@ -784,6 +814,9 @@ function ReviewPane(props: {
       }
     | undefined
   >();
+  const files = changes?.status === "ready" ? changes.value.files : [];
+  const opened = files.find((file) => file.path === open && !file.binary && !file.withoutDiff);
+  const patch = useWorkingTreeFile(props.transport, props.scope, opened?.pendingDiffPaths);
   if (changes === undefined) {
     return (
       <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
@@ -791,8 +824,6 @@ function ReviewPane(props: {
       </ScrollView>
     );
   }
-  const files = changes.status === "ready" ? changes.value.files : [];
-  const opened = files.find((file) => file.path === open && !file.binary && !file.withoutDiff);
   const previewCodeFile = async (path: string) => {
     if (previewBusy) return;
     setPreviewBusy(true);
@@ -810,7 +841,9 @@ function ReviewPane(props: {
     });
   };
   if (opened !== undefined) {
-    const stateToken = changes.status === "ready" ? changes.value.stateToken : undefined;
+    const resolved = patch?.status === "ready" ? patch.value : undefined;
+    const stateToken =
+      resolved?.stateToken ?? (changes.status === "ready" ? changes.value.stateToken : undefined);
     const stale = line !== undefined && line.stateToken !== stateToken;
     const showDiff = (path: string | undefined) => {
       setLine(undefined);
@@ -869,23 +902,43 @@ function ReviewPane(props: {
             <ListNote last text={previewError} tone={colors.danger} />
           )}
         </ListSection>
-        <UnifiedDiff
-          key={opened.path}
-          file={opened}
-          selectedLine={stale ? undefined : line}
-          onSelectChange={
-            stateToken && props.onContinueOnDesktop
-              ? (side, number) => {
-                  setLine((previous) =>
-                    previous?.side === side && previous.number === number
-                      ? undefined
-                      : { side, number, stateToken },
-                  );
-                }
-              : undefined
-          }
-          truncated={changes.status === "ready" && changes.value.truncated}
-        />
+        {patch?.status === "update-required" ? (
+          <ListNote
+            last
+            text={`Update Octant on ${formatScreenshotSafeLabel(props.hostLabel ?? "your computer")} to read this file.`}
+          />
+        ) : patch && patch.status !== "ready" ? (
+          <ReadNote read={patch} />
+        ) : resolved?.truncated ? (
+          <ListNote
+            last
+            text="This file’s diff was cut at 256 KiB. Later lines are missing."
+            testID="mobile-pane-review-file-cut"
+          />
+        ) : null}
+        {opened.pendingDiffPaths && patch === undefined ? (
+          <Loading />
+        ) : resolved?.file.binary ? (
+          <ListNote last text="Binary file" />
+        ) : (
+          <UnifiedDiff
+            key={opened.path}
+            file={resolved?.file ?? opened}
+            selectedLine={stale ? undefined : line}
+            onSelectChange={
+              stateToken && props.onContinueOnDesktop
+                ? (side, number) => {
+                    setLine((previous) =>
+                      previous?.side === side && previous.number === number
+                        ? undefined
+                        : { side, number, stateToken },
+                    );
+                  }
+                : undefined
+            }
+            truncated={opened.pendingDiffPaths !== undefined && resolved === undefined}
+          />
+        )}
         <ImagePreviewModal
           onClose={() => setImageModal(undefined)}
           onOpenNativeViewer={
@@ -900,7 +953,8 @@ function ReviewPane(props: {
       </ChangedFilePager>
     );
   }
-  const totals = workingTreeTotals(files);
+  const totals =
+    (changes.status === "ready" ? changes.value.totals : undefined) ?? workingTreeTotals(files);
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
       <View testID="mobile-pane-review">
@@ -910,7 +964,7 @@ function ReviewPane(props: {
         <ListSection
           footer={
             changes.status === "ready" && changes.value.truncated
-              ? "The diff was cut at the phone's limit; later files may be missing."
+              ? "The first diff was cut at 256 KiB. Open a file to read its changes."
               : undefined
           }
           title={

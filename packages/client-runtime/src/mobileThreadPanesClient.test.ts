@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
   loadMobileCodeEnvironment,
   loadMobileContextMeter,
   loadMobileLocalServers,
+  loadMobileWorkingTreeFileDiff,
   loadMobileWorkingTreeReview,
+  MOBILE_REVIEW_DIFF_BYTES,
   parseMobileUnifiedDiff,
 } from "./mobileThreadPanesClient";
 
@@ -44,7 +47,7 @@ function transportAnswering(
   };
 }
 
-/** Answers an `observe-git` for these status entries and a diff that holds `src/app.ts`. */
+/** Answers an `observe-git` and its operation-scoped evidence read. */
 function observingTransport(
   status: ReadonlyArray<{
     readonly path: string;
@@ -53,7 +56,11 @@ function observingTransport(
     readonly worktree: string;
   }>,
   truncated: boolean,
+  text = DIFF,
 ): MobileRemoteTransport {
+  const digest = createHash("sha256").update(text).digest("hex");
+  const byteLength = Buffer.byteLength(text);
+  let operationId: string | undefined;
   return transportAnswering(({ path, body }) => {
     const sent = JSON.parse(body ?? "{}") as {
       readonly operationId?: string;
@@ -63,9 +70,19 @@ function observingTransport(
     if (path === "/api/code/evidence/batch") {
       return jsonResponse({
         threadId,
-        items: [{ operationId: sent.items?.[0]?.operationId, contentId, text: DIFF }],
+        items: [{ operationId: sent.items?.[0]?.operationId, contentId, text }],
       });
     }
+    if (path === `/api/code/threads/${threadId}/operations/${operationId}/evidence/${contentId}`) {
+      return new Response(text, {
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-octant-content-length": String(byteLength),
+          "x-octant-content-digest": digest,
+        },
+      });
+    }
+    operationId = sent.operationId;
     return jsonResponse({
       kind: "git-observed",
       operationId: sent.operationId,
@@ -80,7 +97,7 @@ function observingTransport(
           ),
         ),
       ],
-      diff: { contentId, digest: "d".repeat(64), byteLength: DIFF.length, truncated },
+      diff: { contentId, digest, byteLength, truncated },
       remotes: [],
       upstream: null,
       worktrees: [],
@@ -234,6 +251,144 @@ describe("phone thread panes", () => {
     expect(read.status === "ready" ? read.value.files : []).toEqual([
       expect.objectContaining({ path: "src/new.ts", withoutDiff: true }),
     ]);
+  });
+
+  it("requests only cut or missing tracked patches on demand, with both paths for a rename", async () => {
+    const status = [
+      { path: "src/app.ts", index: " ", worktree: "M" },
+      { path: "cut.ts", index: "M", worktree: " " },
+      { path: "moved.ts", originalPath: "old.ts", index: "R", worktree: " " },
+      { path: "new.ts", index: "?", worktree: "?" },
+    ];
+    const cut = "diff --git a/cut.ts b/cut.ts\n@@ -1 +1 @@\n-a\n+part";
+    const renamed = "diff --git a/old.ts b/moved.ts\nrename from old.ts\nrename to moved.ts\n";
+    const initial = observingTransport(status, true, DIFF + "\n" + cut);
+    const request = vi.spyOn(initial, "authenticatedFetch");
+    const scope = { threadId, checkoutId };
+    const review = await loadMobileWorkingTreeReview(initial, scope);
+    if (review.status !== "ready") throw new Error(review.message);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(review.value.files.map((file) => [file.path, file.pendingDiffPaths])).toEqual([
+      ["src/app.ts", undefined],
+      ["logo.png", undefined],
+      ["cut.ts", ["cut.ts"]],
+      ["moved.ts", ["old.ts", "moved.ts"]],
+      ["new.ts", undefined],
+    ]);
+    for (const file of review.value.files) {
+      if (!file.pendingDiffPaths) continue;
+      const transport = observingTransport(
+        status,
+        false,
+        file.path === "cut.ts" ? cut + " two\n" : renamed,
+      );
+      const fetch = vi.spyOn(transport, "authenticatedFetch");
+      const read = await loadMobileWorkingTreeFileDiff(transport, scope, file.pendingDiffPaths);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[0].body))).toMatchObject({
+        kind: "observe-git",
+        ...scope,
+        maxDiffBytes: 262_144,
+        diffPaths: file.pendingDiffPaths,
+      });
+      expect(fetch.mock.calls[1]?.[0].path).toBe("/api/code/evidence/batch");
+      expect(read).toMatchObject({
+        status: "ready",
+        value: {
+          file: {
+            path: file.path,
+            lines: expect.arrayContaining([
+              expect.objectContaining({
+                text: file.path === "cut.ts" ? "+part two" : "Renamed from old.ts",
+              }),
+            ]),
+          },
+          truncated: false,
+        },
+      });
+    }
+  });
+
+  it("does not invent a path or re-read a complete file when the next header is cut", async () => {
+    const status = ["first", "second"].map((path) => ({ path, index: "M", worktree: " " }));
+    const first = "diff --git a/first b/first\n@@ -1 +1 @@\n-a\n+b\n";
+    for (const tail of [
+      "dif",
+      "diff --git a/second b/sec",
+      "diff --git a/second b/second\n--- a/second\n+++ b/sec",
+    ]) {
+      const read = await loadMobileWorkingTreeReview(
+        observingTransport(status, true, first + tail),
+        { threadId, checkoutId },
+      );
+      if (read.status !== "ready") throw new Error(read.message);
+      expect(read.value.files.map((file) => [file.path, file.pendingDiffPaths])).toEqual([
+        ["first", undefined],
+        ["second", ["second"]],
+      ]);
+    }
+  });
+
+  it("uses status when a cut rename header does not yet disambiguate names with spaces", async () => {
+    const status = [
+      { path: "first", index: "M", worktree: " " },
+      { path: "new name", originalPath: "old name", index: "R", worktree: " " },
+    ];
+    const text =
+      "diff --git a/first b/first\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/old name b/new name\nsimilarity index 100%\nrename from old n";
+    const read = await loadMobileWorkingTreeReview(observingTransport(status, true, text), {
+      threadId,
+      checkoutId,
+    });
+    if (read.status !== "ready") throw new Error(read.message);
+    expect(read.value.files.map((file) => [file.path, file.pendingDiffPaths])).toEqual([
+      ["first", undefined],
+      ["new name", ["old name", "new name"]],
+    ]);
+  });
+
+  it("reads the bounded 256 KiB of a larger file as verified evidence and marks the cut", async () => {
+    const text = "diff --git a/big b/big\n@@ -1 +1 @@\n-a\n+".padEnd(MOBILE_REVIEW_DIFF_BYTES, "b");
+    const transport = observingTransport([{ path: "big", index: "M", worktree: " " }], true, text);
+    const fetch = vi.spyOn(transport, "authenticatedFetch");
+    const scope = { threadId, checkoutId };
+    const review = await loadMobileWorkingTreeReview(transport, scope);
+    expect(review).toMatchObject({
+      status: "ready",
+      value: { files: [{ pendingDiffPaths: ["big"] }] },
+    });
+    const read = await loadMobileWorkingTreeFileDiff(transport, scope, ["big"]);
+    if (read.status !== "ready") throw new Error("Missing patch");
+    expect(read.value.truncated).toBe(true);
+    expect(read.value.file.lines.at(-1)?.text).toBe(text.slice(text.lastIndexOf("+")));
+    expect(fetch.mock.calls.map(([request]) => request.method)).toEqual([
+      "POST",
+      "GET",
+      "POST",
+      "GET",
+    ]);
+  });
+
+  it("reports an older computer only for a refused filter and never returns a different patch", async () => {
+    const scope = { threadId, checkoutId };
+    const old = transportAnswering(() =>
+      jsonResponse({ message: "Code command is invalid." }, 400),
+    );
+    const fetch = vi.spyOn(old, "authenticatedFetch");
+    expect(await loadMobileWorkingTreeFileDiff(old, scope, ["later"])).toEqual({
+      status: "update-required",
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const forbidden = transportAnswering(() => jsonResponse({}, 403));
+    expect(await loadMobileWorkingTreeFileDiff(forbidden, scope, ["later"])).toMatchObject({
+      status: "refused",
+    });
+    expect(
+      await loadMobileWorkingTreeFileDiff(observingTransport([], false), scope, [
+        "src/app.ts",
+        "later",
+      ]),
+    ).toMatchObject({ status: "unavailable" });
   });
 
   it("a tracked file after the cut is not called a new file", async () => {
