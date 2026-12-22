@@ -136,8 +136,8 @@ export interface PrivateListener {
   readonly stop: () => Promise<void>;
   readonly restart: (config: PrivateListenerConfig) => Promise<void>;
   /**
-   * Serves one connection a paired device made through its hub's device relay,
-   * with this listener's certificate and boundary. False, and nothing served,
+   * Serves one connection a paired device made through a hub's device relay or
+   * Octant Connect, with this listener's certificate and boundary. False, and nothing served,
    * while the listener is not ready.
    */
   readonly serveRelayed: (socket: Duplex, facts: RequestTransportFacts) => boolean;

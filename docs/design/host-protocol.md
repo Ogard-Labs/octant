@@ -4,7 +4,8 @@
 
 ## Local-first traffic inventory
 
-- **Local-first.** No Octant cloud account, relay, or telemetry is required.
+- **Local-first.** No Octant cloud account, relay, or telemetry is required or
+  offered.
   Artifact sync, when the person turns it on, uses a store that person owns.
   Octant operates none of it; an S3-compatible store is contacted only at the
   endpoint the person configured and only while the Settings › Sync switch is
@@ -54,6 +55,14 @@
   host is contacted, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
+  [Octant Connect](octant-connect.md) is contacted only at the address the
+  person entered and only after they continue from it. A computer signed in to it
+  sends signed requests to read and change its own entry, the list and the
+  profile, looks at the profile copy every ten minutes while the profile
+  follows, and keeps one outgoing WebSocket open while it is on the list, plus
+  one for each connection it carries. Signing out ends all of it. A phone signed
+  in to it asks for its list while that page is open, and dials it for a computer
+  set to Octant Connect once the direct routes failed.
   Git traffic is the last kind: the host fetches each active local Code
   Project's delivery remotes in the background (on by default, every 30
   seconds; Settings › Worktrees › Fetch in the background, 0 for off). It

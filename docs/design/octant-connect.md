@@ -1,0 +1,356 @@
+# Octant Connect
+
+This topic specification owns Octant Connect: a service a person runs on their
+own server so their devices can sign in once, find their computers, reach them
+when away and carry one profile. It owns the service's sign-in, its list of
+computers and devices, the relay, profile sync, and how the [Canvas share
+service](canvas-public-links.md) is deployed beside it. [Remote client
+authority](remote-client-authority.md) owns pairing and what a paired device may
+do; Connect changes neither.
+
+Ogard Labs runs no Connect service, and Octant has no default address for one.
+Everything in Octant works without it.
+
+## What signing in gives
+
+Signing in answers three questions: which computers are mine, how do I reach one
+from here, and what do I look like. It never answers what a device may do.
+
+- **Sign-in opens no computer.** A signed-in device sees names and whether each
+  computer is online. To use one it is paired with that computer, by that
+  computer's own pairing code and approval, once. After that it reconnects by
+  itself while the pairing holds.
+- **Connect decides nothing on a computer.** It cannot pair, approve, raise
+  access or revoke. Each computer checks the device's key, session and access as
+  it does for a direct connection.
+- **Direct pairing stays complete without it.** No account is needed to pair or
+  to use a paired computer. Signing out, or a Connect server that is down,
+  leaves direct connections working.
+
+_Hard line protected:_ authority is checked on the host before any side effect.
+Someone who takes over a mailbox or a Google account must not get a terminal on
+the person's computer.
+
+## The service
+
+`apps/connect` is one deployment with one address. A Compose file starts three
+processes: Connect (sign-in, the list, profiles, the relay), the share service,
+and a proxy that holds the certificates. The person sets one domain, such as
+`octant.example.com`; the share pages and their design frames use `share.` and
+`content.` under it.
+
+- The app needs only the Connect address. Connect answers which sign-in methods
+  it offers and where its share service is.
+- It serves HTTPS only. Plain HTTP is accepted on loopback, for trying it on one
+  computer.
+- It starts only when at least one email address may sign in and at least one
+  sign-in method is set: mail, a provider, or codes printed on the server alone.
+  The first person to arrive is never made the owner. Setup adds the first
+  address. After that a command on the server adds and removes them, and a
+  change applies within a second, without a restart.
+- Network addresses for its limits come from the proxy in the same deployment
+  and no other forwarded header is believed. Without that rule every client
+  would share one limit.
+- Mail and OpenID Connect secrets are read from the environment or secret files.
+  They are never stored in its database, answered or logged. Mail is sent only
+  over TLS, except to a mail server on the same computer.
+- Several people may use one Connect service. Each sees only their own
+  computers, devices and profile. Nothing is shared between accounts.
+
+_Rationale, one deployment and separate processes:_ the person wants one place
+to set up. The share service reads what is published and answers anonymous
+visitors, while the relay carries connections to private computers. Keeping them
+in separate processes and on separate host names means a fault in drawing a
+stranger-facing page does not sit beside the relay's keys.
+
+## Signing in
+
+Only an address on the service's list can sign in. An unlisted address gets the
+same answers, limits and timing as a listed one: the answer goes out before any
+mail is sent, and both are counted the same way, in memory of a fixed size.
+
+- **Email code.** Eight digits, valid for ten minutes and one use. A code
+  belongs to the request that asked for it, so it works only in that app, and
+  another request neither ends nor replaces it. Five wrong tries end it. An
+  address gets at most 5 codes an hour and 20 a day, and requests are also
+  limited by network address. The mail holds the code, the service's address,
+  the time, and that nobody else should be given it. It has no link and repeats
+  no text the requester supplied.
+- **Google, or any OpenID Connect provider.** The person registers their own
+  client with the provider. Sign-in opens in the system browser with state,
+  nonce and PKCE, held to that one browser, and returns to the Connect address.
+  The page there shows an eight-digit code, which the person types in the app
+  that asked. It works only in that app, as a mailed code does. Connect asks for
+  `openid email profile` only, checks issuer, audience, signature and expiry,
+  and keeps no provider token.
+- **What ties a provider to an account.** The provider's issuer and `sub`, never
+  the email address, which can change hands. The first link needs an address on
+  the list that the provider states is verified (`email_verified` is true), so
+  whoever runs the service accepts that provider's word. If the account already
+  exists, the address is not enough: the person signs in with an email code and
+  links the provider from there. Removing the link signs out the devices that
+  came in through it.
+- **From the server.** The person with a shell on the server can print a one-use
+  code for a listed address: sixteen characters, valid for ten minutes. It needs
+  no mail and works when someone has used up an address's codes.
+- **No password.** There is none to choose, store or leak.
+
+_Rationale, a typed code after a provider:_ handing the answer to an app by a
+link needs a link scheme any other app may claim, and a loopback port does not
+exist on a phone or a computer reached over SSH. With a typed code, opening
+somebody else's sign-in link signs nobody in by itself.
+
+Signing in registers a **Connect key** made for this service alone, one for each
+installation, and kept in its protected key storage. A phone keeps its own. A
+computer's is held by its host in the [credential
+broker](credentials.md#provider-keys-and-the-credential-broker), so a window
+never holds it: it asks its own host. Every later request is signed with the
+key, so the service holds public keys and no session token. The signature covers
+a version tag, the Connect address, the method, path and body digest, the time
+and a nonce; one that is older than a minute or seen before is refused. An
+installation unused for 90 days signs in again. A new sign-in is on the
+account's list at once, and is mailed when mail is set up.
+
+Signing in again with the same address and email keeps what was chosen on that
+computer. Another service or account starts from nothing chosen, and the sign-in
+it replaces is ended.
+
+On iPhone the app offers the email code only. App Review requires a
+privacy-preserving alternative beside a third-party sign-in, so Google there
+waits for an answer on what satisfies it.
+
+## Computers and devices
+
+A **computer** runs Octant and holds threads. A **device** is an app that
+connects to one. A desktop app with a local host is both: signing in in its
+window makes it a device, and listing it as a computer is a separate choice
+there. Signing in never lists the computer by itself.
+
+- For a computer the list holds its name, platform, Connect key, host id, the
+  fingerprint of its host identity key, whether it is online, when it was last
+  in contact and whether it can be reached through Connect. It holds no address,
+  certificate pin, Project, thread or provider.
+- For a device it holds its name, platform, Connect key and when it was last
+  used.
+- An entry's name proves nothing. A device treats an entry as a computer it is
+  paired with only when the host id and the identity fingerprint match its own
+  pairing record, and then shows the name from that record.
+- Listing a computer, signing it in and letting it be reached through Connect
+  are done in a window on that computer or with `octant connect` there, like the
+  listener's own controls. A paired device, a browser and an agent cannot do
+  them or read the list through the computer.
+- A computer signed in with `octant connect` is a computer only: the service
+  shows it no list. Being on one account gives one computer nothing on another;
+  links between computers stay
+  [direct](hub-and-spokes.md#direct-computer-links).
+- A listed computer keeps one outgoing WebSocket to Connect, which is how the
+  list knows that it is online. It keeps it while reach is off too.
+
+_Rationale, readable names:_ a new device shows the list before it has paired
+with anything. Encrypting the names would need a trusted device present first,
+and key recovery when the last one is lost. The person runs the server, so they
+choose who can read it. The person can give a computer another name for Connect.
+
+## Reaching a computer when away
+
+Connect can carry a paired device's connection to a computer that neither has a
+public address nor accepts connections from the internet. The computer dials
+out.
+
+- **Off until chosen, on both sides.** The person turns on **Reach this computer
+  through Connect** on the computer, for the paired devices they tick, and each
+  device chooses Octant Connect for that computer. Turning it on also lists the
+  computer. Taking the computer off the list turns it off and clears the ticks.
+- **Last, never silent.** A device tries its direct routes first. It uses
+  Connect only when they failed before anything was sent. A refused key, or a
+  failure after a request may have left, is never retried through Connect. The
+  window and phone say **Through Connect** while it is in use.
+- **How it runs.** While the switch is on, the computer gives Connect, over its
+  one outgoing WebSocket, the pairing-key fingerprints of the ticked devices,
+  which Connect holds only while that WebSocket is open. When a device asks,
+  Connect checks that both belong to one account and that the device's
+  fingerprint is listed. The computer then opens a second outgoing WebSocket for
+  that one connection, and Connect joins the two. Each end gives the other room
+  for 1 MiB at a time, so a slow reader slows its sender and not the service.
+- **The computer checks the device itself.** Before it serves a byte it sends a
+  one-use challenge, and the device signs it with its pairing key together with
+  a version tag, the host id, the Connect address and the connection's id. A
+  Connect server alone therefore cannot open a connection to the computer's
+  listener, and the signature is useless anywhere else.
+- **Encrypted end to end.** Inside runs the device's ordinary TLS connection to
+  the computer's private listener, with the pin and signed hello checked as at
+  home. Connect sees which device reaches which computer, network addresses,
+  sizes and timing. It cannot read or change the contents.
+- **The same limits as a [relayed
+  device](hub-and-spokes.md#your-own-devices-through-the-hub).** The session
+  must be the session of the device whose key opened the connection. Pairing,
+  listener administration and changes to the device list are refused. At most 32
+  connections are open for one computer.
+- **What ends it.** Turning the switch off, unticking or revoking the device,
+  pausing remote access, signing either end out or removing the address from the
+  service's list closes open connections within a second.
+- A paired browser never uses it, because it cannot check the pin. Connect's own
+  web page signs in, lists devices and signs them out. It opens no computer.
+- Visitor links, webhooks and phone notifications do not pass through Connect.
+- A computer may also have its own [public
+  entrance](hub-and-spokes.md#public-entrance). A device keeps one choice for
+  each computer beside its pairing record: **Private network only**, **Its
+  public entrance** or **Octant Connect**. The Connect address comes from the
+  device's own sign-in, never from the computer.
+
+_Rationale, dialling out:_ a relay on the person's own computer needs a public
+entrance on each computer. One small server the person runs serves all of them
+and leaves every computer closed to the internet.
+
+## Pairing stays where it is
+
+A device pairs over the private network with the computer's own code and
+approval, as [Remote client authority](remote-client-authority.md) describes.
+Connect refuses pairing. A device signed in from elsewhere sees the computers
+and is told to pair with each one when it is on the same network or Tailscale.
+
+_Rationale:_ pairing over a service on the internet would let anyone who can
+sign in ask every computer on the account for access. The six digits compared
+today are made by the computer and shown by the device as received, which is
+enough on a connection already held to the key in the pairing code. Alone,
+through a service that could stand in the middle, they would prove nothing.
+
+## Profile
+
+The profile (name, email, accent and avatar) can follow the person. It
+authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
+
+- **Sync my profile** is its own switch on each computer. Connect holds one
+  copy, which each computer reads when it starts and every ten minutes, and
+  writes when the person edits it there. When only the other side changed, the
+  computer takes the newer copy.
+- When both have a profile the first time, or both changed since, the computer
+  shows them beside each other and the person picks one. Neither is overwritten
+  unasked, and an edit made against an older copy is refused.
+- **Delete copy…** removes Connect's copy, and every computer stops syncing.
+  What each shows stays.
+- A phone has no profile of its own and syncs none.
+- The avatar keeps the limits it has on the computer. Each computer checks it
+  again as an untrusted image.
+- A name from Google fills an empty name field for the person to accept. Its
+  picture is not fetched.
+- Nothing else syncs. Theme, shortcuts, providers and other settings stay on
+  each computer.
+
+## Share links
+
+When a computer is signed in, Settings offers Connect's [share service
+address](canvas-public-links.md#off-until-the-person-turns-it-on). The person
+accepts it with **Use this address**, and it never replaces another address by
+itself, since that would send later links somewhere the person did not choose.
+Public links stay off until turned on, and each publish still needs its approval
+card.
+
+- Deployed with Connect, the share service runs in a mode that accepts a new
+  link only with a pass from Connect. The pass names the one link id it is for
+  and the service, lasts five minutes and is signed with a key the deployment
+  gives both processes. In this mode the older create request without an owner
+  proof is refused, since it carries no pass.
+- The owner proof still controls updating and revoking, so a link can be revoked
+  after signing out.
+- Whoever has a link can open it, as today. Naming who may view, live viewing
+  and contributions are not part of Connect.
+- A share service run on its own works as before.
+
+## Signing out, losing a device and starting over
+
+- **Signing out a device** ends its Connect connections and its place on the
+  list. It stays paired with each computer. The confirm says so and names the
+  way to finish: revoke it on each computer.
+- **A lost device** is signed out in Connect, which stops it from outside the
+  person's network, and revoked on each computer, which stops it everywhere.
+- **Losing every device.** Signing in again shows the computers and opens none.
+  Pair again with a code made on each computer.
+- **Removing an account** is done on the server, so a taken-over mailbox cannot
+  do it. It deletes the account's keys, list, provider links and profile. A
+  person can sign out every device and delete the profile themselves. Computers
+  and pairings are untouched. Published links stay until they expire or their
+  computer revokes them, and the command says so.
+- **Restoring a backup** goes through the service's own restore command, which
+  removes every Connect key, so everyone signs in again and a device removed
+  since the backup does not come back. A copy of the whole disk put back by hand
+  cannot be told apart, and the setup guide says to sign everyone out after one.
+  Either way a computer still refuses a device it has revoked.
+
+## What the service keeps
+
+| Kept                                                               | Until                                   |
+| ------------------------------------------------------------------ | --------------------------------------- |
+| The account's email address and linked provider's issuer and `sub` | The link or the account is removed      |
+| Each computer's and device's entry, as above                       | It is signed out or the account removed |
+| The pairing-key fingerprints each computer ticked, in memory       | That computer's contact ends            |
+| The profile                                                        | It is deleted or the account removed    |
+| A code sent by mail, as a keyed digest in memory                   | Used, ended or ten minutes              |
+| A code printed on the server, as a digest                          | Used, replaced or ten minutes           |
+| Published links, in the share service                              | Expiry or revocation                    |
+
+It keeps no relayed content and writes no access log, network address or user
+agent. Rate limits are counted in memory. The proxy in the Compose file logs no
+requests. A person who runs Connect for others decides what those people are
+told and answers for their data.
+
+## Threats
+
+| Who                                            | Can                                                                                                                                                            | Cannot                                                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Someone in the person's mail or Google account | Sign in; read computer names, platforms and online status, and the profile; change the profile; sign devices out                                               | Open a computer, start a connection to one, pair, or remove the account                                    |
+| Someone who controls the Connect server        | All of that for every account; see who connects when and from where; refuse or cut connections; read published links and profiles; offer a false share address | Reach a computer's listener without a ticked device, read or change a relayed connection, pair, or approve |
+| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around                                                                                   | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                   |
+| Someone with a stolen, unlocked device         | What it could do on each paired computer, now also from outside the network where that was turned on                                                           | Outlast being revoked on the computer, or pair and administer through Connect                              |
+| Another account on the same service            | Use bandwidth                                                                                                                                                  | See or reach anything of the person's                                                                      |
+
+## Where it appears
+
+- **First run** offers **Octant Connect** under Optional setup, after Computer
+  use, in a window on that computer. It is not a counted step, and leaving it
+  closed is the way to skip it. It asks for the address, then for a sign-in,
+  then whether to list this computer, reach it when away and sync the profile.
+  Nothing is contacted before the person continues from the address.
+- **Settings › Octant Connect** holds the same choices, the computers and
+  devices, linking a provider, the profile copy, a guide to setting a service up
+  and Sign out ([Settings](settings.md#octant-connect)). A paired browser says
+  that a computer is signed in on that computer.
+- **The phone** has it under This phone and beside pairing a computer. Signing
+  in lists the computers, and says each is paired on the same network with its
+  own code. The phone's key and a sign-in that waits for its code are in
+  protected storage, because the app locks while the person reads their mail; it
+  opens again where the code is typed. Signing out everywhere, linking a
+  provider and the profile copy are on a computer.
+- **A computer without a window** uses `octant connect`: `sign-in <address>` with
+  `--email <address>` or `--provider`, `status`, `reach on|off`,
+  `allow <device-id>`, `forget <device-id>` and `sign-out`. The code is typed
+  there.
+
+Signing out works without an answer from the service. The computer or phone
+forgets its key at once and says that the service may still list it.
+
+## Verification
+
+- The service refuses to start without an address or a sign-in method. An
+  unlisted address gets the same answers, limits and timing as a listed one.
+- A code fails when it is late, used, tried from another app or past five tries,
+  and survives another person's request. A provider sign-in fails on a wrong
+  issuer, audience, nonce or state, on an unverified email, and when it matches
+  an existing account by email alone.
+- A replayed, late or altered signed request is refused, as is one signed for
+  another Connect address.
+- With a sign-in and no pairing, no byte reaches a real computer's listener.
+- A Connect server that swaps the computer's certificate, joins the wrong
+  computer, replays bytes, invents a device or presents another device's key is
+  refused by the device or the computer. Its recorded traffic holds no
+  plaintext.
+- Each thing that ends a connection closes one that is open and refuses the
+  next.
+- The share service in Connect mode refuses a create without a pass, with a pass
+  for another link, and in the older form.
+- After a restore through the command, every earlier key is refused.
+- Direct connections work with Connect stopped, and after signing out.
+- One account sees and reaches nothing of another's.
+- Live: a phone on mobile data and a laptop on another network each reach two
+  computers behind separate routers, with a stream, a file transfer and a
+  terminal, across a change of network and a restart of Connect.

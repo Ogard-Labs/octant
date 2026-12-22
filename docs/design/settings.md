@@ -689,6 +689,13 @@ kinds. New agent grant's name field's example reads "For example, Home bot",
 and a new cloud machine's "For example, Build box", since a bare name read as
 one already filled in.
 
+**When away** is a choice on each paired computer, in the desktop app only:
+**Private network only** (the start), **Its public entrance** once that computer
+has told of one, and **Octant Connect** while this app is signed in there. It is
+one select at the row's end, and the row's line says which way is set and what it
+still needs. While a connection is carried the row says **Through its public
+entrance** or **Through Connect** in place of the address.
+
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
 exit controls available until the group is gone. A browser can open the
@@ -797,6 +804,34 @@ rule is in [Architecture: Security and authority](../architecture.md#security-an
 Selecting a page replaces its controls as well as its heading. Plugin pages
 resolve the currently selected entry point; a missing entry point shows an
 error instead of retaining another integration's account controls.
+
+## Octant Connect
+
+**Octant Connect** follows Remote access. The rules are in
+[Octant Connect](octant-connect.md); the page works only in a window on the
+computer itself, and a paired browser shows one line saying so.
+
+- **Signed out,** the page is one group: **Address** with **Continue**, then the
+  ways that service offers, **Email address** with its send button and the
+  provider's button, then **Code**. A refusal is said in red under its field.
+  **Set up your own Octant Connect** is a fold with the steps and the Compose
+  commands. A sign-in that ended says so and keeps the address.
+- **Sign in** leads with the email address, the service and whether the computer
+  is in contact, with **Sign out…** at the row's end, then **Name of this
+  computer**, which is its name on Connect only.
+- **This computer** holds **Show this computer on your list**, **Reach this
+  computer through Connect** with one switch for each paired device under it, and
+  **Sync my profile**. All start off. When both sides have a profile, **Choose a
+  profile** shows the two as buttons, each with its avatar and name. A name the
+  provider gave is offered while the profile has none. **Public links** offers
+  the share service beside Connect with **Use this address**, says when it is in
+  use, and leaves the Public links switch as it is.
+- **Computers and devices** lists the account's entries with their state and
+  **Sign out…**. A computer this app has paired with takes the name from that
+  pairing; another says that it is not paired.
+- **Account** holds the linked provider with **Unlink…** or **Link…**, the
+  profile copy with **Delete copy…** and **Sign out everywhere…**. Each of these
+  and each sign-out asks first and says what stays paired.
 
 ## Experimental
 
@@ -1026,9 +1061,10 @@ skills and collision diagnostics scroll within a bounded collection while
 search, counts, and Show all remain outside that scroller.
 
 The user profile (an optional name, email, accent and avatar) authenticates and
-authorizes nothing. An avatar image is inlined in settings, downscaled to 128px
-and at most 96 KB encoded. Looking an avatar up by the email's hash is the one
-part that leaves the computer: it runs only on a button press, says it sends a
+authorizes nothing. It stays on the computer unless the person turns on
+[Sync my profile](octant-connect.md#profile). An avatar image is inlined in
+settings, downscaled to 128px and at most 96 KB encoded. Looking an avatar up by the email's hash is the one
+other part that leaves the computer: it runs only on a button press, says it sends a
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
