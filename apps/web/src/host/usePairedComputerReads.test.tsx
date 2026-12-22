@@ -17,26 +17,30 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
       : Response.json({ requests: [], truncated: false });
   },
 }));
-vi.mock("@octant/client-runtime/code-client", () => ({
-  createCodeClient: () => ({ navigation: async () => ({ threads: [] }) }),
+const { createCodeClient } = vi.hoisted(() => ({
+  createCodeClient: vi.fn(() => ({ navigation: async () => ({ threads: [] }) })),
 }));
+vi.mock("@octant/client-runtime/code-client", () => ({ createCodeClient }));
 vi.mock("@octant/client-runtime/paired-computer-reads", () => ({
   pairedComputerReadItems: () => [],
 }));
 
 afterEach(() => {
   vi.useRealTimers();
+  createCodeClient.mockClear();
   productRequests.length = 0;
 });
 
-it("sends one request per poll to an older paired computer once it has refused the workflow-questions word", async () => {
+it("reuses navigation until reconnect and remembers an older computer's refusal of workflow questions", async () => {
   vi.useFakeTimers();
+  let session = {};
   const slot = {
     hostId: "00000000-0000-4000-8000-000000000a01",
     kind: "remote",
     displayName: "Older",
     state: { kind: "ready" },
     bridge: {},
+    connection: { session: () => session },
   };
   const transports = {
     fanOut: async (execute: (slot: unknown) => Promise<unknown>) => [
@@ -51,6 +55,10 @@ it("sends one request per poll to an older paired computer once it has refused t
   productRequests.length = 0;
   await act(() => vi.advanceTimersByTimeAsync(15_000));
   expect(productRequests.filter((url) => url.includes("/api/pending-requests"))).toHaveLength(1);
+  expect(createCodeClient).toHaveBeenCalledTimes(1);
+  session = {};
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+  expect(createCodeClient).toHaveBeenCalledTimes(2);
 });
 
 it("says when each refresh starts, even while a slow computer still holds the last one", async () => {

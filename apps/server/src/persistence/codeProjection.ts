@@ -864,6 +864,7 @@ function readCodeThreadRows(
       status: row.ur_status,
       detail: row.ur_detail,
     });
+    if (usageResume === undefined && thread.usageResume === undefined) return thread;
     const { usageResume: _embedded, ...rest } = thread;
     return usageResume === undefined ? rest : { ...rest, usageResume };
   });
@@ -877,18 +878,33 @@ function readCodeThreadRows(
 export function readCodeThreadActivity(
   connection: SqliteConnection,
 ): ReadonlyArray<CodeThreadActivity> {
-  return (
+  // Operation events move independently of the thread aggregate. Always
+  // query SQLite, but only decode a row again if one of its columns changed.
+  const kept = keptRowsOf(connection);
+  const activity = (
     connection
       .prepare("SELECT * FROM code_thread_activity_projection ORDER BY thread_id ASC")
       .all() as ReadonlyArray<CodeThreadActivityProjectionRow>
-  ).map((row) => {
+  ).map((row, index) => {
     assertCodeProjectionSchema(row.schema_version);
-    return decodeCodeThreadActivity({
-      threadId: row.thread_id,
-      lastSequence: row.last_sequence,
-      ...(row.last_turn_at === null ? {} : { lastTurnAt: row.last_turn_at }),
-    });
+    const prior = kept.codeActivity[index];
+    if (
+      prior?.threadId === row.thread_id &&
+      prior.lastSequence === row.last_sequence &&
+      prior.lastTurnAt === (row.last_turn_at ?? undefined)
+    )
+      return prior;
+    return Object.freeze(
+      decodeCodeThreadActivity({
+        threadId: row.thread_id,
+        lastSequence: row.last_sequence,
+        ...(row.last_turn_at === null ? {} : { lastTurnAt: row.last_turn_at }),
+      }),
+    );
   });
+  // Keep a bounded slice even on stores far larger than the scale fixture.
+  kept.codeActivity = activity.slice(0, 4096);
+  return activity;
 }
 
 export function readCodeCheckout(

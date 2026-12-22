@@ -41,6 +41,7 @@ import {
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
 import { refreshChatTail } from "./chatWindowJoin";
+import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
 
 export type MobileInboxMode = "chat" | "work" | "code";
@@ -761,6 +762,7 @@ function cardPullRequests(card: PullRequestSource): MobileRowPullRequests | unde
 }
 
 const decodeThreadListPageAnswer = decodeHostAnswer(ThreadListPage);
+const currentLists = new WeakMap<MobileRemoteTransport, ListReader<ThreadListPage>>();
 
 /** A host that predates the thread list answers 404; the phone then reads its bootstraps. */
 export type MobileThreadListRead =
@@ -775,27 +777,55 @@ export async function fetchMobileThreadList(
     readonly before?: string;
     readonly modes?: ReadonlySet<MobileInboxMode>;
     readonly signal?: AbortSignal;
+    /** Stable session transport when a timeout wrapper performs the read. */
+    readonly identity?: MobileRemoteTransport;
   } = {},
 ): Promise<MobileThreadListRead> {
+  const identity = options.identity?.hostId === transport.hostId ? options.identity : transport;
   const query = new URLSearchParams();
   if (options.shelf !== undefined && options.shelf !== "current") query.set("shelf", options.shelf);
   if (options.before !== undefined) query.set("before", options.before);
   if (options.modes !== undefined) query.set("modes", [...options.modes].join(","));
-  const response = await transport.authenticatedFetch({
-    method: "GET",
-    path: THREAD_LIST_PATH,
-    ...(query.size === 0 ? {} : { query: `?${query.toString()}` }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  });
-  if (response.status === 404) return { kind: "absent" };
-  return {
-    kind: "page",
-    page: await decodeJson(
-      response,
-      decodeThreadListPageAnswer,
-      "The thread list could not be loaded from the host.",
-    ),
+  const request = (changes?: string) => {
+    if (changes === undefined) query.delete("changes");
+    else query.set("changes", changes);
+    return transport.authenticatedFetch({
+      method: "GET",
+      path: THREAD_LIST_PATH,
+      ...(query.size === 0 ? {} : { query: `?${query.toString()}` }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
   };
+  const read = async (
+    response: Response,
+    decode: typeof decodeThreadListPageAnswer,
+  ): Promise<MobileThreadListRead> => {
+    if (response.status === 404) return { kind: "absent" };
+    return {
+      kind: "page",
+      page: await decodeJson(
+        response,
+        decode,
+        "The thread list could not be loaded from the host.",
+      ),
+    };
+  };
+  if (
+    options.before !== undefined ||
+    (options.shelf !== undefined && options.shelf !== "current")
+  ) {
+    const response = await request();
+    if (response.status === 401 || response.status === 403 || response.status === 404) {
+      currentLists.get(identity)?.clear();
+    }
+    return read(response, decodeThreadListPageAnswer);
+  }
+  let lists = currentLists.get(identity);
+  if (lists === undefined) {
+    lists = new ListReader(ThreadListPage);
+    currentLists.set(identity, lists);
+  }
+  return lists.read(request, read, query.toString(), options.signal);
 }
 
 /** The phone's rows for a thread-list page, with the facts the host carried on each. */
@@ -1146,12 +1176,14 @@ export async function readMobileHostInbox(
     readonly identity?: MobileRemoteTransport;
   },
 ): Promise<MobileHostRead> {
-  const identity = options.identity ?? transport;
+  const identity = options.identity?.hostId === transport.hostId ? options.identity : transport;
+  if (!options.threadList) currentLists.get(identity)?.clear();
   if (options.threadList && !threadListAbsent.has(identity)) {
     try {
       const [read, waitingAsks] = await Promise.all([
         fetchMobileThreadList(transport, {
           shelf: "current",
+          identity,
           ...(options.modes === undefined ? {} : { modes: options.modes }),
         }),
         readMobileWaitingAsks(transport),
@@ -1181,6 +1213,7 @@ export async function readMobileHostInbox(
       // A session the host no longer takes the list from falls back to the
       // bootstraps; any other failure is the host's to report.
       if (!(cause instanceof MobileInboxFailure) || cause.category !== "rejected") throw cause;
+      currentLists.get(identity)?.clear();
       threadListAbsent.add(identity);
     }
   }

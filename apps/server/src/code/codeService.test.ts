@@ -642,7 +642,12 @@ describe("CodeService reads", () => {
         title: `Thread ${index}`,
       }),
     );
-    const fixture = serviceFixture({ threads, allCheckouts: [checkout, otherCheckout] });
+    const repositoryHost = vi.fn(() => "github.com");
+    const fixture = serviceFixture({
+      threads,
+      allCheckouts: [checkout, otherCheckout],
+      touchedIssues: { issuesFor: () => [], repositoryHost, linearConnected: () => false },
+    });
     const work = (threadId: string, kind: "provider-turn" | "terminal", n: number) => ({
       work: decodeCodeRuntimeWork({
         id: testUuid(50_000 + n),
@@ -667,6 +672,7 @@ describe("CodeService reads", () => {
     // checkouts, however many threads the list holds.
     expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(1);
     expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(1);
+    expect(repositoryHost).not.toHaveBeenCalled();
     expect(runtime).toHaveLength(1_000);
     runtime.forEach((row, index) => {
       expect(String(row.threadId)).toBe(String(threads[index]?.id));
@@ -1201,6 +1207,36 @@ describe("CodeService reads", () => {
 
     expect(navigation.threads.map((entry) => entry.id)).toEqual([thread().id]);
     expect(JSON.stringify(navigation)).not.toContain("turnStartedAt");
+  });
+
+  it("checks grants, Project visibility and live turns again on an unchanged navigation list", async () => {
+    const stored = thread({ executionPolicy: "approval-gated" });
+    const sessionAuthority = new CodeSessionAuthorityStore();
+    const liveTurns = new LiveTurnRegistry();
+    const tracker = liveTurns.tracker(stored.id, "code-navigation");
+    const fixture = serviceFixture({ threads: [stored], sessionAuthority, liveTurns });
+    const otherWindow = decodeWindowId(randomUUID());
+    sessionAuthority.grantFullAccess(ids.window, stored.id);
+    const granted = await fixture.service.navigation(ids.window);
+    expect(granted.threads[0]?.executionPolicy).toBe("full-access");
+    expect(granted.runtime[0]).not.toHaveProperty("turnStartedAt");
+
+    tracker.begin(now);
+    const other = await fixture.service.navigation(otherWindow);
+    expect(other.threads[0]?.executionPolicy).toBe("approval-gated");
+    expect(other.runtime[0]?.turnStartedAt).toBe(now);
+    sessionAuthority.revokeWindow(ids.window);
+    expect((await fixture.service.navigation(ids.window)).threads[0]?.executionPolicy).toBe(
+      "approval-gated",
+    );
+    fixture.access.canBrowseProject.mockReturnValue(false);
+    await expect(fixture.service.navigation(ids.window)).resolves.toMatchObject({
+      threads: [],
+      activity: [],
+      runtime: [],
+    });
+    tracker.end();
+    expect(fixture.persistence.readListedCodeThreads).toHaveBeenCalledWith("navigation");
   });
 
   it("searches message text only in threads the window may browse and lists a waiting thread as live", async () => {

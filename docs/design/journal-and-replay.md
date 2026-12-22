@@ -1250,7 +1250,10 @@ ls-remote` against the thread's remote and the GitHub reads they already
   thread, oldest first; export and `#thread` mentions read the whole thread on
   the host. One post-commit Machine change feed invalidates mode
   navigation and Project/extension projections instead of independent polling
-  timers. Chat navigation selects active threads before reading their activity
+  timers. The feed remains metadata-only. A [current list refresh](host-reads-and-commands.md#sidebar-navigation-reads)
+  may compare the newly authorized answer with an earlier one, even when the
+  journal head is unchanged. Live steps, turn progress and waits still count.
+  Chat navigation selects active threads before reading their activity
   through thread indexes, so archived history is not scanned during sidebar
   refreshes. Hidden-thread filtering still precedes the service's result limit. An image job queued or finished journals on its own `image-jobs`
   topic, so a thread's generated-image list re-reads when the agent's image

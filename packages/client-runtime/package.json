@@ -17,6 +17,7 @@
     "./android-toolchain-client": "./src/androidToolchainClient.ts",
     "./benchmarks-client": "./src/benchmarksClient.ts",
     "./chat-client": "./src/chatClient.ts",
+    "./list-changes": "./src/listChanges.ts",
     "./chat-stream-frames": "./src/chatStreamFrames.ts",
     "./chat-window-join": "./src/chatWindowJoin.ts",
     "./tracker-mention-search-client": "./src/trackerMentionSearchClient.ts",

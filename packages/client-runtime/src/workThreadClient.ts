@@ -23,6 +23,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
+import { ListReader } from "./listReader";
 
 export interface WorkThreadClientOptions {
   readonly baseUrl: string;
@@ -70,6 +71,7 @@ export class WorkThreadClientFailure extends Error {
 export function createWorkThreadClient(options: WorkThreadClientOptions): WorkThreadClient {
   validateLoopbackBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
+  const lists = new ListReader(WorkThreadNavigation, fetch);
   return {
     async bootstrap(signal) {
       let response: Response;
@@ -101,33 +103,38 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       }
     },
 
-    async navigation() {
-      let response: Response;
-      try {
-        response = await fetch(new URL("/api/work/navigation", options.baseUrl).toString(), {
-          method: "GET",
-          headers: { "x-octant-window-capability": options.windowCapability },
-        });
-      } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
-      }
-
-      const body: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new WorkThreadClientFailure(
-          responseMessage(body, "Work thread navigation failed."),
-          response.status,
-        );
-      }
-
-      try {
-        return decodeHostAnswer(WorkThreadNavigation)(body);
-      } catch {
-        throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid navigation response.",
-          0,
-        );
-      }
+    navigation() {
+      return lists.navigation(
+        new URL("/api/work/navigation", options.baseUrl),
+        async (url) => {
+          try {
+            return await fetch(url, {
+              method: "GET",
+              headers: { "x-octant-window-capability": options.windowCapability },
+            });
+          } catch {
+            throw unavailable();
+          }
+        },
+        async (response, decode) => {
+          const body: unknown = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            throw new WorkThreadClientFailure(
+              responseMessage(body, "Work thread navigation failed."),
+              response.status,
+            );
+          }
+          try {
+            return decode(body);
+          } catch {
+            throw new WorkThreadClientFailure(
+              "Work thread service returned an invalid navigation response.",
+              0,
+            );
+          }
+        },
+        unavailable,
+      );
     },
 
     async archivedThreads(page) {
@@ -439,6 +446,10 @@ function responseMessage(body: unknown, fallback: string): string {
     typeof body.message === "string"
     ? body.message
     : fallback;
+}
+
+function unavailable(): WorkThreadClientFailure {
+  return new WorkThreadClientFailure("Work thread service is unavailable.", 0);
 }
 
 function validateLoopbackBaseUrl(baseUrl: string): void {

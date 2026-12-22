@@ -283,6 +283,40 @@ describe("Code routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
+  it("sends only the activity row advanced by an append and replaces planner metadata", async () => {
+    const other = "00000000-0000-4000-8000-000000000903";
+    let sequence = 1;
+    const route = routeFixture({
+      navigation: async () => ({
+        threads: [thread, { ...thread, id: other }],
+        runtime: [],
+        activity: [
+          { threadId, lastSequence: sequence },
+          { threadId: other, lastSequence: 1 },
+        ],
+        plannerThreadIds: sequence === 1 ? [threadId] : [],
+      }),
+    });
+    const start = await route(request("/api/code/navigation?changes=start"));
+    const first = (await start?.json()) as { readonly cursor: string };
+    expect(first).toMatchObject({ kind: "full", value: { plannerThreadIds: [threadId] } });
+    sequence++;
+    const next = await route(request(`/api/code/navigation?changes=${first.cursor}`));
+    expect(await next?.json()).toMatchObject({
+      kind: "delta",
+      base: first.cursor,
+      value: {
+        threads: [],
+        runtime: [],
+        activity: [{ threadId, lastSequence: 2 }],
+        plannerThreadIds: [],
+      },
+      removed: {},
+      order: {},
+    });
+    expect((await route(request("/api/code/navigation?changes=start&other=1")))?.status).toBe(400);
+  });
+
   it("passes only the authenticated window identity to navigation", async () => {
     const navigation = vi.fn(async () => ({ threads: [], activity: [], runtime: [] }));
     const bootstrap = vi.fn();

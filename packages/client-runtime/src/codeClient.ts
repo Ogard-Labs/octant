@@ -140,6 +140,7 @@ import {
 } from "@octant/contracts/code-home-activity";
 import { CodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
 import { bindFetchPort } from "./bindFetchPort";
+import { ListReader } from "./listReader";
 import { iterateNdjsonLines } from "./ndjsonStream";
 import {
   sendWithOwnerUnlock,
@@ -507,6 +508,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
   const fetch = bindFetchPort(options.fetch);
   validateLoopbackBaseUrl(options.baseUrl);
   const headers = { "x-octant-window-capability": options.windowCapability };
+  const lists = new ListReader(CodeNavigation, fetch);
   /** False once this host has refused the cleaned-up worktree query, so later reads send one request. */
   let hostReadsWorktreeCleanup = true;
   /** False once this host has refused the approval-answers word, so later reads send one request. */
@@ -568,11 +570,11 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     navigation() {
-      return request(
-        fetch,
-        new URL("/api/code/navigation", options.baseUrl).toString(),
-        { method: "GET", headers },
-        decodeHostAnswer(CodeNavigation),
+      return lists.navigation(
+        new URL("/api/code/navigation", options.baseUrl),
+        (url) => requestRaw(fetch, url, { method: "GET", headers }),
+        readJsonAnswer,
+        disconnected,
       );
     },
     archivedThreads(page) {
@@ -1845,11 +1847,15 @@ async function requestRaw(
   try {
     return await fetch(url, init);
   } catch {
-    throw new CodeClientFailure({
-      category: "disconnected",
-      message: "Octant Code service is unavailable.",
-    });
+    throw disconnected();
   }
+}
+
+function disconnected(): CodeClientFailure {
+  return new CodeClientFailure({
+    category: "disconnected",
+    message: "Octant Code service is unavailable.",
+  });
 }
 
 async function readVerifiedContent(

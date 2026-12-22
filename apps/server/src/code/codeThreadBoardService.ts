@@ -1,5 +1,7 @@
 import {
   decodeCodeBoardView,
+  MAX_CODE_BOARD_CARDS,
+  MAX_CODE_THREAD_METADATA_VIEW_SIZE,
   type CodeBoardCard,
   type CodeBoardQuery,
   type CodeBoardStatus,
@@ -20,6 +22,7 @@ import {
 import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
 import type { ThreadBoardPullRequestSnapshot } from "./threadBoardPullRequestJoin";
 import { mapConcurrentOrdered } from "./boundedReads";
+import type { CodeThreadMetadataService } from "./codeThreadMetadataService";
 
 /**
  * Ceiling on in-flight runtime observations while hydrating one board. Matches
@@ -346,6 +349,49 @@ export class CodeThreadBoardService {
   }
 }
 
+export type ThreadListBoardCard = Pick<
+  CodeBoardCard,
+  | "threadId"
+  | "projectId"
+  | "worktree"
+  | "linkedPullRequest"
+  | "reviewState"
+  | "pullRequestSummaries"
+>;
+
+/** Compute only the fields used on a phone, for the board's authorized threads. */
+export async function threadListBoardCards(
+  entries: ReadonlyArray<Omit<CodeBoardThread, "followUp">>,
+  metadata: Pick<CodeThreadMetadataService, "threadListFields">,
+  snapshot: ThreadBoardPullRequestSnapshot,
+): Promise<ReadonlyArray<ThreadListBoardCard>> {
+  // A board too large for either full view used to leave the phone's
+  // threads visible without optional board fields. Keep that boundary.
+  if (entries.length > Math.min(MAX_CODE_BOARD_CARDS, MAX_CODE_THREAD_METADATA_VIEW_SIZE))
+    return [];
+  const cards: ThreadListBoardCard[] = [];
+  for (const entry of entries) {
+    const fields = await metadata.threadListFields(entry.thread);
+    cards.push(threadListBoardCard(entry, fields, snapshot));
+  }
+  return cards;
+}
+
+function threadListBoardCard(
+  entry: Omit<CodeBoardThread, "followUp">,
+  metadata: Pick<CodeThreadOperationalMetadata, "worktree" | "linkedPullRequest" | "reviewState">,
+  snapshot: ThreadBoardPullRequestSnapshot,
+): ThreadListBoardCard {
+  return {
+    threadId: entry.thread.id,
+    projectId: entry.project.id,
+    worktree: overlayCheckoutWorktree(metadata.worktree, entry.checkout),
+    linkedPullRequest: metadata.linkedPullRequest,
+    pullRequestSummaries: joinCodeThreadBoardPullRequests({ threadId: entry.thread.id, snapshot }),
+    reviewState: metadata.reviewState,
+  };
+}
+
 function buildCard(
   entry: CodeBoardThread,
   metadata: CodeThreadOperationalMetadata,
@@ -355,10 +401,6 @@ function buildCard(
   outsideContent: CodeBoardCard["outsideContent"],
   finishedReceipt?: ThreadBoardFinishedMark,
 ): CodeBoardCard {
-  const pullRequestSummaries = joinCodeThreadBoardPullRequests({
-    threadId: entry.thread.id,
-    snapshot: pullRequestSnapshot,
-  });
   const derivation = deriveThreadBoardStatus({
     deliverySatisfaction:
       entry.withoutDelivery === true ? "pending" : metadata.deliverySatisfaction,
@@ -370,8 +412,7 @@ function buildCard(
   });
   const blockingReason = activity.blockingReason ?? waitingReasonLabel(derivation.reason);
   return {
-    threadId: entry.thread.id,
-    projectId: entry.project.id,
+    ...threadListBoardCard(entry, metadata, pullRequestSnapshot),
     checkoutId: entry.thread.checkoutId,
     checkoutKind: entry.checkout?.kind ?? "existing-worktree",
     title: entry.thread.title,
@@ -382,12 +423,8 @@ function buildCard(
     providerInstanceId: entry.thread.providerInstanceId,
     modelId: entry.thread.modelId,
     executing: activity.executing,
-    worktree: overlayCheckoutWorktree(metadata.worktree, entry.checkout),
     changedFiles: metadata.changedFiles,
-    linkedPullRequest: metadata.linkedPullRequest,
-    pullRequestSummaries,
     checks: metadata.checks,
-    reviewState: metadata.reviewState,
     childAgents: metadata.childAgents,
     planProgress,
     recovery: metadata.recovery,

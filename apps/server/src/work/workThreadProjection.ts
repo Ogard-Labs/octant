@@ -111,6 +111,7 @@ export class WorkThreadProjection {
 
   #withUsageResume(thread: WorkThread): WorkThread {
     const usageResume = this.#usageResumeByThread.get(String(thread.id));
+    if (usageResume === undefined && thread.usageResume === undefined) return thread;
     const { usageResume: _embedded, ...rest } = thread;
     return usageResume === undefined ? rest : { ...rest, usageResume };
   }

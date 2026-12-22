@@ -501,6 +501,7 @@ export class CodeOperationEventStore {
   readonly #frameWaiters = new Map<string, Set<() => void>>();
   readonly #histories: RememberedHistories;
   readonly #summaries: RememberedHistories;
+  #navigationRead: { summaries?: ReadonlyMap<string, ThreadSummaryRead> } | undefined;
   readonly #removedTurns = new Map<
     CodeThreadId,
     { readonly sequence: number; readonly ids: ReadonlySet<string> }
@@ -1534,6 +1535,21 @@ export class CodeOperationEventStore {
   }
 
   /**
+   * Waiting children and touched issues both read the same visible histories.
+   * Share their snapshot for this synchronous read only. A later navigation
+   * always checks the journal again, even on the same turn of the event loop.
+   */
+  withNavigationSummaries<T>(read: () => T): T {
+    const previous = this.#navigationRead;
+    this.#navigationRead = {};
+    try {
+      return read();
+    } finally {
+      this.#navigationRead = previous;
+    }
+  }
+
+  /**
    * {@link summaryForThread} for every thread of a list, keyed by thread id.
    * The heads of all of them are read in one statement, so a list read pays a
    * statement only for the threads whose history changed since the last read.
@@ -1541,6 +1557,11 @@ export class CodeOperationEventStore {
   summariesForThreads(
     threadIds: ReadonlyArray<CodeThreadId>,
   ): ReadonlyMap<string, ThreadSummaryRead> {
+    const shared = this.#navigationRead?.summaries;
+    if (shared !== undefined && shared.size === threadIds.length) {
+      const keys = shared.keys();
+      if (threadIds.every((id) => id === keys.next().value)) return shared;
+    }
     const summaries = new Map<string, ThreadSummaryRead>();
     const decoded: CodeThreadId[] = [];
     for (const threadIdInput of threadIds) {
@@ -1558,6 +1579,7 @@ export class CodeOperationEventStore {
       const head = heads.get(String(threadId)) ?? { eventCount: 0, lastSequence: 0 };
       summaries.set(String(threadId), this.#summaryAt(threadId, head));
     }
+    if (this.#navigationRead) this.#navigationRead.summaries = summaries;
     return summaries;
   }
 

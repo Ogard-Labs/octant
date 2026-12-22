@@ -298,6 +298,52 @@ async function read(response: Response | undefined): Promise<ThreadListPage> {
 const keys = (page: ThreadListPage) => page.rows.map((row) => `${row.mode}:${row.threadId}`);
 
 describe("thread list", () => {
+  it("sends one changed row, with a complete replacement across restarts and scopes", async () => {
+    const row = { mode: "code", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const changed = { ...row, id: "one", title: "Earlier" };
+    const seeds = [changed, { ...row, id: "two" }];
+    const handler = route(seeds);
+    const legacy = await handler(localRequest());
+    expect(legacy?.headers.get("x-octant-list-changes")).toBe("1");
+    expect((await read(legacy)).rows).toHaveLength(2);
+    const first = (await (await handler(localRequest("?changes=start")))?.json()) as {
+      readonly cursor: string;
+    };
+    expect(first).toMatchObject({ kind: "full", value: { rows: expect.any(Array) } });
+    const search = `?changes=${first.cursor}`;
+    changed.title = "New turn";
+    for (const response of [
+      await route(seeds)(localRequest(search)),
+      await handler(localRequest(search + "&modes=code")),
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), search)),
+    ]) {
+      expect(await response?.json()).toMatchObject({
+        kind: "full",
+        value: { rows: expect.any(Array) },
+      });
+    }
+    expect(
+      (
+        await handler(
+          deviceRequest(device({ admittedBy: "host-person", accessLevel: "read-only" }), search),
+        )
+      )?.status,
+    ).toBe(403);
+    expect(await (await handler(localRequest(search)))?.json()).toMatchObject({
+      kind: "delta",
+      base: first.cursor,
+      value: { rows: [{ threadId: "one", title: "New turn" }] },
+    });
+    for (const bad of [
+      "?changes=x",
+      "?changes=start&changes=start",
+      "?shelf=settled&changes=start",
+      "?shelf=archived&changes=start",
+    ]) {
+      expect((await handler(localRequest(bad)))?.status).toBe(400);
+    }
+  });
+
   it("keeps Tools off on the paired phone's current and archived Chat rows", async () => {
     const chat = { mode: "chat", lifecycle: "active", updatedAt: iso(NOW) } as const;
     const handler = route([
@@ -672,6 +718,41 @@ describe("thread list", () => {
     expect(without.rows[1]?.linkedPullRequest).toBeUndefined();
     expect(without.rows[1]?.pullRequestSummaries).toBeUndefined();
     expect(without.rows.length).toBe(withBoard.rows.length);
+  });
+
+  it("reads just the phone's board fields in the same window when supported", async () => {
+    const sources = sourcesFor([
+      {
+        mode: "code",
+        id: "linked",
+        lifecycle: "active",
+        updatedAt: iso(NOW),
+        withPullRequest: true,
+      },
+    ]);
+    const query = { shelf: "current", modes: ["code"] } as const;
+    const expected = await new ThreadListService(sources).read(windowId, query);
+    const reads: string[] = [];
+    const service = new ThreadListService({
+      ...sources,
+      code: {
+        ...sources.code,
+        queryThreadListBoard: async (id) => {
+          reads.push(id);
+          if (reads.length > 1) throw new Error("board unavailable");
+          return (await sources.code.queryBoard?.(id, { version: 1 }))?.cards ?? [];
+        },
+        queryBoard: () => {
+          reads.push("full board");
+          throw new Error("unexpected board read");
+        },
+      },
+    });
+    expect(await service.read(windowId, query)).toEqual(expected);
+    const degraded = await service.read(windowId, query);
+    expect(degraded.rows[0]?.threadId).toBe("linked");
+    expect(degraded.rows[0]?.linkedPullRequest).toBeUndefined();
+    expect(reads).toEqual([windowId, windowId]);
   });
 
   it("keeps the 20,000 most recently active rows, including turns and excluding a quiet pin", async () => {
