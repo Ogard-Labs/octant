@@ -1,3 +1,5 @@
+import { hexToOklch } from "./color";
+
 /**
  * The six categorical chart series, in the fixed order a chart assigns them.
  *
@@ -30,4 +32,21 @@ export const CHART_SERIES_HUES: ReadonlyArray<ChartSeriesHue> = [
 /** The six series colours for one mode, in series order. */
 export function chartSeriesColors(mode: "light" | "dark"): ReadonlyArray<string> {
   return CHART_SERIES_HUES.map((hue) => hue[mode]);
+}
+
+/**
+ * The amber and yellow band of the hue circle, in oklch degrees: the band the
+ * warning tone sits in and a Project's mark never takes. Octant's own chart
+ * palettes, the app's series, each bundled look's and the brand fallback's,
+ * keep out of it. A person's own design system may still use it.
+ */
+export const CHART_SERIES_AMBER_BAND = { from: 50, to: 120 } as const;
+
+/**
+ * Whether a colour reads as amber or yellow: a hue inside the band with
+ * enough chroma to show it. A grey, black or white is never amber.
+ */
+export function readsAsAmber(color: string): boolean {
+  const { c, h } = hexToOklch(color);
+  return c >= 0.03 && h >= CHART_SERIES_AMBER_BAND.from && h <= CHART_SERIES_AMBER_BAND.to;
 }

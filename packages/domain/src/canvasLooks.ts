@@ -139,7 +139,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#4ade80",
       warning: "#facc15",
       danger: "#f87171",
-      chart: ["#60a5fa", "#2dd4bf", "#fb923c", "#a78bfa", "#f472b6", "#a3e635"],
+      chart: ["#60a5fa", "#2dd4bf", "#f97316", "#a78bfa", "#f472b6", "#a3e635"],
     },
   ),
   look(
@@ -160,7 +160,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#3f6212",
       warning: "#92400e",
       danger: "#9f1239",
-      chart: ["#9a3412", "#1e40af", "#3f6212", "#6b21a8", "#a16207", "#0f766e"],
+      chart: ["#9a3412", "#1e40af", "#3f6212", "#6b21a8", "#9a588b", "#0f766e"],
     },
     {
       background: "#17130f",
@@ -174,7 +174,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#a3c46c",
       warning: "#f2c46d",
       danger: "#f29aa8",
-      chart: ["#f0a36b", "#93b4dd", "#a3c46c", "#c4a5e8", "#f2c46d", "#6fcfc2"],
+      chart: ["#f39763", "#93b4dd", "#a3c46c", "#c4a5e8", "#e58acf", "#6fcfc2"],
     },
   ),
   look(
@@ -195,7 +195,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#047857",
       warning: "#b45309",
       danger: "#be123c",
-      chart: ["#6d28d9", "#db2777", "#0e7490", "#b45309", "#047857", "#4f46e5"],
+      chart: ["#6d28d9", "#db2777", "#0e7490", "#ea580c", "#047857", "#4f46e5"],
     },
     {
       background: "#0d0b1f",
@@ -209,7 +209,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#34d399",
       warning: "#fbbf24",
       danger: "#fb7185",
-      chart: ["#a78bfa", "#f472b6", "#22d3ee", "#fbbf24", "#34d399", "#818cf8"],
+      chart: ["#a78bfa", "#f472b6", "#22d3ee", "#f97316", "#34d399", "#818cf8"],
     },
   ),
   look(
@@ -244,7 +244,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#4ade80",
       warning: "#facc15",
       danger: "#f87171",
-      chart: ["#2dd4bf", "#60a5fa", "#a78bfa", "#fb923c", "#f472b6", "#a3e635"],
+      chart: ["#2dd4bf", "#60a5fa", "#a78bfa", "#f97316", "#f472b6", "#a3e635"],
     },
   ),
   look(
@@ -265,7 +265,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#356b30",
       warning: "#8a5d06",
       danger: "#a8322d",
-      chart: ["#a84a22", "#3d6b5a", "#a8741a", "#6b4fa0", "#2f6f8f", "#8a5a3c"],
+      chart: ["#a84a22", "#3d6b5a", "#118c8c", "#6b4fa0", "#2f6f8f", "#a3517e"],
     },
     {
       background: "#1a1512",
@@ -279,7 +279,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#93c98b",
       warning: "#e8c06a",
       danger: "#f0928a",
-      chart: ["#e9875c", "#8cc2ad", "#e8c06a", "#b9a2e0", "#7fb8d6", "#d9a684"],
+      chart: ["#e9875c", "#8cc2ad", "#6bd8de", "#b9a2e0", "#7fb8d6", "#d891b9"],
     },
   ),
   look(
@@ -300,7 +300,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#005c00",
       warning: "#6b4000",
       danger: "#a30000",
-      chart: ["#0033cc", "#b30000", "#006600", "#7a00a3", "#8a4b00", "#000000"],
+      chart: ["#0033cc", "#b30000", "#006600", "#7a00a3", "#08686c", "#000000"],
     },
     {
       background: "#000000",
@@ -314,7 +314,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#6ee787",
       warning: "#ffd166",
       danger: "#ff8a8a",
-      chart: ["#8ab4ff", "#ffd166", "#6ee787", "#ff8a8a", "#d7a6ff", "#ffffff"],
+      chart: ["#8ab4ff", "#5de8f6", "#6ee787", "#ff8a8a", "#d7a6ff", "#ffffff"],
     },
     7,
   ),

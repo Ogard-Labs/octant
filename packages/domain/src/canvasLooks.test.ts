@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_BRAND_SCHEMES, canvasBrandUsesLookFields } from "@octant/contracts/canvas";
+import { readsAsAmber } from "@octant/theme";
 import {
   CANVAS_LOOK_IDS,
   CANVAS_LOOKS,
@@ -29,6 +30,21 @@ describe("Octant's looks", () => {
     ),
   )("%s in %s passes contrast, series, status-tone, and budget checks", (_id, scheme, look) => {
     expect(checkCanvasLook(look.schemes[scheme], look.textContrast)).toEqual([]);
+  });
+
+  it.each(
+    CANVAS_LOOKS.flatMap((look) =>
+      CANVAS_BRAND_SCHEMES.map((scheme) => [look.id, scheme, look] as const),
+    ),
+  )("%s in %s draws no chart series in amber or in its warning tone", (_id, scheme, look) => {
+    // Amber means something is held, so a series never reads as a warning.
+    const brand: Readonly<Record<string, string>> = look.schemes[scheme];
+    const warning = brand["color-warning"]?.toLowerCase();
+    for (let index = 1; index <= 6; index += 1) {
+      const color = brand[`color-chart-${String(index)}`] ?? "";
+      expect(readsAsAmber(color), `color-chart-${String(index)} ${color}`).toBe(false);
+      expect(color.toLowerCase()).not.toBe(warning);
+    }
   });
 
   it("holds High contrast to 7:1 text", () => {

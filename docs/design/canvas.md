@@ -557,7 +557,12 @@ exactly as brands did before looks.
   and a named scheme; 4.5:1 for text, muted text, and status tones on the background and the
   surface (7:1 for High contrast); 4.5:1 for the primary colour on the
   background and for its own text; 3:1 for every chart colour on both
-  grounds; and distinct status tones and chart colours.
+  grounds; and distinct status tones and chart colours. Their own test also
+  keeps every chart colour out of amber and yellow (oklch hue 50° to 120°)
+  and off the look's warning tone, and holds the neutral base a look starts
+  from to the same, so a series never reads as a warning (maintainer
+  decision, 2026-12-22). `checkCanvasLook` leaves that out, so a look or
+  design system of a person's own may still draw a series in amber.
 - **Wearing a look.** **Look…** in a Canvas's More menu lists the six looks,
   each with a light and a dark swatch, above the Project's design systems and
   **Use the workspace colours**. A Canvas without a Project offers the looks
