@@ -10,6 +10,7 @@ import {
   decodeRelayChallenge,
   relayAdmissionPayload,
 } from "@octant/contracts";
+import { openConnectTunnel, type ConnectRelayRoute } from "./connectTunnel";
 
 /**
  * How a paired device reaches its host away from the private network: the
@@ -52,6 +53,9 @@ export interface RelayTunnelEvents {
   readonly end: () => void;
 }
 
+/** Either way a device reaches a computer it is away from: that computer's public entrance, or Connect. */
+export type RelayRoute = ListenerRelayRoute | ConnectRelayRoute;
+
 /** The `WebSocket` both Node and React Native provide; only tests replace it. */
 export type RelayWebSocketConstructor = new (url: string) => WebSocket;
 
@@ -63,10 +67,11 @@ const DEFAULT_TIMEOUT_MS = 10_000;
  * answer in time. Nothing the caller sends crosses before that.
  */
 export async function openRelayTunnel(
-  route: ListenerRelayRoute,
+  route: RelayRoute,
   events: RelayTunnelEvents,
   WebSocketImpl: RelayWebSocketConstructor = globalThis.WebSocket,
 ): Promise<RelayTunnel | undefined> {
+  if ("connectAddress" in route) return await openConnectTunnel(route, events, WebSocketImpl);
   const socket = new WebSocketImpl(route.url);
   socket.binaryType = "arraybuffer";
   let stage: "challenge" | "opening" | "carrying" | "ended" = "challenge";

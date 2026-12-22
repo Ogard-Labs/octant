@@ -10,11 +10,7 @@ import type {
   PinnedListenerExchangePort,
   PinnedListenerExchangeRead,
 } from "./pinnedListenerExchange";
-import {
-  openRelayTunnel,
-  type ListenerRelayRoute,
-  type RelayWebSocketConstructor,
-} from "./relayTunnel";
+import { openRelayTunnel, type RelayRoute, type RelayWebSocketConstructor } from "./relayTunnel";
 
 /** One event of a native TLS stream over app-carried bytes. */
 export type PinnedTlsStreamEvent =
@@ -52,7 +48,7 @@ function givenUp(signal: AbortSignal | undefined): boolean {
  */
 export function createRelayedExchangePort(input: {
   readonly stream: PinnedTlsStreamPort;
-  readonly route: ListenerRelayRoute;
+  readonly route: RelayRoute;
   readonly WebSocket?: RelayWebSocketConstructor;
 }): PinnedListenerExchangePort {
   return {

@@ -16,7 +16,7 @@ import { connect as connectTcp, isIP, type Socket } from "node:net";
 import { Duplex } from "node:stream";
 import { connect as connectTls, type TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
-import { openRelayTunnel, type ListenerRelayRoute, type RelayTunnel } from "./relayTunnel";
+import { openRelayTunnel, type RelayRoute, type RelayTunnel } from "./relayTunnel";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 import {
@@ -556,7 +556,7 @@ function dialTcp(address: string, port: number): Promise<Socket> {
   });
 }
 
-export type { ListenerRelayRoute } from "./relayTunnel";
+export type { ListenerRelayRoute, RelayRoute } from "./relayTunnel";
 
 /** The most a relay's unread answer may hold in this client before the tunnel ends. */
 const RELAY_RECEIVE_BUFFER_MAX_BYTES = 16 * 1024 * 1024;
@@ -567,7 +567,7 @@ const RELAY_RECEIVE_BUFFER_MAX_BYTES = 16 * 1024 * 1024;
  * inside it passed the origin's stored trust, so the hub carries only
  * ciphertext.
  */
-async function openRelayStream(route: ListenerRelayRoute): Promise<Duplex | undefined> {
+async function openRelayStream(route: RelayRoute): Promise<Duplex | undefined> {
   let tunnel: RelayTunnel | undefined;
   const stream = new Duplex({
     read() {},
@@ -612,7 +612,7 @@ async function openRelayStream(route: ListenerRelayRoute): Promise<Duplex | unde
  * byte is sent. The host serves no WebSocket through the relay.
  */
 export function createRelayedListenerFetch(
-  options: ListenerConnectionOptions & { readonly relay: ListenerRelayRoute },
+  options: ListenerConnectionOptions & { readonly relay: RelayRoute },
 ): ListenerFetch {
   return createListenerFetchOver(options, SYSTEM_NETWORK, async (each) => {
     const url = new URL(each.origin);

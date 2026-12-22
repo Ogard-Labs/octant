@@ -537,6 +537,24 @@ export const ConnectHostSignIn = Schema.Struct({
 });
 export type ConnectHostSignIn = typeof ConnectHostSignIn.Type;
 
+/** Every refusal the service answers with, and what only the computer asking it can tell. */
+export const ConnectHostRefusalKind = Schema.Union([
+  ConnectRefusalKind,
+  Schema.Literals([
+    /** Nothing answered at the address. */
+    "unreachable",
+    /** Something answered that is not an Octant Connect service. */
+    "not-connect",
+    /** A Connect service answered that was set up with another address. */
+    "other-address",
+    /** This computer has nowhere protected to keep the key. */
+    "no-key-storage",
+    /** Nothing is signed in, or no code is waited for. */
+    "no-sign-in",
+  ]),
+]);
+export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
+
 export const ConnectHostStatus = Schema.Struct({
   signIn: Schema.optional(ConnectHostSignIn),
   signedIn: Schema.optional(
@@ -545,8 +563,12 @@ export const ConnectHostStatus = Schema.Struct({
       email: UserEmailAddress,
       entryId: ConnectEntryId,
       name: ConnectName,
-      /** `ended` once Connect said this key is no longer signed in. */
+      /** A `computer` was signed in without a window, and reads no list. */
+      role: ConnectRole,
+      /** `idle` while the computer is not listed; `ended` once Connect said its key is no longer signed in. */
       contact: Schema.Literals(["connected", "connecting", "idle", "ended"]),
+      /** Why the last try at Connect failed, until one works. */
+      problem: Schema.optional(ConnectHostRefusalKind),
       shareAddress: Schema.optional(CanvasPublicShareServiceUrl),
       provider: Schema.optional(Schema.Struct({ name: ConnectName })),
       suggestedName: Schema.optional(UserDisplayName),
@@ -555,6 +577,8 @@ export const ConnectHostStatus = Schema.Struct({
   /** This computer's own choices. All off until the person turns them on here. */
   listed: Schema.Boolean,
   reachable: Schema.Boolean,
+  /** A device comes through Connect to the same listener as at home, so it must be on. */
+  remoteAccess: Schema.Literals(["on", "paused", "off"]),
   devices: Schema.Array(
     Schema.Struct({
       deviceId: GuidString,
@@ -580,8 +604,14 @@ export const ConnectHostCommand = Schema.Union([
     kind: Schema.Literal("ask-email-code"),
     address: ConnectAddress,
     email: UserEmailAddress,
+    /** Asked from a command line: the computer is signed in alone, and reads no list. */
+    windowless: Schema.optional(Schema.Literal(true)),
   }),
-  Schema.Struct({ kind: Schema.Literal("ask-provider"), address: ConnectAddress }),
+  Schema.Struct({
+    kind: Schema.Literal("ask-provider"),
+    address: ConnectAddress,
+    windowless: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("link-provider") }),
   Schema.Struct({ kind: Schema.Literal("enter-code"), code: ConnectTypedCode }),
   Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
@@ -610,21 +640,11 @@ export const decodeConnectHostCommand = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** Every command answers with the state it left, or with why it did not run. */
-export const ConnectHostRefusalKind = Schema.Union([
-  ConnectRefusalKind,
-  Schema.Literals([
-    /** Nothing answered at the address. */
-    "unreachable",
-    /** Something answered that is not an Octant Connect service. */
-    "not-connect",
-    /** This computer has nowhere protected to keep the key. */
-    "no-key-storage",
-    "no-sign-in",
-  ]),
-]);
-export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
-
+/**
+ * Every command answers with the state it left, or with why it did not run. A
+ * sign-out that could not reach Connect answers `unreachable` with nothing
+ * signed in: this computer forgot its key, and its entry stays on the list.
+ */
 export const ConnectHostAnswer = Schema.Union([
   Schema.Struct({ status: Schema.Literal("ok"), connect: ConnectHostStatus }),
   Schema.Struct({

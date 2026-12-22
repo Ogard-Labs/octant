@@ -12,6 +12,7 @@ import {
   type CanvasPublicShareUpdated,
 } from "@octant/contracts/canvas-public-share";
 import type { CanvasExportLinkExpiry } from "@octant/contracts/canvas-export";
+import { CONNECT_SHARE_PASS_HEADER } from "@octant/contracts/octant-connect";
 
 /**
  * How the host reaches the public Canvas share service.
@@ -56,13 +57,29 @@ export interface CanvasPublicShareServicePort {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/**
+ * A pass to create one link, from the Octant Connect service that a share
+ * service belongs to; undefined when it belongs to none this host is signed in
+ * to, and the create then goes without.
+ */
+export type CanvasPublicSharePassSource = (link: {
+  readonly serviceUrl: CanvasPublicShareServiceUrl;
+  readonly shareId: CanvasPublicShareId;
+}) => Promise<string | undefined>;
+
 /** The port over HTTPS (or loopback HTTP), with the platform `fetch`. */
 export function createHttpCanvasPublicShareServicePort(
   fetchImpl: typeof fetch = globalThis.fetch,
+  passFor: CanvasPublicSharePassSource = async () => undefined,
 ): CanvasPublicShareServicePort {
   const call = async <T>(
     url: URL,
-    init: { readonly method: string; readonly body?: unknown; readonly ownerSecret?: string },
+    init: {
+      readonly method: string;
+      readonly body?: unknown;
+      readonly ownerSecret?: string;
+      readonly pass?: string;
+    },
     decode: (value: unknown) => T,
   ): Promise<CanvasPublicShareCallOutcome<T>> => {
     let response: Response;
@@ -77,6 +94,7 @@ export function createHttpCanvasPublicShareServicePort(
           ...(init.ownerSecret === undefined
             ? {}
             : { authorization: `Bearer ${init.ownerSecret}` }),
+          ...(init.pass === undefined ? {} : { [CONNECT_SHARE_PASS_HEADER]: init.pass }),
         },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       });
@@ -107,11 +125,13 @@ export function createHttpCanvasPublicShareServicePort(
     new URL(`/api/v1/shares/${encodeURIComponent(String(shareId))}`, serviceUrl);
 
   return {
-    create: (input) =>
-      call(
+    create: async (input) => {
+      const pass = await passFor(input);
+      return await call(
         new URL("/api/v1/shares", input.serviceUrl),
         {
           method: "POST",
+          ...(pass === undefined ? {} : { pass }),
           body: {
             schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
             kind: "canvas-public-share-owned-create",
@@ -123,7 +143,8 @@ export function createHttpCanvasPublicShareServicePort(
           },
         },
         decodeCanvasPublicShareCreated,
-      ),
+      );
+    },
     update: (input) =>
       call(
         shareUrl(input.serviceUrl, input.shareId),

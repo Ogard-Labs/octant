@@ -93,7 +93,6 @@ function admin(...args: string[]) {
 interface Answer {
   readonly status: number;
   // Tests read whatever came back.
-  // oxlint-disable-next-line typescript/no-explicit-any
   readonly body: any;
 }
 

@@ -1,4 +1,8 @@
-import { CONNECT_CARRY_WINDOW_BYTES, type UserProfile } from "@octant/contracts";
+import {
+  CONNECT_CARRY_WINDOW_BYTES,
+  CONNECT_NAME_MAX_CHARACTERS,
+  type UserProfile,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ConnectReceiveWindow,
@@ -8,6 +12,7 @@ import {
   connectDigitCode,
   connectEmailKey,
   connectEntryIsIdle,
+  connectNameFrom,
   connectProofIsTimely,
   connectProofPayload,
   connectRoleMay,
@@ -214,6 +219,16 @@ describe("a share pass", () => {
     expect(connectSharePassIsTimely(300_000, 0)).toBe(true);
     expect(connectSharePassIsTimely(300_000, 300_000)).toBe(false);
     expect(connectSharePassIsTimely(300_001, 0)).toBe(false);
+  });
+});
+
+describe("a name on the list", () => {
+  it("keeps what a person reads and drops what could hide", () => {
+    expect(connectNameFrom("Studio\u202e\u0000 Mac", "Computer")).toBe("Studio   Mac");
+    expect(connectNameFrom("Studio-Mac.local", "Computer")).toBe("Studio-Mac");
+    expect(connectNameFrom(" \u200b ", "Computer")).toBe("Computer");
+    expect(connectNameFrom("🖥".repeat(200), "Computer")).toMatch(/^(?:🖥)+$/u);
+    expect(connectNameFrom("a".repeat(500), "Computer").length).toBe(CONNECT_NAME_MAX_CHARACTERS);
   });
 });
 

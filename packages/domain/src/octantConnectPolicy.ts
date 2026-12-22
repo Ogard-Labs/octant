@@ -9,6 +9,7 @@ import {
   CONNECT_CODE_DIGITS,
   CONNECT_CODE_TRIES,
   CONNECT_ENTRY_IDLE_MS,
+  CONNECT_NAME_MAX_CHARACTERS,
   CONNECT_PROOF_WINDOW_MS,
   type ConnectRole,
 } from "@octant/contracts/octant-connect";
@@ -145,6 +146,20 @@ export function connectAddressFromTyped(typed: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A computer's or phone's own name as one a list may show: without the
+ * `.local` macOS adds, or the characters a name could hide behind.
+ */
+export function connectNameFrom(name: string, fallback: string): string {
+  const plain = name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\.local\s*$/i, "");
+  const shown = [...plain.trim()].reduce(
+    (kept, character) =>
+      kept.length + character.length > CONNECT_NAME_MAX_CHARACTERS ? kept : kept + character,
+    "",
+  );
+  return shown.trim() === "" ? fallback : shown.trim();
 }
 
 /** One spelling of an email address for the list, the limits and the account. */

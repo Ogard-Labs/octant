@@ -11,7 +11,7 @@ import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWo
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { homedir, networkInterfaces } from "node:os";
+import { homedir, hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBuilds";
 import { MemberInstallService, MemberServerWork } from "../shield/memberInstall";
@@ -75,7 +75,10 @@ import {
   threadAccessOf,
   workThreadAccessOfMode,
 } from "@octant/domain/guardrail-policy";
-import { makeProviderKeyReferenceReader } from "../providers/credentialBrokerClient";
+import {
+  makeConnectKeyBrokerClient,
+  makeProviderKeyReferenceReader,
+} from "../providers/credentialBrokerClient";
 import { ProviderServiceError } from "../providers/providerService";
 import { providerKeyJournal, reconcileProviderKeyChanges } from "../providers/providerKeyJournal";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
@@ -97,6 +100,7 @@ import {
   privateListenerAddresses,
   remoteListenerOrigin,
   rosterMemberWebOrigin,
+  sameConnectProfile,
   webhookNumbersKeepSenderText,
 } from "@octant/domain";
 import {
@@ -134,6 +138,9 @@ import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { MemberLoad } from "../hub/memberLoad";
 import type { CodeRouteService } from "../codeRoutes";
+import { createConnectHostRouteHandler } from "../connect/connectHostRoutes";
+import { avatarIsItsDeclaredImage, ConnectHostService } from "../connect/connectHostService";
+import { createConnectStateStore } from "../connect/connectState";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
 import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
@@ -429,6 +436,7 @@ export type RemoteDependencies = {
     | "canvasCommentService"
     | "canvasNetworkAccess"
     | "canvasRoutes"
+    | "canvasSharePasses"
     | "canvasPublicShareService"
     | "canvasService"
     | "canvasVersionImages"
@@ -571,6 +579,7 @@ export function wireRemote(deps: RemoteDependencies) {
     canvasNetworkAccess,
     canvasPublicShareService,
     canvasRoutes,
+    canvasSharePasses,
     canvasVersionImages,
     forgetPurgedCanvasImages,
     chatAttachmentStore,
@@ -764,6 +773,8 @@ export function wireRemote(deps: RemoteDependencies) {
         readonly closeForwarded?: () => void;
       }
     | undefined;
+  /** Octant Connect, made below; what changes a device or the pause is passed on through here. */
+  const connectSlot: { current?: ConnectHostService } = {};
   const publicEntranceSlot = {
     bind: (service: PublicEntranceService) => {
       publicEntranceBound = service;
@@ -776,6 +787,7 @@ export function wireRemote(deps: RemoteDependencies) {
       relaysBound = relays;
     },
     reconcile: () => {
+      connectSlot.current?.devicesChanged();
       // A pause ends the relays already carrying, not only the next ones.
       if (readRemoteAccessPaused(persistence.connection)) {
         relaysBound?.hub.closeAll();
@@ -786,9 +798,12 @@ export function wireRemote(deps: RemoteDependencies) {
     standInFrozen: () => {
       relaysBound?.hub.closeAll();
     },
-    deviceRemoved: (deviceId: string) =>
-      void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined),
+    deviceRemoved: (deviceId: string) => {
+      connectSlot.current?.devicesChanged();
+      void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined);
+    },
     deviceKeyRotated: () => {
+      connectSlot.current?.devicesChanged("after-response");
       // Drain rather than immediately destroying so a device rotating its key
       // over the hub relay still receives the rotation receipt before the old
       // tunnel closes.
@@ -1737,6 +1752,62 @@ export function wireRemote(deps: RemoteDependencies) {
     serve: (socket, facts) =>
       currentRemoteGateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: recordHubMembership,
+  });
+  const connect = new ConnectHostService({
+    state: createConnectStateStore(providerDataDirectory),
+    keys:
+      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+        ? undefined
+        : makeConnectKeyBrokerClient({
+            url: options.credentialBrokerUrl,
+            token: options.credentialBrokerToken,
+          }),
+    computer: () => {
+      const { hostId, signing } = resolveHubIdentity();
+      return { hostId, identityFingerprint: signing.hostKeyFingerprint };
+    },
+    displayName: hostname,
+    platform:
+      process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux",
+    devices: () =>
+      (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
+        deviceId: String(device.deviceId),
+        label: device.deviceLabel,
+        fingerprint: device.deviceKeyFingerprint,
+        active: device.state === "active",
+      })),
+    remoteAccess: () =>
+      currentRemoteGateway?.listener() === undefined
+        ? "off"
+        : readRemoteAccessPaused(persistence.connection)
+          ? "paused"
+          : "on",
+    serve: (socket, facts) =>
+      currentRemoteGateway?.listener()?.serveRelayed(socket, facts) ?? false,
+    profile: {
+      read: () => (persistence.readShellSettings()?.settings ?? defaultShellSettings()).userProfile,
+      write: (profile) => {
+        if (!avatarIsItsDeclaredImage(profile)) return false;
+        shellService.setUserProfile(profile);
+        return true;
+      },
+    },
+  });
+  connectSlot.current = connect;
+  canvasSharePasses.current = (link) =>
+    connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) });
+  shellService.onSettingsReplaced(({ previous, settings }) =>
+    sameConnectProfile(previous.userProfile, settings.userProfile)
+      ? undefined
+      : () => connect.profileChanged(),
+  );
+  scheduleBackgroundTimeout(() => connect.start(), 0);
+  scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
+  backgroundStops.push(() => connect.stop());
+  const connectHostRoutes = createConnectHostRouteHandler({
+    desktopBridgeSecret: options.desktopBridgeSecret,
+    windowAuthorityStore,
+    connect,
   });
   const forwardRelay = createForwardRelayToActingHub({
     state: hubStateStore,
@@ -3620,6 +3691,7 @@ export function wireRemote(deps: RemoteDependencies) {
     desktopHostUpdateRoutes,
     personQuitRoutes,
     supportBundleRoutes,
+    connectHostRoutes,
     hubAdministrationRoutes,
     hubUsageRoutes,
     newDeviceAlertRoutes,

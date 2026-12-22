@@ -91,6 +91,7 @@ export * from "./pinnedListenerExchange";
 export * from "./pairedHostRelay";
 export * from "./hostRoutes";
 export * from "./hostRouteChoice";
+export * from "./connectTunnel";
 export * from "./relayTunnel";
 export * from "./relayedPinnedExchange";
 export * from "./remoteSessionBridge";

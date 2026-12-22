@@ -1346,6 +1346,7 @@ export function startOctantServer(
       canvasCommentService,
       canvasNetworkAccess,
       canvasPublicShareService,
+      canvasSharePasses,
       canvasRoutes,
       canvasService,
       canvasVersionImages,
@@ -4126,6 +4127,7 @@ export function startOctantServer(
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveRequestRoutes,
+      connectHostRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
       accessActivityRoutes,
@@ -4225,6 +4227,7 @@ export function startOctantServer(
       browserProfileService,
       canvasNetworkAccess,
       canvasPublicShareService,
+      canvasSharePasses,
       canvasVersionImages,
       forgetPurgedCanvasImages,
       threadExportService,
@@ -4471,6 +4474,7 @@ export function startOctantServer(
             [
               { segments: ["desktop"], handle: privateListenerAdministrationRoutes },
               { segments: ["desktop"], handle: hubAdministrationRoutes },
+              { segments: ["desktop"], handle: connectHostRoutes },
               { segments: ["desktop"], handle: pushSenderRoutes },
               { segments: ["new-device-alerts"], handle: newDeviceAlertRoutes },
               {
