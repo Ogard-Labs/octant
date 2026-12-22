@@ -41,8 +41,6 @@ import { NewDevicesPanel } from "./NewDevicesPanel";
 import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
 import { PairingPanel, type PairedHost } from "./PairingPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
-import { RelayChoicePanel } from "./RelayChoicePanel";
-import { useRelayChoice } from "./useRelayChoice";
 
 /** One page of Settings: a paired computer's own, or a topic's. */
 export type SettingsPage =
@@ -111,7 +109,7 @@ export function HostsScreen(props: {
     transports,
     placementHostId,
     setPlacementHostId,
-    relayChoices,
+    entrances,
     connect,
   } = useMobileSession();
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
@@ -148,10 +146,10 @@ export function HostsScreen(props: {
         registry,
         hub,
         deviceKeyStore,
-        relayChoices,
+        entrances,
         onLastHostRemoved: () => clearAllStagedShares(mobileShareStagingFs),
       }),
-    [deviceKeyStore, hub, registry, relayChoices],
+    [deviceKeyStore, hub, registry, entrances],
   );
   const notificationPermission = mobileNotificationPort;
   const { focus } = useThreadViews();
@@ -208,7 +206,6 @@ export function HostsScreen(props: {
   const page = props.entryMode === "manage" ? props.page : undefined;
   const pageHost =
     page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
-  const awayChoice = useRelayChoice(relayChoices, pageHost?.origin);
   // Every typed word must be in a row's name or among its topic's words.
   const wanted = search
     .trim()
@@ -542,13 +539,7 @@ export function HostsScreen(props: {
                       key={host.keyId}
                       hostId={host.hostId}
                       status={status}
-                      through={
-                        !relayed || awayChoice === undefined
-                          ? undefined
-                          : awayChoice.via === "connect"
-                            ? "Through Connect"
-                            : "Through its public entrance"
-                      }
+                      through={relayed ? MOBILE_COPY.settingsComputerRelayed : undefined}
                       transport={transport}
                       refreshKey={healthRefreshKey}
                       onRefresh={() => setHealthChecks((count) => count + 1)}
@@ -633,18 +624,6 @@ export function HostsScreen(props: {
                   {environment.kind === "live" ? (
                     <>
                       <View style={styles.awayGap} />
-                      <RelayChoicePanel
-                        choices={relayChoices}
-                        connect={connect}
-                        onSignIn={
-                          props.onOpenPage === undefined
-                            ? undefined
-                            : () => props.onOpenPage?.({ kind: "connect" })
-                        }
-                        hostLabel={host.label}
-                        origin={host.origin}
-                        testIdSuffix={host.hostId}
-                      />
                       <View style={styles.hostPanels}>
                         <RemoveHostPanel
                           hostLabel={host.label}

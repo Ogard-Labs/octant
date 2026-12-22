@@ -185,7 +185,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   pairedComputerSettle: "octant-only",
   pairedComputerRequest: "octant-only",
   pairedComputerIntroduceToHub: "octant-only",
-  pairedComputerAwayRoute: "octant-only",
+  pairedComputerAddThroughConnect: "octant-only",
   pairedComputerRouteOrder: "octant-only",
   pairedComputerDiscover: "octant-only",
   localEnvironment: "octant-only",

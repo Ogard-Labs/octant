@@ -1,7 +1,7 @@
 // A host serves every private LAN and Tailscale address it has, all on one key
 // and pin. A device keeps the host's routes beside its primary origin and
 // reaches the host on whichever one answers, in the app's preferred order,
-// then the hub's relay if the person turned it on. It moves on
+// then Octant Connect or the host's public entrance where it has one. It moves on
 // only when nothing of the request was sent, so a request that may have
 // reached the host is never sent again on another route. A pin mismatch moves
 // to the next direct route but never to the relay.
@@ -16,7 +16,12 @@ import {
   type HostRouteFailure,
 } from "./hostConnectionDiagnosis";
 import { hostRoutesOf } from "./hostRoutes";
-import { createRelayFallbackFetch, type RelayAwayMemory } from "./pairedHostRelay";
+import {
+  createRelayFallbackFetch,
+  followAbort,
+  type RelayAwayMemory,
+  type SlowHello,
+} from "./pairedHostRelay";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -28,9 +33,9 @@ type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
  */
 export const HOST_ROUTE_STAGGER_MS = 300;
 /**
- * How long the direct routes have together when the relay can follow, so the
- * relay still has most of the handshake's 15 s. A live private address
- * answers a hello well within it.
+ * How long the direct routes have to themselves when the relay can follow, so
+ * the relay still has most of the handshake's 15 s. A live private address
+ * answers a hello well within it; a slow one runs on beside the relay.
  */
 export const DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS = 3_000;
 
@@ -88,7 +93,7 @@ function retarget(
 /**
  * A `fetch` to one host over its routes. The hello on the primary origin tries
  * the app's order, or the route that last worked and the saved order, then the relay when
- * `relayed` gives one and every direct route was unreachable; the connection
+ * `relays` gives one and no direct route has answered; the connection
  * then signs in on the route that answered. Any other request goes where its
  * URL points: a session answers only on the origin it was made on, so moving a
  * primary-origin request to another route would only be refused. Such a
@@ -102,9 +107,8 @@ export function createRouteFallbackFetch(input: {
   /** Orders only the routes already learned from this host. */
   readonly priority?: ReadonlyArray<string>;
   readonly directFor: (origin: string) => Fetch;
-  readonly relayed?: () => Fetch | undefined;
-  /** Optional ordered fallback relay fetches (primary + standbys). */
-  readonly relayedCandidates?: () => ReadonlyArray<Fetch>;
+  /** The ways around the private network, in the order to try them. */
+  readonly relays?: () => ReadonlyArray<Fetch> | Promise<ReadonlyArray<Fetch>>;
   readonly memory?: HostRouteMemory;
   readonly away?: RelayAwayMemory;
   readonly now?: () => number;
@@ -124,37 +128,40 @@ export function createRouteFallbackFetch(input: {
     request: RequestInfo | URL,
     init: RequestInit | undefined,
     tried: Array<HostRouteFailure>,
-    /** Whether a relay can follow, asked only once the direct share runs out. */
-    relayFollows: (() => boolean) | undefined,
-  ): Promise<Response> => {
+  ): SlowHello & { readonly refused: () => boolean } => {
     const last = memory.lastWorked;
     const preferred = input.priority ?? (last === undefined ? [] : [last]);
     const order = [...new Set([...preferred.filter((route) => saved.includes(route)), ...saved])];
-    return new Promise<Response>((resolve, reject) => {
-      const attempts = new Map<string, AbortController>();
-      const offline: string[] = [];
-      const errors: Array<unknown> = [];
+    const attempts = new Map<string, AbortController>();
+    const offline: string[] = [];
+    const errors: Array<unknown> = [];
+    let settled = false;
+    let stop = (): void => undefined;
+    const mismatch = () =>
+      errors.find(
+        (error) => error instanceof ListenerTrustRefused && error.reason === "pin-mismatch",
+      );
+    const answer = new Promise<Response>((resolve, reject) => {
       let next = 0;
-      let settled = false;
       let stagger: ReturnType<typeof setTimeout> | undefined;
-      let budget: ReturnType<typeof setTimeout> | undefined;
       const settle = (winner: string | undefined, outcome: () => void) => {
         if (settled) return;
         settled = true;
         if (!init?.signal?.aborted) memory.offline = offline;
         if (stagger !== undefined) clearTimeout(stagger);
-        if (budget !== undefined) clearTimeout(budget);
         for (const [origin, controller] of attempts) {
           if (origin !== winner) controller.abort();
         }
         outcome();
       };
       const failAll = () => {
-        const mismatch = errors.find(
-          (error) => error instanceof ListenerTrustRefused && error.reason === "pin-mismatch",
-        );
-        const error = mismatch ?? errors.at(-1) ?? new ListenerUnreachable("reach");
+        const error = mismatch() ?? errors.at(-1) ?? new ListenerUnreachable("reach");
         settle(undefined, () => reject(error));
+      };
+      stop = () => {
+        // Routes still dialling count as unreachable.
+        for (const origin of attempts.keys()) offline.push(origin);
+        failAll();
       };
       const launch = (): void => {
         if (settled) return;
@@ -165,21 +172,11 @@ export function createRouteFallbackFetch(input: {
         stagger = next < order.length ? setTimeout(launch, HOST_ROUTE_STAGGER_MS) : undefined;
         const controller = new AbortController();
         attempts.set(origin, controller);
-        // The caller's own deadline aborts every route; `AbortSignal.any` is
-        // missing from the phone's runtime, so it is followed by hand. A route
-        // that fails or loses stops following it, so a long-lived signal does
-        // not collect one listener per route; the winner keeps it, so the
-        // deadline still covers reading the hello's body.
-        const outer = init?.signal;
-        let unfollow = (): void => undefined;
-        if (outer !== undefined && outer !== null) {
-          if (outer.aborted) controller.abort(outer.reason);
-          else {
-            const follow = () => controller.abort(outer.reason);
-            outer.addEventListener("abort", follow, { once: true });
-            unfollow = () => outer.removeEventListener("abort", follow);
-          }
-        }
+        // The caller's own deadline aborts every route. A route that fails or
+        // loses stops following it, so a long-lived signal does not collect one
+        // listener per route; the winner keeps it, so the deadline still covers
+        // reading the hello's body.
+        const unfollow = followAbort(init?.signal, controller);
         const signal = controller.signal;
         const [target, targetInit] =
           origin === input.primary
@@ -214,24 +211,9 @@ export function createRouteFallbackFetch(input: {
             },
           );
       };
-      if (relayFollows !== undefined) {
-        budget = setTimeout(() => {
-          budget = undefined;
-          // With the relay off, a slow direct route keeps the whole handshake.
-          if (!relayFollows()) return;
-          // Routes still dialling count as unreachable, so the relay runs
-          // with the rest of the handshake's time.
-          for (const origin of attempts.keys()) {
-            offline.push(origin);
-            const late = new ListenerUnreachable("reach");
-            errors.push(late);
-            tried.push(routeFailure("direct", origin, late));
-          }
-          failAll();
-        }, DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
-      }
       launch();
     });
+    return { answer, stop: () => stop(), refused: () => mismatch() !== undefined };
   };
 
   const lookAt = (origin: string, signal: AbortSignal): Promise<Response> =>
@@ -262,49 +244,47 @@ export function createRouteFallbackFetch(input: {
     }
     const tried: Array<HostRouteFailure> = [];
     const hello = new URL(url).pathname === "/api/remote/hello";
-    // `relayed` is asked at most once per request, and only when the relay
-    // may be needed: when the direct share runs out, or when the fallback
-    // runs. A request that a direct route answers, or that a pin mismatch
-    // ends, never asks it.
-    const relayedListOnce: (() => ReadonlyArray<Fetch>) | undefined =
-      input.relayedCandidates === undefined && input.relayed === undefined
-        ? undefined
-        : (() => {
-            const askMany = input.relayedCandidates;
-            const askOne = input.relayed;
-            let asked: { readonly relays: ReadonlyArray<Fetch> } | undefined;
-            return () => {
-              if (asked === undefined) {
-                const listed = askMany?.();
-                if (listed !== undefined && listed.length > 0) {
-                  asked = { relays: listed };
-                } else {
-                  const single = askOne?.();
-                  asked = { relays: single === undefined ? [] : [single] };
-                }
-              }
-              return asked.relays;
-            };
-          })();
+    const { relays } = input;
+    // Asked at most once per request, and only when one may be needed: a
+    // request that a direct route answers, or that a pin mismatch ends, never
+    // asks.
+    let asked: Promise<ReadonlyArray<Fetch>> | undefined;
+    const relaysOnce = () => (asked ??= Promise.resolve(relays?.() ?? []));
+    let slow: SlowHello | undefined;
+    const sayHello: Fetch = async (each, eachInit) => {
+      const dialling = overRoutes(each, eachInit, tried);
+      if (relays === undefined) return await dialling.answer;
+      let budget: ReturnType<typeof setTimeout> | undefined;
+      const inTime = await Promise.race([
+        dialling.answer.then(
+          () => true,
+          () => true,
+        ),
+        new Promise<false>((resolve) => {
+          budget = setTimeout(() => resolve(false), DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
+        }),
+      ]);
+      clearTimeout(budget);
+      if (!inTime && dialling.refused()) dialling.stop();
+      else if (!inTime && (await relaysOnce()).length > 0) {
+        slow = dialling;
+        throw new ListenerUnreachable("reach");
+      }
+      return await dialling.answer;
+    };
     const direct: Fetch = hello
-      ? (each, eachInit) =>
-          overRoutes(
-            each,
-            eachInit,
-            tried,
-            relayedListOnce === undefined ? undefined : () => relayedListOnce().length > 0,
-          )
+      ? sayHello
       : async (each, eachInit) =>
           markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);
     const via =
-      relayedListOnce === undefined
+      relays === undefined
         ? direct
         : createRelayFallbackFetch({
             direct,
             lookHome: (signal) => lookAt(input.primary, signal),
             ...(saved.length < 2 ? {} : { lookElsewhere }),
-            relayed: () => relayedListOnce()[0],
-            relayedCandidates: relayedListOnce,
+            relays: relaysOnce,
+            slowHello: () => slow,
             ...(input.away === undefined ? {} : { away: input.away }),
             ...(input.now === undefined ? {} : { now: input.now }),
           });

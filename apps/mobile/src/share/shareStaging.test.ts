@@ -4,7 +4,7 @@ import {
   createMobileHostRegistry,
   createInMemoryMobileHostRegistryStorage,
 } from "../hosts/HostRegistry";
-import { createRelayChoiceStore } from "../hosts/relayChoiceStore";
+import { createEntranceStore } from "../hosts/entranceStore";
 import { removeMobileHost } from "../session/mobileSessionLifecycle";
 import { parseMobileShareDeepLink } from "../notifications/deepLinks";
 import {
@@ -492,7 +492,7 @@ describe("staged share cleanup", () => {
     // Removing one of two computers keeps remaining staged shares; removing the last clears them.
     const storage = createInMemoryMobileHostRegistryStorage();
     const registry = createMobileHostRegistry(storage);
-    const relayChoices = createRelayChoiceStore(storage);
+    const entrances = createEntranceStore(storage);
     await registry.upsert({
       hostId: "host-1",
       label: "Laptop",
@@ -517,7 +517,7 @@ describe("staged share cleanup", () => {
       registry,
       hub,
       deviceKeyStore,
-      relayChoices,
+      entrances,
       onLastHostRemoved: () => clearAllStagedShares(fs),
     });
     expect(folders.has(UUID_B)).toBe(true);
@@ -527,7 +527,7 @@ describe("staged share cleanup", () => {
       registry,
       hub,
       deviceKeyStore,
-      relayChoices,
+      entrances,
       onLastHostRemoved: () => clearAllStagedShares(fs),
     });
     expect(folders.size).toBe(0);

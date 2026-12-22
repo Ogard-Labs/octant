@@ -28,17 +28,12 @@ import {
   decodeRelayAddress,
   type HubWindowComputers,
 } from "@octant/contracts";
-import type {
-  DiscoverComputersOutcome,
-  PairedComputer,
-  PairedHostAwayRoute,
-} from "@octant/contracts/desktop-bridge";
+import type { DiscoverComputersOutcome, PairedComputer } from "@octant/contracts/desktop-bridge";
+import type { ConnectHostAddAnswer } from "@octant/contracts/octant-connect-circle";
 import { classifyMachineConnectionPath } from "@octant/domain";
 import {
   createRelayAwayMemory,
-  pairedHostAwayRoute,
-  withPairedHostAwayRoute,
-  type PairedHostRelayChoice,
+  type PairedHostEntrance,
   type RelayAwayMemory,
 } from "@octant/client-runtime/paired-host-relay";
 import { hostRoutesOf, isPrivateListenerOrigin } from "@octant/client-runtime/host-routes";
@@ -51,7 +46,7 @@ import {
   type HubAdministrationControlRuntime,
 } from "./hubAdministrationControls";
 import { discoverComputers } from "./computerDiscovery";
-import { askConnectOpening } from "./connectOpening";
+import { askConnectOpening, askConnectToAdd, createConnectSignInLook } from "./connectHostRequests";
 import { requestPairedComputer } from "./pairedComputerRequests";
 import type { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
 
@@ -69,11 +64,8 @@ interface PinRecord {
    * introduction, so a member the roster drops is no longer reachable.
    */
   readonly throughHub?: true;
-  /**
-   * This app's own choice of how it reaches the computer when away, and the
-   * public entrance's address the computer told it on the private network.
-   */
-  readonly relay?: PairedHostRelayChoice;
+  /** Where the computer's public entrance is, as it said on the private network. */
+  readonly relay?: PairedHostEntrance;
   /**
    * Every private address the computer serves, primary first, as it last
    * answered. Absent on a record saved before a computer served several;
@@ -222,7 +214,7 @@ export class PairedComputerPins {
   list(): ReadonlyArray<PairedComputer> {
     return this.#records
       .filter((record) => record.throughHub !== true)
-      .map(({ origin, displayName, relay, routes, manualOrder }) => ({
+      .map(({ origin, displayName, routes, manualOrder }) => ({
         origin,
         displayName,
         ...(routes === undefined
@@ -233,14 +225,6 @@ export class PairedComputerPins {
               offlineRoutes: (this.#lastRoute.get(origin)?.offline ?? []).filter((route) =>
                 routes.includes(route),
               ),
-            }),
-        ...(relay === undefined
-          ? {}
-          : {
-              away: {
-                route: pairedHostAwayRoute(relay),
-                entranceKnown: relay.address !== undefined,
-              },
             }),
       }));
   }
@@ -255,14 +239,14 @@ export class PairedComputerPins {
     );
   }
 
-  /** This app's choice and stored relay address for a recorded computer. */
-  relayFor(origin: string): PairedHostRelayChoice | undefined {
+  /** Where a recorded computer's public entrance is. */
+  entranceFor(origin: string): PairedHostEntrance | undefined {
     return this.#recordFor(origin)?.relay;
   }
 
   /**
    * Whether requests to a recorded computer go through the relay. A new
-   * pairing, choice, or relay address starts again from home.
+   * pairing or relay address starts again from home.
    */
   relayAwayFor(origin: string): RelayAwayMemory | undefined {
     const record = this.#recordFor(origin);
@@ -272,36 +256,22 @@ export class PairedComputerPins {
     return away;
   }
 
-  /** Keeps how this app reaches one recorded computer when away; false for an unknown one. */
-  setAwayRoute(origin: string, route: PairedHostAwayRoute): boolean {
-    const record = this.#recordFor(origin);
-    if (record === undefined) return false;
-    this.#replace(record, { ...record, relay: withPairedHostAwayRoute(record.relay, route) });
-    return true;
-  }
-
   /**
    * Keeps the relay address a recorded computer told this app over the
    * private network, or forgets it when the computer said it lets none through.
    * Only the main-process transport calls this, from a direct answer.
    */
-  rememberRelayAddress(origin: string, address: PairedHostRelayChoice["address"]): void {
+  rememberRelayAddress(origin: string, address: PairedHostEntrance["address"]): void {
     const record = this.#recordFor(origin);
     if (record === undefined) return;
-    const relay: PairedHostRelayChoice = {
-      enabled: record.relay?.enabled === true,
-      ...(record.relay?.via === undefined ? {} : { via: record.relay.via }),
-      ...(address === undefined ? {} : { address }),
-    };
-    const known = record.relay?.address;
+    const { relay, ...rest } = record;
     if (
-      known?.relayUrl === address?.relayUrl &&
-      known?.hubMemberId === address?.hubMemberId &&
-      record.relay?.fallbacks === undefined
+      relay?.address?.relayUrl === address?.relayUrl &&
+      relay?.address?.hubMemberId === address?.hubMemberId
     ) {
       return;
     }
-    this.#replace(record, { ...record, relay });
+    this.#replace(record, address === undefined ? rest : { ...rest, relay: { address } });
   }
 
   #replace(record: PinRecord, next: PinRecord): void {
@@ -479,8 +449,7 @@ export class PairedComputerPins {
             !direct.some((record) => record.origin === member.origin),
         )
         .map((member) => {
-          // A member named again keeps this app's own relay choice for it,
-          // and the routes it named itself while its key and host stay the same.
+          // A member named again keeps where its entrance is, and the routes it named itself while its key and host stay the same.
           const previous = this.#records.find((record) => record.origin === member.origin);
           const relay = previous?.relay;
           const routes =
@@ -573,6 +542,25 @@ export class PairedComputerPins {
     writePinRecords(this.#path, next);
     this.#records = next;
     this.#lastRoute.delete(input.origin);
+  }
+
+  /**
+   * Keeps a computer that added this app through Octant Connect, under the
+   * facts it signed. One already recorded under the same key keeps the order
+   * and the entrance it had; any other address recorded for it is dropped.
+   */
+  recordAdded(
+    computer: Omit<PinRecord, "routes" | "hostId"> & Required<Pick<PinRecord, "routes" | "hostId">>,
+  ): void {
+    const { displayName, hostId, origin, pin, routes } = computer;
+    const known = this.#records.find((each) => each.origin === origin);
+    for (const each of this.#records) {
+      if (each.hostId === hostId && each.origin !== origin) this.forget(each.origin);
+    }
+    if (known?.throughHub === true || known?.hostId !== hostId || known.pin !== pin) {
+      this.record({ origin, displayName, pin, hostId });
+    }
+    this.rememberRoutes(origin, routes);
   }
 
   /** Drops an origin's pin. Returns whether there was one. */
@@ -762,6 +750,42 @@ export async function introduceWindowToHub(input: {
   return answer;
 }
 
+/**
+ * Has one of the person's own computers add this app, through Octant Connect.
+ * The window sends the key it made for that computer and nothing else; the pin
+ * main keeps is the one that computer signed for, as this app's host read it.
+ */
+export async function addComputerThroughConnect(input: {
+  readonly request: unknown;
+  readonly pins: PairedComputerPins;
+  readonly ask: (request: {
+    readonly hostId: string;
+    readonly devicePublicKey: string;
+  }) => Promise<ConnectHostAddAnswer>;
+}): Promise<ConnectHostAddAnswer> {
+  const invalid = { status: "refused", kind: "invalid" } as const;
+  const { request } = input;
+  if (typeof request !== "object" || request === null) return invalid;
+  const { hostId, devicePublicKey } = request as Record<string, unknown>;
+  if (typeof hostId !== "string" || typeof devicePublicKey !== "string") return invalid;
+  try {
+    const answer = await input.ask({ hostId, devicePublicKey });
+    if (answer.status !== "added") return answer;
+    const { computer } = answer;
+    if (String(computer.hostId) !== hostId) return invalid;
+    input.pins.recordAdded({
+      origin: computer.origin,
+      displayName: computer.name,
+      pin: computer.pin,
+      hostId,
+      routes: computer.routes,
+    });
+    return answer;
+  } catch {
+    return invalid;
+  }
+}
+
 export type SettleResult =
   | { readonly status: "settled" }
   | { readonly status: "refused"; readonly message: string };
@@ -837,7 +861,7 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
         ...(trust === undefined ? {} : { listenerTrust: trust }),
         ...(hostId === undefined ? {} : { hostId }),
         ...(throughHub === true ? { throughHub: true as const } : {}),
-        ...readRelayChoice(relay),
+        ...readEntrance(relay),
         ...readRoutes(origin, routes, manualOrder),
       });
     }
@@ -863,17 +887,13 @@ function readRoutes(
     : {};
 }
 
-/** A stored relay choice; one that does not read is dropped, which leaves the choice off. */
-function readRelayChoice(value: unknown): { readonly relay?: PairedHostRelayChoice } {
-  if (typeof value !== "object" || value === null) return {};
-  const { enabled, via, address } = value as Record<string, unknown>;
-  if (typeof enabled !== "boolean") return {};
-  const chosen = { enabled, ...(via === "connect" ? { via: "connect" as const } : {}) };
-  if (address === undefined) return { relay: chosen };
+/** A stored entrance; one that does not read is dropped until the computer says it again. */
+function readEntrance(value: unknown): { readonly relay?: PairedHostEntrance } {
+  if (typeof value !== "object" || value === null || !("address" in value)) return {};
   try {
-    return { relay: { ...chosen, address: decodeRelayAddress(address) } };
+    return { relay: { address: decodeRelayAddress(value.address) } };
   } catch {
-    return { relay: chosen };
+    return {};
   }
 }
 
@@ -902,7 +922,7 @@ export const PAIRED_COMPUTER_CHANNELS = {
   request: DESKTOP_IPC_CHANNELS.pairedComputerRequest,
   introduceToHub: DESKTOP_IPC_CHANNELS.pairedComputerIntroduceToHub,
   routeOrder: DESKTOP_IPC_CHANNELS.pairedComputerRouteOrder,
-  awayRoute: DESKTOP_IPC_CHANNELS.pairedComputerAwayRoute,
+  addThroughConnect: DESKTOP_IPC_CHANNELS.pairedComputerAddThroughConnect,
   relaySigned: DESKTOP_IPC_CHANNELS.pairedComputerRelaySigned,
   discover: DESKTOP_IPC_CHANNELS.pairedComputerDiscover,
 } as const;
@@ -910,8 +930,8 @@ export const PAIRED_COMPUTER_CHANNELS = {
 /**
  * The paired-computer actions a trusted local window may ask for: find
  * computers to pair with, pair from a pasted code, list paired computers,
- * forget one, and send one request to a listed computer. Each refusal is a
- * value with one line of copy.
+ * forget one, add one of the person's own through Octant Connect, and send one
+ * request to a listed computer. Each refusal is a value.
  */
 export function installPairedComputerIpcHandlers<Window>(options: {
   readonly handle: (
@@ -950,6 +970,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
       throw new Error("Octant rejected an unauthorized paired-computer request.");
     }
   };
+  const signedInToConnect = createConnectSignInLook();
   options.handle(PAIRED_COMPUTER_CHANNELS.pair, async (event, code) => {
     authorize(event);
     return await pairFromPairingCode({
@@ -996,6 +1017,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
                 hostId: pins.hostIdFor(origin) ?? "",
                 payload,
               }),
+            signedInToConnect: () => signedInToConnect(() => options.hubAdministration(event)),
             openConnect: async (origin: string, hostId: string) => {
               const identity = await relaySigning.broker.identify(
                 relaySigning.windowOf(event),
@@ -1029,11 +1051,13 @@ export function installPairedComputerIpcHandlers<Window>(options: {
     authorize(event);
     return typeof origin === "string" && options.pins().setRouteOrder(origin, order);
   });
-  options.handle(PAIRED_COMPUTER_CHANNELS.awayRoute, (event, origin, route) => {
+  options.handle(PAIRED_COMPUTER_CHANNELS.addThroughConnect, async (event, request) => {
     authorize(event);
-    if (typeof origin !== "string") return false;
-    if (route !== "direct" && route !== "entrance" && route !== "connect") return false;
-    return options.pins().setAwayRoute(origin, route);
+    return await addComputerThroughConnect({
+      request,
+      pins: options.pins(),
+      ask: (asked) => askConnectToAdd(options.hubAdministration(event), asked),
+    });
   });
   options.handle(PAIRED_COMPUTER_CHANNELS.relaySigned, (event, answer) => {
     authorize(event);

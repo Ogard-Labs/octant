@@ -284,6 +284,7 @@ export const MOBILE_COPY = {
   settingsComputerSample:
     "A paired computer’s sign-ins, notifications, access and removal stand on this page.",
   settingsComputerGone: "This computer is no longer paired with this phone.",
+  settingsComputerRelayed: "Through a relay",
   workspaces: "Computers",
   addWorkspace: "Add computer",
   composerHome: "Plan, ask, build…",

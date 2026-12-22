@@ -172,7 +172,7 @@ describe("a listener fetch over the phone's pinned exchange", () => {
     const fetch = createRelayFallbackFetch({
       direct,
       lookHome: (signal) => direct(`${named}/health`, { signal }),
-      relayed: () => relayed,
+      relays: () => [relayed],
     });
 
     const answer = fetch(`${named}/api/work/turns`, { method: "POST", body: "{}" });
