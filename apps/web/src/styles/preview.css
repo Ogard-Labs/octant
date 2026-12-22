@@ -4,6 +4,43 @@
    sheet strip); this sheet keeps the full-pane frame, per-format layout,
    and the fidelity affordances. */
 
+.preview-shell,
+.preview-workbook {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.preview-shell {
+  height: 100%;
+  min-width: 0;
+}
+
+.preview-shell__header,
+.preview-shell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.preview-shell__header {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.preview-shell__header h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-shell__body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+
 .preview-viewer {
   display: flex;
   width: 100%;

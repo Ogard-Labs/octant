@@ -1784,6 +1784,22 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
+**Refresh** reopens an open file preview through the host and reads each
+batch against the returned version. Only the same tab, mode, client, host,
+Project, target kind, target ID, opaque reference and Code thread binding
+may keep the last complete view on screen during that read. A new request
+supersedes the previous one. Reject a mismatched manifest, version, target or
+chunk sequence. Closing the view, switching scope or losing access clears
+the preview and its reading position. No preview text or position is saved.
+
+The replacement appears in one update so an incomplete page list or grid
+cannot reset the reader's place. Keep scroll, PDF page, slide, worksheet by
+name and active cell where possible. Clamp positions that fall outside the
+new bounds. If the sheet disappeared, start at the first sheet's first cell.
+Keep a native text selection only when the same text remains at its endpoints.
+Refresh neither takes focus from another pane nor reloads editable source.
+Draft recovery and conflicts follow [File editing](#file-editing).
+
 A window keeps in memory what the eight Code threads that left its panes last
 showed, so coming back to one draws its conversation in the first frame, never
 an empty transcript or the previous thread's text. Leaving a thread still stops

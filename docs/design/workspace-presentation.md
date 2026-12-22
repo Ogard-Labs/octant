@@ -155,6 +155,12 @@ host-authorized open command. Image creation is a pane-owned view that retains
 its draft while the user switches back to the conversation. The strip occupies
 the existing pane title row, the 42px header, rather than adding a second header.
 
+In a file preview tab, **Refresh** sits beside the available handoffs. During
+the read, show **Refreshing…** and **Cancel** in the header and withhold
+handoffs. The viewer and its fidelity notice stay visible. The document or
+grid scrolls within the available pane below its controls. See
+[Panes and content navigation](workspace.md#panes-and-content-navigation).
+
 ## Sidebar
 
 The desktop sidebar has one list for authorized ordinary threads. Its

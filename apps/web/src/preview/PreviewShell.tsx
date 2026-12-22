@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Component, useRef, type ReactNode, type RefObject } from "react";
 import type { PreviewHandoffKind, PreviewTarget } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PreviewControllerModel } from "./usePreviewController";
@@ -19,7 +19,17 @@ export interface PreviewShellProps {
 
 export function PreviewShell(props: PreviewShellProps): ReactNode {
   const { model } = props;
-  const canHandoff = model.status !== "stale" && props.onHandoff !== undefined;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const refreshing = model.status === "refreshing";
+  const showRefresh =
+    props.target?.kind === "file" &&
+    props.onRetry !== undefined &&
+    (refreshing || model.status === "ready" || model.status === "limited-fidelity");
+  const canHandoff =
+    !refreshing &&
+    model.status !== "stale" &&
+    model.status !== "unauthorized" &&
+    props.onHandoff !== undefined;
   const canRevealInFinder =
     model.canRevealInFinder || model.manifest?.capabilities.canRevealInFinder === true;
   const canQuickLook = model.canQuickLook || model.manifest?.capabilities.canQuickLook === true;
@@ -28,6 +38,32 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
       <header className="preview-shell__header">
         <h2>{props.target?.displayName ?? "Preview"}</h2>
         <div className="preview-shell__actions">
+          {showRefresh ? (
+            <OctantButton
+              aria-label={refreshing ? "Refreshing preview" : "Refresh preview"}
+              aria-busy={refreshing}
+              disabled={refreshing}
+              focusableWhenDisabled
+              onMouseDown={(event) => {
+                // A pointer refresh should leave the reader's cell or text
+                // selection in place. Keyboard activation keeps button focus.
+                const { ownerDocument } = event.currentTarget;
+                const body = bodyRef.current;
+                const selection = ownerDocument.getSelection();
+                if (
+                  body?.contains(ownerDocument.activeElement) ||
+                  (selection && !selection.isCollapsed && body?.contains(selection.anchorNode))
+                ) {
+                  event.preventDefault();
+                }
+              }}
+              onClick={props.onRetry}
+              type="button"
+              variant="secondary"
+            >
+              {refreshing ? "Refreshing…" : "Refresh"}
+            </OctantButton>
+          ) : null}
           {model.canRetry ? (
             <OctantButton
               className="project-button"
@@ -38,7 +74,8 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
               Retry
             </OctantButton>
           ) : null}
-          {(model.status === "streaming" || model.status === "opening") && props.onCancel ? (
+          {(refreshing || model.status === "streaming" || model.status === "opening") &&
+          props.onCancel ? (
             <OctantButton
               className="project-button project-button--quiet"
               onClick={() => props.onCancel?.()}
@@ -103,9 +140,86 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
           {props.handoffMessage}
         </p>
       )}
-      <div className="preview-shell__body">{renderBody(props)}</div>
+      <PreviewBody key={model.manifestKind} bodyRef={bodyRef} {...props} />
     </section>
   );
+}
+
+// React updates text nodes in place, which collapses a browser selection.
+// Take a snapshot immediately before that mutation, so a selection changed
+// while the request was in flight wins. Never search for a quote elsewhere.
+class PreviewBody extends Component<
+  PreviewShellProps & { readonly bodyRef: RefObject<HTMLDivElement | null> }
+> {
+  override getSnapshotBeforeUpdate(previous: PreviewShellProps) {
+    if (
+      previous.model.status !== "refreshing" ||
+      this.props.model.status === "refreshing" ||
+      !previous.model.manifest?.capabilities.canSelect ||
+      !this.props.model.manifest?.capabilities.canSelect
+    ) {
+      return null;
+    }
+    const body = this.props.bodyRef.current;
+    const selection = body?.ownerDocument.getSelection();
+    if (!body || !selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    if (
+      !body.contains(range.commonAncestorContainer) ||
+      !(startContainer instanceof Text) ||
+      !(endContainer instanceof Text)
+    ) {
+      return null;
+    }
+    return {
+      startContainer,
+      startOffset,
+      endContainer,
+      endOffset,
+      backwards: selection.anchorNode === endContainer && selection.anchorOffset === endOffset,
+      text: range.toString(),
+    };
+  }
+
+  override componentDidUpdate(
+    _previous: PreviewShellProps,
+    _state: unknown,
+    saved: ReturnType<PreviewBody["getSnapshotBeforeUpdate"]>,
+  ) {
+    const body = this.props.bodyRef.current;
+    const selection = body?.ownerDocument.getSelection();
+    if (!body || !selection || !saved) return;
+    const { startContainer, startOffset, endContainer, endOffset } = saved;
+    if (
+      !body.contains(startContainer) ||
+      !body.contains(endContainer) ||
+      startOffset > startContainer.length ||
+      endOffset > endContainer.length
+    ) {
+      return;
+    }
+    const range = body.ownerDocument.createRange();
+    range.setStart(startContainer, startOffset);
+    range.setEnd(endContainer, endOffset);
+    if (range.toString() !== saved.text) {
+      if (body.contains(selection.anchorNode)) selection.removeAllRanges();
+      return;
+    }
+    if (saved.backwards) {
+      selection.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+    } else {
+      selection.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+    }
+  }
+
+  override render() {
+    return (
+      <div className="preview-shell__body" ref={this.props.bodyRef}>
+        {renderBody(this.props)}
+      </div>
+    );
+  }
 }
 
 function renderBody(props: PreviewShellProps): ReactNode {
@@ -116,6 +230,7 @@ function renderBody(props: PreviewShellProps): ReactNode {
     case "opening":
       return <p role="status">{model.message ?? "Opening preview…"}</p>;
     case "streaming":
+    case "refreshing":
     case "ready":
     case "limited-fidelity": {
       if (model.manifestKind === undefined) {
