@@ -1,3 +1,7 @@
+import type {
+  CodeBranchPreview,
+  CodeBranchPreviewQuery,
+} from "@octant/contracts/code-branch-preview";
 import {
   CodeLineAttributionResult,
   decodeCodeLineAttributionQuery,
@@ -272,6 +276,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     request: CodeConversationTurnStepsRequest,
     signal?: AbortSignal,
   ): Promise<CodeConversationTurnSteps>;
+  previewBranches?(query: CodeBranchPreviewQuery, signal?: AbortSignal): Promise<CodeBranchPreview>;
   queryBoard(query: CodeBoardQuery): Promise<CodeBoardView>;
   queryProjectPullRequests(query: CodeProjectPullRequestQuery): Promise<CodeProjectPullRequestView>;
   refreshProjectPullRequests(
@@ -735,6 +740,21 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
         validated.terminalId,
         signal,
+      );
+    },
+    async previewBranches(query, signal) {
+      const { CodeBranchPreview, decodeCodeBranchPreviewQuery } =
+        await import("@octant/contracts/code-branch-preview");
+      return request(
+        fetch,
+        new URL("/api/code/board/branch-preview", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(decodeCodeBranchPreviewQuery(query)),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CodeBranchPreview),
       );
     },
     async queryBoard(query) {
