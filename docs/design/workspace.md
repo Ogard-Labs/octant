@@ -2257,9 +2257,13 @@ existing positions and patches only the corresponding XML in memory.
   are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
-  simple inline strings, numbers within Excel's precision and range, and
-  booleans of the same type. It refuses changes to shared strings, formulas,
-  cached results or grid structure and edits on a sheet with table definitions.
+  plain inline or shared strings, numbers within Excel's precision and range,
+  and booleans of the same type. A shared string must contain a single plain
+  text node. The host checks references on every sheet before it reuses or
+  adds a string. Other cells keep their original references and text. Text
+  starting with `=` stays text. The host refuses edits to rich or phonetic
+  strings, formulas, cached results or grid structure, and edits on a sheet
+  with table definitions.
   The host clears cached formula values across the workbook and requests
   full recalculation on open. A cleared value is unknown. No formula runs
   here. Manual calculation with formulas, array formulas and other unsupported

@@ -37,11 +37,13 @@ import {
   type OfficeFormat,
   wordParts,
   workbookParts,
+  sharedWorkbookParts,
   tableParts,
   presentationParts,
   packageBytes,
   substitute,
 } from "./workOfficeRevisionFixtures";
+import { MAX_OFFICE_XML_NODES, parseOfficeXml } from "./workOfficeXml";
 import { readWorkZip, writeWorkZip } from "./workZipPort";
 
 const ids = {
@@ -693,6 +695,133 @@ describe("WorkMutationService", () => {
       substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
       expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
       expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
+    });
+
+    it("edits one shared string without changing its peers on either sheet, then reopens and edits again", async () => {
+      const parts = sharedWorkbookParts();
+      const file = await open("xlsx", parts);
+      const first = "xl/worksheets/sheet1.xml";
+      const strings = "xl/sharedStrings.xml";
+      const label = '"=Q1, <sales> & costs "';
+      expect(await file.revise(`${label},19,TRUE,45000,38,Sales`)).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe(`${label},19,TRUE,45000,,Sales`);
+      substitute(parts, first, "<v>1</v>", "<v>2</v>");
+      substitute(parts, first, "<v>38</v>", "");
+      substitute(parts, "xl/worksheets/totals.xml", "<v>5</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      substitute(parts, strings, 'uniqueCount="2"', 'uniqueCount="3"');
+      substitute(
+        parts,
+        strings,
+        "</sst>",
+        '<si><t xml:space="preserve">=Q1, &lt;sales&gt; &amp; costs </t></si></sst>',
+      );
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const reopened = await open("xlsx", readWorkZip(saved));
+      expect(await reopened.revise("Updated,19,TRUE,45000,,Sales")).toBe("revised");
+      const updated = await reopened.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe("Updated,19,TRUE,45000,,Sales");
+      substitute(parts, strings, "=Q1, &lt;sales&gt; &amp; costs ", "Updated");
+      expect(readWorkZip(updated)).toEqual(readWorkZip(packageBytes(parts)));
+
+      // Joining the original label and splitting it again must not grow the table.
+      expect(await reopened.revise("Sales,19,TRUE,45000,,Sales", 2)).toBe("revised");
+      expect(await reopened.revise("New,19,TRUE,45000,,Sales", 3)).toBe("revised");
+      substitute(parts, strings, ">Updated<", ">New<");
+      expect(readWorkZip(await reopened.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it("shares a new plain label across edits without borrowing rich formatting or changing another sheet", async () => {
+      const parts = sharedWorkbookParts();
+      const strings = "xl/sharedStrings.xml";
+      substitute(parts, strings, ' count="4" uniqueCount="2"', "");
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Year,19,TRUE,45000,38,Year")).toBe("revised");
+      const saved = readWorkZip(await file.bytes());
+      const xml = new TextDecoder().decode(saved.get(strings));
+      expect(xml).toContain("<si><r><rPr><b/></rPr><t>Year</t></r></si><si><t>Sales</t></si>");
+      expect(xml.match(/<si>/g)).toHaveLength(3);
+      expect(
+        new TextDecoder().decode(saved.get("xl/worksheets/sheet1.xml")).match(/<v>2<\/v>/g),
+      ).toHaveLength(2);
+      expect(await file.revise("Year,19,TRUE,45000,,Sales", 2)).toBe("revised");
+      const updated = await file.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe("Year,19,TRUE,45000,,Sales");
+      expect(readWorkZip(updated).get(strings)).toEqual(saved.get(strings));
+    });
+
+    it("keeps a shared entry needed as another cell's destination in the same save", async () => {
+      const parts = sharedWorkbookParts();
+      const strings = "xl/sharedStrings.xml";
+      substitute(
+        parts,
+        strings,
+        'uniqueCount="2"',
+        `xmlns:x="urn:example" x:note=' uniqueCount="2"' uniqueCount='2'`,
+      );
+      const file = await open("xlsx", parts);
+      expect(await file.revise("First,19,TRUE,45000,38,Second")).toBe("revised");
+      const saved = readWorkZip(await file.bytes());
+      expect(new TextDecoder().decode(saved.get(strings))).toContain(
+        `x:note=' uniqueCount="2"' uniqueCount='4'`,
+      );
+      expect(await file.revise("New,19,TRUE,45000,,First", 2)).toBe("revised");
+      const updated = await file.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe("New,19,TRUE,45000,,First");
+      expect(readWorkZip(updated).get("xl/worksheets/totals.xml")).toEqual(
+        saved.get("xl/worksheets/totals.xml"),
+      );
+    });
+
+    it("refuses a split that would exceed the workbook's XML node limit on reopen", async () => {
+      const parts = sharedWorkbookParts();
+      const nodes = [...parts.values()].reduce(
+        (sum, bytes) => sum + parseOfficeXml(bytes).count,
+        0,
+      );
+      // Splitting two labels adds four nodes and removing two cached values frees only two.
+      const extra = MAX_OFFICE_XML_NODES - nodes;
+      substitute(parts, "xl/styles.xml", 'count="2"', `count="${extra + 2}"`);
+      substitute(parts, "xl/styles.xml", "</cellXfs>", "<xf/>".repeat(extra) + "</cellXfs>");
+      const file = await open("xlsx", parts);
+      expect(await file.revise("First,19,TRUE,45000,38,Second")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("First,19,TRUE,45000,38,Sales")).toBe("revised");
+    });
+
+    it.each([
+      ["xl/sharedStrings.xml", "<t>Sales</t>", "<r><rPr><b/></rPr><t>Sales</t></r>"],
+      ["xl/sharedStrings.xml", "<t>Sales</t>", '<t>Sales</t><phoneticPr fontId="0"/>'],
+      ["xl/sharedStrings.xml", "<t>Sales</t>", "<t>Sale</t><t>s</t>"],
+      ["xl/sharedStrings.xml", 'uniqueCount="2"', 'uniqueCount="3"'],
+      ["xl/sharedStrings.xml", 'count="4"', 'count="3"'],
+      ["xl/worksheets/sheet1.xml", "<v>1</v>", "<v>1.5</v>"],
+      ["xl/worksheets/sheet1.xml", 's="0" t="s"', 's="0" t="s" vm="1"'],
+      ["xl/worksheets/sheet1.xml", "<v>1</v>", "<v>1</v><extLst/>"],
+      ["xl/worksheets/totals.xml", "<v>1</v>", "<v>2</v>"],
+    ])(
+      "refuses a shared string edit with unsupported structure in %s (%s to %s)",
+      async (path, from, to) => {
+        const parts = sharedWorkbookParts();
+        substitute(parts, path, from, to);
+        const file = await open("xlsx", parts);
+        expect(await file.revise("Updated,22,TRUE,45000,38,Sales")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+        expect(file.sequence()).toBe(1);
+      },
+    );
+
+    it("refuses shared text that Excel would truncate or interpret as an escape", async () => {
+      const file = await open("xlsx", sharedWorkbookParts());
+      for (const label of ["x".repeat(32768), "_x000A_"]) {
+        expect(await file.revise(`${label},19,TRUE,45000,38,Sales`)).toBe("unsupported");
+      }
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
     });
 
     it("keeps a final formula-only row addressable through consecutive edits after clearing the cache", async () => {
