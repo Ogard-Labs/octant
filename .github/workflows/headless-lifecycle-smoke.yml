@@ -6,6 +6,7 @@ on:
     # The rehearsal serves its own CLI fixture and exercises the shell installer.
     paths:
       - "scripts/install-headless.sh"
+      - "scripts/headless-installer-tools.ts"
       - "scripts/package-headless.ts"
       - "scripts/sign-headless-artifact.ts"
       - "scripts/rehearse-headless-lifecycle.ts"
@@ -46,6 +47,8 @@ jobs:
           bun-version: 1.4.4
 
       - name: Run headless lifecycle rehearsal
+        env:
+          OCTANT_REHEARSAL_TARGET: ${{ matrix.target }}
         run: bun scripts/rehearse-headless-lifecycle.ts --out "out/headless-matrix-${{ matrix.target }}.json"
 
       - name: Upload sanitized lifecycle matrix
