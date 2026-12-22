@@ -71,7 +71,7 @@ export async function openRelayTunnel(
   events: RelayTunnelEvents,
   WebSocketImpl: RelayWebSocketConstructor = globalThis.WebSocket,
 ): Promise<RelayTunnel | undefined> {
-  if ("connectAddress" in route) return await openConnectTunnel(route, events, WebSocketImpl);
+  if ("open" in route) return await openConnectTunnel(route, events, WebSocketImpl);
   const socket = new WebSocketImpl(route.url);
   socket.binaryType = "arraybuffer";
   let stage: "challenge" | "opening" | "carrying" | "ended" = "challenge";

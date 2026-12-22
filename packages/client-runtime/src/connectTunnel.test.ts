@@ -48,9 +48,8 @@ async function open(change: Partial<ConnectRelayRoute> = {}) {
   let ended = 0;
   const tunnel = openConnectTunnel(
     {
-      connectAddress: ADDRESS,
       hostId: HOST,
-      hello: async () => "hello",
+      open: async () => ({ address: ADDRESS, hello: "hello" }),
       admit: async (payload) => {
         signed.push(payload);
         return { signature: "s".repeat(86), deviceSpki: "k".repeat(122) };
@@ -116,9 +115,8 @@ describe("a device's tunnel through Octant Connect", () => {
     const before = ScriptedSocket.last;
     const tunnel = await openConnectTunnel(
       {
-        connectAddress: ADDRESS,
         hostId: HOST,
-        hello: async () => undefined,
+        open: async () => undefined,
         admit: async () => {
           throw new Error("not asked");
         },

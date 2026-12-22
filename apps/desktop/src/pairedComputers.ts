@@ -28,10 +28,12 @@ import {
   decodeRelayAddress,
   type HubWindowComputers,
 } from "@octant/contracts";
-import type { PairedComputer } from "@octant/contracts/desktop-bridge";
+import type { PairedComputer, PairedHostAwayRoute } from "@octant/contracts/desktop-bridge";
 import { classifyMachineConnectionPath } from "@octant/domain";
 import {
   createRelayAwayMemory,
+  pairedHostAwayRoute,
+  withPairedHostAwayRoute,
   type PairedHostRelayChoice,
   type RelayAwayMemory,
 } from "@octant/client-runtime/paired-host-relay";
@@ -44,6 +46,7 @@ import {
   sendHubAdministrationOperation,
   type HubAdministrationControlRuntime,
 } from "./hubAdministrationControls";
+import { askConnectOpening } from "./connectOpening";
 import { requestPairedComputer } from "./pairedComputerRequests";
 import type { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
 
@@ -62,8 +65,8 @@ interface PinRecord {
    */
   readonly throughHub?: true;
   /**
-   * This app's own choice to reach the computer through its hub when away,
-   * and the relay address the computer told it on the private network.
+   * This app's own choice of how it reaches the computer when away, and the
+   * public entrance's address the computer told it on the private network.
    */
   readonly relay?: PairedHostRelayChoice;
   /**
@@ -229,9 +232,9 @@ export class PairedComputerPins {
         ...(relay === undefined
           ? {}
           : {
-              relayThroughHub: {
-                enabled: relay.enabled,
-                addressKnown: relay.address !== undefined,
+              away: {
+                route: pairedHostAwayRoute(relay),
+                entranceKnown: relay.address !== undefined,
               },
             }),
       }));
@@ -254,15 +257,11 @@ export class PairedComputerPins {
     return away;
   }
 
-  /** Turns this app's choice to relay to one recorded computer on or off; false for an unknown one. */
-  setRelayChoice(origin: string, enabled: boolean): boolean {
+  /** Keeps how this app reaches one recorded computer when away; false for an unknown one. */
+  setAwayRoute(origin: string, route: PairedHostAwayRoute): boolean {
     const record = this.#recordFor(origin);
     if (record === undefined) return false;
-    const relay: PairedHostRelayChoice = {
-      enabled,
-      ...(record.relay?.address === undefined ? {} : { address: record.relay.address }),
-    };
-    this.#replace(record, { ...record, relay });
+    this.#replace(record, { ...record, relay: withPairedHostAwayRoute(record.relay, route) });
     return true;
   }
 
@@ -276,6 +275,7 @@ export class PairedComputerPins {
     if (record === undefined) return;
     const relay: PairedHostRelayChoice = {
       enabled: record.relay?.enabled === true,
+      ...(record.relay?.via === undefined ? {} : { via: record.relay.via }),
       ...(address === undefined ? {} : { address }),
     };
     if (JSON.stringify(relay) === JSON.stringify(record.relay ?? { enabled: false })) return;
@@ -844,13 +844,14 @@ function readRoutes(
 /** A stored relay choice; one that does not read is dropped, which leaves the choice off. */
 function readRelayChoice(value: unknown): { readonly relay?: PairedHostRelayChoice } {
   if (typeof value !== "object" || value === null) return {};
-  const { enabled, address } = value as Record<string, unknown>;
+  const { enabled, via, address } = value as Record<string, unknown>;
   if (typeof enabled !== "boolean") return {};
-  if (address === undefined) return { relay: { enabled } };
+  const chosen = { enabled, ...(via === "connect" ? { via: "connect" as const } : {}) };
+  if (address === undefined) return { relay: chosen };
   try {
-    return { relay: { enabled, address: decodeRelayAddress(address) } };
+    return { relay: { ...chosen, address: decodeRelayAddress(address) } };
   } catch {
-    return { relay: { enabled } };
+    return { relay: chosen };
   }
 }
 
@@ -879,7 +880,7 @@ export const PAIRED_COMPUTER_CHANNELS = {
   request: DESKTOP_IPC_CHANNELS.pairedComputerRequest,
   introduceToHub: DESKTOP_IPC_CHANNELS.pairedComputerIntroduceToHub,
   routeOrder: DESKTOP_IPC_CHANNELS.pairedComputerRouteOrder,
-  relayChoice: DESKTOP_IPC_CHANNELS.pairedComputerRelayChoice,
+  awayRoute: DESKTOP_IPC_CHANNELS.pairedComputerAwayRoute,
   relaySigned: DESKTOP_IPC_CHANNELS.pairedComputerRelaySigned,
 } as const;
 
@@ -912,7 +913,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
    * window from its IPC event.
    */
   readonly relaySigning?: {
-    readonly broker: Pick<PairedComputerRelaySigning<Window>, "ask" | "answer">;
+    readonly broker: Pick<PairedComputerRelaySigning<Window>, "ask" | "identify" | "answer">;
     readonly windowOf: (event: unknown) => Window;
   };
 }): void {
@@ -969,6 +970,18 @@ export function installPairedComputerIpcHandlers<Window>(options: {
                 hostId: pins.hostIdFor(origin) ?? "",
                 payload,
               }),
+            openConnect: async (origin: string, hostId: string) => {
+              const identity = await relaySigning.broker.identify(
+                relaySigning.windowOf(event),
+                origin,
+              );
+              return identity === undefined
+                ? undefined
+                : await askConnectOpening(options.hubAdministration(event), {
+                    hostId,
+                    ...identity,
+                  });
+            },
           }),
     });
   });
@@ -990,10 +1003,11 @@ export function installPairedComputerIpcHandlers<Window>(options: {
     authorize(event);
     return typeof origin === "string" && options.pins().setRouteOrder(origin, order);
   });
-  options.handle(PAIRED_COMPUTER_CHANNELS.relayChoice, (event, origin, enabled) => {
+  options.handle(PAIRED_COMPUTER_CHANNELS.awayRoute, (event, origin, route) => {
     authorize(event);
-    if (typeof origin !== "string" || typeof enabled !== "boolean") return false;
-    return options.pins().setRelayChoice(origin, enabled);
+    if (typeof origin !== "string") return false;
+    if (route !== "direct" && route !== "entrance" && route !== "connect") return false;
+    return options.pins().setAwayRoute(origin, route);
   });
   options.handle(PAIRED_COMPUTER_CHANNELS.relaySigned, (event, answer) => {
     authorize(event);

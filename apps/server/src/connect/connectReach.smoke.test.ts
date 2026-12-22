@@ -99,15 +99,16 @@ async function setUp() {
       origin: host.origin,
       trust: { current: { kind: "pinned", pin: change.pin ?? pin } },
       relay: {
-        connectAddress: at.address,
         hostId: change.hostId ?? host.hostId,
-        hello: async () =>
-          phone.hello(
+        open: async () => ({
+          address: at.address,
+          hello: phone.hello(
             at.address,
             CONNECT_ROUTES.open,
             { ...identity, pairingKeyFingerprint: device.fingerprint },
             Date.now(),
           ),
+        }),
         admit: async (payload) => ({ signature: device.sign(payload), deviceSpki: device.spki }),
         timeoutMs: 5_000,
       },

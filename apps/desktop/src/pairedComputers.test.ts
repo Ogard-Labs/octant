@@ -344,7 +344,7 @@ describe("pairing with another computer from its code", () => {
       IPC_CHANNELS.pairedComputerRequest,
       IPC_CHANNELS.pairedComputerIntroduceToHub,
       IPC_CHANNELS.pairedComputerRouteOrder,
-      IPC_CHANNELS.pairedComputerRelayChoice,
+      IPC_CHANNELS.pairedComputerAwayRoute,
       IPC_CHANNELS.pairedComputerRelaySigned,
     ]);
     expect(Object.values(PAIRED_COMPUTER_CHANNELS)).toEqual([...handlers.keys()]);

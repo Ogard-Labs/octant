@@ -27,15 +27,21 @@ import type {
 
 /** One paired computer, through the Connect service this device is signed in to. */
 export interface ConnectRelayRoute {
-  /** From this device's own sign-in, never from the computer. */
-  readonly connectAddress: string;
   /** The computer this device paired with; a question in any other computer's name is not answered. */
   readonly hostId: string;
-  /** The first message, signed with this device's Connect key; undefined while it is not signed in. */
-  readonly hello: () => Promise<string | undefined>;
+  /** Asked anew for each connection; undefined while this device is not signed in. */
+  readonly open: () => Promise<ConnectOpening | undefined>;
   /** Signs the computer's question with the key this device paired with it. */
   readonly admit: (payload: string) => Promise<RelayAdmissionSignature>;
   readonly timeoutMs?: number;
+}
+
+/** What starts one connection. */
+export interface ConnectOpening {
+  /** From this device's own sign-in, never from the computer. */
+  readonly address: string;
+  /** The first message, signed with this device's Connect key; good for one connection. */
+  readonly hello: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -50,11 +56,10 @@ export async function openConnectTunnel(
   events: RelayTunnelEvents,
   WebSocketImpl: RelayWebSocketConstructor = globalThis.WebSocket,
 ): Promise<RelayTunnel | undefined> {
-  const hello = await route.hello().catch(() => undefined);
-  if (hello === undefined) return undefined;
-  const socket = new WebSocketImpl(
-    `${route.connectAddress.replace(/^http/, "ws")}${CONNECT_ROUTES.open}`,
-  );
+  const opening = await route.open().catch(() => undefined);
+  if (opening === undefined) return undefined;
+  const { address, hello } = opening;
+  const socket = new WebSocketImpl(`${address.replace(/^http/, "ws")}${CONNECT_ROUTES.open}`);
   socket.binaryType = "arraybuffer";
   const sending = new ConnectSendWindow();
   const receiving = new ConnectReceiveWindow();
@@ -119,7 +124,7 @@ export async function openConnectTunnel(
       const asked = decodeConnectDeviceChallenge(data);
       if (
         String(asked.hostId) !== route.hostId ||
-        asked.connectAddress !== route.connectAddress ||
+        asked.connectAddress !== address ||
         String(asked.connectionId) !== connectionId
       ) {
         return fail();

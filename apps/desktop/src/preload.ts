@@ -88,8 +88,10 @@ import type {
   PairedComputerRouteFailure,
   PairedComputerOutcome,
   PairedComputerRequest,
+  PairedComputerIdentity,
   PairedComputerRelaySignature,
   PairedComputerRelaySigningRequest,
+  PairedHostAwayRoute,
   HubWindowIntroductionOutcome,
   HubWindowIntroductionRequest,
   PrivateListenerControlFailureCode,
@@ -659,22 +661,28 @@ export interface OctantHostBridge {
   readonly introduceWindowToHub?: (
     request: HubWindowIntroductionRequest,
   ) => Promise<HubWindowIntroductionOutcome>;
-  /** Turns this app's choice to reach one paired computer through its hub when away on or off. */
-  readonly setPairedComputerRelay?: (origin: string, enabled: boolean) => Promise<boolean>;
+  /** Keeps how this app reaches one paired computer when the private network does not lead to it. */
+  readonly setPairedComputerAwayRoute?: (
+    origin: string,
+    route: PairedHostAwayRoute,
+  ) => Promise<boolean>;
   readonly setPairedComputerRouteOrder?: (
     origin: string,
     order: ReadonlyArray<string> | "automatic",
   ) => Promise<boolean>;
   /**
    * Makes `sign` this window's answer when main relays one of its requests
-   * and the hub asks for the device key's signature. Main asks only for the
-   * exact relay admission text; `sign` decides again and answers undefined
-   * for anything else. Returns a function that stops answering.
+   * and the relay, or the computer behind it, asks for the device key's
+   * signature. Main asks only for the exact relay admission text; `sign`
+   * decides again and answers undefined for anything else. `identify` says
+   * which pairing Octant Connect should look for. Returns a function that
+   * stops answering.
    */
   readonly answerPairedComputerRelaySigning?: (
     sign: (
       request: PairedComputerRelaySigningRequest,
     ) => Promise<PairedComputerRelaySignature | undefined>,
+    identify: (origin: string) => Promise<PairedComputerIdentity | undefined>,
   ) => () => void;
   /**
    * Shows a server of another paired computer, which that computer granted,
@@ -815,10 +823,10 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
         },
       });
     },
-    setPairedComputerRelay: async (origin: string, enabled: boolean) =>
+    setPairedComputerAwayRoute: async (origin: string, route: PairedHostAwayRoute) =>
       typeof origin === "string" &&
-      typeof enabled === "boolean" &&
-      (await ipc.invoke(IPC_CHANNELS.pairedComputerRelayChoice, origin, enabled)) === true,
+      isPairedHostAwayRoute(route) &&
+      (await ipc.invoke(IPC_CHANNELS.pairedComputerAwayRoute, origin, route)) === true,
     setPairedComputerRouteOrder: async (
       origin: string,
       order: ReadonlyArray<string> | "automatic",
@@ -831,24 +839,27 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
       sign: (
         request: PairedComputerRelaySigningRequest,
       ) => Promise<PairedComputerRelaySignature | undefined>,
+      identify: (origin: string) => Promise<PairedComputerIdentity | undefined>,
     ) => {
       const receive = (_event: unknown, value: unknown): void => {
         if (typeof value !== "object" || value === null) return;
         const { requestId, origin, payload } = value as Record<string, unknown>;
-        if (
-          typeof requestId !== "string" ||
-          typeof origin !== "string" ||
-          typeof payload !== "string"
-        )
-          return;
-        void sign({ requestId, origin, payload })
+        if (typeof requestId !== "string" || typeof origin !== "string") return;
+        if (payload !== undefined && typeof payload !== "string") return;
+        const asked: Promise<
+          Partial<PairedComputerRelaySignature & PairedComputerIdentity> | undefined
+        > = payload === undefined ? identify(origin) : sign({ requestId, origin, payload });
+        void asked
           .catch(() => undefined)
           .then((answer) =>
             ipc.invoke(IPC_CHANNELS.pairedComputerRelaySigned, {
               requestId,
-              ...(answer === undefined
-                ? {}
-                : { signature: answer.signature, deviceSpki: answer.deviceSpki }),
+              ...(payload === undefined
+                ? {
+                    identityFingerprint: answer?.identityFingerprint,
+                    pairingKeyFingerprint: answer?.pairingKeyFingerprint,
+                  }
+                : { signature: answer?.signature, deviceSpki: answer?.deviceSpki }),
             }),
           )
           .catch(() => undefined);
@@ -2196,15 +2207,13 @@ function decodePairedComputer(value: unknown): PairedComputer {
   if (typeof value !== "object" || value === null) {
     throw new Error("Octant returned an invalid paired computer.");
   }
-  const { origin, displayName, relayThroughHub, routeOrder, manualRouteOrder, offlineRoutes } =
+  const { origin, displayName, away, routeOrder, manualRouteOrder, offlineRoutes } =
     value as Record<string, unknown>;
   if (typeof origin !== "string" || typeof displayName !== "string") {
     throw new Error("Octant returned an invalid paired computer.");
   }
-  const relay =
-    typeof relayThroughHub === "object" && relayThroughHub !== null
-      ? (relayThroughHub as Record<string, unknown>)
-      : undefined;
+  const { route, entranceKnown } =
+    typeof away === "object" && away !== null ? (away as Record<string, unknown>) : {};
   return Object.freeze({
     origin,
     displayName,
@@ -2219,17 +2228,14 @@ function decodePairedComputer(value: unknown): PairedComputer {
           offlineRoutes: Object.freeze(offlineRoutes),
         }
       : {}),
-    ...(relay !== undefined &&
-    typeof relay.enabled === "boolean" &&
-    typeof relay.addressKnown === "boolean"
-      ? {
-          relayThroughHub: Object.freeze({
-            enabled: relay.enabled,
-            addressKnown: relay.addressKnown,
-          }),
-        }
+    ...(isPairedHostAwayRoute(route) && typeof entranceKnown === "boolean"
+      ? { away: Object.freeze({ route, entranceKnown }) }
       : {}),
   });
+}
+
+function isPairedHostAwayRoute(value: unknown): value is PairedHostAwayRoute {
+  return value === "direct" || value === "entrance" || value === "connect";
 }
 
 function decodePairedComputers(value: unknown): ReadonlyArray<PairedComputer> {

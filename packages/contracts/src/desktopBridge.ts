@@ -667,17 +667,22 @@ export interface PairedComputer {
   readonly manualRouteOrder?: boolean;
   /** Direct paths that failed on the last connection attempt. */
   readonly offlineRoutes?: ReadonlyArray<string>;
-  /**
-   * This app's own choice to reach that computer through its hub when away,
-   * off until the person turns it on, and whether the computer has told this
-   * app where its hub's relay is.
-   */
-  readonly relayThroughHub?: PairedComputerRelayChoice;
+  /** Absent until the person chose, or the computer told where its public entrance is. */
+  readonly away?: PairedComputerAway;
 }
 
-export interface PairedComputerRelayChoice {
-  readonly enabled: boolean;
-  readonly addressKnown: boolean;
+/**
+ * How a device reaches a paired host when the private network does not lead
+ * to it: not at all, through that host's own public entrance, or through the
+ * Octant Connect service the device is signed in to.
+ */
+export type PairedHostAwayRoute = "direct" | "entrance" | "connect";
+
+export interface PairedComputerAway {
+  /** This app's own choice; direct until the person makes another. */
+  readonly route: PairedHostAwayRoute;
+  /** Whether the computer has told this app where its public entrance is. */
+  readonly entranceKnown: boolean;
 }
 
 /**
@@ -688,6 +693,17 @@ export interface PairedComputerRelaySigningRequest {
   readonly requestId: string;
   readonly origin: string;
   readonly payload: string;
+}
+
+/** Main asks the same window which pairing Octant Connect should look for. */
+export interface PairedComputerIdentityRequest {
+  readonly requestId: string;
+  readonly origin: string;
+}
+
+export interface PairedComputerIdentity {
+  readonly identityFingerprint: string;
+  readonly pairingKeyFingerprint: string;
 }
 
 export interface PairedComputerRelaySignature {

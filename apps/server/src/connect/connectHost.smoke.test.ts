@@ -126,15 +126,16 @@ async function reach(
   const hash = createHash("sha256");
   const tunnel = await openConnectTunnel(
     {
-      connectAddress: at.address,
       hostId: host.identity.hostId,
-      hello: async () =>
-        key.hello(
+      open: async () => ({
+        address: at.address,
+        hello: key.hello(
           at.address,
           CONNECT_ROUTES.open,
           { ...host.identity, pairingKeyFingerprint: pairing.fingerprint },
           Date.now(),
         ),
+      }),
       admit: async (payload) => ({
         signature: answerWith.sign(payload),
         deviceSpki: answerWith.spki,
