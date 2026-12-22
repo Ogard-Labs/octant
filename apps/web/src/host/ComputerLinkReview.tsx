@@ -291,6 +291,7 @@ const inactivityOptions = [
 ];
 
 function AccessFields({
+  local,
   computer,
   partner,
   access,
@@ -298,6 +299,7 @@ function AccessFields({
   onPairChange,
   onChange,
 }: {
+  readonly local: boolean;
   readonly computer: ReviewedComputer;
   readonly partner: ReviewedComputer;
   readonly access: ComputerLinkAccess;
@@ -309,6 +311,11 @@ function AccessFields({
   const peer = partner.endpoint;
   const { projects, incoming, expiresAt, inactivityDays, movePhone } = access;
   const { movePhone: _, ...withoutPhone } = access;
+  const { sendCheckpoints: _send, ...withoutSending } = access;
+  const { receiveCheckpoints: _receive, ...withoutKeeping } = access;
+  const canSend = peerAccess.receiveMoves && incoming !== "off";
+  const canKeep =
+    access.receiveMoves && (peerAccess.incoming !== "off" || peerAccess.receiveMoves) && !movePhone;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
   const wakeLabel = "Automation reminders from " + computer.endpoint.name + " to " + peer.name;
@@ -571,7 +578,7 @@ function AccessFields({
             ]}
             value={movePhone ?? "off"}
             onValueChange={(value) =>
-              onChange(value === "off" ? withoutPhone : { ...access, movePhone: value })
+              onChange(value === "off" ? withoutPhone : { ...withoutKeeping, movePhone: value })
             }
           />
           <span className="connections-map__node-meta">
@@ -579,6 +586,51 @@ function AccessFields({
             incoming threads.
           </span>
         </div>
+      )}
+      {local && (
+        <>
+          <label className="connections-map__node-select">
+            <OctantCheckbox
+              checked={!!access.sendCheckpoints && canSend}
+              disabled={!canSend}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked ? { ...access, sendCheckpoints: true } : withoutSending,
+                )
+              }
+            />
+            Send checkpoints to {peer.name}
+          </label>
+          <span className="connections-map__node-meta">
+            After each turn, a copy of each idle Work and Code thread goes to {peer.name}, so you
+            can continue there if this computer sleeps. Nothing is billed.
+            {!canSend &&
+              " Allow moves to " +
+                peer.name +
+                " and at least View only from " +
+                peer.name +
+                " first."}
+          </span>
+          <label className="connections-map__node-select">
+            <OctantCheckbox
+              checked={!!access.receiveCheckpoints && canKeep}
+              disabled={!canKeep}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked ? { ...access, receiveCheckpoints: true } : withoutKeeping,
+                )
+              }
+            />
+            Keep checkpoints from {peer.name}
+          </label>
+          <span className="connections-map__node-meta">
+            {movePhone
+              ? "Checkpoints are off while phone confirmation is on."
+              : canKeep
+                ? "Keep the latest copy for seven days. New untracked files stay on the other computer."
+                : "Allow incoming moves and an outgoing link first."}
+          </span>
+        </>
       )}
       {access.receiveMoves && !computer.movePhones && movePhone && (
         <span className="connections-map__node-meta">
@@ -731,6 +783,8 @@ export function SavedComputerLinks({
                       : access.projects.length + " selected projects",
                   access.outgoing ? "Outgoing link" : undefined,
                   access.sendMoves ? "Send moves" : undefined,
+                  access.sendCheckpoints ? "Send checkpoints" : undefined,
+                  access.receiveCheckpoints ? "Keep checkpoints" : undefined,
                   access.receiveMoves
                     ? access.movePhone
                       ? "Accept moves with phone confirmation"
@@ -933,6 +987,20 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       ] as const) {
         if (revoke && !previous?.access) continue;
         const expectedVersion = previous?.version ?? 0;
+        const { sendCheckpoints, receiveCheckpoints, ...otherAccess } = own;
+        const outgoing = other.incoming !== "off" || other.receiveMoves;
+        const permissions =
+          node.kind === "this-computer"
+            ? {
+                ...otherAccess,
+                ...(sendCheckpoints && own.incoming !== "off" && other.receiveMoves
+                  ? { sendCheckpoints }
+                  : {}),
+                ...(receiveCheckpoints && outgoing && own.receiveMoves && !own.movePhone
+                  ? { receiveCheckpoints }
+                  : {}),
+              }
+            : own;
         await request(
           stack,
           hub,
@@ -944,8 +1012,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
                 peer,
                 expectedVersion,
                 access: {
-                  ...own,
-                  outgoing: other.incoming !== "off" || other.receiveMoves,
+                  ...permissions,
+                  outgoing,
                   sendMoves: other.receiveMoves,
                 },
               },
@@ -979,6 +1047,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         </span>
       )}
       <AccessFields
+        local={to.kind === "this-computer"}
         computer={right}
         partner={left}
         access={b}
@@ -1010,6 +1079,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         />
       )}
       <AccessFields
+        local={from.kind === "this-computer"}
         computer={left}
         partner={right}
         access={a}

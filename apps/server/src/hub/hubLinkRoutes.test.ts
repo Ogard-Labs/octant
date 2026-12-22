@@ -171,6 +171,66 @@ describe("the hub principal on a spoke", () => {
     });
   });
 
+  it("requires local opt-in, sends to one computer and keeps from several without phone confirmation", async () => {
+    const network = new HubTestNetwork();
+    const phone = { id: randomUUID(), name: "My phone" };
+    const host = (name: string, address: string) =>
+      startHubTestHost({ network, cleanups, name, address, movePhones: () => [phone] });
+    const a = await host("Laptop", "100.101.102.103");
+    const b = await host("Desktop", "100.101.102.104");
+    const c = await host("Office", "100.101.102.105");
+    const change = (peer: HubTestHost, extra: Record<string, unknown>, remote = false) => {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer: peer.direct.endpoint(),
+        expectedVersion: a.direct.permissionVersion(peer.hostId),
+        access: {
+          projects: "all",
+          incoming: "view",
+          outgoing: true,
+          sendMoves: true,
+          receiveMoves: true,
+          ...extra,
+        },
+      });
+      if (command.kind !== "approve") throw Error("Expected approval");
+      return a.direct.change(
+        command,
+        decodeEventActor(
+          remote
+            ? { kind: "remote-device", actorId: phone.id, deviceId: phone.id }
+            : { kind: "local-user", actorId: randomUUID() },
+        ),
+        () => true,
+      );
+    };
+    expect((await change(b, {})).status).toBe("saved");
+    expect(a.moves.canCheckpoint(b.hostId, "send")).toBe(false);
+    expect(a.moves.canCheckpoint(b.hostId, "receive")).toBe(false);
+    const both = { sendCheckpoints: true, receiveCheckpoints: true };
+    expect(await change(b, both, true)).toMatchObject({
+      status: "refused",
+      message: "Change checkpoints from a window on this computer.",
+    });
+    for (const invalid of [
+      { movePhone: phone.id },
+      { incoming: "off" },
+      { outgoing: false, sendMoves: false, sendCheckpoints: undefined },
+      { sendMoves: false },
+      { receiveMoves: false },
+    ])
+      expect((await change(b, { ...both, ...invalid })).status).toBe("refused");
+    expect((await change(b, both)).status).toBe("saved");
+    expect((await change(b, {}, true)).status).toBe("refused");
+    expect((await change(c, both)).status).toBe("refused");
+    expect((await change(c, { receiveCheckpoints: true })).status).toBe("saved");
+    const restored = a.reopenLinks();
+    expect(restored.senders.canCheckpoint(b.hostId, "send")).toBe(true);
+    expect(restored.senders.canCheckpoint(c.hostId, "send")).toBe(false);
+    for (const peer of [b, c])
+      expect(restored.senders.canCheckpoint(peer.hostId, "receive")).toBe(true);
+  });
+
   it("keeps the chosen phone across restart and lets only the destination window change it", async () => {
     const network = new HubTestNetwork();
     const phone = { id: randomUUID(), name: "My phone" };

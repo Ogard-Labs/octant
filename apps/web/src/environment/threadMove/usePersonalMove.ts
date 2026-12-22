@@ -1,3 +1,4 @@
+import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   PersonalMoveCommand,
@@ -158,12 +159,19 @@ export function usePersonalMove(
     };
   }, [run]);
 
+  const watch =
+    state?.result?.status === "available" && state.result.watchCheckpoint && !state.uncertain;
+  useEffect(() => {
+    if (watch) return scheduleVisibleInterval(() => void run({ kind: "inspect" }), 30_000);
+  }, [watch, run]);
+
   if (!baseUrl || !windowCapability || !state || state.threadId !== threadId) return undefined;
   const { result, pending, uncertain } = state;
   const notice = uncertain
     ? "Check the move in Environment before sending another message."
     : result?.status === "complete"
-      ? "Moved to " + result.name + ". This copy is read-only."
+      ? (result.continuedOn ? "Continued on " + result.continuedOn : "Moved to " + result.name) +
+        ". This copy is read-only."
       : result?.status === "pending" || pending === "confirm"
         ? "Moving this conversation. Check progress in Environment."
         : undefined;
@@ -195,6 +203,9 @@ export function usePersonalMove(
     busy: pending !== undefined,
     ...(pending === "preview" ? { checking: true as const } : {}),
     notice,
+    ...(!notice && result?.status === "available" && result.alsoContinuesOn
+      ? { forkNotice: "Also continues on " + result.alsoContinuesOn + "." }
+      : {}),
     uncertain,
     ...(state.continuation ? { continuation: state.continuation } : {}),
   };

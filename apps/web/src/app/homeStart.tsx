@@ -526,7 +526,12 @@ function buildHomeBoardSources(
     ...(handovers && input.windowCapability
       ? {
           gitHandovers: {
-            open: (threadId: string) => openThread("code", threadId),
+            open: (threadId, checkpoint) => {
+              if (!checkpoint) return openThread("code", threadId);
+              // Activation can finish before the sidebar has received its new row.
+              actions.closeWorkspaceReaders();
+              actions.openThreadRecord({ threadId, ...checkpoint });
+            },
             send: async (command, signal) => {
               if (!input.windowCapability) return;
               const { requestPersonalMove } =

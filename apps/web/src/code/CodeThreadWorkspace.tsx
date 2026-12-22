@@ -2599,6 +2599,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A refused send sets both messages from one failure; the turn callout in the
   // transcript already says it, so this one does not repeat the sentence.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.transfer?.forkNotice === undefined
+      ? []
+      : [{ key: "personal-move-fork", tone: "neutral" as const, text: props.transfer.forkNotice }]),
     ...(props.transfer?.notice === undefined
       ? []
       : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),

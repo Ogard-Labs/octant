@@ -66,6 +66,7 @@ export interface HubMemberSenders {
   readonly hasRoster?: () => boolean;
   /** A historical reference can predate the first direct decision on this host. */
   readonly awaitingLink?: (memberId: string) => boolean;
+  readonly canCheckpoint?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly target: (memberId: string) => MemberTarget & {

@@ -45,6 +45,27 @@ afterward. The private listener sends receipts after durable commit.
    stay out of the journal and the provider history.
    A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
 
+An opted-in [checkpoint](hub-and-spokes.md#moving-a-personal-conversation)
+uses the same incoming event with phase `kept`, a `keptUntil` deadline and
+a `move.checkpoint` timestamp and optional count of new files left behind.
+The source writes no outgoing preparation. Bind the move id to the source
+journal head, review, note and local new-file inventory digest. Include file
+metadata in that digest to detect edits under unchanged names without
+reading the bodies of unselected files. Derive the destination thread id
+from the move id so both computers identify the
+same copy after a restart. Replacing or expiring a checkpoint records
+`cancelled` and removes staged text and note together. Sweep on startup,
+hourly, on link changes and when listing.
+
+Only the destination's local window may promote a kept checkpoint to
+`prepared` and activate it. The sender cannot cancel or activate it.
+An active receipt without `checkpointOutcome` still needs a report.
+Rechecking the source either appends `complete` with `source-read-only`
+or `cancelled` with `both-continue`. Repeated reports return the recorded
+decision. A late report cannot displace a planned move. The destination
+adds that outcome to its active receipt. Earlier moves and grants without
+checkpoint fields replay unchanged.
+
 For an opted-in Code continuation, the activation transaction also records
 the initial thread version and managed checkout id. With selected new files,
 retain a digest of the expected destination inventory locally. Recheck it

@@ -117,6 +117,15 @@ describe("createPhase1RuntimeRegistries", () => {
     const history = { contentId: id, digest, delivered: false };
     for (const [event, payload] of [
       ["thread.personal-move@1", outgoing],
+      [
+        "thread.personal-move@1",
+        {
+          phase: "kept",
+          move: { ...move, checkpoint: { takenAt: "2026-12-12T00:00:00.000Z", newFiles: 1 } },
+          keptUntil: "2026-12-19T00:00:00.000Z",
+        },
+      ],
+      ["thread.personal-move@1", { phase: "cancelled", move, checkpointOutcome: "both-continue" }],
       ["thread.personal-history@1", history],
     ] as const) {
       expect(registry.decodePersisted(event, 1, payload)).toEqual(payload);

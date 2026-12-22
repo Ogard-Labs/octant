@@ -503,3 +503,28 @@ describe("Home's board sources", () => {
     expect(selectWorkThread).toHaveBeenCalledExactlyOnceWith("work-1");
   });
 });
+
+it.each(["work", "code"] as const)(
+  "opens a continued %s thread before navigation refreshes",
+  (mode) => {
+    const openThreadRecord = vi.fn();
+    const closeWorkspaceReaders = vi.fn();
+    const source = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        isDesktop: true,
+        windowCapability: "local",
+        actions: { closeWorkspaceReaders, openThreadRecord } as never,
+      }),
+    ).result.current;
+    const checkpoint = {
+      mode,
+      title: "Project plan",
+      projectId: "10000000-0000-4000-8000-000000000011",
+    };
+    const threadId = "20000000-0000-4000-8000-000000000031";
+    source?.gitHandovers?.open(threadId, checkpoint);
+    expect(closeWorkspaceReaders).toHaveBeenCalledOnce();
+    expect(openThreadRecord).toHaveBeenCalledExactlyOnceWith({ ...checkpoint, threadId });
+  },
+);

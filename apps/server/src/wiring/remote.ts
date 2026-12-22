@@ -174,6 +174,8 @@ import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
+import { MoveCheckpoints, MOVE_CHECKPOINT_INTERVAL } from "../environment/moveCheckpoints";
+import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
 import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
@@ -344,7 +346,11 @@ export type RemoteDependencies = {
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
   Pick<
     HarnessWiring,
-    "beginGoogleCliChange" | "hostDrain" | "shieldServerStore" | "webSearchSettings"
+    | "observeEveryTurnEnd"
+    | "beginGoogleCliChange"
+    | "hostDrain"
+    | "shieldServerStore"
+    | "webSearchSettings"
   > &
   Pick<
     AuthorityWiring,
@@ -2071,6 +2077,8 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
     hold: async (memberId) => {
+      moveCheckpoints.linkChanged(memberId);
+      personalMoves.sweepCheckpoints();
       await holdMemberThreadsToGrant?.(memberId);
     },
   });
@@ -2278,6 +2286,20 @@ export function wireRemote(deps: RemoteDependencies) {
     sourceName: directLinks.moveSourceName,
     phones: moveApprovals,
     ...movesTransport,
+    admitsCheckpoint: (windowId, move) => {
+      if (move.code)
+        return codeProjectAccess.canAccessProject(
+          windowId,
+          decodeProjectId(move.code.project.projectId),
+        );
+      return (
+        !!move.work &&
+        windowCanAccessWorkProject({
+          workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+          projectId: decodeProjectId(move.work.project.projectId),
+        })
+      );
+    },
     activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
     work: personalWorkMoves({
@@ -2313,6 +2335,21 @@ export function wireRemote(deps: RemoteDependencies) {
       : {}),
     childWorkGoing,
   });
+  const moveCheckpoints = new MoveCheckpoints({
+    target: () => personalMoves.checkpointDestination(),
+    fingerprint: (id) => personalMoves.checkpointFingerprint(id),
+    send: (...args) => personalMoves.sendCheckpoint(...args),
+  });
+  backgroundStops.push(
+    deps.observeEveryTurnEnd((scope) => moveCheckpoints.ended(scope)),
+    () => moveCheckpoints.close(),
+  );
+  const reportCheckpoints = () => void personalMoves.reportCheckpoints().catch(() => undefined);
+  const sweepCheckpoints = () => personalMoves.sweepCheckpoints();
+  scheduleBackgroundTimeout(sweepCheckpoints, 0);
+  scheduleBackgroundTimeout(reportCheckpoints, 0);
+  scheduleBackgroundInterval(sweepCheckpoints, 3_600_000);
+  scheduleBackgroundInterval(reportCheckpoints, MOVE_CHECKPOINT_INTERVAL);
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
     senders: hubMemberSenders,

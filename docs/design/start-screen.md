@@ -957,7 +957,13 @@ gathered.
 
 #### Handovers
 
-**Handovers** offers incoming [Git handovers](code-worktrees.md#git-handover)
+**Handovers** offers **Continue from checkpoint** with the local time,
+thread title, mode and source for [enabled checkpoints](hub-and-spokes.md#moving-a-personal-conversation)
+in Projects the window can access. Show these only while the source
+does not answer. Check again before opening a new paused thread.
+A failed check leaves the checkpoint available for retry.
+
+The tile offers incoming [Git handovers](code-worktrees.md#git-handover)
 on desktop before recent moves. Name the source, repository and branch.
 Match the saved notice to local Code Projects without a network fetch.
 **Continue** requires an explicit Project choice and confirmation to fetch

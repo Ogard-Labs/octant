@@ -2118,6 +2118,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     disabled: creating || completionLocked,
   });
   const threadNotices = [
+    ...(props.transfer?.forkNotice === undefined
+      ? []
+      : [{ key: "personal-move-fork", tone: "neutral" as const, text: props.transfer.forkNotice }]),
     ...(props.transfer?.notice === undefined
       ? []
       : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),

@@ -83,6 +83,13 @@ remove its key, pages and pin.
   no move access. Review that permission separately in the picker. Saving
   a link refreshes the picker and never moves a conversation by itself. The
   general worker grant provides no memory, credential or forge sharing.
+- **Send checkpoints** defaults off. Only a local window can choose a
+  destination, one at a time. Require permission to send moves and incoming
+  access for that computer to probe and report a continuation.
+- **Keep checkpoints** defaults off. Only a local window can enable it,
+  independently for each source. Require incoming moves, an outgoing link
+  and no phone confirmation for moves from that source. Selecting a phone
+  clears this grant and removes the source's stored checkpoints.
 - [Memory sync](memory.md#person-memory) defaults off. A pair can allow it
   independently of thread access. The person must also enroll both computers
   in their own local Memory settings. Each uses its approved private routes.
@@ -2805,6 +2812,40 @@ digest and phone review. Discard an invalid note and keep the move.
 Show the note under **Earlier conversation on another computer** and
 include it once in the first turn's outside-content frame.
 
+**Checkpoints.** To continue after an unplanned sleep, enable both grants on
+the two linked computers. The source checks an eligible Work or Code thread
+ten seconds after a turn ends. Every five minutes it rechecks threads whose
+turns ended during this run in the last seven days. Check one at a time,
+skipping unchanged files and conversations. Stop a batch if delivery fails
+and retry on the next tick. A busy thread or one waiting for the person
+keeps its last idle checkpoint. Chat never takes checkpoints.
+
+Use the signed move route and existing size, privacy, Project and provider
+checks. Require an unambiguous destination that accepts checkpoints and
+notes before sending content. A Project choice or scratch folder setup
+still requires a planned move. Include the full visible conversation and
+free note, eligible tracked edits and commits. Leave untracked files
+behind and count them in the note. A checkpoint never requests a summary,
+starts a turn or locks the source. Keep only the newest per thread for
+seven days, at most 32 per source. Older peers cannot receive checkpoints.
+
+[Handovers on Home](start-screen.md#handovers) offers continuation only
+while the source does not answer. Probe each source in parallel with a
+ten-second deadline and cache the answer for one minute. A refusal from a
+reachable host does not count as sleep. Check again when the person chooses
+**Continue from checkpoint**. An awake source directs the person to move
+the thread there. Otherwise recheck authority and activate a separate,
+paused thread under the normal move rules. There is no automatic failover.
+
+The destination reports the continuation immediately and retries on
+startup and every five minutes until the source records its decision.
+The source keeps working independently. If it is still idle with the same
+revision, content, checkout or Work binding and new-file inventory, show
+**Continued on** with the destination and make the source read-only.
+Otherwise keep both threads writable with **Also continues on** naming
+the other computer. Never merge the copies or overwrite either checkout.
+See [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
+
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local Chat, Work and Code threads and review
 the moves together. The threads stand in groups under their mode's name, drawn
@@ -2847,10 +2888,8 @@ destination has it. When a move cannot finish, a Code thread falls back to a
 **handover**: its work is committed to its branch with a note, so the person
 picks it up on any computer that can fetch that branch.
 
-Only planned moves are in scope ([decision H19](#decisions)). A computer that
-dies or loses power without warning hands nothing over; that would need a
-continuously updated copy on another member, and threads are in no replica
-log.
+For unplanned sleep, see the current [personal checkpoint rules](#moving-a-personal-conversation)
+and [decision H19](#decisions).
 
 **Who starts it.** A person, and for one thread only from that thread's
 Environment tool: its Computer card lists the member computers, and the move
@@ -5113,7 +5152,7 @@ choice to the design, the design's recommendation was taken.
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                         |
-| H19 | Which thread moves are in scope?                                                                                | Direct transfers of eligible personal Chat, Work and Code conversations use separate grants. Historical cross-member moves remain retired.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| H19 | Which thread moves are in scope?                                                                                | Planned moves and person-enabled checkpoints to one chosen computer. No other background replication. Historical cross-member moves remain retired.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | H20 | What authorizes a move on the destination?                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H21 | What happens to the source's copy?                                                                              | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H22 | Is a move limited in size?                                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

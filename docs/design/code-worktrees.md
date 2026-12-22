@@ -96,8 +96,11 @@ merges, signatures, unsupported headers and unsupported file changes.
 
 Before accepting, reconstruct each tree and commit in temporary object
 storage using the destination's base and local file modes. Verify the
-parents, tree ids, final commit id and any additional file layers. Only
-after source release may activation install the verified objects. Recheck
+parents, tree ids, final commit id and any additional file layers. Activation
+may install the verified objects only after source release or a local
+[checkpoint continuation](hub-and-spokes.md#moving-a-personal-conversation)
+while the source is unreachable. A checkpoint carries no untracked files.
+The same base revision check applies before creating the worktree. Recheck
 the complete chain before an opted-in first turn. No branch is pushed,
 merged or reset. A different branch name or lack of a tracking branch
 alone does not block the move. The

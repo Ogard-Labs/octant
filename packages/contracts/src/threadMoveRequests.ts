@@ -206,6 +206,8 @@ export const PersonalMoveCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("preview-handover"), ...handoverDraft }),
   Schema.Struct({ kind: Schema.Literal("publish-handover"), ...handoverDraft, review: moveDigest }),
   Schema.Struct({ kind: Schema.Literal("list-handovers") }),
+  Schema.Struct({ kind: Schema.Literal("list-checkpoints") }),
+  Schema.Struct({ kind: Schema.Literal("continue-checkpoint"), moveId: GuidString }),
   Schema.Struct({
     kind: Schema.Literal("continue-handover"),
     handoverId: GuidString,
@@ -335,7 +337,27 @@ const movedAttachment = Schema.Union([
   Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
 ]);
 export type MovedAttachment = typeof movedAttachment.Type;
+const checkpointMode = Schema.Literals(["work", "code"]);
+const checkpointOutcome = Schema.Literals(["source-read-only", "both-continue"]);
 export const PersonalMoveResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("checkpoints"),
+    items: Schema.Array(
+      Schema.Struct({
+        moveId: GuidString,
+        from: bounded(256),
+        title: bounded(512),
+        mode: checkpointMode,
+        takenAt: UtcTimestamp,
+      }),
+    ),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("checkpoint-started"),
+    projectId: GuidString,
+    threadId: GuidString,
+    mode: checkpointMode,
+  }),
   Schema.Struct({ status: Schema.Literal("attachment"), file: movedAttachment }),
   Schema.Struct({
     status: Schema.Literal("handover-review"),
@@ -374,6 +396,8 @@ export const PersonalMoveResult = Schema.Union([
     status: Schema.Literal("available"),
     computers: Schema.Array(computer),
     previousComputer: Schema.optional(GuidString),
+    alsoContinuesOn: Schema.optional(bounded(256)),
+    watchCheckpoint: Schema.optional(Schema.Literal(true)),
     ...priorConversation,
   }),
   Schema.Struct({
@@ -468,6 +492,7 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     ...priorConversation,
     status: Schema.Literal("complete"),
+    continuedOn: Schema.optional(bounded(256)),
     name: bounded(256),
     ...destination,
     destinationThreadId: GuidString,
@@ -547,6 +572,12 @@ export const decodeMovedConversation = Schema.decodeUnknownSync(
 
 const permissionVersion = Schema.Int.check(Schema.isGreaterThan(0));
 const transfer = {
+  checkpoint: Schema.optional(
+    Schema.Struct({
+      takenAt: UtcTimestamp,
+      newFiles: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ),
   noteDigest: Schema.optional(moveDigest),
   continueCode: Schema.optional(Schema.Literal(true)),
   moveId: GuidString,
@@ -582,7 +613,10 @@ export const PersonalMoveRecord = Schema.Struct({
   restoredInventory: Schema.optional(moveDigest),
   codeStart: Schema.optional(Schema.Struct(codeStart)),
   move: PersonalMove,
+  keptUntil: Schema.optional(UtcTimestamp),
+  checkpointOutcome: Schema.optional(checkpointOutcome),
   phase: Schema.Literals([
+    "kept",
     "preparing",
     "cancelling",
     "cancelled",
@@ -619,6 +653,8 @@ export const decodeMovePhoneAnswer = Schema.decodeUnknownSync(
 );
 export const MOVE_PHONE_PATH = "/api/thread-move-requests/phone";
 export const PersonalMoveRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("checkpoint-probe") }),
+  Schema.Struct({ kind: Schema.Literal("checkpoint-continued"), move: PersonalMove }),
   Schema.Struct({ kind: Schema.Literal("handover"), ...notice }),
   Schema.Struct({
     kind: Schema.Literal("phone"),
@@ -629,6 +665,7 @@ export const PersonalMoveRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withCheckpoint: Schema.optional(Schema.Literal(true)),
     withNote: Schema.optional(Schema.Literal(true)),
     withCanvases: Schema.optional(Schema.Literal(true)),
     withResearch: Schema.optional(Schema.Literal(true)),
@@ -699,6 +736,8 @@ export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 const MoveRuleFile = Schema.Literals([".gitignore", ".gitattributes"]);
 export type MoveRuleFile = typeof MoveRuleFile.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("awake") }),
+  Schema.Struct({ status: Schema.Literal("checkpoint-settled"), outcome: checkpointOutcome }),
   Schema.Struct({ status: Schema.Literal("handover-received"), handoverId: GuidString }),
   Schema.Struct({
     status: Schema.Literal("phone"),
@@ -718,6 +757,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
     phoneRequired: Schema.optional(Schema.Literal(true)),
+    canReceiveCheckpoint: Schema.optional(Schema.Literal(true)),
     canReceiveNote: Schema.optional(Schema.Literal(true)),
     canReceiveDocuments: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),

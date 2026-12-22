@@ -360,10 +360,22 @@ export interface HomeBoardSources {
   readonly recentWork: RecentWorkReadSource;
   readonly gitHandovers?: {
     readonly send: (
-      command: Extract<PersonalMoveCommand, { kind: "list-handovers" | "continue-handover" }>,
+      command: Extract<
+        PersonalMoveCommand,
+        {
+          kind: "list-handovers" | "continue-handover" | "list-checkpoints" | "continue-checkpoint";
+        }
+      >,
       signal: AbortSignal,
     ) => Promise<PersonalMoveResult | undefined>;
-    readonly open: (threadId: string) => void;
+    readonly open: (
+      threadId: string,
+      checkpoint?: {
+        readonly mode: "work" | "code";
+        readonly title: string;
+        readonly projectId: string;
+      },
+    ) => void;
   };
   readonly handovers?: ((signal: AbortSignal) => Promise<ReceivedMoves | undefined>) | undefined;
   /** Absent while neither GitHub nor Linear is on. */

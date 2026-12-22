@@ -204,6 +204,8 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
     (!access.movePhone || access.receiveMoves) &&
+    (!access.sendCheckpoints || (access.sendMoves && access.incoming !== "off")) &&
+    (!access.receiveCheckpoints || (access.receiveMoves && access.outgoing && !access.movePhone)) &&
     (!access.usePullRequests || access.outgoing) &&
     (!access.offerPullRequests ||
       (access.incoming !== "off" &&
@@ -498,6 +500,14 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     )
       return refuse("Choose a different computer.");
     if (command.kind === "approve") {
+      if (
+        actor.kind !== "local-user" &&
+        (command.access.sendCheckpoints !== previous?.change.access?.sendCheckpoints ||
+          command.access.receiveCheckpoints !== previous?.change.access?.receiveCheckpoints ||
+          ((command.access.sendCheckpoints || command.access.receiveCheckpoints) &&
+            (!active(id) || previous?.change.peer.pin !== peer.pin)))
+      )
+        return refuse("Change checkpoints from a window on this computer.");
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Check the private listener and the selected access.");
       if (previous?.change.access && previous.change.peer.fingerprint !== peer.fingerprint)
@@ -513,6 +523,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         return refuse("Change phone confirmation on the receiving computer.");
       if (phone && !options.movePhones?.().some((device) => device.id === phone))
         return refuse("Choose a full, directly paired phone on this computer.");
+      if (
+        command.access.sendCheckpoints &&
+        Array.from(links.keys()).some((other) => other !== id && canCheckpoint(other, "send"))
+      )
+        return refuse(
+          "Turn off sending checkpoints to the current computer before choosing another one.",
+        );
       if (command.access.useWake) {
         const selected = wakeSender();
         if (selected && selected !== id)
@@ -617,6 +634,16 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       ? access?.outgoing === true && access.sendMoves
       : access?.receiveMoves === true;
   }
+  function canCheckpoint(id: string, direction: "send" | "receive") {
+    const access = active(id)?.access;
+    return (
+      !!access &&
+      canMoveThreads(id, direction) &&
+      (direction === "send"
+        ? access.sendCheckpoints === true && access.incoming !== "off"
+        : access.receiveCheckpoints === true && access.outgoing && !access.movePhone)
+    );
+  }
   function signedBy(id: string, record: ComputerLinkChanged, request: MemberSignedRequest) {
     const key = request.publicKey;
     if (!key || publicKeyFingerprint(key) !== record.peer.fingerprint) return false;
@@ -676,7 +703,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         return { memberId: record.peer.id, name: record.peer.name, version: link.version };
     }).filter((computer) => computer !== undefined);
   }
-  const senders: HubMemberSenders & { readonly canMoveThreads: typeof canMoveThreads } = {
+  const senders: HubMemberSenders & {
+    readonly canMoveThreads: typeof canMoveThreads;
+    readonly canCheckpoint: typeof canCheckpoint;
+  } = {
+    canCheckpoint,
     canMoveThreads,
     awaitingLink: (id) => !links.has(id),
     authenticate(request) {
