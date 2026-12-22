@@ -319,7 +319,7 @@ describe("public links", () => {
   });
   it("offers no destination and sends nothing while Public links is off", async () => {
     const h = harness();
-    const offers = h.exports.offers(canvasId);
+    const offers = await h.exports.offers(canvasId);
     expect(offers?.targets.map((target) => String(target.targetId))).not.toContain(
       PUBLIC_LINK_EXPORT_TARGET_ID,
     );

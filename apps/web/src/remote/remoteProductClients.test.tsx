@@ -91,6 +91,7 @@ describe("remote product clients", () => {
       "setNetworkAccess",
       "renewNetworkPage",
       "exportOffers",
+      "exportHistory",
       "prepareExport",
       "decideExport",
       "dismissExportNotice",

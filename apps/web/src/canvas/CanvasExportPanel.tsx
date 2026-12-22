@@ -1,4 +1,13 @@
 import "../styles/canvas-forms.css";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import {
+  CanvasExportHistoryView,
+  CanvasExportRecovery,
+  CopySavedPath,
+  FOLDER_TARGET,
+  FORMAT_LABEL,
+  type LostExport,
+} from "./CanvasExportHistoryView";
 import {
   CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS,
   CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS,
@@ -39,6 +48,8 @@ export interface CanvasExportPanelProps {
   readonly offers: CanvasExportOfferList;
   /** Save a copy stays on the folder even when only a publisher is ready. */
   readonly folderOnly?: boolean;
+  readonly loadHistory?: CanvasClient["exportHistory"];
+  readonly headVersionId?: string;
   readonly onPrepare: (request: CanvasExportPrepareRequest) => Promise<CanvasExportPrepareResult>;
   readonly onDecide: (request: CanvasExportDecideRequest) => Promise<CanvasExportDecideResult>;
   /** Clears an unconfirmed-export notice without exporting again. Absent hides the action. */
@@ -62,7 +73,6 @@ function picturesOfFrames(format: CanvasExportFormat): boolean {
   return format === "png" || format === "pdf";
 }
 
-const FOLDER_TARGET = "folder-on-this-mac";
 const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
 const NEVER_EXPIRES = "never";
 
@@ -90,15 +100,6 @@ const STATUS_LABEL: Record<CanvasExportTargetStatus, string> = {
   refused: "Refused",
 };
 
-const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
-  markdown: "Markdown",
-  html: "HTML",
-  "share-document": "Canvas page",
-  png: "PNG images",
-  pdf: "PDF",
-  pptx: "PowerPoint (slide pictures, not editable)",
-};
-
 function fileSize(byteLength: number): string {
   return byteLength < 1024 * 1024
     ? `${String(Math.max(1, Math.round(byteLength / 1024)))} KB`
@@ -121,17 +122,20 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     ? props.offers.targets.filter((target) => target.targetId === FOLDER_TARGET)
     : props.offers.targets;
   const ready = targets.filter(takes);
-  const initialTarget = ready.find(
-    (target) => String(target.targetId) === props.initialTargetId,
-  )?.targetId;
+  const historyProps = {
+    canvasId: props.offers.canvasId,
+    scope: props.folderOnly ? ("folder" as const) : ("all" as const),
+    loadHistory: props.loadHistory,
+  };
+  const [lost, setLost] = useState<LostExport>();
   const [targetId, setTargetId] = useState(
-    props.folderOnly ? FOLDER_TARGET : (initialTarget ?? ready[0]?.targetId ?? ""),
+    props.folderOnly ? FOLDER_TARGET : (props.initialTargetId ?? ready[0]?.targetId ?? ""),
   );
   const selected = targets.find((target) => String(target.targetId) === targetId);
-  const formats = (selected?.formats ?? []).filter(
+  const formats = (selected !== undefined && takes(selected) ? selected.formats : []).filter(
     (item) => frames === undefined || picturesOfFrames(item),
   );
-  const [format, setFormat] = useState(formats[0] ?? "markdown");
+  const [format, setFormat] = useState<CanvasExportFormat>();
   const [card, setCard] = useState<CanvasExportApprovalCard | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [savedPath, setSavedPath] = useState<string>();
@@ -173,9 +177,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     }
   }
 
-  const chosenFormat = formats.includes(format) ? format : formats[0];
-  const fallbackFormats: ReadonlyArray<CanvasExportFormat> =
-    frames === undefined ? ["markdown", "html"] : ["png", "pdf"];
+  const chosenFormat = format !== undefined && formats.includes(format) ? format : formats[0];
   const folder = props.folder;
   // Narrowed once here: an optional property of an optional object loses its
   // narrowing inside a callback, which is where the picker is built.
@@ -203,15 +205,18 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       });
       if (result.kind === "approval") {
         if (
-          props.folderOnly &&
-          (result.card.targetId !== FOLDER_TARGET ||
-            result.card.canvasId !== props.offers.canvasId ||
-            result.card.versionId !== props.offers.versionId ||
-            result.card.sequence !== props.offers.sequence ||
-            result.card.format !== chosenFormat ||
-            result.card.destinationPath === undefined ||
-            result.card.replacesExisting ||
-            result.card.alsoReplaces?.length)
+          result.card.targetId !== selected.targetId ||
+          result.card.canvasId !== props.offers.canvasId ||
+          result.card.versionId !== props.offers.versionId ||
+          result.card.sequence !== props.offers.sequence ||
+          result.card.format !== chosenFormat ||
+          result.card.frames?.blockId !== frames?.blockId ||
+          result.card.frames?.frameIds.length !== frames?.frameIds.length ||
+          result.card.frames?.frameIds.some((id, index) => frames?.frameIds[index] !== id) ||
+          (props.folderOnly &&
+            (result.card.destinationPath === undefined ||
+              result.card.replacesExisting ||
+              result.card.alsoReplaces?.length))
         ) {
           setMessage("The version or destination changed. Review the copy again.");
           return;
@@ -251,6 +256,17 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       );
       return;
     }
+    const { approvalId, versionId, sequence, targetId, destinationLabel, destinationPath } = card;
+    const recover = () =>
+      setLost({
+        approvalId,
+        versionId,
+        sequence,
+        format: card.format,
+        targetId,
+        destinationLabel,
+        destinationPath,
+      });
     setBusy(true);
     setMessage(undefined);
     try {
@@ -277,6 +293,20 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       });
       setCard(undefined);
       setLinkPassword("");
+      if (
+        decision === "approved" &&
+        ((result.kind === "refused" && result.code === "approval-required") ||
+          (result.kind === "exported" &&
+            (result.record.approvalId !== approvalId ||
+              result.record.versionId !== versionId ||
+              result.record.canvasId !== card.canvasId ||
+              result.record.targetId !== targetId ||
+              result.record.sequence !== sequence ||
+              result.record.format !== card.format)))
+      ) {
+        recover();
+        return;
+      }
       if (result.kind === "exported" || result.kind === "unrecorded") {
         const outcome = result.kind === "exported" ? result.record.outcome : result.outcome;
         // Older hosts described every unrecorded attempt as delivered.
@@ -287,14 +317,19 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           outcome.kind === "receipt" &&
           outcome.receipt.kind === "path"
         ) {
+          if (outcome.receipt.path !== card.destinationPath) {
+            recover();
+            return;
+          }
           setSavedPath(outcome.receipt.path);
-          setMessage(`Saved locally. Version ${card.sequence} · ${outcome.receipt.path}${warning}`);
+          setMessage(
+            `Saved locally. Version ${card.sequence} · ${FORMAT_LABEL[card.format]} · ${outcome.receipt.path}${warning}`,
+          );
         } else {
           setMessage(receiptText(outcome) + warning);
         }
-        if (result.kind === "unrecorded") return;
-        // The host retires this destination's notices once an export to it
-        // is recorded; drop them here too, or Dismiss would be refused.
+        if (result.kind === "unrecorded" || outcome.kind !== "receipt") return;
+        // Only a recorded receipt retires a notice for this destination.
         const target = String(result.record.targetId);
         const retired = notices
           .filter((notice) => String(notice.targetId) === target)
@@ -304,15 +339,17 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       }
       setMessage(result.message);
     } catch {
-      if (decision === "approved" && card.targetId === FOLDER_TARGET) {
-        setCard(undefined);
-        setMessage("Octant couldn’t confirm the save. Check the folder before trying again.");
-      } else {
-        setMessage("Export could not be completed.");
-      }
+      setCard(undefined);
+      setLinkPassword("");
+      if (decision === "approved") recover();
+      else setMessage("Octant couldn’t confirm the cancellation.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (lost !== undefined) {
+    return <CanvasExportRecovery {...historyProps} lost={lost} onClose={props.onClose} />;
   }
 
   if (props.folderOnly && savedPath !== undefined) {
@@ -348,7 +385,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       </p>
       {frames === undefined ? null : (
         <p className="canvas-export__note" data-testid="canvas-export-frames">
-          {`Exports only ${frames.label}, as PNGs or one PDF.`}
+          {formats.length === 0
+            ? `Selected frames · ${frames.label}`
+            : `Exports only ${frames.label}, as ${formats.length === 2 ? "PNGs or one PDF" : formats[0] === "png" ? "PNGs" : "one PDF"}.`}
         </p>
       )}
       {card !== undefined || folder === undefined || folderView === undefined ? null : (
@@ -368,12 +407,15 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           </OctantButton>
         </div>
       )}
+      {card === undefined && message === undefined && props.loadHistory !== undefined ? (
+        <CanvasExportHistoryView key={props.headVersionId} {...historyProps} />
+      ) : null}
       {notices.length > 0 ? (
         <ul className="canvas-export__statuses" data-testid="canvas-export-unconfirmed">
           {notices.map((notice) => (
             <li key={String(notice.exportId)}>
-              Export to {notice.destinationLabel} not confirmed. Octant stopped before it finished;
-              check {notice.destinationLabel} before exporting again.
+              Export to {notice.destinationLabel} not confirmed. Version {notice.sequence} ·{" "}
+              {FORMAT_LABEL[notice.format]}. Check {notice.destinationLabel} before exporting again.
               {props.onDismissNotice === undefined ? null : (
                 <OctantButton
                   onClick={() => void dismissNotice(notice.exportId)}
@@ -413,8 +455,12 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 <span>Destination</span>
                 <OctantSelectField
                   aria-label="Destination"
+                  disabled={busy || folder?.busy === true}
                   id="canvas-export-destination"
-                  onValueChange={setTargetId}
+                  onValueChange={(value) => {
+                    setTargetId(value);
+                    setFormat(undefined);
+                  }}
                   options={targets.map((target) => ({
                     id: String(target.targetId),
                     label: destinationLabel(target),
@@ -443,22 +489,33 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               </ul>
             </>
           )}
-          <label className="canvas-export__field">
-            <span>Format</span>
-            <OctantSelectField
-              aria-label="Format"
-              id="canvas-export-format"
-              onValueChange={(value) => {
-                const next = formats.find((item) => item === value);
-                if (next !== undefined) setFormat(next);
-              }}
-              options={(formats.length === 0 ? fallbackFormats : formats).map((item) => ({
-                id: item,
-                label: FORMAT_LABEL[item],
-              }))}
-              value={chosenFormat ?? fallbackFormats[0] ?? "markdown"}
-            />
-          </label>
+          {chosenFormat === undefined ? (
+            <p className="canvas-export__note">
+              {frames !== undefined
+                ? "No destination can export these frames."
+                : props.folderOnly && selected?.status === "not-connected"
+                  ? "Choose a folder to see available formats."
+                  : "No format is available for this destination."}
+            </p>
+          ) : (
+            <label className="canvas-export__field">
+              <span>Format</span>
+              <OctantSelectField
+                aria-label="Format"
+                disabled={busy || folder?.busy === true}
+                id="canvas-export-format"
+                onValueChange={(value) => {
+                  const next = formats.find((item) => item === value);
+                  if (next !== undefined) setFormat(next);
+                }}
+                options={formats.map((item) => ({
+                  id: item,
+                  label: FORMAT_LABEL[item],
+                }))}
+                value={chosenFormat}
+              />
+            </label>
+          )}
           <OctantDialogFooter>
             {props.onClose === undefined ? null : (
               <OctantButton onClick={props.onClose} type="button" variant="outline">
@@ -496,7 +553,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               reason={
                 card.targetId === FOLDER_TARGET
                   ? `Version ${card.sequence} · ${FORMAT_LABEL[card.format]} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
-                  : FORMAT_LABEL[card.format]
+                  : `Version ${card.sequence} · ${FORMAT_LABEL[card.format]}`
               }
             />
             {card.destinationPath === undefined ? null : (
@@ -721,23 +778,4 @@ function receiptText(outcome: CanvasExportRecorded["outcome"]): string {
   if (receipt.kind === "link") return `Exported. ${receipt.href}`;
   if (receipt.kind === "path") return `Exported. ${receipt.path}`;
   return `Exported. ${receipt.remoteId}`;
-}
-
-function CopySavedPath({ path }: { readonly path: string }) {
-  const [label, setLabel] = useState("Copy path");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(path);
-      setLabel("Path copied");
-    } catch {
-      setLabel("Could not copy path. Try again");
-    }
-  }
-  return (
-    <div>
-      <OctantButton type="button" size="sm" variant="outline" onClick={() => void copy()}>
-        {label}
-      </OctantButton>
-    </div>
-  );
 }

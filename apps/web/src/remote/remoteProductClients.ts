@@ -191,6 +191,7 @@ const PERSON_CANVAS_CONTROLS = [
   "setNetworkAccess",
   "renewNetworkPage",
   "exportOffers",
+  "exportHistory",
   "prepareExport",
   "decideExport",
   "dismissExportNotice",

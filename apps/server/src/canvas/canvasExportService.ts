@@ -19,6 +19,8 @@ import {
   decodeCanvasExportApprovalCard,
   decodeCanvasExportDecideResult,
   decodeCanvasExportDelivery,
+  decodeCanvasExportHistory,
+  type CanvasExportHistory,
   decodeCanvasExportOfferList,
   decodeCanvasExportPayloadDigest,
   decodeCanvasExportPrepareResult,
@@ -81,6 +83,7 @@ import {
 } from "@octant/domain";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
+import { CanvasExportHistoryProjection } from "./canvasExportHistory";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
 import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
@@ -258,6 +261,7 @@ export class CanvasExportService {
   readonly #resolveDesignAssets: CanvasExportServiceOptions["resolveDesignAssets"];
   readonly #resolveDesignFonts: CanvasExportServiceOptions["resolveDesignFonts"];
   readonly #planMode: CanvasExportServiceOptions["planMode"];
+  readonly #history = new CanvasExportHistoryProjection();
   readonly #pending = new Map<string, PendingExport>();
   /** Exports a restart cut off, per Canvas, oldest first; see `settleUnconfirmed`. */
   readonly #unconfirmed = new Map<string, CanvasExportRecorded[]>();
@@ -287,13 +291,34 @@ export class CanvasExportService {
     this.#planMode = options.planMode;
   }
 
-  offers(canvasId: CanvasId, folderVersionId?: CanvasVersionId): CanvasExportOfferList | undefined {
+  history(
+    canvasId: CanvasId,
+    scope: CanvasExportHistory["scope"],
+  ): CanvasExportHistory | undefined {
+    const current = this.#load(canvasId);
+    if (current === undefined) return undefined;
+    return decodeCanvasExportHistory({
+      schemaVersion: 1,
+      kind: "canvas-export-history",
+      canvasId,
+      scope,
+      currentSequence: current.sequence,
+      entries: this.#history.entries(canvasId, scope),
+    });
+  }
+
+  async offers(
+    canvasId: CanvasId,
+    folderVersionId?: CanvasVersionId,
+  ): Promise<CanvasExportOfferList | undefined> {
     const document = this.#load(canvasId, folderVersionId);
     if (
       document === undefined ||
       (folderVersionId !== undefined && document.versionId !== folderVersionId)
     )
       return undefined;
+    // Availability only checks for the executable. Never start the browser to list formats.
+    const pictures = (await this.#renderer?.available().catch(() => false)) === true;
     // Save a copy only offers the built-in folder, even if a publisher
     // is ready. Resolve duplicates before selecting that destination.
     const included = (target: { readonly targetId: CanvasExportTargetId }) =>
@@ -312,6 +337,7 @@ export class CanvasExportService {
           })),
         ),
         presentsDeck(document),
+        pictures,
       ).filter(included),
       unconfirmed: (this.#unconfirmed.get(String(canvasId)) ?? [])
         .filter(included)
@@ -335,11 +361,11 @@ export class CanvasExportService {
    * destination. The host cannot read an arbitrary destination back, so it
    * records the export as unconfirmed rather than guessing, and never
    * delivers it again: a repeated publish could post twice. The Canvas keeps
-   * showing the notice until a later export to that destination is recorded.
+   * showing the notice until dismissed or superseded by a receipt or newer notice.
    */
   settleUnconfirmed(actor: EventActor): void {
     const { records, unsettled, dismissed } = this.#eventStore.replayAll();
-    const settled: CanvasExportRecorded[] = [...records];
+    const settled = [...records];
     for (const intent of unsettled) {
       const record = decodeCanvasExportRecorded({
         ...intent,
@@ -349,18 +375,20 @@ export class CanvasExportService {
           message: `Octant stopped before ${intent.destinationLabel} confirmed this export. Check there before exporting again.`,
         },
       });
+      const recordedAt = this.#clock();
       try {
-        this.#eventStore.append({ record, occurredAt: this.#clock(), actor });
+        this.#eventStore.append({ record, occurredAt: recordedAt, actor });
       } catch {
         console.error("An unconfirmed Canvas export could not be settled; it stays unsettled.");
       }
       // Shown either way: the journal still holds only the intent, which the
       // next start settles again, and the person must not read silence.
-      settled.push(record);
+      settled.push({ record, recordedAt });
     }
     // A dismissed record still retires the older notices it superseded live;
     // only its own notice is suppressed, so replay matches the live state.
-    for (const record of settled) {
+    for (const { record, recordedAt } of settled) {
+      this.#history.apply(record, recordedAt);
       this.#noteRecorded(record, dismissed.has(String(record.exportId)));
     }
   }
@@ -412,8 +440,9 @@ export class CanvasExportService {
     return { kind: "dismissed", exportId: notice.exportId };
   }
 
-  /** A recorded export retires earlier notices for its Canvas and destination. */
+  /** A refusal cannot settle an earlier uncertain export. */
   #noteRecorded(record: CanvasExportRecorded, dismissed = false): void {
+    if (record.outcome.kind === "refused") return;
     const key = String(record.canvasId);
     const kept = (this.#unconfirmed.get(key) ?? []).filter(
       (earlier) => String(earlier.targetId) !== String(record.targetId),
@@ -619,6 +648,10 @@ export class CanvasExportService {
           metadata: { ...output.metadata, contentDigest: digestOfFiles(files) },
         });
       }
+      const destinationNote =
+        destination instanceof FolderCopyDestination
+          ? folderContentNote(document, rendered)
+          : destination?.note;
       card = decodeCanvasExportApprovalCard({
         schemaVersion: 1,
         kind: "canvas-export-approval",
@@ -643,7 +676,7 @@ export class CanvasExportService {
         ...(destination?.visibility === undefined
           ? {}
           : { destinationVisibility: destination.visibility }),
-        ...(destination?.note === undefined ? {} : { destinationNote: destination.note }),
+        ...(destinationNote === undefined ? {} : { destinationNote }),
         ...rendered.card,
         ...("files" in output && destination instanceof FolderCopyDestination
           ? {
@@ -762,7 +795,11 @@ export class CanvasExportService {
       );
     }
     const offer = this.#offerFor(pending.card.card.targetId, pending.card.card.canvasId);
-    if (offer === undefined || offer.status !== "ready") {
+    if (
+      offer === undefined ||
+      offer.status !== "ready" ||
+      !offer.formats.includes(pending.output.format)
+    ) {
       this.#pending.delete(key);
       return decodeCanvasExportDecideResult(
         refused("not-offered", "That destination is not offered."),
@@ -798,7 +835,9 @@ export class CanvasExportService {
     // The intent is journaled before the destination is called, so a crash
     // mid-delivery leaves a trace startup settles. Without it, nothing is sent.
     try {
-      this.#eventStore.recordIntent({ intent, occurredAt: this.#clock(), actor: input.actor });
+      const occurredAt = this.#clock();
+      this.#eventStore.recordIntent({ intent, occurredAt, actor: input.actor });
+      this.#history.apply(intent, occurredAt);
     } catch {
       return decodeCanvasExportDecideResult(
         refused("unavailable", "This host could not record the export, so nothing was sent."),
@@ -820,8 +859,9 @@ export class CanvasExportService {
     });
     // Preserve the destination's outcome, including a partial save. Only a
     // receipt confirms delivery, regardless of whether the journal accepts it.
+    const recordedAt = this.#clock();
     try {
-      this.#eventStore.append({ record, occurredAt: this.#clock(), actor: input.actor });
+      this.#eventStore.append({ record, occurredAt: recordedAt, actor: input.actor });
     } catch {
       console.error("The Canvas export outcome could not be journaled.");
       return decodeCanvasExportDecideResult({
@@ -833,6 +873,7 @@ export class CanvasExportService {
             : "Octant could not record the export result.",
       });
     }
+    this.#history.apply(record, recordedAt);
     this.#noteRecorded(record);
     return decodeCanvasExportDecideResult({ kind: "exported", record });
   }
@@ -979,7 +1020,10 @@ export class CanvasExportService {
     try {
       return decodeCanvasExportDelivery(await target.exportDocument(output, confirmed));
     } catch {
-      return refused("refused", "The destination did not complete the export.");
+      return refused(
+        "unavailable",
+        "The destination did not confirm completion. Check it before exporting again.",
+      );
     }
   }
 
@@ -1460,6 +1504,7 @@ export class CanvasExportService {
             : undefined;
     return {
       kind: "pictures",
+      subject: subject.kind,
       format,
       files,
       byteLength,
@@ -1497,6 +1542,7 @@ type Rendered =
     }
   | {
       readonly kind: "pictures";
+      readonly subject: CanvasExportPictureRequest["subject"]["kind"];
       readonly format: CanvasExportPictureFormat;
       readonly files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
       readonly byteLength: number;
@@ -1509,6 +1555,26 @@ type Rendered =
         readonly frames?: CanvasExportChosenFrames;
       };
     };
+
+/** Explain the actual rendered scope without reading or naming omitted content. */
+function folderContentNote(document: CanvasExportDocument, rendered: Rendered): string | undefined {
+  if (rendered.kind === "text") {
+    return rendered.format === "markdown" &&
+      document.blocks.some((block) => block.kind === "design")
+      ? "Markdown includes design titles only. The frames are left out."
+      : undefined;
+  }
+  if (rendered.card.frames !== undefined) return "Only the selected frames are included.";
+  if (rendered.subject === "slides") {
+    return rendered.format === "pptx"
+      ? "Only the deck slides are included. Other blocks and separate frames are left out."
+      : "Only the slides and any separate device frames are included. Other blocks are left out.";
+  }
+  return rendered.subject === "frames" &&
+    document.blocks.some((block) => block.kind !== "design" || block.size === "document")
+    ? "Only the device frames are included. Other blocks are left out."
+    : undefined;
+}
 
 /**
  * The document an export writes: the Canvas's blocks with its design system,
@@ -1643,8 +1709,11 @@ function designsDrawnAsFrames(
 
 /** Whether a picture export of this Canvas draws a deck's slides (`pictureSubject`). */
 function presentsDeck(document: CanvasExportDocument): boolean {
+  const deck = document.blocks.find((block) => block.kind === "deck");
   return (
-    document.definition !== undefined && document.blocks.some((block) => block.kind === "deck")
+    deck !== undefined &&
+    document.definition !== undefined &&
+    canvasDeckSlideBlocks(deck, document.definition.blocks).length > 0
   );
 }
 
@@ -1655,14 +1724,23 @@ function presentsDeck(document: CanvasExportDocument): boolean {
 function offeredForDocument(
   targets: ReadonlyArray<CanvasExportTargetOffer>,
   holdsDeck: boolean,
+  pictures: boolean,
 ): ReadonlyArray<CanvasExportTargetOffer> {
-  if (holdsDeck) return targets;
   return targets.map((target): CanvasExportTargetOffer => {
-    if (!target.formats.includes("pptx")) return target;
-    const formats = target.formats.filter((format) => format !== "pptx");
+    const formats = target.formats.filter(
+      (format) =>
+        !isCanvasExportPictureFormat(format) || (pictures && (format !== "pptx" || holdsDeck)),
+    );
     return formats.length > 0 || target.status !== "ready"
       ? { ...target, formats }
-      : { ...target, formats, status: "refused", message: NO_DECK_FOR_POWERPOINT };
+      : {
+          ...target,
+          formats,
+          status: "refused",
+          message: pictures
+            ? NO_DECK_FOR_POWERPOINT
+            : "This computer cannot draw pictures for export.",
+        };
   });
 }
 

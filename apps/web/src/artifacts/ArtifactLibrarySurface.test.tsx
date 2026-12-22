@@ -9,6 +9,7 @@ import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
 
 const prepareExport = vi.fn();
+const exportHistory = vi.fn();
 
 const changeTag = vi.fn<(command: unknown) => Promise<CanvasTagCommandResult>>();
 
@@ -17,6 +18,7 @@ const refreshLibrary = vi.fn();
 vi.mock("@octant/client-runtime/canvas-client", () => ({
   createCanvasClient: () => ({
     exportOffers,
+    exportHistory,
     prepareExport,
     decideExport: vi.fn(),
   }),
@@ -132,6 +134,12 @@ function offersFor(
 describe("ArtifactLibrarySurface export", () => {
   beforeEach(() => {
     exportOffers.mockReset();
+    exportHistory.mockReset().mockImplementation(async (canvasId, scope) => ({
+      canvasId,
+      scope,
+      currentSequence: 1,
+      entries: [],
+    }));
     prepareExport.mockReset();
   });
 
@@ -155,6 +163,7 @@ describe("ArtifactLibrarySurface export", () => {
     await user.click(await screen.findByRole("button", { name: "Review export" }));
 
     await waitFor(() => expect(prepareExport).toHaveBeenCalledTimes(1));
+    expect(exportHistory).toHaveBeenCalledWith(firstCanvasId, "all");
     expect(prepareExport.mock.calls[0]?.[0]).toMatchObject({
       format: "png",
       frameTheme: { scheme: expect.stringMatching(/^(light|dark)$/) },

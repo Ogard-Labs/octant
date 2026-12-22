@@ -393,15 +393,15 @@ describe("canvas export service", () => {
     const originalFetch = globalThis.fetch;
     vi.stubGlobal("fetch", upload);
     try {
-      expect(service.offers(canvasId)?.targets).toEqual([]);
+      expect((await service.offers(canvasId))?.targets).toEqual([]);
       facts = { ...facts, installed: true };
-      expect(service.offers(canvasId)?.targets).toEqual([]);
+      expect((await service.offers(canvasId))?.targets).toEqual([]);
       facts = { ...facts, trusted: true };
-      expect(service.offers(canvasId)?.targets).toEqual([]);
+      expect((await service.offers(canvasId))?.targets).toEqual([]);
       facts = { ...facts, desiredEnabled: true };
-      expect(service.offers(canvasId)?.targets).toEqual([]);
+      expect((await service.offers(canvasId))?.targets).toEqual([]);
       facts = { ...facts, effectiveState: { kind: "effective" } };
-      expect(service.offers(canvasId)?.targets).toMatchObject([
+      expect((await service.offers(canvasId))?.targets).toMatchObject([
         { targetId: "example-page-host", status: "ready" },
       ]);
 
@@ -518,6 +518,9 @@ describe("canvas export service", () => {
     const subject = requests[0]?.subject;
     if (subject?.kind !== "slides") throw new Error("expected a slides subject");
     expect(subject.deckBlockId).toBe("deck");
+    expect(prepared.card.destinationNote).toContain(
+      "Only the slides and any separate device frames",
+    );
     // The design the deck does not place keeps its own sheet after the slides.
     expect(subject.frames?.[0]).toMatchObject({ width: 390, height: 844 });
     expect(prepared.card.files?.map((file) => file.name)).toEqual([
@@ -1701,13 +1704,13 @@ describe("canvas export service", () => {
     );
 
     expect(
-      service
-        .offers(canvasId)
-        ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID)
-        ?.formats,
+      (await service.offers(canvasId))?.targets.find(
+        (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
+      )?.formats,
     ).toContain("pptx");
     const prepared = await service.prepare(pictureRequest("pptx"), true);
     if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.destinationNote).toContain("Only the deck slides");
     // The slides are drawn as PNGs, without the design the deck does not place.
     expect(requests[0]?.format).toBe("png");
     expect(requests[0]?.subject).not.toHaveProperty("frames");
@@ -1740,11 +1743,9 @@ describe("canvas export service", () => {
       { doc: deck(), renderer: fakeRenderer(requests) },
     );
     // Nor is one offered.
-    const formats = service
-      .offers(canvasId)
-      ?.targets.find(
-        (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
-      )?.formats;
+    const formats = (await service.offers(canvasId))?.targets.find(
+      (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
+    )?.formats;
     expect(formats).toContain("png");
     expect(formats).not.toContain("pptx");
 
@@ -2025,6 +2026,11 @@ describe("canvas export service", () => {
     ]);
     expect(prepared.card.drawsDesignFrames).toBe(true);
     expect(prepared.card).not.toHaveProperty("payload");
+    const text = await service.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
+    expect(text).toMatchObject({
+      kind: "approval",
+      card: { destinationNote: expect.stringContaining("design titles only") },
+    });
     expect(readdirSync(folder)).toEqual([]);
 
     const exported = await service.decide({
@@ -2087,6 +2093,10 @@ describe("canvas export service", () => {
       { doc: deck(), renderer: noBrowser },
     );
 
+    expect((await service.offers(canvasId, versionId))?.targets[0]?.formats).toEqual([
+      "markdown",
+      "html",
+    ]);
     const prepared = await service.prepare(pictureRequest("png"), true);
 
     expect(prepared).toMatchObject({ kind: "refused", code: "unavailable" });
@@ -2252,6 +2262,36 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("refuses delivery when the destination drops the approved format", async () => {
+    const calls: CanvasExportRenderedOutput[] = [];
+    const target = binding("reading-copy", calls);
+    let formats = ["markdown", "html"];
+    const { service, connection, eventStore } = harness(() => [
+      {
+        ...target,
+        target: {
+          ...target.target,
+          contribution: decodeCanvasExportContribution({ ...target.target.contribution, formats }),
+        },
+      },
+    ]);
+    const prepared = await service.prepare(prepareRequest(), true);
+    if (prepared.kind !== "approval") throw new Error("Expected approval");
+    formats = ["html"];
+    expect(
+      await service.decide({
+        canvasId,
+        approvalId: prepared.card.approvalId,
+        decision: "approved",
+        permitted: true,
+        actor: localActor,
+      }),
+    ).toMatchObject({ kind: "refused", code: "not-offered" });
+    expect(calls).toEqual([]);
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
   it("refuses a format the destination did not declare without calling it", async () => {
     const { calls, service, connection } = harness();
     const refused = await service.prepare(
@@ -2281,7 +2321,7 @@ describe("canvas export service", () => {
     ]);
 
     // The ambiguous id is absent from the offer list entirely.
-    const offers = service.offers(canvasId);
+    const offers = await service.offers(canvasId);
     expect(offers?.targets.map((offer) => String(offer.targetId))).toEqual([]);
 
     // Preparing it is refused, so no card can name one while the other sends.
@@ -2294,9 +2334,9 @@ describe("canvas export service", () => {
       binding("shared-target", admittedCalls),
       binding("unique-target", admittedCalls),
     ]);
-    expect(both.service.offers(canvasId)?.targets.map((offer) => String(offer.targetId))).toEqual([
-      "unique-target",
-    ]);
+    expect(
+      (await both.service.offers(canvasId))?.targets.map((offer) => String(offer.targetId)),
+    ).toEqual(["unique-target"]);
     const preparedUnique = await both.service.prepare(prepareRequest("unique-target"), true);
     expect(preparedUnique.kind).toBe("approval");
     if (preparedUnique.kind === "approval") {
@@ -2502,6 +2542,9 @@ describe("canvas export service", () => {
     lost.mockRestore();
     logged.mockRestore();
     expect(calls).toHaveLength(1);
+    expect(service.history(canvasId, "all")?.entries).toMatchObject([
+      { approvalId: prepared.card.approvalId, outcome: { kind: "unconfirmed" } },
+    ]);
 
     const next = restart();
     next.settleUnconfirmed(localActor);
@@ -2511,7 +2554,10 @@ describe("canvas export service", () => {
     const records = eventStore.replay();
     expect(records).toHaveLength(1);
     expect(records[0]?.outcome.kind).toBe("unconfirmed");
-    expect(next.offers(canvasId)?.unconfirmed).toEqual([
+    expect(next.history(canvasId, "all")?.entries).toMatchObject([
+      { approvalId: prepared.card.approvalId, outcome: { kind: "unconfirmed", interrupted: true } },
+    ]);
+    expect((await next.offers(canvasId))?.unconfirmed).toEqual([
       expect.objectContaining({ targetId: "reading-copy", destinationLabel: "Reading copy" }),
     ]);
 
@@ -2525,7 +2571,48 @@ describe("canvas export service", () => {
       actor: localActor,
     });
     expect(calls).toHaveLength(2);
-    expect(next.offers(canvasId)?.unconfirmed).toEqual([]);
+    expect((await next.offers(canvasId))?.unconfirmed).toEqual([]);
+    connection.close();
+  });
+
+  it("keeps an interrupted save visible when the next copy is refused, including after replay", async () => {
+    const { registration } = exportFolder();
+    const { service, eventStore, restart, connection } = harness(() =>
+      canvasExportTargetBindings(registration, canvasId),
+    );
+    const first = await service.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
+    if (first.kind !== "approval") throw new Error("Expected approval");
+    vi.spyOn(eventStore, "append").mockImplementationOnce(() => {
+      throw new Error("host stopped");
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const decision = {
+      canvasId,
+      decision: "approved" as const,
+      permitted: true,
+      actor: localActor,
+    };
+    try {
+      await service.decide({ ...decision, approvalId: first.card.approvalId });
+    } finally {
+      logged.mockRestore();
+    }
+    const next = restart();
+    next.settleUnconfirmed(localActor);
+    const second = await next.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
+    if (second.kind !== "approval" || !second.card.destinationPath)
+      throw new Error("Expected a path");
+    writeFileSync(second.card.destinationPath, "taken");
+    await next.decide({ ...decision, approvalId: second.card.approvalId });
+    const later = restart();
+    later.settleUnconfirmed(localActor);
+    for (const host of [next, later]) {
+      expect((await host.offers(canvasId))?.unconfirmed).toHaveLength(1);
+      expect(host.history(canvasId, "folder")?.entries).toMatchObject([
+        { approvalId: second.card.approvalId, outcome: { kind: "refused" } },
+        { approvalId: first.card.approvalId, outcome: { kind: "unconfirmed" } },
+      ]);
+    }
     connection.close();
   });
 
@@ -2548,7 +2635,7 @@ describe("canvas export service", () => {
     logged.mockRestore();
     const next = restart();
     next.settleUnconfirmed(localActor);
-    const notice = next.offers(canvasId)?.unconfirmed?.[0];
+    const notice = (await next.offers(canvasId))?.unconfirmed?.[0];
     if (notice === undefined) throw new Error("expected an unconfirmed notice");
 
     const fromDevice = next.dismissUnconfirmed({
@@ -2558,7 +2645,7 @@ describe("canvas export service", () => {
       actor: remoteActor,
     });
     expect(fromDevice).toMatchObject({ kind: "refused", code: "unauthorized" });
-    expect(next.offers(canvasId)?.unconfirmed).toHaveLength(1);
+    expect((await next.offers(canvasId))?.unconfirmed).toHaveLength(1);
 
     expect(
       next.dismissUnconfirmed({
@@ -2568,11 +2655,11 @@ describe("canvas export service", () => {
         actor: localActor,
       }),
     ).toEqual({ kind: "dismissed", exportId: notice.exportId });
-    expect(next.offers(canvasId)?.unconfirmed).toEqual([]);
+    expect((await next.offers(canvasId))?.unconfirmed).toEqual([]);
 
     const later = restart();
     later.settleUnconfirmed(localActor);
-    expect(later.offers(canvasId)?.unconfirmed).toEqual([]);
+    expect((await later.offers(canvasId))?.unconfirmed).toEqual([]);
     expect(calls).toHaveLength(1);
     connection.close();
   });
@@ -2598,7 +2685,7 @@ describe("canvas export service", () => {
     logged.mockRestore();
     const next = restart();
     next.settleUnconfirmed(localActor);
-    const notices = next.offers(canvasId)?.unconfirmed ?? [];
+    const notices = (await next.offers(canvasId))?.unconfirmed ?? [];
     expect(notices).toHaveLength(1);
     const newer = notices[0];
     if (newer === undefined) throw new Error("expected a notice");
@@ -2614,7 +2701,7 @@ describe("canvas export service", () => {
     const later = restart();
     later.settleUnconfirmed(localActor);
 
-    expect(later.offers(canvasId)?.unconfirmed).toEqual([]);
+    expect((await later.offers(canvasId))?.unconfirmed).toEqual([]);
     connection.close();
   });
 
@@ -2728,6 +2815,88 @@ describe("canvas export service", () => {
     });
     expect(refused).toMatchObject({ kind: "refused", code: "unauthorized" });
     expect(calls).toHaveLength(0);
+    connection.close();
+  });
+
+  it("keeps the last confirmed folder receipt through refusals and replay, even after changing folders", async () => {
+    const { folder, registration } = exportFolder();
+    const { service, restart, advanceClock, connection } = harness(() =>
+      canvasExportTargetBindings(registration, canvasId),
+    );
+    const save = async (block: boolean) => {
+      const prepared = await service.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
+      if (prepared.kind !== "approval") throw new Error("Expected approval");
+      if (block && prepared.card.destinationPath)
+        writeFileSync(prepared.card.destinationPath, "taken");
+      await service.decide({
+        canvasId,
+        approvalId: prepared.card.approvalId,
+        decision: "approved",
+        permitted: true,
+        actor: localActor,
+      });
+      return prepared.card;
+    };
+    const card = await save(false);
+    for (let i = 0; i < 10; i++) {
+      advanceClock(1_000);
+      await save(true);
+    }
+    const history = service.history(canvasId, "folder");
+    expect(history?.entries).toHaveLength(9);
+    expect(history?.entries[0]?.outcome.kind).toBe("refused");
+    expect(history?.entries.at(-1)).toMatchObject({
+      approvalId: card.approvalId,
+      versionId,
+      sequence: 1,
+      format: "markdown",
+      recordedAt: now,
+      outcome: { kind: "saved", path: card.destinationPath },
+    });
+    rmSync(folder, { recursive: true, force: true });
+    const next = restart();
+    next.settleUnconfirmed(localActor);
+    next.settleUnconfirmed(localActor);
+    expect(next.history(canvasId, "folder")).toEqual(history);
+    connection.close();
+  });
+
+  it("shows a dispatched intent as uncertain until its own receipt is recorded, without disclosing links", async () => {
+    const plain = binding("reading-copy", []);
+    const approval = Promise.withResolvers<void>();
+    const exportDocument = vi.fn(async () => {
+      await approval.promise;
+      return {
+        kind: "receipt" as const,
+        receipt: { kind: "link" as const, href: "https://example.com/private" },
+      };
+    });
+    const { service, connection } = harness(() => [
+      { ...plain, target: { ...plain.target, exportDocument } },
+    ]);
+    const prepared = await service.prepare(prepareRequest(), true);
+    if (prepared.kind !== "approval") throw new Error("Expected approval");
+    const input = {
+      canvasId,
+      approvalId: prepared.card.approvalId,
+      decision: "approved" as const,
+      permitted: true,
+      actor: localActor,
+    };
+    const pending = service.decide(input);
+    expect(service.history(canvasId, "all")?.entries).toMatchObject([
+      { approvalId: input.approvalId, outcome: { kind: "unconfirmed" } },
+    ]);
+    expect(service.history(canvasId, "folder")?.entries).toEqual([]);
+    expect(await service.decide(input)).toMatchObject({ kind: "refused" });
+    approval.resolve();
+    await pending;
+    const history = service.history(canvasId, "all");
+    expect(history?.entries).toMatchObject([
+      { approvalId: input.approvalId, outcome: { kind: "exported" } },
+    ]);
+    expect(JSON.stringify(history)).not.toMatch(/example.com|payload|private/);
+    expect(exportDocument).toHaveBeenCalledOnce();
     connection.close();
   });
 
@@ -2852,47 +3021,46 @@ describe("canvas export service", () => {
     connection.close();
   });
 
-  it("offers the folder destination as not connected until a folder is chosen", () => {
+  it("offers the folder destination as not connected until a folder is chosen", async () => {
     const { registration } = exportFolder({ chosen: false });
     const { service, connection } = harness(() =>
       canvasExportTargetBindings(registration, canvasId),
     );
 
-    const offer = service
-      .offers(canvasId)
-      ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID);
+    const offer = (await service.offers(canvasId))?.targets.find(
+      (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
+    );
 
     expect(offer?.status).toBe("not-connected");
-    // PowerPoint is offered only for a Canvas that holds a deck.
-    expect(offer?.formats).toEqual(["markdown", "html", "png", "pdf"]);
+    expect(offer?.formats).toEqual(["markdown", "html"]);
     connection.close();
   });
 
-  it("reports the folder destination refused once the folder has gone", () => {
+  it("reports the folder destination refused once the folder has gone", async () => {
     const { folder, registration } = exportFolder();
     const { service, connection } = harness(() =>
       canvasExportTargetBindings(registration, canvasId),
     );
     rmSync(folder, { recursive: true, force: true });
 
-    const offer = service
-      .offers(canvasId)
-      ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID);
+    const offer = (await service.offers(canvasId))?.targets.find(
+      (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
+    );
 
     expect(offer?.status).toBe("refused");
     expect(offer?.message).toContain("could not be read");
     connection.close();
   });
 
-  it("offers the gist destination as not connected until GitHub is connected", () => {
+  it("offers the gist destination as not connected until GitHub is connected", async () => {
     const { registration } = gistRegistration({ kind: "not-connected" });
     const { service, connection } = harness(() =>
       canvasExportTargetBindings(registration, canvasId),
     );
 
-    const offer = service
-      .offers(canvasId)
-      ?.targets.find((candidate) => String(candidate.targetId) === GIST_EXPORT_TARGET_ID);
+    const offer = (await service.offers(canvasId))?.targets.find(
+      (candidate) => String(candidate.targetId) === GIST_EXPORT_TARGET_ID,
+    );
 
     expect(offer?.status).toBe("not-connected");
     expect(offer?.formats).toEqual(["markdown"]);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeCanvasExportApprovalCard,
   decodeCanvasExportContribution,
+  decodeCanvasExportHistory,
   decodeCanvasExportDecideRequest,
   decodeCanvasExportPrepareRequest,
   decodeCanvasExportReceipt,
@@ -57,6 +58,34 @@ describe("an export's frame theme", () => {
 });
 
 describe("canvas export contracts", () => {
+  it("limits history to bounded receipt summaries without public or management URLs", () => {
+    const entry = {
+      exportId,
+      approvalId,
+      versionId,
+      sequence: 1,
+      targetId: "reading-copy",
+      destinationLabel: "Reading copy",
+      format: "markdown",
+      recordedAt: "2026-08-01T21:00:00.000Z",
+      outcome: { kind: "exported" },
+    };
+    const base = {
+      schemaVersion: 1,
+      kind: "canvas-export-history",
+      canvasId,
+      scope: "all",
+      currentSequence: 2,
+    };
+    const decode = (entries: readonly unknown[]) => decodeCanvasExportHistory({ ...base, entries });
+    expect(decode([entry]).entries).toEqual([entry]);
+    expect(() => decode(Array(10).fill(entry))).toThrow();
+    expect(() =>
+      decode([{ ...entry, outcome: { ...entry.outcome, href: "https://example.org" } }]),
+    ).toThrow();
+    expect(() => decode([{ ...entry, payload: "private" }])).toThrow();
+  });
+
   it("round-trips a destination contribution that names later formats without rendering them", () => {
     const contribution = decodeCanvasExportContribution({
       schemaVersion: 1,

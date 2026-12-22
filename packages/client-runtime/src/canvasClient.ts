@@ -18,6 +18,7 @@ import {
   CanvasHtmlImportResult,
   type CanvasExportDecideRequest,
   CanvasExportDecideResult,
+  CanvasExportHistory,
   CanvasExportNoticeDismissResult,
   type CanvasExportNoticeDismissRequest,
   CanvasExportOfferList,
@@ -303,6 +304,10 @@ export interface CanvasClient {
     canvasId: CanvasId,
     folderVersionId?: CanvasVersionId,
   ): Promise<CanvasExportOfferList>;
+  exportHistory?(
+    canvasId: CanvasId,
+    scope: CanvasExportHistory["scope"],
+  ): Promise<CanvasExportHistory>;
   prepareExport?(request: CanvasExportPrepareRequest): Promise<CanvasExportPrepareResult>;
   decideExport?(request: CanvasExportDecideRequest): Promise<CanvasExportDecideResult>;
   dismissExportNotice?(
@@ -966,6 +971,17 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasExportOfferList),
+      );
+    },
+    exportHistory(canvasId, scope) {
+      const url = new URL("/api/canvas/export-history", options.baseUrl);
+      url.searchParams.set("canvasId", canvasId);
+      url.searchParams.set("scope", scope);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasExportHistory),
       );
     },
     prepareExport(body) {

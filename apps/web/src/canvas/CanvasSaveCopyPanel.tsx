@@ -9,7 +9,13 @@ interface CanvasSaveCopyPanelProps
   extends
     Pick<
       CanvasExportPanelProps,
-      "folder" | "onClose" | "onPrepare" | "onDecide" | "onDismissNotice"
+      | "folder"
+      | "headVersionId"
+      | "loadHistory"
+      | "onClose"
+      | "onPrepare"
+      | "onDecide"
+      | "onDismissNotice"
     >,
     Pick<CanvasExportOfferList, "canvasId" | "versionId" | "sequence"> {
   readonly loadOffers: NonNullable<CanvasClient["exportOffers"]>;

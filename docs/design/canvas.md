@@ -5767,9 +5767,14 @@ PDF, and a deck's PowerPoint file are drawn in the host's own browser, the
 one the Canvas preview uses ([Canvas visuals](canvas-visuals.md)): a card for
 them names each file
 and its size instead of showing a body, and a destination receives named files
-only if it declared the format. A host with no browser refuses a picture export
-as a value (`unavailable`) before anything is held. The
-call returns a receipt (a link, a path, or a remote id) or a typed refusal.
+only if it declared the format. Listing checks for a browser executable without
+launching it. Without one, no picture format is offered, and a direct request
+is refused as `unavailable` before anything is held. PowerPoint requires a deck
+with resolvable slides and is labelled as slide pictures. Selected frames allow
+only PNG and PDF. The window shows only the ready destination’s offered formats
+for that version, with no substitute list when none apply. The host checks the
+approved format again before delivery. The call returns a receipt (a link, a
+path, or a remote id) or a typed refusal.
 A local package declares exactly one `canvas-export-target` component in
 `octant-canvas-export.json`, with a bundled JavaScript entry, its contribution
 and a bounded set of exact HTTPS origins. The host assigns identity, source,
@@ -5833,12 +5838,11 @@ arbitrary destination back to learn whether it published, so it records
 neither success nor failure and never delivers it again. The Canvas's export
 offers list those exports, newest first and at most eight, and the export panel
 says each was not confirmed and asks the person to check the destination before
-exporting again. A later recorded export to the same destination retires the
-notice, and so does the person's Dismiss (`POST
-/api/canvas/export-notice-dismiss`), journaled as
-`canvas.export-notice-dismissed@1` and accepted only from a local window; a
-paired device's dismissal is refused, so a remote client cannot quietly clear
-the host's record of an uncertain publish. Exports journaled before intents
+exporting again. A later receipt for the same destination retires the notice.
+A refusal leaves it in place. **Dismiss** (`POST /api/canvas/export-notice-dismiss`)
+journals `canvas.export-notice-dismissed@1` for the host’s own person, including
+a device they paired. A hub-introduced or restricted device cannot dismiss it.
+Dismissing a notice never turns uncertainty into a receipt. Exports journaled before intents
 existed replay as they were. In-app Canvas sharing records no separate intent:
 creating a share is a single journal append with nothing sent off the host
 and is idempotent on its snapshot id, so there is no window in which it can be
@@ -5895,6 +5899,30 @@ export refreshes online accounts. A new head never changes the selected copy.
 The same folder is available through **Export…**. Existing Plan, pairing,
 approval, intent and outcome rules apply to both ways in.
 
+**Export history.** **Save a copy** shows the folder history across versions.
+**Export…** in Canvas and the Artifacts library shows all destinations.
+`GET /api/canvas/export-history` takes `canvasId` and `scope` (`folder` or `all`).
+It requires the host’s own person and the same current Canvas authority as
+export offers. It reads the current version number and a projection rebuilt
+from the existing journal, without consulting destinations, accounts or files.
+Show the latest eight attempts in reverse journal order, retaining the last
+confirmed receipt as well if it is older. Each entry identifies the version,
+format, selected frame count when applicable, destination, recording time and
+outcome. A newer current version is called out beside the last confirmed
+export even when the person opened an older version. Only a built-in folder
+receipt provides **Copy path** (the first image for a set). The path records
+where the copy was written. It says nothing about its present location or
+contents. History carries no exported body, digest, link or remote identifier.
+
+**Lost replies.** A dispatched intent without a recorded outcome appears as
+unconfirmed, even before restart. An outcome takes that intent’s place. If
+approval loses its reply, the window drops the card and checks history once.
+**Check history** repeats only that read. Match the Canvas, approval, version,
+sequence, destination, format and any saved path against the reviewed copy.
+An absent, mismatched or uncertain result cannot confirm delivery. Ask the
+person to check the destination before making another copy. Another delivery
+requires a fresh review and approval. No read resends an export.
+
 **Choose folder…** uses the host folder browser. A local folder or a mounted
 or synced folder can have any name and location the host permits. Google
 Drive, OneDrive, kDrive, Jottacloud Sync, Dropbox, Nextcloud and iCloud Drive
@@ -5907,7 +5935,9 @@ existing `canvas.export-folder-changed@1` record. A refusal keeps the prior
 choice.
 
 The card shows the version, format, size, destination and rendered text or
-picture file list. People with access to that folder may see the copy.
+picture file list. It explains when a copy carries only design titles, selected
+frames, device frames or deck slides, including which picture formats keep
+separate frames beside slides. People with access to that folder may see the copy.
 Saving grants no access and starts neither mirroring nor replica sync. The
 receipt says **Saved locally** and gives the path and **Copy path**. A sync
 client handles any later transfer. Edits to that file stay outside the

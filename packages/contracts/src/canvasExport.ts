@@ -203,7 +203,7 @@ export const CanvasExportOfferList = Schema.Struct({
   targets: Schema.Array(CanvasExportTargetOffer).check(Schema.isMaxLength(32)),
   /**
    * Exports of this Canvas a restart cut off before their delivery was
-   * recorded, newest first. A later recorded export to the same destination
+   * recorded, newest first. A later receipt from the same destination
    * retires the notice.
    */
   unconfirmed: Schema.optional(
@@ -880,6 +880,48 @@ export const CanvasExportRecorded = Schema.Struct({
   outcome: Schema.Union([CanvasExportDelivery, CanvasExportUnconfirmedOutcome]),
 });
 export type CanvasExportRecorded = typeof CanvasExportRecorded.Type;
+
+/** Host read model only. Never return a link, remote identifier or payload in history. */
+export const CANVAS_EXPORT_HISTORY_LIMIT = 8;
+export const CanvasExportHistoryEntry = Schema.Struct({
+  exportId: CanvasExportRecordId,
+  approvalId: CanvasExportApprovalId,
+  versionId: CanvasVersionId,
+  sequence: PositiveInt,
+  targetId: CanvasExportTargetId,
+  destinationLabel: canvasExportRecordFields.destinationLabel,
+  format: CanvasExportImplementedFormat,
+  frameCount: Schema.optional(PositiveInt),
+  recordedAt: UtcTimestamp,
+  outcome: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("saved"), path: CanvasExportFilePath }),
+    Schema.Struct({ kind: Schema.Literal("exported") }),
+    // Restart notices already have a separate dismissal control.
+    Schema.Struct({
+      kind: Schema.Literal("unconfirmed"),
+      interrupted: Schema.optional(Schema.Literal(true)),
+    }),
+    CanvasExportRefusal,
+  ]),
+});
+export type CanvasExportHistoryEntry = typeof CanvasExportHistoryEntry.Type;
+
+export const CanvasExportHistory = Schema.Struct({
+  schemaVersion: CanvasExportSchemaVersion,
+  kind: Schema.Literal("canvas-export-history"),
+  canvasId: CanvasId,
+  scope: Schema.Literals(["all", "folder"]),
+  currentSequence: PositiveInt,
+  // Keep the last receipt even when the latest attempts all lack one.
+  entries: Schema.Array(CanvasExportHistoryEntry).check(
+    Schema.isMaxLength(CANVAS_EXPORT_HISTORY_LIMIT + 1),
+  ),
+});
+export type CanvasExportHistory = typeof CanvasExportHistory.Type;
+export const decodeCanvasExportHistory = Schema.decodeUnknownSync(
+  CanvasExportHistory,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * The destination was called but the journal could not take the record, so a
