@@ -7,10 +7,13 @@ import {
   type CodexServerRequest,
 } from "./codexProtocol";
 
+// Codex returns the installed plugins in one reply (1.56 MiB observed with
+// codex-cli 0.179.0). Reserve extra space only for that catalog.
+const MAX_PLUGIN_CATALOG_BYTES = 4 * 1_024 * 1_024;
+
 export const CODEX_RPC_LIMITS = {
   /**
-   * The longest line Codex may send of its own. A line may also run as long
-   * as the largest message this host sent on top of that, because Codex
+   * The normal line limit. Add the largest message this host sent because Codex
    * repeats a turn's input back in `item/started` and `item/completed`: with
    * codex-cli 0.172.0 a 1.5 MB screenshot came back as two 2 MB lines, which a
    * flat bound read as a broken stream and ended every thread on the process.
@@ -82,6 +85,7 @@ export interface CodexRpcClient {
 }
 
 interface PendingRequest {
+  readonly method: string;
   readonly decode: (value: unknown) => unknown;
   readonly resolve: (value: unknown) => void;
   readonly reject: (failure: CodexRpcClientFailure) => void;
@@ -315,7 +319,18 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
     }
   };
 
-  const processLine = (line: Buffer) => {
+  // Until the newline arrives we cannot match the response ID. Bound the
+  // fragments first, then check the envelope before dispatching anything.
+  const canBufferLine = (bytes: number, lineLimit: number): boolean => {
+    if (bytes <= lineLimit) return true;
+    if (bytes > MAX_PLUGIN_CATALOG_BYTES) return false;
+    for (const request of pending.values()) {
+      if (request.method === "plugin/installed") return true;
+    }
+    return false;
+  };
+
+  const processLine = (line: Buffer, lineLimit: number) => {
     const normalized = line.at(-1) === 13 ? line.subarray(0, -1) : line;
     let parsed: unknown;
     try {
@@ -327,6 +342,15 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
 
     try {
       const message = decodeCodexServerMessage(parsed);
+      if (
+        normalized.length > lineLimit &&
+        (message.kind !== "response" ||
+          !("result" in message) ||
+          pending.get(message.id)?.method !== "plugin/installed")
+      ) {
+        failProtocol("Codex message exceeded the line limit.");
+        return;
+      }
       switch (message.kind) {
         case "response":
           settleResponse(message.id, message);
@@ -368,12 +392,18 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
           unfinishedLineBytes += rest.length;
         }
         const trailingCarriageReturn = unfinishedLine.at(-1)?.at(-1) === 13 ? 1 : 0;
-        if (unfinishedLineBytes - trailingCarriageReturn > lineLimit) {
+        if (!canBufferLine(unfinishedLineBytes - trailingCarriageReturn, lineLimit)) {
           failProtocol("Codex message exceeded the line limit.");
         }
         return;
       }
       const end = rest.subarray(0, newline);
+      const lastByte = end.length === 0 ? unfinishedLine.at(-1)?.at(-1) : end.at(-1);
+      const bytes = unfinishedLineBytes + end.length - (lastByte === 13 ? 1 : 0);
+      if (!canBufferLine(bytes, lineLimit)) {
+        failProtocol("Codex message exceeded the line limit.");
+        return;
+      }
       const line =
         unfinishedLineBytes === 0
           ? end
@@ -381,12 +411,7 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
       unfinishedLine = [];
       unfinishedLineBytes = 0;
       rest = rest.subarray(newline + 1);
-      const framingCarriageReturn = line.at(-1) === 13 ? 1 : 0;
-      if (line.length - framingCarriageReturn > lineLimit) {
-        failProtocol("Codex message exceeded the line limit.");
-        return;
-      }
-      processLine(line);
+      processLine(line, lineLimit);
     }
   }
 
@@ -439,6 +464,7 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
         reject(new CodexRpcClientFailure("timeout", "Codex request timed out."));
       }, limits.requestTimeoutMs);
       pending.set(id, {
+        method,
         decode,
         resolve: (value) => resolve(value as T),
         reject,
