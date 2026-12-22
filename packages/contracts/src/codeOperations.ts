@@ -667,6 +667,8 @@ const ObserveGit = Schema.Struct({
   ...OperationScope,
   gitOperationId: CodeGitOperationId,
   maxDiffBytes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 })),
+  /** Narrow only the patch text to one literal path or both names of a rename. */
+  diffPaths: Schema.optional(uniqueArray(CodeRelativePath, 2).check(Schema.isMinLength(1))),
   /** Read the diff with Git's `-w`; only the diff text changes, never the checkout state. */
   ignoreWhitespace: Schema.optional(Schema.Boolean),
   /**

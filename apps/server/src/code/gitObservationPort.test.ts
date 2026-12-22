@@ -173,6 +173,81 @@ describe("GitObservationPort", () => {
       expect(await read(path)).toBeUndefined();
   });
 
+  it("reads only the named patch while keeping the whole checkout's status, paths, token and totals", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "README.md"), "updated\n");
+    writeFileSync(join(repository, "another.md"), "one\ntwo\n");
+    git(repository, "add", "--", "another.md");
+    const port = new GitObservationPort(confinedOptions());
+    const whole = await port.observe(repository);
+    expect(whole).toMatchObject({
+      status: "ready",
+      changedPaths: ["README.md", "another.md"],
+      insertions: 3,
+      deletions: 1,
+    });
+    const calls: Array<readonly string[]> = [];
+    const windows = recordingPort((args) => calls.push(args), undefined, "win32");
+    for (const reader of [port, windows]) {
+      const single = await reader.observe(repository, undefined, { diffPaths: ["README.md"] });
+      if (single.status !== "ready") throw new Error("Missing observation");
+      expect(single.diff.text).toContain("+updated");
+      expect(single.diff.text).not.toContain("another.md");
+      expect(single).toEqual({ ...whole, diff: single.diff });
+    }
+    expect(calls.filter((args) => args.includes("diff"))).toEqual([
+      expect.arrayContaining(["--literal-pathspecs", "--", "README.md"]),
+      expect.arrayContaining(["--numstat", "-z"]),
+    ]);
+  });
+
+  it("still bounds a patch larger than the Git command buffer and can read a later file", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "README.md"), "x".repeat(2 * 1024 * 1024));
+    writeFileSync(join(repository, "later.md"), "later\n");
+    git(repository, "add", "later.md");
+    const port = new GitObservationPort(confinedOptions());
+    for (const options of [undefined, { diffPaths: ["README.md"] }]) {
+      const result = await port.observe(repository, undefined, options);
+      expect(result).toMatchObject({
+        status: "ready",
+        changedPaths: ["README.md", "later.md"],
+        diff: { truncated: true, byteLength: 262_144 },
+        insertions: 2,
+        deletions: 1,
+      });
+    }
+    expect(await port.observe(repository, undefined, { diffPaths: ["later.md"] })).toMatchObject({
+      status: "ready",
+      diff: { truncated: false, text: expect.stringContaining("+later") },
+    });
+  });
+
+  it("reads a path with pattern characters as a literal file name", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "[a].ts"), "literal\n");
+    writeFileSync(join(repository, "a.ts"), "other\n");
+    git(repository, "add", ".");
+    const port = new GitObservationPort(confinedOptions());
+    const result = await port.observe(repository, undefined, { diffPaths: ["[a].ts"] });
+    if (result.status !== "ready") throw new Error("Missing observation");
+    expect(result.diff.text).toContain("+literal");
+    expect(result.diff.text).not.toContain("+other");
+  });
+
+  it("shows a staged rename read with both its paths as a rename", async () => {
+    const repository = createRepository();
+    git(repository, "mv", "README.md", "Renamed note.md");
+    writeFileSync(join(repository, "other.md"), "other\n");
+    git(repository, "add", "other.md");
+    const result = await new GitObservationPort(confinedOptions()).observe(repository, undefined, {
+      diffPaths: ["README.md", "Renamed note.md"],
+    });
+    if (result.status !== "ready") throw new Error("Missing observation");
+    expect(result.diff.text).toContain("rename from README.md\nrename to Renamed note.md");
+    expect(result.diff.text).not.toContain("other.md");
+  });
+
   it("reads the Windows patch and totals together and preserves the observed checkout state", async () => {
     const repository = createRepository();
     git(repository, "mv", "README.md", "Renamed note.md");

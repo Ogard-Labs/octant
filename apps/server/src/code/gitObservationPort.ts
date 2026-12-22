@@ -139,6 +139,7 @@ function validRevision(value: string): boolean {
 /** How a diff is read. `-w` is Git's own whitespace-ignoring comparison. */
 export interface GitDiffOptions {
   readonly ignoreWhitespace?: boolean;
+  readonly diffPaths?: ReadonlyArray<string>;
 }
 
 function whitespaceArguments(options: GitDiffOptions): readonly string[] {
@@ -148,6 +149,8 @@ function whitespaceArguments(options: GitDiffOptions): readonly string[] {
 interface CommandResult {
   readonly exitCode: number;
   readonly stdout: string;
+  /** Only a bounded patch can use a prefix. Listings must always be complete. */
+  readonly truncatedStdout?: string;
   readonly utf8Valid?: boolean;
   /** Preserve the original blob bytes for strict decoding and object verification. */
   readonly blobBytes?: Uint8Array;
@@ -178,9 +181,14 @@ const liveDependencies: GitObservationDependencies = {
           maxBuffer: 2 * 1024 * 1024,
         },
         (error, stdout) => {
+          const text = stdout.toString("utf8");
           resolve({
             exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
-            stdout: stdout.toString("utf8"),
+            stdout: text,
+            ...(error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" &&
+            error.message.startsWith("stdout")
+              ? { truncatedStdout: text }
+              : {}),
             utf8Valid: isUtf8(stdout),
             ...(args.includes("cat-file") ? { blobBytes: stdout } : {}),
           });
@@ -343,11 +351,12 @@ export class GitObservationPort {
       const diffBase = ["diff", "--no-ext-diff", "--no-color"];
       let patch: ReturnType<typeof parsePatchWithNumstat>;
       // One process and one worktree scan produce both views on Windows.
-      // Whitespace filtering applies only to the visible patch.
+      // Path and whitespace filters apply only to the visible patch.
       if (
         !this.#onServer &&
         this.#confinement.platform === "win32" &&
-        options.ignoreWhitespace !== true
+        options.ignoreWhitespace !== true &&
+        options.diffPaths === undefined
       ) {
         const combined = await run([...diffBase, "--numstat", "--patch", "-z", baseline, "--"]);
         if (combined.exitCode === 0) patch = parsePatchWithNumstat(combined.stdout);
@@ -355,13 +364,25 @@ export class GitObservationPort {
       if (patch === undefined) {
         // Separate reads also handle a patch and summary that exceed the
         // command's output buffer only when returned together.
-        const diff = await run([...diffBase, ...whitespaceArguments(options), baseline, "--"]);
-        if (diff.exitCode !== 0) return { status: "failed" };
+        const diff = await run([
+          ...(options.diffPaths === undefined ? [] : ["--literal-pathspecs"]),
+          ...diffBase,
+          ...whitespaceArguments(options),
+          baseline,
+          "--",
+          ...(options.diffPaths ?? []),
+        ]);
+        const text = diff.exitCode === 0 ? diff.stdout : diff.truncatedStdout;
+        if (
+          text === undefined ||
+          (diff.exitCode !== 0 && Buffer.byteLength(text) <= this.#maxDiffBytes)
+        )
+          return { status: "failed" };
         const numstat = await run([...diffBase, "--numstat", "-z", baseline, "--"]);
         if (numstat.exitCode !== 0) return { status: "failed" };
         const counts = parseNumstat(numstat.stdout);
         if (counts === undefined) return { status: "failed" };
-        patch = { text: diff.stdout, counts };
+        patch = { text, counts };
       }
       const diff = boundUtf8(patch.text, this.#maxDiffBytes);
       const lineCounts = patch.counts;

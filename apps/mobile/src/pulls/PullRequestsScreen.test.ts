@@ -5,6 +5,7 @@ import {
   listMobilePullRequests,
   loadMobilePullRequestDetail,
   type MobileInboxRow,
+  type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { decodeCodeBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -608,9 +609,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     },
   );
 
-  it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
-    const transport = scenario.transports[0];
-    if (!transport) throw new Error("Missing sample computer");
+  async function showChanges(transport: MobileRemoteTransport) {
     const response = await transport.authenticatedFetch({
       method: "GET",
       path: "/api/code/bootstrap",
@@ -624,6 +623,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
           preference: "light",
           children: createElement(ThreadPanesContent, {
             visible: true,
+            hostLabel: "Studio Mac",
             activePane: "review",
             hasGitCheckout: true,
             mode: "code",
@@ -640,6 +640,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       ),
     );
     await settle();
+    return { codeThread, offer };
+  }
+
+  it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
+    const transport = scenario.transports[0];
+    if (!transport) throw new Error("Missing sample computer");
+    const { codeThread, offer } = await showChanges(transport);
     await press("mobile-pane-review-file-0");
     await press("mobile-pr-file-next");
     await press("mobile-pane-review-continue-on-desktop");
@@ -647,6 +654,71 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       diff: { checkoutId: codeThread.checkoutId, path: "apps/mobile/src/inbox/ThreadScreen.tsx" },
     });
   });
+
+  it.each(["current host", "older host", "late response"])(
+    "opens and pages to tracked files beyond the cut with a %s",
+    async (host) => {
+      const base = scenario.transports[0];
+      if (!base) throw new Error("Missing sample computer");
+      const first = "apps/mobile/src/panes/ThreadPanesSheet.tsx";
+      const second = "apps/mobile/src/inbox/ThreadScreen.tsx";
+      const last = "docs/design/mobile-maturity.md";
+      const delayed = Promise.withResolvers<void>();
+      const requests: Array<ReadonlyArray<string> | undefined> = [];
+      const transport: MobileRemoteTransport = {
+        hostId: base.hostId,
+        authenticatedFetch: async (request) => {
+          if (request.path !== "/api/code/commands") return base.authenticatedFetch(request);
+          const command = JSON.parse(String(request.body));
+          if (command.kind !== "observe-git") return base.authenticatedFetch(request);
+          requests.push(command.diffPaths);
+          if (command.diffPaths && host === "older host")
+            return new Response(null, { status: 400 });
+          if (host === "late response" && command.diffPaths?.[0] === second) await delayed.promise;
+          // The initial read ends in the second patch. A separate read of that file also hits the limit.
+          const response = await base.authenticatedFetch({
+            ...request,
+            body: JSON.stringify({ ...command, diffPaths: command.diffPaths ?? [first, second] }),
+          });
+          const observed = await response.json();
+          observed.diff.truncated = command.diffPaths?.[0] !== last;
+          return Response.json(observed);
+        },
+      };
+      await showChanges(transport);
+      expect(seen("mobile-pane-review-file-3")?.textContent).toContain("New file");
+      await press("mobile-pane-review-file-0");
+      expect(requests).toEqual([undefined]);
+      expect(seen("mobile-pane-review-diff")?.textContent).toContain(first);
+      expect(seen("mobile-pane-review-file")?.textContent).not.toContain("cut at");
+      await press("mobile-pr-file-next");
+      expect(requests).toEqual([undefined, [second]]);
+      if (host === "late response") {
+        expect(seen("mobile-pane-review-diff")).toBeUndefined();
+      } else {
+        expect(seen("mobile-pane-review-file")?.textContent).toContain(
+          host === "current host" ? "256 KiB" : "Update Octant on Studio Mac to read this file.",
+        );
+      }
+      await press("mobile-pr-file-next");
+      expect(requests).toEqual([undefined, [second], [last]]);
+      delayed.resolve();
+      await settle();
+      const diff = seen("mobile-pane-review-diff")?.textContent;
+      expect(diff).toContain(last);
+      expect(diff).not.toContain(second);
+      if (host !== "older host") {
+        expect(diff).toContain("Hardening ports");
+        expect(diff).not.toContain("cut at");
+        await press("mobile-pane-review-back");
+        await press("mobile-pane-review-file-2");
+        expect(requests).toEqual([undefined, [second], [last]]);
+      } else {
+        expect(diff).toContain("cut at the phone's limit");
+        expect(diff).not.toContain("Hardening ports");
+      }
+    },
+  );
 
   it("swipes between files without turning a vertical scroll or a back gesture into a file change", async () => {
     await press("mobile-pr-row-815");

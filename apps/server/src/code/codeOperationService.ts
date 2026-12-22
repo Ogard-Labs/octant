@@ -792,6 +792,7 @@ export interface CodeOperationGitPort {
   readonly observe: (input: {
     readonly checkoutRoot: string;
     readonly maxDiffBytes: number;
+    readonly diffPaths?: ReadonlyArray<CodeRelativePath>;
     readonly ignoreWhitespace?: boolean;
     readonly untrackedFiles?: "all";
   }) => Promise<{
@@ -7057,6 +7058,7 @@ export class CodeOperationService {
     const result = await git.observe({
       checkoutRoot,
       maxDiffBytes: command.maxDiffBytes,
+      ...(command.diffPaths === undefined ? {} : { diffPaths: command.diffPaths }),
       ...(command.ignoreWhitespace === true ? { ignoreWhitespace: true } : {}),
       ...(command.untrackedFiles === "all" ? { untrackedFiles: "all" as const } : {}),
     });

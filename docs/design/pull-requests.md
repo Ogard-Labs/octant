@@ -4,6 +4,10 @@
 
 ## Git and pull requests
 
+An `observe-git` read may narrow the diff text to one literal path or both
+names of a rename with `diffPaths`, while status, changed paths, the state
+token, line totals and all other facts still cover the whole checkout.
+
 ### Sharing a pull request between personal computers
 
 Each direction of a direct link can name one connected Code Project, its

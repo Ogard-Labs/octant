@@ -212,6 +212,12 @@ export async function executeMobileCodeOperation(
           : "Tools changed since this session started.",
       );
     }
+    if (response.status === 400 && command.kind === "observe-git" && command.diffPaths) {
+      throw new MobileInboxFailure(
+        "incompatible",
+        "This computer cannot read a single file's diff.",
+      );
+    }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
       "Code operation failed over the remote session.",
