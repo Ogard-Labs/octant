@@ -4,6 +4,7 @@ import {
   mobilePinnedListenerTransport,
   mobileRelayedListenerTransport,
 } from "../runtime/mobilePinnedListenerTransport";
+import { phoneConnect } from "../connect/phoneConnect";
 import { createRelayChoiceStore, type RelayChoiceStore } from "../hosts/relayChoiceStore";
 import {
   createContext,
@@ -18,12 +19,14 @@ import {
 import {
   createExpoSecureDeviceKeyStore,
   createInMemoryExpoSecureStringStorage,
+  createPairingIdentifier,
   createRelayAdmissionSigner,
   createRemoteSessionBridge,
   type MobileRemoteTransport,
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
 } from "@octant/client-runtime";
+import type { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { MOBILE_PRODUCT_NAME } from "../copy";
 import { mobileBuildVersion } from "./mobileBuildVersion";
 import { createStableTransports } from "./stableTransports";
@@ -75,8 +78,10 @@ export interface MobileSessionContextValue {
   readonly guestHubStore: GuestHubStore;
   /** The hosts whose one-time Full access warning this phone has had accepted. */
   readonly fullAccessWarnings: FullAccessWarningStore;
-  /** This phone's own choice, per paired computer, to reach it through its hub when away. */
+  /** This phone's own choice, per paired computer, of how to reach it when away. */
   readonly relayChoices: RelayChoiceStore;
+  /** This phone's sign-in to Octant Connect; absent in a sample workspace, which reaches nothing. */
+  readonly connect?: ConnectDevice | undefined;
   readonly deviceKeyStore: ReturnType<typeof createExpoSecureDeviceKeyStore>;
   /** Primary bridge used by PairingPanel connect/resume flows. */
   readonly bridge: RemoteSessionBridge;
@@ -124,8 +129,10 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     [registryStorage],
   );
   const relayChoices = useMemo(() => createRelayChoiceStore(registryStorage), [registryStorage]);
+  const connect = useMemo(() => phoneConnect(), []);
   const listenerFetch = useMemo(() => {
     const sign = createRelayAdmissionSigner(deviceKeyStore);
+    const identify = createPairingIdentifier(deviceKeyStore);
     return createMobileListenerFetch({
       deviceKeyStore,
       pinnedTransport: mobilePinnedListenerTransport,
@@ -134,10 +141,14 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
         choiceFor: (origin) => relayChoices.read(origin),
         transport: mobileRelayedListenerTransport,
         admit: (origin, payload) => sign({ origin, payload }),
+        connect: async (origin, hostId) => {
+          const pairing = await identify(origin);
+          return pairing === undefined ? undefined : await connect.open({ hostId, ...pairing });
+        },
       },
       routesFor: (origin) => registry.routesFor(origin),
     });
-  }, [deviceKeyStore, registry, relayChoices]);
+  }, [connect, deviceKeyStore, registry, relayChoices]);
   const hub = useMemo(
     () =>
       createMobileHostSessionHub({
@@ -315,6 +326,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       guestHubStore,
       fullAccessWarnings,
       relayChoices: relayLookup.choices,
+      connect,
       deviceKeyStore,
       bridge,
       bridgeState,
@@ -336,6 +348,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     [
       bridge,
       bridgeState,
+      connect,
       deviceKeyStore,
       environment,
       fullAccessWarnings,

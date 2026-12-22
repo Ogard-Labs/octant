@@ -53,7 +53,7 @@ export interface HostConnectionDiagnosis {
 const STAGE_LABELS: Readonly<Record<HostConnectionStage, string>> = {
   address: "Finding the address",
   reach: "Reaching the computer",
-  relay: "Reaching it through your hub",
+  relay: "Reaching it through the relay",
   certificate: "Checking its security key",
   identity: "Confirming it is the paired computer",
   session: "Signing in",
@@ -107,7 +107,7 @@ const NEXT_STEPS_BY_STAGE: Readonly<Record<HostConnectionStage, ReadonlyArray<st
   address: [SAME_NETWORK, COMPUTER_ON],
   reach: [COMPUTER_ON, SAME_NETWORK, "Check that remote access is turned on in Settings there."],
   relay: [
-    "Check that your hub is running and this device can reach it.",
+    "Check that Octant Connect, or that computer's public entrance, is running and this device can reach it.",
     "Or join the same network as that computer and try again.",
   ],
   certificate: [

@@ -1348,16 +1348,16 @@
   Tailscale that run Octant, so pairing starts from a name; see
   [Finding computers on Tailscale](#finding-computers-on-tailscale). It
   changes nothing about how a computer is paired.
-- **Hosted relay.** Removed. It was canceled (maintainer decision, 2026-10-30)
-  because hub and spokes covers remote reach, and its specification, wire
-  contract and pure policy are removed. The
-  listener and client trust rules above are the whole of remote reachability.
-  There is still no Octant relay (maintainer decision, 2026-11-14). A person
-  who wants reach beyond their own network runs a relay or tunnel of their own
-  (a private network overlay, an SSH tunnel) in front of the listener; the
-  user guide documents that setup, and nothing in the product changes for it:
-  the listener's address rules, certificate pinning, and device-key proofs
-  apply unchanged through it. The person's own hub may also act as their
+- **Reach beyond the private network.** Ogard Labs runs no relay. Whatever
+  carries a connection, the listener and client trust rules above stay the whole
+  of who gets in. A person has three ways of their own. They may run a private
+  network overlay or an SSH tunnel in front of the listener; the user guide
+  documents that setup, and the listener's address rules, certificate pinning and
+  device-key proofs apply unchanged through it. They may run
+  [Octant Connect](octant-connect.md) on a server (maintainer decision,
+  2026-12-22): the computer dials out to it, and it joins a ticked paired device
+  to the listener as ciphertext, after the computer itself checked the device's
+  key. The person's own computer may also act as their
   relay (maintainer decision, 2026-11-26; partly built and run only on
   loopback; desktop and phone apps use the device relay, with no WebSocket
   routes inside a relay or relay through a standby yet): its
@@ -1368,7 +1368,8 @@
   listener, pairing, administration, or a member-to-member route. A device
   relayed through it runs its ordinary pinned TLS to the host inside, so the
   hub and the front see only ciphertext, and pairing stays on the private
-  network. Webhook payloads are outside content, a run a
+  network. For each computer a device uses at most one of the entrance and
+  Connect, as the person chose on that device. Webhook payloads are outside content, a run a
   webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
 

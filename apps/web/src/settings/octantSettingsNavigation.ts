@@ -27,6 +27,7 @@ export const octantSettingsNavigation = {
   browser: { id: "browser", label: "Browser", scope: "host" },
   sync: { id: "sync", label: "Sync", scope: "host" },
   "remote-access": { id: "remote-access", label: "Remote access", scope: "host" },
+  "octant-connect": { id: "octant-connect", label: "Octant Connect", scope: "host" },
   host: { id: "host", label: "This computer", scope: "host" },
   usage: { id: "usage", label: "Usage", scope: "host" },
   diagnostics: { id: "diagnostics", label: "Diagnostics", scope: "host" },

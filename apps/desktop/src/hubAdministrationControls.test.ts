@@ -536,6 +536,38 @@ describe("hub administration controls", () => {
     );
   });
 
+  it("carries Octant Connect commands, and never a request to open a connection", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ status: "ok" }));
+    await sendHubAdministrationOperation(controls, "connect-status", undefined);
+    await sendHubAdministrationOperation(controls, "connect-look", {
+      address: "https://octant.example.com",
+    });
+    await sendHubAdministrationOperation(controls, "connect-command", {
+      kind: "reach",
+      reachable: true,
+    });
+    await sendHubAdministrationOperation(controls, "connect-account", undefined);
+    expect(calls.map(({ init, url }) => `${init?.method} ${new URL(url).pathname}`)).toEqual([
+      "GET /api/desktop/connect/status",
+      "POST /api/desktop/connect/look",
+      "POST /api/desktop/connect/command",
+      "GET /api/desktop/connect/account",
+    ]);
+    const refused: ReadonlyArray<readonly [string, unknown]> = [
+      ["connect-open", { hostId: MEMBER_ID }],
+      ["connect-look", { address: "http://octant.example.com" }],
+      ["connect-look", { address: "https://octant.example.com/path" }],
+      ["connect-command", { kind: "pair" }],
+      ["connect-command", { kind: "reach", reachable: true, deviceId: MEMBER_ID }],
+    ];
+    for (const [operation, body] of refused) {
+      expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
+        status: 400,
+      });
+    }
+    expect(calls).toHaveLength(4);
+  });
+
   it("throws when the host cannot be reached", async () => {
     const { runtime: controls } = runtime(() => {
       throw new Error("connection refused");

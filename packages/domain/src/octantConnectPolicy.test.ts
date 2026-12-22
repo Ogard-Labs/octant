@@ -1,0 +1,343 @@
+import {
+  CONNECT_CARRY_WINDOW_BYTES,
+  CONNECT_NAME_MAX_CHARACTERS,
+  type UserProfile,
+} from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  ConnectReceiveWindow,
+  ConnectSendWindow,
+  connectAddressFromTyped,
+  connectDevicePayload,
+  connectDigitCode,
+  connectEmailKey,
+  connectEntryIsIdle,
+  connectNameFrom,
+  connectPageIsOwn,
+  connectProofIsTimely,
+  connectProofPayload,
+  connectRoleMay,
+  connectServerCode,
+  connectSharePassIsTimely,
+  decideConnectProfileStep,
+  decideConnectProviderSignIn,
+  formatConnectProof,
+  formatConnectSharePass,
+  parseConnectDevicePayload,
+  parseConnectProof,
+  parseConnectSharePass,
+  readConnectTypedCode,
+  tryConnectCode,
+} from "./octantConnectPolicy";
+
+const HOST = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
+const CONNECTION = "b2a5cb44-7a55-4d1d-9a30-1d8f0f9d5c22";
+const challenge = "c".repeat(43);
+
+describe("the texts keys sign", () => {
+  it("names every part of a request, and the service it is for", () => {
+    const facts = {
+      address: "https://octant.example.com",
+      method: "GET",
+      path: "/v1/account",
+      bodyDigest: "d",
+      at: 5,
+      nonce: "n",
+    };
+    expect(connectProofPayload(facts)).toBe(
+      "octant/connect/v1|https://octant.example.com|GET|/v1/account|d|5|n",
+    );
+    expect(connectProofPayload({ ...facts, address: "https://other.example.com" })).not.toBe(
+      connectProofPayload(facts),
+    );
+  });
+
+  it("reads back only a proof in its own form", () => {
+    const proof = {
+      keyFingerprint: "a".repeat(64),
+      at: 1_700_000_000_000,
+      nonce: "n".repeat(22),
+      signature: "s".repeat(86),
+    };
+    const text = formatConnectProof(proof);
+    expect(parseConnectProof(text)).toEqual(proof);
+    for (const wrong of [undefined, "", `${text}x`, text.replace("v1", "v2"), text.toUpperCase()]) {
+      expect(parseConnectProof(wrong)).toBeUndefined();
+    }
+  });
+
+  it("takes a proof for a minute either way", () => {
+    expect(connectProofIsTimely(0, 60_000)).toBe(true);
+    expect(connectProofIsTimely(60_000, 0)).toBe(true);
+    expect(connectProofIsTimely(0, 60_001)).toBe(false);
+  });
+
+  it("gives a pairing-key signer only the device text", () => {
+    const facts = {
+      challenge,
+      hostId: HOST,
+      connectAddress: "https://octant.example.com",
+      connectionId: CONNECTION,
+    };
+    const text = connectDevicePayload(facts);
+    expect(parseConnectDevicePayload(text)).toEqual(facts);
+    for (const wrong of [
+      undefined,
+      `${text}|more`,
+      text.replace("connect-device", "relay"),
+      `octant/relay/v1|${challenge}|${HOST}|${HOST}`,
+      connectDevicePayload({ ...facts, connectAddress: "wss://octant.example.com" }),
+      connectDevicePayload({ ...facts, hostId: "someone" }),
+    ]) {
+      expect(parseConnectDevicePayload(wrong)).toBeUndefined();
+    }
+  });
+});
+
+describe("what a person types", () => {
+  it("reads an address as an origin and guesses at nothing", () => {
+    expect(connectAddressFromTyped(" octant.example.com ")).toBe("https://octant.example.com");
+    expect(connectAddressFromTyped("https://octant.example.com/")).toBe(
+      "https://octant.example.com",
+    );
+    expect(connectAddressFromTyped("http://localhost:4110")).toBe("http://localhost:4110");
+    for (const wrong of [
+      "",
+      "http://octant.example.com",
+      "https://octant.example.com/path",
+      "https://me@octant.example.com",
+      "ftp://octant.example.com",
+      "two words",
+    ]) {
+      expect(connectAddressFromTyped(wrong)).toBeUndefined();
+    }
+  });
+
+  it("spells one email address one way", () => {
+    expect(connectEmailKey(" Person@Example.COM ")).toBe("person@example.com");
+    // The Kelvin sign folds to a plain k, which would make this somebody else's address.
+    expect(connectEmailKey("\u212aim@example.com")).not.toBe("kim@example.com");
+  });
+
+  it("reads both kinds of code however they were spaced", () => {
+    expect(connectDigitCode(42)).toBe("00000042");
+    expect(readConnectTypedCode("0000 0042")).toEqual({ kind: "digits", code: "00000042" });
+    const printed = connectServerCode(new Uint8Array(16).fill(31));
+    expect(printed).toBe("ZZZZ-ZZZZ-ZZZZ-ZZZZ");
+    expect(readConnectTypedCode(printed.toLowerCase())).toEqual({
+      kind: "server",
+      code: "ZZZZZZZZZZZZZZZZ",
+    });
+    expect(readConnectTypedCode("1234567")).toEqual({ kind: "neither" });
+  });
+});
+
+describe("a code", () => {
+  const fresh = { expiresAt: 100, triesUsed: 0, used: false };
+
+  it("works once, in time, within five tries", () => {
+    const first = tryConnectCode(fresh, true, 50);
+    expect(first.accepted).toBe(true);
+    expect(tryConnectCode(first.next, true, 51).accepted).toBe(false);
+    expect(tryConnectCode(fresh, true, 100).accepted).toBe(false);
+    let pending = fresh;
+    for (let tries = 0; tries < 5; tries += 1) pending = tryConnectCode(pending, false, 50).next;
+    expect(tryConnectCode(pending, true, 50).accepted).toBe(false);
+  });
+});
+
+describe("what a sign-in may do", () => {
+  it("shows a windowless computer no list and never lists a device", () => {
+    expect(connectRoleMay("computer", "read-account")).toBe(false);
+    expect(connectRoleMay("computer", "open-connection")).toBe(false);
+    expect(connectRoleMay("computer", "sign-others-out")).toBe(false);
+    expect(connectRoleMay("computer", "be-listed")).toBe(true);
+    expect(connectRoleMay("device", "be-listed")).toBe(false);
+    expect(connectRoleMay("device", "read-account")).toBe(true);
+    expect(connectRoleMay("desktop", "read-account")).toBe(true);
+    expect(connectRoleMay("desktop", "be-listed")).toBe(true);
+  });
+
+  it("asks again after 90 days unused", () => {
+    const day = 86_400_000;
+    expect(connectEntryIsIdle(0, 90 * day)).toBe(false);
+    expect(connectEntryIsIdle(0, 90 * day + 1)).toBe(true);
+  });
+});
+
+describe("a provider's answer", () => {
+  const identity = {
+    issuer: "https://id.example.com",
+    subject: "1",
+    email: "a@example.com",
+    emailVerified: true,
+  };
+  const unlinked = {
+    identity,
+    linked: undefined,
+    emailListed: true,
+    emailHasAccount: false,
+  };
+
+  it("starts an account only for a verified address on the list", () => {
+    expect(decideConnectProviderSignIn(unlinked)).toEqual({
+      status: "new-account",
+      email: "a@example.com",
+    });
+    const refused = { status: "refused", kind: "provider-refused" };
+    expect(decideConnectProviderSignIn({ ...unlinked, emailListed: false })).toEqual(refused);
+    expect(
+      decideConnectProviderSignIn({ ...unlinked, identity: { ...identity, emailVerified: false } }),
+    ).toEqual(refused);
+  });
+
+  it("never matches an existing account by its email address", () => {
+    expect(decideConnectProviderSignIn({ ...unlinked, emailHasAccount: true })).toEqual({
+      status: "refused",
+      kind: "provider-not-linked",
+    });
+  });
+
+  it("follows the link, whatever address the provider states now", () => {
+    const linked = { accountId: "one", addressListed: true };
+    expect(
+      decideConnectProviderSignIn({
+        ...unlinked,
+        linked,
+        emailListed: false,
+        identity: { ...identity, email: "moved@example.com", emailVerified: false },
+      }),
+    ).toEqual({ status: "sign-in", accountId: "one" });
+    expect(
+      decideConnectProviderSignIn({ ...unlinked, linked: { ...linked, addressListed: false } }),
+    ).toEqual({ status: "refused", kind: "provider-refused" });
+  });
+});
+
+describe("a share pass", () => {
+  it("lasts at most five minutes", () => {
+    const facts = { shareId: "s".repeat(22), expiresAt: 300_000 };
+    const signature = "h".repeat(43);
+    expect(parseConnectSharePass(formatConnectSharePass(facts, signature))).toEqual({
+      ...facts,
+      signature,
+    });
+    expect(parseConnectSharePass(`v1.300000.${signature}`)).toBeUndefined();
+    expect(connectSharePassIsTimely(300_000, 0)).toBe(true);
+    expect(connectSharePassIsTimely(300_000, 300_000)).toBe(false);
+    expect(connectSharePassIsTimely(300_001, 0)).toBe(false);
+  });
+});
+
+describe("a page a service asks to have opened", () => {
+  it("is its own, and holds nothing a terminal would act on", () => {
+    const address = "https://octant.example.com";
+    expect(connectPageIsOwn(address, `${address}/sign-in/provider?request=1`)).toBe(true);
+    for (const wrong of [
+      "https://octant.example.com.example.net/sign-in",
+      `${address}/\u001b]52;c;eA==\u0007`,
+      `${address}/a b`,
+      `${address}/${"a".repeat(3_000)}`,
+    ]) {
+      expect(connectPageIsOwn(address, wrong)).toBe(false);
+    }
+  });
+});
+
+describe("a name on the list", () => {
+  it("keeps what a person reads and drops what could hide", () => {
+    expect(connectNameFrom("Studio\u202e\u0000 Mac", "Computer")).toBe("Studio   Mac");
+    expect(connectNameFrom("Studio-Mac.local", "Computer")).toBe("Studio-Mac");
+    expect(connectNameFrom(" \u200b ", "Computer")).toBe("Computer");
+    expect(connectNameFrom("🖥".repeat(200), "Computer")).toMatch(/^(?:🖥)+$/u);
+    expect(connectNameFrom("a".repeat(500), "Computer").length).toBe(CONNECT_NAME_MAX_CHARACTERS);
+  });
+});
+
+describe("a profile meeting Connect's copy", () => {
+  const empty: UserProfile = { accent: "indigo", avatar: { kind: "initials" } };
+  const mine: UserProfile = { ...empty, displayName: "Ada" };
+  const theirs: UserProfile = { ...empty, displayName: "Ada L" };
+
+  it("overwrites neither side the first time", () => {
+    expect(
+      decideConnectProfileStep({
+        mine,
+        synced: undefined,
+        theirs: { revision: 3, profile: theirs },
+      }),
+    ).toEqual({ kind: "ask", theirs, revision: 3 });
+  });
+
+  it("fills an empty side without asking", () => {
+    expect(
+      decideConnectProfileStep({
+        mine: empty,
+        synced: undefined,
+        theirs: { revision: 3, profile: theirs },
+      }),
+    ).toEqual({ kind: "take", profile: theirs, revision: 3 });
+    expect(
+      decideConnectProfileStep({
+        mine,
+        synced: undefined,
+        theirs: { revision: 0, profile: undefined },
+      }),
+    ).toEqual({ kind: "send", baseRevision: 0 });
+  });
+
+  it("carries the one side that changed, and asks when both did", () => {
+    const synced = { revision: 3, profile: theirs };
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 3, profile: theirs } }),
+    ).toEqual({ kind: "send", baseRevision: 3 });
+    const newer = { ...theirs, accent: "teal" } as const;
+    expect(
+      decideConnectProfileStep({ mine: theirs, synced, theirs: { revision: 4, profile: newer } }),
+    ).toEqual({ kind: "take", profile: newer, revision: 4 });
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 4, profile: newer } }),
+    ).toEqual({ kind: "ask", theirs: newer, revision: 4 });
+  });
+
+  it("lets a copy from a restored backup take nothing back unasked", () => {
+    const synced = { revision: 7, profile: mine };
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 5, profile: theirs } }),
+    ).toEqual({ kind: "ask", theirs, revision: 5 });
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 5, profile: mine } }),
+    ).toEqual({ kind: "take", profile: mine, revision: 5 });
+  });
+
+  it("does not bring back a copy the person deleted", () => {
+    expect(
+      decideConnectProfileStep({
+        mine,
+        synced: { revision: 3, profile: mine },
+        theirs: { revision: 4, profile: undefined },
+      }),
+    ).toEqual({ kind: "stop" });
+  });
+});
+
+describe("room on a carried connection", () => {
+  it("sends one window ahead and no further", () => {
+    const sending = new ConnectSendWindow();
+    sending.spend(CONNECT_CARRY_WINDOW_BYTES);
+    expect(sending.room).toBe(0);
+    expect(sending.returned(CONNECT_CARRY_WINDOW_BYTES / 4)).toBe(true);
+    expect(sending.room).toBe(CONNECT_CARRY_WINDOW_BYTES / 4);
+    expect(sending.returned(CONNECT_CARRY_WINDOW_BYTES)).toBe(false);
+  });
+
+  it("returns room in quarters and notices a sender that ignores it", () => {
+    const receiving = new ConnectReceiveWindow();
+    expect(receiving.arrived(CONNECT_CARRY_WINDOW_BYTES)).toBe(true);
+    expect(receiving.arrived(1)).toBe(false);
+    expect(receiving.consumed(100)).toBe(0);
+    expect(receiving.consumed(CONNECT_CARRY_WINDOW_BYTES / 4)).toBe(
+      CONNECT_CARRY_WINDOW_BYTES / 4 + 100,
+    );
+  });
+});

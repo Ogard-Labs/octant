@@ -179,7 +179,7 @@ vi.mock("../hosts/HostsScreen", () => ({
   }) =>
     createElement(
       "div",
-      { "data-testid": "settings" },
+      { "data-testid": "settings", "data-page": props.page?.kind },
       props.notice,
       props.page?.kind === "navigation"
         ? createElement("div", { "data-testid": "navigation-settings" })
@@ -1536,6 +1536,19 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-link-notice")?.textContent).toContain(DEEP_LINK_HOST_NOT_PAIRED);
     await press("mobile-link-notice-dismiss");
     expect(seen("mobile-link-notice")).toBeUndefined();
+  });
+
+  it("opens where the code is typed while a sign-in to Octant Connect waits for one", async () => {
+    const session = context.session as object;
+    context.session = {
+      ...session,
+      connect: { status: async () => ({ signIn: { requestId: "waiting" } }) },
+    };
+    await render();
+    expect(container.querySelector('[data-testid="settings"][data-page="connect"]')).not.toBeNull();
+    await back();
+    expect(seen("mobile-threads")).toBeDefined();
+    context.session = session;
   });
 
   it("opens the Computers link in the Settings place, and Back returns to the threads", async () => {

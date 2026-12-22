@@ -259,18 +259,22 @@ export function useHostFederationLifecycle(
     };
   }, [built, pairedOnly]);
 
-  // The window answers main's request to sign a relay admission, and only
-  // that: the signer refuses any text but the exact admission for the
-  // computer its key is paired with.
+  // The window answers main's request to sign a relay admission, and to name
+  // the pairing Octant Connect should look for, and only those: the signer
+  // refuses any text but the exact admission for the computer its key is
+  // paired with.
   const answerRelaySigning = hostBridge?.answerPairedComputerRelaySigning;
   useEffect(() => {
     if (built === undefined || answerRelaySigning === undefined) return;
     let stop: (() => void) | undefined;
     let ended = false;
     void import("@octant/client-runtime/paired-host-relay").then(
-      ({ createRelayAdmissionSigner }) => {
+      ({ createPairingIdentifier, createRelayAdmissionSigner }) => {
         if (ended) return;
-        stop = answerRelaySigning(createRelayAdmissionSigner(built.deviceKeyStore));
+        stop = answerRelaySigning(
+          createRelayAdmissionSigner(built.deviceKeyStore),
+          createPairingIdentifier(built.deviceKeyStore),
+        );
       },
     );
     return () => {

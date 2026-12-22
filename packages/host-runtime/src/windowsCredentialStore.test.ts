@@ -80,6 +80,7 @@ describe("Windows provider credentials", () => {
       "web-search-credential",
       "thread-secret-credential",
       "cloud-machine-credential",
+      "connect-key",
     ];
     for (const [purpose, namespace] of namespaces.entries()) {
       const { store, calls } = fixture(reply(), namespace);

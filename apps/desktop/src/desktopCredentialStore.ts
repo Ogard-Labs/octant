@@ -37,6 +37,8 @@ export type DesktopCredentialBackend =
       readonly threadSecretCredentials: CredentialStore;
       /** Cloud machine target API keys, in their own Keychain service. */
       readonly cloudMachineCredentials: CredentialStore;
+      /** The keys Octant Connect requests are signed with, in their own Keychain service. */
+      readonly connectKeys: CredentialStore;
     }
   | {
       readonly kind: "secret-service";
@@ -62,6 +64,8 @@ export type DesktopCredentialBackend =
       readonly threadSecretCredentials: CredentialStore;
       /** Cloud machine target API keys, under their own attribute. */
       readonly cloudMachineCredentials: CredentialStore;
+      /** The keys Octant Connect requests are signed with, under their own attribute. */
+      readonly connectKeys: CredentialStore;
     }
   | {
       readonly kind: "credential-manager";
@@ -77,6 +81,7 @@ export type DesktopCredentialBackend =
       readonly webSearchCredentials: CredentialStore;
       readonly threadSecretCredentials: CredentialStore;
       readonly cloudMachineCredentials: CredentialStore;
+      readonly connectKeys: CredentialStore;
     }
   | {
       readonly kind: "unavailable";
@@ -92,6 +97,7 @@ export type DesktopCredentialBackend =
       readonly webSearchCredentials?: undefined;
       readonly threadSecretCredentials?: undefined;
       readonly cloudMachineCredentials?: undefined;
+      readonly connectKeys?: undefined;
     };
 
 /**
@@ -160,6 +166,10 @@ export async function resolveDesktopCredentialBackend(options: {
         ...keychain,
         namespace: "cloud-machine-credential",
       }),
+      connectKeys: makeKeychainCredentialStore(options.keychainHelperPath, {
+        ...keychain,
+        namespace: "connect-key",
+      }),
     };
   }
   if (options.platform === "linux") {
@@ -180,6 +190,7 @@ export async function resolveDesktopCredentialBackend(options: {
       webSearchCredentials: store("web-search-credential"),
       threadSecretCredentials: store("thread-secret-credential"),
       cloudMachineCredentials: store("cloud-machine-credential"),
+      connectKeys: store("connect-key"),
     };
   }
   if (options.platform === "win32" && options.windowsCredentialHelperPath !== undefined) {
@@ -204,6 +215,7 @@ export async function resolveDesktopCredentialBackend(options: {
       webSearchCredentials: store("web-search-credential"),
       threadSecretCredentials: store("thread-secret-credential"),
       cloudMachineCredentials: store("cloud-machine-credential"),
+      connectKeys: store("connect-key"),
     };
   }
   return { kind: "unavailable" };

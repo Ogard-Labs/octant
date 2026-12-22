@@ -118,6 +118,7 @@ export * from "./hubProvision";
 export * from "./hubDirectPush";
 export * from "./hubSignIn";
 export * from "./hubPublic";
+export * from "./octantConnect";
 export * from "./hubPush";
 export * from "./hubWake";
 export * from "./remoteRequestProof";

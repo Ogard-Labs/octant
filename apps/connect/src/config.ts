@@ -1,0 +1,229 @@
+import { readFileSync } from "node:fs";
+import { isConnectAddress } from "@octant/contracts/octant-connect";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
+import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+
+export interface SmtpConfig {
+  readonly host: string;
+  readonly port: number;
+  /** `tls` from the first byte, or `starttls`, which is required and never skipped. `none` only on loopback. */
+  readonly security: "tls" | "starttls" | "none";
+  readonly user: string | undefined;
+  readonly password: string | undefined;
+  readonly from: string;
+}
+
+export interface ProviderConfig {
+  readonly name: string;
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+export interface ShareServiceConfig {
+  readonly origin: string;
+  /** Shared with the share service only; it signs one pass for one link. */
+  readonly passKey: string;
+}
+
+export interface ConnectConfig {
+  readonly host: string;
+  /** 0 asks the system for a free port; tests use it. */
+  readonly port: number;
+  /** Absent only when the port is 0: the address is then the bound loopback one. */
+  readonly address: string | undefined;
+  readonly dataDir: string;
+  readonly firstEmail: string | undefined;
+  readonly smtp: SmtpConfig | undefined;
+  readonly provider: ProviderConfig | undefined;
+  readonly share: ShareServiceConfig | undefined;
+  /** Whether `X-Forwarded-For` names the client; only behind the deployment's own proxy. */
+  readonly trustProxy: boolean;
+}
+
+export type ConnectConfigResult =
+  | { readonly status: "ok"; readonly config: ConnectConfig }
+  | { readonly status: "refused"; readonly reason: string };
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const MIN_PASS_KEY_LENGTH = 32;
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+class Refused extends Error {}
+
+function value(env: Environment, name: string): string | undefined {
+  const raw = env[name]?.trim();
+  return raw === undefined || raw === "" ? undefined : raw;
+}
+
+/** A secret from the environment, or from the file `<name>_FILE` names. Never both, and never quoted back. */
+function secret(
+  env: Environment,
+  name: string,
+  readFile: (path: string) => string,
+): string | undefined {
+  const direct = value(env, name);
+  const path = value(env, `${name}_FILE`);
+  if (direct !== undefined && path !== undefined) {
+    throw new Refused(`Set ${name} or ${name}_FILE, not both.`);
+  }
+  if (path === undefined) return direct;
+  let read: string;
+  try {
+    read = readFile(path).trim();
+  } catch {
+    throw new Refused(`The file ${name}_FILE names cannot be read.`);
+  }
+  if (read === "") throw new Refused(`The file ${name}_FILE names is empty.`);
+  return read;
+}
+
+function port(env: Environment, name: string, fallback: number, minimum: number): number {
+  const raw = value(env, name);
+  if (raw === undefined) return fallback;
+  const parsed = /^\d{1,5}$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(parsed >= minimum && parsed <= 65_535)) throw new Refused(`${name} is not a port number.`);
+  return parsed;
+}
+
+function email(env: Environment, name: string): string | undefined {
+  const raw = value(env, name);
+  if (raw === undefined) return undefined;
+  try {
+    return connectEmailKey(decodeUserEmailAddress(raw));
+  } catch {
+    throw new Refused(`${name} is not an email address.`);
+  }
+}
+
+function smtp(env: Environment, readFile: (path: string) => string): SmtpConfig | undefined {
+  const host = value(env, "OCTANT_CONNECT_SMTP_HOST");
+  if (host === undefined) return undefined;
+  const from = email(env, "OCTANT_CONNECT_SMTP_FROM");
+  if (from === undefined) throw new Refused("OCTANT_CONNECT_SMTP_FROM is needed to send mail.");
+  const security = value(env, "OCTANT_CONNECT_SMTP_SECURITY") ?? "starttls";
+  if (security !== "tls" && security !== "starttls" && security !== "none") {
+    throw new Refused("OCTANT_CONNECT_SMTP_SECURITY is tls, starttls or none.");
+  }
+  if (security === "none" && !LOOPBACK.has(host)) {
+    throw new Refused("Mail without TLS is only for a server on this same computer.");
+  }
+  const user = value(env, "OCTANT_CONNECT_SMTP_USER");
+  const password = secret(env, "OCTANT_CONNECT_SMTP_PASSWORD", readFile);
+  if ((user === undefined) !== (password === undefined)) {
+    throw new Refused("Set both OCTANT_CONNECT_SMTP_USER and its password, or neither.");
+  }
+  return {
+    host,
+    port: port(env, "OCTANT_CONNECT_SMTP_PORT", security === "tls" ? 465 : 587, 1),
+    security,
+    user,
+    password,
+    from,
+  };
+}
+
+function provider(
+  env: Environment,
+  readFile: (path: string) => string,
+): ProviderConfig | undefined {
+  const issuer = value(env, "OCTANT_CONNECT_OIDC_ISSUER");
+  if (issuer === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(issuer);
+  } catch {
+    throw new Refused("OCTANT_CONNECT_OIDC_ISSUER is not an address.");
+  }
+  const loopback = parsed.protocol === "http:" && LOOPBACK.has(parsed.hostname);
+  if (parsed.protocol !== "https:" && !loopback) {
+    throw new Refused("OCTANT_CONNECT_OIDC_ISSUER must be https.");
+  }
+  const clientId = value(env, "OCTANT_CONNECT_OIDC_CLIENT_ID");
+  const clientSecret = secret(env, "OCTANT_CONNECT_OIDC_CLIENT_SECRET", readFile);
+  if (clientId === undefined || clientSecret === undefined) {
+    throw new Refused("OCTANT_CONNECT_OIDC_CLIENT_ID and its secret are needed with an issuer.");
+  }
+  const name =
+    value(env, "OCTANT_CONNECT_OIDC_NAME") ??
+    (parsed.hostname === "accounts.google.com" ? "Google" : parsed.hostname);
+  if (name.length > 64 || /[\p{Cc}\p{Cf}]/u.test(name)) {
+    throw new Refused("OCTANT_CONNECT_OIDC_NAME is at most 64 plain characters.");
+  }
+  // Compared as the provider writes it, so only a trailing slash is forgiven.
+  return { name, issuer: issuer.replace(/\/$/, ""), clientId, clientSecret };
+}
+
+function share(
+  env: Environment,
+  readFile: (path: string) => string,
+): ShareServiceConfig | undefined {
+  const origin = value(env, "OCTANT_CONNECT_SHARE_ORIGIN");
+  const passKey = secret(env, "OCTANT_CONNECT_SHARE_PASS_KEY", readFile);
+  if (origin === undefined && passKey === undefined) return undefined;
+  if (origin === undefined || passKey === undefined) {
+    throw new Refused(
+      "Set both OCTANT_CONNECT_SHARE_ORIGIN and OCTANT_CONNECT_SHARE_PASS_KEY, or neither.",
+    );
+  }
+  if (!isConnectAddress(origin)) {
+    throw new Refused("OCTANT_CONNECT_SHARE_ORIGIN must be an https origin.");
+  }
+  if (passKey.length < MIN_PASS_KEY_LENGTH) {
+    throw new Refused("OCTANT_CONNECT_SHARE_PASS_KEY must be at least 32 characters.");
+  }
+  return { origin, passKey };
+}
+
+/**
+ * Reads the service's configuration. Anything unusable is a refusal with its
+ * reason, never a quiet default: a service that starts with a wrong address
+ * would hand out proofs and links for a place it does not serve.
+ */
+export function readConnectConfig(
+  env: Environment,
+  readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): ConnectConfigResult {
+  try {
+    const host = value(env, "OCTANT_CONNECT_HOST") ?? "127.0.0.1";
+    const boundPort = port(env, "OCTANT_CONNECT_PORT", 4110, 0);
+    const dataDir = value(env, "OCTANT_CONNECT_DATA_DIR");
+    if (dataDir === undefined) throw new Refused("OCTANT_CONNECT_DATA_DIR is required.");
+    const stated = value(env, "OCTANT_CONNECT_ADDRESS");
+    if (stated === undefined && !LOOPBACK.has(host)) {
+      throw new Refused("OCTANT_CONNECT_ADDRESS is required.");
+    }
+    const address =
+      stated ?? (boundPort === 0 ? undefined : `http://127.0.0.1:${String(boundPort)}`);
+    if (address !== undefined && !isConnectAddress(address)) {
+      throw new Refused(
+        "OCTANT_CONNECT_ADDRESS must be an https origin such as https://octant.example.com, or http on a loopback address.",
+      );
+    }
+    const mail = smtp(env, readFile);
+    const oidc = provider(env, readFile);
+    if (mail === undefined && oidc === undefined && env["OCTANT_CONNECT_SERVER_CODES"] !== "1") {
+      throw new Refused(
+        "Set up mail (OCTANT_CONNECT_SMTP_HOST) or a sign-in provider (OCTANT_CONNECT_OIDC_ISSUER). To sign in only with codes printed on this server, set OCTANT_CONNECT_SERVER_CODES=1.",
+      );
+    }
+    return {
+      status: "ok",
+      config: {
+        host,
+        port: boundPort,
+        address,
+        dataDir,
+        firstEmail: email(env, "OCTANT_CONNECT_FIRST_EMAIL"),
+        smtp: mail,
+        provider: oidc,
+        share: share(env, readFile),
+        trustProxy: env["OCTANT_CONNECT_TRUST_PROXY"] === "1",
+      },
+    };
+  } catch (error) {
+    if (error instanceof Refused) return { status: "refused", reason: error.message };
+    throw error;
+  }
+}

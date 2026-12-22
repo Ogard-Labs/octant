@@ -18,10 +18,17 @@ import {
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
-import type { PairedComputer, PairedComputersBridge } from "../shell/hostBridge";
+import { decodeConnectHostStatus } from "@octant/contracts/octant-connect";
+import type {
+  HubAdministrationBridge,
+  PairedComputer,
+  PairedComputersBridge,
+  PairedHostAwayRoute,
+} from "../shell/hostBridge";
 import { FoundComputers, useComputerSearch } from "./FoundComputers";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ArrowDown, ArrowUp } from "../ui/icons";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -174,6 +181,32 @@ function ComputerRoutes({
   );
 }
 
+/** Whether this app's own computer is signed in to Octant Connect; undefined where it cannot be. */
+function useSignedInToConnect(hub: HubAdministrationBridge | undefined): boolean | undefined {
+  const [signedIn, setSignedIn] = useState<boolean>();
+  const request = hub?.hubAdministrationRequest;
+  useEffect(() => {
+    let closed = false;
+    void request?.("connect-status")
+      .then(({ body, status }) => {
+        if (closed || status !== 200) return;
+        const now = decodeConnectHostStatus(body).signedIn;
+        setSignedIn(now !== undefined && now.contact !== "ended" && now.role !== "computer");
+      })
+      .catch(() => undefined);
+    return () => {
+      closed = true;
+    };
+  }, [request]);
+  return signedIn;
+}
+
+const AWAY_ROUTES: ReadonlyArray<{ readonly id: PairedHostAwayRoute; readonly label: string }> = [
+  { id: "direct", label: "Private network only" },
+  { id: "entrance", label: "Its public entrance" },
+  { id: "connect", label: "Octant Connect" },
+];
+
 /**
  * Pairing this desktop app with another computer from the app pairing code
  * that computer shows. The pasted text goes to the main process as it is;
@@ -184,6 +217,7 @@ function ComputerRoutes({
  */
 export function PairedComputersSettingsSection({
   bridge,
+  hub,
   pairingClient,
   pairingTargetName: mapTargetName,
   searchRequests = 0,
@@ -192,6 +226,8 @@ export function PairedComputersSettingsSection({
   onCancel,
 }: {
   readonly bridge: PairedComputersBridge;
+  /** This computer's own host, which holds the Octant Connect sign-in; absent without one. */
+  readonly hub?: HubAdministrationBridge | undefined;
   /** Replaces the transport-backed pairing client; only tests do. */
   readonly pairingClient?: RemotePairingClient;
   /** Computer chosen from the connections map to pair directly with. */
@@ -204,6 +240,7 @@ export function PairedComputersSettingsSection({
   readonly onCancel?: () => void;
 }) {
   const federation = useHostFederationStack();
+  const signedInToConnect = useSignedInToConnect(hub);
   const codeId = useId();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -262,11 +299,11 @@ export function PairedComputersSettingsSection({
     }
   }, [bridge, onPaired]);
 
-  // Off by default and kept by this app alone: the computer's own person
-  // still decides whether this device may use the relay.
-  const chooseRelay = useCallback(
-    async (computer: PairedComputer, enabled: boolean) => {
-      const changed = await bridge.setPairedComputerRelay?.(computer.origin, enabled);
+  // Direct until chosen and kept by this app alone: the computer's own person
+  // still decides whether this device may come through either way.
+  const chooseAwayRoute = useCallback(
+    async (computer: PairedComputer, route: PairedHostAwayRoute) => {
+      const changed = await bridge.setPairedComputerAwayRoute?.(computer.origin, route);
       if (changed !== true) {
         setMessage({ kind: "error", text: "Octant couldn't change that choice." });
       }
@@ -447,15 +484,28 @@ export function PairedComputersSettingsSection({
     }
   }
 
-  // An app that cannot relay should offer no switch or setup instructions.
-  const relayNote = (computer: PairedComputer): string => {
-    if (bridge.setPairedComputerRelay === undefined) return "";
-    const relay = computer.relayThroughHub;
-    if (relay?.enabled !== true) return " · Away: private network only.";
-    return relay.addressKnown
-      ? " · When the computer is out of reach, Octant tries the saved relay."
-      : " · Connect directly once to get the relay address.";
+  // An app that cannot relay should offer no choice or setup instructions.
+  const awayNote = (computer: PairedComputer): string => {
+    if (bridge.setPairedComputerAwayRoute === undefined) return "";
+    switch (computer.away?.route ?? "direct") {
+      case "direct":
+        return " · Away: private network only.";
+      case "entrance":
+        return computer.away?.entranceKnown === true
+          ? " · When it is out of reach, Octant tries its public entrance."
+          : " · Connect directly once to learn where its public entrance is.";
+      case "connect":
+        return signedInToConnect === false
+          ? " · Sign in under Settings › Octant Connect to reach it when away."
+          : " · When it is out of reach, Octant tries Octant Connect.";
+    }
   };
+  // Octant Connect is offered to an app that can sign in, and stays shown where it was chosen.
+  const awayRoutes = (computer: PairedComputer) =>
+    AWAY_ROUTES.filter(
+      ({ id }) =>
+        id !== "connect" || signedInToConnect !== undefined || computer.away?.route === "connect",
+    );
 
   const pairDisabled =
     busy || claiming !== undefined || federation === undefined || code.trim().length === 0;
@@ -618,26 +668,23 @@ export function PairedComputersSettingsSection({
           const active = relayed ? undefined : session?.origin;
           const paths = computer.routeOrder;
           const changeOrder = bridge.setPairedComputerRouteOrder;
-          const routeLabel =
-            paths && changeOrder
+          const inUse = relayed
+            ? computer.away?.route === "connect"
+              ? " · Through Connect"
+              : " · Through its public entrance"
+            : active && paths && changeOrder
               ? " · " +
-                paths.length +
-                " routes" +
-                (relayed
-                  ? " · Relay in use"
-                  : active
-                    ? " · " +
-                      machineConnectionPathLabel(classifyMachineConnectionPath(active)) +
-                      " in use"
-                    : "")
+                machineConnectionPathLabel(classifyMachineConnectionPath(active)) +
+                " in use"
               : "";
+          const routeLabel = (paths && changeOrder ? " · " + paths.length + " routes" : "") + inUse;
           const canRotate =
             snapshot !== undefined &&
             snapshot.state === "ready" &&
             federation?.lifecycle.rotateKey !== undefined;
           return (
             <SettingRow
-              description={`${computer.origin} · ${connectionNote(computer)}${routeLabel}${relayNote(computer)}`}
+              description={`${computer.origin} · ${connectionNote(computer)}${routeLabel}${awayNote(computer)}`}
               more={
                 paths && changeOrder ? (
                   <ComputerRoutes
@@ -694,11 +741,15 @@ export function PairedComputersSettingsSection({
                       Reconnect
                     </OctantButton>
                   )}
-                {bridge.setPairedComputerRelay === undefined ? null : (
-                  <OctantSwitch
-                    checked={computer.relayThroughHub?.enabled === true}
-                    label={`Use a relay for ${computer.displayName} when away`}
-                    onCheckedChange={(enabled) => void chooseRelay(computer, enabled)}
+                {bridge.setPairedComputerAwayRoute === undefined ? null : (
+                  <OctantSelectField
+                    aria-label={`How to reach ${computer.displayName} when away`}
+                    onValueChange={(route) =>
+                      void chooseAwayRoute(computer, route as PairedHostAwayRoute)
+                    }
+                    options={awayRoutes(computer)}
+                    popupAlign="end"
+                    value={computer.away?.route ?? "direct"}
                   />
                 )}
                 {canRotate ? (

@@ -1,0 +1,24 @@
+{
+  "name": "@octant/connect",
+  "private": true,
+  "bin": {
+    "octant-connect": "src/adminCli.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "start": "bun src/main.ts",
+    "admin": "bun src/adminCli.ts",
+    "test": "bun ../../scripts/run-verification.ts test",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@octant/contracts": "workspace:*",
+    "@octant/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

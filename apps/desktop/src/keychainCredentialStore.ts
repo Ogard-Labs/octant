@@ -64,7 +64,8 @@ export type KeychainCredentialNamespace =
   | "ssh-key"
   | "web-search-credential"
   | "thread-secret-credential"
-  | "cloud-machine-credential";
+  | "cloud-machine-credential"
+  | "connect-key";
 
 /** The request field that names an item in a namespace of its own. */
 const NAMESPACE_ID_FIELD = {
@@ -78,6 +79,7 @@ const NAMESPACE_ID_FIELD = {
   "web-search-credential": "credentialRef",
   "thread-secret-credential": "secretId",
   "cloud-machine-credential": "credentialRef",
+  "connect-key": "credentialRef",
 } as const;
 
 /**

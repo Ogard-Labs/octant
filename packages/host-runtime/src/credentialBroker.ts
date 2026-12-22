@@ -102,6 +102,10 @@ const ROUTES = new Set([
   "/v1/cloud-machine-credentials/resolve",
   "/v1/cloud-machine-credentials/set",
   "/v1/cloud-machine-credentials/delete",
+  "/v1/connect-keys/has",
+  "/v1/connect-keys/resolve",
+  "/v1/connect-keys/set",
+  "/v1/connect-keys/delete",
   "/v1/ssh-keys/ensure",
   "/v1/ssh-keys/public",
   "/v1/ssh-keys/sign",
@@ -153,6 +157,7 @@ const PUSH_PLATFORM_CREDENTIAL_PREFIX = "/v1/push-platform-credentials/";
 const WEB_SEARCH_CREDENTIAL_PREFIX = "/v1/web-search-credentials/";
 const THREAD_SECRET_CREDENTIAL_PREFIX = "/v1/thread-secret-credentials/";
 const CLOUD_MACHINE_CREDENTIAL_PREFIX = "/v1/cloud-machine-credentials/";
+const CONNECT_KEY_PREFIX = "/v1/connect-keys/";
 const SSH_KEY_PREFIX = "/v1/ssh-keys/";
 /** A login request an SSH client asks to sign, base64: a few hundred bytes. */
 const MAX_SSH_SIGN_DATA_BYTES = 8 * 1_024;
@@ -280,6 +285,13 @@ export async function startCredentialBroker(
    * can read, replace, or delete one.
    */
   cloudMachineCredentials?: CredentialStore,
+  /**
+   * The key this installation signs its Octant Connect requests with, in a
+   * credential namespace of its own. It is served only on
+   * `/v1/connect-keys/*`, keyed by the sign-in's key reference, so no other
+   * secret with the same UUID can stand in for it.
+   */
+  connectKeys?: CredentialStore,
 ): Promise<CredentialBroker> {
   const token = randomBytes(32).toString("base64url");
   const runtime = createHostOAuthRuntime({
@@ -353,6 +365,7 @@ export async function startCredentialBroker(
       webSearchCredentials,
       threadSecretCredentials,
       cloudMachineCredentials,
+      connectKeys,
     ).then(
       ({ destroyIncoming, response }) => {
         const headers: Record<string, string> = {};
@@ -441,6 +454,7 @@ export async function startCredentialBroker(
         webSearchCredentials,
         threadSecretCredentials,
         cloudMachineCredentials,
+        connectKeys,
       ),
   });
 }
@@ -464,6 +478,7 @@ async function handleIncoming(
   webSearchCredentials: CredentialStore | undefined,
   threadSecretCredentials: CredentialStore | undefined,
   cloudMachineCredentials: CredentialStore | undefined,
+  connectKeys: CredentialStore | undefined,
 ): Promise<{ destroyIncoming: boolean; response: ResponseData }> {
   if (brokerUrl === undefined) throw new Error("unavailable");
   const headers = requestHeaders(incoming.headers);
@@ -505,6 +520,7 @@ async function handleIncoming(
         webSearchCredentials,
         threadSecretCredentials,
         cloudMachineCredentials,
+        connectKeys,
       ),
     ),
   };
@@ -529,6 +545,7 @@ async function handleBrokerRequest(
   webSearchCredentials: CredentialStore | undefined,
   threadSecretCredentials: CredentialStore | undefined,
   cloudMachineCredentials: CredentialStore | undefined,
+  connectKeys: CredentialStore | undefined,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (!isAuthorized(peerAddress, request.headers, token)) {
@@ -744,6 +761,16 @@ async function handleBrokerRequest(
       "credentialRef",
       request,
       cloudMachineCredentials,
+    );
+  }
+
+  if (url.pathname.startsWith(CONNECT_KEY_PREFIX)) {
+    if (connectKeys === undefined) return failure("not-found", 404);
+    return handleNamespacedRoute(
+      url.pathname.slice(CONNECT_KEY_PREFIX.length),
+      "credentialRef",
+      request,
+      connectKeys,
     );
   }
 

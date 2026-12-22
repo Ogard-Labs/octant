@@ -21,6 +21,7 @@ import {
   type ShellFailure,
   type EventActor,
   type ShellSettings,
+  type UserProfile,
   type WindowWorkspace,
   type WorkspaceContextKey,
   type WorkspaceLayoutNode,
@@ -654,6 +655,28 @@ export class ShellService implements ShellServiceApi {
           this.#pendingEvent("shell.settings-replaced", {
             settings: { ...current, releaseRing: ring },
           }),
+        ],
+      });
+    } catch (error) {
+      throw this.#mapFailure(error);
+    }
+  }
+
+  /**
+   * The profile as Octant Connect holds it, taken by a computer whose person
+   * keeps it in step there. It has no window to name, and like the release
+   * ring it is one field a window would have replaced.
+   */
+  setUserProfile(userProfile: UserProfile): void {
+    this.#assertReady();
+    try {
+      const stored = this.#persistence.readShellSettings();
+      const current = stored?.settings ?? defaultShellSettings();
+      this.#persistence.journal.append({
+        aggregate: { aggregateType: "shell-settings", aggregateId: SHELL_SETTINGS_AGGREGATE_ID },
+        expectedVersion: stored?.aggregateVersion ?? decodeAggregateVersion(0),
+        events: [
+          this.#pendingEvent("shell.settings-replaced", { settings: { ...current, userProfile } }),
         ],
       });
     } catch (error) {

@@ -6,21 +6,23 @@ import {
   relayRoutesFor,
   type HostRouteMemory,
   type ListenerOriginTrust,
-  type ListenerRelayRoute,
   type PairedHostRelayChoice,
   type PinnedListenerTransportPort,
   type RelayAdmissionSignature,
   type RelayAwayMemory,
+  type RelayRoute,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
+import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
+import type { StableHostId } from "@octant/contracts/remote-access";
 
-/** The phone's pinned transport through the hub's relay; unavailable where the module has no stream. */
+/** The phone's pinned transport through a relay; unavailable where the module has no stream. */
 export type RelayedListenerTransportPort = (input: {
   readonly origin: string;
   readonly trust: ListenerOriginTrust;
   readonly hostId: string;
   readonly onTrust: (previous: ListenerOriginTrust, next: ListenerOriginTrust) => Promise<void>;
-  readonly route: ListenerRelayRoute;
+  readonly route: RelayRoute;
 }) =>
   | { readonly status: "available"; readonly fetch: typeof globalThis.fetch }
   | { readonly status: "unavailable" };
@@ -39,17 +41,22 @@ export function createMobileListenerFetch(input: {
   readonly pinnedTransport: PinnedListenerTransportPort;
   readonly platformFetch: typeof globalThis.fetch;
   /**
-   * Reaching a paired computer through its hub when away, by this phone's
-   * own choice for that computer (decision H36). Absent, nothing relays.
+   * Reaching a paired computer when away, by this phone's own choice for that
+   * computer: its public entrance or Octant Connect. Absent, nothing relays.
    */
   readonly relay?: {
     readonly choiceFor: (origin: string) => Promise<PairedHostRelayChoice | undefined>;
     readonly transport: RelayedListenerTransportPort;
-    /** Signs the hub's admission with this phone's key for that computer, and only that text. */
+    /** Signs an admission with this phone's key for that computer, and only that text. */
     readonly admit: (
       origin: string,
       payload: string,
     ) => Promise<RelayAdmissionSignature | undefined>;
+    /** Starts a connection through Octant Connect; undefined while the phone is not signed in. */
+    readonly connect?: (
+      origin: string,
+      hostId: StableHostId,
+    ) => Promise<ConnectOpening | undefined>;
   };
   /**
    * The computer an origin belongs to and its routes, primary first. Absent,
@@ -129,8 +136,10 @@ export function createMobileListenerFetch(input: {
       away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, choice])),
       relayedCandidates: () => {
         if (relay === undefined) return [];
+        const { connect } = relay;
         const routes = relayRoutesFor({
           choice,
+          ...(connect === undefined ? {} : { connect: () => connect(origin, record.hostId) }),
           signer: {
             targetMemberId: String(record.hostId),
             admit: async (payload) => {

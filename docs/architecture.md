@@ -683,6 +683,14 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   client may disconnect. This uses signed thread actions between linked
   computers and requires no shared checkout or transfer of a running thread.
   See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
+- **Octant Connect finds and carries, and grants nothing.** A person may run
+  one small service of their own and sign their computers and apps in to it with
+  an email code or a provider such as Google. It lists their computers by name,
+  carries a paired device's encrypted connection to a computer while away and
+  keeps one copy of their profile. It cannot pair, approve or open a computer:
+  each computer still checks the device it paired itself. Without it Octant has
+  no account and everything works as before.
+  See [Octant Connect](design/octant-connect.md).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login
@@ -761,6 +769,7 @@ desktop and paired browser.
 | `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
 | `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                    | client-runtime, contracts, domain                                 |
 | `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and one profile copy                                                    | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -844,8 +853,10 @@ Windows:
   administration), companion-focused Expo mobile app (threads, diffs, Canvas,
   approvals, Browser, Simulator, quick terminal sheet, saved actions,
   No-project scratch threads, direct APNs/FCM push on the person's own
-  credentials), and a public entrance on the chosen computer (read-only visitor links,
-  signed webhooks, end-to-end encrypted device relay).
+  credentials), a public entrance on the chosen computer (read-only visitor links,
+  signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
+  Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in to find
+  computers, reach them when away and carry the profile).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop
@@ -861,7 +872,8 @@ require an approved design change to revisit:
 
 - An agent starting a force-push on its own initiative, cloud scheduling, an
   Octant-operated hosted service, cloud account, relay, push gateway, or
-  telemetry.
+  telemetry. Octant Connect, which a person runs on their own server, is not one
+  of these.
 - Apple physical devices and App Store Connect upload, submission, and release
   (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
 - Multi-member hub delegation, cross-member thread moving, visitor-link comment

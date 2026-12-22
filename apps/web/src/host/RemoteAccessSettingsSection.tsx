@@ -1338,6 +1338,7 @@ export function RemoteAccessSettingsSection({
       {pairedComputers === undefined ? null : (
         <PairedComputersSettingsSection
           bridge={pairedComputers}
+          hub={hub}
           searchRequests={computerSearches}
           {...(pairingPromptName === undefined ? {} : { pairingTargetName: pairingPromptName })}
         />

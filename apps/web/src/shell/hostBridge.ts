@@ -67,8 +67,10 @@ import type {
   PairedComputerAnswer,
   PairedComputerOutcome,
   PairedComputerRequest,
+  PairedComputerIdentity,
   PairedComputerRelaySignature,
   PairedComputerRelaySigningRequest,
+  PairedHostAwayRoute,
   PrivateListenerEnableRequest,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
@@ -132,6 +134,7 @@ export type {
   PairedComputerAnswer,
   PairedComputerOutcome,
   PairedComputerRequest,
+  PairedHostAwayRoute,
   PrivateListenerEnableRequest,
   PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
@@ -223,8 +226,8 @@ export interface PairedComputersBridge {
       readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
     }
   >;
-  /** This app's choice to reach a computer through its hub when away; absent where the app cannot relay. */
-  readonly setPairedComputerRelay?: PairedComputerRelayBridge["setPairedComputerRelay"];
+  /** This app's choice of how to reach a computer when away; absent where the app cannot relay. */
+  readonly setPairedComputerAwayRoute?: PairedComputerRelayBridge["setPairedComputerAwayRoute"];
   readonly setPairedComputerRouteOrder?: (
     origin: string,
     order: ReadonlyArray<string> | "automatic",
@@ -232,16 +235,21 @@ export interface PairedComputersBridge {
 }
 
 /**
- * This desktop app's own choice to reach a paired computer through its hub
- * when away, and the window's part in it: main relays, and asks this window,
- * which holds the device key, to sign the hub's admission. A browser has none.
+ * This desktop app's own choice of how to reach a paired computer when away,
+ * and the window's part in it: main relays, and asks this window, which holds
+ * the device key, which pairing to look for and to sign the admission. A
+ * browser has none.
  */
 export interface PairedComputerRelayBridge {
-  readonly setPairedComputerRelay: (origin: string, enabled: boolean) => Promise<boolean>;
+  readonly setPairedComputerAwayRoute: (
+    origin: string,
+    route: PairedHostAwayRoute,
+  ) => Promise<boolean>;
   readonly answerPairedComputerRelaySigning: (
     sign: (
       request: PairedComputerRelaySigningRequest,
     ) => Promise<PairedComputerRelaySignature | undefined>,
+    identify: (origin: string) => Promise<PairedComputerIdentity | undefined>,
   ) => () => void;
 }
 
@@ -298,9 +306,9 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     ...(bridge.setPairedComputerRouteOrder === undefined
       ? {}
       : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),
-    ...(bridge.setPairedComputerRelay === undefined
+    ...(bridge.setPairedComputerAwayRoute === undefined
       ? {}
-      : { setPairedComputerRelay: bridge.setPairedComputerRelay }),
+      : { setPairedComputerAwayRoute: bridge.setPairedComputerAwayRoute }),
   };
 }
 
@@ -352,7 +360,7 @@ export function remoteAccessAdministrationOf(
   };
 }
 
-/** What a window asks of this host's hub role and hub membership. */
+/** What a window asks of this host's hub role, hub membership and Octant Connect sign-in. */
 export type HubAdministrationOperation =
   | "computer-links"
   | "status"
@@ -418,7 +426,11 @@ export type HubAdministrationOperation =
   | "sign-in-ask"
   | "sign-in-accept"
   | "sign-in-decline"
-  | "sign-in-check";
+  | "sign-in-check"
+  | "connect-status"
+  | "connect-look"
+  | "connect-command"
+  | "connect-account";
 
 /**
  * The loopback hub administration, which only a local window reaches. Absent

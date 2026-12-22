@@ -1,0 +1,137 @@
+// The real Octant Connect service, in a process of its own on loopback, for
+// the tests that hold a host to it. `apps/connect` runs under Bun and no app
+// imports another, so it is started the way its own container starts it.
+
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createInMemoryExpoSecureStringStorage } from "@octant/client-runtime/expo-secure-device-key-store";
+import { ConnectDevice } from "@octant/client-runtime/connect-device";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
+import { connectNameFrom } from "@octant/domain";
+
+const SERVICE = fileURLToPath(new URL("../../../connect/src/", import.meta.url));
+
+export interface ConnectServiceProcess {
+  readonly address: string;
+  /** Runs one of the commands a person has on the server. */
+  readonly admin: (...args: ReadonlyArray<string>) => string;
+  /** A one-use code the server prints, typed where the app asks for one. */
+  readonly code: (email: string) => string;
+  readonly stop: () => Promise<void>;
+  readonly start: () => Promise<void>;
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  if (address === null || typeof address === "string") throw new Error("No free port.");
+  return address.port;
+}
+
+export async function startConnectService(
+  cleanups: Array<() => Promise<void> | void>,
+  options: {
+    readonly emails: ReadonlyArray<string>;
+    readonly environment?: Readonly<Record<string, string>>;
+    /** Puts a front before the service; its port is the one the address names. */
+    readonly front?: (port: number) => Promise<number>;
+  },
+): Promise<ConnectServiceProcess> {
+  const dataDir = mkdtempSync(join(tmpdir(), "octant-connect-host-"));
+  const port = await freePort();
+  const address = `http://127.0.0.1:${String((await options.front?.(port)) ?? port)}`;
+  const [first = "", ...others] = options.emails;
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: dataDir,
+    OCTANT_CONNECT_DATA_DIR: dataDir,
+    OCTANT_CONNECT_ADDRESS: address,
+    OCTANT_CONNECT_HOST: "127.0.0.1",
+    OCTANT_CONNECT_PORT: String(port),
+    OCTANT_CONNECT_SERVER_CODES: "1",
+    OCTANT_CONNECT_FIRST_EMAIL: first,
+    ...options.environment,
+  };
+  let child: ChildProcess | undefined;
+  const start = async () => {
+    const started = spawn("bun", [join(SERVICE, "main.ts")], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child = started;
+    await new Promise<void>((resolve, reject) => {
+      let said = "";
+      const heard = (chunk: Buffer) => {
+        said += chunk.toString();
+        if (said.includes("listening on")) resolve();
+      };
+      started.stdout.on("data", heard);
+      started.stderr.on("data", heard);
+      started.once("exit", () => reject(new Error(`Octant Connect did not start: ${said}`)));
+    });
+  };
+  const stop = async () => {
+    const running = child;
+    child = undefined;
+    if (running === undefined || running.exitCode !== null) return;
+    const ended = new Promise((resolve) => running.once("exit", resolve));
+    running.kill("SIGTERM");
+    await ended;
+  };
+  const admin = (...args: ReadonlyArray<string>) =>
+    execFileSync("bun", [join(SERVICE, "adminCli.ts"), ...args], { env, encoding: "utf8" }).trim();
+  cleanups.push(async () => {
+    await stop();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  await start();
+  for (const email of others) admin("add", email);
+  return {
+    address,
+    admin,
+    code: (email) => admin("code", email).split("\n")[0] ?? "",
+    stop,
+    start,
+  };
+}
+
+/** A key as a paired device holds one. */
+export function pairingKey() {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const der = publicKey.export({ format: "der", type: "spki" });
+  return {
+    pem: String(publicKey.export({ format: "pem", type: "spki" })).trim(),
+    spki: der.toString("base64url"),
+    fingerprint: createHash("sha256").update(der).digest("hex"),
+    sign: (payload: string) =>
+      sign("sha256", Buffer.from(payload), {
+        key: privateKey,
+        dsaEncoding: "ieee-p1363",
+      }).toString("base64url"),
+  };
+}
+export type PairingKey = ReturnType<typeof pairingKey>;
+
+/** Signs a phone in as the app itself does, with a key of its own. */
+export async function signPhoneIn(at: ConnectServiceProcess, email: string) {
+  const phone = new ConnectDevice({
+    storage: createInMemoryExpoSecureStringStorage(),
+    fetch,
+    name: () => connectNameFrom("Phone", "Phone"),
+    platform: "ios",
+  });
+  const looked = await phone.look(at.address);
+  if (looked.status !== "ok") throw new Error(looked.kind);
+  const refusal =
+    (await phone.askEmailCode(looked.value, decodeUserEmailAddress(email))) ??
+    (await phone.enterCode(at.code(email)));
+  if (refusal !== undefined) throw new Error(refusal);
+  return phone;
+}

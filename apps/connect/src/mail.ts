@@ -1,0 +1,221 @@
+import { connect as connectTcp, type Socket } from "node:net";
+import { connect as connectTls } from "node:tls";
+import type { SmtpConfig } from "./config.ts";
+
+const TIMEOUT_MS = 20_000;
+const MAX_REPLY_BYTES = 64 * 1024;
+
+export interface Mail {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
+export type SendMail = (mail: Mail) => Promise<void>;
+
+interface Reply {
+  readonly code: number;
+  readonly lines: ReadonlyArray<string>;
+}
+
+/** Reads SMTP replies off a socket, one whole reply at a time. */
+class Replies {
+  readonly #waiting: Array<{ resolve: (reply: Reply) => void; reject: (error: Error) => void }> =
+    [];
+  readonly #ready: Array<Reply> = [];
+  #text = "";
+  #lines: string[] = [];
+  #failed: Error | undefined;
+  readonly #socket: Socket;
+  readonly #onData = (chunk: Buffer) => this.#read(chunk.toString("utf8"));
+  readonly #onEnd = () => this.#fail(new Error("The mail server closed the connection."));
+  readonly #onError = () => this.#fail(new Error("The mail server cannot be reached."));
+
+  constructor(socket: Socket) {
+    this.#socket = socket;
+    socket.on("data", this.#onData);
+    socket.on("close", this.#onEnd);
+    socket.on("error", this.#onError);
+  }
+
+  /** Lets go of the socket before TLS takes it. Bytes already waiting mean someone spoke too early. */
+  detach(): boolean {
+    this.#socket.off("data", this.#onData);
+    this.#socket.off("close", this.#onEnd);
+    return this.#text === "" && this.#lines.length === 0 && this.#ready.length === 0;
+  }
+
+  next(): Promise<Reply> {
+    const ready = this.#ready.shift();
+    if (ready !== undefined) return Promise.resolve(ready);
+    if (this.#failed !== undefined) return Promise.reject(this.#failed);
+    return new Promise((resolve, reject) => this.#waiting.push({ resolve, reject }));
+  }
+
+  #fail(error: Error): void {
+    this.#failed ??= error;
+    for (const waiting of this.#waiting.splice(0)) waiting.reject(this.#failed);
+  }
+
+  #read(chunk: string): void {
+    this.#text += chunk;
+    if (this.#text.length > MAX_REPLY_BYTES) return this.#fail(new Error("Too long a reply."));
+    for (;;) {
+      const end = this.#text.indexOf("\r\n");
+      if (end < 0) return;
+      const line = this.#text.slice(0, end);
+      this.#text = this.#text.slice(end + 2);
+      const parts = /^(\d{3})([ -])(.*)$/.exec(line);
+      if (parts === null) return this.#fail(new Error("The mail server did not answer in SMTP."));
+      this.#lines.push(parts[3] ?? "");
+      if (parts[2] === "-") continue;
+      const reply = { code: Number(parts[1]), lines: this.#lines };
+      this.#lines = [];
+      const waiting = this.#waiting.shift();
+      if (waiting === undefined) this.#ready.push(reply);
+      else waiting.resolve(reply);
+    }
+  }
+}
+
+function opened(socket: Socket, event: "connect" | "secureConnect"): Promise<void> {
+  return new Promise((resolve, reject) => {
+    socket.once(event, () => resolve());
+    socket.once("error", () => reject(new Error("The mail server cannot be reached.")));
+  });
+}
+
+/**
+ * Sends one plain-text mail over SMTP. TLS is checked against the server's
+ * name, and with `starttls` a server that does not offer it is an error, never
+ * a reason to send in the clear.
+ */
+export async function sendSmtpMail(
+  config: SmtpConfig,
+  mail: Mail,
+  options: { readonly now?: Date; readonly ca?: string } = {},
+): Promise<void> {
+  if (/[\r\n<>\s]/.test(mail.to) || /[\r\n]/.test(mail.subject)) {
+    throw new Error("The mail cannot be addressed.");
+  }
+  const trust = options.ca === undefined ? {} : { ca: options.ca };
+  let socket: Socket =
+    config.security === "tls"
+      ? connectTls({ host: config.host, port: config.port, servername: config.host, ...trust })
+      : connectTcp({ host: config.host, port: config.port });
+  const timer = setTimeout(() => socket.destroy(), TIMEOUT_MS);
+  try {
+    let replies = new Replies(socket);
+    await opened(socket, config.security === "tls" ? "secureConnect" : "connect");
+    const expect = async (...codes: ReadonlyArray<number>): Promise<Reply> => {
+      const reply = await replies.next();
+      // The reply's own words may quote the address or the command, so they go nowhere.
+      if (!codes.includes(reply.code)) {
+        throw new Error(`The mail server answered ${String(reply.code)}.`);
+      }
+      return reply;
+    };
+    const say = async (command: string, ...codes: ReadonlyArray<number>): Promise<Reply> => {
+      socket.write(`${command}\r\n`);
+      return await expect(...codes);
+    };
+    await expect(220);
+    let hello = await say("EHLO octant-connect", 250);
+    if (config.security === "starttls") {
+      if (!hello.lines.some((line) => line.toUpperCase() === "STARTTLS")) {
+        throw new Error("The mail server does not offer STARTTLS.");
+      }
+      await say("STARTTLS", 220);
+      if (!replies.detach()) throw new Error("The mail server spoke before TLS.");
+      socket = connectTls({ socket, servername: config.host, ...trust });
+      replies = new Replies(socket);
+      await opened(socket, "secureConnect");
+      hello = await say("EHLO octant-connect", 250);
+    }
+    if (config.user !== undefined && config.password !== undefined) {
+      const methods = hello.lines
+        .find((line) => line.toUpperCase().startsWith("AUTH "))
+        ?.toUpperCase()
+        .split(" ");
+      if (methods?.includes("PLAIN") === true) {
+        const word = Buffer.from(`\0${config.user}\0${config.password}`).toString("base64");
+        await say(`AUTH PLAIN ${word}`, 235);
+      } else if (methods?.includes("LOGIN") === true) {
+        await say("AUTH LOGIN", 334);
+        await say(Buffer.from(config.user).toString("base64"), 334);
+        await say(Buffer.from(config.password).toString("base64"), 235);
+      } else {
+        throw new Error("The mail server offers no sign-in this service knows.");
+      }
+    }
+    await say(`MAIL FROM:<${config.from}>`, 250);
+    await say(`RCPT TO:<${mail.to}>`, 250, 251);
+    await say("DATA", 354);
+    const now = options.now ?? new Date();
+    const domain = config.from.split("@")[1] ?? "localhost";
+    const message = [
+      `From: Octant Connect <${config.from}>`,
+      `To: <${mail.to}>`,
+      `Subject: ${mail.subject}`,
+      `Date: ${now.toUTCString().replace("GMT", "+0000")}`,
+      `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+      "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: base64",
+      "Auto-Submitted: auto-generated",
+      "",
+      ...(Buffer.from(mail.text, "utf8")
+        .toString("base64")
+        .match(/.{1,76}/g) ?? []),
+      ".",
+    ].join("\r\n");
+    await say(message, 250);
+    socket.write("QUIT\r\n");
+  } finally {
+    clearTimeout(timer);
+    socket.end();
+  }
+}
+
+const time = (at: number) => `${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC`;
+
+/** The code mail. It has no link and nothing the asker wrote, so it cannot be made to say anything else. */
+export function codeMail(input: {
+  readonly to: string;
+  readonly code: string;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your Octant Connect code",
+    text: [
+      `Your code is ${input.code.slice(0, 4)} ${input.code.slice(4)}`,
+      "",
+      `Type it in the Octant app that asked for it. It works once, for ten minutes.`,
+      "",
+      `Asked for at ${time(input.at)}, for the Octant Connect at ${new URL(input.address).host}.`,
+      "Give it to nobody. If you did not ask for it, someone else typed your address, and you can ignore this mail.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** Sent after a sign-in. The new app's own name is left out, since whoever signed in chose it. */
+export function signedInMail(input: {
+  readonly to: string;
+  readonly platform: string;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "New sign-in to your Octant Connect",
+    text: [
+      `An app on ${input.platform} signed in at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
+      "",
+      "Signing in opens none of your computers. If this was not you, sign it out under Settings, Octant Connect, and check who can read this mailbox.",
+      "",
+    ].join("\r\n"),
+  };
+}

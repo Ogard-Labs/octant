@@ -15,12 +15,13 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
-import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
+import { buildModelPickerGroups, defaultShellSettings, type PickerGroup } from "@octant/domain";
 import { decodeCodeNativeSessionId, type FirstRunSessionList } from "@octant/contracts";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectHub, connectStatus, signedInAs } from "../connect/connectHub.test-support";
 import { HostPlatformContext } from "../platform";
 import type { DataFolderState } from "../shell/hostBridge";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
@@ -289,6 +290,52 @@ describe("FirstRunOnboarding", () => {
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(helpers.update).not.toHaveBeenCalled();
     expect(memory.change).not.toHaveBeenCalled();
+  });
+
+  it("offers Octant Connect after Computer use, only in a window that may sign the computer in", async () => {
+    const user = userEvent.setup();
+    const { commands, hub, operations } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      answer: (command, status) => ({
+        status: "ok",
+        connect:
+          command.kind === "sync-profile" ? { ...status, profile: { kind: "in-step" } } : status,
+      }),
+    });
+    const local = Object.fromEntries(
+      [
+        "getPrivateListenerStatus",
+        "enablePrivateListener",
+        "restartPrivateListener",
+        "disablePrivateListener",
+        "mintRemotePairingTicket",
+        "listRemotePairingRequests",
+        "approveRemotePairingRequest",
+        "denyRemotePairingRequest",
+        "getRemoteDeviceInventory",
+        "renameRemoteDevice",
+        "revokeRemoteDevice",
+        "revokeAllRemoteDevices",
+      ].map((method) => [method, vi.fn()]),
+    );
+    const connect = {
+      settings: { userProfile: defaultShellSettings().userProfile },
+      onSettingsChange: vi.fn(async () => true),
+    };
+    const paired = mount({ ...readyHandoff(), connect: { ...connect, bridge: hub as never } });
+    await openHandoff(user);
+    expect(screen.queryByText("Octant Connect")).toBeNull();
+    paired.unmount();
+
+    mount({ ...readyHandoff(), connect: { ...connect, bridge: { ...hub, ...local } as never } });
+    await openHandoff(user);
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    // Left closed, it asks nothing of anyone.
+    expect(operations).toEqual([]);
+    await user.click(within(optional).getByText("Octant Connect"));
+    expect(await within(optional).findByText("ada@example.com")).toBeVisible();
+    await user.click(within(optional).getByRole("switch", { name: "Sync my profile" }));
+    expect(commands).toEqual([{ kind: "sync-profile", enabled: true }]);
   });
 
   it("offers moving the data folder under Optional setup only where this desktop may move it", async () => {

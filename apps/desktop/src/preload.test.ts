@@ -45,7 +45,7 @@ describe("desktop preload bridge", () => {
       "requestPairedComputer",
       "setAppUpdateRing",
       "setAutomaticAppUpdateChecks",
-      "setPairedComputerRelay",
+      "setPairedComputerAwayRoute",
       "setPairedComputerRouteOrder",
       "settlePairedComputer",
       "subscribeAppUpdateState",
@@ -63,6 +63,7 @@ describe("desktop preload bridge", () => {
       routeOrder: [lan, origin],
       manualRouteOrder: false,
       offlineRoutes: [lan],
+      away: { route: "connect", entranceKnown: false },
     };
     const invoke = vi.fn(async (channel: string) =>
       channel === IPC_CHANNELS.pairedComputerList ? [computer] : true,
@@ -72,6 +73,9 @@ describe("desktop preload bridge", () => {
       projectWindowCapability,
     );
     expect(await bridge.listPairedComputers?.()).toEqual([computer]);
+    expect(await bridge.setPairedComputerAwayRoute?.(origin, "connect")).toBe(true);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerAwayRoute, origin, "connect");
+    expect(await bridge.setPairedComputerAwayRoute?.(origin, "anywhere" as never)).toBe(false);
     expect(await bridge.setPairedComputerRouteOrder?.(origin, [origin, lan])).toBe(true);
     expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRouteOrder, origin, [
       origin,
@@ -659,7 +663,12 @@ describe("desktop preload bridge", () => {
     const removeListener = vi.fn();
     const bridge = createHostBridge({ invoke, on, removeListener }, projectWindowCapability);
     const sign = vi.fn(async () => ({ signature: "signature", deviceSpki: "spki" }));
-    const stop = bridge.answerPairedComputerRelaySigning?.(sign);
+    const identity = {
+      identityFingerprint: "a".repeat(64),
+      pairingKeyFingerprint: "b".repeat(64),
+    };
+    const identify = vi.fn(async () => identity);
+    const stop = bridge.answerPairedComputerRelaySigning?.(sign, identify);
     const [[channel, receive]] = on.mock.calls as [
       [string, (event: unknown, value: unknown) => void],
     ];
@@ -683,6 +692,17 @@ describe("desktop preload bridge", () => {
     });
     // A request that does not read is never handed to the signer.
     receive({}, { requestId: "r2", origin: 42, payload: "text" });
+    receive({}, { requestId: "r3", origin: "https://100.101.102.103:8443", payload: 42 });
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(identify).not.toHaveBeenCalled();
+    // One without a text to sign asks which pairing it is.
+    receive({}, { requestId: "r4", origin: "https://100.101.102.103:8443" });
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRelaySigned, {
+        requestId: "r4",
+        ...identity,
+      }),
+    );
     expect(sign).toHaveBeenCalledTimes(1);
     stop?.();
     expect(removeListener).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRelaySign, receive);
@@ -1293,7 +1313,7 @@ describe("desktop preload bridge", () => {
       "setAutomaticAppUpdateChecks",
       "setManagedToolAutomaticUpdates",
       "setMenuBarOpenThread",
-      "setPairedComputerRelay",
+      "setPairedComputerAwayRoute",
       "setPairedComputerRouteOrder",
       "setProviderCredential",
       "setQuitShortcutSecondPress",

@@ -18,12 +18,12 @@
 //
 // A computer forgotten while a request is in flight answers nothing.
 //
-// Away from the private network, a computer this app chose to reach through
-// its hub is reached through the hub's relay instead (decision H36): only
-// when the direct connection failed before sending anything, and only with
-// the relay address the computer told this app at home. Main runs the relay
-// and its TLS, held to the same pin; the window signs the hub's admission,
-// and nothing else, with its device key.
+// Away from the private network, a computer this app chose another way to is
+// reached through that relay instead: its public entrance, at the address the
+// computer told this app at home, or the Octant Connect service this app is
+// signed in to. Only when the direct connection failed before sending
+// anything. Main runs the relay and its TLS, held to the same pin; the window
+// signs the relay's admission, and nothing else, with its device key.
 
 import {
   createListenerFetch,
@@ -35,10 +35,8 @@ import {
   relayAddressFromResponse,
   relayRouteFor,
 } from "@octant/client-runtime/paired-host-relay";
-import type {
-  ListenerRelayRoute,
-  RelayAdmissionSignature,
-} from "@octant/client-runtime/relay-tunnel";
+import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
+import type { RelayAdmissionSignature, RelayRoute } from "@octant/client-runtime/relay-tunnel";
 import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
 import {
   HUB_WINDOW_NOTE_HEADER,
@@ -429,11 +427,13 @@ export async function requestPairedComputer(input: {
    * absent, this request never relays.
    */
   readonly admitRelay?: (origin: string, payload: string) => Promise<RelayAdmissionSignature>;
+  /** Starts a connection to that computer through Octant Connect; undefined while not signed in. */
+  readonly openConnect?: (origin: string, hostId: string) => Promise<ConnectOpening | undefined>;
   /** The Node relay transport; replaced only by tests. */
   readonly relayedFetchFor?: (
     origin: string,
     trust: ListenerOriginTrust,
-    route: ListenerRelayRoute,
+    route: RelayRoute,
   ) => ListenerFetch;
 }): Promise<PairedComputerAnswer> {
   const decoded = decodeRequest(input.request, input.pins);
@@ -474,7 +474,7 @@ export async function requestPairedComputer(input: {
           input.pins.rememberTrust(origin, previous, next);
   const relayedFetchFor =
     input.relayedFetchFor ??
-    ((o: string, t: ListenerOriginTrust, route: ListenerRelayRoute) =>
+    ((o: string, t: ListenerOriginTrust, route: RelayRoute) =>
       createRelayedListenerFetch({
         origin: o,
         trust: t,
@@ -483,7 +483,7 @@ export async function requestPairedComputer(input: {
         ...(onTrust === undefined ? {} : { onTrust }),
       }));
   let relayed = false;
-  const admitRelay = input.admitRelay;
+  const { admitRelay, openConnect } = input;
   // A pairing never relays: the computer refuses pairing through its hub, and
   // a computer not yet recorded has no relay choice. The hello does: it is a
   // live session's first call as much as a pairing's.
@@ -516,6 +516,7 @@ export async function requestPairedComputer(input: {
               targetMemberId: hostId,
               admit: (payload) => admitRelay(origin, payload),
             },
+            ...(openConnect === undefined ? {} : { connect: () => openConnect(origin, hostId) }),
           });
           if (route === undefined) return undefined;
           const through = relayedFetchFor(

@@ -45,6 +45,8 @@ export function RemoteSetupGuide(props: {
   readonly servers?: Pick<ShieldServersClient, "read"> | undefined;
   readonly readHostStatus?: (() => Promise<PrivateListenerPublicStatus>) | undefined;
   readonly onContinue: (intent: RemoteSetupIntent) => void;
+  /** Absent in a paired browser, which cannot sign the computer in. */
+  readonly onOpenConnect?: (() => void) | undefined;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -194,6 +196,23 @@ export function RemoteSetupGuide(props: {
                 variant="secondary"
               >
                 {chosen.next}
+              </OctantButton>
+            </SettingRow>
+          )}
+          {props.onOpenConnect === undefined ? null : (
+            <SettingRow
+              description="Reach a paired computer when you are away, through a service you run."
+              label="Octant Connect"
+              scope="host"
+              settingId="remote-setup-connect"
+            >
+              <OctantButton
+                onClick={props.onOpenConnect}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Open Octant Connect
               </OctantButton>
             </SettingRow>
           )}

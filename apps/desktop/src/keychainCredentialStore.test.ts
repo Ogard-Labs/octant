@@ -115,6 +115,22 @@ describe("keychainHelperSpec", () => {
     });
   });
 
+  it("sends an Octant Connect key to its own namespace, named by the sign-in's reference", () => {
+    const spec = keychainHelperSpec(
+      helperPath,
+      { operation: "resolve", providerInstanceId },
+      storeScope,
+      "connect-key",
+    );
+    expect(JSON.parse(spec.stdin)).toEqual({
+      version: 1,
+      storeScope,
+      namespace: "connect-key",
+      credentialRef: providerInstanceId,
+      operation: "resolve",
+    });
+  });
+
   it("passes set credentials through stdin and never process arguments", () => {
     const spec = keychainHelperSpec(
       helperPath,

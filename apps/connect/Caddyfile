@@ -1,0 +1,12 @@
+# No access log: Caddy writes none unless a site asks for one.
+{$CONNECT_DOMAIN} {
+	reverse_proxy connect:4110
+}
+
+share.{$CONNECT_DOMAIN} {
+	reverse_proxy share:4100
+}
+
+content.{$CONNECT_DOMAIN} {
+	reverse_proxy share:4101
+}

@@ -35,6 +35,7 @@ import {
 import { FirstRunSessionImport } from "./FirstRunSessionImport";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
+import { FirstRunConnect, type FirstRunConnectProps } from "./FirstRunConnect";
 import { FirstRunDataFolder } from "./FirstRunDataFolder";
 import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
 import {
@@ -70,6 +71,8 @@ export interface FirstRunOnboardingProps {
   readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
   /** The desktop's data folder requests; absent where this window cannot move the data. */
   readonly dataFolder?: DataFolderBridge | undefined;
+  /** Signing this computer in to Octant Connect; shown only where this window may. */
+  readonly connect?: Omit<FirstRunConnectProps, "track">;
   readonly capabilities?: Omit<FirstTaskCapabilitiesProps, "browser" | "onDismiss">;
   readonly controller: FirstRunOnboardingController;
   readonly readiness: FirstRunReadinessSummary;
@@ -632,6 +635,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                       />
                     ),
                   })}
+              connect={
+                props.connect === undefined ? null : (
+                  <FirstRunConnect {...props.connect} track={track} />
+                )
+              }
               dataFolder={
                 <FirstRunDataFolder
                   move={dataFolderMove}

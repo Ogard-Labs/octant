@@ -14,7 +14,11 @@ import { createHostFederationTransports } from "@octant/client-runtime/host-fede
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import { decodeHostId } from "@octant/contracts/host";
-import type { DiscoverComputersOutcome, PairedComputersBridge } from "../shell/hostBridge";
+import type {
+  DiscoverComputersOutcome,
+  PairedComputersBridge,
+  PairedHostAwayRoute,
+} from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
 import { MoveLinkReview } from "./MoveLinkReview";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
@@ -598,34 +602,87 @@ describe("forgetting a paired computer", () => {
     expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
   });
 
-  it("uses a paired computer’s relay only when the person turns it on", async () => {
-    let enabled = false;
-    const setPairedComputerRelay = vi.fn(async (_origin: string, next: boolean) => {
-      enabled = next;
-      return true;
-    });
+  /** One paired computer whose away choice this app keeps, and what this computer's host says. */
+  function renderAwayChoice(input: {
+    readonly route?: PairedHostAwayRoute;
+    readonly entranceKnown?: boolean;
+    readonly connect?: "signed-in" | "signed-out";
+  }) {
+    let away: { readonly route: PairedHostAwayRoute; readonly entranceKnown: boolean } = {
+      route: input.route ?? "direct",
+      entranceKnown: input.entranceKnown ?? true,
+    };
+    const setPairedComputerAwayRoute = vi.fn(
+      async (_origin: string, route: PairedHostAwayRoute) => {
+        away = { ...away, route };
+        return true;
+      },
+    );
     const bridge = bridgeWith({
-      listPairedComputers: vi.fn(async () => [
-        { ...studio, relayThroughHub: { enabled, addressKnown: true } },
-      ]),
-      setPairedComputerRelay,
+      listPairedComputers: vi.fn(async () => [{ ...studio, away }]),
+      setPairedComputerAwayRoute,
     });
-    renderSection(bridge, undefined);
-    const choice = await screen.findByRole("switch", {
-      name: "Use a relay for Studio Mac when away",
-    });
-    expect(choice.getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByText(/Away: private network only/)).toBeTruthy();
-    await userEvent.click(choice);
-    expect(setPairedComputerRelay).toHaveBeenCalledWith(studio.origin, true);
-    expect(
-      await screen.findByText(/When the computer is out of reach, Octant tries the saved relay/),
-    ).toBeTruthy();
+    const hub =
+      input.connect === undefined
+        ? undefined
+        : {
+            hubAdministrationRequest: vi.fn(async () => ({
+              status: 200,
+              body: {
+                listed: false,
+                reachable: false,
+                remoteAccess: "off",
+                devices: [],
+                profile: { kind: "off" },
+                ...(input.connect === "signed-out"
+                  ? {}
+                  : {
+                      signedIn: {
+                        address: "https://octant.example.com",
+                        email: "ada@example.com",
+                        entryId: "11111111-1111-4111-8111-111111111111",
+                        name: "Laptop",
+                        role: "desktop",
+                        contact: "idle",
+                      },
+                    }),
+              },
+            })),
+          };
+    render(
+      <PairedComputersSettingsSection bridge={bridge} {...(hub === undefined ? {} : { hub })} />,
+    );
+    return setPairedComputerAwayRoute;
+  }
+  const awayChoice = () =>
+    screen.findByRole("combobox", { name: "How to reach Studio Mac when away" });
+
+  it("reaches a paired computer away from home only the way the person chose", async () => {
+    const choose = renderAwayChoice({ connect: "signed-in" });
+    expect(await awayChoice()).toHaveTextContent("Private network only");
+    expect(screen.getByText(/Away: private network only/)).toBeVisible();
+    await userEvent.click(await awayChoice());
+    await userEvent.click(await screen.findByRole("option", { name: "Octant Connect" }));
+    expect(choose).toHaveBeenCalledWith(studio.origin, "connect");
+    expect(await screen.findByText(/Octant tries Octant Connect/)).toBeVisible();
   });
 
-  it("offers no relay choice where the app cannot relay", async () => {
+  it("says to sign in where Octant Connect is chosen and this app is signed out", async () => {
+    renderAwayChoice({ route: "connect", connect: "signed-out" });
+    expect(await screen.findByText(/Sign in under Settings › Octant Connect/)).toBeVisible();
+  });
+
+  it("says when the computer's public entrance is not known yet", async () => {
+    renderAwayChoice({ route: "entrance", entranceKnown: false });
+    expect(await screen.findByText(/Connect directly once to learn/)).toBeVisible();
+    await userEvent.click(await awayChoice());
+    // This window has no computer of its own to sign in, so Connect is not offered.
+    expect(screen.queryByRole("option", { name: "Octant Connect" })).toBeNull();
+  });
+
+  it("offers no away choice where the app cannot relay", async () => {
     renderSection(bridgeWith({ listPairedComputers: vi.fn(async () => [studio]) }), undefined);
     expect(await screen.findByText("Studio Mac")).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

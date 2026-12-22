@@ -614,10 +614,11 @@ deadline and joined owned-process cleanup. The standard Windows vault protects
 the user's account; it does not promise isolation from other programs running
 as that same account.
 
-The desktop backend supplies seven distinct auxiliary stores: replica device
+The desktop backend supplies eleven distinct auxiliary stores: replica device
 keys, replica-store credentials, Canvas public-share secrets, MCP-server
-credentials, desktop-provider credentials, push-platform credentials and SSH
-keys. Their fixed purpose prefixes cannot reach provider targets or one another,
+credentials, desktop-provider credentials, push-platform credentials, SSH keys,
+web-search credentials, thread secrets, cloud-machine credentials and the Octant
+Connect key. Their fixed purpose prefixes cannot reach provider targets or one another,
 including when the same UUID is used. All purposes use the same atomic blob cap;
 a larger auxiliary value is refused without modifying the stored value. There
 is no separate overflow store. The private frame is versioned; an unknown
@@ -625,7 +626,7 @@ version or purpose is refused before any native credential operation. Existing
 provider target names are unchanged; no migration is implied.
 
 Native vault operations serialize across helper processes with one fixed
-user-SID-derived global mutex shared by all eight purposes, families and stores.
+user-SID-derived global mutex shared by all twelve purposes, families and stores.
 The native token supplies the SID, never a caller or environment path. Both new
 and existing objects require that User owner and exactly User plus SYSTEM access,
 with a protected DACL. Coordination waits at most three seconds inside the

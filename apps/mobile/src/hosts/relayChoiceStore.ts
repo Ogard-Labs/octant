@@ -1,5 +1,6 @@
 import { decodeRelayAddress, type RelayAddress } from "@octant/contracts";
-import type { PairedHostRelayChoice } from "@octant/client-runtime";
+import { withPairedHostAwayRoute, type PairedHostRelayChoice } from "@octant/client-runtime";
+import type { PairedHostAwayRoute } from "@octant/contracts/desktop-bridge";
 import type { MobileHostRegistryStorage } from "./HostRegistry";
 
 const STORE_KEY = "octant.mobile.relay-through-hub.v1";
@@ -27,14 +28,14 @@ function decodeFallbackList(
 }
 
 /**
- * This phone's own choice, per paired computer, to reach it through its hub
- * when away (decision H36), and the relay address that computer told the
- * phone on the private network. Off until the person turns it on; the
+ * This phone's own choice, per paired computer, of how to reach it when away:
+ * its public entrance, whose address that computer told the phone on the
+ * private network, or Octant Connect. Neither until the person picks one; the
  * computer's own person still decides whether this phone may come through.
  */
 export interface RelayChoiceStore {
   readonly read: (origin: string) => Promise<PairedHostRelayChoice | undefined>;
-  readonly setEnabled: (origin: string, enabled: boolean) => Promise<void>;
+  readonly setAwayRoute: (origin: string, route: PairedHostAwayRoute) => Promise<void>;
   readonly rememberAddress: (origin: string, address: RelayAddress | undefined) => Promise<void>;
   readonly forget: (origin: string) => Promise<void>;
   /** Hears of every kept change, so a shown choice follows an address learned later. */
@@ -50,7 +51,7 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
       const choices: Record<string, PairedHostRelayChoice> = {};
       for (const [origin, value] of Object.entries(parsed)) {
         if (typeof value !== "object" || value === null) continue;
-        const { enabled, address, fallbacks } = value as Record<string, unknown>;
+        const { enabled, via, address, fallbacks } = value as Record<string, unknown>;
         if (typeof enabled !== "boolean") continue;
         let decoded: RelayAddress | undefined;
         try {
@@ -61,6 +62,7 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
         const decodedFallbacks = decodeFallbackList(fallbacks, decoded?.relayUrl);
         choices[origin] = {
           enabled,
+          ...(via === "connect" ? { via } : {}),
           ...(decoded === undefined ? {} : { address: decoded }),
           ...(decodedFallbacks.length === 0 ? {} : { fallbacks: decodedFallbacks }),
         };
@@ -97,19 +99,15 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
   };
   return {
     read: async (origin) => (await readAll())[origin],
-    setEnabled: (origin, enabled) =>
-      change(origin, (current) => ({
-        enabled,
-        ...(current?.address === undefined ? {} : { address: current.address }),
-        ...(current?.fallbacks === undefined || current.fallbacks.length === 0
-          ? {}
-          : { fallbacks: current.fallbacks }),
-      })),
+    setAwayRoute: (origin, route) =>
+      change(origin, (current) => withPairedHostAwayRoute(current, route)),
     rememberAddress: (origin, address) =>
       change(origin, (current) => {
-        if (address === undefined) {
-          return { enabled: current?.enabled === true };
-        }
+        const chosen = {
+          enabled: current?.enabled === true,
+          ...(current?.via === undefined ? {} : { via: current.via }),
+        };
+        if (address === undefined) return chosen;
         const priorFallbacks = current?.fallbacks ?? [];
         const previousPrimary =
           current?.address !== undefined && current.address.relayUrl !== address.relayUrl
@@ -120,7 +118,7 @@ export function createRelayChoiceStore(storage: MobileHostRegistryStorage): Rela
           address.relayUrl,
         );
         return {
-          enabled: current?.enabled === true,
+          ...chosen,
           address,
           ...(nextFallbacks.length === 0 ? {} : { fallbacks: nextFallbacks }),
         };

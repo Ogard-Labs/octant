@@ -2231,6 +2231,7 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     backend.webSearchCredentials,
     backend.threadSecretCredentials,
     backend.cloudMachineCredentials,
+    backend.connectKeys,
   );
 }
 

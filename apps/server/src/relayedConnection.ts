@@ -1,10 +1,11 @@
-// One connection a paired device made through its hub's device relay
-// (decision H36). The bytes are the device's own TLS to this listener, so they
-// are opened here with the listener's own certificate, never by the hub, and
-// each request then goes through the same remote boundary as one that arrived
-// on the private address. Pairing, listener administration and device
-// changes are refused before any route runs: a device pairs on the private
-// network or by QR, never from the internet.
+// One connection a paired device made through a device relay: a hub's public
+// entrance (decision H36) or the person's Octant Connect. The bytes are the
+// device's own TLS to this listener, so they are opened here with the
+// listener's own certificate, never by the relay, and each request then goes
+// through the same remote boundary as one that arrived on the private address.
+// Pairing, listener administration and device changes are refused before any
+// route runs: a device pairs on the private network or by QR, never from the
+// internet.
 
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";

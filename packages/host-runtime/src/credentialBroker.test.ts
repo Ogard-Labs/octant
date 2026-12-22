@@ -995,6 +995,51 @@ describe("startCredentialBroker", () => {
     }
   });
 
+  it("keeps an Octant Connect key apart from every other credential", async () => {
+    const credentialRef = randomUUID();
+    const others = Array.from({ length: 11 }, memoryStore);
+    const [provider, device, bucket, share, mcp, desktop, push, ssh, search, thread, cloud] =
+      others;
+    const connectKeys = memoryStore();
+    const broker = await startCredentialBroker(
+      provider!,
+      undefined,
+      undefined,
+      device,
+      bucket,
+      share,
+      mcp,
+      desktop,
+      push,
+      undefined,
+      ssh,
+      undefined,
+      search,
+      thread,
+      cloud,
+      connectKeys,
+    );
+    try {
+      const call = async (path: string, body: Record<string, string>, token = broker.token) =>
+        broker.fetchForTest(brokerRequest(broker.url, token, path, { body: JSON.stringify(body) }));
+      const stored = await call("/v1/connect-keys/set", { credentialRef, credential: "a-key" });
+      expect(stored.status).toBe(200);
+      expect(await (await call("/v1/connect-keys/resolve", { credentialRef })).json()).toEqual({
+        credential: "a-key",
+      });
+      expect((await call("/v1/connect-keys/resolve", { credentialRef }, "wrong")).status).toBe(401);
+      expect(await Promise.all(others.map((store) => store.has(credentialRef)))).not.toContain(
+        true,
+      );
+      expect(await (await call("/v1/connect-keys/delete", { credentialRef })).json()).toEqual({
+        deleted: true,
+      });
+      expect(await connectKeys.has(credentialRef)).toBe(false);
+    } finally {
+      await broker.close();
+    }
+  });
+
   it("gives out an SSH key's public line and signs only its logins, never the key", async () => {
     const serverId = randomUUID();
     const sshKeys = memoryStore();

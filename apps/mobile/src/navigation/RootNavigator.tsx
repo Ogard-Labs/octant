@@ -605,6 +605,7 @@ function PairRoute({ navigation, route }: ScreenProps<"pair">) {
     <HostsScreen
       entryMode={route.params.entryMode}
       newDevicesRefreshKey={0}
+      onOpenPage={(page) => navigation.push("settingsTopic", { page })}
       onPaired={() => navigation.popToTop()}
     />
   );
@@ -1380,7 +1381,15 @@ function MobileNavigator(props: RootNavigatorProps) {
   );
   const openPadSubpage = useCallback(
     (
-      name: "settings" | "todos" | "activity" | "archived" | "pair" | "newThread" | "usage",
+      name:
+        | "settings"
+        | "settingsTopic"
+        | "todos"
+        | "activity"
+        | "archived"
+        | "pair"
+        | "newThread"
+        | "usage",
       params?: Record<string, unknown>,
     ) => {
       if (!navigation.isReady()) return;
@@ -1506,6 +1515,7 @@ function MobileNavigator(props: RootNavigatorProps) {
     health,
     transport,
     transports,
+    connect,
   } = useMobileSession();
   const previousTodoHostId = useRef(transport?.hostId);
   const previousTodoHostIdValue = previousTodoHostId.current;
@@ -1626,6 +1636,29 @@ function MobileNavigator(props: RootNavigatorProps) {
     ready,
     wide,
   ]);
+
+  // The app locked while the person read the code in their mail, which closed
+  // every screen; it opens again where the code is typed.
+  const signInReturned = useRef(false);
+  const linked =
+    pendingDeepLinkRow !== undefined ||
+    pendingComputersLink !== undefined ||
+    pendingQuickAction !== undefined ||
+    pendingPromptLink !== undefined;
+  useEffect(() => {
+    if (!ready || signInReturned.current) return;
+    signInReturned.current = true;
+    if (connect === undefined || linked) return;
+    void connect
+      .status()
+      .then(({ signIn }) => {
+        if (signIn === undefined || !navigation.isReady()) return;
+        const params = { page: { kind: "connect" } };
+        if (wide) openPadSubpage("settingsTopic", params);
+        else navigation.navigate("settingsTopic", params);
+      })
+      .catch(() => undefined);
+  }, [connect, linked, navigation, openPadSubpage, ready, wide]);
 
   useEffect(() => {
     if (pendingQuickAction === undefined || !ready) return;

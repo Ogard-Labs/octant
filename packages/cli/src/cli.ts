@@ -28,6 +28,7 @@ import {
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
+import { resolveConnectCliCommand, runConnectCliCommand } from "./connectCommand";
 import {
   resolveHubCliCommand,
   resolveSetupCliCommand,
@@ -171,11 +172,13 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
                   ? HOST_SWITCHES
                   : command === "status"
                     ? ["json"]
-                    : command === "uninstall"
-                      ? ["yes", "remove-data", "json"]
-                      : command === "logs"
-                        ? ["follow"]
-                        : [];
+                    : command === "connect"
+                      ? ["json", "provider"]
+                      : command === "uninstall"
+                        ? ["yes", "remove-data", "json"]
+                        : command === "logs"
+                          ? ["follow"]
+                          : [];
   const flags: Record<string, string | boolean> = {};
   const positional: string[] = [];
   for (let i = 0; i < rest.length; i += 1) {
@@ -749,6 +752,23 @@ export async function runCli(
       }),
     );
   }
+  if (args.command === "connect") {
+    const command = resolveConnectCliCommand(args.positional, args.flags);
+    if (command === undefined) {
+      printUsage(context.identity);
+      return 1;
+    }
+    return await withLocalControlSession(context, (session) =>
+      runConnectCliCommand({
+        command,
+        session,
+        commandName: context.identity.commandName,
+        ask: terminalQuestion(),
+        stdout: process.stdout,
+        stderr: process.stderr,
+      }),
+    );
+  }
   if (args.command === "hub" || args.command === "public" || args.command === "setup") {
     const command =
       args.command === "setup"
@@ -1281,30 +1301,34 @@ const administratorRunner: ServiceCommandRunner = {
     }),
 };
 
+/**
+ * Asks one question on the terminal; undefined when no terminal can answer.
+ * The prompt opens only for the one question and closes at once: a reader
+ * left on stdin while a provider's sign-in owns the terminal would take the
+ * code the person pastes for it (reproduced under a PTY).
+ */
+function terminalQuestion(): ((question: string) => Promise<string | undefined>) | undefined {
+  if (process.stdin.isTTY !== true) return undefined;
+  return async (question) => {
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    const closed = new Promise<undefined>((resolve) =>
+      prompt.once("close", () => resolve(undefined)),
+    );
+    try {
+      return await Promise.race([prompt.question(question), closed]);
+    } finally {
+      prompt.close();
+    }
+  };
+}
+
 /** `octant account`: a question needs a terminal; sign-in runs the provider's CLI on it. */
 async function runAccountFlow(context: CliContext, command: AccountCliCommand): Promise<number> {
-  // The prompt opens only for the one question and closes at once: a reader
-  // left on stdin while the provider's sign-in owns the terminal would take
-  // the code the person pastes for it (reproduced under a PTY).
-  const ask =
-    process.stdin.isTTY === true
-      ? async (question: string): Promise<string | undefined> => {
-          const prompt = createInterface({ input: process.stdin, output: process.stdout });
-          const closed = new Promise<undefined>((resolve) =>
-            prompt.once("close", () => resolve(undefined)),
-          );
-          try {
-            return await Promise.race([prompt.question(question), closed]);
-          } finally {
-            prompt.close();
-          }
-        }
-      : undefined;
   return await withLocalControlSession(context, (session) =>
     runAccountCliCommand({
       command,
       session,
-      ask,
+      ask: terminalQuestion(),
       run: (binary, args, env) =>
         new Promise((resolve, reject) => {
           const child = spawn(binary, [...args], { stdio: "inherit", env });
@@ -1596,6 +1620,8 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "setup offer <computer-id> plugin <catalog-id> <entry-id> <sha256:digest>" },
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
+  { octant: "connect sign-in <address> [--email <email> | --provider]" },
+  { octant: "connect status [--json] | reach on|off | allow|forget <device-id> | sign-out" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

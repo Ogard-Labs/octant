@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
 // Password and owner-secret hashing is intentionally slow, and the password
@@ -29,6 +29,10 @@ import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canv
 import { CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION } from "@octant/contracts/canvas-share";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
+import {
+  connectSharePassPayload,
+  formatConnectSharePass,
+} from "@octant/domain/octant-connect-policy";
 import { renderDesignFramePage } from "./frames.ts";
 import { ShareStore } from "./store.ts";
 import { runTakedown } from "./takedown.ts";
@@ -312,6 +316,53 @@ describe("share service", () => {
         hashing.mockRestore();
       }
     }
+  });
+
+  test("beside Octant Connect, creates a link only with a pass for that link", async () => {
+    const connectPassKey = "k".repeat(43);
+    start({ connectPassKey });
+    const ownerSecret = "p".repeat(43);
+    const shareId = createHash("sha256")
+      .update("octant-canvas-public-share-id-v1\0" + ownerSecret)
+      .digest()
+      .subarray(0, 16)
+      .toString("base64url");
+    const owned = createBody(undefined, {
+      kind: "canvas-public-share-owned-create",
+      shareId,
+      ownerSecret,
+    });
+    const passFor = (id: string, expiresAt = now + 60_000, origin = service?.publicUrl ?? "") =>
+      formatConnectSharePass(
+        { shareId: id, expiresAt },
+        createHmac("sha256", connectPassKey)
+          .update(connectSharePassPayload({ shareId: id, shareOrigin: origin, expiresAt }))
+          .digest("base64url"),
+      );
+    const send = async (body: unknown, pass?: string) =>
+      await fetch(`${service?.publicUrl}/api/v1/shares`, {
+        method: "POST",
+        headers: pass === undefined ? {} : { "octant-connect-pass": pass },
+        body: JSON.stringify(body),
+      });
+    for (const [body, pass] of [
+      [owned, undefined],
+      [owned, "made-up"],
+      [owned, passFor("s".repeat(22))],
+      [owned, passFor(shareId, now)],
+      [owned, passFor(shareId, now + 3_600_000)],
+      [owned, passFor(shareId, undefined, "https://other.example.com")],
+      [createBody(), passFor(shareId)],
+    ] as const) {
+      expect((await send(body, pass)).status).toBe(403);
+    }
+    expect((await send(owned, passFor(shareId))).status).toBe(201);
+    // Changing and ending a link stay with whoever holds its owner secret.
+    const revoked = await fetch(`${service?.publicUrl}/api/v1/shares/${shareId}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${ownerSecret}` },
+    });
+    expect(revoked.status).toBe(200);
   });
 
   test("replays an owned create without changing its receipt, payload or protected terms", async () => {

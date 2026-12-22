@@ -24,7 +24,7 @@ interface LookupSlot {
  * Asks each connected computer where its hub's relay is. It answers only on
  * the private network, so a lookup through the relay is refused and changes
  * nothing. A computer is asked when its connection becomes ready, every ten
- * minutes while it stays so, and when the person turns its relay switch on:
+ * minutes while it stays so, and when the person picks its public entrance:
  * its own person may have allowed the phone only after an earlier lookup
  * answered unavailable, and a phone that leaves home without the address
  * cannot learn it there.
@@ -38,7 +38,7 @@ export function createRelayAddressLookup(input: {
   /** Keeps the private addresses a computer says it serves, asked at the same moments. */
   readonly rememberRoutes?: (origin: string, routes: ReadonlyArray<string>) => Promise<void>;
 }): {
-  /** The choices, with turning one on asking that computer at once. */
+  /** The choices, with picking an entrance asking that computer at once. */
   readonly choices: RelayChoiceStore;
   /** Looks up on each new connection and on a timer; returns the stop. */
   readonly start: () => () => void;
@@ -81,9 +81,9 @@ export function createRelayAddressLookup(input: {
   return {
     choices: {
       ...input.choices,
-      setEnabled: async (origin, enabled) => {
-        await input.choices.setEnabled(origin, enabled);
-        if (!enabled) return;
+      setAwayRoute: async (origin, route) => {
+        await input.choices.setAwayRoute(origin, route);
+        if (route !== "entrance") return;
         for (const slot of input.hub.slots()) {
           if (slot.registration.origin === origin) ask(slot);
         }

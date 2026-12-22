@@ -185,7 +185,8 @@ folder** once first run is back in view.
 
 ## Optional capability card in Your first task
 
-On **Your first thread**, **Computer use** comes first under **Optional setup**.
+On **Your first thread**, **Computer use** comes first under **Optional setup**,
+with [Octant Connect](#first-run) after it where the window offers it.
 It stays visible when **Memory and capabilities** is closed or the
 **Explore capabilities** card is dismissed.
 That disclosure starts closed and holds the memory explanation and the card.
@@ -1550,6 +1551,14 @@ Updates. Each disclosure is a fold with a leading chevron. Opening one keeps
 its siblings and their selections intact. **Computer use** shows the current
 desktop status; opened, it shows the same guided permissions and working test
 as Settings. Merely opening it requests no access. Progress survives relaunch.
+
+**Octant Connect** follows Computer use, in a window on the computer itself; a
+paired browser and the managed Nightly do not show it. Opened, it asks for the
+address of the service the person runs, then for a sign-in, then offers the same
+switches as Settings: show this computer on the list, reach it through Connect,
+and sync the profile. Nothing is contacted before the person continues from the
+address, and closed it says nothing about signing in. The rules are in
+[Octant Connect](octant-connect.md#where-it-appears).
 
 **Personalize Octant** offers theme mode, UI font and size, density and a live
 sample. Changes use the usual appearance settings and settle before setup

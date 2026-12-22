@@ -1,3 +1,5 @@
+import type { ConnectRelayRoute } from "@octant/client-runtime/connect-tunnel";
+import type { RelayRoute } from "@octant/client-runtime/relay-tunnel";
 import { EventEmitter } from "node:events";
 import { PairedBrowserStreams } from "./pairedBrowserStreams";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -953,7 +955,7 @@ describe("reaching a paired computer on another of its addresses", () => {
           return Response.json({ origins: [ORIGIN, LAN] });
         },
       });
-    await refresh(() => pins.setRelayChoice(ORIGIN, true));
+    await refresh(() => pins.setAwayRoute(ORIGIN, "entrance"));
     expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, LAN]);
     expect(pins.relayFor(ORIGIN)?.enabled).toBe(true);
     await refresh(() => pins.record({ origin: ORIGIN, displayName: "New pairing", pin: PIN }));
@@ -1076,7 +1078,7 @@ describe("reaching a paired computer on another of its addresses", () => {
   });
 });
 
-describe("reaching a paired computer through its hub when away", () => {
+describe("reaching a paired computer when away", () => {
   const HOST = "22222222-2222-4222-8222-222222222222";
   const HUB = "11111111-1111-4111-8111-111111111111";
   const RELAY_URL = "wss://hub.example.com/relay/v1";
@@ -1094,11 +1096,13 @@ describe("reaching a paired computer through its hub when away", () => {
     });
     const relayed = vi.fn<typeof globalThis.fetch>(async () => Response.json({ relayed: true }));
     const routes: Array<{ url: string; targetMemberId: string; hubMemberId?: string }> = [];
+    const connects: ConnectRelayRoute[] = [];
     const admitted: string[] = [];
     return {
       direct,
       relayed,
       routes,
+      connects,
       admitted,
       options: (pins: PairedComputerPins) => ({
         pins,
@@ -1107,11 +1111,11 @@ describe("reaching a paired computer through its hub when away", () => {
           admitted.push(payload);
           return ADMISSION;
         },
-        relayedFetchFor: (
-          _origin: string,
-          _trust: unknown,
-          route: { url: string; targetMemberId: string; hubMemberId?: string },
-        ) => {
+        relayedFetchFor: (_origin: string, _trust: unknown, route: RelayRoute) => {
+          if ("open" in route) {
+            connects.push(route);
+            return relayed;
+          }
           routes.push({
             url: route.url,
             targetMemberId: route.targetMemberId,
@@ -1136,7 +1140,7 @@ describe("reaching a paired computer through its hub when away", () => {
       enabled: false,
       address: { hubMemberId: HUB, relayUrl: RELAY_URL },
     });
-    expect(pins.list()[0]?.relayThroughHub).toEqual({ enabled: false, addressKnown: true });
+    expect(pins.list()[0]?.away).toEqual({ route: "direct", entranceKnown: true });
   });
 
   it("never relays while this app's choice for that computer is off", async () => {
@@ -1158,7 +1162,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    expect(pins.setRelayChoice(ORIGIN, true)).toBe(true);
+    expect(pins.setAwayRoute(ORIGIN, "entrance")).toBe(true);
     const scene = away();
     const answer = await requestPairedComputer({ request: hello, ...scene.options(pins) });
     expect(answer.status).toBe("answered");
@@ -1174,7 +1178,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     const scene = away();
     scene.direct.mockImplementation(async () => {
       throw new ListenerUnreachable("reach");
@@ -1200,7 +1204,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     const scene = away();
     scene.relayed.mockImplementation(async () =>
       Response.json({ status: "available", hubMemberId: HUB, relayUrl: "wss://other/relay/v1" }),
@@ -1218,7 +1222,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     const scene = away();
     await requestPairedComputer({
       request: { origin: ORIGIN, method: "POST", path: "/api/remote/pairing", body: "{}" },
@@ -1233,7 +1237,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     return pins;
   }
 
@@ -1256,7 +1260,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     const origins = [ORIGIN, OTHER_ORIGIN];
     pins.rememberRoutes(ORIGIN, origins);
     const request = { origin: OTHER_ORIGIN, method: "GET", path: "/api/remote/routes" };
@@ -1283,8 +1287,8 @@ describe("reaching a paired computer through its hub when away", () => {
     const scene = away();
     const send = () => requestPairedComputer({ request: hello, ...scene.options(pins) });
     await send();
-    pins.setRelayChoice(ORIGIN, false);
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "direct");
+    pins.setAwayRoute(ORIGIN, "entrance");
     await send();
     expect(scene.direct).toHaveBeenCalledTimes(2);
     pins.rememberRelayAddress(
@@ -1299,7 +1303,7 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: "wss://other.example.com/relay/v1" }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     await send();
     expect(scene.direct).toHaveBeenCalledTimes(4);
   });
@@ -1327,11 +1331,46 @@ describe("reaching a paired computer through its hub when away", () => {
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
     );
-    pins.setRelayChoice(ORIGIN, true);
+    pins.setAwayRoute(ORIGIN, "entrance");
     expect(new PairedComputerPins(path).relayFor(ORIGIN)).toEqual({
       enabled: true,
       address: { hubMemberId: HUB, relayUrl: RELAY_URL },
     });
+  });
+
+  it("goes through Octant Connect, and never the entrance, once the person chose Connect", async () => {
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const saved = new PairedComputerPins(path);
+    saved.record({ origin: ORIGIN, displayName: "Studio Mac", pin: PIN, hostId: HOST });
+    expect(saved.setAwayRoute(ORIGIN, "connect")).toBe(true);
+    // The entrance's address arrives later and takes nothing over.
+    saved.rememberRelayAddress(
+      ORIGIN,
+      decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
+    );
+    const pins = new PairedComputerPins(path);
+    expect(pins.list()[0]?.away).toEqual({ route: "connect", entranceKnown: true });
+
+    const scene = away();
+    const opening = { address: "https://octant.example.com", hello: "signed" };
+    const openConnect = vi.fn(async () => opening);
+    const answer = await requestPairedComputer({
+      request: hello,
+      ...scene.options(pins),
+      openConnect,
+    });
+    expect(answer).toMatchObject({ status: "answered", relayed: true });
+    expect(scene.direct).toHaveBeenCalledTimes(1);
+    expect(scene.routes).toEqual([]);
+    expect(scene.connects.map((route) => route.hostId)).toEqual([HOST]);
+    // Nothing is asked of the host until the relay is opened.
+    expect(openConnect).not.toHaveBeenCalled();
+    expect(await scene.connects[0]?.open()).toEqual(opening);
+    expect(openConnect).toHaveBeenCalledWith(ORIGIN, HOST);
+
+    pins.setAwayRoute(ORIGIN, "entrance");
+    await requestPairedComputer({ request: hello, ...scene.options(pins), openConnect });
+    expect(scene.routes).toHaveLength(1);
   });
 
   it("allows POST /api/providers/commands with room for slow provider CLI updates", async () => {

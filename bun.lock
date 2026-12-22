@@ -13,6 +13,20 @@
         "vitest": "catalog:",
       },
     },
+    "apps/connect": {
+      "name": "@octant/connect",
+      "bin": {
+        "octant-connect": "src/admin.ts",
+      },
+      "dependencies": {
+        "@octant/contracts": "workspace:*",
+        "@octant/domain": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "apps/desktop": {
       "name": "@octant/desktop",
       "dependencies": {
@@ -848,6 +862,8 @@
     "@octant/cli": ["@octant/cli@workspace:packages/cli"],
 
     "@octant/client-runtime": ["@octant/client-runtime@workspace:packages/client-runtime"],
+
+    "@octant/connect": ["@octant/connect@workspace:apps/connect"],
 
     "@octant/contracts": ["@octant/contracts@workspace:packages/contracts"],
 

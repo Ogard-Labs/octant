@@ -11,8 +11,11 @@
  */
 
 import {
+  CONNECT_HOST_ROUTES,
   decodeConfirmNewMembersRequest,
   decodeComputerLinkCommand,
+  decodeConnectHostCommand,
+  decodeConnectHostLookRequest,
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
@@ -401,6 +404,20 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     path: "/api/desktop/hub/sign-in/check",
     decodeBody: decodeHubSignInDecisionRequest,
   },
+  // Octant Connect, as this computer's own host holds it. Opening a connection
+  // to another computer is main's alone, so it is not offered here.
+  "connect-status": { method: "GET", path: CONNECT_HOST_ROUTES.status },
+  "connect-look": {
+    method: "POST",
+    path: CONNECT_HOST_ROUTES.look,
+    decodeBody: decodeConnectHostLookRequest,
+  },
+  "connect-command": {
+    method: "POST",
+    path: CONNECT_HOST_ROUTES.command,
+    decodeBody: decodeConnectHostCommand,
+  },
+  "connect-account": { method: "GET", path: CONNECT_HOST_ROUTES.account },
 } as const satisfies Readonly<Record<string, HubAdministrationRoute>>;
 
 export type HubAdministrationOperation = keyof typeof HUB_ADMINISTRATION_OPERATIONS;

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Octant Connect</title>
+    <link rel="stylesheet" href="/page.css" />
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Octant Connect</h1>
+      <p id="notice" role="status" aria-live="polite"></p>
+
+      <section id="ask" hidden>
+        <p>Sign in to see your computers and apps, and to sign one out.</p>
+        <form id="email-form">
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="email" required maxlength="254" />
+          <button type="submit">Continue</button>
+        </form>
+        <button id="provider" type="button" hidden></button>
+      </section>
+
+      <section id="enter" hidden>
+        <form id="code-form">
+          <label for="code">Code</label>
+          <input
+            id="code"
+            autocomplete="one-time-code"
+            required
+            maxlength="40"
+            spellcheck="false"
+          />
+          <button type="submit">Sign in</button>
+        </form>
+        <button id="again" type="button">Start again</button>
+      </section>
+
+      <section id="account" hidden>
+        <p id="who"></p>
+        <ul id="entries"></ul>
+        <p>
+          Signing an app out ends its connections through Octant Connect. It stays paired with each
+          computer until you revoke it there.
+        </p>
+        <button id="all" type="button">Sign out everything</button>
+      </section>
+      <noscript><p>This page needs JavaScript to sign its requests.</p></noscript>
+    </main>
+  </body>
+</html>

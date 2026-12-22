@@ -4,10 +4,11 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
  * How the person using this host wants to be shown and addressed.
  *
- * Every field is optional and locally owned. Octant has no account, so a
- * profile authenticates nothing, authorizes nothing, and is never sent
- * anywhere: it exists so threads, commits, and shared surfaces can name a
- * human instead of a placeholder. An empty profile is a valid profile.
+ * Every field is optional and locally owned. A profile authenticates nothing
+ * and authorizes nothing: it exists so threads, commits, and shared surfaces
+ * can name a human instead of a placeholder. It leaves this computer only for
+ * the person's own Octant Connect, once they turn on Sync my profile there. An
+ * empty profile is a valid profile.
  */
 /**
  * Upper bounds on the two typed fields, in characters.

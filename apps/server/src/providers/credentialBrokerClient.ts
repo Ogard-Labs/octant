@@ -148,6 +148,17 @@ export function makeCloudMachineCredentialBrokerClient(
   return makeBrokerCredentialClient(options, "/v1/cloud-machine-credentials/", "credentialRef");
 }
 
+/**
+ * The key this host signs its Octant Connect requests with, through the
+ * broker's own routes for it, keyed by the sign-in's key reference. It sits
+ * apart from every other credential, so none can stand in for it.
+ */
+export function makeConnectKeyBrokerClient(
+  options: CredentialBrokerClientOptions,
+): ProviderCredentialStore {
+  return makeBrokerCredentialClient(options, "/v1/connect-keys/", "credentialRef");
+}
+
 function makeBrokerCredentialClient(
   options: CredentialBrokerClientOptions,
   routePrefix:
@@ -160,7 +171,8 @@ function makeBrokerCredentialClient(
     | "/v1/push-platform-credentials/"
     | "/v1/web-search-credentials/"
     | "/v1/thread-secret-credentials/"
-    | "/v1/cloud-machine-credentials/",
+    | "/v1/cloud-machine-credentials/"
+    | "/v1/connect-keys/",
   field: "providerInstanceId" | "instanceId" | "credentialRef" | "secretId",
 ): ProviderCredentialStore {
   const fetch = options.fetch ?? globalThis.fetch;

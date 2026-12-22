@@ -3,10 +3,13 @@ import type { StableHostId } from "@octant/contracts/remote-access";
 import { describe, expect, it, vi } from "vitest";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
 import {
+  createPairingIdentifier,
   createRelayAdmissionSigner,
   createRelayFallbackFetch,
   relayRouteFor,
+  pairedHostAwayRoute,
   relayRoutesFor,
+  withPairedHostAwayRoute,
 } from "./pairedHostRelay";
 import { parseRelayAdmissionPayload } from "./relayTunnel";
 
@@ -128,7 +131,10 @@ describe("reaching a paired host through the hub", () => {
       choice: { enabled: true, address: ADDRESS, fallbacks: [ADDRESS, standby] },
       signer: { targetMemberId: HOST, admit },
     });
-    expect(routes.map((route) => route.url)).toEqual([ADDRESS.relayUrl, standby.relayUrl]);
+    expect(routes.map((route) => ("url" in route ? route.url : route.hostId))).toEqual([
+      ADDRESS.relayUrl,
+      standby.relayUrl,
+    ]);
 
     const direct = fetchOf(() => Promise.reject(new ListenerUnreachable()));
     const primaryRelay = fetchOf(() => Promise.reject(new ListenerUnreachable()));
@@ -186,8 +192,8 @@ describe("the device key's signer for the relay", () => {
       "sign",
       "verify",
     ]);
-    const signer = createRelayAdmissionSigner({
-      findByOrigin: async (origin) =>
+    const store = {
+      findByOrigin: async (origin: string) =>
         origin === ORIGIN
           ? {
               keyId: "key",
@@ -196,12 +202,16 @@ describe("the device key's signer for the relay", () => {
               deviceId: "device",
               credentialGeneration: 1,
               hostKeyFingerprint: "f".repeat(64),
-              listenerTrust: { current: { kind: "pinned", pin: "sha256-pin" } },
+              listenerTrust: { current: { kind: "pinned" as const, pin: "sha256-pin" } },
             }
           : undefined,
-      get: async (keyId) => (keyId === "key" ? keyPair : undefined),
-    });
-    return { signer, keyPair };
+      get: async (keyId: string) => (keyId === "key" ? keyPair : undefined),
+    };
+    return {
+      signer: createRelayAdmissionSigner(store),
+      identify: createPairingIdentifier(store),
+      keyPair,
+    };
   }
 
   it("signs the exact admission text for the host the origin is paired with", async () => {
@@ -241,5 +251,50 @@ describe("the device key's signer for the relay", () => {
     ]) {
       expect(await signer(request), JSON.stringify(request.payload)).toBeUndefined();
     }
+  });
+
+  it("signs a host's question through Octant Connect, for that host alone", async () => {
+    const { signer } = await signerFor(HOST);
+    const question = (hostId: string, address = "https://octant.example.com") =>
+      `octant/connect-device/v1|${CHALLENGE}|${hostId}|${address}|${HUB}`;
+    expect(await signer({ origin: ORIGIN, payload: question(HOST) })).toMatchObject({
+      deviceSpki: expect.stringMatching(/^[A-Za-z0-9_-]{80,}$/),
+    });
+    expect(await signer({ origin: ORIGIN, payload: question(HUB) })).toBeUndefined();
+    expect(await signer({ origin: ORIGIN, payload: `${question(HOST)}|x` })).toBeUndefined();
+  });
+
+  it("names a pairing by two public digests", async () => {
+    const { identify, keyPair } = await signerFor(HOST);
+    const spki = await crypto.subtle.exportKey("spki", keyPair.publicKey);
+    const digest = Buffer.from(await crypto.subtle.digest("SHA-256", spki)).toString("hex");
+    expect(await identify(ORIGIN)).toEqual({
+      identityFingerprint: "f".repeat(64),
+      pairingKeyFingerprint: digest,
+    });
+    expect(await identify("https://other.tail1234.ts.net:8443")).toBeUndefined();
+  });
+});
+
+describe("the choice of how a device reaches a host when away", () => {
+  const admit = async () => ({ signature: "sig", deviceSpki: "spki" });
+  const signer = { targetMemberId: HOST, admit };
+  const connect = async () => undefined;
+
+  it("holds one way at a time, and remembers the entrance's address through it", () => {
+    let choice = withPairedHostAwayRoute({ enabled: false, address: ADDRESS }, "connect");
+    expect(pairedHostAwayRoute(choice)).toBe("connect");
+    expect(relayRoutesFor({ choice, signer, connect })).toEqual([
+      { hostId: HOST, open: connect, admit },
+    ]);
+    // An app that cannot use Connect goes no other way instead.
+    expect(relayRoutesFor({ choice, signer })).toEqual([]);
+    choice = withPairedHostAwayRoute(choice, "entrance");
+    expect(pairedHostAwayRoute(choice)).toBe("entrance");
+    expect(relayRoutesFor({ choice, signer, connect })).toMatchObject([{ url: ADDRESS.relayUrl }]);
+    choice = withPairedHostAwayRoute(choice, "direct");
+    expect(pairedHostAwayRoute(choice)).toBe("direct");
+    expect(relayRoutesFor({ choice, signer, connect })).toEqual([]);
+    expect(pairedHostAwayRoute(undefined)).toBe("direct");
   });
 });

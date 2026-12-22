@@ -1,0 +1,581 @@
+import { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type {
+  ConnectListedComputer,
+  ConnectPlatform,
+  ConnectRegistration,
+  ConnectRole,
+  ConnectSignInMethod,
+} from "@octant/contracts/octant-connect";
+import type { UserProfile } from "@octant/contracts/user-profile";
+import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
+import { keyFingerprint, sha256Hex } from "./keys.ts";
+import type { Clock } from "./limits.ts";
+
+const SCHEMA_VERSION = 1;
+const SERVER_CODE_LIFETIME_MS = 10 * 60 * 1000;
+/** Far more than one person has; it only keeps a taken-over mailbox from filling the disk. */
+const ENTRIES_PER_ACCOUNT = 100;
+const LAST_USED_STEP_MS = 60_000;
+
+const TABLES = `
+  CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS listed_addresses (
+    email TEXT PRIMARY KEY, added_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS accounts (
+    account_id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS provider_links (
+    link_id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    issuer TEXT NOT NULL, subject TEXT NOT NULL, name TEXT NOT NULL, linked_at INTEGER NOT NULL,
+    UNIQUE (issuer, subject)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS entries (
+    entry_id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    key_fingerprint TEXT NOT NULL UNIQUE, public_key TEXT NOT NULL,
+    name TEXT NOT NULL, platform TEXT NOT NULL, role TEXT NOT NULL,
+    signed_in_at INTEGER NOT NULL, signed_in_by TEXT NOT NULL,
+    provider_link_id TEXT REFERENCES provider_links(link_id) ON DELETE CASCADE,
+    last_used_at INTEGER NOT NULL,
+    host_id TEXT, identity_fingerprint TEXT
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS entries_by_account ON entries(account_id);
+  CREATE TABLE IF NOT EXISTS profiles (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, profile TEXT, updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS server_codes (
+    email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
+  ) STRICT;
+`;
+
+/** What a restore brings back. Keys and codes are left out on purpose. */
+const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
+const ALL_DATA_TABLES = ["entries", "server_codes", ...[...RESTORED_TABLES].reverse()] as const;
+
+export interface StoredEntry {
+  readonly entryId: string;
+  readonly accountId: string;
+  readonly email: string;
+  readonly publicKey: string;
+  readonly keyFingerprint: string;
+  readonly name: string;
+  readonly platform: ConnectPlatform;
+  readonly role: ConnectRole;
+  readonly signedInAt: number;
+  readonly signedInBy: ConnectSignInMethod;
+  readonly lastUsedAt: number;
+  readonly computer: ConnectListedComputer | undefined;
+}
+
+export interface StoredProviderLink {
+  readonly linkId: string;
+  readonly accountId: string;
+  readonly email: string;
+  readonly name: string;
+  readonly linkedAt: number;
+}
+
+interface EntryRow {
+  readonly entry_id: string;
+  readonly account_id: string;
+  readonly email: string;
+  readonly public_key: string;
+  readonly key_fingerprint: string;
+  readonly name: string;
+  readonly platform: string;
+  readonly role: string;
+  readonly signed_in_at: number;
+  readonly signed_in_by: string;
+  readonly last_used_at: number;
+  readonly host_id: string | null;
+  readonly identity_fingerprint: string | null;
+}
+
+const ENTRY_COLUMNS = `entries.*, accounts.email AS email
+  FROM entries
+  JOIN accounts ON accounts.account_id = entries.account_id
+  JOIN listed_addresses ON listed_addresses.email = accounts.email`;
+
+function entryOf(row: EntryRow): StoredEntry {
+  return {
+    entryId: row.entry_id,
+    accountId: row.account_id,
+    email: row.email,
+    publicKey: row.public_key,
+    keyFingerprint: row.key_fingerprint,
+    name: row.name,
+    platform: row.platform as ConnectPlatform,
+    role: row.role as ConnectRole,
+    signedInAt: row.signed_in_at,
+    signedInBy: row.signed_in_by as ConnectSignInMethod,
+    lastUsedAt: row.last_used_at,
+    computer:
+      row.host_id === null || row.identity_fingerprint === null
+        ? undefined
+        : {
+            hostId: row.host_id as ConnectListedComputer["hostId"],
+            identityFingerprint: row.identity_fingerprint,
+          },
+  };
+}
+
+export type RestoreOutcome =
+  | { readonly status: "restored"; readonly accounts: number }
+  | { readonly status: "refused"; readonly reason: string };
+
+/**
+ * Everything the service keeps, in one SQLite file the service and its
+ * commands open side by side. An entry is read only while its address is on
+ * the list and it was used within 90 days, whoever asks for it.
+ */
+export class ConnectStore {
+  readonly #db: Database;
+  readonly #clock: Clock;
+
+  constructor(dataDir: string, clock: Clock = Date.now) {
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const path = join(dataDir, "connect.sqlite");
+    const fresh = !existsSync(path);
+    this.#db = new Database(path, { create: true, strict: true });
+    if (fresh) chmodSync(path, 0o600);
+    this.#clock = clock;
+    this.#db.exec("PRAGMA journal_mode = WAL");
+    this.#db.exec("PRAGMA busy_timeout = 5000");
+    this.#db.exec("PRAGMA foreign_keys = ON");
+    this.#db.exec("PRAGMA secure_delete = ON");
+    const version = this.#db.query<{ user_version: number }, []>("PRAGMA user_version").get();
+    if ((version?.user_version ?? 0) > SCHEMA_VERSION) {
+      this.#db.close();
+      throw new Error("This data was written by a newer Octant Connect. Update the service.");
+    }
+    this.#db.exec(TABLES);
+    this.#db.exec(`PRAGMA user_version = ${String(SCHEMA_VERSION)}`);
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  /** Changes when another process wrote, so the service notices its commands. */
+  outsideVersion(): number {
+    return (
+      this.#db.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version ?? 0
+    );
+  }
+
+  // The list of addresses that may sign in.
+
+  /** Adds the setup's first address, once in the life of this data. */
+  seed(email: string | undefined): void {
+    if (email === undefined) return;
+    this.#db.transaction(() => {
+      const seeded = this.#db.query("SELECT 1 FROM meta WHERE key = 'seeded'").get() !== null;
+      if (seeded) return;
+      this.#db.query("INSERT INTO meta (key, value) VALUES ('seeded', '1')").run();
+      this.addAddress(email);
+    })();
+  }
+
+  addresses(): ReadonlyArray<string> {
+    return this.#db
+      .query<{ email: string }, []>("SELECT email FROM listed_addresses ORDER BY email")
+      .all()
+      .map((row) => row.email);
+  }
+
+  addAddress(email: string): boolean {
+    return (
+      this.#db
+        .query("INSERT OR IGNORE INTO listed_addresses (email, added_at) VALUES (?, ?)")
+        .run(email, this.#clock()).changes > 0
+    );
+  }
+
+  /** Takes an address off the list and signs its account out, so adding it again brings no key back. */
+  removeAddress(email: string): boolean {
+    return this.#db.transaction(() => {
+      this.signOutAddress(email);
+      this.#db.query("DELETE FROM server_codes WHERE email = ?").run(email);
+      return this.#db.query("DELETE FROM listed_addresses WHERE email = ?").run(email).changes > 0;
+    })();
+  }
+
+  isListed(email: string): boolean {
+    return this.#db.query("SELECT 1 FROM listed_addresses WHERE email = ?").get(email) !== null;
+  }
+
+  // Accounts and provider links.
+
+  hasAccount(email: string): boolean {
+    return this.#accountId(email) !== undefined;
+  }
+
+  #accountId(email: string): string | undefined {
+    return this.#db
+      .query<{ account_id: string }, [string]>("SELECT account_id FROM accounts WHERE email = ?")
+      .get(email)?.account_id;
+  }
+
+  #accountFor(email: string): string {
+    const held = this.#accountId(email);
+    if (held !== undefined) return held;
+    const accountId = randomUUID();
+    this.#db
+      .query("INSERT INTO accounts (account_id, email, created_at) VALUES (?, ?, ?)")
+      .run(accountId, email, this.#clock());
+    return accountId;
+  }
+
+  deleteAccount(email: string): boolean {
+    return this.#db.query("DELETE FROM accounts WHERE email = ?").run(email).changes > 0;
+  }
+
+  providerLink(issuer: string, subject: string): StoredProviderLink | undefined {
+    const row = this.#db
+      .query<
+        { link_id: string; account_id: string; email: string; name: string; linked_at: number },
+        [string, string]
+      >(
+        `SELECT provider_links.*, accounts.email AS email FROM provider_links
+         JOIN accounts ON accounts.account_id = provider_links.account_id
+         WHERE issuer = ? AND subject = ?`,
+      )
+      .get(issuer, subject);
+    return row === null
+      ? undefined
+      : {
+          linkId: row.link_id,
+          accountId: row.account_id,
+          email: row.email,
+          name: row.name,
+          linkedAt: row.linked_at,
+        };
+  }
+
+  providerLinks(accountId: string): ReadonlyArray<{
+    readonly linkId: string;
+    readonly name: string;
+    readonly linkedAt: number;
+  }> {
+    return this.#db
+      .query<{ link_id: string; name: string; linked_at: number }, [string]>(
+        "SELECT link_id, name, linked_at FROM provider_links WHERE account_id = ? ORDER BY linked_at",
+      )
+      .all(accountId)
+      .map((row) => ({ linkId: row.link_id, name: row.name, linkedAt: row.linked_at }));
+  }
+
+  /** False when that provider account is linked already, here or to someone else. */
+  linkProvider(
+    accountId: string,
+    link: { readonly issuer: string; readonly subject: string; readonly name: string },
+  ): boolean {
+    return (
+      this.#db
+        .query(
+          `INSERT OR IGNORE INTO provider_links
+             (link_id, account_id, issuer, subject, name, linked_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(randomUUID(), accountId, link.issuer, link.subject, link.name, this.#clock()).changes >
+      0
+    );
+  }
+
+  /** Ends the link and, with it, every key that came in through it. */
+  unlinkProvider(accountId: string, linkId: string): boolean {
+    return (
+      this.#db
+        .query("DELETE FROM provider_links WHERE account_id = ? AND link_id = ?")
+        .run(accountId, linkId).changes > 0
+    );
+  }
+
+  // Keys.
+
+  /**
+   * Signs a key in, making the account the first time. Undefined when the
+   * address left the list meanwhile or the account holds too many keys.
+   */
+  signIn(input: {
+    readonly email: string;
+    readonly registration: ConnectRegistration;
+    readonly by: ConnectSignInMethod;
+    /** The provider account it came in through, linked here the first time. */
+    readonly provider?: {
+      readonly issuer: string;
+      readonly subject: string;
+      readonly name: string;
+    };
+  }): StoredEntry | undefined {
+    return this.#db.transaction(() => {
+      if (!this.isListed(input.email)) return undefined;
+      const now = this.#clock();
+      // Checked again here: the account may have been made while the person was at the provider,
+      // and a provider is never tied to an existing account by its email address.
+      if (
+        input.provider !== undefined &&
+        this.providerLink(input.provider.issuer, input.provider.subject) === undefined &&
+        this.hasAccount(input.email)
+      ) {
+        return undefined;
+      }
+      const linked =
+        input.provider === undefined
+          ? undefined
+          : this.providerLink(input.provider.issuer, input.provider.subject);
+      if (linked !== undefined && linked.email !== input.email) return undefined;
+      const fingerprint = keyFingerprint(input.registration.publicKey);
+      const held = this.#accountId(input.email);
+      const others = (held === undefined ? [] : this.entries(held)).filter(
+        (entry) => entry.keyFingerprint !== fingerprint,
+      );
+      if (others.length >= ENTRIES_PER_ACCOUNT) return undefined;
+      // Refusals are behind it: from here on everything is written.
+      const accountId = this.#accountFor(input.email);
+      let linkId: string | null = null;
+      if (input.provider !== undefined) {
+        this.linkProvider(accountId, input.provider);
+        linkId = this.providerLink(input.provider.issuer, input.provider.subject)?.linkId ?? null;
+      }
+      this.forgetIdle();
+      this.#db.query("DELETE FROM entries WHERE key_fingerprint = ?").run(fingerprint);
+      const entryId = randomUUID();
+      this.#db
+        .query(
+          `INSERT INTO entries (entry_id, account_id, key_fingerprint, public_key, name, platform,
+             role, signed_in_at, signed_in_by, provider_link_id, last_used_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          entryId,
+          accountId,
+          fingerprint,
+          input.registration.publicKey,
+          input.registration.name,
+          input.registration.platform,
+          input.registration.role,
+          now,
+          input.by,
+          linkId,
+          now,
+        );
+      return this.entryByKey(fingerprint);
+    })();
+  }
+
+  /** The key's entry, only while its address is listed and it was used within 90 days. */
+  entryByKey(fingerprint: string): StoredEntry | undefined {
+    return this.#live(
+      this.#db
+        .query<EntryRow, [string]>(`SELECT ${ENTRY_COLUMNS} WHERE entries.key_fingerprint = ?`)
+        .get(fingerprint),
+    );
+  }
+
+  entry(entryId: string): StoredEntry | undefined {
+    return this.#live(
+      this.#db
+        .query<EntryRow, [string]>(`SELECT ${ENTRY_COLUMNS} WHERE entries.entry_id = ?`)
+        .get(entryId),
+    );
+  }
+
+  #live(row: EntryRow | null): StoredEntry | undefined {
+    if (row === null || connectEntryIsIdle(row.last_used_at, this.#clock())) return undefined;
+    return entryOf(row);
+  }
+
+  entries(accountId: string): ReadonlyArray<StoredEntry> {
+    return this.#db
+      .query<EntryRow, [string]>(
+        `SELECT ${ENTRY_COLUMNS} WHERE entries.account_id = ? ORDER BY entries.signed_in_at`,
+      )
+      .all(accountId)
+      .flatMap((row) => this.#live(row) ?? []);
+  }
+
+  used(entry: StoredEntry): void {
+    const now = this.#clock();
+    if (now - entry.lastUsedAt < LAST_USED_STEP_MS) return;
+    this.#db
+      .query("UPDATE entries SET last_used_at = ? WHERE entry_id = ?")
+      .run(now, entry.entryId);
+  }
+
+  updateEntry(
+    entryId: string,
+    update: { readonly name: string; readonly computer: ConnectListedComputer | null },
+  ): void {
+    this.#db
+      .query(
+        "UPDATE entries SET name = ?, host_id = ?, identity_fingerprint = ? WHERE entry_id = ?",
+      )
+      .run(
+        update.name,
+        update.computer?.hostId ?? null,
+        update.computer?.identityFingerprint ?? null,
+        entryId,
+      );
+  }
+
+  signOut(accountId: string, entryId: string): boolean {
+    return (
+      this.#db
+        .query("DELETE FROM entries WHERE account_id = ? AND entry_id = ?")
+        .run(accountId, entryId).changes > 0
+    );
+  }
+
+  signOutAccount(accountId: string): number {
+    return this.#db.query("DELETE FROM entries WHERE account_id = ?").run(accountId).changes;
+  }
+
+  signOutAddress(email: string): number {
+    return this.#db
+      .query(
+        "DELETE FROM entries WHERE account_id IN (SELECT account_id FROM accounts WHERE email = ?)",
+      )
+      .run(email).changes;
+  }
+
+  signOutEveryone(): number {
+    return this.#db.query("DELETE FROM entries").run().changes;
+  }
+
+  forgetIdle(): void {
+    const now = this.#clock();
+    const idle = this.#db
+      .query<{ entry_id: string; last_used_at: number }, []>(
+        "SELECT entry_id, last_used_at FROM entries",
+      )
+      .all()
+      .filter((row) => connectEntryIsIdle(row.last_used_at, now));
+    for (const row of idle) {
+      this.#db.query("DELETE FROM entries WHERE entry_id = ?").run(row.entry_id);
+    }
+    this.#db.query("DELETE FROM server_codes WHERE expires_at <= ?").run(now);
+  }
+
+  // Codes printed on the server.
+
+  /** Keeps a new code for a listed address in place of any earlier one. */
+  setServerCode(email: string, code: string): boolean {
+    if (!this.isListed(email)) return false;
+    this.#db
+      .query("INSERT OR REPLACE INTO server_codes (email, digest, expires_at) VALUES (?, ?, ?)")
+      .run(email, sha256Hex(code), this.#clock() + SERVER_CODE_LIFETIME_MS);
+    return true;
+  }
+
+  /** Uses the code up. Eighty random bits, so a wrong guess costs its owner nothing. */
+  takeServerCode(email: string, code: string): boolean {
+    return (
+      this.#db
+        .query("DELETE FROM server_codes WHERE email = ? AND digest = ? AND expires_at > ?")
+        .run(email, sha256Hex(code), this.#clock()).changes > 0
+    );
+  }
+
+  // The profile.
+
+  profile(accountId: string): {
+    readonly revision: number;
+    readonly profile: unknown;
+    readonly updatedAt: number | undefined;
+  } {
+    const row = this.#db
+      .query<{ revision: number; profile: string | null; updated_at: number }, [string]>(
+        "SELECT revision, profile, updated_at FROM profiles WHERE account_id = ?",
+      )
+      .get(accountId);
+    return {
+      revision: row?.revision ?? 0,
+      profile: row === null || row.profile === null ? undefined : JSON.parse(row.profile),
+      updatedAt: row?.updated_at,
+    };
+  }
+
+  /** Writes over exactly the copy the edit was made against; false when there is a newer one. */
+  writeProfile(accountId: string, baseRevision: number, profile: UserProfile | undefined): boolean {
+    return this.#db.transaction(() => {
+      if (this.profile(accountId).revision !== baseRevision) return false;
+      // The revision outlives a deleted copy, so a computer can tell "deleted" from "never had one".
+      this.#db
+        .query(
+          `INSERT OR REPLACE INTO profiles (account_id, revision, profile, updated_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run(
+          accountId,
+          baseRevision + 1,
+          profile === undefined ? null : JSON.stringify(profile),
+          this.#clock(),
+        );
+      return true;
+    })();
+  }
+
+  // Backups.
+
+  backup(path: string): void {
+    if (existsSync(path)) throw new Error("That file exists already.");
+    // Readable by nobody else from its first byte.
+    const before = process.umask(0o077);
+    try {
+      this.#db.query("VACUUM INTO ?").run(path);
+    } finally {
+      process.umask(before);
+    }
+  }
+
+  /**
+   * Puts a backup's accounts, links, profiles and address list in place of
+   * what is here, and brings no key back: everyone signs in again, so a
+   * device signed out since the backup stays out.
+   */
+  restore(path: string): RestoreOutcome {
+    if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
+    let version: number | undefined;
+    let tables: ReadonlySet<string>;
+    try {
+      const backup = new Database(path, { readonly: true });
+      version = backup
+        .query<{ user_version: number }, []>("PRAGMA user_version")
+        .get()?.user_version;
+      tables = new Set(
+        backup
+          .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all()
+          .map((row) => row.name),
+      );
+      backup.close();
+    } catch {
+      return { status: "refused", reason: "That file is not an Octant Connect backup." };
+    }
+    if (version !== SCHEMA_VERSION || !RESTORED_TABLES.every((table) => tables.has(table))) {
+      return { status: "refused", reason: "That file is not a backup this version can read." };
+    }
+    this.#db.query("ATTACH DATABASE ? AS backup").run(path);
+    try {
+      this.#db.transaction(() => {
+        for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
+        for (const table of RESTORED_TABLES) {
+          this.#db.exec(`INSERT INTO main.${table} SELECT * FROM backup.${table}`);
+        }
+        this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
+      })();
+    } finally {
+      this.#db.exec("DETACH DATABASE backup");
+    }
+    const accounts = this.#db
+      .query<{ count: number }, []>("SELECT count(*) AS count FROM accounts")
+      .get();
+    return { status: "restored", accounts: accounts?.count ?? 0 };
+  }
+}

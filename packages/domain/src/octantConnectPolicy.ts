@@ -1,0 +1,500 @@
+// Pure rules of Octant Connect, shared by the service a person runs, the
+// computers and apps that sign in to it, and its own web page: the exact texts
+// each key signs, how an address and a code are read, which sign-in may do
+// what, and how one profile copy meets another. Hashing and signing happen
+// where the keys are; docs/design/octant-connect.md owns the rules.
+
+import {
+  CONNECT_CARRY_WINDOW_BYTES,
+  CONNECT_CODE_DIGITS,
+  CONNECT_CODE_TRIES,
+  CONNECT_ENTRY_IDLE_MS,
+  CONNECT_NAME_MAX_CHARACTERS,
+  CONNECT_PROOF_WINDOW_MS,
+  decodeConnectRefusal,
+  type ConnectHostRefusalKind,
+  type ConnectRole,
+} from "@octant/contracts/octant-connect";
+import type { UserProfile } from "@octant/contracts/user-profile";
+
+// A signed request.
+
+export interface ConnectProofFacts {
+  readonly address: string;
+  readonly method: string;
+  /** Path and query exactly as sent. */
+  readonly path: string;
+  /** SHA-256 of the body's bytes, base64url; the digest of nothing for an empty body. */
+  readonly bodyDigest: string;
+  readonly at: number;
+  readonly nonce: string;
+}
+
+/**
+ * The text a Connect key signs for one request. The address is in it, so a
+ * request signed for one service is worth nothing at another, and the version
+ * tag keeps it from being read as any other text Octant signs.
+ */
+export function connectProofPayload(facts: ConnectProofFacts): string {
+  return [
+    "octant/connect/v1",
+    facts.address,
+    facts.method,
+    facts.path,
+    facts.bodyDigest,
+    String(facts.at),
+    facts.nonce,
+  ].join("|");
+}
+
+export interface ConnectProof {
+  /** SHA-256 of the key's SubjectPublicKeyInfo, hex. */
+  readonly keyFingerprint: string;
+  readonly at: number;
+  readonly nonce: string;
+  readonly signature: string;
+}
+
+export function formatConnectProof(proof: ConnectProof): string {
+  return `v1.${proof.keyFingerprint}.${String(proof.at)}.${proof.nonce}.${proof.signature}`;
+}
+
+const PROOF = /^v1\.([0-9a-f]{64})\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{86})$/;
+
+export function parseConnectProof(text: string | null | undefined): ConnectProof | undefined {
+  const parts = PROOF.exec(text ?? "");
+  if (parts === null) return undefined;
+  const [, keyFingerprint, at, nonce, signature] = parts;
+  if (keyFingerprint === undefined || at === undefined) return undefined;
+  if (nonce === undefined || signature === undefined) return undefined;
+  return { keyFingerprint, at: Number(at), nonce, signature };
+}
+
+/** Whether a proof's time is near enough to the service's own to be judged at all. */
+export function connectProofIsTimely(at: number, now: number): boolean {
+  return Math.abs(now - at) <= CONNECT_PROOF_WINDOW_MS;
+}
+
+/** What came of one request to a Connect service. */
+export type ConnectReply<A> =
+  | { readonly status: "ok"; readonly value: A }
+  | { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
+
+/** Larger than any answer: a full account list, or a profile with its picture. */
+export const CONNECT_MAX_ANSWER_BYTES = 512 * 1024;
+
+/** Reads what answered. It is untrusted text until it is a refusal or the answer asked for. */
+export function readConnectAnswer<A>(
+  answer: { readonly status: number; readonly text: string },
+  decode: (value: unknown) => A,
+): ConnectReply<A> {
+  let value: unknown;
+  try {
+    value = JSON.parse(answer.text);
+  } catch {
+    // The proxy in front answers for a service that is down, in its own words.
+    return { status: "refused", kind: answer.status >= 500 ? "unavailable" : "not-connect" };
+  }
+  try {
+    return { status: "refused", kind: decodeConnectRefusal(value).kind };
+  } catch {
+    // Not a refusal, so it has to be the answer asked for.
+  }
+  try {
+    return { status: "ok", value: decode(value) };
+  } catch {
+    return { status: "refused", kind: "not-connect" };
+  }
+}
+
+// A device answering the computer behind Connect.
+
+/**
+ * The text a device signs, with the key it paired with a computer, when that
+ * computer asks through Connect. It names the computer, the service and the
+ * one connection, so it is worth nothing anywhere else.
+ */
+export function connectDevicePayload(facts: {
+  readonly challenge: string;
+  readonly hostId: string;
+  readonly connectAddress: string;
+  readonly connectionId: string;
+}): string {
+  return [
+    "octant/connect-device/v1",
+    facts.challenge,
+    facts.hostId,
+    facts.connectAddress,
+    facts.connectionId,
+  ].join("|");
+}
+
+const UUID = "[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}";
+const DEVICE_PAYLOAD = new RegExp(
+  `^octant/connect-device/v1\\|([A-Za-z0-9_-]{43})\\|(${UUID})\\|(https?://[^|\\s]{1,300})\\|(${UUID})$`,
+);
+
+/**
+ * Reads text a process asks the pairing key to sign, and gives its parts back
+ * only when it is exactly the text above, so a signer never signs a request
+ * proof, a pairing claim or anything else through this door.
+ */
+export function parseConnectDevicePayload(text: unknown):
+  | {
+      readonly challenge: string;
+      readonly hostId: string;
+      readonly connectAddress: string;
+      readonly connectionId: string;
+    }
+  | undefined {
+  if (typeof text !== "string" || text.length > 600) return undefined;
+  const parts = DEVICE_PAYLOAD.exec(text);
+  if (parts === null) return undefined;
+  const [, challenge, hostId, connectAddress, connectionId] = parts;
+  if (challenge === undefined || hostId === undefined) return undefined;
+  if (connectAddress === undefined || connectionId === undefined) return undefined;
+  const read = { challenge, hostId, connectAddress, connectionId };
+  return connectDevicePayload(read) === text ? read : undefined;
+}
+
+// Addresses and codes.
+
+/**
+ * The address a person typed, as the service's origin: `octant.example.com`
+ * becomes `https://octant.example.com`. A path or anything else that is not
+ * an origin is not guessed at.
+ */
+export function connectAddressFromTyped(typed: string): string | undefined {
+  const text = typed.trim();
+  if (text === "" || /\s/.test(text)) return undefined;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
+      return undefined;
+    }
+    if (url.pathname !== "/") return undefined;
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+    if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url.origin;
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A computer's or phone's own name as one a list may show: without the
+ * `.local` macOS adds, or the characters a name could hide behind.
+ */
+export function connectNameFrom(name: string, fallback: string): string {
+  const plain = name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\.local\s*$/i, "");
+  const shown = [...plain.trim()].reduce(
+    (kept, character) =>
+      kept.length + character.length > CONNECT_NAME_MAX_CHARACTERS ? kept : kept + character,
+    "",
+  );
+  return shown.trim() === "" ? fallback : shown.trim();
+}
+
+/**
+ * One spelling of an email address for the list, the limits and the account.
+ * Only the case of plain letters is dropped: other characters have foldings
+ * that turn one address into somebody else's.
+ */
+export function connectEmailKey(address: string): string {
+  return address.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
+/**
+ * Whether a page a service asks to have opened is its own. It is opened in the
+ * person's browser and printed in a terminal, so nothing but plain address
+ * characters may be in it.
+ */
+export function connectPageIsOwn(address: string, openUrl: string): boolean {
+  return openUrl.startsWith(`${address}/`) && /^[\x21-\x7e]{1,2048}$/.test(openUrl);
+}
+
+/** Digits from a number below 10^8, with its leading zeros. */
+export function connectDigitCode(value: number): string {
+  return String(value).padStart(CONNECT_CODE_DIGITS, "0");
+}
+
+/** Letters and digits that are not mistaken for each other: 32 of them, five bits each. */
+export const CONNECT_SERVER_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const SERVER_CODE_CHARACTERS = 16;
+
+/** The longer code a server prints: 80 bits, so it needs no limit on tries. */
+export function connectServerCode(bytes: Uint8Array): string {
+  let code = "";
+  for (let index = 0; index < SERVER_CODE_CHARACTERS; index += 1) {
+    code += CONNECT_SERVER_CODE_ALPHABET[(bytes[index] ?? 0) % 32];
+  }
+  return code.replace(/(.{4})(?=.)/g, "$1-");
+}
+
+export type ConnectTypedCodeReading =
+  | { readonly kind: "digits"; readonly code: string }
+  | { readonly kind: "server"; readonly code: string }
+  | { readonly kind: "neither" };
+
+/** What a person typed, without the spaces and dashes they may have kept or lost. */
+export function readConnectTypedCode(typed: string): ConnectTypedCodeReading {
+  const bare = typed.replace(/[\s-]/g, "").toUpperCase();
+  if (new RegExp(`^[0-9]{${String(CONNECT_CODE_DIGITS)}}$`).test(bare)) {
+    return { kind: "digits", code: bare };
+  }
+  if (
+    new RegExp(`^[${CONNECT_SERVER_CODE_ALPHABET}]{${String(SERVER_CODE_CHARACTERS)}}$`).test(bare)
+  ) {
+    return { kind: "server", code: bare };
+  }
+  return { kind: "neither" };
+}
+
+export interface ConnectPendingCode {
+  readonly expiresAt: number;
+  readonly triesUsed: number;
+  readonly used: boolean;
+}
+
+/**
+ * One try at a code. Late, used and ended codes are refused before the digits
+ * count, and a wrong try is spent whatever was typed. The answer never says
+ * which it was.
+ */
+export function tryConnectCode<P extends ConnectPendingCode>(
+  pending: P,
+  matches: boolean,
+  now: number,
+): { readonly accepted: boolean; readonly next: P } {
+  if (pending.used || now >= pending.expiresAt || pending.triesUsed >= CONNECT_CODE_TRIES) {
+    return { accepted: false, next: pending };
+  }
+  if (matches) return { accepted: true, next: { ...pending, used: true } };
+  return { accepted: false, next: { ...pending, triesUsed: pending.triesUsed + 1 } };
+}
+
+// What each kind of sign-in may do.
+
+export type ConnectAct =
+  | "read-account"
+  | "open-connection"
+  | "sign-others-out"
+  | "change-provider"
+  | "be-listed"
+  | "sync-profile"
+  | "ask-share-pass";
+
+const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
+  "read-account",
+  "open-connection",
+  "sign-others-out",
+  "change-provider",
+  "sync-profile",
+]);
+const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
+  "be-listed",
+  "sync-profile",
+  "ask-share-pass",
+]);
+
+/** A computer without a window sees no list and reaches nothing; a device is never listed as a computer. */
+export function connectRoleMay(role: ConnectRole, act: ConnectAct): boolean {
+  if (role !== "computer" && DEVICE_ACTS.has(act)) return true;
+  return role !== "device" && COMPUTER_ACTS.has(act);
+}
+
+export function connectEntryIsIdle(lastUsedAt: number, now: number): boolean {
+  return now - lastUsedAt > CONNECT_ENTRY_IDLE_MS;
+}
+
+/** What a provider said about a person, once its answer's signature held. */
+export interface ConnectProviderIdentity {
+  readonly issuer: string;
+  readonly subject: string;
+  readonly email?: string;
+  readonly emailVerified: boolean;
+}
+
+export type ConnectProviderDecision =
+  | { readonly status: "sign-in"; readonly accountId: string }
+  | { readonly status: "new-account"; readonly email: string }
+  | { readonly status: "refused"; readonly kind: "provider-refused" | "provider-not-linked" };
+
+/**
+ * Whom a provider's answer signs in. A linked issuer and subject name the
+ * account, whatever address the provider states now. Without a link only a
+ * verified address on the list may start an account; an address that already
+ * has one is never matched to it by email alone.
+ */
+export function decideConnectProviderSignIn(input: {
+  readonly identity: ConnectProviderIdentity;
+  readonly linked: { readonly accountId: string; readonly addressListed: boolean } | undefined;
+  readonly emailListed: boolean;
+  readonly emailHasAccount: boolean;
+}): ConnectProviderDecision {
+  if (input.linked !== undefined) {
+    return input.linked.addressListed
+      ? { status: "sign-in", accountId: input.linked.accountId }
+      : { status: "refused", kind: "provider-refused" };
+  }
+  const email = input.identity.email;
+  if (email === undefined || !input.identity.emailVerified || !input.emailListed) {
+    return { status: "refused", kind: "provider-refused" };
+  }
+  if (input.emailHasAccount) return { status: "refused", kind: "provider-not-linked" };
+  return { status: "new-account", email };
+}
+
+// A pass to create one public link on Connect's share service.
+
+export const CONNECT_SHARE_PASS_LIFETIME_MS = 5 * 60 * 1000;
+
+export interface ConnectSharePassFacts {
+  readonly shareId: string;
+  readonly expiresAt: number;
+}
+
+/** The text the pass's key signs: one link, one service, one end time. */
+export function connectSharePassPayload(
+  input: ConnectSharePassFacts & { readonly shareOrigin: string },
+): string {
+  return [
+    "octant/connect-share-pass/v1",
+    input.shareOrigin,
+    input.shareId,
+    String(input.expiresAt),
+  ].join("|");
+}
+
+export function formatConnectSharePass(facts: ConnectSharePassFacts, signature: string): string {
+  return `v1.${facts.shareId}.${String(facts.expiresAt)}.${signature}`;
+}
+
+/** Names its link itself, so the share service can check it before it reads a page in. */
+export function parseConnectSharePass(
+  text: string | null | undefined,
+): (ConnectSharePassFacts & { readonly signature: string }) | undefined {
+  const parts = /^v1\.([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{43})$/.exec(
+    text ?? "",
+  );
+  const [, shareId, expiresAt, signature] = parts ?? [];
+  if (shareId === undefined || expiresAt === undefined || signature === undefined) return undefined;
+  return { shareId, expiresAt: Number(expiresAt), signature };
+}
+
+/** A pass that ended, or that claims to last longer than one does, opens nothing. */
+export function connectSharePassIsTimely(expiresAt: number, now: number): boolean {
+  return expiresAt > now && expiresAt - now <= CONNECT_SHARE_PASS_LIFETIME_MS;
+}
+
+// The profile.
+
+export function sameConnectProfile(left: UserProfile, right: UserProfile): boolean {
+  if (left.displayName !== right.displayName || left.email !== right.email) return false;
+  if (left.accent !== right.accent || left.avatar.kind !== right.avatar.kind) return false;
+  if (left.avatar.kind !== "image" || right.avatar.kind !== "image") return true;
+  return left.avatar.dataUrl === right.avatar.dataUrl && left.avatar.source === right.avatar.source;
+}
+
+/** A profile nobody has filled in; it never overwrites one, and is filled without asking. */
+export function connectProfileIsEmpty(profile: UserProfile): boolean {
+  return (
+    profile.displayName === undefined &&
+    profile.email === undefined &&
+    profile.avatar.kind === "initials"
+  );
+}
+
+export type ConnectProfileStep =
+  | { readonly kind: "nothing" }
+  /** The copy the two agreed on was deleted from Connect, so this side stops rather than bring it back. */
+  | { readonly kind: "stop" }
+  | { readonly kind: "take"; readonly profile: UserProfile; readonly revision: number }
+  | { readonly kind: "send"; readonly baseRevision: number }
+  /** Both sides hold something the other does not; the person picks. */
+  | { readonly kind: "ask"; readonly theirs: UserProfile; readonly revision: number };
+
+/**
+ * What a computer does when its profile and Connect's copy meet. `synced` is
+ * the last copy the two agreed on; absent, they never have, and then neither
+ * side is overwritten unless it is empty.
+ */
+export function decideConnectProfileStep(input: {
+  readonly mine: UserProfile;
+  readonly synced: { readonly revision: number; readonly profile: UserProfile } | undefined;
+  readonly theirs: { readonly revision: number; readonly profile: UserProfile | undefined };
+}): ConnectProfileStep {
+  const { mine, synced, theirs } = input;
+  if (theirs.profile === undefined) {
+    if (synced !== undefined) return { kind: "stop" };
+    return connectProfileIsEmpty(mine)
+      ? { kind: "nothing" }
+      : { kind: "send", baseRevision: theirs.revision };
+  }
+  if (sameConnectProfile(mine, theirs.profile)) {
+    return synced?.revision === theirs.revision
+      ? { kind: "nothing" }
+      : { kind: "take", profile: theirs.profile, revision: theirs.revision };
+  }
+  // An older copy than the one agreed on comes from a restored backup. It is not
+  // news, so it takes nothing back here without asking.
+  const restored = synced !== undefined && theirs.revision < synced.revision;
+  const iChanged =
+    synced === undefined || restored
+      ? !connectProfileIsEmpty(mine)
+      : !sameConnectProfile(mine, synced.profile);
+  const theyChanged = synced?.revision !== theirs.revision;
+  if (!iChanged) return { kind: "take", profile: theirs.profile, revision: theirs.revision };
+  if (!theyChanged) return { kind: "send", baseRevision: theirs.revision };
+  return { kind: "ask", theirs: theirs.profile, revision: theirs.revision };
+}
+
+// Room on a carried connection.
+
+/**
+ * One direction's sending side: how much may still go before the other end
+ * says it took some. Neither a WebSocket in an app nor the one in Connect can
+ * hold a sender back, so the ends do it themselves and a slow phone never
+ * makes a computer or Connect hold more than one window.
+ */
+export class ConnectSendWindow {
+  #room = CONNECT_CARRY_WINDOW_BYTES;
+
+  get room(): number {
+    return this.#room;
+  }
+
+  spend(bytes: number): void {
+    this.#room -= bytes;
+  }
+
+  /** False when the other end claims more than was on the way: it does not keep to the rule. */
+  returned(bytes: number): boolean {
+    if (bytes > CONNECT_CARRY_WINDOW_BYTES - this.#room) return false;
+    this.#room += bytes;
+    return true;
+  }
+}
+
+/** The receiving side: what has arrived and not been answered for, and when to answer. */
+export class ConnectReceiveWindow {
+  #held = 0;
+  #owed = 0;
+
+  /** False when more arrived than the window allows. */
+  arrived(bytes: number): boolean {
+    this.#held += bytes;
+    return this.#held + this.#owed <= CONNECT_CARRY_WINDOW_BYTES;
+  }
+
+  /** Bytes the reader consumed; answers how many to return now, or 0 to wait for more. */
+  consumed(bytes: number): number {
+    this.#held -= bytes;
+    this.#owed += bytes;
+    if (this.#owed < CONNECT_CARRY_WINDOW_BYTES / 4) return 0;
+    const owed = this.#owed;
+    this.#owed = 0;
+    return owed;
+  }
+}

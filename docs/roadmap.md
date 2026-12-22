@@ -74,7 +74,8 @@ change:
 
 - **Octant-operated cloud accounts, hosted relays, push gateways, or
   telemetry** — Octant stays local-first and privacy-preserving by default;
-  remote reach uses LAN, Tailscale, SSH, and self-hosted infrastructure.
+  remote reach uses LAN, Tailscale, SSH, and self-hosted infrastructure such as
+  the person's own [Octant Connect](design/octant-connect.md).
 - **Delegation or thread moves through group membership, visitor-link
   comment posting into threads, roster trust migration, boot-without-login Mac
   daemons, and enterprise org-SSO relays for child CLIs** — retired in favor of

@@ -1,0 +1,140 @@
+# @octant/connect — Octant Connect
+
+A small service you run on your own server. Your Octant apps sign in to it
+once, see your computers by name, reach them when you are away, and carry one
+profile. It runs beside the [Canvas share service](../share/README.md), so one
+setup gives you both. Ogard Labs runs no such service and Octant works without
+one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
+
+Signing in never opens a computer. Each device is still paired with each
+computer, once, on your own network or over Tailscale.
+
+## What you need
+
+- A server with Docker Compose, this repository, and TCP ports 80 and 443 free.
+- A domain with two names under it, all three pointing at the server:
+  `octant.example.com`, `share.octant.example.com` and
+  `content.octant.example.com`.
+- A way to sign in: a mail account that can send (SMTP), a client you register
+  with Google or another OpenID Connect provider, or both.
+
+## Set it up
+
+From the repository root, with your own values:
+
+```sh
+cat > apps/connect/.env <<'EOF'
+CONNECT_DOMAIN=octant.example.com
+FIRST_EMAIL=you@example.com
+SMTP_HOST=smtp.example.com
+SMTP_USER=octant@example.com
+SMTP_PASSWORD=...
+SMTP_FROM=octant@example.com
+EOF
+chmod 600 apps/connect/.env
+docker compose -f apps/connect/compose.yaml up -d --build
+curl --fail https://octant.example.com/healthz
+```
+
+Then enter `octant.example.com` under **Settings › Octant Connect** in Octant,
+or run `octant connect sign-in octant.example.com` on a computer without a
+window. Git and Docker builds both ignore the `.env` file.
+
+`SMTP_SECURITY` is `starttls` (port 587) unless you set it to `tls` (port 465).
+Mail is never sent without encryption.
+
+### Google
+
+In Google Cloud, create an OAuth client of the type **Web application** with
+this one redirect address, and leave the consent screen in **Testing** with the
+people who may sign in as test users:
+
+```
+https://octant.example.com/sign-in/provider/return
+```
+
+Add to `.env`, and run `up -d` again:
+
+```sh
+OIDC_ISSUER=https://accounts.google.com
+OIDC_CLIENT_ID=...
+OIDC_CLIENT_SECRET=...
+```
+
+Any provider that supports OpenID Connect discovery works the same way. Set
+`OIDC_NAME` to what its button should say. Its word that an email address is
+verified is enough to sign that address in, so use only one you trust.
+
+### Without mail
+
+Set `SERVER_CODES=1` instead, and print a code on the server each time.
+
+## Who may sign in
+
+Only addresses on the list. Changes apply at once.
+
+```sh
+alias connect='docker compose -f apps/connect/compose.yaml exec connect octant-connect'
+connect people
+connect add someone@example.com
+connect code you@example.com          # a one-use code, without mail
+connect remove someone@example.com    # and sign their apps and computers out
+connect sign-out-everyone
+connect delete-account someone@example.com
+```
+
+Someone you add can publish pages under your domain, and Connect carries their
+connections. They see nothing of yours. You are the one answering for their
+data here: see [What the service keeps](../../docs/design/octant-connect.md#what-the-service-keeps).
+
+## Backups
+
+```sh
+connect backup /data/backup.sqlite
+docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
+```
+
+A backup holds email addresses, computer names and profiles. `connect restore
+<file>` puts it back without any app's key, so everyone signs in again and a
+device you signed out since stays out. After putting back a copy of the whole
+disk, run `connect sign-out-everyone` yourself.
+
+## Without Docker
+
+```sh
+bun install
+OCTANT_CONNECT_DATA_DIR=/var/lib/octant-connect \
+OCTANT_CONNECT_ADDRESS=https://octant.example.com \
+OCTANT_CONNECT_FIRST_EMAIL=you@example.com \
+OCTANT_CONNECT_SMTP_HOST=smtp.example.com \
+OCTANT_CONNECT_SMTP_FROM=octant@example.com \
+bun apps/connect/src/main.ts
+```
+
+Put a proxy that holds a certificate in front of it. To try it on one computer,
+leave the address out and set `OCTANT_CONNECT_SERVER_CODES=1`: it then answers
+on `http://127.0.0.1:4110`.
+
+| Variable                                | Default                 | Meaning                                                                                     |
+| --------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
+| `OCTANT_CONNECT_DATA_DIR`               | required                | Where it keeps its data.                                                                    |
+| `OCTANT_CONNECT_ADDRESS`                | the loopback address    | The `https://` address apps use. Every request signs it.                                    |
+| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`     | Where it listens.                                                                           |
+| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                   | Added to the list on the first start only.                                                  |
+| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`            | The mail server.                                                                            |
+| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`              | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
+| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                   | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
+| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP      | The sender.                                                                                 |
+| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                   | The sign-in provider.                                                                       |
+| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
+| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host   | What the button says.                                                                       |
+| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                   | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
+| `OCTANT_CONNECT_SERVER_CODES`           | unset                   | `1` starts it with neither mail nor a provider.                                             |
+| `OCTANT_CONNECT_TRUST_PROXY`            | unset                   | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
+
+It writes no access log, network address or user agent.
+
+## Develop
+
+`bun run test` in this folder runs the service against real sockets, a stand-in
+sign-in provider and a stand-in mail server.

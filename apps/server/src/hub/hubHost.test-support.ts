@@ -376,6 +376,8 @@ export async function startHubTestHost(input: {
   readonly hubTransport?: (transport: HubTransport) => HubTransport;
   /** The authenticated product surface; the tests that prove a member reaches none of it pass a spy. */
   readonly productDispatch?: RemoteProductDispatch;
+  /** What else hears that a device changed its own key, before the device has its answer. */
+  readonly onDeviceKeyRotated?: () => void;
   /** The clock the spoke role reads, so a test can let a device's inactivity window pass. */
   readonly now?: () => number;
   /** Wraps the transport this host's failover side sends through, so a test can hold a hand-back in flight. */
@@ -1301,6 +1303,7 @@ export async function startHubTestHost(input: {
       onDeviceKeyRotated: () => {
         spokeRelay.sweep();
         void spokeRelay.publish().catch(() => undefined);
+        input.onDeviceKeyRotated?.();
       },
       ...(input.productDispatch === undefined ? {} : { productDispatch: input.productDispatch }),
       serve,

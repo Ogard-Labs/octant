@@ -79,20 +79,21 @@ run on the page origin.
 
 ## Configuration (environment variables)
 
-| Variable                          | Default                    | Meaning                                                                                  |
-| --------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
-| `OCTANT_SHARE_DATA_DIR`           | required                   | Where the store lives.                                                                   |
-| `OCTANT_SHARE_HOST`               | `127.0.0.1`                | Bind address; use `0.0.0.0` in a container.                                              |
-| `OCTANT_SHARE_PORT`               | `4100`                     | Public API and viewer port.                                                              |
-| `OCTANT_SHARE_USERCONTENT_PORT`   | `4101`                     | Design-frame origin port.                                                                |
-| `OCTANT_SHARE_OPERATOR_PORT`      | `4102`                     | Loopback-only operator listener, active when a token is set.                             |
-| `OCTANT_SHARE_PUBLIC_ORIGIN`      | derived from host and port | The `https://` origin links point at.                                                    |
-| `OCTANT_SHARE_USERCONTENT_ORIGIN` | derived from host and port | The `https://` origin design frames are served from. Must differ from the public origin. |
-| `OCTANT_SHARE_ABUSE_CONTACT`      | unset                      | Address shown on link pages for reports.                                                 |
-| `OCTANT_SHARE_OPERATOR_TOKEN`     | unset                      | At least 32 characters; enables operator takedown.                                       |
-| `OCTANT_SHARE_MAX_DOCUMENT_BYTES` | `262144`                   | Per-link document cap (256 KiB).                                                         |
-| `OCTANT_SHARE_MAX_TOTAL_BYTES`    | 5 GiB                      | Total store cap; creates answer `unavailable` past it.                                   |
-| `OCTANT_SHARE_TRUST_PROXY`        | unset                      | `1` only behind a proxy you control, so `X-Forwarded-For` is trusted for rate limits.    |
+| Variable                          | Default                    | Meaning                                                                                                                          |
+| --------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `OCTANT_SHARE_DATA_DIR`           | required                   | Where the store lives.                                                                                                           |
+| `OCTANT_SHARE_HOST`               | `127.0.0.1`                | Bind address; use `0.0.0.0` in a container.                                                                                      |
+| `OCTANT_SHARE_PORT`               | `4100`                     | Public API and viewer port.                                                                                                      |
+| `OCTANT_SHARE_USERCONTENT_PORT`   | `4101`                     | Design-frame origin port.                                                                                                        |
+| `OCTANT_SHARE_OPERATOR_PORT`      | `4102`                     | Loopback-only operator listener, active when a token is set.                                                                     |
+| `OCTANT_SHARE_PUBLIC_ORIGIN`      | derived from host and port | The `https://` origin links point at.                                                                                            |
+| `OCTANT_SHARE_USERCONTENT_ORIGIN` | derived from host and port | The `https://` origin design frames are served from. Must differ from the public origin.                                         |
+| `OCTANT_SHARE_ABUSE_CONTACT`      | unset                      | Address shown on link pages for reports.                                                                                         |
+| `OCTANT_SHARE_OPERATOR_TOKEN`     | unset                      | At least 32 characters; enables operator takedown.                                                                               |
+| `OCTANT_SHARE_MAX_DOCUMENT_BYTES` | `262144`                   | Per-link document cap (256 KiB).                                                                                                 |
+| `OCTANT_SHARE_MAX_TOTAL_BYTES`    | 5 GiB                      | Total store cap; creates answer `unavailable` past it.                                                                           |
+| `OCTANT_SHARE_CONNECT_PASS_KEY`   | unset                      | Set by an [Octant Connect](../connect/README.md) deployment: only its signed-in computers publish. `_FILE` reads it from a file. |
+| `OCTANT_SHARE_TRUST_PROXY`        | unset                      | `1` only behind a proxy you control, so `X-Forwarded-For` is trusted for rate limits.                                            |
 
 The service writes no IP or user-agent logs and keeps only an aggregate view
 count per link; rate limiting counts per IP in memory and keeps nothing after

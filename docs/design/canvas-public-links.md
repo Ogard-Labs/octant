@@ -29,7 +29,9 @@ moved into this repository for one-command deploys (see
 - Settings › Permissions › **Public links** is off by default, and no service
   address is set by default: Octant operates no share service, so the person
   enters the address of one they run or trust (the reference app at
-  `apps/share`). A service address is `https:`; `http:` is accepted only for a
+  `apps/share`). A computer signed in to [Octant Connect](octant-connect.md#share-links)
+  is offered the address of the share service beside it, and uses it only when the
+  person accepts. A service address is `https:`; `http:` is accepted only for a
   loopback address (`127.0.0.1`, `::1`, `localhost`) so a self-hosted service
   can be tried on one computer.
 - While the switch is off, or no address is set, the Public link destination is
@@ -592,6 +594,20 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   values, light or dark as the viewer's system prefers, since no window hands
   its tokens over.
 
+### Beside Octant Connect
+
+Given a key it shares with [Octant Connect](octant-connect.md#share-links)
+(`OCTANT_SHARE_CONNECT_PASS_KEY`, or `_FILE` for a file that holds it), the
+service accepts a new link only with a pass in the `octant-connect-pass` header:
+the link id, an end time at most five minutes ahead and an HMAC-SHA-256 over
+both, a version tag and the service's origin. It is checked before the page is
+read in. A create without one, with one for another link or
+service, or in the older form without an owner proof is refused
+`unauthorized` and stores nothing. The host asks Connect for the pass as it publishes, so only a
+computer signed in there can add a link. Updating, revoking and viewing need no
+pass, so a link can be withdrawn after signing out. Without the key the service
+works as described above.
+
 ### Privacy and limits
 
 - The service stores the payload and its metadata: created, updated, and
@@ -662,7 +678,8 @@ cleanup owed after a stop between them.
 `OCTANT_SHARE_USERCONTENT_PORT`, `OCTANT_SHARE_PUBLIC_ORIGIN`,
 `OCTANT_SHARE_USERCONTENT_ORIGIN`, `OCTANT_SHARE_DATA_DIR`,
 `OCTANT_SHARE_MAX_DOCUMENT_BYTES`, `OCTANT_SHARE_MAX_TOTAL_BYTES`,
-`OCTANT_SHARE_ABUSE_CONTACT`, `OCTANT_SHARE_OPERATOR_TOKEN`, and
+`OCTANT_SHARE_ABUSE_CONTACT`, `OCTANT_SHARE_CONNECT_PASS_KEY` (or `_FILE`),
+`OCTANT_SHARE_TRUST_PROXY`, `OCTANT_SHARE_OPERATOR_TOKEN`, and
 `OCTANT_SHARE_OPERATOR_PORT` (default `4102`, always on 127.0.0.1). The
 frame-token key is generated into the data
 directory (mode 0600) when it is first needed.

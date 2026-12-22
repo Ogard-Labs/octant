@@ -67,6 +67,11 @@ private let threadSecretCredentialNamespace = "thread-secret-credential"
 // by the cloud credential reference. A person may replace one.
 private let cloudMachineCredentialService = services + "cloud-machine-credentials.v1"
 private let cloudMachineCredentialNamespace = "cloud-machine-credential"
+// The key this installation signs its Octant Connect requests with lives in a
+// service of its own, keyed by the sign-in's key reference. Every sign-in makes
+// a new key, so a set never replaces one.
+private let connectKeyService = services + "connect-keys.v1"
+private let connectKeyNamespace = "connect-key"
 // The SSH sign-in keys Octant made for registered servers live in a service of
 // their own. The broker makes each key and signs with it; no route reads one
 // back, and a set never replaces a key: a server's key is deleted when the
@@ -122,6 +127,7 @@ private let octantOwnedServices = [
     webSearchCredentialService,
     threadSecretCredentialService,
     cloudMachineCredentialService,
+    connectKeyService,
     sshKeyService,
     ownerUnlockService,
 ]
@@ -179,6 +185,11 @@ private let separateNamespaces: [String: SeparateNamespace] = [
         service: cloudMachineCredentialService,
         idField: "credentialRef",
         replaceable: true
+    ),
+    connectKeyNamespace: SeparateNamespace(
+        service: connectKeyService,
+        idField: "credentialRef",
+        replaceable: false
     ),
     sshKeyNamespace: SeparateNamespace(
         service: sshKeyService,

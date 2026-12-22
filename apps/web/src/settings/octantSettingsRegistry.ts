@@ -2540,6 +2540,74 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
+      ...octantSettingsNavigation["octant-connect"],
+      keywords:
+        "octant connect account sign in login code email google relay away self-hosted server computers devices list profile avatar sync",
+      settings: [
+        {
+          id: settingId("connect-address"),
+          label: "Sign in to Octant Connect",
+          scope: "host",
+          keywords: "octant connect address sign in login account email code google sign out",
+        },
+        {
+          id: settingId("connect-name"),
+          label: "Name of this computer",
+          scope: "host",
+          keywords: "octant connect computer name rename list",
+        },
+        {
+          id: settingId("connect-list"),
+          label: "Show this computer on your list",
+          scope: "host",
+          keywords: "octant connect list computer online visible",
+        },
+        {
+          id: settingId("connect-reach"),
+          label: "Reach this computer through Connect",
+          scope: "host",
+          keywords: "octant connect relay away outside mobile data internet reach devices",
+        },
+        {
+          id: settingId("connect-profile"),
+          label: "Sync my profile",
+          scope: "host",
+          keywords: "octant connect profile sync avatar picture name email color",
+        },
+        {
+          id: settingId("connect-share"),
+          label: "Publish links beside Octant Connect",
+          scope: "host",
+          keywords: "octant connect public links share service address canvas",
+        },
+        {
+          id: settingId("connect-devices"),
+          label: "Computers and devices signed in",
+          scope: "host",
+          keywords:
+            "octant connect computers devices list sign out everywhere lost phone link google",
+        },
+        {
+          id: settingId("connect-provider"),
+          label: "Sign in with Google or another account",
+          scope: "host",
+          keywords: "octant connect google openid provider account link unlink sign in",
+        },
+        {
+          id: settingId("connect-profile-copy"),
+          label: "Delete the profile copy",
+          scope: "host",
+          keywords: "octant connect profile copy delete remove picture name",
+        },
+        {
+          id: settingId("connect-setup"),
+          label: "Set up your own Octant Connect",
+          scope: "host",
+          keywords: "octant connect self-hosted docker compose install host domain smtp mail",
+        },
+      ],
+    },
+    {
       ...octantSettingsNavigation.host,
       keywords:
         "host service lifecycle cpu ram memory load hardware resource limits pause keep awake stop restart enable disable startup policy owner mode version headless federated hosts maintenance reset layout window bounds",

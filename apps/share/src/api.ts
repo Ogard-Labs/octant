@@ -12,6 +12,10 @@ import {
   decodeCanvasPublicShareStatus,
   decodeCanvasPublicShareUpdated,
   decodeCanvasPublicShareUpdateRequest,
+  CONNECT_SHARE_PASS_HEADER,
+  connectSharePassIsTimely,
+  connectSharePassPayload,
+  parseConnectSharePass,
 } from "./shareKit.ts";
 import { PRIVATE_HEADERS, type ServiceContext } from "./context.ts";
 import { digestsMatch, hashOwnerSecret, isShareId, type StoredShare } from "./store.ts";
@@ -192,6 +196,27 @@ async function createShare(
   if (!ctx.limiter.allow("create", client)) {
     return refusal("rate-limited", "Too many links created. Try again in a minute.");
   }
+  // Beside Octant Connect only a signed-in computer publishes. The pass is
+  // read before the body, so a stranger cannot make the service take one in.
+  const passKey = ctx.config.connectPassKey;
+  const pass =
+    passKey === undefined
+      ? undefined
+      : parseConnectSharePass(request.headers.get(CONNECT_SHARE_PASS_HEADER));
+  const noPass = () =>
+    refusal(
+      "unauthorized",
+      "This service publishes only for computers signed in to its Octant Connect.",
+    );
+  if (passKey !== undefined) {
+    if (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now())) {
+      return noPass();
+    }
+    const expected = createHmac("sha256", passKey)
+      .update(connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin }))
+      .digest("base64url");
+    if (!digestsMatch(expected, pass.signature)) return noPass();
+  }
   const parsed = await parseBody(
     request,
     ctx.config.maxDocumentBytes + CANVAS_PUBLIC_SHARE_MAX_IMAGES_BODY_BYTES + BODY_ENVELOPE_BYTES,
@@ -207,6 +232,8 @@ async function createShare(
   const owned = parsed.value.kind === "canvas-public-share-owned-create" ? parsed.value : undefined;
   if (owned !== undefined && ownedId(owned.ownerSecret) !== String(owned.shareId))
     return refusal("unauthorized", "The owned id does not match its owner proof.");
+  // The older form names no id for a pass to be for, so it is refused here.
+  if (passKey !== undefined && String(owned?.shareId) !== pass?.shareId) return noPass();
   const requestDigest =
     owned === undefined
       ? undefined

@@ -1,0 +1,107 @@
+// Octant Connect from a window on this computer, or from `octant connect`
+// there. Signing in, listing this computer and letting devices through are a
+// person's acts at this host, so like the listener's own controls these routes
+// answer only the loopback desktop bridge with an authenticated window
+// capability. The private listener refuses the whole prefix, and so does a
+// connection Connect carries.
+
+import { createHash, timingSafeEqual } from "node:crypto";
+import {
+  CONNECT_HOST_ROUTES,
+  decodeConnectHostCommand,
+  decodeConnectHostLookRequest,
+  decodeConnectHostOpenRequest,
+} from "@octant/contracts/octant-connect";
+import { isLoopbackHostname } from "../shellRoutes";
+import type { WindowAuthorityStore } from "../windowAuthorityStore";
+import type { ConnectHostService } from "./connectHostService";
+
+const MAX_BODY_BYTES = 64 * 1_024;
+
+export interface ConnectHostRouteOptions {
+  readonly desktopBridgeSecret: string | undefined;
+  readonly windowAuthorityStore: Pick<WindowAuthorityStore, "authenticate">;
+  readonly connect: Pick<ConnectHostService, "status" | "command" | "lookAt" | "account" | "open">;
+  readonly now?: () => number;
+}
+
+const ROUTES: ReadonlySet<string> = new Set(Object.values(CONNECT_HOST_ROUTES));
+
+export function createConnectHostRouteHandler(
+  options: ConnectHostRouteOptions,
+): (request: Request) => Promise<Response | undefined> {
+  const now = options.now ?? Date.now;
+  const { connect } = options;
+  return async (request) => {
+    const url = new URL(request.url);
+    if (!ROUTES.has(url.pathname)) return undefined;
+    if (options.desktopBridgeSecret === undefined) return failure("unavailable", 503);
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      request.headers.has("origin") ||
+      !secretsEqual(
+        options.desktopBridgeSecret,
+        request.headers.get("x-octant-desktop-secret") ?? "",
+      )
+    ) {
+      return failure("unauthorized", 401);
+    }
+    try {
+      options.windowAuthorityStore.authenticate(
+        request.headers.get("x-octant-window-capability") ?? "",
+        now(),
+      );
+    } catch {
+      return failure("unauthorized", 401);
+    }
+    if (url.search !== "") return failure("invalid", 400);
+
+    if (request.method === "GET") {
+      if (url.pathname === CONNECT_HOST_ROUTES.status) return answer(connect.status());
+      if (url.pathname === CONNECT_HOST_ROUTES.account) return answer(await connect.account());
+      return failure("invalid", 400);
+    }
+    if (request.method !== "POST") return failure("invalid", 400);
+    const text = await request.text();
+    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return failure("invalid", 413);
+    let act: () => Promise<unknown>;
+    try {
+      const body: unknown = JSON.parse(text);
+      switch (url.pathname) {
+        case CONNECT_HOST_ROUTES.look: {
+          const { address } = decodeConnectHostLookRequest(body);
+          act = () => connect.lookAt(address);
+          break;
+        }
+        case CONNECT_HOST_ROUTES.command: {
+          const command = decodeConnectHostCommand(body);
+          act = () => connect.command(command);
+          break;
+        }
+        case CONNECT_HOST_ROUTES.open: {
+          const wanted = decodeConnectHostOpenRequest(body);
+          act = () => connect.open(wanted);
+          break;
+        }
+        default:
+          return failure("invalid", 400);
+      }
+    } catch {
+      return failure("invalid", 400);
+    }
+    return answer(await act());
+  };
+}
+
+function answer(value: unknown): Response {
+  return Response.json(value, { headers: { "cache-control": "no-store" } });
+}
+
+function failure(error: string, status: number): Response {
+  return Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+}
+
+function secretsEqual(expected: string, supplied: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(expected), digest(supplied));
+}
