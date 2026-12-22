@@ -1,12 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RemoteSessionBridgeState } from "@octant/client-runtime";
 import { createStableTransports, type TransportSlot } from "./stableTransports";
 
 const ready: RemoteSessionBridgeState = { kind: "ready", hostId: "h", displayName: "Host" };
 const stale: RemoteSessionBridgeState = { kind: "idle" };
 
-function connection() {
-  return { authenticatedFetch: async () => new Response("ok") };
+function connection(hostId = "a") {
+  const identity = {
+    hostId,
+    hostKeyFingerprint: "key",
+    deviceId: "device",
+    credentialGeneration: 1,
+  };
+  return {
+    identity,
+    deviceIdentity: () => identity,
+    authenticatedFetch: vi.fn(async () => new Response("ok")),
+  };
 }
 
 function slot(
@@ -14,10 +24,41 @@ function slot(
   state: RemoteSessionBridgeState,
   live: ReturnType<typeof connection> | undefined,
 ): TransportSlot {
-  return { registration: { hostId }, bridge: { connection: () => live }, state };
+  return {
+    registration: { hostId, hostKeyFingerprint: "key", credentialGeneration: 1 },
+    bridge: { connection: () => live },
+    state,
+  };
 }
 
 describe("stable transports", () => {
+  it("uses the live identity and refuses a stale transport after re-pairing", async () => {
+    const build = createStableTransports();
+    const a = connection();
+    expect(build([slot("other", ready, a)])).toHaveLength(0);
+    const [transport] = build([slot("a", ready, a)]);
+    a.identity.hostKeyFingerprint = "different";
+    await expect(
+      transport?.authenticatedFetch({ method: "POST", path: "/api/host-control/update" }),
+    ).rejects.toThrow("changed");
+    expect(a.authenticatedFetch).not.toHaveBeenCalled();
+    expect(build([slot("a", ready, a)])).toHaveLength(0);
+  });
+
+  it("ignores answers that outlive the authenticated pairing", async () => {
+    const live = connection();
+    const transport = createStableTransports()([slot("a", ready, live)])[0];
+    const deferred = Promise.withResolvers<Response>();
+    live.authenticatedFetch.mockReturnValueOnce(deferred.promise);
+    const answer = transport?.authenticatedFetch({
+      method: "POST",
+      path: "/api/host-control/update",
+    });
+    live.identity.credentialGeneration++;
+    deferred.resolve(new Response("old"));
+    await expect(answer).rejects.toThrow("changed");
+  });
+
   it("keeps the same transports array across emits with unchanged connections", () => {
     const build = createStableTransports();
     const a = connection();
@@ -50,8 +91,8 @@ describe("stable transports", () => {
   it("keeps an untouched host's transport when another host changes", () => {
     const build = createStableTransports();
     const a = connection();
-    const first = build([slot("a", ready, a), slot("b", ready, connection())]);
-    const second = build([slot("a", ready, a), slot("b", ready, connection())]);
+    const first = build([slot("a", ready, a), slot("b", ready, connection("b"))]);
+    const second = build([slot("a", ready, a), slot("b", ready, connection("b"))]);
 
     expect(second[0]).toBe(first[0]);
     expect(second).not.toBe(first);
