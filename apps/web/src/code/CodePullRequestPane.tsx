@@ -1,3 +1,4 @@
+import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { DiffStat } from "../ui/DiffStat";
 import {
@@ -173,6 +174,7 @@ function ReviewHeader(props: { readonly onRefresh?: () => void }) {
 function ReviewWindow(
   props: CodePullRequestPaneProps & { readonly review: CodePullRequestReviewObserved },
 ) {
+  const display = useDiffDisplay();
   const { review } = props;
   const stale = (section: CodePullRequestReviewSection) => review.staleSections.includes(section);
   const waiting = review.ambiguous || review.freshness === "stale";
@@ -311,7 +313,7 @@ function ReviewWindow(
           <ul className="code-pr-review__files">
             {review.files.map((file) => (
               <li key={file.path}>
-                <span>{file.path}</span>
+                <span>{display.text(file.path)}</span>
                 <span className="code-pr-review__muted">
                   <DiffStat additions={file.additions} deletions={file.deletions} />
                 </span>
@@ -379,6 +381,7 @@ function EvidenceBlock(props: {
   readonly empty: string;
   readonly pre?: boolean;
 }) {
+  const display = useDiffDisplay();
   if (props.state.kind === "loading") return <p role="status">Loading {props.label} evidence…</p>;
   if (props.state.kind === "unavailable")
     return (
@@ -389,7 +392,7 @@ function EvidenceBlock(props: {
   if (props.state.text.trim().length === 0) return <p role="status">{props.empty}</p>;
   return props.pre === true ? (
     <div className="code-pr-review__diff">
-      <CodeBlock code={props.state.text} language="diff" />
+      <CodeBlock code={display.side(props.state.text)} language="diff" />
     </div>
   ) : (
     <p className="code-pr-review__description">{props.state.text}</p>

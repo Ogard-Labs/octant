@@ -4,6 +4,7 @@ import {
   type CodeThreadId,
 } from "@octant/contracts";
 import { useMemo, useState } from "react";
+import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
@@ -73,6 +74,7 @@ export interface PullRequestDiffWithNotesProps {
  * comment, which the person submits from the Review box.
  */
 export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
+  const display = useDiffDisplay();
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
   const [chosenThreadId, setChosenThreadId] = useState<CodeThreadId>();
   const files = useMemo(
@@ -109,7 +111,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
         </p>
       ) : files.length === 0 ? (
         <div className="code-pr-review__diff">
-          <CodeBlock code={props.diff} language="diff" />
+          <CodeBlock code={display.side(props.diff)} language="diff" />
         </div>
       ) : (
         <div className="code-pr-review__diff">

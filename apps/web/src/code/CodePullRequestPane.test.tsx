@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { CodePullRequestReview } from "@octant/contracts/code-operations";
 import { BrowserAutomationClientFailure } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -6,6 +7,8 @@ import { decodeCodeProjectPullRequestView, type BrowserThreadId } from "@octant/
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
+import { DiffDisplayMaskContext } from "./diffDisplayMask";
+import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { codeClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 function observedReview(
@@ -40,6 +43,31 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it.each([false, true])(
+    "keeps Copy code tied to the displayed raw diff with masking set to %s",
+    async (enabled) => {
+      const user = userEvent.setup();
+      const patch =
+        "--- a/home/localuser/.env\n+++ b/home/localuser/.env\n-APP_TOKEN=old-value\n+APP_TOKEN=new-value\n";
+      const { container } = render(
+        <DiffDisplayMaskContext value={{ enabled }}>
+          <PullRequestDiffWithNotes
+            diff={patch}
+            diffTruncated={false}
+            linkedThreads={[]}
+            noticeClassName="notice"
+          />
+        </DiffDisplayMaskContext>,
+      );
+      const shown = enabled
+        ? "--- a/home/••••/.env\n+++ b/home/••••/.env\n-APP_••••\n+APP_••••\n"
+        : patch;
+      expect(container.querySelector("pre code")?.textContent).toBe(shown);
+      await user.click(screen.getByRole("button", { name: "Copy code" }));
+      expect(await navigator.clipboard.readText()).toBe(shown);
+    },
+  );
+
   it("one action commits staged files, pushes and creates, and stops at the first failure", async () => {
     const git = {
       observation: gitObservation,

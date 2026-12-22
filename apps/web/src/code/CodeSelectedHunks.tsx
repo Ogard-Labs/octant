@@ -16,6 +16,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { parseUnifiedDiff } from "./unifiedDiff";
+import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
@@ -235,6 +236,11 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
     }
   };
   const files = useMemo(() => (shown === undefined ? [] : parseUnifiedDiff(shown.text)), [shown]);
+  const display = useDiffDisplay();
+  const maskedLines = useMemo(
+    () => (display.enabled ? diffLineDisplay(files, display) : undefined),
+    [files, display],
+  );
   return (
     <OctantCollapsible
       className="code-diff-pane__hunk-selection"
@@ -287,7 +293,7 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
           </p>
           {shown.comparison.unavailable.map((item, index) => (
             <p key={index} role="status">
-              {item.path ?? "Comparison"}: {UNAVAILABLE[item.reason]}
+              {display.text(item.path ?? "Comparison")}: {UNAVAILABLE[item.reason]}
             </p>
           ))}
           {shown.comparison.hunks.length === 0 ? (
@@ -307,8 +313,9 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
               return (
                 <p key={identity.id}>This hunk cannot be displayed. Refresh the comparison.</p>
               );
+            const path = display.text(identity.path);
             return (
-              <section key={identity.id} aria-label={`Hunk ${identity.path} ${identity.newStart}`}>
+              <section key={identity.id} aria-label={`Hunk ${path} ${identity.newStart}`}>
                 <label className="check">
                   <OctantCheckbox
                     disabled={
@@ -327,11 +334,12 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
                     }
                   />
                   <span>
-                    Select {identity.path} −{identity.oldStart},{identity.oldLines} +
-                    {identity.newStart},{identity.newLines}
+                    Select {path} −{identity.oldStart},{identity.oldLines} +{identity.newStart},
+                    {identity.newLines}
                   </span>
                 </label>
                 <UnifiedDiffList
+                  maskedLines={maskedLines}
                   files={[
                     {
                       ...file,

@@ -50,6 +50,7 @@ import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { parseUnifiedDiff, diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
 import { inferDiffLanguage } from "./inferDiffLanguage";
+import { useDiffDisplay, useDiffSides } from "./diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "./UnifiedDiffList";
 import { CodeSelectedHunks } from "./CodeSelectedHunks";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -93,7 +94,7 @@ export type CodeDiffProjection =
   | { readonly state: "unavailable"; readonly message: string };
 
 export interface CodeDiffPaneProps {
-  /** `text` is the selected line as shown, for a line note's quoted excerpt. */
+  /** `text` is the original selected line for a line note's quoted excerpt. */
   readonly onSelectReviewLine?: (selection: CodeReviewLineSelection, text: string) => void;
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly client: Pick<
@@ -259,6 +260,7 @@ function AvailableDiff(
     readonly snapshot: DiffSnapshot;
   },
 ) {
+  const display = useDiffDisplay();
   const viewStore = useContext(WorkspaceViewStateContext);
   const viewKey = `review:${props.diff.threadId}:${props.diff.checkoutId}:${props.snapshot.evidence.digest}`;
   const savedReview = useMemo(() => viewStore?.read(viewKey), [viewStore, viewKey]);
@@ -467,6 +469,8 @@ function AvailableDiff(
     !files.some((file) => file.path === selectedPath);
   const selected =
     files.find((file) => file.path === selectedPath) ?? (selectionMissing ? undefined : files[0]);
+  const sides = useDiffSides(sideBySide ? selected : undefined);
+  const selectedPathLabel = selected === undefined ? "" : display.text(selected.path);
   const attribution = useCodeReviewLineAttribution({
     view: `${viewKey}:${props.diff.state}:${operationId}:${props.snapshot.captureCursor ?? ""}`,
     text: content.kind === "ready" ? content.text : undefined,
@@ -524,7 +528,7 @@ function AvailableDiff(
     return (
       <FileActionsMenu
         attributing={attribution.fileId === file.id}
-        path={file.path}
+        path={display.text(file.path)}
         phoneLabel={line ? `Continue on phone · ${line.side} line ${line.number}` : undefined}
         {...(attribute === undefined ? {} : { onAttribute: attribute })}
         {...(toPhone === undefined
@@ -747,7 +751,7 @@ function AvailableDiff(
 
   return (
     <section aria-label="Review" className="code-diff-pane">
-      <h1 className="sr-only">{props.snapshot.title}</h1>
+      <h1 className="sr-only">{display.text(props.snapshot.title)}</h1>
       {/* With no pane bar to host them, the controls end the status line:
           a row of their own held a lone "⋯" over an empty bar. */}
       {toolbarSlot === undefined || toolbarSlot === null
@@ -893,13 +897,14 @@ function AvailableDiff(
             onCancel={() => setConfirmingDiscard(undefined)}
             onConfirm={() => void discard(confirmingTrackedPath)}
           >
-            Discard uncommitted changes to {confirmingFile.path}? This cannot be undone.
+            Discard uncommitted changes to {display.text(confirmingFile.path)}? This cannot be
+            undone.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
       {discardMessage === undefined ? null : (
         <p className="code-diff-pane__discard-message" role="status">
-          {discardMessage}
+          {display.text(discardMessage)}
         </p>
       )}
       {selected === undefined ? (
@@ -909,7 +914,7 @@ function AvailableDiff(
               {files.map((file) => (
                 <li key={file.path}>
                   <OctantButton type="button" variant="bare" onClick={() => choosePath(file.path)}>
-                    {file.path}
+                    {display.text(file.path)}
                   </OctantButton>
                 </li>
               ))}
@@ -991,8 +996,8 @@ function AvailableDiff(
 
           <div className="code-diff-pane__detail">
             <div className="code-diff-pane__detail-header">
-              <h2 title={selected.path} aria-label={selected.path}>
-                <DiffPath path={selected.path} />
+              <h2 title={selectedPathLabel} aria-label={selectedPathLabel}>
+                <DiffPath path={selectedPathLabel} />
               </h2>
               {fileAttribution(selected)}
               {props.diff.state === "available" &&
@@ -1008,7 +1013,9 @@ function AvailableDiff(
                 </OctantButton>
               ) : null}
               {selected.previousPath === undefined ? null : (
-                <p className="code-diff-pane__renamed-from">Renamed from {selected.previousPath}</p>
+                <p className="code-diff-pane__renamed-from">
+                  Renamed from {display.text(selected.previousPath)}
+                </p>
               )}
               {props.onOpenFile === undefined ||
               selected.change === "deleted" ||
@@ -1036,22 +1043,27 @@ function AvailableDiff(
               {fileMenu(selected)}
             </div>
             {attribution.legend(selected)}
-            {selected.binary ? (
+            {selected.binary || sides === undefined ? (
               <p role="status">
                 This file changed without a textual diff, so there is nothing to compare.
               </p>
             ) : (
               <MonacoDiffAdapter
-                ariaLabel={`Diff for ${selected.path}`}
+                key={String(display.enabled)}
+                ariaLabel={`Diff for ${selectedPathLabel}`}
                 language={inferDiffLanguage(selected.path)}
                 {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
                 modelUriBase={modelUriBase(
                   props.diff.checkoutId,
                   props.diff.state === "turn" ? String(operationId) : evidence.contentId,
-                  props.diff.state === "turn" ? selected.path : selected.id,
+                  display.enabled
+                    ? String(files.indexOf(selected))
+                    : props.diff.state === "turn"
+                      ? selected.path
+                      : selected.id,
                 )}
-                modified={selected.modified}
-                original={selected.original}
+                modified={sides.modified}
+                original={sides.original}
                 renderSideBySide={sideBySide}
                 {...(selectedAttribution === undefined
                   ? {}
@@ -1174,14 +1186,16 @@ function ChangedFiles(props: {
   readonly currentId?: string;
   readonly onChoose: (path: string) => void;
 }) {
+  const display = useDiffDisplay();
   return (
     <nav aria-label="Changed files" className="code-diff-pane__files">
       <ul>
         {props.files.map((file) => {
+          const path = display.text(file.path);
           return (
             <li key={file.id}>
               <OctantTooltip
-                label={<bdi className="code-diff-pane__full-path">{file.path}</bdi>}
+                label={<bdi className="code-diff-pane__full-path">{path}</bdi>}
                 side="top"
               >
                 <OctantButton
@@ -1199,7 +1213,7 @@ function ChangedFiles(props: {
                     {CHANGE_LETTERS[file.change]}
                   </span>
                   <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
-                  <DiffPath path={file.path} />
+                  <DiffPath path={path} />
                   {file.binary ? null : (
                     <span className="code-diff-pane__file-counts">
                       {file.additions === 0 ? null : (

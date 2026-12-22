@@ -6,6 +6,7 @@ import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
 import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
 import { inferDiffLanguage } from "../code/inferDiffLanguage";
+import { useDiffDisplay, useDiffSides } from "../code/diffDisplayMask";
 import { UnifiedDiffList } from "../code/UnifiedDiffList";
 import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -69,7 +70,13 @@ export function CommitDetail(props: {
     return () => controller.abort();
   }, [props.reader, props.threadId, props.checkoutId, props.oid, parent, retry, ignoreWhitespace]);
   const files = useMemo(() => parseUnifiedDiff(detail?.diff ?? ""), [detail?.diff]);
-  const selected = files.find((file) => file.id === fileId) ?? files[0];
+  const display = useDiffDisplay();
+  const selectedIndex = Math.max(
+    0,
+    files.findIndex((file) => file.id === fileId),
+  );
+  const selected = files[selectedIndex];
+  const sides = useDiffSides(layout === "split" ? selected : undefined);
   return (
     <section className="git-history__detail" aria-label="Commit details">
       <div className="git-history__toolbar">
@@ -171,21 +178,28 @@ export function CommitDetail(props: {
                 <div className="git-history__split">
                   <OctantSelectField
                     aria-label="Changed file"
-                    value={selected.id}
-                    onValueChange={setFileId}
-                    options={files.map((file) => ({ id: file.id, label: file.path }))}
+                    value={display.enabled ? String(selectedIndex) : selected.id}
+                    onValueChange={(value) =>
+                      setFileId(display.enabled ? (files[Number(value)]?.id ?? "") : value)
+                    }
+                    options={files.map((file, index) => ({
+                      // The select writes its value to a hidden input. File IDs contain paths.
+                      id: display.enabled ? String(index) : file.id,
+                      label: display.text(file.path),
+                    }))}
                   />
                   <p>Changed regions only. Unchanged parts of the file are omitted.</p>
-                  {selected.binary ? (
+                  {selected.binary || sides === undefined ? (
                     <p>This file has no textual diff.</p>
                   ) : (
                     <Suspense fallback={<OctantEmpty state="loading" title="Loading comparison" />}>
                       <MonacoDiffAdapter
-                        ariaLabel={`Diff for ${selected.path}`}
+                        key={String(display.enabled)}
+                        ariaLabel={`Diff for ${display.text(selected.path)}`}
                         language={inferDiffLanguage(selected.path)}
-                        modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${encodeURIComponent(selected.path)}`}
-                        original={selected.original}
-                        modified={selected.modified}
+                        modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${display.enabled ? selectedIndex : encodeURIComponent(selected.path)}`}
+                        original={sides.original}
+                        modified={sides.modified}
                         renderSideBySide
                       />
                     </Suspense>
@@ -219,6 +233,7 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
   readonly file: ParsedDiffFile;
   readonly initiallyOpen: boolean;
 }) {
+  const display = useDiffDisplay();
   const [open, setOpen] = useState(props.initiallyOpen);
   const { lineCount, visibleFiles } = useMemo(() => {
     const count = props.file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
@@ -240,7 +255,7 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
       open={open}
       summary={
         <>
-          {props.file.path}{" "}
+          {display.text(props.file.path)}{" "}
           <span>
             {props.file.binary ? (
               "No textual diff"

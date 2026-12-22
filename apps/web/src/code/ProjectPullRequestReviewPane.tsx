@@ -47,6 +47,7 @@ import {
   type ProjectPullRequestStackProps,
   type StackMergeResult,
 } from "./ProjectPullRequestStack";
+import { useDiffDisplay } from "./diffDisplayMask";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
@@ -158,6 +159,7 @@ const DOCK_MERGE_METHODS: ReadonlyArray<{
 ];
 
 export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPaneProps) {
+  const display = useDiffDisplay();
   const { detail } = props;
   const mergeOpener = useRef<HTMLButtonElement>(null);
   const cancelMerge = useRef<HTMLButtonElement>(null);
@@ -616,7 +618,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <ul className="code-pr-review__files">
             {detail.files.map((file) => (
               <li key={file.path}>
-                <span className="code-pr-review__path">{file.path}</span>
+                <span className="code-pr-review__path">{display.text(file.path)}</span>
                 <span className="code-pr-review__tally">
                   <span className="code-pr-review__added">+{file.additions}</span>
                   <span className="code-pr-review__removed">−{file.deletions}</span>

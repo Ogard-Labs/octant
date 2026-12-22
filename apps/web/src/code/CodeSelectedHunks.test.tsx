@@ -11,6 +11,7 @@ import {
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { CodeSelectedHunks, type CodeSelectedHunksProps } from "./CodeSelectedHunks";
 import { CodeDiffPane } from "./CodeDiffPane";
+import { DiffDisplayMaskContext } from "./diffDisplayMask";
 
 const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const threadId = decodeCodeThreadId(id(1));
@@ -93,6 +94,47 @@ afterEach(() => {
 });
 
 describe("selected hunks in current Review", () => {
+  it("projects each selected hunk from the complete sides while staging the original identity", async () => {
+    const h = fixture();
+    const first = comparison("unstaged");
+    if (first.kind !== "git-hunks" || !first.hunks[0]) throw new Error("Missing comparison");
+    const second = { ...first.hunks[0], id: "f".repeat(64), index: 1, oldStart: 20, newStart: 20 };
+    h.executeOperation.mockResolvedValueOnce({ ...first, hunks: [first.hunks[0], second] });
+    h.operationContent.mockResolvedValueOnce(
+      new TextEncoder().encode(
+        [
+          "diff --git a/file.txt b/file.txt",
+          "@@ -1 +1 @@",
+          "-first line",
+          "+-----BEGIN PRIVATE KEY-----",
+          "@@ -20 +20 @@",
+          "-other line",
+          "+private-fragment",
+        ].join("\n"),
+      ),
+    );
+    const { container } = render(
+      <DiffDisplayMaskContext value={{ enabled: true, identities: ["file.txt"] }}>
+        <CodeSelectedHunks {...h.props} />
+      </DiffDisplayMaskContext>,
+    );
+    fireEvent.click(screen.getByText("Select Git hunks"));
+    fireEvent.click(screen.getByRole("button", { name: "Compare unstaged hunks" }));
+    const region = await screen.findByRole("region", { name: "Hunk •••• 20" });
+    expect(region).toHaveTextContent("other line");
+    expect(region.querySelector('[data-kind="added"] .unified-diff__code')).toHaveTextContent(
+      "••••",
+    );
+    expect(container.innerHTML).not.toMatch(/file\.txt|PRIVATE KEY|private-fragment/);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select •••• −20/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Stage selected hunks" }));
+    await waitFor(() =>
+      expect(h.executeOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "stage-git-hunks", selected: [second.id] }),
+      ),
+    );
+  });
+
   it.each(["unstaged", "staged"])(
     "renders exact %s comparison, sends host IDs only, then rereads updated index/diff",
     async (scope) => {

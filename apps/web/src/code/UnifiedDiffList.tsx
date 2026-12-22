@@ -11,13 +11,16 @@ import {
   type ReactNode,
 } from "react";
 import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
-import type { DiffHunk, ParsedDiffFile } from "./unifiedDiff";
+import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
+import type { DiffHunk, DiffLine, ParsedDiffFile } from "./unifiedDiff";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface UnifiedDiffListProps {
   readonly canDiscardFile?: (file: ParsedDiffFile) => boolean;
   readonly discarding?: boolean;
   readonly files: ReadonlyArray<ParsedDiffFile>;
+  /** A hunk picker projects the whole comparison before showing individual hunks. */
+  readonly maskedLines?: ReadonlyMap<DiffLine, string> | undefined;
   readonly getScrollElement?: () => HTMLElement | null;
   readonly onDiscardFile?: (path: string) => void;
   readonly onOpenFile?: (path: string) => void;
@@ -120,6 +123,7 @@ type DiffVirtualRow =
       readonly hunkIndex: number;
       readonly lineIndex: number;
       readonly line: DiffHunk["lines"][number];
+      readonly displayText: string;
       readonly pairedText: string | undefined;
       readonly estimate: number;
     }
@@ -163,7 +167,15 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
   const resolveScrollElementRef = useRef<() => HTMLElement | null>(() => null);
   resolveScrollElementRef.current = () =>
     props.getScrollElement?.() ?? nearestScrollableAncestor(container.current);
-  const model = useMemo(() => buildDiffVirtualModel(props.files), [props.files]);
+  const display = useDiffDisplay();
+  const model = useMemo(
+    () =>
+      buildDiffVirtualModel(
+        props.files,
+        display.enabled ? (props.maskedLines ?? diffLineDisplay(props.files, display)) : undefined,
+      ),
+    [props.files, props.maskedLines, display],
+  );
   const virtualized = model.rows.length > DIFF_VIRTUALIZATION_THRESHOLD;
   const [scrollMargin, setScrollMargin] = useState(0);
 
@@ -268,18 +280,19 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
           ?.scrollIntoView?.({ block: "center" });
       return;
     }
+    // Distinct paths can have the same display text. Resolve against the originals.
+    const headerIndex = model.headerIndexByPath.get(props.requestedFile.path);
+    if (headerIndex === undefined) return;
     if (virtualized) {
-      const headerIndex = model.headerIndexByPath.get(props.requestedFile.path);
-      if (headerIndex !== undefined) {
-        virtualizer.scrollToIndex(headerIndex, { align: "start" });
-      }
+      virtualizer.scrollToIndex(headerIndex, { align: "start" });
       return;
     }
-    const target = Array.from(
-      container.current?.querySelectorAll<HTMLElement>("[data-diff-path]") ?? [],
-    ).find((item) => item.dataset.diffPath === props.requestedFile?.path);
-    target?.scrollIntoView?.({ block: "nearest" });
-  }, [model.headerIndexByPath, props.requestedFile, virtualized, virtualizer, requestedIndex]);
+    const fileIndex = model.rows[headerIndex]?.fileIndex;
+    if (fileIndex === undefined) return;
+    container.current
+      ?.querySelectorAll<HTMLElement>("[data-diff-path]")
+      [fileIndex]?.scrollIntoView?.({ block: "nearest" });
+  }, [model, props.requestedFile, virtualized, virtualizer, requestedIndex]);
 
   if (!virtualized) {
     return (
@@ -291,6 +304,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               ? []
               : model.rows.slice(range.firstBodyIndex, range.lastItemIndex + 1);
           return renderFileSection({
+            display,
             file,
             bodyRows: bodyRows.map((row) => ({ row, virtualIndex: undefined })),
             headerVirtualIndex: undefined,
@@ -360,6 +374,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             <Fragment key={file.id}>
               {gapElement}
               {renderFileSection({
+                display,
                 file,
                 bodyRows: [],
                 headerVirtualIndex: range.headerIndex,
@@ -417,6 +432,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
           <Fragment key={file.id}>
             {gapElement}
             {renderFileSection({
+              display,
               file,
               bodyRows,
               headerVirtualIndex: range.headerIndex,
@@ -449,7 +465,10 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
 
 // Git groups removals before additions. Pair only within that run, before
 // virtualization can cut a replacement across the visible range.
-function replacementLines(lines: DiffHunk["lines"]) {
+function replacementLines(
+  lines: DiffHunk["lines"],
+  maskedLines: UnifiedDiffListProps["maskedLines"],
+) {
   const pairs = new Map<number, string>();
   let index = 0;
   while (index < lines.length) {
@@ -464,8 +483,8 @@ function replacementLines(lines: DiffHunk["lines"]) {
       const before = lines[old];
       const after = lines[index];
       if (before && after) {
-        pairs.set(old, after.text);
-        pairs.set(index, before.text);
+        pairs.set(old, maskedLines?.get(after) ?? after.text);
+        pairs.set(index, maskedLines?.get(before) ?? before.text);
       }
       old++;
       index++;
@@ -511,7 +530,10 @@ function highlightReplacement(text: string, pairedText: string | undefined): Rea
   );
 }
 
-function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtualModel {
+function buildDiffVirtualModel(
+  files: ReadonlyArray<ParsedDiffFile>,
+  maskedLines: UnifiedDiffListProps["maskedLines"],
+): DiffVirtualModel {
   const rows: DiffVirtualRow[] = [];
   const ranges: DiffFileRange[] = [];
   const headerIndexByPath = new Map<string, number>();
@@ -570,7 +592,7 @@ function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtua
           estimate: GAP_ROW_ESTIMATE_PX,
         });
       }
-      const pairs = replacementLines(hunk.lines);
+      const pairs = replacementLines(hunk.lines, maskedLines);
       hunk.lines.forEach((line, lineIndex) => {
         const lineRowIndex = rows.length;
         if (firstBodyIndex === undefined) firstBodyIndex = lineRowIndex;
@@ -581,6 +603,7 @@ function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtua
           hunkIndex,
           lineIndex,
           line,
+          displayText: maskedLines?.get(line) ?? line.text,
           pairedText: pairs.get(lineIndex),
           estimate: DIFF_LINE_ESTIMATE_PX,
         });
@@ -648,6 +671,7 @@ export function DiffPath({ path }: { readonly path: string }) {
 }
 
 function renderFileSection(input: {
+  readonly display: ReturnType<typeof useDiffDisplay>;
   readonly file: ParsedDiffFile;
   readonly bodyRows: ReadonlyArray<{
     readonly row: DiffVirtualRow;
@@ -670,25 +694,23 @@ function renderFileSection(input: {
   readonly requestedIndex: number | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
-  const { file } = input;
+  const { file, display } = input;
+  const path = display.text(file.path);
+  const previousPath =
+    file.previousPath === undefined ? undefined : display.text(file.previousPath);
   return (
-    <section
-      data-diff-path={file.path}
-      aria-label={file.path}
-      className="unified-diff__file"
-      key={file.id}
-    >
+    <section data-diff-path={path} aria-label={path} className="unified-diff__file" key={file.id}>
       <header
         className="unified-diff__file-header"
         data-index={input.headerVirtualIndex}
         ref={input.headerVirtualIndex === undefined ? undefined : input.measureRef}
       >
-        <h2 className="unified-diff__path" title={file.path} aria-label={file.path}>
-          <DiffPath path={file.path} />
+        <h2 className="unified-diff__path" title={path} aria-label={path}>
+          <DiffPath path={path} />
         </h2>
-        {file.previousPath === undefined ? null : (
-          <span className="unified-diff__renamed" title={file.previousPath}>
-            from <DiffPath path={file.previousPath} />
+        {previousPath === undefined ? null : (
+          <span className="unified-diff__renamed" title={previousPath}>
+            from <DiffPath path={previousPath} />
           </span>
         )}
         {modeWords(file) === undefined ? null : (
@@ -735,7 +757,7 @@ function renderFileSection(input: {
         {input.attributionControl}
         {input.onDiscardFile === undefined || input.canDiscardFile?.(file) !== true ? null : (
           <OctantButton
-            aria-label={`Discard changes to ${file.path}`}
+            aria-label={`Discard changes to ${path}`}
             disabled={input.discarding === true}
             onClick={() => input.onDiscardFile?.(file.path)}
             size="default"
@@ -763,7 +785,7 @@ function renderFileSection(input: {
                 : "This file changed without a textual diff, so there is nothing to compare."}
         </p>
       ) : (
-        <table aria-label={`Diff for ${file.path}`} className="unified-diff__table">
+        <table aria-label={`Diff for ${path}`} className="unified-diff__table">
           <tbody>
             {input.topSpacerHeight > 0 ? (
               <tr aria-hidden="true">
@@ -779,6 +801,7 @@ function renderFileSection(input: {
                 row,
                 virtualIndex,
                 path: file.path,
+                displayPath: path,
                 onSelectLine: input.onSelectLine,
                 requestedIndex: input.requestedIndex,
                 marks: input.marks,
@@ -805,6 +828,7 @@ function renderBodyRow(input: {
   readonly row: DiffVirtualRow;
   readonly virtualIndex: number | undefined;
   readonly path: string;
+  readonly displayPath: string;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
   readonly requestedIndex: number | undefined;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
@@ -868,7 +892,7 @@ function renderBodyRow(input: {
             type="button"
             variant="bare"
             className={LINE_NUMBER_BUTTON}
-            aria-label={`Comment on ${path} original line ${line.oldNumber}`}
+            aria-label={`Comment on ${input.displayPath} original line ${line.oldNumber}`}
             onClick={() => {
               if (oldNumber !== undefined)
                 onSelectLine({ path, side: "original", line: oldNumber, text: line.text });
@@ -895,7 +919,7 @@ function renderBodyRow(input: {
             type="button"
             variant="bare"
             className={LINE_NUMBER_BUTTON}
-            aria-label={`Comment on ${path} modified line ${line.newNumber}${mark === undefined ? "" : `, ${mark.label}`}`}
+            aria-label={`Comment on ${input.displayPath} modified line ${line.newNumber}${mark === undefined ? "" : `, ${mark.label}`}`}
             onClick={() => {
               if (newNumber !== undefined)
                 onSelectLine({ path, side: "modified", line: newNumber, text: line.text });
@@ -906,7 +930,9 @@ function renderBodyRow(input: {
         )}
       </td>
       <td className="unified-diff__marker">{MARKERS[line.kind]}</td>
-      <td className="unified-diff__code">{highlightReplacement(line.text, row.pairedText)}</td>
+      <td className="unified-diff__code">
+        {highlightReplacement(row.displayText, row.pairedText)}
+      </td>
     </tr>
   );
 }

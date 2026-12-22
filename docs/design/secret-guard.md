@@ -335,7 +335,7 @@ cards; general Azure CLI credentials remain unavailable by design.
 Broadcast is off by default. No window enables it or offers a switch.
 [Account hiding](settings.md#groups-and-pages) continues to work independently.
 The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts) and
-the opt-in transcript rendering path use local, deterministic detection.
+the opt-in transcript and diff renderers use local, deterministic detection.
 Detection requires no network, model, telemetry, credential lookup or
 persistent state. It may miss sensitive details.
 
@@ -394,6 +394,33 @@ stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a
 file editor or a review pane.
 
+### Diff previews
+
+The [diff scope](../../apps/web/src/code/diffDisplayMask.ts) opts in separately
+with `enabled: true` and optional local identities. Without it, or when disabled,
+the preview shows the original comparison.
+
+- Mask current and previous paths before splitting folder and name. Use the
+  same display paths in file lists, titles, accessible names and DOM attributes.
+  Keep navigation and actions bound to the original file even when two paths
+  look identical.
+- Scan each complete side of the available Git comparison before selecting
+  hunks, highlighting replacements or virtualizing rows. Keep line breaks
+  through multiline matches. Hide shared context on both sides if either
+  side identifies it as sensitive. Raw pull request diffs use the complete
+  available text before highlighting. Truncated evidence may omit context
+  needed for detection.
+- Keep the original evidence, paths, line numbers, quoted source and hunk
+  identities for review operations. The read-only side-by-side editor compares
+  display copies, so changes between two masked values can look identical.
+  The existing code block copies the code it displays.
+
+The [unified renderer tests](../../apps/web/src/code/UnifiedDiffList.test.tsx)
+and [review pane tests](../../apps/web/src/code/CodeDiffPane.test.tsx) cover
+both layouts, review anchors and unchanged evidence bytes. This scope covers
+diff previews only. Editable files, provider checkpoints and separate note
+drafts require their own integration.
+
 ### Proposed host matching for known values
 
 Keep the broker, OAuth, active thread and secret MCP values in their owning
@@ -423,10 +450,10 @@ and on missing, malformed, stale or failed results. Disabling the mode
 restores only what the ordinary read permits. No transport, additional
 credential access or matching against live host state is enabled here.
 
-### Proposed integration beyond the transcript
+### Proposed integration on other surfaces
 
 Apply the same display boundary at each drawing surface. Scan a complete
-file or each side of a diff before clipping, highlighting or virtualizing
+file before clipping, highlighting or virtualizing
 lines. Preserve model offsets, file bytes and edit operations. For a terminal,
 match logical text after control sequences and cursor updates, map matches
 back to cells across wraps and scrollback, and cover WebGL and fallback
@@ -441,7 +468,7 @@ These surfaces and controls require separate integration and verification.
 
 ### Open product choices
 
-The rendering scope settles no clipboard, selection, quoting or reveal
+The rendering scopes settle no general clipboard, selection, quoting or reveal
 policy. The existing account reveal action remains independent. Browser
 content, images and attachments, client coverage, manual or automatic
 activation, and the final placeholder or blur treatment remain open.
