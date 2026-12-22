@@ -191,7 +191,7 @@ function delegationPair(
         ...stored,
         parentThreadId: options.foreignDependency ? "foreign" : stored.parentThreadId,
       }) as AgentRun,
-    parentSummary: (): ReadonlyArray<AgentRunParentSummaryEntry> => [
+    parentRunFacts: (): ReadonlyArray<AgentRunParentSummaryEntry> => [
       {
         runId: stored.id,
         requestId: stored.requestId,

@@ -22,6 +22,16 @@ target either child harness. A provider's own native subagents are not
 `octant_agents` children: they run where
 [Key providers run as themselves](provider-runtimes.md#key-providers)
 says, each shown as a child run of its thread.
+
+An accepted local or linked delegation returns its `runId` and a `wait`
+object the lead can pass straight back to `octant_agents`. If the lead omits
+the ID, only a bare `wait` with an optional `timeoutMs` can use that receipt.
+It must be the next call to this tool after the bound turn's first and only
+delegation attempt, and the receipt must match the thread's only child across
+local and linked runs. The usual ownership, consumption and outside-content
+checks still apply. Otherwise the lead can recover IDs with `status` and
+wait explicitly. No other operation infers a target.
+
 Every child appears in the Agents surface, where the person can watch, stop,
 or resume it, and `cancel` is the agent's way to stop one it started. Only the
 thread's agent starts a child, and the parent-child hierarchy is the only

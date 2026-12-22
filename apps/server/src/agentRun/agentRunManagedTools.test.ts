@@ -211,7 +211,7 @@ function tool(
         ...(options.steer === undefined ? {} : { steer: options.steer }),
       },
       persistence: {
-        parentSummary: () => options.summary ?? [],
+        parentRunFacts: () => options.summary ?? [],
         getById: (runId) => runs.find((run) => String(run.id) === String(runId)),
         applyCommand: (command) => {
           settlements.push(command);
@@ -662,6 +662,91 @@ describe("agents managed tools", () => {
       runId: ids.run,
       text: "child reply",
     });
+  });
+
+  const singleChild = { runId: decodeAgentRunId(ids.run) } as AgentRunParentSummaryEntry;
+
+  it("recovers a bare wait once after a single delegation and consumes the same reply", async () => {
+    const { set, ingested, settlements } = tool({
+      parentTurnId: "turn",
+      summary: [singleChild],
+      runs: [queuedRun({ lifecycleStatus: "completed", result: { text: "x" } as never })],
+    });
+    const delegated = await call(set, { operation: "delegate", task: "Look" });
+    expect(delegated.result).toMatchObject({
+      status: "accepted",
+      runId: ids.run,
+      wait: { operation: "wait", runId: ids.run },
+    });
+    const wait = { operation: "wait", timeoutMs: 120_000 };
+    expect((await call(set, wait)).result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      text: "child reply",
+    });
+    expect((await call(set, wait)).result).toMatchObject({
+      error: "invalid-agents-input",
+      message: expect.stringContaining("status"),
+    });
+    expect(ingested).toEqual([ids.run]);
+    expect(settlements).toHaveLength(1);
+  });
+
+  it("never guesses from history, parallel launches or an intervening call", async () => {
+    const delegate = { operation: "delegate", task: "Look" };
+    const wait = { operation: "wait", timeoutMs: 0 };
+    for (const scenario of [
+      "history",
+      "parallel",
+      "intervening",
+      "sibling",
+      "unbound",
+      "refusal",
+    ]) {
+      const { set, ingested } = tool({
+        ...(scenario === "unbound" ? {} : { parentTurnId: "turn" }),
+        ...(scenario === "refusal" ? { posture: "off" } : {}),
+        runs: [queuedRun({ lifecycleStatus: "completed" })],
+        summary:
+          scenario === "sibling"
+            ? [
+                singleChild,
+                { ...singleChild, runId: decodeAgentRunId("00000000-0000-4000-8000-0000000000a2") },
+              ]
+            : [singleChild],
+      });
+      if (scenario === "parallel") {
+        await Promise.all([call(set, delegate), call(set, delegate)]);
+      } else if (scenario !== "history") {
+        await call(set, delegate);
+        if (scenario === "intervening") await call(set, { operation: "capabilities" });
+      }
+      expect((await call(set, wait)).result, scenario).toMatchObject({
+        error: "invalid-agents-input",
+        message: expect.stringContaining("runId"),
+      });
+      expect(ingested).toEqual([]);
+    }
+  });
+
+  it("never fills in a malformed selector or a target for a different operation", async () => {
+    for (const input of [
+      { operation: "wait", run_id: ids.run },
+      { operation: "wait", runId: null },
+      { operation: "wait", runIds: [] },
+      { operation: "wait", untilOutput: true },
+      { operation: "cancel" },
+    ]) {
+      const { set, ingested, settlements } = tool({
+        parentTurnId: "turn",
+        summary: [singleChild],
+        runs: [queuedRun({ lifecycleStatus: "completed" })],
+      });
+      await call(set, { operation: "delegate", task: "Look" });
+      expect((await call(set, input)).result).toMatchObject({ error: "invalid-agents-input" });
+      expect(ingested).toEqual([]);
+      expect(settlements).toEqual([]);
+    }
   });
 
   it("marks the parent as having read outside content before it hands back a child's reply", async () => {
@@ -3122,7 +3207,7 @@ describe("named provider profiles, per-model options, and cross-computer delegat
 
       const instance = tool({
         mode: "code",
-        runs: [localCompleted],
+        parentTurnId: "turn",
         resultTexts: { [ids.run]: "Local review passed." },
         parent: {
           parentMode: "code",
@@ -3242,6 +3327,13 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       });
       expect(delegated.isError).toBeUndefined();
       const remoteRunId = (delegated.result as { runId: string }).runId;
+      expect(delegated.result).toMatchObject({ wait: { operation: "wait", runId: remoteRunId } });
+      const firstWait = await call(instance.set, { operation: "wait", timeoutMs: 120_000 });
+      expect(firstWait.result).toMatchObject({
+        status: "waiting-on-person",
+        runId: remoteRunId,
+        waitingOn: { kind: "question", requestId: "q-1" },
+      });
       expect(remoteActs[0]).toMatchObject({
         operation: "launch",
         fields: {
@@ -3307,6 +3399,7 @@ describe("named provider profiles, per-model options, and cross-computer delegat
       });
 
       // Multi-run wait settles local and remote helpers together, recording outside-content ingestion.
+      instance.currentRuns().push(localCompleted);
       remoteState = "done";
       const multiWait = await call(instance.set, {
         operation: "wait",

@@ -77,7 +77,7 @@ export interface AgentsManagedToolsOptions {
     Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
   readonly persistence: Pick<
     AgentRunPersistenceService,
-    "parentSummary" | "getById" | "resultText"
+    "parentRunFacts" | "getById" | "resultText"
   > &
     Partial<Pick<AgentRunPersistenceService, "applyCommand">>;
   readonly mode: OctantMode;
@@ -200,7 +200,7 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
     "Use after for dependencies between local helpers. It passes replies, not files. Wait for needed results, review the work, integrate only as authorized, verify the combined result and report blockers.",
     "Check each helper against capabilities (roles, targets, unavailableTargets, blocks). @model(<providerInstanceId>/<modelId>, reasoning=<value>) fixes the pair and optional reasoning. For @provider(<providerInstanceId>) choose an eligible model there. Otherwise omit both IDs for configured routing.",
     "For @computer(<member>, project=<projectId>) or member= and project= in a tag, pass member and projectId to both capabilities and delegate. Use only that catalog. Wait for dependencies before remote starts. Report unavailable choices without substitution. Tags grant no authority.",
-    "delegate returns a runId. compareGroup groups siblings for comparison without ranking. status lists this thread's children without consuming replies. wait takes runId or runIds and returns settled replies and pending ids. Use waitFor any for the first or all (default) for all. timeoutMs 0 reads without blocking. Follow instructions for blocked runs instead of polling.",
+    "Reuse delegate's wait object as input for one runId. For several, pass runIds and waitFor any or all (default). wait returns settled replies and pending ids. timeoutMs 0 reads without blocking. Follow blocked runs' instructions instead of polling. status lists child ids without consuming replies. compareGroup groups siblings without ranking.",
     "Use steer to update a running helper when the request changes. Use follow-up with expectedVersion from status or wait to continue a completed helper in its saved session if supported. cancel stops a child. answer handles only non-secret questions. Approvals stay with the person.",
     "Delegation can be refused when paused or disabled. Replies may count as outside content. Under Strict below Full access, delegating after reading outside content can require the person's approval.",
   ].join(" "),
@@ -304,7 +304,8 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
       runId: {
         type: "string",
         maxLength: 128,
-        description: "Child run id for wait/cancel, or to narrow status.",
+        description:
+          "Use the runId from delegate for a single wait or cancel, or to narrow status.",
       },
       runIds: {
         type: "array",
@@ -579,6 +580,14 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   const runId = record.runId;
   if (runId !== undefined && typeof runId !== "string") return undefined;
   const runIds = record.runIds;
+  // Never treat a misspelled selector or an unsupported option as a bare wait.
+  if (
+    operation === "wait" &&
+    runId === undefined &&
+    runIds === undefined &&
+    Object.keys(record).some((key) => key !== "operation" && key !== "timeoutMs")
+  )
+    return undefined;
   if (
     runIds !== undefined &&
     (operation !== "wait" ||
@@ -697,6 +706,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
   const memberNextAllowedPollAt = new Map<string, number>();
   const memberRateLimitedUntil = new Map<string, number>();
   const helperLastPolledAt = new Map<string, number>();
+  let delegationAttempted = false;
+  let nextWait: { runId?: string } | undefined;
 
   const trimmedMemberPolls = (memberKey: string, atMs: number): number[] => {
     const windowStart = atMs - 60_000;
@@ -745,6 +756,9 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     const memberFreeAt = memberNextAllowedPollAt.get(memberKey) ?? 0;
     return Math.max(atMs, helperFreeAt, memberFreeAt, windowFreeAt, rateFreeAt);
   };
+  const localChildren = () =>
+    options.persistence.parentRunFacts(options.parentThreadId as AgentRun["parentThreadId"]);
+
   const childRun = (runId: string): AgentRun | undefined => {
     let run: AgentRun | undefined;
     try {
@@ -953,6 +967,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     definitions: [agentsToolDefinition(options.mode)],
     execute: async ({ name, inputJson, signal }) => {
       if (name !== AGENTS_TOOL_NAME) return failure("tool-unavailable");
+      const previousRunId = nextWait?.runId;
+      nextWait = undefined;
       if (signal?.aborted) return failure("tool-interrupted");
       const input = parseInput(inputJson);
       if (input === undefined) return failure("invalid-agents-input");
@@ -990,9 +1006,9 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           readonly runId: string;
           readonly waitingOn?: Readonly<Record<string, unknown>>;
         };
-        const children = options.persistence
-          .parentSummary(options.parentThreadId as AgentRun["parentThreadId"])
-          .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
+        const children = localChildren().filter(
+          (entry) => input.runId === undefined || String(entry.runId) === input.runId,
+        );
         const localRows: ReadonlyArray<AgentRunStatusRow<StatusChildRow>> = children.map(
           (entry) => {
             const run = options.persistence.getById(entry.runId);
@@ -1155,6 +1171,18 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       }
 
       if (input.operation === "delegate") {
+        // Reserve the turn's one receipt before admission. Any intervening call
+        // detaches it, so parallel launches cannot race to become the target.
+        const receipt: { runId?: string } | undefined =
+          !delegationAttempted && options.parentTurnId !== undefined ? {} : undefined;
+        delegationAttempted = true;
+        nextWait = receipt;
+        const delegated = (result: Readonly<Record<string, unknown>>) => {
+          if (result.status !== "accepted" || typeof result.runId !== "string")
+            return answer(result);
+          if (receipt !== undefined) receipt.runId = result.runId;
+          return answer({ ...result, wait: { operation: "wait", runId: result.runId } });
+        };
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
         if (input.member !== undefined) {
@@ -1195,7 +1223,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             }
             return answer(startedRemote.result);
           }
-          return answer(startedRemote.result);
+          return delegated(startedRemote.result);
         }
         const taskText =
           outputSchema === undefined
@@ -1226,7 +1254,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           (result.reason === "delegate-tainted" || result.reason === "delegate-target-unavailable")
         )
           return failure(result.reason, result.message);
-        return answer(result);
+        return delegated(result);
       }
 
       if (input.operation === "steer") {
@@ -1325,8 +1353,22 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       }
 
       if (input.operation === "wait") {
-        const runIds = input.runIds ?? (input.runId === undefined ? undefined : [input.runId]);
-        if (runIds === undefined) return failure("invalid-agents-input");
+        let runIds = input.runIds ?? (input.runId === undefined ? undefined : [input.runId]);
+        if (runIds === undefined && previousRunId !== undefined) {
+          // History can rule out an ambiguous wait, never supply a target.
+          const children = [
+            ...localChildren(),
+            ...listRemoteHelpers(remotePort, options.parentThreadId),
+          ];
+          if (children.length === 1 && children[0]?.runId === previousRunId) {
+            runIds = [previousRunId];
+          }
+        }
+        if (runIds === undefined)
+          return failure(
+            "invalid-agents-input",
+            "Pass the runId from delegate or runIds for several helpers. Use status to recover IDs without starting another helper.",
+          );
         if (
           input.untilOutput === true &&
           remotePort !== undefined &&
