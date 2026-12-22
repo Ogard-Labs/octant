@@ -8,6 +8,11 @@ import {
   type CodeThreadId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  AUTO_FIX_OFFER,
+  PULL_REQUEST_HANDOFF_HEADING,
+  withoutPullRequestHandoffLine,
+} from "@octant/domain/code-pull-request-switch-policy";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -226,6 +231,57 @@ describe("CodeFollowUpService", () => {
         triggerSequence: 1,
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
+  });
+
+  it("keeps an offer readable without marking the board as waiting", async () => {
+    const { service } = fixture();
+    const reason = PULL_REQUEST_HANDOFF_HEADING + "org/app#1 " + AUTO_FIX_OFFER;
+    await service.observeTrigger({
+      threadId,
+      sourceEventId: ids.triggerEvent,
+      sourceSequence: 4,
+      reason,
+      origin: "automatic",
+      triggeredAt: now,
+    });
+    expect(service.openForListedThreads([threadId])).toEqual(new Set());
+    expect(service.read(threadId).followUp).toMatchObject({ state: "open", reason });
+  });
+
+  it("keeps a dismissed Auto-fix offer removed after rebuilding the projection", async () => {
+    const { service, persistence } = fixture();
+    const line = "org/app#1 " + AUTO_FIX_OFFER;
+    const notice = "org/app#2 ready to merge at abc123";
+    const reason = PULL_REQUEST_HANDOFF_HEADING + line + "\n" + notice;
+    await service.observeTrigger({
+      threadId,
+      sourceEventId: ids.triggerEvent,
+      sourceSequence: 4,
+      reason,
+      origin: "automatic",
+      triggeredAt: now,
+    });
+    expect(service.openForListedThreads([threadId])).toEqual(new Set([threadId]));
+    await service.execute({
+      kind: "open-code-follow-up",
+      threadId,
+      expectedVersion: service.read(threadId).followUpVersion,
+      origin: "automatic",
+      triggerSequence: 5,
+      reason: withoutPullRequestHandoffLine(reason, line),
+    });
+    const projection = persistence.projections.get("code");
+    if (projection === undefined) throw new Error("code projection must be registered");
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection,
+      clock: () => now,
+    });
+    expect(service.read(threadId).followUp).toMatchObject({
+      state: "open",
+      reason: PULL_REQUEST_HANDOFF_HEADING + notice,
+    });
   });
 
   it("rebuilds follow-up state from the journal via projection reset", async () => {

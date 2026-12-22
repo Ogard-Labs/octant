@@ -37,9 +37,8 @@ export interface LinkedIssueWriteBackOptions {
    */
   readonly tell: (threadId: string, key: string, line: string) => Promise<boolean>;
   /**
-   * Adds the Merge when ready offer unless the follow-up already has a line
-   * for that pull request: an Auto-fix notice (its own Merge action among
-   * them) is never replaced by the offer. Answers false when it held the
+   * Adds Merge when ready alongside an Auto-fix offer. An Auto-fix notice
+   * for that pull request takes precedence over either offer. Answers false when it held the
    * offer back for now, as for a follow-up the person set by hand.
    */
   readonly offer: (threadId: string, ref: string, line: string) => Promise<boolean>;

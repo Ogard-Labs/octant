@@ -573,6 +573,11 @@ export class CodeProjectPullRequestSwitchService
     );
   }
 
+  /** Read the local journal fold only, without contacting the forge. */
+  autoFixOn(target: CodeProjectPullRequestForgeTarget): boolean {
+    return this.#fold(target).autoFix.status === "on";
+  }
+
   async query(
     windowId: WindowId,
     target: CodeProjectPullRequestForgeTarget,

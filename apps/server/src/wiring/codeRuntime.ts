@@ -23,7 +23,12 @@ import {
   linkedIssueUpdatePort,
   type LinkedIssueUpdatePort,
 } from "../trackerIssues/agentIssueUpdates";
-import { withPullRequestHandoffLine } from "@octant/domain/code-pull-request-switch-policy";
+import {
+  autoFixOfferFor,
+  followUpAwaitsPerson,
+  pullRequestHandoffHasNotice,
+  withPullRequestHandoffLine,
+} from "@octant/domain/code-pull-request-switch-policy";
 import {
   FinishedReportSettle,
   managedChildWorkPending,
@@ -56,6 +61,7 @@ import {
   decodeCodeEvidenceContentId,
   decodeCodeFailure,
   decodeCodeOperationId,
+  decodeCodeProjectPullRequestSwitchTarget,
   decodeProviderSessionId,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
@@ -949,6 +955,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // to; a turn requested before then has nothing to move.
     const linkedIssueTurnStarts: { current?: (threadId: string) => void } = {};
     const linkedIssuePullRequestsCreated: { current?: (threadId: string) => void } = {};
+    const pullRequestsOpened: { current?: CodeOperationRuntimeOptions["onPullRequestOpened"] } = {};
     // What a turn's Linear and GitHub tools need to update the thread's linked
     // issues; the Project's choice and the links are read again at each write.
     // Offered only to a turn whose thread has a linked issue: on any other
@@ -3171,6 +3178,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           linkedIssues.store.list(String(threadId)).map((entry) => entry.issue),
         onPullRequestCreated: (threadId) =>
           linkedIssuePullRequestsCreated.current?.(String(threadId)),
+        onPullRequestOpened: (input) => pullRequestsOpened.current?.(input),
         githubReadTools: (input) =>
           githubReadToolSetIfEffective(githubExtensionSnapshot.read(), () =>
             githubReadToolService.createToolSet({
@@ -3863,9 +3871,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 previous?.state === "open" && previous.origin === "automatic"
                   ? previous.reason.split("\n")
                   : [];
-              // An Auto-fix notice for this pull request already says more.
-              if (lines.some((entry) => entry.toLowerCase().startsWith(`${ref.toLowerCase()} `)))
-                return true;
+              if (pullRequestHandoffHasNotice(lines, ref)) return true;
               return await tellLinkedThread(threadId, ref, line);
             },
             tell: (threadId, key, line) => tellLinkedThread(threadId, key, line),
@@ -4961,6 +4967,30 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       journal: persistence.journal,
       uuid: randomUUID,
     });
+    // Offer once at creation. Never retry over a reminder the person set.
+    pullRequestsOpened.current = (input) => {
+      // A follow-up read or write failure cannot undo a successful creation.
+      void offerAutoFix(input).catch(() => undefined);
+    };
+    async function offerAutoFix({
+      thread,
+      link,
+    }: Parameters<NonNullable<CodeOperationRuntimeOptions["onPullRequestOpened"]>>[0]) {
+      const target = decodeCodeProjectPullRequestSwitchTarget({
+        projectId: thread.projectId,
+        repositoryOwner: link.repositoryOwner,
+        repositoryName: link.repositoryName,
+        number: link.number,
+      });
+      const offer = autoFixOfferFor({
+        threadId: thread.id,
+        link,
+        autoFixOn: pullRequestSwitchService.autoFixOn(target),
+      });
+      if (offer !== undefined) {
+        await tellLinkedThread(thread.id, offer.ref, offer.line);
+      }
+    }
     const workflowPullRequestObservation = createWorkflowPullRequestObservation({
       poller: pullRequestSwitchService,
       links: pullRequestLinkService,
@@ -5524,7 +5554,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       codeOperationRuntime,
       isCodeThreadFollowUpOpen: (threadId: CodeThreadId) =>
-        codeFollowUpService.read(threadId).followUp?.state === "open",
+        followUpAwaitsPerson(codeFollowUpService.read(threadId).followUp),
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,

@@ -661,6 +661,7 @@ export interface CodeOperationRuntimeOptions {
   readonly linkedIssues?: (threadId: CodeThreadId) => ReadonlyArray<LinkedIssueRef>;
   /** A thread's agent opened its pull request through the pull-request tool. */
   readonly onPullRequestCreated?: (threadId: CodeThreadId) => void;
+  readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
   /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
   readonly projectForgeChoices?: (thread: CodeThread) => ProjectForgeChoices;
   /**
@@ -2363,6 +2364,9 @@ export function createCodeOperationRuntime(
     ...(options.pullRequestLinks === undefined
       ? {}
       : { pullRequestLinks: options.pullRequestLinks }),
+    ...(options.onPullRequestOpened === undefined
+      ? {}
+      : { onPullRequestOpened: options.onPullRequestOpened }),
     events,
     ...(options.resolveSideChatReturns === undefined
       ? {}
