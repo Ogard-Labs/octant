@@ -14,6 +14,13 @@ export const DEVICE_LAST_SEEN_COARSEN_MS = 60 * 60 * 1_000;
 export const REMOTE_DEVICE_SECURITY_FLOOR = 1;
 export const DEVICE_LABEL_MAX_LENGTH = 128;
 
+/** The port Settings suggests for a new private listener. */
+export const SETTINGS_LISTENER_PORT = 13_774;
+/** The port the command line and a server setup give a new private listener. */
+export const COMMAND_LINE_LISTENER_PORT = 8_443;
+/** The ports a computer listens on unless its person chose another. */
+export const USUAL_LISTENER_PORTS = [SETTINGS_LISTENER_PORT, COMMAND_LINE_LISTENER_PORT] as const;
+
 export type RemoteListenerAddressClass =
   | "loopback"
   | "lan-private"

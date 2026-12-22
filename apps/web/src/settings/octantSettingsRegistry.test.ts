@@ -1052,6 +1052,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "open-in-*": "open-in-applications",
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "paired-computers-code",
+  "found-computer-*": "paired-computers-find",
   "placement-*": "placement-enabled",
   "placement-link-*": "placement-project",
   "person-memory-sync-computer-*": "person-memory-sync-computer",

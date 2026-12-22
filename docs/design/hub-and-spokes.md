@@ -814,7 +814,9 @@ otherwise.
   keyboard-accessible list equivalent derived from this computer, this window's
   federation registry, and the hub roster.
   - **Add computer** focuses the existing direct pairing field when this
-    window supports pairing. It submits nothing.
+    window supports pairing, and in the desktop app looks once for
+    [computers on Tailscale](remote-client-authority.md#finding-computers-on-tailscale).
+    It pairs nothing.
   - **Map** and **List** share a name and address search. Keep this computer
     visible as the starting point. Show how many matching remote computers
     are connected. Keep selection across filters and views so a person can

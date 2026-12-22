@@ -25,6 +25,7 @@ import type {
   PairedComputersBridge,
   PairedHostAwayRoute,
 } from "../shell/hostBridge";
+import { FoundComputers, useComputerSearch } from "./FoundComputers";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -218,7 +219,8 @@ export function PairedComputersSettingsSection({
   bridge,
   hub,
   pairingClient,
-  pairingTargetName,
+  pairingTargetName: mapTargetName,
+  searchRequests = 0,
   onOpenComputer,
   onPaired,
   onCancel,
@@ -230,6 +232,8 @@ export function PairedComputersSettingsSection({
   readonly pairingClient?: RemotePairingClient;
   /** Computer chosen from the connections map to pair directly with. */
   readonly pairingTargetName?: string;
+  /** Counts how often Add computer was pressed; each press looks once on Tailscale. */
+  readonly searchRequests?: number;
   readonly onOpenComputer?: (hostId: string) => void;
   /** In a destination picker show just the pairing flow, then return to its computer list. */
   readonly onPaired?: (name: string) => void;
@@ -274,6 +278,11 @@ export function PairedComputersSettingsSection({
     () => federation?.lifecycle.list(),
     () => federation?.lifecycle.list(),
   );
+  const search = useComputerSearch(bridge.discoverComputers, searchRequests);
+  // A found computer chosen here names the code field until the map names another.
+  const [chosen, setChosen] = useState<PairedComputer>();
+  useEffect(() => setChosen(undefined), [mapTargetName, searchRequests]);
+  const pairingTargetName = chosen?.displayName ?? mapTargetName;
   const forgetOpener = useRef<HTMLElement | null>(null);
   const rotateOpener = useRef<HTMLElement | null>(null);
   const [computers, setComputers] = useState<ReadonlyArray<PairedComputer>>([]);
@@ -350,6 +359,7 @@ export function PairedComputersSettingsSection({
           return;
         }
         setMessage({ kind: "success", text: `Paired ${finished.computer.displayName}.` });
+        setChosen(undefined);
         void refresh();
         return;
       }
@@ -636,6 +646,17 @@ export function PairedComputersSettingsSection({
           >
             {claim}
           </SettingRow>
+        )}
+        {bridge.discoverComputers === undefined ? null : (
+          <FoundComputers
+            disabled={busy || claiming !== undefined}
+            onChoose={(computer) => {
+              setChosen(computer);
+              document.getElementById(codeId)?.focus();
+            }}
+            paired={computers}
+            search={search}
+          />
         )}
         {computers.map((computer) => {
           const snapshot = connected?.find((entry) => entry.origin === computer.origin);

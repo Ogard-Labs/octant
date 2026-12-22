@@ -79,6 +79,7 @@ import type {
   TerminalPathOpenRequest,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
+  DiscoverComputersOutcome,
   ForgetPairedComputerOutcome,
   HostCapabilities,
   OpenInApplicationDescriptor,
@@ -630,6 +631,11 @@ export interface OctantHostBridge {
    */
   readonly pairWithPairingCode?: (code: string) => Promise<PairedComputerOutcome>;
   readonly listPairedComputers?: () => Promise<ReadonlyArray<PairedComputer>>;
+  /**
+   * Looks once for the person's own computers on Tailscale that answer as
+   * Octant and are not paired here. Main asks them; nothing is paired or kept.
+   */
+  readonly discoverComputers?: () => Promise<DiscoverComputersOutcome>;
   readonly localEnvironment?: (enabled?: boolean) => Promise<boolean>;
   readonly forgetPairedComputer?: (origin: string) => Promise<ForgetPairedComputerOutcome>;
   /**
@@ -785,6 +791,8 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
     },
     listPairedComputers: async () =>
       decodePairedComputers(await ipc.invoke(IPC_CHANNELS.pairedComputerList)),
+    discoverComputers: async () =>
+      decodeDiscoverComputersOutcome(await ipc.invoke(IPC_CHANNELS.pairedComputerDiscover)),
     forgetPairedComputer: async (origin: string) =>
       decodeForgetPairedComputerOutcome(
         await ipc.invoke(IPC_CHANNELS.pairedComputerForget, origin),
@@ -2162,6 +2170,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "removeNightly",
   "pairWithPairingCode",
   "listPairedComputers",
+  "discoverComputers",
   "localEnvironment",
   "forgetPairedComputer",
   "settlePairedComputer",
@@ -2241,6 +2250,41 @@ function isPairedHostAwayRoute(value: unknown): value is PairedHostAwayRoute {
 function decodePairedComputers(value: unknown): ReadonlyArray<PairedComputer> {
   if (!Array.isArray(value)) throw new Error("Octant returned an invalid paired computer.");
   return Object.freeze(value.map(decodePairedComputer));
+}
+
+function decodeDiscoverComputersOutcome(value: unknown): DiscoverComputersOutcome {
+  if (typeof value === "object" && value !== null) {
+    const { status, reason, computers, asked, alreadyPaired, leftOut } = value as Record<
+      string,
+      unknown
+    >;
+    if (
+      status === "unavailable" &&
+      (reason === "no-tailscale" || reason === "not-connected" || reason === "unreadable")
+    ) {
+      return Object.freeze({ status, reason });
+    }
+    if (
+      status === "searched" &&
+      Array.isArray(computers) &&
+      typeof asked === "number" &&
+      typeof alreadyPaired === "number" &&
+      typeof leftOut === "number"
+    ) {
+      const found = computers.map((entry) => {
+        const { origin, displayName } = decodePairedComputer(entry);
+        return Object.freeze({ origin, displayName });
+      });
+      return Object.freeze({
+        status,
+        computers: Object.freeze(found),
+        asked,
+        alreadyPaired,
+        leftOut,
+      });
+    }
+  }
+  throw new Error("Octant returned an invalid answer about computers on Tailscale.");
 }
 
 function decodeForgetPairedComputerOutcome(value: unknown): ForgetPairedComputerOutcome {

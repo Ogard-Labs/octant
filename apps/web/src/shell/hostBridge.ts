@@ -54,6 +54,7 @@ import type {
   CodeDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
+  DiscoverComputersOutcome,
   ForgetPairedComputerOutcome,
   HostCapabilities,
   KeepAwakeStatus,
@@ -122,6 +123,7 @@ export type {
   CodeDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
+  DiscoverComputersOutcome,
   ForgetPairedComputerOutcome,
   HostCapabilities,
   KeepAwakeStatus,
@@ -206,6 +208,8 @@ export interface PairedComputersBridge {
   readonly localEnvironment?: (enabled?: boolean) => Promise<boolean>;
   readonly pairWithPairingCode: (code: string) => Promise<PairedComputerOutcome>;
   readonly listPairedComputers: () => Promise<ReadonlyArray<PairedComputer>>;
+  /** Looks once for unpaired computers on Tailscale; absent from an app that cannot look. */
+  readonly discoverComputers?: () => Promise<DiscoverComputersOutcome>;
   readonly forgetPairedComputer: (origin: string) => Promise<ForgetPairedComputerOutcome>;
   /**
    * Ends the pairing the desktop has open for a computer. `approved` once the
@@ -296,6 +300,9 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     settlePairedComputer: bridge.settlePairedComputer,
     requestPairedComputer: bridge.requestPairedComputer,
     ...(bridge.localEnvironment === undefined ? {} : { localEnvironment: bridge.localEnvironment }),
+    ...(bridge.discoverComputers === undefined
+      ? {}
+      : { discoverComputers: bridge.discoverComputers }),
     ...(bridge.setPairedComputerRouteOrder === undefined
       ? {}
       : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),

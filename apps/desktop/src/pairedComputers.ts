@@ -28,7 +28,11 @@ import {
   decodeRelayAddress,
   type HubWindowComputers,
 } from "@octant/contracts";
-import type { PairedComputer, PairedHostAwayRoute } from "@octant/contracts/desktop-bridge";
+import type {
+  DiscoverComputersOutcome,
+  PairedComputer,
+  PairedHostAwayRoute,
+} from "@octant/contracts/desktop-bridge";
 import { classifyMachineConnectionPath } from "@octant/domain";
 import {
   createRelayAwayMemory,
@@ -46,6 +50,7 @@ import {
   sendHubAdministrationOperation,
   type HubAdministrationControlRuntime,
 } from "./hubAdministrationControls";
+import { discoverComputers } from "./computerDiscovery";
 import { askConnectOpening } from "./connectOpening";
 import { requestPairedComputer } from "./pairedComputerRequests";
 import type { PairedComputerRelaySigning } from "./pairedComputerRelaySigning";
@@ -238,6 +243,16 @@ export class PairedComputerPins {
               },
             }),
       }));
+  }
+
+  /** Whether this app paired directly with the computer at this address, or with the one of this host id. */
+  isPaired(computer: { readonly origin: string; readonly hostId?: string }): boolean {
+    return this.#records.some(
+      (record) =>
+        record.throughHub !== true &&
+        (hostRoutesOf(record).includes(computer.origin) ||
+          (computer.hostId !== undefined && record.hostId === computer.hostId)),
+    );
   }
 
   /** This app's choice and stored relay address for a recorded computer. */
@@ -889,12 +904,14 @@ export const PAIRED_COMPUTER_CHANNELS = {
   routeOrder: DESKTOP_IPC_CHANNELS.pairedComputerRouteOrder,
   awayRoute: DESKTOP_IPC_CHANNELS.pairedComputerAwayRoute,
   relaySigned: DESKTOP_IPC_CHANNELS.pairedComputerRelaySigned,
+  discover: DESKTOP_IPC_CHANNELS.pairedComputerDiscover,
 } as const;
 
 /**
- * The paired-computer actions a trusted local window may ask for: pair from a
- * pasted code, list paired computers, forget one, and send one request to a
- * listed computer. Each refusal is a value with one line of copy.
+ * The paired-computer actions a trusted local window may ask for: find
+ * computers to pair with, pair from a pasted code, list paired computers,
+ * forget one, and send one request to a listed computer. Each refusal is a
+ * value with one line of copy.
  */
 export function installPairedComputerIpcHandlers<Window>(options: {
   readonly handle: (
@@ -914,6 +931,8 @@ export function installPairedComputerIpcHandlers<Window>(options: {
   readonly hubAdministration: (event: unknown) => HubAdministrationControlRuntime;
   /** The Node transport; replaced only by tests. */
   readonly fetchFor?: (origin: string, trust: ListenerOriginTrust) => typeof globalThis.fetch;
+  /** One look for computers on the tailnet; replaced only by tests. */
+  readonly discover?: typeof discoverComputers;
   /**
    * Asks the window that sent a request to sign its relay admission, and
    * takes its answer; absent, no request relays. `windowOf` names the asking
@@ -1022,5 +1041,18 @@ export function installPairedComputerIpcHandlers<Window>(options: {
     return relaySigning === undefined
       ? false
       : relaySigning.broker.answer(relaySigning.windowOf(event), answer);
+  });
+  // Every window shares the look already running, so asking again while it
+  // runs asks no computer twice.
+  let looking: Promise<DiscoverComputersOutcome> | undefined;
+  options.handle(PAIRED_COMPUTER_CHANNELS.discover, async (event) => {
+    authorize(event);
+    const pins = options.pins();
+    looking ??= (options.discover ?? discoverComputers)({
+      isPaired: (computer) => pins.isPaired(computer),
+    }).finally(() => {
+      looking = undefined;
+    });
+    return await looking;
   });
 }

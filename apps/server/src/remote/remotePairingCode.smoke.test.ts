@@ -26,6 +26,7 @@ import {
   type PinnedListenerTransportPort,
 } from "@octant/client-runtime";
 import { testOnlyListenerTls } from "@octant/client-runtime/remote-listener-tls-node";
+import { askUnpairedHostHelloOver } from "@octant/client-runtime/unpaired-host-hello-node";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { buildPairingCode } from "@octant/domain";
 import { Journal } from "../persistence/journal";
@@ -277,6 +278,22 @@ describe("pairing from an app pairing code with a host that made its own certifi
     bridge.connect(status.approval);
     await vi.waitFor(() => expect(bridge.getState().kind).toBe("ready"), { timeout: 10_000 });
     bridge.disconnect();
+  });
+
+  it("tells a computer that has not paired only its public hello, and lists nothing to approve", async () => {
+    const host = await startHost({ now: () => Date.now() });
+    const network = loopbackNetwork(host.port);
+
+    const hello = await askUnpairedHostHelloOver(ORIGIN, {
+      servedPin: (origin) => testOnlyListenerTls.readServedListenerPinOver(origin, network),
+      fetchFor: (origin, trust) =>
+        testOnlyListenerTls.createListenerFetchOver({ origin, trust }, network),
+      helloTimeoutMs: 5_000,
+    });
+
+    expect(hello).toMatchObject({ hostId, displayName: "Studio Mac", remoteOrigin: ORIGIN });
+    expect(host.requests).toEqual(["GET /api/remote/hello"]);
+    expect(host.administration.listPendingPairings()).toEqual([]);
   });
 
   it("refuses a code whose pin is not the listener's key before any request reaches the host", async () => {

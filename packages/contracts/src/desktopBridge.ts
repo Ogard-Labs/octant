@@ -672,6 +672,32 @@ export interface PairedComputer {
 }
 
 /**
+ * A computer on the person's tailnet that answered as Octant and is not paired
+ * with this app. It is a name and an address to show: finding it pairs, trusts
+ * and records nothing.
+ */
+export interface FoundComputer {
+  readonly origin: string;
+  readonly displayName: string;
+}
+
+export type DiscoverComputersOutcome =
+  | {
+      readonly status: "searched";
+      readonly computers: ReadonlyArray<FoundComputer>;
+      /** How many computers were asked. */
+      readonly asked: number;
+      /** How many on the tailnet this app is already paired with. */
+      readonly alreadyPaired: number;
+      /** How many more there were than one look asks. */
+      readonly leftOut: number;
+    }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "no-tailscale" | "not-connected" | "unreadable";
+    };
+
+/**
  * How a device reaches a paired host when the private network does not lead
  * to it: not at all, through that host's own public entrance, or through the
  * Octant Connect service the device is signed in to.

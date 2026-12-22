@@ -4,6 +4,7 @@ import { ListenerKeyTransition } from "@octant/contracts";
 import {
   buildPairingCode,
   classifyRemoteListenerAddress,
+  COMMAND_LINE_LISTENER_PORT,
   PAIRING_CODE_REFUSAL_COPY,
   refusePairingCodeListener,
   remoteListenerOrigin,
@@ -252,7 +253,7 @@ function savedListenerEndpointOf(
   return typeof hostname === "string" && typeof port === "number" ? { hostname, port } : undefined;
 }
 
-export const DEFAULT_PAIR_LISTENER_PORT = 8443;
+export const DEFAULT_PAIR_LISTENER_PORT = COMMAND_LINE_LISTENER_PORT;
 
 export interface ServerPairingOptions {
   /** Absent: the address found on this computer's network interfaces. */

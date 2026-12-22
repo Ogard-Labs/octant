@@ -776,6 +776,75 @@ describe("a fetch held to a listener's trust", () => {
   });
 });
 
+describe("reading the key an unknown computer serves", () => {
+  /** A loopback connection that reports `peer` as the address it reached. */
+  const dialAs = (port: number, peer: string) => async (): Promise<Socket> => {
+    const socket = await dialLoopback(port);
+    Object.defineProperty(socket, "remoteAddress", { value: peer });
+    return socket;
+  };
+  const read = (
+    origin: string,
+    dial: (address: string, port: number) => Promise<Socket>,
+    handshakeTimeoutMs = 5_000,
+  ) =>
+    testOnlyListenerTls.readServedListenerPinOver(origin, {
+      resolve: async () => [],
+      dial,
+      handshakeTimeoutMs,
+    });
+
+  it("reads the pin and closes without sending a request byte or a server name", async () => {
+    const listener = await startListener({ cert: SELF_MADE_CERT, key: SELF_MADE_KEY });
+
+    const served = await read(
+      "https://100.101.102.103:8443",
+      dialAs(listener.port, "100.101.102.103"),
+    );
+
+    expect(served).toEqual({ status: "served", pin: SELF_MADE_PIN });
+    await listener.allClosed();
+    expect(listener.requestText()).toBe("");
+    expect(listener.serverNames()).toEqual([]);
+  });
+
+  it("never dials a public address", async () => {
+    const dial = vi.fn();
+
+    expect(await read("https://8.8.8.8:8443", dial)).toEqual({
+      status: "refused",
+      reason: "not-private-address",
+    });
+    expect(dial).not.toHaveBeenCalled();
+  });
+
+  it("stops before the handshake when the peer it reached is not private", async () => {
+    const listener = await startListener({ cert: SELF_MADE_CERT, key: SELF_MADE_KEY });
+
+    expect(
+      await read("https://100.101.102.103:8443", dialAs(listener.port, "203.0.113.7")),
+    ).toEqual({ status: "refused", reason: "not-private-address" });
+    await listener.allClosed();
+    expect(listener.rawByteCount()).toBe(0);
+  });
+
+  it("gives up on a port that speaks no TLS, and hangs up", async () => {
+    const silent = createTcpServer();
+    const hungUp = new Promise<void>((resolve) => {
+      closers.push(() => new Promise((closed) => silent.close(() => closed())));
+      silent.once("connection", (socket) => socket.once("close", () => resolve()).resume());
+    });
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const address = silent.address();
+    if (address === null || typeof address === "string") throw new Error("No port.");
+
+    expect(
+      await read("https://100.101.102.103:8443", dialAs(address.port, "100.101.102.103"), 50),
+    ).toEqual({ status: "failed" });
+    await hungUp;
+  });
+});
+
 describe("turning platform validation off", () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const sourceRoots = [here, join(here, "../../cli/src")];
