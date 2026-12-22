@@ -159,6 +159,7 @@ import {
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
 import type { CanvasShareService } from "./canvas/canvasShareService";
+import { FOLDER_EXPORT_TARGET_ID } from "./canvas/folderExportTarget";
 import type { CanvasExportService } from "./canvas/canvasExportService";
 import type { CanvasExportFolderService } from "./canvas/canvasExportFolderService";
 import type { CanvasPublicShareService } from "./canvas/canvasPublicShareService";
@@ -2495,12 +2496,18 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (exportService === undefined) {
           return failureResponse("Canvas export is unavailable on this host.", 404, origin);
         }
-        if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
+        const folderVersion = url.searchParams.get("folderVersionId");
+        if (
+          url.searchParams.size !== (folderVersion === null ? 1 : 2) ||
+          !url.searchParams.has("canvasId")
+        ) {
           return failureResponse("Canvas export request is invalid.", 400, origin);
         }
         let canvasId;
+        let folderVersionId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+          if (folderVersion !== null) folderVersionId = decodeCanvasVersionId(folderVersion);
         } catch {
           return failureResponse("Canvas ID is invalid.", 400, origin);
         }
@@ -2517,8 +2524,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         }
-        await dependencies.refreshCanvasExportTargets?.();
-        const offers = exportService.offers(canvasId);
+        if (folderVersionId === undefined) await dependencies.refreshCanvasExportTargets?.();
+        const offers = exportService.offers(canvasId, folderVersionId);
         if (offers === undefined) {
           return failureResponse("Canvas export is not available for this canvas.", 404, origin);
         }
@@ -2573,7 +2580,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             authenticatedWindowId,
             requestBody.canvasId,
           );
-          if (context.kind === "ok") await dependencies.refreshCanvasExportTargets?.();
+          if (context.kind === "ok" && requestBody.targetId !== FOLDER_EXPORT_TARGET_ID) {
+            await dependencies.refreshCanvasExportTargets?.();
+          }
           return jsonResponse(
             decodeCanvasExportPrepareResult(
               await exportService.prepare(
@@ -3068,7 +3077,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
         }
         return jsonResponse(
-          folders.choose({
+          await folders.choose({
             scope: command.scope,
             ...(command.scope === "host" || exportProjectId === null
               ? {}

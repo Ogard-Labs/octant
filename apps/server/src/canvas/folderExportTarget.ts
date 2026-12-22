@@ -11,23 +11,6 @@ import { canvasExportPlannedName, freeCanvasExportFileName } from "@octant/domai
 import type { CanvasExportTarget, CanvasExportDestination } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportFilePort } from "./canvasExportFilePort";
 
-/**
- * Writing a rendered Canvas into a folder the person chose.
- *
- * This is an ordinary destination on the published seam: it declares a
- * contribution and is called only after approval, exactly as a third-party
- * plugin would be. What is specific to a folder is that its destination is
- * knowable in advance, so it names the file on the approval card — and that
- * naming is what lets approving the card replace an existing file. Invoked
- * without that confirmation it writes beside the file instead.
- *
- * A picture export is a set of files. The card names the first and lists the
- * rest, and says which of them are already there. Approving it confirms
- * exactly those: a deck exported again replaces its slides in place, while a
- * file that is there but was not named on the card, or that appeared after it,
- * gets a numbered copy beside it, as a single file would.
- */
-
 // The id is stored with every export, so it keeps the name it was first given.
 export const FOLDER_EXPORT_TARGET_ID = "folder-on-this-mac";
 // A signed-in paired device lists destinations, and the host's platform is
@@ -50,6 +33,23 @@ function refused(code: CanvasExportRefusal["code"], message: string): CanvasExpo
   return { kind: "refused", code, message };
 }
 
+/**
+ * The approval keeps the directory identity and the complete set of names
+ * in memory. Only the path and the reviewed file list reach the client.
+ */
+export class FolderCopyDestination implements CanvasExportDestination {
+  readonly replacesExisting = false;
+  readonly path: string;
+  readonly names: readonly [string, ...string[]];
+  readonly identity: string;
+
+  constructor(folder: string, identity: string, names: readonly [string, ...string[]]) {
+    this.path = join(folder, names[0]);
+    this.names = names;
+    this.identity = identity;
+  }
+}
+
 export function createFolderExportTarget(dependencies: FolderExportTargetDependencies): Omit<
   CanvasExportTarget,
   "describeDestination"
@@ -58,6 +58,25 @@ export function createFolderExportTarget(dependencies: FolderExportTargetDepende
     output: CanvasExportRenderedOutput,
   ) => CanvasExportDestination | undefined;
 } {
+  function plan(folder: string, output: CanvasExportRenderedOutput) {
+    const identity = dependencies.files.writableFolderIdentity(folder);
+    if (identity === undefined) return undefined;
+    const names = new Set<string>();
+    for (const file of plannedFiles(output)) {
+      const name = freeCanvasExportFileName(
+        file.name,
+        (candidate) => names.has(candidate) || dependencies.files.existsIn(folder, candidate),
+        false,
+      );
+      if (name === undefined) return undefined;
+      names.add(name);
+    }
+    const [first, ...rest] = names;
+    return first === undefined
+      ? undefined
+      : new FolderCopyDestination(folder, identity, [first, ...rest]);
+  }
+
   return {
     contribution: decodeCanvasExportContribution({
       schemaVersion: 1,
@@ -70,18 +89,7 @@ export function createFolderExportTarget(dependencies: FolderExportTargetDepende
     describeDestination(output) {
       const availability = dependencies.availability();
       if (availability.kind !== "ready") return undefined;
-      // The names this document wants, not the next free ones: naming the file
-      // that is already there is what puts the replacement in front of the
-      // person instead of quietly writing a copy they never asked about.
-      const [first, ...rest] = plannedFiles(output);
-      const alsoReplaces = rest
-        .filter((file) => dependencies.files.existsIn(availability.folder, file.name))
-        .map((file) => join(availability.folder, file.name));
-      return {
-        path: join(availability.folder, first.name),
-        replacesExisting: dependencies.files.existsIn(availability.folder, first.name),
-        ...(alsoReplaces.length === 0 ? {} : { alsoReplaces }),
-      };
+      return plan(availability.folder, output);
     },
 
     async exportDocument(output, confirmed) {
@@ -90,68 +98,58 @@ export function createFolderExportTarget(dependencies: FolderExportTargetDepende
         return refused("not-connected", "No export folder has been chosen yet.");
       }
       if (availability.kind === "refused") return refused("refused", availability.reason);
-      const files = plannedFiles(output);
-      const plannedPath = join(availability.folder, files[0].name);
-      // The person approved the place the card named. A confirmed destination
-      // that points somewhere else means the folder changed while the card was
-      // open, so this delivery is refused rather than written to a folder the
-      // person never approved.
-      if (confirmed?.path !== undefined && confirmed.path !== plannedPath) {
+      const folder = availability.folder;
+      const destination = confirmed ?? plan(folder, output);
+      if (destination === undefined) {
+        return refused("refused", "The export could not be written to that folder.");
+      }
+      if (
+        !(destination instanceof FolderCopyDestination) ||
+        join(folder, destination.names[0]) !== destination.path
+      ) {
         return refused("refused", "The export folder changed after this export was approved.");
       }
-      // Only a file the card named as already there counts as confirmed: the
-      // person approved those replacements, not just a path. A file that
-      // appeared at a name after the card was built was never named to the
-      // person, so it gets the numbered copy instead. A call with no
-      // confirmation — a destination reached outside a card — writes a
-      // numbered copy beside an existing file too.
-      const confirmedReplacements = new Set<string>(
-        confirmed?.path === plannedPath
-          ? [
-              ...(confirmed.replacesExisting === true ? [plannedPath] : []),
-              ...(confirmed.alsoReplaces ?? []),
-            ]
-          : [],
-      );
-      const placed: Array<{ readonly fileName: string; readonly contents: string | Uint8Array }> =
-        [];
-      for (const file of files) {
-        const fileName = freeCanvasExportFileName(
-          file.name,
-          (candidate) =>
-            dependencies.files.existsIn(availability.folder, candidate) ||
-            placed.some((entry) => entry.fileName === candidate),
-          confirmedReplacements.has(join(availability.folder, file.name)),
+      const stillApproved = () => {
+        const current = dependencies.availability();
+        return (
+          current.kind === "ready" &&
+          current.folder === folder &&
+          dependencies.files.writableFolderIdentity(folder) === destination.identity
         );
-        if (fileName === undefined) {
-          return refused("refused", "There is no free name to write this export to.");
-        }
-        placed.push({ fileName, contents: file.contents });
+      };
+      const files = plannedFiles(output);
+      if (
+        !stillApproved() ||
+        files.length !== destination.names.length ||
+        destination.names.some((name) => dependencies.files.existsIn(folder, name))
+      ) {
+        return refused("refused", "The folder or a file name changed. Review the copy again.");
       }
-      // Each file lands whole or not at all; a set that fails part-way leaves
-      // the files already written, and the refusal says the write failed.
-      for (const entry of placed) {
+      // Each file is published whole and exclusively. A failed set may
+      // already have saved earlier files, so give the person a usable next step.
+      for (const [index, file] of files.entries()) {
+        const name = destination.names[index];
+        if (name === undefined) return refused("refused", "Review the copy again.");
         try {
           await dependencies.files.writeAtomically(
-            availability.folder,
-            entry.fileName,
-            entry.contents,
+            folder,
+            name,
+            file.contents,
             dependencies.newTempId(),
+            stillApproved,
           );
         } catch {
-          return refused("refused", "The export could not be written to that folder.");
+          return refused(
+            "refused",
+            index === 0
+              ? "The export could not be written to that folder."
+              : "Only some files were saved. Check the folder before trying again.",
+          );
         }
-      }
-      const first = placed[0];
-      if (first === undefined) {
-        return refused("refused", "There is nothing to write for this export.");
       }
       return decodeCanvasExportDelivery({
         kind: "receipt",
-        receipt: decodeCanvasExportReceipt({
-          kind: "path",
-          path: join(availability.folder, first.fileName),
-        }),
+        receipt: decodeCanvasExportReceipt({ kind: "path", path: destination.path }),
       });
     },
   };

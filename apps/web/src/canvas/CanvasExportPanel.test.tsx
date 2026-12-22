@@ -1,4 +1,7 @@
-import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
+import {
+  decodeCanvasExportOfferList,
+  type CanvasExportOfferList,
+} from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
 import { render, screen, within } from "@testing-library/react";
@@ -219,7 +222,7 @@ describe("CanvasExportPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Approve export" }));
 
     expect(await screen.findByText(/Exported\. copy-1/)).toHaveTextContent(
-      "The export was delivered, but this host could not record it.",
+      "Exported. copy-1 Octant could not record the export result.",
     );
   });
 
@@ -592,6 +595,199 @@ describe("CanvasExportPanel", () => {
     );
   });
 
+  it("binds a local copy to the selected version and shows the actual path only after success", async () => {
+    const user = userEvent.setup();
+    const folder = "/Users/me/Custom mount/Work/Delivery";
+    const path = folder + "/Launch plan (2).md";
+    const targetId = "folder-on-this-mac";
+    const onPrepare = vi.fn().mockResolvedValue({
+      kind: "approval",
+      card: {
+        schemaVersion: 1,
+        kind: "canvas-export-approval",
+        approvalId,
+        canvasId,
+        versionId,
+        sequence: 1,
+        targetId,
+        destinationLabel: "A folder on this computer",
+        format: "markdown",
+        title: "Launch plan",
+        payload: "# First draft",
+        destinationPath: path,
+        byteLength: 13,
+      },
+    });
+    const onDecide = vi.fn().mockResolvedValue({
+      kind: "exported",
+      record: {
+        targetId,
+        sequence: 1,
+        outcome: { kind: "receipt", receipt: { kind: "path", path } },
+      },
+    });
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={decodeCanvasExportOfferList({
+          ...offers(),
+          targets: [
+            ...offers().targets,
+            {
+              targetId,
+              label: "A folder on this computer",
+              formats: ["markdown"],
+              status: "ready",
+            },
+          ],
+        })}
+        folder={{
+          view: decodeCanvasExportFolderView({
+            kind: "canvas-export-folder-view",
+            settings: {
+              kind: "canvas-export-folder-settings",
+              overrides: [],
+              version: 1,
+              updatedAt: "2026-08-01T21:00:00.000Z",
+            },
+            folder,
+            scope: "project",
+            hostId: "local",
+            mode: "work",
+          }),
+          busy: false,
+          message: undefined,
+          browse: vi.fn(),
+          choose: vi.fn(),
+        }}
+        onDecide={onDecide}
+        onPrepare={onPrepare}
+      />,
+    );
+    expect(screen.getByTestId("canvas-export-folder")).toHaveTextContent(folder);
+    expect(screen.queryByText(/Reading copy/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canvasId,
+        versionId,
+        expectedSequence: 1,
+        targetId,
+        format: "markdown",
+      }),
+    );
+    expect(await screen.findByTestId("canvas-export-destination")).toHaveTextContent(path);
+    expect(screen.getByTestId("canvas-export-payload")).toHaveTextContent("First draft");
+    expect(screen.getByText(/Version 1.*Markdown.*13 bytes/)).toBeVisible();
+    expect(screen.getByText(/already have access/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
+    expect(screen.queryByText(/Saved locally/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save a copy" }));
+    expect(onDecide).toHaveBeenCalledWith({
+      schemaVersion: 1,
+      kind: "canvas-export-decision",
+      canvasId,
+      approvalId,
+      decision: "approved",
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved locally");
+    expect(screen.getByRole("status")).toHaveTextContent(path);
+    expect(screen.queryByRole("button", { name: "Review copy" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy path" }));
+    expect(await navigator.clipboard.readText()).toBe(path);
+  });
+
+  it.each(["lost response", "unrecorded refusal"])(
+    "avoids claiming success on failure (%s)",
+    async (failure) => {
+      const user = userEvent.setup();
+      const targetId = "folder-on-this-mac";
+      const onDecide =
+        failure === "lost response"
+          ? vi.fn().mockRejectedValue(new Error("Disconnected"))
+          : vi.fn().mockResolvedValue({
+              kind: "unrecorded",
+              outcome: {
+                kind: "refused",
+                code: "refused",
+                message: "Only some files were saved. Check the folder before trying again.",
+              },
+              // An older host used the same warning for every unrecorded outcome.
+              message: "The export was delivered, but this host could not record it.",
+            });
+      render(
+        <CanvasExportPanel
+          folderOnly
+          offers={decodeCanvasExportOfferList({
+            ...offers(),
+            targets: [
+              {
+                targetId,
+                label: "A folder on this computer",
+                formats: ["markdown"],
+                status: "ready",
+              },
+            ],
+          })}
+          onDecide={onDecide}
+          onPrepare={vi.fn().mockResolvedValue({
+            kind: "approval",
+            card: {
+              canvasId,
+              versionId,
+              sequence: 1,
+              targetId,
+              approvalId,
+              format: "markdown",
+              title: "Report",
+              destinationPath: "/Users/me/Report.md",
+              byteLength: 10,
+              payload: "# Report",
+            },
+          })}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Review copy" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Check the folder");
+      if (failure === "unrecorded refusal") {
+        expect(screen.getByRole("status")).toHaveTextContent("Only some files were saved.");
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Octant could not record the export result.",
+        );
+      }
+      expect(screen.queryByText(/Saved locally|was delivered/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+      expect(onDecide).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("never falls through to a ready publisher when the chosen folder is unavailable", () => {
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={decodeCanvasExportOfferList({
+          ...offers(),
+          targets: [
+            ...offers().targets,
+            {
+              targetId: "folder-on-this-mac",
+              label: "A folder on this computer",
+              formats: ["markdown"],
+              status: "refused",
+              message: "Choose the folder again.",
+            },
+          ],
+        })}
+        onDecide={vi.fn()}
+        onPrepare={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Choose the folder again.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(screen.queryByText(/Reading copy/)).toBeNull();
+  });
+
   it("shows the chosen folder and sends back the candidate the host listed", async () => {
     const user = userEvent.setup();
     const candidateId = "88888888-8888-4888-8888-888888888888";
@@ -640,6 +836,17 @@ describe("CanvasExportPanel", () => {
     expect(screen.getByTestId("canvas-export-folder")).toHaveTextContent("No folder chosen yet");
 
     await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    for (const label of [
+      "Google Drive",
+      "OneDrive",
+      "kDrive",
+      "Jottacloud Sync",
+      "Dropbox",
+      "Nextcloud",
+      "iCloud Drive",
+    ]) {
+      expect(await screen.findByRole("dialog")).toHaveTextContent(label);
+    }
     await user.click(await screen.findByRole("button", { name: "Select" }));
 
     expect(choose).toHaveBeenCalledWith(candidateId);

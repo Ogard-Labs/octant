@@ -230,7 +230,11 @@ export class FolderBrowseService {
    * as a path inside it once the mount recovers. A re-measurement that fails,
    * stalls, or lands outside the root is refused.
    */
-  async resolveCandidate(windowId: WindowId, input: unknown): Promise<string> {
+  async resolveCandidate(
+    windowId: WindowId,
+    input: unknown,
+    options?: { readonly requireOriginalPath: boolean },
+  ): Promise<string> {
     let request: FolderSelectionRequest;
     try {
       request = decodeFolderSelectionRequest(input);
@@ -257,6 +261,12 @@ export class FolderBrowseService {
       });
     }
     this.#assertWithinRoot(canonicalRoot, outcome.value.canonicalPath);
+    if (options?.requireOriginalPath && outcome.value.canonicalPath !== record.canonicalPath) {
+      throw new FolderBrowseServiceError({
+        category: "unavailable",
+        message: "The folder moved. Choose the folder again.",
+      });
+    }
     return outcome.value.canonicalPath;
   }
 

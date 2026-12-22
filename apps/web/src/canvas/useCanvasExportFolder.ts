@@ -82,6 +82,9 @@ export function useCanvasExportFolder(options: {
         });
         if (result.kind === "canvas-export-folder-refused") {
           setMessage(result.message);
+          // A choice in another window invalidates this expectedVersion.
+          // Show that choice and let a new pick use its version.
+          if (result.reason === "stale-version") await load();
           return false;
         }
         await load();

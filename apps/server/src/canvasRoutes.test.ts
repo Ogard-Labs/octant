@@ -2,7 +2,15 @@ import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skil
 import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
 import { CANVAS_HTML_FILE_IMAGES_MAX_BYTES } from "@octant/contracts/canvas-export";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +29,7 @@ import {
   decodeCanvasHtmlImportResult,
   decodeCanvasThreadReferenceCardsOutcome,
   decodeCanvasId,
+  decodeCanvasVersionId,
   decodeCanvasInventoryList,
   decodeCanvasReviseResult,
   decodeCanvasRefreshResult,
@@ -160,6 +169,7 @@ function createRevisionRoute(
     readonly resolveDesignSystem?: CanvasRouteDependencies["resolveDesignSystem"];
     /** Handed each page the link destination was asked to publish. */
     readonly publishedPages?: string[];
+    readonly refreshCanvasExportTargets?: () => Promise<void>;
     /** The secret the desktop's main process proves itself with; absent, no desktop is attached. */
     readonly desktopBridgeSecret?: string;
     /** Handed the route's network switch and every connection its proxy made. */
@@ -341,7 +351,7 @@ function createRevisionRoute(
     },
     { authorize: () => true },
   );
-  const exportFolderDirectory = mkdtempSync(join(tmpdir(), "octant-export-route-"));
+  const exportFolderDirectory = mkdtempSync(join(realpathSync(tmpdir()), "octant-export-route-"));
   directories.push(exportFolderDirectory);
   const canvasExportFolderService = new CanvasExportFolderService({
     journal,
@@ -352,12 +362,16 @@ function createRevisionRoute(
     home: tmpdir(),
     standingOutsideApproval: false,
   });
-  // The destinations as the host binds them: the folder (none chosen here) and
+  // The destinations as the host binds them: the chosen folder and
   // a link destination that needs no account, with its upload recorded.
   const publishedPages = options.publishedPages;
   const canvasExportService = new CanvasExportService({
-    load: (id) => {
-      const version = projection.getById(id)?.currentVersion;
+    load: (id, versionId) => {
+      const entry = projection.getById(id);
+      const version =
+        versionId === undefined
+          ? entry?.currentVersion
+          : entry?.versions.find((item) => item.versionId === versionId);
       return version === undefined
         ? undefined
         : {
@@ -372,10 +386,9 @@ function createRevisionRoute(
     targets: (id) =>
       canvasExportTargetBindings(
         {
-          folderFor: () => undefined,
+          folderAvailability: () =>
+            canvasExportFolderService.availabilityFor(canvasProjectId ?? undefined),
           files: createCanvasExportFilePort(),
-          home: tmpdir(),
-          standingOutsideApproval: false,
           newTempId: () => "temp",
           sharehtml: {
             pages: {
@@ -507,6 +520,9 @@ function createRevisionRoute(
       clock: () => later as never,
       actor,
     }),
+    ...(options.refreshCanvasExportTargets === undefined
+      ? {}
+      : { refreshCanvasExportTargets: options.refreshCanvasExportTargets }),
     canvasExportFolderService,
     resolveFolderCandidate: async (_windowId, input) => {
       const { candidateId } = readFolderCandidate(input);
@@ -5713,6 +5729,87 @@ describe("canvas export folder routes", () => {
     const view = JSON.parse(await (await route(readRequest()))!.text());
     expect(view.folder).toBe(chosen.settings.overrides[0].folder);
     expect(view.folder).toContain("octant-export-route-");
+  });
+
+  it("saves only the requested version, without contacting accounts or following external edits", async () => {
+    const projection = new CanvasProjection();
+    const refreshCanvasExportTargets = vi.fn(async () => {});
+    const route = createRevisionRoute(projection, { refreshCanvasExportTargets });
+    const first = projection.getById(canvasId)?.currentVersion;
+    if (first === undefined) throw new Error("Expected a seeded Canvas.");
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...first,
+        versionId: decodeCanvasVersionId("33333333-3333-4333-8333-333333333333"),
+        sequence: 2,
+        definition: { ...first.definition, title: "Later title" },
+      },
+    });
+    await route(chooseRequest(0));
+    const headers = { "x-octant-window-capability": windowCapability };
+    const read = (versionId: string) =>
+      route(
+        new Request(
+          `http://127.0.0.1/api/canvas/export-targets?canvasId=${canvasId}&folderVersionId=${versionId}`,
+          { headers },
+        ),
+      );
+    expect((await read("bad"))?.status).toBe(400);
+    expect((await read("99999999-9999-4999-8999-999999999999"))?.status).toBe(404);
+    const offered = await read(first.versionId);
+    expect(offered?.status).toBe(200);
+    expect(await offered?.json()).toMatchObject({
+      versionId: first.versionId,
+      sequence: 1,
+      targets: [{ targetId: "folder-on-this-mac", status: "ready" }],
+    });
+    const post = async (name: string, body: unknown) =>
+      (
+        await route(
+          new Request(`http://127.0.0.1/api/canvas/${name}`, {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+        )
+      )?.json();
+    const prepared = await post("export-prepare", {
+      schemaVersion: 1,
+      kind: "canvas-export-prepare",
+      canvasId,
+      versionId: first.versionId,
+      expectedSequence: 1,
+      targetId: "folder-on-this-mac",
+      format: "markdown",
+    });
+    expect(prepared).toMatchObject({
+      kind: "approval",
+      card: { title: first.definition.title, sequence: 1 },
+    });
+    expect(prepared.card.payload).not.toContain("Later title");
+    const decision = {
+      schemaVersion: 1,
+      kind: "canvas-export-decision",
+      canvasId,
+      approvalId: prepared.card.approvalId,
+      decision: "approved",
+    };
+    const saved = await post("export-decide", decision);
+    expect(saved).toMatchObject({
+      kind: "exported",
+      record: {
+        versionId: first.versionId,
+        outcome: { receipt: { path: prepared.card.destinationPath } },
+      },
+    });
+    expect(await post("export-decide", decision)).toMatchObject({ kind: "refused" });
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+    expect(readFileSync(prepared.card.destinationPath, "utf8")).toBe(prepared.card.payload);
+    writeFileSync(prepared.card.destinationPath, "External changes");
+    expect(projection.getById(canvasId)?.versions).toHaveLength(2);
+    expect(projection.getById(canvasId)?.currentVersion.definition.title).toBe("Later title");
+    expect(projection.getById(canvasId)?.versions[0]).toEqual(first);
   });
 
   it("refuses a choice made against a version the person has not seen", async () => {
