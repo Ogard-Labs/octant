@@ -607,12 +607,15 @@ reads (50 at a time, with **Show older**), because navigation does not list
 them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
 thread search lists the newest 500 archived Code and Work threads while it is
 open, and finds archived Chat threads through Chat's title search as a person
-types. The modes page
-separately, so a row older than the oldest time every mode with older pages
-has loaded back to waits for that mode's next page: a later page never lands
-above rows already shown, and **Show older** asks only the mode that holds rows
-back. A tab restored on
-an archived Code thread reads that thread by id to name it.
+types. The Archive page lists the most recently active threads first. A pin,
+unpin or rename leaves the row in place. A tie goes by mode (Chat, Work,
+Code), then by thread id. The modes page separately, so a row beyond the
+point every mode has reached in that order waits. **Show older** asks only
+the mode that holds rows back, keeping new rows below those already shown.
+A Code page can hold only threads the window cannot browse. The Archive
+follows its cursor until it finds a visible row or reaches the end. It
+waits for that first boundary from every mode before showing the list.
+A tab restored on an archived Code thread reads that thread by id to name it.
 
 In the list, **Working** (running turns, followed in the list without status
 headings by threads waiting on pull requests),

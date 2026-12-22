@@ -316,6 +316,19 @@ describe("the Archived screen", () => {
     expect(shownTitles(host)).toEqual(["Studio thread 20"]);
   });
 
+  it("keeps the computer's order when rows across two archive pages share an activity time", async () => {
+    const first = ["A 21", "B 21"];
+    const second = ["C 21", "D 21"];
+    computer(studio, {
+      "": { titles: first, next: "studio-2" },
+      "studio-2": { titles: second },
+    });
+    const host = await openArchived();
+    expect(shownTitles(host)).toEqual(first);
+    await pressLoadMore(host);
+    expect(shownTitles(host)).toEqual([...first, ...second]);
+  });
+
   it("shows each archived thread once when Load more runs after a computer's archive ended", async () => {
     const studioReads = computer(studio, {
       "": { titles: ["Studio thread 28"], next: "studio-2" },

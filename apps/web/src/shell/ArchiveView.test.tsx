@@ -293,6 +293,115 @@ describe("ArchiveView", () => {
     expect(screen.getByText("Some archived threads are unavailable for now.")).toBeVisible();
   });
 
+  it("waits for the first visible Code row through several pages the window cannot browse", async () => {
+    const visible = Promise.withResolvers<{ threads: ReadonlyArray<typeof archivedCodeThread> }>();
+    const code = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-1" })
+      .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-2" })
+      .mockReturnValueOnce(visible.promise);
+    const work = vi.fn().mockResolvedValue({ threads: [archivedWorkThread], nextCursor: "work" });
+    render(
+      <ArchiveView
+        codeClient={{ archivedThreads: code }}
+        workClient={{ archivedThreads: work }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[]}
+      />,
+    );
+    await waitFor(() => expect(code).toHaveBeenCalledTimes(3));
+    expect(code).toHaveBeenNthCalledWith(2, { before: "hidden-1", limit: 50 });
+    expect(code).toHaveBeenNthCalledWith(3, { before: "hidden-2", limit: 50 });
+    expect(screen.getByRole("status", { name: "Loading archive" })).toBeVisible();
+    expect(screen.queryByText("Archived brief")).not.toBeInTheDocument();
+    expect(work).toHaveBeenCalledTimes(1);
+    await act(async () => visible.resolve({ threads: [archivedCodeThread] }));
+    expect(
+      within(screen.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent),
+    ).toEqual([
+      expect.stringContaining("Archived implementation"),
+      expect.stringContaining("Archived brief"),
+    ]);
+  });
+
+  it("releases the other modes if an empty archive page repeats its cursor", async () => {
+    const stuck = { threads: [], nextCursor: "stuck" };
+    const code = vi
+      .fn()
+      .mockResolvedValueOnce(stuck)
+      .mockResolvedValueOnce(stuck)
+      .mockResolvedValue({ threads: [] });
+    render(
+      <ArchiveView
+        codeClient={{ archivedThreads: code }}
+        workClient={{ archivedThreads: async () => ({ threads: [archivedWorkThread] }) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[]}
+      />,
+    );
+    expect(await screen.findByText("Archived brief")).toBeVisible();
+    expect(screen.getByText("Some archived threads are unavailable for now.")).toBeVisible();
+    expect(code).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses activity for the merged order, the rows held back and the mode Show older asks", async () => {
+    const user = userEvent.setup();
+    const changed = (title: string, day: number, update: number) => {
+      const updatedAt = `2026-08-${update}T00:00:00.000Z`;
+      return {
+        id: title,
+        projectId,
+        title,
+        updatedAt,
+        quietUpdate: { at: updatedAt, activityAt: `2026-08-0${day}T00:00:00.000Z` },
+      };
+    };
+    const chat = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [changed("Pinned chat", 4, 10)], nextCursor: "chat" })
+      .mockResolvedValueOnce({
+        threads: [changed("Tied chat", 4, 11), changed("Older chat", 1, 14)],
+      });
+    const code = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [changed("Renamed code", 2, 13)], nextCursor: "code" })
+      .mockResolvedValueOnce({ threads: [] });
+    const work = vi.fn().mockResolvedValue({ threads: [changed("Unpinned work", 4, 12)] });
+    render(
+      <ArchiveView
+        chatClient={{ archivedThreads: chat }}
+        codeClient={{ archivedThreads: code }}
+        workClient={{ archivedThreads: work }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[]}
+      />,
+    );
+    const titles = () =>
+      within(screen.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+    expect(await screen.findByText("Pinned chat")).toBeVisible();
+    expect(titles()).toEqual([expect.stringContaining("Pinned chat")]);
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+    expect(await screen.findByText("Renamed code")).toBeVisible();
+    expect(chat).toHaveBeenLastCalledWith({ before: "chat", limit: 50 });
+    expect(code).toHaveBeenCalledTimes(1);
+    expect(titles()).toEqual(
+      ["Pinned chat", "Tied chat", "Unpinned work", "Renamed code"].map((title) =>
+        expect.stringContaining(title),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+    expect(await screen.findByText("Older chat")).toBeVisible();
+    expect(code).toHaveBeenLastCalledWith({ before: "code", limit: 50 });
+    expect(titles().at(-1)).toContain("Older chat");
+  });
+
   it("holds back older threads of other modes until a mode's next page loads, so no later row lands above one already shown", async () => {
     const user = userEvent.setup();
     const codeArchivedThreads = vi
