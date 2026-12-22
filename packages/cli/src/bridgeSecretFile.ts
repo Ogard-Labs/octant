@@ -18,6 +18,7 @@ export interface BridgeSecretFileInput {
   readonly home: string;
   readonly temporaryDirectory?: string;
   readonly uid?: number;
+  readonly createDataDirectory?: boolean;
 }
 
 export interface HostInfo {
@@ -34,13 +35,16 @@ export function resolveHostInfoFilePath(input: BridgeSecretFileInput): string {
 }
 
 function resolvePaths(input: BridgeSecretFileInput): HostRuntimePaths {
-  return resolveHostRuntimePaths({
-    env: input.env,
-    platform: input.platform,
-    home: input.home,
-    temporaryDirectory: input.temporaryDirectory ?? canonicalTemporaryDirectory(),
-    uid: input.uid ?? process.getuid?.() ?? 0,
-  });
+  return resolveHostRuntimePaths(
+    {
+      env: input.env,
+      platform: input.platform,
+      home: input.home,
+      temporaryDirectory: input.temporaryDirectory ?? canonicalTemporaryDirectory(),
+      uid: input.uid ?? process.getuid?.() ?? 0,
+    },
+    { createDataDirectory: input.createDataDirectory ?? true },
+  );
 }
 
 export async function readBridgeSecretFile(

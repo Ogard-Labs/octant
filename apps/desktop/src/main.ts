@@ -6855,6 +6855,7 @@ async function handleFatalStartup(error: unknown): Promise<void> {
   if (refusal !== undefined) {
     const choice = await showHostRecovery({
       refusal,
+      commandName: applicationIdentity.commandName,
       packaged: app.isPackaged,
       root: resolveDesktopHostRoot({
         packaged: app.isPackaged,
@@ -6915,7 +6916,13 @@ async function handleFatalStartup(error: unknown): Promise<void> {
       const byHand = desktopStartupFailureByHand(error);
       return showStartupFailure({
         title: "Octant could not start",
-        message,
+        message:
+          process.platform === "win32"
+            ? message
+            : message +
+              "\n\nFor a read-only brief, run " +
+              applicationIdentity.commandName +
+              " diagnostics triage in a terminal with the Octant CLI.",
         ...control,
         ...(repair === undefined ? {} : { alternative: repair }),
         ...(byHand === undefined ? {} : { byHand }),

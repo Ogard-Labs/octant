@@ -419,6 +419,11 @@ export interface OctantHostBridge {
    * manager on Linux. It takes no folder; the main process shows its own.
    */
   readonly revealDataFolder?: () => Promise<void>;
+  /** Reads the installed version from local state without checking for updates. */
+  readonly readDiagnosticBuild: () => Promise<{
+    readonly version: string;
+    readonly commit?: string;
+  }>;
   /** Local application display only; never a host or capability identity. */
   readonly applicationIdentity?: Readonly<{
     readonly flavor: "nightly";
@@ -1361,6 +1366,14 @@ export function createHostBridge(
     cancelCodeOperationApproval: () => invoke(IPC_CHANNELS.cancelCodeOperationApproval),
     setRendererOverlayOpen: (open: boolean) =>
       invoke(IPC_CHANNELS.setRendererOverlayOpen, open === true),
+    readDiagnosticBuild: async () => {
+      const { currentVersion: version } = decodeAppUpdateState(
+        await ipc.invoke(IPC_CHANNELS.appUpdateState),
+      );
+      const source =
+        typeof __OCTANT_RELEASE_SOURCE__ === "undefined" ? null : __OCTANT_RELEASE_SOURCE__;
+      return { version, ...(source?.version === version ? { commit: source.commit } : {}) };
+    },
     ...(applicationIdentity === undefined ? {} : { applicationIdentity }),
     ...(applicationIdentity?.data === undefined
       ? {}
@@ -4137,6 +4150,8 @@ export function decodeInitialProjectTarget(
   }
   return Object.freeze({ kind: "project-thread", projectId, mode, threadId });
 }
+
+declare const __OCTANT_RELEASE_SOURCE__: Readonly<{ version: string; commit: string }> | null;
 
 function applicationIdentityArgument(
   argv: ReadonlyArray<string>,

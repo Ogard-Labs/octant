@@ -23,6 +23,7 @@ const MAINTENANCE_OUTPUT_LIMIT = 16_384;
  */
 export async function showHostRecovery(options: {
   readonly refusal: HostStartupRefusal;
+  readonly commandName: "octant" | "octant-nightly";
   readonly packaged: boolean;
   readonly root: string;
   readonly execPath: string;
@@ -53,7 +54,7 @@ export async function showHostRecovery(options: {
   }) => {
     if (window.isDestroyed()) return;
     await window.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(renderHostRecoveryDocument(screen, state))}`,
+      `data:text/html;charset=utf-8,${encodeURIComponent(renderHostRecoveryDocument(screen, { ...state, ...(process.platform === "win32" ? {} : { commandName: options.commandName }) }))}`,
     );
   };
   return await new Promise<"retry" | "quit">((resolve) => {

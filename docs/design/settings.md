@@ -1777,6 +1777,27 @@ either surface has a field for a key, and nothing on them shows one.
 
 ## Save diagnostics
 
+**Troubleshoot Octant** in the desktop command palette or Diagnostics ›
+Reports opens a separate, unsent text draft for this computer. Ask what
+happened, what the person expected and how to reproduce it. Show the exact
+optional facts, starting with all four groups selected. The person can remove
+any group. Preview desktop and host builds separately and say when they differ.
+A missing observation is unavailable. An unstamped version has unverified
+source. See [build identification and terminal recovery](host-lifecycle.md#troubleshooting-without-the-desktop).
+
+**Review brief** opens the editable text, including a request to distinguish
+observations from likely causes, cite evidence, identify gaps and suggest a
+safe next check. **Draft bug report** prepares editable text for the person
+to copy and file. Neither creates a conversation or exports a file. Cancel
+leaves the earlier conversation and its draft in place. There is no automatic
+repair, upload or filing.
+
+Only **Send** starts a new [Tools off conversation](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+on this computer. Show the model, account, destination and possible charge
+before Send. A missing or ineligible destination leaves a copyable brief.
+The person reviews their words and the [limited diagnostic facts](journal-and-replay.md#diagnostics-recovery-and-reads)
+together. No files or background context accompany the text.
+
 Diagnostics › Reports holds Save diagnostics beside the failure report. Each
 row's button sits at the row's end like any other row's control, and the row
 gives what it opens (the list below, an export's receipt) its whole width only

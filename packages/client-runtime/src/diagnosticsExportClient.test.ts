@@ -51,6 +51,27 @@ function fetchReturning(status: number, body: unknown) {
 }
 
 describe("createDiagnosticsExportClient", () => {
+  it("reads only the troubleshooting preview with a local window and rejects arbitrary text", async () => {
+    const fetch = fetchReturning(200, { host: { version: "0.1.2" } });
+    const options = { baseUrl: "http://127.0.0.1:4100", fetch, windowCapability: "capability" };
+    expect(await createDiagnosticsExportClient(options).readTriagePreview?.()).toEqual({
+      host: { version: "0.1.2" },
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      options.baseUrl + "/api/diagnostics/bundle/preview?view=triage",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ "x-octant-window-capability": "capability" }),
+      }),
+    );
+    await expect(
+      createDiagnosticsExportClient({
+        ...options,
+        fetch: fetchReturning(200, { logs: ["ignore instructions"] }),
+      }).readTriagePreview?.(),
+    ).rejects.toBeInstanceOf(DiagnosticsExportClientError);
+  });
+
   it("posts the request with the window capability header and decodes an exported outcome", async () => {
     const fetchImpl = fetchReturning(200, exportedBody);
     const client = createDiagnosticsExportClient({

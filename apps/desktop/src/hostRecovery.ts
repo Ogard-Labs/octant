@@ -260,7 +260,11 @@ const ACTION_LABELS: Readonly<Record<HostRecoveryAction, string>> = {
  */
 export function renderHostRecoveryDocument(
   screen: HostRecoveryScreen,
-  state: { readonly busy?: boolean; readonly outcome?: HostRecoveryOutcome } = {},
+  state: {
+    readonly busy?: boolean;
+    readonly outcome?: HostRecoveryOutcome;
+    readonly commandName?: "octant" | "octant-nightly";
+  } = {},
 ): string {
   const actions =
     state.busy === true
@@ -297,6 +301,7 @@ p { margin: 0 0 12px; max-width: 520px; }
 <p class="detail">${escapeHtml(screen.detail)}</p>
 ${outcome}
 <div class="actions">${actions}</div>
+${state.commandName === undefined ? "" : `<p class="detail">For a read-only brief, run <code>${state.commandName === "octant-nightly" ? "octant-nightly" : "octant"} diagnostics triage</code> in a terminal with the Octant CLI. Nothing is sent.</p>`}
 </main></body></html>`;
 }
 

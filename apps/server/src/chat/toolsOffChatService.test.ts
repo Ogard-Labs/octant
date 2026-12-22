@@ -687,6 +687,17 @@ describe("Tools off host commands", () => {
     },
   );
 
+  it("hands the provider only the reviewed troubleshooting text on explicit send", async () => {
+    const { thread, send, fetch } = await hostFixture();
+    expect(fetch).not.toHaveBeenCalled();
+    const reviewed = "Octant troubleshooting\nProvider would not start.\nProviders unavailable.";
+    expect((await send(message(thread, reviewed)))?.status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
+    expect(body.messages).toEqual([{ role: "user", content: reviewed }]);
+    expect(body.tools).toBeUndefined();
+  });
+
   it("accounts one local send once, rebuilds the ledger and enforces the shared ceiling", async () => {
     const { thread, send, persistence, capacityScheduler, spend, ordinary, fetch, forbidden } =
       await hostFixture();

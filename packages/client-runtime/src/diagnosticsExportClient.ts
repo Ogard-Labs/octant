@@ -6,6 +6,8 @@ import {
 import {
   SupportBundleOutcome,
   SupportBundlePreview,
+  decodeTriagePreview,
+  type TriagePreview,
   type SupportBundleExportRequest,
 } from "@octant/contracts/support-bundle";
 import { decodeHostAnswer } from "@octant/contracts";
@@ -21,6 +23,7 @@ export interface DiagnosticsExportClient {
   exportEvidence(request: DiagnosticsExportRequest): Promise<DiagnosticsExportOutcome>;
   /** Read when diagnostics open; the host never pushes it on a timer. */
   readJournalGrowth(): Promise<JournalGrowth>;
+  readTriagePreview?(): Promise<TriagePreview>;
   /** What a support bundle would hold right now. Records nothing. */
   readSupportBundlePreview(): Promise<SupportBundlePreview>;
   /** Builds the bundle's files and has the host record that they were handed over. */
@@ -75,6 +78,21 @@ export function createDiagnosticsExportClient(
     }
   }
   return {
+    async readTriagePreview() {
+      const unavailable = "Troubleshooting information is unavailable.";
+      const answer = await bundleRequest(
+        "/api/diagnostics/bundle/preview?view=triage",
+        "GET",
+        undefined,
+        unavailable,
+      );
+      if (answer.status !== 200) throw new DiagnosticsExportClientError(unavailable);
+      try {
+        return decodeTriagePreview(answer.body);
+      } catch {
+        throw new DiagnosticsExportClientError(unavailable);
+      }
+    },
     async readSupportBundlePreview() {
       const answer = await bundleRequest(
         "/api/diagnostics/bundle/preview",

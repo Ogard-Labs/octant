@@ -147,6 +147,21 @@ describe("support bundle routes", () => {
     expect(rows.n).toBe(0);
   });
 
+  it("previews only local diagnostic facts without exporting or recording a hand-over", async () => {
+    const { handler, connection } = setup();
+    const response = await handler(
+      call("/api/diagnostics/bundle/preview?view=triage", { method: "GET", capability }),
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({
+      host: { version: "0.9.0-test" },
+      system: { platform: process.platform, architecture: process.arch },
+      providers: { enabled: 0, unavailable: 0, unauthenticated: 0, stopped: 0, unknown: 0 },
+      crashes: { host: 0, desktop: 0 },
+    });
+    expect(connection.prepare("SELECT count(*) AS n FROM event_journal").get()).toEqual({ n: 0 });
+  });
+
   it("hands a local window the bundle files and journals the category", async () => {
     const { handler, connection } = setup();
     const response = await handler(
@@ -267,6 +282,21 @@ describe("support bundle routes", () => {
       ]) {
         expect((await deviceRoutes(asDevice(request, principal)))?.status).toBe(403);
       }
+    }
+    expect(builds()).toBe(0);
+  });
+
+  it("denies troubleshooting to paired clients and agent grants before gathering facts", async () => {
+    const { deviceRoutes, builds } = setup();
+    for (const principal of [
+      devicePrincipal({ admittedBy: "host-person" }),
+      devicePrincipal({ origin: AGENT_ACCESS_ORIGIN }),
+    ]) {
+      const request = asDevice(
+        call("/api/diagnostics/bundle/preview?view=triage", { method: "GET" }),
+        principal,
+      );
+      expect((await deviceRoutes(request))?.status).toBe(403);
     }
     expect(builds()).toBe(0);
   });

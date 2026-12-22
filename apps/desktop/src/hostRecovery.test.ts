@@ -122,11 +122,21 @@ describe("host recovery", () => {
     expect(decodeHostRecoveryAction("https://example.com/rebuild")).toBeUndefined();
   });
 
+  it("only suggests the matching CLI when available", () => {
+    const screen = hostRecoveryScreenFor({ category: "startup-failed", message: "Cannot start" });
+    expect(renderHostRecoveryDocument(screen)).not.toContain("diagnostics triage");
+    expect(renderHostRecoveryDocument(screen, { commandName: "octant-nightly" })).toContain(
+      "octant-nightly diagnostics triage",
+    );
+  });
+
   it("renders a script-free page that escapes the host's message", () => {
     const html = renderHostRecoveryDocument(
       hostRecoveryScreenFor({ category: "startup-failed", message: "<img src=x>" }),
+      { commandName: "octant" },
     );
 
+    expect(html).toContain("octant diagnostics triage");
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;img src=x&gt;");

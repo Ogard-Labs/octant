@@ -10,6 +10,7 @@ import { isLoopbackHostname } from "./shellRoutes";
 import {
   exportSupportBundle,
   previewSupportBundle,
+  previewDiagnosticTriage,
   type StageSupportBundleDelivery,
   type SupportBundleSources,
 } from "./supportBundleService";
@@ -223,6 +224,11 @@ export function createSupportBundleRouteHandler(dependencies: SupportBundleRoute
 
     if (isPreview) {
       try {
+        if (url.searchParams.get("view") === "triage") {
+          if (caller.actorKind !== "local-window")
+            return json({ error: "Troubleshooting needs a local window." }, 403, origin);
+          return json(await previewDiagnosticTriage(dependencies.sources()), 200, origin);
+        }
         return json(await previewSupportBundle(dependencies.sources()), 200, origin);
       } catch {
         return json({ error: "The support bundle list could not be read." }, 500, origin);

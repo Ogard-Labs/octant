@@ -627,6 +627,8 @@ describe("desktop preload bridge", () => {
       true,
     );
     expect(bridge.appUpdatePreferenceScope).toBe("local");
+    expect(await bridge.readDiagnosticBuild()).toEqual({ version: "0.1.0" });
+    expect(ipc.invoke).toHaveBeenCalledExactlyOnceWith(IPC_CHANNELS.appUpdateState);
     const unsubscribe = bridge.subscribeAppUpdateState(listener);
     await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(state));
     expect(ipc.invoke).toHaveBeenCalledWith(IPC_CHANNELS.appUpdateState);
@@ -1272,6 +1274,7 @@ describe("desktop preload bridge", () => {
       "readBrowserSurfaceTabIcons",
       "readBundledWhatsNew",
       "readDataFolder",
+      "readDiagnosticBuild",
       "readNightlyInstall",
       "reconcileExpiredRemoteDevices",
       "recoverRemoteHostIdentity",
