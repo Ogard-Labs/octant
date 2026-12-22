@@ -3,6 +3,7 @@ import {
   MOBILE_PRODUCT_BASE_URL,
   readRemoteSessionStanding,
   type MobileRemoteTransport,
+  type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import {
   createHostUpdateClient,
@@ -16,8 +17,13 @@ import {
   type HostUpdatePolicyMode,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
-import { channelNameForRing, classifyHostCompatibility } from "@octant/domain";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  channelNameForRing,
+  classifyAuthenticatedHostUpdate,
+  hostUpdateOfferRefusal,
+  MANUAL_HOST_UPDATE_MESSAGE,
+} from "@octant/domain";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -60,9 +66,7 @@ export interface HostUpdatesPanelProps {
   readonly transport?: MobileRemoteTransport;
   readonly clientOverride?: HostUpdateClient;
   readonly requestStore?: HostUpdateRequestStore;
-  readonly readStanding?: (
-    transport: MobileRemoteTransport,
-  ) => Promise<{ readonly actsAsHostPerson: boolean }>;
+  readonly readStanding?: (transport: MobileRemoteTransport) => Promise<RemoteSessionStanding>;
   readonly generateId?: () => string;
 }
 
@@ -80,11 +84,11 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   const { colors } = useTheme();
   const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
   const [status, setStatus] = useState<HostUpdateStatus>();
-  const [authorized, setAuthorized] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
   const inFlightTapRef = useRef(false);
+  const generation = useRef(0);
   const activeRequestIdRef = useRef<AggregateId | undefined>(undefined);
 
   const client = useMemo(() => {
@@ -100,83 +104,117 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   const canConnect =
     (connectionState === "ready" || connectionState === "incompatible") && client !== undefined;
 
-  const refresh = useCallback(async () => {
-    if (!canConnect || client === undefined) return;
+  useEffect(() => {
+    generation.current += 1;
+    inFlightTapRef.current = false;
+    setBusy(false);
+    setSnapshot(undefined);
+    setStatus(undefined);
     setError(undefined);
-    try {
-      if (transport !== undefined && clientOverride === undefined) {
-        const read = props.readStanding ?? (async (t) => await readRemoteSessionStanding(t));
-        const standing = await read(transport).catch(() => ({ actsAsHostPerson: false }));
-        setAuthorized(standing.actsAsHostPerson);
-        if (!standing.actsAsHostPerson) {
-          setMessage("Full access on this computer is required to manage updates.");
+    setMessage(undefined);
+    activeRequestIdRef.current = undefined;
+    if (!canConnect || client === undefined) return;
+    const attempt = generation.current;
+    const refresh = async () => {
+      if (transport !== undefined) {
+        if (transport.hostId !== hostId) {
+          setError("Octant could not verify the paired computer.");
           return;
         }
-      } else {
-        setAuthorized(true);
-      }
-
-      const saved = await requestStore?.read(hostId).catch(() => undefined);
-      if (saved !== undefined) {
-        activeRequestIdRef.current = saved.requestId as AggregateId;
-        const resumed = await client
-          .update({ action: "status", requestId: saved.requestId as AggregateId })
-          .catch(() => undefined);
-        if (resumed !== undefined) {
-          setStatus(resumed);
-          if (TERMINAL_STATES.has(resumed.state)) {
-            await requestStore?.clear(hostId).catch(() => undefined);
-          }
+        const read = props.readStanding ?? readRemoteSessionStanding;
+        const standing = await read(transport).catch(() => undefined);
+        if (attempt !== generation.current) return;
+        if (
+          !standing?.actsAsHostPerson ||
+          (standing.accessLevel !== undefined && standing.accessLevel !== "full")
+        ) {
+          setError("Full access on this computer is required to manage updates.");
+          return;
         }
       }
-
       const next = await client.inspect();
-      const compat = classifyHostCompatibility({
-        identityVerified: true,
-        revoked: false,
-        authorizedForUpdate: true,
-        clientWireVersion: 1,
-        clientManagementApiVersion: 1,
-        hostCapabilities: next.capabilities,
-        hasVerifiedSshRoute: false,
-      });
-      if (compat.kind === "host-too-old-manual" || compat.kind === "client-too-old") {
-        setError(compat.message);
+      if (attempt !== generation.current) return;
+      const compatibility = classifyAuthenticatedHostUpdate(
+        next.capabilities,
+        connectionState === "incompatible",
+      );
+      if (
+        compatibility.kind !== "compatible" &&
+        compatibility.kind !== "work-incompatible-management-supported"
+      ) {
+        setError(compatibility.message);
         return;
       }
+      if (next.status.state === "refused" || next.status.state === "failed") {
+        setSnapshot(next);
+        setStatus(next.status);
+        setError(next.status.message ?? "Could not check for updates.");
+        return;
+      }
+      const saved = await requestStore?.read(hostId).catch(() => undefined);
+      if (attempt !== generation.current) return;
+      let current = next.status;
+      if (saved !== undefined) {
+        const requestId = saved.requestId as AggregateId;
+        current = await client.update({ action: "status", requestId });
+        if (attempt !== generation.current) return;
+        if (current.state === "idle" || TERMINAL_STATES.has(current.state)) {
+          await requestStore?.clear(hostId).catch(() => undefined);
+        } else {
+          activeRequestIdRef.current = requestId;
+        }
+      }
+      if (attempt !== generation.current) return;
+      if (compatibility.kind === "work-incompatible-management-supported")
+        setMessage(compatibility.message);
       setSnapshot(next);
-      if (saved === undefined) setStatus(next.status);
-    } catch (caught) {
+      setStatus(current);
+    };
+    void refresh().catch((caught: unknown) => {
+      if (attempt !== generation.current) return;
       if (
         caught instanceof HostUpdateClientError &&
         (caught.statusCode === 401 || caught.statusCode === 403)
       ) {
-        setAuthorized(false);
         setError("This device does not have permission to manage updates on this computer.");
       } else if (
         caught instanceof HostUpdateClientError &&
-        (caught.statusCode === 400 || caught.statusCode === 404 || caught.statusCode === 501)
+        (caught.statusCode === 400 ||
+          caught.statusCode === 404 ||
+          caught.statusCode === 405 ||
+          caught.statusCode === 501)
       ) {
-        setError(
-          "This computer is running an older version. Run `octant update` directly on it once.",
-        );
+        setError(MANUAL_HOST_UPDATE_MESSAGE);
       } else {
         setError(caught instanceof Error ? caught.message : "Could not load update status.");
       }
-    }
-  }, [canConnect, client, clientOverride, hostId, props.readStanding, requestStore, transport]);
+    });
+    return () => {
+      generation.current += 1;
+    };
+  }, [canConnect, client, connectionState, hostId, props.readStanding, requestStore, transport]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const showFailure = (caught: unknown, fallback: string) => {
+    if (
+      caught instanceof HostUpdateClientError &&
+      (caught.statusCode === 401 || caught.statusCode === 403)
+    ) {
+      setSnapshot(undefined);
+      setStatus(undefined);
+      activeRequestIdRef.current = undefined;
+    }
+    setError(caught instanceof Error ? caught.message : fallback);
+  };
 
   const handleCheck = async () => {
     if (!canConnect || client === undefined || snapshot === undefined || inFlightTapRef.current)
       return;
+    const attempt = generation.current;
     inFlightTapRef.current = true;
     setBusy(true);
     setError(undefined);
     setMessage(undefined);
+    setStatus(undefined);
     const id = (props.generateId?.() ?? crypto.randomUUID()) as AggregateId;
     activeRequestIdRef.current = id;
     try {
@@ -186,43 +224,66 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         expectedCurrentVersion: snapshot.runningVersion,
         ring: snapshot.policy.ring,
       });
+      if (attempt !== generation.current) return;
       setStatus(next);
       if (next.state === "up-to-date") setMessage("Up to date.");
       else if (next.state === "refused" || next.state === "failed") {
         setError(next.message ?? "Could not check for updates.");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not check for updates.");
+      if (attempt === generation.current) showFailure(caught, "Could not check for updates.");
     } finally {
-      inFlightTapRef.current = false;
-      setBusy(false);
+      if (attempt === generation.current) {
+        inFlightTapRef.current = false;
+        setBusy(false);
+      }
     }
   };
 
   const handleUpdate = async (targetVersion: string) => {
     if (!canConnect || client === undefined || snapshot === undefined || inFlightTapRef.current)
       return;
+    const attempt = generation.current;
     inFlightTapRef.current = true;
     setBusy(true);
     setError(undefined);
     setMessage(undefined);
-    const id =
-      activeRequestIdRef.current ?? ((props.generateId?.() ?? crypto.randomUUID()) as AggregateId);
-    activeRequestIdRef.current = id;
+    const reviewedId = activeRequestIdRef.current ?? status?.requestId;
     try {
+      const fresh = await client.inspect({ forConfirmation: true });
+      if (attempt !== generation.current) return;
+      const refusal = hostUpdateOfferRefusal(
+        snapshot,
+        fresh,
+        targetVersion,
+        reviewedId,
+        connectionState === "incompatible",
+      );
+      if (refusal !== undefined) {
+        setSnapshot(undefined);
+        setStatus(undefined);
+        activeRequestIdRef.current = undefined;
+        setError(refusal);
+        return;
+      }
+      const id = reviewedId ?? ((props.generateId?.() ?? crypto.randomUUID()) as AggregateId);
+      activeRequestIdRef.current = id;
       await requestStore?.save({
         requestId: String(id),
         hostId,
         targetVersion,
         startedAt: new Date().toISOString(),
       });
+      if (attempt !== generation.current) return;
       const next = await client.update({
         action: "start",
+        targetVersion,
         requestId: id,
         expectedCurrentVersion: snapshot.runningVersion,
         drain: { kind: "wait", minutes: 10 },
         ring: snapshot.policy.ring,
       });
+      if (attempt !== generation.current) return;
       setStatus(next);
       if (TERMINAL_STATES.has(next.state)) {
         await requestStore?.clear(hostId).catch(() => undefined);
@@ -230,27 +291,46 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         setMessage(`Updating to ${targetVersion}. Active work can finish before restart.`);
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start update.");
+      if (attempt === generation.current) showFailure(caught, "Could not start update.");
     } finally {
-      inFlightTapRef.current = false;
-      setBusy(false);
+      if (attempt === generation.current) {
+        inFlightTapRef.current = false;
+        setBusy(false);
+      }
     }
   };
 
   const handleMode = async (mode: HostUpdatePolicyMode) => {
     if (!canConnect || client === undefined || inFlightTapRef.current) return;
+    const attempt = generation.current;
     inFlightTapRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
       const next = await client.setPolicy({ mode });
+      if (attempt !== generation.current) return;
+      const compatibility = classifyAuthenticatedHostUpdate(
+        next.capabilities,
+        connectionState === "incompatible",
+      );
+      if (
+        compatibility.kind !== "compatible" &&
+        compatibility.kind !== "work-incompatible-management-supported"
+      ) {
+        setSnapshot(undefined);
+        setError(compatibility.message);
+        return;
+      }
+      if (next.status.state === "refused" || next.status.state === "failed") setStatus(next.status);
       setSnapshot(next);
       setMessage(`Automatic updates set to ${MODE_LABELS[mode]}.`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update policy.");
+      if (attempt === generation.current) showFailure(caught, "Could not update policy.");
     } finally {
-      inFlightTapRef.current = false;
-      setBusy(false);
+      if (attempt === generation.current) {
+        inFlightTapRef.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -308,13 +388,13 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   );
 
   const availableVersion =
-    status?.state === "update-available" ? status.toVersion : snapshot?.availableVersion;
+    status?.state === "update-available"
+      ? status.toVersion
+      : status?.state === "idle"
+        ? snapshot?.availableVersion
+        : undefined;
   const checkDisabled =
-    !canConnect ||
-    authorized === false ||
-    busy ||
-    snapshot === undefined ||
-    !snapshot.capabilities.canCheck;
+    !canConnect || busy || snapshot === undefined || !snapshot.capabilities.canCheck;
   const updateDisabled =
     checkDisabled ||
     snapshot === undefined ||
