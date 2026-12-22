@@ -189,6 +189,9 @@ out.
 - **What ends it.** Turning the switch off, unticking or revoking the device,
   pausing remote access, signing either end out or removing the address from the
   service's list closes open connections within a second.
+  A device that changes its own pairing key still gets the answer that says so.
+  The old key opens nothing from that moment, and the connection closes behind
+  the answer.
 - A paired browser never uses it, because it cannot check the pin. Connect's own
   web page signs in, lists devices and signs them out. It opens no computer.
 - Visitor links, webhooks and phone notifications do not pass through Connect.

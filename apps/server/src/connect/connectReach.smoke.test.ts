@@ -4,10 +4,12 @@
 // every byte the service could see.
 
 import { createHash, randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
 import { decodeConnectOpenRequest } from "@octant/contracts/octant-connect";
 import { createRelayedListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
 import { createRemoteConnection } from "@octant/client-runtime";
+import { buildRemoteKeyRotationProofPayload } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubTestNetwork, startHubTestHost } from "../hub/hubHost.test-support";
 import { recordingFront } from "../hub/recordingFront.test-support";
@@ -29,16 +31,24 @@ async function setUp() {
     front: async (port) => (front = await recordingFront(port, cleanups)).port,
   });
   const marker = randomBytes(24).toString("base64url");
+  const changing: { heard?: () => void; fingerprint?: string } = {};
   const host = await startHubTestHost({
     name: "Studio",
     address: "100.101.104.2",
     network: new HubTestNetwork(),
     cleanups,
     useNodeServe: true,
-    productDispatch: async ({ request, principal }) =>
-      new URL(request.url).pathname === "/api/projects"
-        ? Response.json({ marker, deviceId: String(principal.deviceId) })
-        : undefined,
+    onDeviceKeyRotated: () => changing.heard?.(),
+    productDispatch: async ({ request, principal }) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/projects/slow-key-change") {
+        // The key is another before the answer that says so is written.
+        changing.fingerprint = "f".repeat(64);
+        changing.heard?.();
+        await delay(400);
+      } else if (pathname !== "/api/projects") return undefined;
+      return Response.json({ marker, deviceId: String(principal.deviceId) });
+    },
   });
   const device = pairingKey();
   const registered = host.gateway.admitIntroducedDevice({
@@ -70,7 +80,7 @@ async function setUp() {
       host.administration.listDevices().map((each) => ({
         deviceId: String(each.deviceId),
         label: each.deviceLabel,
-        fingerprint: each.deviceKeyFingerprint,
+        fingerprint: changing.fingerprint ?? each.deviceKeyFingerprint,
         active: each.state === "active",
       })),
     remoteAccess: () => (host.administration.remoteAccessPaused() ? "paused" : "on"),
@@ -81,6 +91,8 @@ async function setUp() {
     },
   });
   cleanups.push(() => connect.stop());
+  // As the server wires it.
+  changing.heard = () => connect.devicesChanged("after-response");
   for (const command of [
     { kind: "ask-email-code", address: at.address as never, email: ME },
     { kind: "enter-code", code: at.code(ME) },
@@ -94,8 +106,15 @@ async function setUp() {
   const phone = await signPhoneIn(at, ME);
   const pin = host.listener.tlsPin;
   if (pin === null) throw new Error("The host has no pinned certificate.");
-  const connectFetch = (change: { readonly pin?: string; readonly hostId?: string } = {}) =>
-    createRelayedListenerFetch({
+  const connectFetch = (
+    change: {
+      readonly pin?: string;
+      readonly hostId?: string;
+      readonly key?: ReturnType<typeof pairingKey>;
+    } = {},
+  ) => {
+    const held = change.key ?? device;
+    return createRelayedListenerFetch({
       origin: host.origin,
       trust: { current: { kind: "pinned", pin: change.pin ?? pin } },
       relay: {
@@ -103,13 +122,14 @@ async function setUp() {
         open: () =>
           phone.open(
             decodeConnectOpenRequest(
-              JSON.stringify({ ...identity, pairingKeyFingerprint: device.fingerprint }),
+              JSON.stringify({ ...identity, pairingKeyFingerprint: held.fingerprint }),
             ),
           ),
-        admit: async (payload) => ({ signature: device.sign(payload), deviceSpki: device.spki }),
+        admit: async (payload) => ({ signature: held.sign(payload), deviceSpki: held.spki }),
         timeoutMs: 5_000,
       },
     });
+  };
   const connection = (fetchThrough = connectFetch()) => {
     const made = createRemoteConnection({
       origin: host.origin,
@@ -201,5 +221,50 @@ describe("a real host through Octant Connect", () => {
     connect.devicesChanged();
     await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
     expect(connect.status().devices).toEqual([]);
+  }, 30_000);
+
+  it("keeps a connection joined until the answer that changes its key is out", async () => {
+    const { host, connection, connectFetch, marker, deviceId } = await setUp();
+    const made = connection();
+    await made.connect();
+    const slow = await made.authenticatedFetch({
+      method: "GET",
+      path: "/api/projects/slow-key-change",
+    });
+    expect(await slow.json()).toEqual({ marker, deviceId });
+    await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
+  }, 30_000);
+
+  it("lets a device change its own key, and back in with the new one only", async () => {
+    const { host, connection, connectFetch, deviceId } = await setUp();
+    const made = connection();
+    await made.connect();
+    const known = made.deviceIdentity();
+    if (known === undefined) throw new Error("The device is not signed in.");
+    const next = pairingKey();
+    const changed = await made.authenticatedFetch({
+      method: "POST",
+      path: "/api/remote/auth/rotate-key",
+      body: JSON.stringify({
+        newDeviceKeyFingerprint: next.fingerprint,
+        newDevicePublicKey: next.pem,
+        newKeyProof: next.sign(
+          buildRemoteKeyRotationProofPayload({
+            hostId: known.hostId,
+            deviceId: known.deviceId,
+            credentialGeneration: known.credentialGeneration,
+            newDeviceKeyFingerprint: next.fingerprint,
+            newDevicePublicKey: next.pem,
+          }),
+        ),
+      }),
+    });
+    expect(changed.status).toBe(200);
+    await changed.text();
+    expect(
+      host.administration.listDevices().map((each) => [each.deviceId, each.deviceKeyFingerprint]),
+    ).toEqual([[deviceId, next.fingerprint]]);
+    await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
+    expect((await connectFetch({ key: next })(hello(host.origin))).status).toBe(200);
   }, 30_000);
 });

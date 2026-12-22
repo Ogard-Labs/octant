@@ -10,6 +10,7 @@ import {
   CONNECT_BEAT_MS,
   CONNECT_CLOSE,
   CONNECT_CONNECTIONS_PER_COMPUTER,
+  CONNECT_REACH_MAX_DEVICES,
   CONNECT_ROUTES,
   decodeConnectContactMessage,
   decodeConnectDeviceAnswer,
@@ -62,6 +63,8 @@ const sameReach = (left: ConnectReach | undefined, right: ConnectReach) =>
 export class ConnectContact {
   readonly #options: ConnectContactOptions;
   readonly #streams = new Map<string, Set<Duplex>>();
+  /** Connections of a device whose key just changed, still carrying the answer that says so, by its old key. */
+  readonly #answering = new Map<Duplex, string>();
   /** Connections still being opened; a Connect that asks for thousands gets no more than the limit. */
   readonly #opening = new Set<WebSocket>();
   #socket: WebSocket | undefined;
@@ -95,12 +98,37 @@ export class ConnectContact {
     for (const [fingerprint, streams] of this.#streams) {
       if (reach.reachable && reach.fingerprints.includes(fingerprint)) continue;
       for (const stream of streams) {
-        if (mode === "after-response" && drainRelayedConnection(stream)) continue;
+        const drains = mode === "after-response" && drainRelayedConnection(stream);
+        if (drains && !stream.destroyed) {
+          this.#answering.set(stream, fingerprint);
+          continue;
+        }
+        this.#answering.delete(stream);
         stream.destroy();
       }
-      this.#streams.delete(fingerprint);
     }
-    if (!this.#connected || sameReach(this.#told, reach)) return;
+    this.#tellReach();
+  }
+
+  /**
+   * Connect ends a connection as soon as its key leaves the list, so an old key
+   * stays on it until the answer on its last connection has gone out. It opens
+   * nothing meanwhile: this computer asks its own list, not what Connect was told.
+   */
+  #reachToTell(): ConnectReach {
+    const reach = this.#options.reach();
+    const old = [...new Set(this.#answering.values())].filter(
+      (fingerprint) => !reach.fingerprints.includes(fingerprint),
+    );
+    if (!reach.reachable || old.length === 0) return reach;
+    const fingerprints = [...reach.fingerprints, ...old].slice(0, CONNECT_REACH_MAX_DEVICES);
+    return { ...reach, fingerprints };
+  }
+
+  #tellReach(): void {
+    if (!this.#connected) return;
+    const reach = this.#reachToTell();
+    if (sameReach(this.#told, reach)) return;
     this.#told = reach;
     this.#socket?.send(JSON.stringify(reach));
   }
@@ -120,6 +148,7 @@ export class ConnectContact {
     this.#opening.clear();
     for (const streams of this.#streams.values()) for (const stream of streams) stream.destroy();
     this.#streams.clear();
+    this.#answering.clear();
   }
 
   #after(ms: number, run: () => void): void {
@@ -180,7 +209,7 @@ export class ConnectContact {
     };
     heard();
     socket.addEventListener("open", () => {
-      const reach = this.#options.reach();
+      const reach = this.#reachToTell();
       this.#told = reach;
       socket.send(key.hello(address, CONNECT_ROUTES.contact, reach, now()));
     });
@@ -200,7 +229,7 @@ export class ConnectContact {
         this.#attempt = 0;
         this.#problem = undefined;
         // What changed while the first message was on its way.
-        this.reachChanged();
+        this.#tellReach();
       } else if (message.kind === "connection") {
         this.#open(message.connectionId, message.pairingKeyFingerprint);
       }
@@ -241,8 +270,10 @@ export class ConnectContact {
       stage = "ended";
       clearTimeout(timer);
       this.#opening.delete(socket);
-      if (carry === undefined) socket.close(1000);
-      else carry.closed();
+      if (carry === undefined) return socket.close(1000);
+      carry.closed();
+      // Closed at both ends, so Connect has everything that was sent on it.
+      if (this.#answering.delete(carry.stream)) this.#tellReach();
     };
     const timer = setTimeout(end, OPENING_TIMEOUT_MS);
     timer.unref?.();
