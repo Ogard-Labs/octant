@@ -18,7 +18,14 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantMenu } from "../../ui/base/OctantMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { useCanvasStill } from "./canvasStill";
-import { canvasPlanDependencyOrder, layoutCanvasPlanGantt } from "@octant/domain";
+import {
+  CODE_PLAN_DEFAULT_WORKERS,
+  canvasPlanDependencyOrder,
+  layoutCanvasPlanGantt,
+  previewCanvasPlanExecution,
+  type CanvasPlanRevision,
+  type CanvasPlanTaskPreview,
+} from "@octant/domain";
 import { TimelineList, type TimelineEntry } from "./StructuredBlocks";
 
 const STATUS_ORDER: ReadonlyArray<CanvasPlanTaskStatus> = ["todo", "doing", "blocked", "done"];
@@ -57,6 +64,14 @@ const VIEW_LABEL: Record<CanvasPlanView, string> = {
  * its next turn; absent, the plan is read-only.
  */
 export interface PlanTaskRuntime {
+  /** Only a Code Canvas in its own verified workspace offers a preview. */
+  readonly preview?: {
+    readonly selected: CanvasPlanRevision;
+    readonly head: CanvasPlanRevision | undefined;
+    readonly checking: boolean;
+    readonly unsaved: boolean;
+    readonly refresh: () => Promise<void>;
+  };
   readonly onSetStatus?: (
     blockId: string,
     taskId: string,
@@ -96,7 +111,19 @@ export function PlanBlock({
   // A still plan (a slide) shows its authored view, with no switch to
   // another, no status to change, and no task to start.
   const still = useCanvasStill();
-  const [view, setView] = useState<CanvasPlanView>(authored.view ?? "checklist");
+  const preview = still ? undefined : runtime?.preview;
+  // Pin the choice to this version. Following a new head must not silently
+  // replace the tasks the person is reviewing with a different selection.
+  const [selection, setSelection] = useState<CanvasPlanView | CanvasPlanRevision>(
+    authored.view ?? "checklist",
+  );
+  const view =
+    typeof selection === "string"
+      ? selection
+      : selection.versionId === preview?.selected.versionId &&
+          selection.sequence === preview.selected.sequence
+        ? "preview"
+        : (authored.view ?? "checklist");
   const [chosen, setChosen] = useState<ReadonlyMap<string, CanvasPlanTaskStatus>>(new Map());
   const [notice, setNotice] = useState<string>();
   // A reloaded block carries the host's statuses; local choices give way.
@@ -145,12 +172,19 @@ export function PlanBlock({
           {done} of {block.tasks.length} done
         </span>
         {still ? null : (
-          <OctantToggleGroup<CanvasPlanView>
+          <OctantToggleGroup<CanvasPlanView | "preview">
             aria-label="Plan view"
             className="canvas-plan__views"
             onValueChange={(value) => {
               const selected = value[0];
-              if (selected !== undefined) setView(selected);
+              if (selected === undefined) return;
+              if (selected === "preview") {
+                if (preview === undefined) return;
+                setSelection(preview.selected);
+                void preview.refresh();
+              } else {
+                setSelection(selected);
+              }
             }}
             value={[view]}
           >
@@ -159,6 +193,11 @@ export function PlanBlock({
                 {VIEW_LABEL[option]}
               </OctantToggleGroupItem>
             ))}
+            {preview === undefined ? null : (
+              <OctantToggleGroupItem value="preview" aria-label="Preview task execution">
+                Preview
+              </OctantToggleGroupItem>
+            )}
           </OctantToggleGroup>
         )}
       </div>
@@ -167,11 +206,117 @@ export function PlanBlock({
           {notice}
         </p>
       )}
+      {typeof selection !== "string" && view !== "preview" && preview !== undefined ? (
+        <p className="canvas-plan__notice" role="status">
+          The plan changed. Choose Preview again to check v{preview.selected.sequence}.
+        </p>
+      ) : null}
+      {view === "preview" && preview !== undefined ? (
+        <PlanExecutionPreview
+          block={authored}
+          preview={preview}
+          pendingStatus={block.tasks.some(
+            (task, index) => task.status !== authored.tasks[index]?.status,
+          )}
+        />
+      ) : null}
       {view === "checklist" ? <PlanChecklist actions={actions} block={block} /> : null}
       {view === "kanban" ? <PlanBoard actions={actions} block={block} /> : null}
       {view === "timeline" ? <PlanTimeline actions={actions} block={block} /> : null}
       {view === "gantt" ? <PlanGantt actions={actions} block={block} /> : null}
     </div>
+  );
+}
+
+const READINESS: Record<CanvasPlanTaskPreview["state"], string> = {
+  ready: "Ready",
+  waiting: "Waiting",
+  blocked: "Blocked",
+  doing: "In progress",
+  done: "Done",
+};
+
+function PlanExecutionPreview({
+  block,
+  preview,
+  pendingStatus,
+}: {
+  readonly block: CanvasPlanBlock;
+  readonly preview: NonNullable<PlanTaskRuntime["preview"]>;
+  readonly pendingStatus: boolean;
+}) {
+  const { selected, head } = preview;
+  if (preview.checking) return <p role="status">Checking the current version…</p>;
+  if (preview.unsaved || pendingStatus) {
+    return <p role="status">Wait for the plan changes to save before reviewing tasks.</p>;
+  }
+  const result = previewCanvasPlanExecution(block, selected, head);
+  const concurrent =
+    result.kind === "preview" ? Math.min(result.readyCount, CODE_PLAN_DEFAULT_WORKERS) : 0;
+  return (
+    <section aria-label={`Execution preview for ${block.title}`} className="canvas-plan__preview">
+      <div className="canvas-plan__task-facts">
+        Plan {block.blockId} · v{selected.sequence} · {selected.versionId}
+        {head === undefined ? null : ` · Current v${head.sequence}`}
+      </div>
+      {result.kind === "unavailable" ? (
+        <div role="status">
+          Couldn’t verify the current version.{" "}
+          <OctantButton
+            onClick={() => void preview.refresh()}
+            size="sm"
+            variant="secondary"
+            type="button"
+          >
+            Check again
+          </OctantButton>
+        </div>
+      ) : result.kind === "stale" ? (
+        <p className="canvas-plan__notice" role="status">
+          This version is out of date. Jump to current to review the latest plan.
+        </p>
+      ) : result.kind === "invalid" ? (
+        <p className="canvas-plan__notice" role="status">
+          {result.message}
+        </p>
+      ) : result.tasks.length === 0 ? (
+        <p className="canvas-plan__empty">No tasks in this plan yet.</p>
+      ) : (
+        <>
+          <div className="canvas-plan__task-body">
+            <strong>
+              {result.readyCount} ready
+              {concurrent > 1 ? ` · ${concurrent} could start together` : ""}
+            </strong>
+            <span className="canvas-plan__task-facts">
+              Assumes up to {CODE_PLAN_DEFAULT_WORKERS} Agents. Preview starts no work and incurs no
+              charges.
+            </span>
+          </div>
+          <ul className="canvas-plan__tasks">
+            {result.tasks.map(({ task, state, waitingOn }) => {
+              const finished = state === "done";
+              const prerequisites =
+                task.dependsOn?.filter((id) => finished || !waitingOn.includes(id)) ?? [];
+              return (
+                <li key={task.taskId} className="canvas-plan__task-body">
+                  <span className="canvas-plan__task-title">
+                    <strong>{READINESS[state]}</strong> · {task.title} ({task.taskId})
+                  </span>
+                  <PlanTaskFacts task={task} waitsOn={finished ? [] : waitingOn} />
+                  {prerequisites.length === 0 ? null : (
+                    <span className="canvas-plan__task-facts">
+                      {finished ? "Prerequisites" : "Completed prerequisites"} ·{" "}
+                      {prerequisites.join(", ")}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
