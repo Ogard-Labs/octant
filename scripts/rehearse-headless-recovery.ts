@@ -231,6 +231,8 @@ export async function rehearseUpgradeRecovery(input: {
     if (corrupt) {
       assert.equal(report.outcome, "recovery-required");
       assert.match(report.guidance, /Octant is stopped/);
+      assert.match(report.guidance, /Do not use a backup that failed verification/);
+      assert.ok(!report.guidance.includes(backupPath));
       assert.equal(report.backupPath, backupPath);
       assert.equal(owner, undefined);
       assert.equal(current(), versionRoot(candidate));

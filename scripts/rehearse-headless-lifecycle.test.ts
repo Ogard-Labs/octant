@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it.skipIf(process.platform === "win32")(
+const target = `${process.platform}-${process.arch}`;
+
+it.runIf(["darwin-arm64", "linux-arm64", "linux-x64"].includes(target))(
   "reports only simulated upgrade recovery verdicts and removes the private stores",
   () => {
     const work = mkdtempSync(join(tmpdir(), "octant-private-rehearsal-"));
@@ -40,7 +42,7 @@ it.skipIf(process.platform === "win32")(
         recordedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
         platform: process.platform,
         arch: process.arch,
-        target: `${process.platform}-${process.arch}`,
+        target,
         installer: "offline upgrade coordinator with signed fixtures",
         passed: 3,
         failed: 0,

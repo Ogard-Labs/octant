@@ -157,7 +157,10 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     snapshot must stand alone. A WAL-mode header is valid without sidecars,
     but an empty file or a nonempty WAL or rollback journal beside the backup
     makes the restore unsafe. Copying just the main file could lose events.
-    If restore fails, Octant stays stopped and reports recovery-required clearly.
+    If restore fails, Octant stays stopped and reports recovery-required.
+    The CLI tells the operator to preserve the data directory, avoid any
+    rejected backup and recover offline with a verified backup for this host
+    and the previous version before restarting.
     The runner writes an atomic result file (`host-update-result.json`) in the
     host's state directory; whichever version starts next journals the terminal
     `host-update.step@1` outcome and serves it on `status`. The host data map
