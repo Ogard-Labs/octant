@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useLayoutEffect, useMemo, useRef } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
+import { usePreviewGridCell } from "./usePreviewGridCell";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildTableViewModel } from "./previewChunkModel";
 
@@ -26,13 +27,6 @@ export function TableViewer(props: {
 }) {
   const model = useMemo(() => buildTableViewModel(props.chunks), [props.chunks]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingFocusRef = useRef<{ readonly row: number; readonly col: number } | undefined>(
-    undefined,
-  );
-  const [activeCell, setActiveCell] = useState<{ readonly row: number; readonly col: number }>({
-    row: -1,
-    col: 0,
-  });
   const rowCount = model.rows.length;
   const columnCount = useMemo(
     () => model.rows.reduce((max, row) => Math.max(max, row.length), 0),
@@ -40,6 +34,10 @@ export function TableViewer(props: {
   );
   const header = model.rows[0] ?? [];
   const body = useMemo(() => model.rows.slice(1), [model.rows]);
+  const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
+    body.length,
+    columnCount,
+  );
   const virtualize = body.length > PREVIEW_TABLE_VIRTUALIZE_THRESHOLD;
   const virtualizer = useVirtualizer({
     count: virtualize ? body.length : 0,
@@ -70,11 +68,7 @@ export function TableViewer(props: {
     if (virtualize && clampedRow >= 0) {
       virtualizer.scrollToIndex(clampedRow, { align: "auto" });
     }
-    setActiveCell((current) =>
-      current.row === clampedRow && current.col === clampedCol
-        ? { row: clampedRow, col: clampedCol }
-        : { row: clampedRow, col: clampedCol },
-    );
+    setActiveCell({ row: clampedRow, col: clampedCol });
   };
 
   const handleTableKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {

@@ -92,6 +92,43 @@ describe("PdfViewer", () => {
 });
 
 describe("TableViewer", () => {
+  it("keeps one keyboard entry point when a refreshed table loses rows and columns", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "table", displayName: "data.csv" });
+    const table = (rows: string[][]) => (
+      <TableViewer
+        manifest={manifest}
+        chunks={[
+          buildChunk({
+            kind: "table",
+            sequence: 0,
+            isFinal: true,
+            descriptor: { kind: "table", startRow: 1, endRow: rows.length },
+            payload: { kind: "table", delimiter: ",", rows },
+          }),
+        ]}
+      />
+    );
+    const { rerender } = render(
+      table([
+        ["A", "B"],
+        ["X", "Y"],
+        ["1", "2"],
+      ]),
+    );
+    await user.click(screen.getByRole("cell", { name: "2" }));
+    rerender(table([["A"], ["X"]]));
+    expect(screen.getByRole("cell", { name: "X" })).toHaveAttribute("tabindex", "0");
+    rerender(
+      table([
+        ["A", "B"],
+        ["X", "Y"],
+        ["1", "2"],
+      ]),
+    );
+    expect(screen.getByRole("cell", { name: "X" })).toHaveAttribute("tabindex", "0");
+  });
+
   it("renders the row grid with sticky-header column labels", () => {
     const manifest = buildManifest({
       kind: "table",

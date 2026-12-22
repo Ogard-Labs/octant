@@ -48,6 +48,7 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
   const controller = usePreviewController({
     client: props.client,
     target,
+    scope: JSON.stringify([props.tab.mode, props.tab.id]),
     // The tab is rendered only when active, so the preview lifecycle is
     // bound to the tab's visibility. Reauthorization happens on every open.
     enabled: true,

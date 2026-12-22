@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PreviewChunk, PreviewManifest, WorkbookCellValue } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
+import { usePreviewGridCell } from "./usePreviewGridCell";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildWorkbookViewModel } from "./previewChunkModel";
 
@@ -26,18 +27,16 @@ export function WorkbookViewer(props: {
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
   const model = useMemo(() => buildWorkbookViewModel(props.chunks), [props.chunks]);
-  const [active, setActive] = useState(0);
-  const [activeCell, setActiveCell] = useState<{ readonly row: number; readonly col: number }>({
-    row: -1,
-    col: 0,
-  });
+  const [activeName, setActiveName] = useState(model.worksheets[0]?.name);
   const panelRef = useRef<HTMLDivElement>(null);
-  const pendingFocusRef = useRef<{ readonly row: number; readonly col: number } | undefined>(
-    undefined,
+  const safeActive = Math.max(
+    0,
+    model.worksheets.findIndex((entry) => entry.name === activeName),
   );
-
-  const safeActive = Math.min(active, Math.max(0, model.worksheets.length - 1));
   const sheet = model.worksheets[safeActive];
+  useLayoutEffect(() => {
+    setActiveName(sheet?.name);
+  }, [sheet?.name]);
   const rows = sheet?.rows ?? [];
   const columnCount = useMemo(
     () => rows.reduce((max, row) => Math.max(max, row.length), 0),
@@ -45,6 +44,11 @@ export function WorkbookViewer(props: {
   );
   const header = rows[0] ?? [];
   const bodyRows = useMemo(() => rows.slice(1), [rows]);
+  const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
+    bodyRows.length,
+    columnCount,
+    sheet?.name,
+  );
   const virtualize = bodyRows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
   const virtualizer = useVirtualizer({
     count: virtualize ? bodyRows.length : 0,
@@ -164,11 +168,11 @@ export function WorkbookViewer(props: {
         </div>
       </div>
       <OctantTabs
+        className="preview-workbook"
         onValueChange={(value) => {
           const next = Number(value);
           if (Number.isInteger(next) && next >= 0 && next < model.worksheets.length) {
-            setActive(next);
-            setActiveCell({ row: -1, col: 0 });
+            setActiveName(model.worksheets[next]?.name);
           }
         }}
         value={safeActive}
@@ -181,6 +185,7 @@ export function WorkbookViewer(props: {
           ))}
         </OctantTabsList>
         <OctantTabsPanel
+          key={sheet?.name}
           className="preview-viewer__body preview-viewer__body--flush mt-0"
           ref={panelRef}
           value={safeActive}
