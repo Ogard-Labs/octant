@@ -13,6 +13,8 @@ export interface FirstRunReadinessStepProps {
   readonly options: ReactNode;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
+  /** Signing in to Octant Connect, offered where this window may; absent hides it. */
+  readonly connect?: ReactNode;
   /** Moving Octant's data folder, offered where this window may; absent hides it. */
   readonly dataFolder?: ReactNode;
   /** The optional step that brings in past provider sessions; absent hides it. */
@@ -218,6 +220,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         <h2>Optional setup</h2>
         <div className="setgroup">
           {props.computerUse}
+          {props.connect}
           {props.options}
           {props.dataFolder}
           {props.sessionImport}

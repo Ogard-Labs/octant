@@ -155,6 +155,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Signed in to Octant Connect: this computer's choices, then the account's list.
+  {
+    id: "settings-octant-connect",
+    narrow: true,
+    waitFor: '[data-setting-id^="connect-entry-"]',
+  },
   { id: "settings-usage" },
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },

@@ -8,7 +8,7 @@ import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/
  * the page down; every other page has no row and no slot. Worktrees with six
  * sections and no row beside This computer with eight and a row read as two
  * rules. A page whose sections change with a sub-tab or a first step (Skills
- * & Extensions, Sync) is not on the list: its row would change with them.
+ * & Extensions, Sync, Octant Connect) is not on the list: its row would change with them.
  */
 export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "general",

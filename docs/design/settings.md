@@ -90,7 +90,7 @@ person brings to Settings, and a group lists its pages in this order:
 | AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Instructions & replies, Threads & files, Worktrees | Which provider or model answers each job, when its threads compact, how threads start, and where worktrees live and clean up |
 | Tools          | Skills & Extensions, Computer use, Integrations                                                                    | What a running agent may reach                                                                                               |
 | Safety         | Permissions, Limits, Secret stores, Memory                                                                         | What an agent may touch, reach and remember, and how far it runs unattended                                                  |
-| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics, Experimental                      | What this computer stores, which computers it talks to and which features to try                                             |
+| Data & devices | Data & storage, Browser, Sync, Remote access, Octant Connect, This computer, Usage, Diagnostics, Experimental      | What this computer stores, which computers it talks to and which features to try                                             |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is

@@ -1,0 +1,101 @@
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { CanvasPublicLinkSettings } from "@octant/contracts/canvas-public-share";
+import { useEffect, useState } from "react";
+import { SettingRow, SettingsState } from "../settings/primitives";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { connectAddressName } from "./useConnectHost";
+
+/**
+ * Offers the share service beside Octant Connect as where public links go. The
+ * person takes it: it never replaces an address by itself, and taking it
+ * publishes nothing and leaves the Public links switch as it was.
+ */
+export function ConnectShareAddress(props: {
+  readonly client: Pick<CanvasClient, "publicLinkSettings" | "setPublicLinkSettings"> | undefined;
+  readonly shareAddress: string;
+  readonly focused: boolean;
+}) {
+  const read = props.client?.publicLinkSettings;
+  const write = props.client?.setPublicLinkSettings;
+  const [settings, setSettings] = useState<CanvasPublicLinkSettings>();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    let closed = false;
+    void read?.().then(
+      (next) => {
+        if (!closed) setSettings(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      closed = true;
+    };
+  }, [read]);
+  if (read === undefined || write === undefined || settings === undefined) return null;
+  const inUse = sameOrigin(settings.serviceUrl, props.shareAddress);
+  const accept = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const result = await write({
+        schemaVersion: 1,
+        kind: "set-canvas-public-link-settings",
+        enabled: settings.enabled,
+        serviceUrl: props.shareAddress,
+        expectedVersion: settings.version,
+      });
+      if (result.kind === "canvas-public-link-settings") setSettings(result.settings);
+      else {
+        setProblem(result.message);
+        setSettings(await read());
+      }
+    } catch {
+      setProblem("The share address could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <SettingRow
+        description={
+          inUse
+            ? `Links you publish go to ${connectAddressName(props.shareAddress)}.`
+            : settings.serviceUrl === ""
+              ? `Publish Canvas links to ${connectAddressName(props.shareAddress)}, which runs beside Octant Connect.`
+              : `Publish Canvas links to ${connectAddressName(props.shareAddress)} instead of ${connectAddressName(settings.serviceUrl)}.`
+        }
+        focused={props.focused}
+        label="Public links"
+        more="Links already published stay where they are. Turn public links on or off in Settings › Permissions."
+        scope="host"
+        settingId="connect-share"
+      >
+        {inUse ? (
+          <OctantStatusChip tone="positive">In use</OctantStatusChip>
+        ) : (
+          <OctantButton
+            disabled={busy}
+            onClick={() => void accept()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Use this address
+          </OctantButton>
+        )}
+      </SettingRow>
+      {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+    </>
+  );
+}
+
+function sameOrigin(left: string, right: string): boolean {
+  try {
+    return new URL(left).origin === new URL(right).origin;
+  } catch {
+    return false;
+  }
+}

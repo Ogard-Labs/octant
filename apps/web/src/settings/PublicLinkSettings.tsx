@@ -134,7 +134,7 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
       </SettingRow>
       <SettingRow
         description="Where public links are published: a service you run or trust."
-        more="Empty means no links can be published."
+        more="Empty means no links can be published. If this computer is signed in to Octant Connect, Settings › Octant Connect offers the one beside it."
         focused={props.focusedSetting === "public-link-service"}
         htmlFor={urlId}
         label="Service address"

@@ -1109,6 +1109,16 @@ describe("SettingsView", () => {
     expect(section).not.toHaveTextContent(/on the host computer/);
   });
 
+  it("signs a computer in to Octant Connect only from a window on that computer", async () => {
+    renderSettings({
+      initialDeepLink: { section: "octant-connect" },
+      // A paired browser's bridge reaches the hub settings and administers no listener.
+      hostBridge: { hubAdministrationRequest: vi.fn() } as never,
+    });
+    expect(await screen.findByText(/Sign a computer in on that computer/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+  });
+
   it("lands a Nightly client's search for a public entrance setting on the entrance's row in Experimental", async () => {
     renderSettings({
       initialDeepLink: { section: "public-entrance", setting: "hub-public-funnel" },

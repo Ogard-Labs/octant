@@ -24,6 +24,7 @@ import { CANVAS_WHITEBOARD_RENDERERS } from "./canvasWhiteboardScenes";
 import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
+import { OctantConnectScene } from "./octantConnectScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import {
   browserFallbackNotice,
@@ -1108,6 +1109,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
     id: "settings-usage",
     render: () => (

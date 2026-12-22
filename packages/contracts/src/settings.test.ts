@@ -45,6 +45,7 @@ describe("SettingsSectionId", () => {
       "todos",
       "sync",
       "remote-access",
+      "octant-connect",
       "public-entrance",
       "host",
       "diagnostics",

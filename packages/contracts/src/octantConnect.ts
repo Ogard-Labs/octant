@@ -635,6 +635,7 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
 ]);
 export type ConnectHostCommand = typeof ConnectHostCommand.Type;
+export const isConnectHostCommand = Schema.is(ConnectHostCommand);
 export const decodeConnectHostCommand = Schema.decodeUnknownSync(
   ConnectHostCommand,
   STRICT_DECODE_OPTIONS,

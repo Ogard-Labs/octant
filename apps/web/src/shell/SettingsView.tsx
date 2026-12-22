@@ -321,6 +321,7 @@ export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
 
 // The public entrance's page and its screens load only when it is opened.
 const LazyPublicEntranceSettings = lazy(() => import("../host/PublicEntranceSettingsSection"));
+const LazyOctantConnectSettings = lazy(() => import("../connect/OctantConnectSettings"));
 // Remote provider setup clients load only after the person picks a paired computer.
 const LazyRemoteComputerProviderScope = lazy(async () => ({
   default: (await import("../settings/RemoteComputerProviders")).RemoteComputerProviderScope,
@@ -485,6 +486,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   integrations: "The services Octant connects to on this computer.",
   host: "Octant's background service, and how much of this computer it may use.",
   "remote-access": "Pair devices and other computers.",
+  "octant-connect": "Sign in to a service you run, to find and reach your computers.",
   experimental: "Try features that are still in development.",
   permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
@@ -1935,6 +1937,11 @@ function ActiveSectionContent({
           checks={props.serverProjectsClient}
           servers={props.shieldServersClient}
           readHostStatus={administration?.getPrivateListenerStatus}
+          onOpenConnect={
+            administration === undefined
+              ? undefined
+              : () => onApplyDeepLink({ section: "octant-connect" })
+          }
           onContinue={(intent) =>
             onApplyDeepLink(
               intent === "control-host"
@@ -1993,6 +2000,30 @@ function ActiveSectionContent({
           </section>
           {agentAccess}
         </div>
+      );
+    }
+    case "octant-connect": {
+      if (props.hostBridge?.managedInOctant === true)
+        return (
+          <p className="settings-managed-in-octant">
+            Managed in Octant. Sign in to Octant Connect in the Octant app.
+          </p>
+        );
+      // A paired browser reads the page's one line: only a window on this
+      // computer, holding the host's bridge, may sign it in.
+      const local = remoteAccessAdministrationOf(props.hostBridge) !== undefined;
+      const hub = local ? hubAdministrationOf(props.hostBridge) : undefined;
+      return (
+        <Suspense fallback={<SettingsState kind="loading">Loading Octant Connect…</SettingsState>}>
+          <LazyOctantConnectSettings
+            externalUrlHost={props.hostBridge}
+            focusedSetting={focusedSetting}
+            hub={hub}
+            onSettingsChange={props.onSettingsChange}
+            publicLinks={props.canvasClient}
+            settings={props.settings}
+          />
+        </Suspense>
       );
     }
     case "host": {

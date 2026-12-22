@@ -47,6 +47,7 @@ export const SETTINGS_SECTION_IDS = [
   "todos",
   "sync",
   "remote-access",
+  "octant-connect",
   "public-entrance",
   "host",
   "diagnostics",
