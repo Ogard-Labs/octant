@@ -9,7 +9,8 @@ authority](remote-client-authority.md) owns pairing and what a paired device may
 do; Connect changes neither.
 
 Ogard Labs runs no Connect service, and Octant has no default address for one.
-Everything in Octant works without it.
+Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
+for the proposed alternative.
 
 ## What signing in gives
 
@@ -512,3 +513,121 @@ review who handles content and metadata, including B's chosen provider.
 Operator costs, retention, deletion and backups, privacy review and any
 required agreements remain open. These examples authorize no service or
 change to [the distribution model](../legal/README.md).
+
+## Hosted Connect feasibility
+
+**Revise before implementation.** An optional outbound relay could connect
+isolated networks without either person running a public server. A directory
+alone cannot. Running today's service would expose names and synced profiles
+to Ogard Labs and still give a collaborator no way to open a shared view.
+Keep direct pairing free and account-free. Self-hosters pay for their server,
+domain and mail.
+
+### Two computers and a lost phone
+
+This synthetic walkthrough draws on self-hosted [restart and stream tests](../../apps/server/src/connect/connectHost.smoke.test.ts)
+and [relay visibility and revocation tests](../../apps/server/src/connect/connectReach.smoke.test.ts).
+The two-host scenario still needs verification on real networks.
+
+1. **Direct.** Pair a phone and a laptop with Home and Office on the private
+   network. Compare identities and [approve each pair](remote-client-authority.md#remote-client-authority-and-pairing)
+   once. Four pairings need no hub. Restart Home and interrupt the phone's
+   network. Both clients reconnect without prompting after the host identity,
+   device key and current grant check out. Reduce the phone to Read only on
+   Home. Its open requests end and a write fails. The other three grants hold.
+2. **Repeat with Connect.** Sign-in alone opens neither host. List both and
+   [enable the relay](#reaching-a-computer-when-away) for the phone and Home
+   at both ends. Interrupt the network again. Away from the LAN only that
+   pair can reconnect through Connect. Show the route. Use it only if
+   direct routes fail before sending anything. Never retry a refused
+   identity or a possibly delivered write.
+3. **Interrupt service.** A mail outage blocks new email codes while
+   signed-in devices keep working. Stop Connect. Discovery, profile sync and
+   relay traffic stop. All four LAN links work. Restart Connect and recheck
+   authority. Switch Office off. Home still works. Office offers no fresh
+   reads or turns. Mark cached data stale. Moving work requires an explicit
+   transfer.
+4. **Lose the phone.** Sign it out of Connect to cut the relay. Revoke it
+   on Home to end direct sessions and streams. Revoke it separately on
+   Office when it returns. Until then an unexpired pairing there remains
+   valid. The laptop still works.
+   In separate trials, expire a pairing or present an unexpected host key.
+   Both block return. Verify identities and pair again locally.
+
+For hosted discovery, encrypt names and capabilities for enrolled endpoints.
+Show availability and last contact alongside them. A trusted endpoint can
+admit a replacement to the directory. Rotate affected keys on loss. Without
+any trusted key, account recovery gives only opaque records. Rebuild the
+descriptions and pair locally at each host. The service cannot recover old
+content or workspace rights.
+
+### Who would receive what
+
+Compare [current traffic](host-protocol.md#local-first-traffic-inventory)
+and [retention](#what-the-service-keeps) with the proposed EEA-only service,
+including support and backups. All limits need supplier evidence.
+
+| Purpose and recipient                                | Exposure and lifetime to review                                                                                                                                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connect sign-in                                      | Keep email until account deletion and provider issuer and subject until unlink or deletion. Discard provider tokens.                                                                                                 |
+| Mail and identity providers                          | Mail sees recipient, service, time and a ten-minute code or sign-in notice with platform. The identity provider sees the sign-in and requested scopes. Verify both suppliers' retention separately.                  |
+| Directory                                            | Keep public keys, opaque IDs, fingerprints, last use and encrypted descriptions until sign-out, 90 days of inactivity or deletion. Presence lasts for the connection. Omit readable [profile sync](#profile).        |
+| Relay                                                | Connect sees the endpoint pair, IPs, connection IDs, timing and byte counts. Hold pairing fingerprints in memory during contact. Only verified endpoints hold content keys. Retain no relay bodies or offline queue. |
+| [Views and contributions](#sharing-across-instances) | A checks grants and ends streams at expiry or revocation. B receives the previewed selection. A keeps accepted diffs and credits. B's drafts and copies can survive.                                                 |
+| B's model provider                                   | Only after approval, B sends the permitted text and B's prompt on B's plan. Review the provider's retention and region separately. Switching providers requires fresh approval.                                      |
+| Operations                                           | No analytics or access logs. Keep minimal security events for at most seven days. Expire encrypted metadata backups within 30 days. Exclude content, logs and private keys.                                          |
+
+Named sharing needs a way to verify contributor B and route invitations
+without adding B to owner A's devices. Who sees that relationship and
+when is it erased?
+A guest trusts the [browser code publisher](remote-client-authority.md#publisher-trust-and-privacy-review),
+which can see IP and request time and supply code able to read the view.
+Keep link secrets and selections out of logs and third-party previews.
+
+With a stored encrypted snapshot and a valid key, B could read while A is
+offline. Storage exposes size, audience and expiry. Defer it until demand
+justifies key recovery and deletion costs. Revocation cannot recall decrypted
+copies. Today's [public copy](canvas-public-links.md#privacy-and-limits) is
+readable by the share service and survives Connect account deletion.
+
+### Monthly cost example
+
+Assume 1,000 distinct active installations. All loads and euro rates are
+invented. Count outgoing decimal GB once across both directions. Assume free
+ingress and zero Connect cost for direct use without discovery.
+
+| Item                                             | Calculation                                                        | Monthly cost |
+| ------------------------------------------------ | ------------------------------------------------------------------ | -----------: |
+| Directory, idle connections and metadata backups | €60 fixed + 1,000 × 2 emails × €0.005                              |          €70 |
+| Support                                          | 20 cases × 0.25 hours × €40/hour                                   |         €200 |
+| Optional relay                                   | 200 devices × 5 GB × €0.05/GB                                      |          €50 |
+| Deferred snapshot example                        | 100 GB × €0.02/GB-month for one month + 100 GB of reads × €0.05/GB |           €7 |
+
+Discovery with support costs €0.27 per active device. Adding relay brings it
+to €0.32 (€320 total, excluding snapshots). Doubling support adds €200.
+Doubling relay traffic adds €50.
+Test free personal discovery against actual support load, abuse, peak
+connections and supplier rates before pricing sharing or bandwidth. Budget
+separately for on-call cover, business controls and regional operation.
+No automatic paid fallback or cross-billing of model calls.
+
+### Evidence needed for a hosted decision
+
+- **Engineering and operations.** Can a person export and erase their records?
+  Back up on day one, unlink a provider and delete an account on day two,
+  then restore in isolation. Today's [store](../../apps/connect/src/store.ts)
+  drops entries and codes but brings back the old address list, accounts,
+  provider links and profiles. Prove that later deletions and revocations
+  take effect before serving anyone. Test key loss, outages and cancellation
+  during live reads and conflicting edits on independent hosts.
+- **Product and privacy counsel.** Under the GDPR, who acts as controller,
+  joint controller or processor for each purpose? Apply the [EDPB role guidance](https://www.edpb.europa.eu/sme/learn-the-basics/data-controller-or-data-processor_en).
+  Document lawful bases, notices, regions, transfers, subprocessors and
+  deletion evidence, including a contributor's different provider.
+  When does a data processing agreement (DPA) apply? How can customers obtain,
+  sign and retrieve it? The [distribution terms](../legal/README.md) supply none.
+- **Maintainers.** Name accountable owners and incident contacts, exercise
+  escalation and notification, and review evidence and cost attribution with
+  privacy counsel. Without that review and a separate decision changing the
+  [release boundary](../architecture.md#current-release-boundary), keep
+  hosted implementation blocked. Deployment needs separate authorization.
