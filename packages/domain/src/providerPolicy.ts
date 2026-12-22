@@ -478,6 +478,23 @@ export function resolveToolsOffDirectRoute(
   return { status: "ready", protocol, gemini } as const;
 }
 
+/** Input to the Tools off thread's existing destination digest. Never persist the URL. */
+export function toolsOffDirectDestination(
+  instance: OpenAiCompatibleProviderInstance | AnthropicCompatibleProviderInstance,
+  normalizedBaseUrl: string,
+  protocol: string,
+): string {
+  const config = instance.configuration;
+  return JSON.stringify([
+    instance.id,
+    config.kind,
+    normalizedBaseUrl,
+    protocol,
+    config.authentication,
+    config.kind === "anthropic-compatible-http" ? config.protocolVersion : null,
+  ]);
+}
+
 function normalizeManualModelIds(modelIds: ReadonlyArray<string>): ReadonlyArray<string> {
   const normalized = modelIds.map((modelId) => modelId.trim());
   if (normalized.some((modelId) => modelId.length === 0)) {

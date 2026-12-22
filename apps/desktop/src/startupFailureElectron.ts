@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { writeDiagnostic } from "./diagnosticLog";
-import type { StartupFailureByHand } from "./startupFailureCopy";
+import { startupTriageHint, type StartupFailureByHand } from "./startupFailureCopy";
 import {
   createNotices,
   showStartupFailureWindow,
@@ -127,6 +127,7 @@ function createStartupFailureWindow(title: string, front = false): StartupFailur
  * before the app is ready creates no window.
  */
 export async function showStartupFailure(options: {
+  readonly commandName?: "octant" | "octant-nightly";
   readonly title: string;
   readonly message: string;
   readonly quit: () => void;
@@ -134,11 +135,13 @@ export async function showStartupFailure(options: {
   readonly alternative?: StartupFailureAlternative;
   readonly byHand?: StartupFailureByHand;
 }): Promise<void> {
+  const hint = startupTriageHint(options.commandName);
   await showStartupFailureWindow({
     ready: () => app.whenReady(),
     createWindow: (title) => createStartupFailureWindow(title, true),
     onCreated: (window) => failureWindows.add(window),
     ...options,
+    message: hint ? options.message + "\n\n" + hint : options.message,
   });
 }
 
@@ -164,6 +167,7 @@ let nightlyFailureShown = false;
  * most one window is ever shown, however many times a path reports.
  */
 export async function showStartupFailureAndQuit(options: {
+  readonly commandName?: "octant" | "octant-nightly";
   readonly title: string;
   readonly message: string;
   /** A second way forward; `run` decides whether and how the app ends. */

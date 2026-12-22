@@ -538,7 +538,11 @@ export async function runNightlyClient(
         // failure window.
         reconnectExhausted = true;
         writeDiagnostic(`${identity.productName}: ${message}`);
-        void showStartupFailureAndQuit({ title: identity.productName, message });
+        void showStartupFailureAndQuit({
+          title: identity.productName,
+          commandName: identity.commandName,
+          message,
+        });
       },
       open: (signal, onLeaseLost) =>
         openNightlyClientWindow({

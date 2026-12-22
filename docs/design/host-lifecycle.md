@@ -538,6 +538,32 @@ owner's cleanup rather than relying on the global net. `bun run style:check`
 refuses any other `uncaughtException` or `unhandledRejection` listener
 registration in shipped code outside that single module.
 
+## Troubleshooting without the desktop
+
+The startup and recovery screens name `octant diagnostics triage` on
+macOS and Linux. Nightly names `octant-nightly diagnostics triage` only
+on macOS, where it ships that CLI.
+Run it in a terminal outside Octant. It prints the [same brief](settings.md#save-diagnostics)
+for the person to edit before sharing. `--report` prints a bug report.
+`--include builds,system,providers,crashes` selects any subset of the four
+groups, all by default. `--include none` leaves just the guide. A live local
+host answers a short-lived CLI window through its authenticated diagnostics
+preview. With no usable host, only the platform, architecture and counts
+from readable local crash records are available. Report unavailable sections
+explicitly. Never start a host, create a missing profile, open the journal,
+repair, export, contact a model or send a report.
+
+Identify the desktop from its local update state and the host from its own
+reported version. The terminal cannot attest to the desktop version. A
+release bundle can carry a source stamp when the release job's explicit
+source commit, or the release event SHA in its absence, exactly matches
+the clean build checkout. A rollback must match the source it rebuilds.
+When a release version was supplied at compilation, it must match the
+component's reported version. A headless binary compiled before packaging
+can attest only to its own source, independently of the launcher's version.
+Never infer a commit from a version, another component or a runtime
+checkout. Show the immutable source address as text and fetch nothing.
+
 ## Data folder location
 
 Octant's host keeps its data in one folder: `~/Library/Application
