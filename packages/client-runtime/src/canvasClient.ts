@@ -11,6 +11,7 @@ import {
   CanvasGetOutcome,
   CanvasHistoryOutcome,
   type CanvasId,
+  type CanvasVersionId,
   type CanvasCreateRequest,
   CanvasCreateResult,
   type CanvasHtmlImportRequest,
@@ -298,7 +299,10 @@ export interface CanvasClient {
    * Destination export. The host renders and holds an approval card; the client
    * only echoes that card back. A host without the route omits these methods.
    */
-  exportOffers?(canvasId: CanvasId): Promise<CanvasExportOfferList>;
+  exportOffers?(
+    canvasId: CanvasId,
+    folderVersionId?: CanvasVersionId,
+  ): Promise<CanvasExportOfferList>;
   prepareExport?(request: CanvasExportPrepareRequest): Promise<CanvasExportPrepareResult>;
   decideExport?(request: CanvasExportDecideRequest): Promise<CanvasExportDecideResult>;
   dismissExportNotice?(
@@ -953,9 +957,10 @@ export function createCanvasClient(
         decodeHostAnswer(CanvasShareAccessResult),
       );
     },
-    exportOffers(canvasId) {
+    exportOffers(canvasId, folderVersionId) {
       const url = new URL("/api/canvas/export-targets", options.baseUrl);
       url.searchParams.set("canvasId", String(canvasId));
+      if (folderVersionId !== undefined) url.searchParams.set("folderVersionId", folderVersionId);
       return request(
         options.fetch,
         url.toString(),

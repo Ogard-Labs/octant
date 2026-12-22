@@ -1,3 +1,4 @@
+import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -545,6 +546,70 @@ describe("CanvasWorkspaceTab", () => {
       ),
     );
     expect(reviseDiagramLayout).not.toHaveBeenCalled();
+  });
+
+  it("saves a copy of the historical version on screen without offering a publisher", async () => {
+    const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+    const exportOffers = vi.fn<NonNullable<CanvasClient["exportOffers"]>>(
+      async (_canvasId, selected) =>
+        decodeCanvasExportOfferList({
+          schemaVersion: 1,
+          kind: "canvas-export-offers",
+          canvasId: quarterlyCanvasId,
+          versionId: selected ?? readyVersion.version.versionId,
+          sequence: selected === undefined ? readyVersion.version.sequence : 1,
+          targets: [
+            {
+              targetId: "folder-on-this-mac",
+              label: "A folder on this computer",
+              formats: ["markdown"],
+              status: "ready",
+            },
+            {
+              targetId: "public-link",
+              label: "Public link",
+              formats: ["share-document"],
+              status: "ready",
+            },
+          ],
+        }),
+    );
+    const prepareExport = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    const client = createCanvasClient(readyVersion, undefined, {
+      get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
+        selected === older
+          ? {
+              ...readyVersion,
+              version: {
+                ...readyVersion.version,
+                versionId: older,
+                sequence: 1,
+                definition: { ...canvasFixture, title: "Earlier report" },
+              },
+            }
+          : readyVersion,
+      ),
+      exportOffers,
+      prepareExport,
+      decideExport: vi.fn(),
+      exportFolder: vi.fn(),
+      chooseExportFolder: vi.fn(),
+      browseFolders: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
+    await screen.findByRole("heading", { name: "Earlier report" });
+    await openCanvasTool("Save a copy…");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Review copy" }));
+    expect(exportOffers).toHaveBeenCalledWith(quarterlyCanvasId, older);
+    expect(prepareExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canvasId: quarterlyCanvasId,
+        versionId: older,
+        expectedSequence: 1,
+        targetId: "folder-on-this-mac",
+      }),
+    );
+    expect(screen.queryByText("Public link")).toBeNull();
   });
 
   it("keeps Export disabled with an explanation while no destination is admitted", async () => {

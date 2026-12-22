@@ -56,6 +56,7 @@ import {
   type CanvasExportServiceOptions,
   type CanvasExportTargetBinding,
 } from "./canvasExportService";
+import { measureCanvasExportFolder } from "./canvasExportFolderService";
 import { createCanvasExportFilePort } from "./canvasExportFilePort";
 import {
   CANVAS_PICTURE_DRAWINGS_WAITING,
@@ -122,13 +123,15 @@ function exportFolder(options?: { readonly chosen?: boolean }): {
   mkdirSync(folder, { mode: 0o700 });
   directories.push(folder);
   const chosen = options?.chosen !== false;
+  const files = createCanvasExportFilePort();
   return {
     folder,
     registration: {
-      folderFor: () => (chosen ? folder : undefined),
-      files: createCanvasExportFilePort(),
-      home,
-      standingOutsideApproval: false,
+      folderAvailability: () =>
+        chosen
+          ? measureCanvasExportFolder({ files, home, standingOutsideApproval: false }, folder)
+          : { kind: "not-chosen" },
+      files,
       newTempId: randomUUID,
     },
   };
@@ -2728,7 +2731,7 @@ describe("canvas export service", () => {
     connection.close();
   });
 
-  it("asks before replacing a file that is already there, and then replaces it", async () => {
+  it("reviews and records the new numbered copy while preserving the original", async () => {
     const { folder, registration } = exportFolder();
     writeFileSync(join(folder, "Launch plan.md"), "what the person kept", "utf8");
     const { service, connection } = harness(() =>
@@ -2744,22 +2747,45 @@ describe("canvas export service", () => {
       connection.close();
       return;
     }
-    // The card names the file it is about to replace, so approving it is the
-    // person's confirmation rather than a surprise.
-    expect(prepared.card.destinationPath).toBe(join(folder, "Launch plan.md"));
-    expect(prepared.card.replacesExisting).toBe(true);
-    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe("what the person kept");
-
-    await service.decide({
+    expect(prepared.card.destinationPath).toBe(join(folder, "Launch plan (2).md"));
+    expect(prepared.card.replacesExisting).toBe(false);
+    const saved = await service.decide({
       canvasId,
       approvalId: prepared.card.approvalId,
       decision: "approved",
       permitted: true,
       actor: localActor,
     });
+    expect(saved).toMatchObject({
+      kind: "exported",
+      record: { versionId, outcome: { receipt: { path: prepared.card.destinationPath } } },
+    });
+    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe("what the person kept");
+    expect(readFileSync(join(folder, "Launch plan (2).md"), "utf8")).toBe(prepared.card.payload);
+    connection.close();
+  });
 
-    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe(prepared.card.payload);
-    expect(readdirSync(folder)).toEqual(["Launch plan.md"]);
+  it("reviews the numbered destinations for all the images it will save", async () => {
+    const { folder, registration } = exportFolder();
+    writeFileSync(join(folder, "Launch plan 2.png"), "kept");
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      {
+        doc: deck(),
+        renderer: fakeRenderer([]),
+      },
+    );
+    const prepared = await service.prepare(pictureRequest("png"), true);
+    expect(prepared).toMatchObject({
+      kind: "approval",
+      card: {
+        files: [
+          { name: "Launch plan 1.png" },
+          { name: "Launch plan 2 (2).png" },
+          { name: "Launch plan 3.png" },
+        ],
+      },
+    });
     connection.close();
   });
 

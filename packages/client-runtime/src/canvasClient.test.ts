@@ -1,11 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeCanvasId, decodeProjectId } from "@octant/contracts";
+import { decodeCanvasId, decodeCanvasVersionId, decodeProjectId } from "@octant/contracts";
 import { createCanvasClient } from "./canvasClient";
 
 const projectId = decodeProjectId("77777777-7777-4777-8777-777777777777");
 const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
 
 describe("createCanvasClient", () => {
+  it("asks for only the folder offer for a selected version without changing ordinary exports", async () => {
+    const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+    const paths: string[] = [];
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1:13773",
+      windowCapability: "capability",
+      fetch: async (input) => {
+        paths.push(new URL(String(input)).search);
+        return Response.json({
+          schemaVersion: 1,
+          kind: "canvas-export-offers",
+          canvasId,
+          versionId,
+          sequence: 1,
+          targets: [],
+        });
+      },
+    });
+    await client.exportOffers?.(canvasId, versionId);
+    await client.exportOffers?.(canvasId);
+    expect(paths).toEqual([
+      `?canvasId=${canvasId}&folderVersionId=${versionId}`,
+      `?canvasId=${canvasId}`,
+    ]);
+  });
+
   it("requests inventory and get-by-id routes", async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

@@ -126,6 +126,7 @@ import type {
   CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
+import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
 import { CanvasSharePanel } from "./CanvasSharePanel";
@@ -258,6 +259,7 @@ const CANVAS_TOOL_DIALOGS = [
   "refresh",
   "share",
   "export",
+  "save-copy",
   "design-system",
   "page-setup",
   "save-template",
@@ -3188,6 +3190,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     String(selectedVersionId) !== tipVersionId
       ? []
       : [{ label: "Save as template…", value: "save-template" }]),
+    ...(selectedVersionId !== undefined &&
+    props.client?.exportOffers !== undefined &&
+    props.client.prepareExport !== undefined &&
+    props.client.decideExport !== undefined &&
+    props.client.exportFolder !== undefined
+      ? [
+          {
+            label: "Save a copy…",
+            value: "save-copy",
+            ...(!versionSettled || editSession.dirty
+              ? {
+                  disabled: true,
+                  description: editSession.dirty
+                    ? "Save your edits first."
+                    : "Loading this version…",
+                }
+              : {}),
+          },
+        ]
+      : []),
     ...(exportOffers !== undefined &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
@@ -4497,18 +4519,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
-        {dialog === "export" ? (
+        {dialog === "export" || dialog === "save-copy" ? (
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
             describedBy="canvas-export-description"
-            label="Export canvas"
+            label={dialog === "save-copy" ? "Save a copy" : "Export canvas"}
             labelledBy="canvas-export-title"
             onClose={() => setDialog(undefined)}
             open
           >
-            {exportOffers !== undefined &&
-            props.client?.prepareExport !== undefined &&
-            props.client.decideExport !== undefined ? (
+            {dialog === "save-copy" ? (
+              selectedVersionId !== undefined &&
+              props.client?.exportOffers !== undefined &&
+              props.client.decideExport !== undefined ? (
+                <CanvasSaveCopyPanel
+                  key={String(props.tab.canvasId)}
+                  canvasId={props.tab.canvasId}
+                  versionId={selectedVersionId}
+                  sequence={expectedSequence}
+                  folder={exportFolder}
+                  loadOffers={props.client.exportOffers}
+                  onClose={() => setDialog(undefined)}
+                  onDecide={props.client.decideExport}
+                  {...(props.client.dismissExportNotice === undefined
+                    ? {}
+                    : { onDismissNotice: props.client.dismissExportNotice })}
+                  onPrepare={prepareExportInTheme}
+                />
+              ) : null
+            ) : exportOffers !== undefined &&
+              props.client?.prepareExport !== undefined &&
+              props.client.decideExport !== undefined ? (
               <CanvasExportPanel
                 key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}

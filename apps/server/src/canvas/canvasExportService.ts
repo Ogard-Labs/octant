@@ -98,6 +98,7 @@ import type {
   CanvasExportRenderer,
   CanvasPreviewDesignPage,
 } from "./canvasPreviewRenderer";
+import { FOLDER_EXPORT_TARGET_ID, FolderCopyDestination } from "./folderExportTarget";
 
 /**
  * Server-owned Canvas export.
@@ -286,9 +287,17 @@ export class CanvasExportService {
     this.#planMode = options.planMode;
   }
 
-  offers(canvasId: CanvasId): CanvasExportOfferList | undefined {
-    const document = this.#load(canvasId);
-    if (document === undefined) return undefined;
+  offers(canvasId: CanvasId, folderVersionId?: CanvasVersionId): CanvasExportOfferList | undefined {
+    const document = this.#load(canvasId, folderVersionId);
+    if (
+      document === undefined ||
+      (folderVersionId !== undefined && document.versionId !== folderVersionId)
+    )
+      return undefined;
+    // Save a copy only offers the built-in folder, even if a publisher
+    // is ready. Resolve duplicates before selecting that destination.
+    const included = (target: { readonly targetId: CanvasExportTargetId }) =>
+      folderVersionId === undefined || target.targetId === FOLDER_EXPORT_TARGET_ID;
     return decodeCanvasExportOfferList({
       schemaVersion: 1,
       kind: "canvas-export-offers",
@@ -303,8 +312,9 @@ export class CanvasExportService {
           })),
         ),
         presentsDeck(document),
-      ),
+      ).filter(included),
       unconfirmed: (this.#unconfirmed.get(String(canvasId)) ?? [])
+        .filter(included)
         .slice(-CANVAS_EXPORT_UNCONFIRMED_NOTICE_MAX)
         .reverse()
         .map(
@@ -528,9 +538,6 @@ export class CanvasExportService {
     }
     // A destination that can describe itself does so here, so the person
     // approves a place and its terms rather than a destination's promise.
-    // Naming a file is also what makes the approval a confirmation to replace
-    // an existing one; naming an account and an audience is what lets the
-    // person see whose name it goes out under and who can see it.
     if (
       binding === undefined ||
       this.#soleTargetBinding(offer.targetId, document.canvasId)?.identity !== binding.identity ||
@@ -573,6 +580,14 @@ export class CanvasExportService {
         refused("not-offered", "That destination is not offered."),
       );
     }
+    if (
+      offer.targetId === FOLDER_EXPORT_TARGET_ID &&
+      !(destination instanceof FolderCopyDestination)
+    ) {
+      return decodeCanvasExportPrepareResult(
+        refused("unavailable", "Choose a writable folder with room for a new copy."),
+      );
+    }
     // A link opens for anyone who holds it, so only the person at a local
     // window may publish one; a paired device can read links, not mint them.
     if (destination?.linkTerms !== undefined && requester !== "local-window") {
@@ -587,6 +602,23 @@ export class CanvasExportService {
     const expiresAtMs = nowMs + CANVAS_EXPORT_APPROVAL_TTL_MS;
     let card: CanvasExportApprovalCard;
     try {
+      // Use the reviewed names in the picture list and its digest. A numbered
+      // copy has the same bytes but the names are part of a picture payload.
+      if (
+        destination instanceof FolderCopyDestination &&
+        rendered.kind === "pictures" &&
+        rendered.files.some((file, index) => file.name !== destination.names[index])
+      ) {
+        const files = rendered.files.map((file, index) => ({
+          ...file,
+          name: destination.names[index] ?? file.name,
+        }));
+        output = decodeCanvasExportRenderedOutput({
+          ...output,
+          files,
+          metadata: { ...output.metadata, contentDigest: digestOfFiles(files) },
+        });
+      }
       card = decodeCanvasExportApprovalCard({
         schemaVersion: 1,
         kind: "canvas-export-approval",
@@ -613,10 +645,18 @@ export class CanvasExportService {
           : { destinationVisibility: destination.visibility }),
         ...(destination?.note === undefined ? {} : { destinationNote: destination.note }),
         ...rendered.card,
+        ...("files" in output && destination instanceof FolderCopyDestination
+          ? {
+              files: output.files.map((file) => ({
+                name: file.name,
+                byteLength: file.bytes.length,
+              })),
+            }
+          : {}),
         ...(destination?.linkTerms === undefined
           ? {}
           : { destinationLinkTerms: destination.linkTerms }),
-        payloadDigest: rendered.payloadDigest,
+        payloadDigest: output.metadata.contentDigest,
         byteLength: rendered.byteLength,
         expiresAt: new Date(expiresAtMs).toISOString(),
       });

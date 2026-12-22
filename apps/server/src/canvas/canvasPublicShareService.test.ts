@@ -214,16 +214,13 @@ function harness(options?: {
     actor: localActor,
     ...(options?.planMode === undefined ? {} : { planMode: options.planMode }),
   });
-  const home = tmpdir();
   const exports = new CanvasExportService({
     load: () => options?.doc ?? sourcedCanvas,
     targets: (id) =>
       canvasExportTargetBindings(
         {
-          folderFor: () => undefined,
+          folderAvailability: () => ({ kind: "not-chosen" }),
           files: createCanvasExportFilePort(),
-          home,
-          standingOutsideApproval: false,
           newTempId: () => crypto.randomUUID(),
           publicLinks: links,
         },

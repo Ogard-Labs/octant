@@ -1,5 +1,6 @@
 import { AggregateVersion, type EventActor, type UtcTimestamp } from "@octant/contracts";
 import {
+  CanvasExportFolder,
   MAX_CANVAS_EXPORT_FOLDER_OVERRIDES,
   CANVAS_EXPORT_FOLDER_AGGREGATE_TYPE,
   CANVAS_EXPORT_FOLDER_CHANGED,
@@ -23,6 +24,7 @@ import {
   CanvasExportFolderChanged,
 } from "./canvasExportFolderEventStore";
 import { isInsideHomeDirectory } from "./artifactMirrorFilePort";
+import type { FolderExportAvailability } from "./folderExportTarget";
 import type { CanvasExportFilePort } from "./canvasExportFilePort";
 
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;
@@ -36,7 +38,7 @@ export interface CanvasExportFolderServiceDependencies {
   readonly uuid: () => string;
   readonly actor: EventActor;
   readonly clock: () => UtcTimestamp;
-  readonly files: Pick<CanvasExportFilePort, "isWritableFolder">;
+  readonly files: Pick<CanvasExportFilePort, "writableFolderIdentity" | "availableLocally">;
   readonly home: string;
   /**
    * The standing access-outside-project grant. The host has no surface to give
@@ -56,6 +58,9 @@ export interface CanvasExportFolderServiceDependencies {
 export class CanvasExportFolderService {
   readonly #dependencies: CanvasExportFolderServiceDependencies;
   #settings: CanvasExportFolderSettings;
+  // Identity lasts for this host process. The journal still stores only
+  // canonical paths, so bind a replayed choice on its first successful check.
+  readonly #identities = new Map<string | undefined, string>();
 
   constructor(dependencies: CanvasExportFolderServiceDependencies) {
     this.#dependencies = dependencies;
@@ -77,19 +82,35 @@ export class CanvasExportFolderService {
     return resolveCanvasExportFolder(this.#settings, projectId);
   }
 
+  availabilityFor(projectId: string | undefined): FolderExportAvailability {
+    const folder = this.folderFor(projectId);
+    if (folder === undefined) return { kind: "not-chosen" };
+    const key = this.#settings.overrides.some((item) => item.projectId === projectId)
+      ? projectId
+      : undefined;
+    const measured = measureCanvasExportFolder(this.#dependencies, folder);
+    if (measured.kind === "refused") return measured;
+    const previous = this.#identities.get(key);
+    if (previous !== undefined && previous !== measured.identity) {
+      return { kind: "refused", reason: "The export folder changed. Choose the folder again." };
+    }
+    this.#identities.set(key, measured.identity);
+    return measured;
+  }
+
   /**
    * Record the folder a person chose, for one Project or for the host.
    *
    * The path arrives already resolved from the host's own folder browser; this
    * is where it is judged, journaled, and made durable.
    */
-  choose(input: {
+  async choose(input: {
     readonly scope: CanvasExportFolderScope;
     /** The Project to remember it for. Required for the project scope. */
     readonly projectId?: string;
     readonly folder: string;
     readonly expectedVersion: number;
-  }): CanvasExportFolderResult {
+  }): Promise<CanvasExportFolderResult> {
     if (input.scope === "project" && input.projectId === undefined) {
       return this.#refused(
         "canvas-unavailable",
@@ -99,14 +120,19 @@ export class CanvasExportFolderService {
     if (input.expectedVersion !== this.#settings.version) {
       return this.#refused("stale-version", "The export folder changed since you read it.");
     }
-    const verdict = judgeCanvasExportFolder({
-      folder: input.folder,
-      writable: this.#dependencies.files.isWritableFolder(input.folder),
-      insideHome: isInsideHomeDirectory(input.folder, this.#dependencies.home),
-      standingOutsideApproval: this.#dependencies.standingOutsideApproval,
-    });
-    if (verdict.status === "refused") {
-      return this.#refused(verdict.reason, canvasExportFolderRefusalText(verdict.reason));
+    const measured = measureCanvasExportFolder(this.#dependencies, input.folder);
+    if (measured.kind === "refused") return this.#refused(measured.code, measured.reason);
+
+    // The platform flag read is asynchronous. Recheck the directory and
+    // the authority to replace this choice after another window could act.
+    if (
+      !(await this.#dependencies.files.availableLocally(input.folder)) ||
+      measured.identity !== this.#dependencies.files.writableFolderIdentity(input.folder)
+    ) {
+      return this.#refused("folder-unavailable", "Choose a folder that is available locally.");
+    }
+    if (input.expectedVersion !== this.#settings.version) {
+      return this.#refused("stale-version", "The export folder changed since you read it.");
     }
 
     const others = this.#settings.overrides.filter(
@@ -139,6 +165,11 @@ export class CanvasExportFolderService {
       throw error;
     }
     this.#settings = next;
+    this.#identities.set(input.scope === "host" ? undefined : input.projectId, measured.identity);
+    for (const key of this.#identities.keys()) {
+      if (key !== undefined && !next.overrides.some((item) => item.projectId === key))
+        this.#identities.delete(key);
+    }
     return decodeCanvasExportFolderResult({
       kind: "canvas-export-folder-settings",
       settings: next,
@@ -200,4 +231,28 @@ export class CanvasExportFolderService {
       message,
     });
   }
+}
+
+/** The choice, offer and every write share one folder policy. */
+export function measureCanvasExportFolder(
+  dependencies: Pick<
+    CanvasExportFolderServiceDependencies,
+    "home" | "files" | "standingOutsideApproval"
+  >,
+  folder: string,
+) {
+  const identity = Schema.is(CanvasExportFolder)(folder)
+    ? dependencies.files.writableFolderIdentity(folder)
+    : undefined;
+  const verdict = judgeCanvasExportFolder({
+    folder,
+    writable: identity !== undefined,
+    insideHome: isInsideHomeDirectory(folder, dependencies.home),
+    standingOutsideApproval: dependencies.standingOutsideApproval,
+  });
+  if (verdict.status === "refused" || identity === undefined) {
+    const code = verdict.status === "refused" ? verdict.reason : "folder-unavailable";
+    return { kind: "refused", code, reason: canvasExportFolderRefusalText(code) } as const;
+  }
+  return { kind: "ready", folder, identity } as const;
 }
