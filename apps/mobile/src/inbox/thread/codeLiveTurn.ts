@@ -70,14 +70,11 @@ export function growRunningReply(
   const at = conversation.turns.findIndex((turn) => turn.operationId === operationId);
   const turn = conversation.turns[at];
   if (turn === undefined || turn.status !== "incomplete") return undefined;
-  if (text.length <= turn.assistant.join("").length) return undefined;
+  if (text.length <= turn.reply.length) return undefined;
   const turns = conversation.turns.slice();
-  turns[at] = { ...turn, assistant: [text] };
+  turns[at] = { ...turn, reply: text };
   return { ...conversation, turns };
 }
-
-const sameStrings = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
 
 /** Whether a re-read turn shows what the held one already shows. */
 function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversationTurn): boolean {
@@ -88,7 +85,7 @@ function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversation
     held.prompt === read.prompt &&
     held.steps.length === read.steps.length &&
     held.steeredMessages?.length === read.steeredMessages?.length &&
-    sameStrings(held.assistant, read.assistant)
+    held.reply === read.reply
   );
 }
 

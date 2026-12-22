@@ -46,6 +46,7 @@ import {
   workTurnActivity,
   type TurnActivity,
 } from "./turnActivity";
+import { isCodeTurnUnderWay } from "./codeConversationPage";
 import { TurnActivityView, TurnFilesView } from "./TurnActivityView";
 import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
 import { placeAttachments } from "./attachmentPlacement";
@@ -640,6 +641,8 @@ export function useThreadTranscriptRows(
         row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
       codeTurns.forEach((turn, turnIndex) => {
         const handoff = codeHandoffs.get(turn.operationId);
+        const live = codeConversation !== undefined && isCodeTurnUnderWay(codeConversation, turn);
+        const activity = codeTurnActivity(turn, live);
         row(
           `code:${turn.operationId}`,
           <View
@@ -671,46 +674,39 @@ export function useThreadTranscriptRows(
             )}
             {sentWithTurn(turn.attachments)}
             <TurnActivityView
-              activity={codeTurnActivity(turn)}
+              activity={activity}
               connectorApps={
                 appThreadId === undefined
                   ? undefined
                   : appsFor("code", appThreadId, turn.operationId)
               }
-              live={turn.status === "waiting"}
+              live={live}
               replyDetail={replyDetail}
               testID={`mobile-code-activity-${turn.operationId}`}
             />
-            {turn.assistant.map((part, index) => (
+            {turn.reply.length === 0 ? null : (
               <MessageBubble
-                key={`${turn.operationId}-${index}`}
                 onReplyLayout={
-                  index === 0 && String(turn.operationId) === focusTurnId && onReplyOffset
+                  String(turn.operationId) === focusTurnId && onReplyOffset
                     ? (event) => onReplyOffset(event.nativeEvent.layout.y)
                     : undefined
                 }
-                replyDetail={replyDetail}
-                body={part}
+                {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
+                actionRow={turnIndex === codeTurns.length - 1}
                 {...(stableOpenCitedFile === undefined
                   ? {}
                   : { onOpenCitedFile: stableOpenCitedFile })}
+                replyDetail={replyDetail}
+                body={turn.reply}
                 role="assistant"
-                testID={`mobile-code-reply-${turn.operationId}-${index}`}
+                testID={`mobile-code-reply-${turn.operationId}`}
                 turnActions={messageActions(
                   turn.operationId,
                   { role: "assistant" },
-                  index === turn.assistant.length - 1
-                    ? mobileCodeTurnTargets(codeTurns, turnIndex, "assistant")
-                    : undefined,
+                  mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
                 )}
-                {...(index === turn.assistant.length - 1
-                  ? {
-                      actionRow: turnIndex === codeTurns.length - 1,
-                      ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
-                    }
-                  : {})}
               />
-            ))}
+            )}
             <SteeredMessages
               replyDetail={replyDetail}
               steered={turn.steeredMessages}
@@ -722,7 +718,7 @@ export function useThreadTranscriptRows(
               <Text style={styles.warningText}>{chatAttemptStatusLabel(turn.status)}</Text>
             ) : null}
             <TurnFiles
-              activity={codeTurnActivity(turn)}
+              activity={activity}
               onReview={stableOpenReview}
               testID={`mobile-code-files-${turn.operationId}`}
             />
@@ -1048,6 +1044,7 @@ export function useThreadTranscriptRows(
     attachmentSource,
     attachmentsByMessage,
     chatAnnotations,
+    codeConversation,
     codeHandoffs,
     codeTurns,
     earlierState,

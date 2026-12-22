@@ -26,7 +26,7 @@ const code = (fields: Partial<MobileCodeConversationTurn>): MobileCodeConversati
   operationId: "op",
   status: "completed",
   prompt: "",
-  assistant: [],
+  reply: "",
   steps: [],
   stepsTruncated: false,
   routines: [],
@@ -75,6 +75,7 @@ describe("what a turn did", () => {
           truncated: true,
         } as never,
       }),
+      false,
     );
     expect(activity.calls.map((call) => `${call.status} ${call.name}`)).toEqual([
       "failed Edit",
@@ -90,10 +91,12 @@ describe("what a turn did", () => {
 
   it("does not call a step running once its turn is over", () => {
     const steps = [{ kind: "tool", ...tool("Bash", "running") }] as never;
-    expect(codeTurnActivity(code({ steps, status: "interrupted" })).calls[0]?.status).toBe(
+    expect(codeTurnActivity(code({ steps, status: "interrupted" }), false).calls[0]?.status).toBe(
       "failed",
     );
-    expect(codeTurnActivity(code({ steps, status: "waiting" })).calls[0]?.status).toBe("running");
+    expect(codeTurnActivity(code({ steps, status: "incomplete" }), true).calls[0]?.status).toBe(
+      "running",
+    );
   });
 
   it("counts the subagents still at work", () => {
@@ -130,6 +133,7 @@ describe("what a turn did", () => {
           { kind: "review", summary: "Run npm test", decision: "approved" },
         ] as never,
       }),
+      false,
     );
     expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
     expect(connectorAppOpening({ strict: false })).toBe("run");

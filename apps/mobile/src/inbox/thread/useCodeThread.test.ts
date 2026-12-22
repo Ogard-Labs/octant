@@ -58,7 +58,10 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     };
   },
 }));
-vi.mock("./codeConversationPage", () => ({
+vi.mock("./codeConversationPage", async () => ({
+  isCodeTurnUnderWay: (
+    await vi.importActual<typeof import("./codeConversationPage")>("./codeConversationPage")
+  ).isCodeTurnUnderWay,
   loadCodeConversationPage: async (
     _transport: unknown,
     _threadId: string,
@@ -148,7 +151,7 @@ it("re-reads the thread's record only when a turn changes state or six seconds p
     asked.reads.length = 0;
     asked.records = 0;
     asked.turns = [
-      { operationId: "a", status: "incomplete", updatedAt: "1", assistant: [], steps: [] },
+      { operationId: "a", status: "incomplete", updatedAt: "1", reply: "", steps: [] },
     ];
     const root = createRoot(document.createElement("div"));
     await act(async () => root.render(createElement(Harness, { focus: undefined })));
@@ -161,9 +164,7 @@ it("re-reads the thread's record only when a turn changes state or six seconds p
     expect(asked.reads.length).toBe(3);
     expect(asked.records).toBe(1);
 
-    asked.turns = [
-      { operationId: "a", status: "completed", updatedAt: "2", assistant: [], steps: [] },
-    ];
+    asked.turns = [{ operationId: "a", status: "completed", updatedAt: "2", reply: "", steps: [] }];
     await tick();
     expect(asked.records).toBe(2);
 
@@ -180,9 +181,7 @@ it("reports whether a live read found the thread changed, unchanged or unreachab
   guard.select("host:t1");
   asked.failing = false;
   asked.knownText.length = 0;
-  asked.turns = [
-    { operationId: "a", status: "incomplete", updatedAt: "1", assistant: [], steps: [] },
-  ];
+  asked.turns = [{ operationId: "a", status: "incomplete", updatedAt: "1", reply: "", steps: [] }];
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(Harness, { focus: undefined })));
   const outcomes: Array<unknown> = [];
@@ -194,7 +193,7 @@ it("reports whether a live read found the thread changed, unchanged or unreachab
   await tick();
   await tick();
   asked.turns = [
-    { operationId: "a", status: "incomplete", updatedAt: "2", assistant: ["more"], steps: [] },
+    { operationId: "a", status: "incomplete", updatedAt: "2", reply: "more", steps: [] },
   ];
   await tick();
   asked.failing = true;
@@ -205,13 +204,13 @@ it("reports whether a live read found the thread changed, unchanged or unreachab
   act(() => root.unmount());
 });
 
-function runningTurn(assistant: ReadonlyArray<string>) {
+function runningTurn(reply: string) {
   return {
     operationId: "op-running",
     status: "incomplete",
     updatedAt: "1",
     prompt: "Go",
-    assistant,
+    reply,
     steps: [],
   };
 }
@@ -230,7 +229,7 @@ it("grows a running reply from operation frames without reading the conversation
   asked.reads.length = 0;
   asked.follows.length = 0;
   asked.followAnswers.length = 0;
-  asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+  asked.page = { turns: [runningTurn("Hel")], hasEarlier: false, hasLater: false };
   asked.followAnswers.push({
     status: "frames",
     frames: [providerContentFrame(1, "Hello wor")],
@@ -241,12 +240,15 @@ it("grows a running reply from operation frames without reading the conversation
   await act(async () => refresh?.());
   expect(asked.reads.length).toBe(1);
 
-  await vi.waitFor(() => expect(latest?.turns?.at(-1)?.assistant).toEqual(["Hello wor"]));
+  await vi.waitFor(() => expect(latest?.turns?.at(-1)?.reply).toBe("Hello wor"));
 
   expect(asked.reads.length).toBe(1);
   expect(asked.follows[0]).toEqual({ operationId: "op-running", cursor: 0 });
   // The frames stand in for the window reads of a running turn.
   expect(latest?.rereads).toBe(false);
+  // The host calls a turn the agent works on "incomplete": it has Stop and a clock here.
+  expect(latest?.live).toBe(true);
+  expect(latest?.runningTurn?.operationId).toBe("op-running");
   act(() => root.unmount());
   asked.page = undefined;
 });
@@ -259,7 +261,7 @@ it("asks the host for no more than the thread's record, one window and a few fra
     asked.follows.length = 0;
     asked.followAnswers.length = 0;
     asked.records = 0;
-    asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+    asked.page = { turns: [runningTurn("Hel")], hasEarlier: false, hasLater: false };
     // A host with nothing new answers every frame read at once; the follow loop
     // alone decides how often it asks again.
     for (let answer = 0; answer < 40; answer += 1) {
@@ -293,7 +295,7 @@ it("reads the newest window again when the host cannot continue the operation re
   asked.reads.length = 0;
   asked.follows.length = 0;
   asked.followAnswers.length = 0;
-  asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+  asked.page = { turns: [runningTurn("Hel")], hasEarlier: false, hasLater: false };
   asked.followAnswers.push({ status: "snapshot-required" });
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(Harness, { focus: undefined })));
@@ -314,7 +316,7 @@ it("shows the earlier turns above the newest without moving the reader, and offe
     status: "completed",
     updatedAt: "1",
     prompt: id,
-    assistant: [id],
+    reply: id,
     steps: [],
   });
   asked.page = { turns: [done("c"), done("d")], hasEarlier: true, hasLater: false };
@@ -351,7 +353,7 @@ it("reopens Code with the earlier pages and asks for no text it already shows", 
     operationId,
     status: "completed",
     updatedAt: "1",
-    assistant: [operationId],
+    reply: operationId,
     steps: [],
   });
   asked.page = { turns: [done("newest")], hasEarlier: true, hasLater: false };
@@ -395,7 +397,7 @@ it("keeps an anchored Code page with its earlier turns, but gives a new search h
     operationId,
     status: "completed",
     updatedAt: "1",
-    assistant: [operationId],
+    reply: operationId,
     steps: [],
   });
   asked.page = { turns: [done("hit")], hasEarlier: true, hasLater: true };

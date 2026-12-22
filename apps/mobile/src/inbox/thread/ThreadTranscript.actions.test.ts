@@ -43,7 +43,7 @@ const turn = (index: number): MobileCodeConversationTurn => ({
   operationId: `op${index}`,
   status: "completed",
   prompt: `Question ${index}`,
-  assistant: [`Answer ${index}`],
+  reply: `Answer ${index}`,
   steps: [],
   stepsTruncated: false,
   routines: [],
@@ -147,7 +147,7 @@ describe("message actions in a long thread", () => {
                 chat: { view: mode === "chat" ? view : undefined } as never,
                 codeConversation:
                   mode === "code"
-                    ? ({ turns: [{ ...turn(1), prompt, assistant: [response] }] } as never)
+                    ? ({ turns: [{ ...turn(1), prompt, reply: response }] } as never)
                     : undefined,
                 workTurns:
                   mode === "work"
@@ -303,7 +303,7 @@ describe("message actions in a long thread", () => {
       preferences.threadDensity = density;
       const host = render([turn(1)]);
       const prompt = host.querySelector('[data-testid="mobile-code-prompt-op1"]');
-      const reply = host.querySelector('[data-testid="mobile-code-reply-op1-0-prose"]');
+      const reply = host.querySelector('[data-testid="mobile-code-reply-op1-prose"]');
       const copy = host.querySelector('[aria-label="Copy"]');
       const text = reply?.querySelector('[data-testid="mobile-message-blocks"]')?.firstElementChild;
       if (!prompt?.parentElement || !text || !copy?.parentElement) throw new Error("Missing turn");
@@ -327,12 +327,39 @@ describe("message actions in a long thread", () => {
     await act(async () => button?.click());
     expect(request).toHaveBeenCalledWith("op2", { role: "assistant" });
   });
+  it("draws a streamed Code reply as one message, without the block meant for the computer", () => {
+    const reply = [
+      "Checked `AGENTS.md` and the guide.",
+      "",
+      "```octant-follow-ups",
+      '{"suggestions":[{"id":"s1","text":"Next"}]}',
+      "```",
+    ].join("\n");
+    const host = render([{ ...turn(1), reply }]);
+    expect(
+      host.querySelectorAll('[data-testid^="mobile-code-reply-"][data-testid$="-prose"]'),
+    ).toHaveLength(1);
+    expect(host.textContent).toContain("Checked AGENTS.md and the guide.");
+    expect(host.textContent).not.toMatch(/suggestions|octant-follow-ups/);
+    expect(host.querySelector('[aria-label="Copy code"]')).toBeNull();
+  });
+  it("draws a call of the running Code turn as running, and one an older turn left as not", () => {
+    const steps = [{ kind: "tool", toolCallId: "c", toolName: "Bash", state: "running" }] as never;
+    const host = render([
+      { ...turn(1), status: "incomplete", steps },
+      { ...turn(2), status: "incomplete", reply: "", steps },
+    ]);
+    const activity = (id: string) =>
+      host.querySelector(`[data-testid="mobile-code-activity-${id}"]`)?.outerHTML ?? "";
+    expect(activity("op2")).toMatch(/running/i);
+    expect(activity("op1")).not.toMatch(/running/i);
+  });
   it("shows one action row, under the newest reply, for a thread of ten turns", () => {
     const host = render(Array.from({ length: 10 }, (_, index) => turn(index)));
     const rows = [...host.querySelectorAll('[data-testid$="-actions"]')].map((row) =>
       row.getAttribute("data-testid"),
     );
-    expect(rows).toEqual(["mobile-code-reply-op9-0-actions"]);
+    expect(rows).toEqual(["mobile-code-reply-op9-actions"]);
     // Every message is still one element a screen reader can land on and act on.
     expect(host.querySelectorAll('[aria-label="Question 3"]').length).toBe(1);
     expect(host.querySelectorAll('[aria-label="Answer 3"]').length).toBe(1);

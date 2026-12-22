@@ -40,6 +40,28 @@ export async function loadCodeConversationPage(
   return { loaded: earlier, anchoredAt: earlier.hasLater ? focus : undefined };
 }
 
+/**
+ * Whether a turn is still under way: the newest one while the agent works on
+ * it, which the host calls "incomplete", or one held for the person, which it
+ * calls "waiting". An older "incomplete" turn is one whose end the host never
+ * saw, so nothing on it is still running.
+ */
+export function isCodeTurnUnderWay(
+  conversation: Pick<MobileCodeConversation, "hasLater"> & {
+    readonly turns: ReadonlyArray<
+      Pick<MobileCodeConversation["turns"][number], "operationId" | "status">
+    >;
+  },
+  turn: Pick<MobileCodeConversation["turns"][number], "operationId" | "status">,
+): boolean {
+  if (turn.status === "waiting") return true;
+  return (
+    turn.status === "incomplete" &&
+    !conversation.hasLater &&
+    conversation.turns.at(-1)?.operationId === turn.operationId
+  );
+}
+
 /** A turn stopped at a provider usage limit: waiting, with hours possibly left to its reset. */
 function parkedAtUsageLimit(
   turn: Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">,
@@ -55,8 +77,8 @@ function parkedAtUsageLimit(
  * at the next refresh.
  * A turn parked at a usage limit does not count: it waits for a reset that may
  * be hours away, and the phone read it every 750 ms until then. The screen
- * reads again when the reset comes. It decides reading alone; the composer
- * stays open while a turn runs.
+ * reads again when the reset comes. It decides reading alone; whether a turn is
+ * drawn and stopped as running is `isCodeTurnUnderWay`.
  */
 export function rereadsCodeThread(
   turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">>,

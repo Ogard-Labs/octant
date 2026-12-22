@@ -503,7 +503,18 @@ export interface MobileCodeConversationTurn {
   readonly modelId?: string;
   readonly handoff?: CodeConversationTurn["handoff"];
   readonly prompt: string;
-  readonly assistant: ReadonlyArray<string>;
+  /**
+   * The turn's one reply. The host keeps a streamed reply as one piece of
+   * evidence per chunk, so the pieces are joined here, unchanged, before
+   * anything reads them: a piece on its own is not Markdown.
+   */
+  readonly reply: string;
+  /** The host kept only the reply's first parts, so it is shown as cut short. */
+  readonly replyTruncated?: true;
+  /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
+  readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  /** The host started this turn to deliver owed reports; its message is not the person's. */
+  readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
   readonly steps: ReadonlyArray<MobileCodeTurnStep>;
   readonly stepsTruncated: boolean;
@@ -538,6 +549,12 @@ export type MobileCodeTurnStep = Extract<
  * Load earlier adds pages, so a live turn's page stays small.
  */
 export const MOBILE_CODE_CONVERSATION_TURNS = 20;
+
+/**
+ * How many pieces of evidence one page resolves. A reply can take up to 256 of
+ * them, so this holds the longest one whole and leaves room for older turns.
+ */
+export const MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
 
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_MOBILE_FORWARD_PAGES = 100;
@@ -599,9 +616,9 @@ export async function readMobileCodeNewestTurn(
 /**
  * A Code thread's newest turns with the text behind every prompt and reply.
  * The window route hands back references; the evidence batch route resolves
- * them in one batch. Turns are kept newest first while their references fit
- * that batch, so the newest turn always shows (a very long one its first
- * parts) and an older turn is left out rather than shown blank.
+ * them, in as many batches as they take. Turns are kept newest first while
+ * their references fit the page's bound, so the newest turn always shows whole
+ * and an older turn is left out rather than shown blank.
  */
 export async function loadMobileCodeConversation(
   transport: MobileRemoteTransport,
@@ -640,9 +657,11 @@ export async function loadMobileCodeConversation(
         contentId: String(part.contentId),
       })),
     ];
-    if (kept.length > 0 && wanted.length + items.length > MAX_CODE_EVIDENCE_BATCH_ITEMS) break;
+    if (kept.length > 0 && wanted.length + items.length > MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS) {
+      break;
+    }
     kept.unshift(turn);
-    wanted.push(...items.slice(0, MAX_CODE_EVIDENCE_BATCH_ITEMS - wanted.length));
+    wanted.push(...items);
   }
   const text = new Map<string, string>();
   const unsettled = new Set(
@@ -658,23 +677,19 @@ export async function loadMobileCodeConversation(
     text.set(key, held);
     return false;
   });
-  if (requested.length > 0) {
-    const batch = await decodeJson(
-      await transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/code/evidence/batch",
-        body: JSON.stringify({ threadId, items: requested }),
-      }),
-      decodeHostAnswer(CodeEvidenceBatchResponse),
-      "Could not load the Code conversation text from the host.",
-    );
-    if (String(batch.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
-    }
-    for (const item of batch.items) {
-      text.set(`${item.operationId}:${item.contentId}`, item.text);
-    }
-  }
+  const batches = await Promise.all(
+    Array.from({ length: Math.ceil(requested.length / MAX_CODE_EVIDENCE_BATCH_ITEMS) }, (_, at) =>
+      readEvidenceBatch(
+        transport,
+        threadId,
+        requested.slice(
+          at * MAX_CODE_EVIDENCE_BATCH_ITEMS,
+          (at + 1) * MAX_CODE_EVIDENCE_BATCH_ITEMS,
+        ),
+      ),
+    ),
+  );
+  for (const item of batches.flat()) text.set(`${item.operationId}:${item.contentId}`, item.text);
   const resolve = (operationId: string, contentId: string) =>
     text.get(`${operationId}:${contentId}`) ?? "";
   return {
@@ -685,9 +700,14 @@ export async function loadMobileCodeConversation(
       modelId: String(turn.modelId),
       ...(turn.handoff === undefined ? {} : { handoff: turn.handoff }),
       prompt: resolve(String(turn.operationId), String(turn.prompt.contentId)),
-      assistant: turn.assistant
+      reply: turn.assistant
         .map((part) => resolve(String(turn.operationId), String(part.contentId)))
-        .filter((part) => part.length > 0),
+        .join(""),
+      ...(turn.assistantTruncated === true ? { replyTruncated: true as const } : {}),
+      ...((turn.status === "failed" || turn.status === "interrupted") && turn.failure !== undefined
+        ? { failure: { message: turn.failure.message } }
+        : {}),
+      ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
       steps: (turn.steps ?? []).filter(
         (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
       ),
@@ -715,6 +735,27 @@ export async function loadMobileCodeConversation(
     hasLater: read.hasLater,
     text,
   };
+}
+
+/** The text behind up to one batch of a thread's evidence references. */
+async function readEvidenceBatch(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  items: ReadonlyArray<{ readonly operationId: string; readonly contentId: string }>,
+): Promise<CodeEvidenceBatchResponse["items"]> {
+  const batch = await decodeJson(
+    await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/evidence/batch",
+      body: JSON.stringify({ threadId, items }),
+    }),
+    decodeHostAnswer(CodeEvidenceBatchResponse),
+    "Could not load the Code conversation text from the host.",
+  );
+  if (String(batch.threadId) !== threadId) {
+    throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
+  }
+  return batch.items;
 }
 
 /**

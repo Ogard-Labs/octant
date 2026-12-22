@@ -122,8 +122,8 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   };
 }
 
-export function codeTurnActivity(turn: MobileCodeConversationTurn): TurnActivity {
-  const live = turn.status === "waiting";
+/** `live` is `isCodeTurnUnderWay`, which needs the turn's place in its page. */
+export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean): TurnActivity {
   const changed = turn.changedFiles;
   return {
     calls: turn.steps.map((step) =>

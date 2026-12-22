@@ -342,7 +342,7 @@ vi.mock("./thread/useCodeThread", () => ({
         {
           operationId: "op-1",
           prompt: "one",
-          assistant: [],
+          reply: "",
           status: "completed",
           startedAt: "2026-11-27T10:00:00Z",
           updatedAt: "2026-11-27T10:00:05Z",
@@ -352,7 +352,7 @@ vi.mock("./thread/useCodeThread", () => ({
         {
           operationId: "op-2",
           prompt: "two",
-          assistant: [],
+          reply: "",
           status: "completed",
           startedAt: "2026-11-27T10:01:00Z",
           updatedAt: "2026-11-27T10:01:05Z",

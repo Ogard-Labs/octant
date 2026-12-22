@@ -1101,9 +1101,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const runningWorkTurn = workTurnLive
     ? work.turns?.findLast((turn) => isLiveWorkTurn(turn))
     : undefined;
-  const runningCodeTurn = codeTurnLive
-    ? code.turns?.findLast((turn) => turn.status === "waiting")
-    : undefined;
+  const runningCodeTurn = code.runningTurn;
   const mayAct = !offlineDemo && composerAccess.editable && staleGate.allowProductMutations;
   const turnLive = chat.activeAttempt !== undefined || workTurnLive || codeTurnLive;
   const turnControl = useTurnControl({

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_CODE_EVIDENCE_BATCH_ITEMS } from "@octant/contracts";
+import {
+  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CODE_EVIDENCE_BATCH_ITEMS,
+} from "@octant/contracts";
 import {
   MOBILE_CODE_CONVERSATION_TURNS,
   loadMobileCodeConversation,
@@ -516,7 +519,7 @@ describe("mobile Code follow-through", () => {
           providerInstanceId: "10000000-0000-4000-8000-000000000001",
           modelId: "model-a",
           prompt: "Fix the test",
-          assistant: ["Done: the test now passes."],
+          reply: "Done: the test now passes.",
           steps: [],
           stepsTruncated: false,
           routines: [],
@@ -775,7 +778,7 @@ describe("mobile Code follow-through", () => {
           providerInstanceId: "10000000-0000-4000-8000-000000000001",
           modelId: "model-a",
           prompt: "Fix the test",
-          assistant: ["Done: the test now passes."],
+          reply: "Done: the test now passes.",
           steps: [],
           stepsTruncated: false,
           routines: [],
@@ -786,6 +789,46 @@ describe("mobile Code follow-through", () => {
       hasEarlier: false,
       hasLater: false,
       text: expect.any(Map),
+    });
+  });
+
+  it("joins the pieces a streamed reply was stored in before anything reads them", async () => {
+    const pieces = [
+      "Fixed `AGE",
+      "NTS.md`.\n\n```octant-fol",
+      'low-ups\n{"suggestions":',
+      "[]}\n```",
+    ];
+    const ids = pieces.map(
+      (_, index) => `87000000-0000-4000-8000-${String(500 + index).padStart(12, "0")}`,
+    );
+    const base = transport([], {
+      status: "failed",
+      assistant: ids.map((id) => reference(id, 8)),
+      failure: { category: "failed", message: "The provider stopped answering." },
+    });
+    const conversation = await loadMobileCodeConversation(
+      {
+        ...base,
+        authenticatedFetch: async (input) =>
+          input.path === "/api/code/evidence/batch"
+            ? jsonResponse({
+                threadId,
+                // The host may answer in any order; the turn's own order stands.
+                items: batchItems(input.body)
+                  .map((item) => ({
+                    ...item,
+                    text: pieces[ids.indexOf(item.contentId)] ?? "Prompt",
+                  }))
+                  .reverse(),
+              })
+            : base.authenticatedFetch(input),
+      },
+      threadId,
+    );
+    expect(conversation.turns[0]).toMatchObject({
+      reply: pieces.join(""),
+      failure: { message: "The provider stopped answering." },
     });
   });
 
@@ -852,12 +895,13 @@ describe("mobile Code follow-through", () => {
     });
   });
 
-  it("keeps the earliest evidence references when a conversation exceeds one batch", async () => {
-    const assistant = Array.from({ length: MAX_CODE_EVIDENCE_BATCH_ITEMS }, (_, index) => {
+  it("reads the longest reply a turn holds whole, in as many batches as it takes", async () => {
+    const assistant = Array.from({ length: MAX_CODE_CONVERSATION_ASSISTANT_PARTS }, (_, index) => {
       const contentId = `87000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`;
       return { contentId, text: `part-${index}` };
     });
     const requested: Array<{ operationId: string; contentId: string }> = [];
+    const batchSizes: number[] = [];
     const fetch = vi.fn(
       async ({ method, path, body }: { method: string; path: string; body?: string }) => {
         if (method === "GET" && path === `/api/code/threads/${threadId}/conversation/window`) {
@@ -871,6 +915,7 @@ describe("mobile Code follow-through", () => {
                 modelId: "model-a",
                 sessionId: "89000000-0000-4000-8000-000000000001",
                 prompt: reference(promptContentId, 12),
+                assistantTruncated: true,
                 assistant: assistant.map((part) => reference(part.contentId, part.text.length)),
                 status: "completed",
                 startedAt: now,
@@ -886,6 +931,7 @@ describe("mobile Code follow-through", () => {
             items: Array<{ operationId: string; contentId: string }>;
           };
           requested.push(...payload.items);
+          batchSizes.push(payload.items.length);
           const texts = new Map<string, string>([
             [promptContentId, "Fix the test"],
             ...assistant.map((part) => [part.contentId, part.text] as const),
@@ -906,11 +952,11 @@ describe("mobile Code follow-through", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
     const conversation = await loadMobileCodeConversation(port, threadId);
-    expect(requested).toHaveLength(MAX_CODE_EVIDENCE_BATCH_ITEMS);
-    expect(requested[0]).toEqual({ operationId, contentId: promptContentId });
-    expect(requested.at(-1)?.contentId).toBe(
-      assistant[MAX_CODE_EVIDENCE_BATCH_ITEMS - 2]?.contentId,
-    );
+    expect(requested.map((item) => item.contentId)).toEqual([
+      promptContentId,
+      ...assistant.map((part) => part.contentId),
+    ]);
+    expect(Math.max(...batchSizes)).toBe(MAX_CODE_EVIDENCE_BATCH_ITEMS);
     expect(conversation).toEqual({
       turns: [
         {
@@ -919,7 +965,8 @@ describe("mobile Code follow-through", () => {
           providerInstanceId: "10000000-0000-4000-8000-000000000001",
           modelId: "model-a",
           prompt: "Fix the test",
-          assistant: assistant.slice(0, MAX_CODE_EVIDENCE_BATCH_ITEMS - 1).map((part) => part.text),
+          reply: assistant.map((part) => part.text).join(""),
+          replyTruncated: true,
           steps: [],
           stepsTruncated: false,
           routines: [],
@@ -1077,14 +1124,15 @@ describe("mobile Code follow-through", () => {
     expect(conversation.turns).toHaveLength(MOBILE_CODE_CONVERSATION_TURNS);
   });
 
-  it("leaves out an older turn whose text no longer fits the one evidence batch", async () => {
-    const older = numberedTurn(1);
-    const newest = {
-      ...numberedTurn(2),
-      assistant: Array.from({ length: MAX_CODE_EVIDENCE_BATCH_ITEMS - 1 }, (_, index) =>
-        reference(`87000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`, 8),
+  it("leaves out an older turn whose text no longer fits the page", async () => {
+    const longTurn = (index: number) => ({
+      ...numberedTurn(index),
+      assistant: Array.from({ length: MAX_CODE_CONVERSATION_ASSISTANT_PARTS }, (_, part) =>
+        reference(`87000000-0000-4000-8000-${String(index * 1_000 + part).padStart(12, "0")}`, 8),
       ),
-    };
+    });
+    const older = longTurn(1);
+    const newest = longTurn(2);
     const fetch = vi.fn(
       async (input: { method: string; path: string; query?: string; body?: string }) => {
         if (input.path === `/api/code/threads/${threadId}/conversation/window`) {

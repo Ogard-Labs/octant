@@ -17,7 +17,7 @@ function page(id: string, message = "Reply", text = new Map<string, string>()): 
         operationId: String(index),
         status: "completed",
         prompt: "Hello",
-        assistant: [reply],
+        reply,
         steps: [],
         stepsTruncated: false,
         routines: [],

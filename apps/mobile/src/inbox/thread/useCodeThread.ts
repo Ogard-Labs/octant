@@ -15,6 +15,7 @@ import type {
 } from "@octant/contracts";
 import { parkedStopReleased, refreshNewestTurns } from "@octant/domain";
 import {
+  isCodeTurnUnderWay,
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
@@ -81,7 +82,7 @@ function turnActivitySignature(turns: ReadonlyArray<ShownTurn>): string {
   return turns
     .map(
       (turn) =>
-        `${turn.operationId}:${turn.status}:${turn.updatedAt}:${turn.assistant.join("").length}:${turn.steps.length}`,
+        `${turn.operationId}:${turn.status}:${turn.updatedAt}:${turn.reply.length}:${turn.steps.length}`,
     )
     .join("|");
 }
@@ -447,6 +448,17 @@ export function useCodeThread(
   }, [followedOperation, guard, identity, threadId, transport]);
 
   const turns = conversation?.turns;
+  const runningTurn =
+    held || conversation === undefined
+      ? undefined
+      : conversation.turns.findLast(
+          (turn) =>
+            isCodeTurnUnderWay(conversation, turn) &&
+            !(
+              turn.usageLimit !== undefined &&
+              parkedStopReleased(codeThread ?? {}, turn.operationId)
+            ),
+        );
   return {
     policy: codeThread?.executionPolicy,
     thread: codeThread,
@@ -455,15 +467,9 @@ export function useCodeThread(
     conversation,
     turns,
     toolsChanged,
-    live:
-      !held &&
-      (turns ?? []).some(
-        (turn) =>
-          turn.status === "waiting" &&
-          !(
-            turn.usageLimit !== undefined && parkedStopReleased(codeThread ?? {}, turn.operationId)
-          ),
-      ),
+    /** The turn Stop ends and the working pill times; undefined when none is under way. */
+    runningTurn,
+    live: runningTurn !== undefined,
     // While the frames arrive, a running turn needs no window reads; a turn
     // waiting for the person still does.
     rereads:
