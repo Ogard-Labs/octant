@@ -1,4 +1,5 @@
 import {
+  archivedThreadRows,
   decodeArchivedThreadsCursor,
   isArchivedThreadsLimit,
   pageOfArchivedThreads,
@@ -717,26 +718,16 @@ export class WorkThreadService {
       throw this.#failure("invalid", "Archive cursor is invalid.");
     }
     const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
-    const rows = this.#projection
+    const archived = this.#projection
       .list()
       .filter(
         (thread) =>
           thread.lifecycle === "archived" &&
           (accessible.has(String(thread.projectId)) ||
             this.#serverProjects?.holdsThread(thread) === true),
-      )
-      .sort(
-        (a, b) =>
-          b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
-      )
-      .filter(
-        (thread) =>
-          before === undefined ||
-          thread.updatedAt < before.updatedAt ||
-          (thread.updatedAt === before.updatedAt && String(thread.id) > before.id),
-      )
-      .slice(0, request.limit + 1);
-    return pageOfArchivedThreads(rows, request.limit);
+      );
+    const rows = archivedThreadRows(archived, before, request.limit + 1);
+    return pageOfArchivedThreads(rows, request.limit, before?.order);
   }
 
   /**

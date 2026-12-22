@@ -510,17 +510,17 @@
       "bytes": 46080,
       "statements": 16,
       "plans": {
-        "3a1166058f64": {
+        "059d2181d4c3": {
           "sql": "SELECT t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail FROM c",
           "without": [
             "SEARCH t USING INDEX code_thread_lifecycle_updated_idx (lifecycle=?)",
             "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
-            "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+            "USE TEMP B-TREE FOR ORDER BY"
           ],
           "with": [
             "SEARCH t USING INDEX code_thread_lifecycle_updated_idx (lifecycle=?)",
             "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
-            "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+            "USE TEMP B-TREE FOR ORDER BY"
           ]
         },
         "7eeb66dd0c45": {

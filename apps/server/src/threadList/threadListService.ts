@@ -18,7 +18,12 @@ import {
   type ThreadListRow,
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
-import { threadShelf } from "@octant/domain/thread-completion-policy";
+import { threadActivityTime, threadShelf } from "@octant/domain/thread-completion-policy";
+import {
+  decodeThreadPageTime,
+  encodeThreadPageTime,
+  type ThreadPageOrder,
+} from "../archivedThreadsPage";
 
 export type ThreadListMode = ThreadListRow["mode"];
 
@@ -143,21 +148,27 @@ interface CursorPosition {
   readonly threadId: string;
 }
 
-export function encodeThreadListCursor(position: CursorPosition): string {
+export function encodeThreadListCursor(
+  position: CursorPosition,
+  order: ThreadPageOrder = "activity",
+): string {
   return Buffer.from(
-    `${position.timestamp}\u0000${position.mode}\u0000${position.threadId}`,
+    `${encodeThreadPageTime(position.timestamp, order)}\u0000${position.mode}\u0000${position.threadId}`,
   ).toString("base64url");
 }
 
 /** Only the host reads a cursor; one it did not write decodes to nothing. */
-export function decodeThreadListCursor(cursor: string): CursorPosition | undefined {
+export function decodeThreadListCursor(
+  cursor: string,
+): (CursorPosition & { readonly order: ThreadPageOrder }) | undefined {
   const [timestamp, mode, threadId, ...rest] = Buffer.from(cursor, "base64url")
     .toString("utf8")
     .split("\u0000");
   if (rest.length > 0 || timestamp === undefined || threadId === undefined) return undefined;
   if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
-  if (threadId === "" || Number.isNaN(Date.parse(timestamp))) return undefined;
-  return { timestamp, mode, threadId };
+  const time = decodeThreadPageTime(timestamp);
+  if (threadId === "" || time === undefined) return undefined;
+  return { ...time, mode, threadId };
 }
 
 const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = { chat: 0, work: 1, code: 2 };
@@ -173,24 +184,27 @@ function compareNewestFirst(left: CursorPosition, right: CursorPosition): number
   return compareTiebreak(left, right);
 }
 
-const settledPosition = (row: ThreadListRow): CursorPosition => ({
-  timestamp: row.completedAt ?? row.updatedAt,
-  mode: row.mode,
-  threadId: row.threadId,
-});
-const archivedPosition = (row: ThreadListRow): CursorPosition => ({
-  timestamp: row.updatedAt,
-  mode: row.mode,
-  threadId: row.threadId,
-});
+function threadPosition(
+  row: ThreadListRow,
+  shelf: ThreadListShelf,
+  order: ThreadPageOrder = "activity",
+): CursorPosition {
+  const completedAt = shelf === "settled" ? row.completedAt : undefined;
+  return {
+    timestamp: completedAt ?? (order === "updated" ? row.updatedAt : threadActivityTime(row)),
+    mode: row.mode,
+    threadId: row.threadId,
+  };
+}
 
-function pageAfter(
+export function pageThreadList(
   rows: ReadonlyArray<ThreadListRow>,
-  position: (row: ThreadListRow) => CursorPosition,
-  before: string | undefined,
+  shelf: "settled" | "archived",
+  before?: string,
 ): { readonly rows: ThreadListRow[]; readonly next?: { readonly before: string } } {
-  const sorted = [...rows].sort((a, b) => compareNewestFirst(position(a), position(b)));
   const cursor = before === undefined ? undefined : decodeThreadListCursor(before);
+  const position = (row: ThreadListRow) => threadPosition(row, shelf, cursor?.order);
+  const sorted = [...rows].sort((a, b) => compareNewestFirst(position(a), position(b)));
   const rest =
     cursor === undefined
       ? sorted
@@ -200,7 +214,7 @@ function pageAfter(
   return {
     rows: page,
     ...(last !== undefined && rest.length > page.length
-      ? { next: { before: encodeThreadListCursor(position(last)) } }
+      ? { next: { before: encodeThreadListCursor(position(last), cursor?.order) } }
       : {}),
   };
 }
@@ -228,7 +242,7 @@ export class ThreadListService {
       return decodeThreadListPage({
         version: 1,
         shelf: "archived",
-        ...pageAfter(archived, archivedPosition, query.before),
+        ...pageThreadList(archived, "archived", query.before),
       });
     }
     const active = candidates.filter((candidate) => candidate.identity.lifecycle === "active");
@@ -237,9 +251,9 @@ export class ThreadListService {
       return decodeThreadListPage({
         version: 1,
         shelf: "settled",
-        ...pageAfter(
+        ...pageThreadList(
           settled.map((candidate) => candidate.identity),
-          settledPosition,
+          "settled",
           query.before,
         ),
       });
@@ -260,13 +274,17 @@ export class ThreadListService {
     const current = active
       .filter((candidate) => !candidate.settled)
       .map(withFacts)
-      .sort((a, b) => compareNewestFirst(archivedPosition(a), archivedPosition(b)));
+      .sort((a, b) =>
+        compareNewestFirst(threadPosition(a, "current"), threadPosition(b, "current")),
+      );
     const truncated = current.length > MAX_THREAD_LIST_ROWS;
     const kept = current.slice(0, MAX_THREAD_LIST_ROWS);
 
     const ordered = settled
       .map(withFacts)
-      .sort((a, b) => compareNewestFirst(settledPosition(a), settledPosition(b)));
+      .sort((a, b) =>
+        compareNewestFirst(threadPosition(a, "settled"), threadPosition(b, "settled")),
+      );
     const recentSince = this.#sources.now() - THREAD_LIST_SETTLED_RECENT_MS;
     const recent = ordered.filter((row) => Date.parse(row.completedAt ?? "") >= recentSince).length;
     const take = Math.max(
@@ -292,7 +310,7 @@ export class ThreadListService {
               before: encodeThreadListCursor(
                 last === undefined
                   ? { timestamp: START_TIMESTAMP, mode: "chat", threadId: "start" }
-                  : settledPosition(last),
+                  : threadPosition(last, "settled"),
               ),
             },
           }

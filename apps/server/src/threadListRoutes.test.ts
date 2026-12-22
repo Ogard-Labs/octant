@@ -1,7 +1,12 @@
 import { decodeWindowId, GlobalSequence, UtcTimestamp } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
-import { THREAD_LIST_SETTLED_NEWEST, type ThreadListPage } from "@octant/contracts/thread-list";
+import {
+  THREAD_LIST_PAGE_SIZE,
+  THREAD_LIST_SETTLED_NEWEST,
+  type ThreadListPage,
+  type ThreadListRow,
+} from "@octant/contracts/thread-list";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,7 +15,11 @@ import {
   type ClientPrincipal,
 } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
-import { ThreadListService, type ThreadListSources } from "./threadList/threadListService";
+import {
+  pageThreadList,
+  ThreadListService,
+  type ThreadListSources,
+} from "./threadList/threadListService";
 import { createThreadListRouteHandler } from "./threadListRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -24,6 +33,7 @@ const MODES: ReadonlyArray<Mode> = ["chat", "work", "code"];
 
 interface Seed {
   readonly id: string;
+  readonly title?: string;
   readonly mode: Mode;
   readonly lifecycle: "active" | "archived";
   readonly updatedAt: UtcTimestamp;
@@ -96,7 +106,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
   const ofMode = (mode: Mode) => seeds.filter((seed) => seed.mode === mode);
   const thread = (seed: Seed) => ({
     id: seed.id,
-    title: `Thread ${seed.id}`,
+    title: seed.title ?? `Thread ${seed.id}`,
     lifecycle: seed.lifecycle,
     updatedAt: seed.updatedAt,
     version: 4,
@@ -409,6 +419,95 @@ describe("thread list", () => {
     expect(codeOnly.rows.every((row) => row.mode === "code")).toBe(true);
   });
 
+  it.each(["archived", "settled"] as const)(
+    "keeps every %s row once across pins and a rename between phone reads",
+    async (shelf) => {
+      const stamp = iso(NOW - 72 * HOUR);
+      const seed = (id: string): Seed => ({
+        mode: "work",
+        id,
+        updatedAt: stamp,
+        ...(shelf === "archived"
+          ? { lifecycle: "archived" }
+          : { lifecycle: "active", completedAt: stamp }),
+      });
+      const changed = (id: string, at: UtcTimestamp): Seed => ({
+        ...seed(id),
+        updatedAt: at,
+        quietUpdate: { at, activityAt: stamp },
+      });
+      const leading = Array.from({ length: THREAD_LIST_PAGE_SIZE - 1 }, (_, i) => seed(`a-${i}`));
+      const seeds = [
+        ...leading,
+        { ...changed("boundary", iso(NOW - HOUR)), pinned: true },
+        seed("pin"),
+        seed("rename"),
+      ];
+      const handler = route(seeds);
+      const phone = device({ admittedBy: "host-person" });
+      const first = await read(await handler(deviceRequest(phone, `?shelf=${shelf}`)));
+      expect(first.rows.at(-1)?.threadId).toBe("boundary");
+      const cursor = first.next?.before;
+      if (cursor === undefined) throw new Error("Expected a second page");
+      seeds.splice(
+        leading.length,
+        3,
+        changed("boundary", iso(NOW)),
+        { ...changed("pin", iso(NOW)), pinned: true },
+        { ...changed("rename", iso(NOW)), title: "Renamed" },
+      );
+      const second = await read(
+        await handler(deviceRequest(phone, `?shelf=${shelf}&before=${cursor}`)),
+      );
+      expect(second.rows).toMatchObject([
+        { threadId: "pin", pinned: true },
+        { threadId: "rename", title: "Renamed" },
+      ]);
+      expect(second.next).toBeUndefined();
+      expect(new Set([...keys(first), ...keys(second)]).size).toBe(seeds.length);
+    },
+  );
+
+  it("uses activity when a settled row lacks a completion time and preserves a recorded completion", () => {
+    // The current shelf policy only admits rows with completedAt. Exercise the
+    // pager's fallback without changing which rows belong to that shelf.
+    const activityAt = iso(NOW - 3 * HOUR);
+    const at = iso(NOW);
+    const row: ThreadListRow = {
+      mode: "chat",
+      threadId: "quiet",
+      title: "Quiet",
+      lifecycle: "active",
+      version: 1,
+      updatedAt: at,
+      quietUpdate: { at, activityAt },
+    };
+    const completed = { ...row, threadId: "completed", completedAt: iso(NOW - 2 * HOUR) };
+    const later = { ...row, threadId: "later", updatedAt: iso(NOW - HOUR) };
+    expect(
+      pageThreadList([row, completed, later], "settled").rows.map((item) => item.threadId),
+    ).toEqual(["later", "completed", "quiet"]);
+  });
+
+  it("resumes an older host's archive by update time, even when an earlier row is quiet", async () => {
+    const at = iso(NOW);
+    const activityAt = iso(NOW - 4 * HOUR);
+    const row = { lifecycle: "archived", mode: "chat" } as const;
+    const handler = route([
+      { ...row, id: "already-seen", updatedAt: at, quietUpdate: { at, activityAt } },
+      { ...row, id: "boundary", updatedAt: iso(NOW - HOUR) },
+      { ...row, id: "next", updatedAt: iso(NOW - 2 * HOUR) },
+    ]);
+    const before = Buffer.from(`${iso(NOW - HOUR)}\0chat\0boundary`).toString("base64url");
+    const page = await read(await handler(localRequest(`?shelf=archived&before=${before}`)));
+    expect(keys(page)).toEqual(["chat:next"]);
+    expect(keys(await read(await handler(localRequest("?shelf=archived"))))).toEqual([
+      "chat:boundary",
+      "chat:next",
+      "chat:already-seen",
+    ]);
+  });
+
   it("carries pins for every kind to the phone, keeping equal IDs separate", async () => {
     const handler = route(
       MODES.map((mode) => ({
@@ -440,7 +539,7 @@ describe("thread list", () => {
       { id: "work-untouched", mode: "work", lifecycle: "active", updatedAt: lastMoved },
     ];
     const page = await read(await route(seeds)(localRequest()));
-    // The host still lists by update time; a reader orders and ages by the record.
+    // The two have the same activity time, so the mode breaks the tie.
     expect(keys(page)).toEqual(["chat:chat-pinned", "work:work-untouched"]);
     expect(page.rows[0]?.quietUpdate).toEqual({ at: pinnedAt, activityAt: lastMoved });
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
@@ -515,17 +614,27 @@ describe("thread list", () => {
     expect(without.rows.length).toBe(withBoard.rows.length);
   });
 
-  it("answers the newest 20,000 current rows and says it was cut", async () => {
-    const seeds: Seed[] = Array.from({ length: 20_005 }, (_, index) => ({
+  it("keeps the 20,000 most recently active rows, including turns and excluding a quiet pin", async () => {
+    const seeds: Seed[] = Array.from({ length: 19_999 }, (_, index) => ({
       id: `work-${index}`,
       mode: "work" as const,
       lifecycle: "active" as const,
       updatedAt: iso(NOW - index * 1_000),
     }));
+    const at = iso(NOW + HOUR);
+    const activityAt = iso(NOW - 12 * HOUR);
+    const work = { mode: "work", lifecycle: "active" } as const;
+    seeds.push(
+      { ...work, id: "pinned", pinned: true, updatedAt: at, quietUpdate: { at, activityAt } },
+      { ...work, id: "older", updatedAt: iso(NOW - 9 * HOUR) },
+      { ...work, id: "worked", updatedAt: activityAt, lastTurnAt: iso(NOW - 8 * HOUR) },
+    );
     const page = await read(await route(seeds)(localRequest("?modes=work")));
     expect(page.rows).toHaveLength(20_000);
     expect(page.truncated).toBe(true);
     expect(page.rows[0]?.threadId).toBe("work-0");
+    expect(page.rows.at(-1)?.threadId).toBe("worked");
+    expect(keys(page)).not.toContain("work:pinned");
   });
 
   it("refuses an unknown query, a repeated key and a malformed cursor", async () => {

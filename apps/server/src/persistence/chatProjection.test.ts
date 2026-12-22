@@ -289,7 +289,7 @@ describe("ChatProjection", () => {
     const last = first.at(-1);
     if (last === undefined) throw new Error("the first page must hold rows");
     const rest = readArchivedChatThreads(connection, {
-      before: { updatedAt: last.updatedAt, id: String(last.id) },
+      before: { order: "activity", timestamp: last.updatedAt, id: String(last.id) },
       excludeIds: [String(archived[3]?.id)],
       limit: 10,
     });

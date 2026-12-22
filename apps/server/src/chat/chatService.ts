@@ -1966,6 +1966,7 @@ export class ChatService {
         limit: MAX_CHAT_NAVIGATION_THREADS + 1,
       }),
       MAX_CHAT_NAVIGATION_THREADS,
+      "updated",
     );
     return {
       threads: page.threads.map(row),
@@ -2006,6 +2007,7 @@ export class ChatService {
         limit: request.limit + 1,
       }),
       request.limit,
+      before?.order,
     );
     return {
       threads: page.threads.map((thread) => this.#withAggregateHeadVersion(thread)),

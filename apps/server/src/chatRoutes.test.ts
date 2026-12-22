@@ -136,6 +136,8 @@ describe("Chat routes", () => {
 
       expect(first.threads).toHaveLength(1_000);
       expect(first.truncated).toBe(true);
+      const last = first.threads.at(-1);
+      expect(first.nextCursor).toBe(`${last.updatedAt}|${last.id}`);
       const second = await (
         await route(
           request(

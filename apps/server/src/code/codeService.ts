@@ -39,6 +39,7 @@ import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-po
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import {
+  type ArchivedThreadsPosition,
   decodeArchivedThreadsCursor,
   isArchivedThreadsLimit,
   pageOfArchivedThreads,
@@ -603,7 +604,7 @@ export interface CodePersistencePort {
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
   readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
   readonly readArchivedCodeThreads: (page: {
-    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly before?: ArchivedThreadsPosition;
     readonly limit: number;
   }) => ReadonlyArray<CodeThread>;
   /** Message search over listed threads; absent where the host keeps no search projection. */
@@ -2322,6 +2323,7 @@ export class CodeService {
         limit: request.limit + 1,
       }),
       request.limit,
+      before?.order,
     );
     const canBrowseProject = oncePerProject((projectId) =>
       this.#access.canBrowseProject(projectId),
