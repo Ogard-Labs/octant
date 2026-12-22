@@ -4914,6 +4914,9 @@ describe("paired device Canvas reads", () => {
       threadReadAuthority: threadReads(),
     });
 
+    expect((await route(paired(`export-history?canvasId=${canvasId}&scope=all`)))?.status).toBe(
+      403,
+    );
     const revised = decodeCanvasReviseResult(
       JSON.parse(
         await (await route(paired("revise", { method: "POST", body: reviseBody() })))!.text(),
@@ -5033,12 +5036,17 @@ describe("paired device Canvas reads", () => {
       threadReadAuthority: threadReads(),
       canvasExportService,
     });
-    const personPaired = (path: string, body: unknown) => {
-      const request = new Request(`http://127.0.0.1/api/canvas/${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+    const personPaired = (path: string, body?: unknown) => {
+      const request = new Request(
+        `http://127.0.0.1/api/canvas/${path}`,
+        body === undefined
+          ? {}
+          : {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            },
+      );
       bindPrincipalRouteContext(request, {
         principal: createRemoteDevicePrincipal({
           hostId: "local" as never,
@@ -5107,6 +5115,24 @@ describe("paired device Canvas reads", () => {
       ))!.text(),
     );
     expect(decided).toMatchObject({ kind: "exported" });
+    const readHistory = () => personPaired(`export-history?canvasId=${canvasId}&scope=all`);
+    const history = await (await route(readHistory()))?.json();
+    expect(history).toMatchObject({
+      entries: [
+        {
+          approvalId: prepared.card.approvalId,
+          targetId: "public-link",
+          outcome: { kind: "exported" },
+        },
+      ],
+    });
+    expect(JSON.stringify(history)).not.toContain("https://");
+    const moved = createRevisionRoute(undefined, {
+      activeContextResolver: pairedReaderContexts,
+      threadReadAuthority: threadReads(otherProjectId),
+      canvasExportService,
+    });
+    expect((await moved(readHistory()))?.status).toBe(403);
     const exportEvents = exportJournal.replayAggregateType({
       aggregateType: "canvas-export",
       afterSequence: 0,
@@ -5804,6 +5830,27 @@ describe("canvas export folder routes", () => {
       },
     });
     expect(await post("export-decide", decision)).toMatchObject({ kind: "refused" });
+    const history = (query: string) =>
+      route(
+        new Request(`http://127.0.0.1/api/canvas/export-history?canvasId=${canvasId}&${query}`, {
+          headers,
+        }),
+      );
+    expect((await history("scope=unknown"))?.status).toBe(400);
+    expect((await history("scope=folder&scope=all"))?.status).toBe(400);
+    expect(await (await history("scope=folder"))?.json()).toMatchObject({
+      canvasId,
+      currentSequence: 2,
+      scope: "folder",
+      entries: [
+        {
+          sequence: 1,
+          versionId: first.versionId,
+          approvalId: decision.approvalId,
+          outcome: { kind: "saved", path: prepared.card.destinationPath },
+        },
+      ],
+    });
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
     expect(readFileSync(prepared.card.destinationPath, "utf8")).toBe(prepared.card.payload);
     writeFileSync(prepared.card.destinationPath, "External changes");

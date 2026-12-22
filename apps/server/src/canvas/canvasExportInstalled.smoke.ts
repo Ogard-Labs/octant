@@ -204,23 +204,23 @@ export const canvasExport = createPageHostExportTarget({
       uuid: randomUUID,
       clock,
     });
-    const noOffer = () => {
-      if (service.offers(document.canvasId)?.targets.length !== 0 || starts !== 0)
+    const noOffer = async () => {
+      if ((await service.offers(document.canvasId))?.targets.length !== 0 || starts !== 0)
         throw Error("Installation, trust or one enable switch started or offered a destination.");
     };
-    noOffer();
+    await noOffer();
     await lifecycle.setSourceTrust({
       extensionId: current().extensionId,
       expectedStateVersion: current().stateVersion,
       trusted: true,
     });
-    noOffer();
+    await noOffer();
     await lifecycle.setPluginDesired({
       extensionId: current().extensionId,
       expectedStateVersion: current().stateVersion,
       desired: true,
     });
-    noOffer();
+    await noOffer();
     const component = current().components[0]?.component;
     if (component === undefined) throw Error("The example export component is missing.");
     await lifecycle.setComponentDesired({
@@ -229,7 +229,7 @@ export const canvasExport = createPageHostExportTarget({
       componentId: component.id,
       desired: true,
     });
-    const offered = service.offers(document.canvasId)?.targets[0];
+    const offered = (await service.offers(document.canvasId))?.targets[0];
     if (offered?.status !== "ready")
       throw Error("The trusted and enabled example was not offered.");
     const request = {
@@ -314,7 +314,7 @@ export const canvasExport = createPageHostExportTarget({
     if (
       refused.kind !== "refused" ||
       starts !== beforeStale ||
-      service.offers(document.canvasId)?.targets.length !== 0 ||
+      (await service.offers(document.canvasId))?.targets.length !== 0 ||
       events.replay().length !== 1
     )
       throw Error("Disable did not invalidate the held native export approval.");

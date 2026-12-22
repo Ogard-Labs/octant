@@ -32,6 +32,29 @@ describe("createCanvasClient", () => {
     ]);
   });
 
+  it("checks export history without requesting offers or repeating a decision", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        schemaVersion: 1,
+        kind: "canvas-export-history",
+        canvasId,
+        scope: "folder",
+        currentSequence: 3,
+        entries: [],
+      }),
+    );
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1:13773",
+      windowCapability: "capability",
+      fetch,
+    });
+    expect(await client.exportHistory?.(canvasId, "folder")).toMatchObject({ currentSequence: 3 });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `http://127.0.0.1:13773/api/canvas/export-history?canvasId=${canvasId}&scope=folder`,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
   it("requests inventory and get-by-id routes", async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

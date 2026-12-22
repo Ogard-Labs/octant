@@ -171,7 +171,7 @@ export class CanvasExportEventStore {
 
   /** Rebuild completed exports from the journal, in commit order. */
   replay(): ReadonlyArray<CanvasExportRecord> {
-    return this.replayAll().records;
+    return this.replayAll().records.map(({ record }) => record);
   }
 
   /**
@@ -180,12 +180,15 @@ export class CanvasExportEventStore {
    * was never admitted.
    */
   replayAll(): {
-    readonly records: ReadonlyArray<CanvasExportRecord>;
+    readonly records: ReadonlyArray<{
+      readonly record: CanvasExportRecord;
+      readonly recordedAt: UtcTimestamp;
+    }>;
     readonly unsettled: ReadonlyArray<CanvasExportIntent>;
     readonly dismissed: ReadonlySet<string>;
   } {
     const dismissed = new Set<string>();
-    const records: CanvasExportRecord[] = [];
+    const records: Array<{ record: CanvasExportRecord; recordedAt: UtcTimestamp }> = [];
     const intents = new Map<string, CanvasExportIntent>();
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       CANVAS_EXPORT_AGGREGATE_TYPE,
@@ -197,7 +200,7 @@ export class CanvasExportEventStore {
         } else if (envelope.eventName === CANVAS_EXPORT_RECORDED) {
           const record = decodeCanvasExportRecorded(envelope.payload);
           intents.delete(String(record.exportId));
-          records.push(record);
+          records.push({ record, recordedAt: envelope.occurredAt });
         } else if (envelope.eventName === CANVAS_EXPORT_NOTICE_DISMISSED) {
           dismissed.add(String(decodeCanvasExportNoticeDismissed(envelope.payload).exportId));
         }
