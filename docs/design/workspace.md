@@ -2225,10 +2225,18 @@ identical bytes. A rename links the original file, verifies the link and
 removes the old name. A revision checks the source again and uses a guarded
 atomic replacement inside the [proved directory](code-worktrees.md#host-reads-of-a-bound-root).
 There is no fallback to truncation. The host checks the resulting file
-before appending the journal frame. Cancellation or append failure can undo
-only that installation while its identity, content and authority still
-match. An uncertain result tells the person to check the file before retrying.
-Cleanup after a conversion or deletion leaves a changed Office source in place.
+before appending the journal frame. The same checks apply to a new file
+produced by a legacy Work conversion or export from an Office source, even
+when the output is plain text. Matching bytes alone cannot prove an existing
+destination belongs to a previous attempt. A same-path export leaves the
+original bytes in place.
+
+Cancellation or a failed append can undo only that installation while its
+identity, content and authority still match. If the journal reports a commit
+whose returned event fails validation, the host leaves the file in place
+without applying an unverified event. An uncertain result tells the person
+to check the file before retrying. Cleanup after a conversion or deletion
+leaves a changed Office source in place.
 
 The final filesystem comparison and rename or removal are separate system
 operations. Another program can still race in that interval. An abrupt exit

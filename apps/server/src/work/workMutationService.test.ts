@@ -24,6 +24,7 @@ import { decodeContentSha256, decodePreviewHostId } from "@octant/contracts/prev
 import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
 import { WorkArtifactProjection } from "./workArtifactProjection";
 import { WorkMutationService, type WorkMutationEventStorePort } from "./workMutationService";
+import { WorkMutationEventStoreError } from "./workMutationEventStore";
 import { liveWorkFilesystem, type WorkFilesystemPort } from "./workFilesystemPort";
 import { workFilesystemFixture, type WorkFilesystemFixture } from "./workFilesystemFixture";
 import { MAX_WORK_INPUT_BYTES } from "./workBudget";
@@ -326,26 +327,112 @@ describe("WorkMutationService", () => {
       expect((await service.mutate(revise, context)).outcome.kind).toBe("revised");
     });
 
-    it("rechecks the saved hash when the same file is edited between resolution and encoding", async () => {
-      const fs = workFilesystemFixture();
-      let reads = 0;
-      let armed = false;
-      const { service, projection } = createService({
-        ...fs,
-        openFile: async (name) => {
-          if (armed && name === path && ++reads === 2) {
-            const bytes = getWorkFormatAdapter("docx")?.encode("External");
-            if (!bytes) throw new Error("Missing Office adapter");
-            await fs.writeFile(path, bytes);
+    it.each(["revise", "export", "transform"] as const)(
+      "rechecks the saved hash on %s after an edit between resolution and encoding",
+      async (operation) => {
+        const fs = workFilesystemFixture();
+        let reads = 0;
+        let armed = false;
+        const { service, projection } = createService({
+          ...fs,
+          openFile: async (name) => {
+            if (armed && name === path && ++reads === 2) {
+              const bytes = getWorkFormatAdapter("docx")?.encode("External");
+              if (!bytes) throw new Error("Missing Office adapter");
+              await fs.writeFile(path, bytes);
+            }
+            return fs.openFile(name);
+          },
+        });
+        const revise = await original(service);
+        armed = true;
+        const request: WorkMutationRequest =
+          operation === "export"
+            ? { ...revise, kind: "export-artifact", exportFormat: "markdown" }
+            : operation === "transform"
+              ? { ...revise, kind: "transform-artifact", targetFormat: "markdown" }
+              : revise;
+        expect((await service.mutate(request, fullContext)).outcome.kind).toBe("stale");
+        expect(fs.readBytes("/work/report.md")).toBeUndefined();
+        expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(path))).toBe("External");
+        expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+      },
+    );
+
+    it.each(["export", "transform"] as const)(
+      "undoes only the Markdown file made by the Office %s on append failure",
+      async (operation) => {
+        for (const action of ["edit", "replace", "untouched"] as const) {
+          const fs = workFilesystemFixture();
+          const target = "/work/report.md";
+          const { service, projection } = createService(fs, {
+            append: ({ frame }) => {
+              if (frame.outcome.kind === "created") return frame;
+              if (action === "edit") void fs.writeFile(target, competing);
+              if (action === "replace") fs.putFile(target, new TextEncoder().encode("Original"));
+              throw new Error("journal unavailable");
+            },
+          });
+          const revise = await original(service);
+          const source = await fs.readFile(path);
+          const result = await service.mutate(
+            operation === "export"
+              ? { ...revise, kind: "export-artifact", exportFormat: "markdown" }
+              : { ...revise, kind: "transform-artifact", targetFormat: "markdown" },
+            fullContext,
+          );
+          expect(result.outcome.kind).toBe("failed");
+          expect(fs.readBytes(path)).toEqual(source);
+          expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+          if (action === "untouched") {
+            expect(fs.readBytes(target)).toBeUndefined();
+          } else {
+            expect(fs.readBytes(target)).toEqual(
+              action === "edit" ? competing : new TextEncoder().encode("Original"),
+            );
+            expect(result.outcome).toMatchObject({
+              message: expect.stringContaining("Check it on disk"),
+            });
           }
-          return fs.openFile(name);
+        }
+      },
+    );
+
+    it("does not undo a save when the committed journal envelope mismatches", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs, {
+        append: ({ frame }) => {
+          if (frame.outcome.kind === "created") return frame;
+          throw new WorkMutationEventStoreError("journal-mismatch", "committed envelope mismatch");
         },
       });
       const revise = await original(service);
-      armed = true;
-      expect((await service.mutate(revise, fullContext)).outcome.kind).toBe("stale");
-      expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(path))).toBe("External");
+      const result = await service.mutate(revise, fullContext);
+      expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(path))).toBe("Edited");
       expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+      expect(result.outcome).toMatchObject({
+        kind: "failed",
+        reason: "write-failed",
+        message: expect.stringContaining("Check it on disk"),
+      });
+    });
+
+    it("does not adopt an existing conversion or export destination with identical text", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const revise = await original(service);
+      const target = "/work/report.md";
+      fs.putFile(target, new TextEncoder().encode("Original"));
+      const before = await fs.stat(target);
+      for (const request of [
+        { ...revise, kind: "export-artifact", exportFormat: "markdown" },
+        { ...revise, kind: "transform-artifact", targetFormat: "markdown" },
+      ] as const) {
+        expect((await service.mutate(request, fullContext)).outcome.kind).toBe("failed");
+        expect(await fs.stat(target)).toEqual(before);
+        expect(fs.readBytes(path)).toBeDefined();
+        expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+      }
     });
 
     it("allows one save from a shared baseline, even when both edits have identical content", async () => {
@@ -611,6 +698,10 @@ describe("WorkMutationService", () => {
       expect(copy.outcome.kind).toBe(format === "pptx" ? "exported" : "revised");
       expect((await readFile(renamedPath)).equals(original)).toBe(true);
       expect(openWriteFile).not.toHaveBeenCalled();
+      await writeFile(path, original, { flag: "wx" });
+      await rename(path, renamedPath);
+      const replaced = await service.mutate({ ...identity, expectedArtifactVersion: 3 }, context);
+      expect(replaced.outcome.kind).toBe("stale");
     },
   );
 

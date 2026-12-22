@@ -21,6 +21,8 @@ type OfficeChange =
       readonly kind: "create";
       readonly parent: WorkConfinedCreateParent;
       readonly bytes: Uint8Array;
+      /** An export or conversion must still have its reviewed Office source. */
+      readonly source?: SaveSource;
     }
   | { readonly kind: "replace"; readonly source: SaveSource; readonly bytes: Uint8Array }
   | {
@@ -35,7 +37,7 @@ interface SaveInput {
   readonly change: OfficeChange;
   readonly isCurrent: (() => boolean) | undefined;
   readonly signal: AbortSignal | undefined;
-  readonly saved: (file: WorkFileIdentity) => void;
+  readonly saved?: (file: WorkFileIdentity) => void;
   readonly restored?: (file: WorkFileIdentity) => void;
 }
 
@@ -152,7 +154,7 @@ export function officeSave(input: SaveInput) {
         const result = await install(filesystem, destination, parent, path, change);
         if (typeof result !== "object") return result;
         committed = { destination: { ...destination, current }, file: result };
-        input.saved(result);
+        input.saved?.(result);
         return true;
       } catch {
         return false;
@@ -208,7 +210,7 @@ async function install(
   const { directory, current } = destination;
   const { publishFile, removeRevision } = filesystem;
   if (!publishFile || !removeRevision) return false;
-  const source = change.kind === "create" ? undefined : change.source;
+  const source = change.source;
   const before = source === undefined ? undefined : await verified(filesystem, source);
   if (source && (source.identity.changedAt === undefined || !before)) return "stale";
   if (!current()) return false;
@@ -230,7 +232,7 @@ async function install(
       if (!current()) return false;
       const file = await parent.openWriteFile(name, {
         exclusiveCreate: true,
-        createMode: before?.mode ?? 0o600,
+        createMode: change.kind === "replace" ? (before?.mode ?? 0o600) : 0o600,
       });
       try {
         owned = await file.stat();
@@ -245,7 +247,8 @@ async function install(
       }
       if (
         !staged ||
-        (before &&
+        (change.kind === "replace" &&
+          before &&
           (before.mode === undefined ||
             before.mode !== staged.mode ||
             before.uid !== staged.uid ||
