@@ -5,7 +5,6 @@ import {
   CONNECT_CONNECTIONS_PER_COMPUTER,
   CONNECT_ROUTES,
   type ConnectConnectionId,
-  type ConnectContactMessage,
   type ConnectJoined,
   type ConnectReach,
   decodeConnectOpenRequest,
@@ -13,6 +12,12 @@ import {
   decodeConnectServeRequest,
   decodeConnectSocketHello,
 } from "@octant/contracts/octant-connect";
+import {
+  type ConnectCircleContactMessage,
+  type ConnectIntroductionAnswer,
+  type ConnectIntroductionRequest,
+  decodeConnectIntroduced,
+} from "@octant/contracts/octant-connect-circle";
 import { connectRoleMay } from "@octant/domain/octant-connect-policy";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import type { Clock } from "./limits.ts";
@@ -21,6 +26,9 @@ import type { ConnectStore, StoredEntry } from "./store.ts";
 
 const HELLO_TIMEOUT_MS = 10_000;
 const JOIN_TIMEOUT_MS = 10_000;
+/** A computer that answers later than this counts as away; the device asks again. */
+const INTRODUCTION_TIMEOUT_MS = 15_000;
+const INTRODUCTIONS_PER_COMPUTER = 16;
 /** Sockets that have not said who they are. Each has ten seconds, so this only bounds a flood. */
 const STRANGERS_MAX = 2_000;
 /** Larger than any message the ends send; their own windows keep them well below what may queue here. */
@@ -58,6 +66,11 @@ interface Connection {
   computer?: Socket;
 }
 
+interface Introduction {
+  readonly computerEntryId: string;
+  readonly answered: (answer: ConnectIntroductionAnswer) => void;
+}
+
 const PATHS: ReadonlySet<string> = new Set([
   CONNECT_ROUTES.contact,
   CONNECT_ROUTES.open,
@@ -80,6 +93,7 @@ export class ConnectRelay {
   readonly #clock: Clock;
   readonly #contacts = new Map<string, Contact>();
   readonly #connections = new Map<string, Connection>();
+  readonly #introductions = new Map<string, Introduction>();
   readonly #beat: ReturnType<typeof setInterval>;
   #strangers = 0;
 
@@ -158,7 +172,52 @@ export class ConnectRelay {
     }
   }
 
-  #tell(socket: Socket, message: ConnectContactMessage | ConnectJoined): void {
+  /** Every waiting computer of an account reads its circle again. */
+  circleChanged(accountId: string): void {
+    for (const { accountId: owner, reach, socket } of this.#contacts.values()) {
+      if (owner === accountId && reach.circle === true) this.#tell(socket, { kind: "circle" });
+    }
+  }
+
+  /**
+   * Passes a device's introduction to the computer it names and brings the
+   * answer back. Both are signed, and the answer is sealed to the device, so
+   * all this can do is lose one.
+   */
+  introduce(
+    accountId: string,
+    { identityFingerprint, introduction }: ConnectIntroductionRequest,
+  ): Promise<ConnectIntroductionAnswer> {
+    const offline = { status: "refused", kind: "offline" } as const;
+    const target = this.#store
+      .entries(accountId)
+      .find(
+        ({ computer, entryId }) =>
+          computer?.hostId === introduction.hostId &&
+          computer.identityFingerprint === identityFingerprint &&
+          this.#contacts.get(entryId)?.reach.circle === true,
+      );
+    const contact = target === undefined ? undefined : this.#contacts.get(target.entryId);
+    if (target === undefined || contact === undefined) return Promise.resolve(offline);
+    let waiting = 0;
+    for (const other of this.#introductions.values()) {
+      if (other.computerEntryId === target.entryId) waiting += 1;
+    }
+    if (waiting >= INTRODUCTIONS_PER_COMPUTER) return Promise.resolve(offline);
+    const introductionId = randomUUID();
+    return new Promise((resolve) => {
+      const answered = (answer: ConnectIntroductionAnswer) => {
+        clearTimeout(timer);
+        this.#introductions.delete(introductionId);
+        resolve(answer);
+      };
+      const timer = setTimeout(() => answered(offline), INTRODUCTION_TIMEOUT_MS);
+      this.#introductions.set(introductionId, { computerEntryId: target.entryId, answered });
+      this.#tell(contact.socket, { kind: "introduction", introductionId, introduction });
+    });
+  }
+
+  #tell(socket: Socket, message: ConnectCircleContactMessage | ConnectJoined): void {
     socket.send(JSON.stringify(message));
   }
 
@@ -182,6 +241,11 @@ export class ConnectRelay {
     data.stage = "closed";
     if (data.entryId !== undefined && this.#contacts.get(data.entryId)?.socket === socket) {
       this.#contacts.delete(data.entryId);
+      for (const waiting of this.#introductions.values()) {
+        if (waiting.computerEntryId === data.entryId) {
+          waiting.answered({ status: "refused", kind: "offline" });
+        }
+      }
     }
     if (data.connection !== undefined && this.#connections.has(data.connection.connectionId)) {
       this.#end(data.connection, 1000);
@@ -199,7 +263,7 @@ export class ConnectRelay {
       return;
     }
     if (typeof message !== "string") return this.#close(socket, CONNECT_CLOSE.refused);
-    if (data.stage === "contact") return this.#reach(socket, message);
+    if (data.stage === "contact") return this.#fromContact(socket, message);
     // Nothing is expected from a device until its computer has joined.
     if (data.stage !== "hello") return this.#close(socket, CONNECT_CLOSE.refused);
     this.#hello(socket, message);
@@ -254,9 +318,19 @@ export class ConnectRelay {
     this.#tell(socket, { kind: "ready" });
   }
 
-  #reach(socket: Socket, message: string): void {
+  #fromContact(socket: Socket, message: string): void {
     const contact = this.#contacts.get(socket.data.entryId ?? "");
     if (contact === undefined || contact.socket !== socket) return;
+    if (message.startsWith('{"kind":"introduced"')) {
+      try {
+        const { answer, introductionId } = decodeConnectIntroduced(message);
+        const waiting = this.#introductions.get(introductionId);
+        if (waiting?.computerEntryId === socket.data.entryId) waiting?.answered(answer);
+        return;
+      } catch {
+        return this.#close(socket, CONNECT_CLOSE.refused);
+      }
+    }
     try {
       contact.reach = decodeConnectReach(message);
     } catch {

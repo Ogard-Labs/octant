@@ -2,13 +2,7 @@ import { Schema } from "effect";
 import { CanvasPublicShareId, CanvasPublicShareServiceUrl } from "./canvasPublicShare";
 import { UtcTimestamp } from "./events";
 import { StableHostId } from "./remoteAccess";
-import {
-  GuidString,
-  NonEmptyTrimmedString,
-  NonNegativeInt,
-  PositiveInt,
-  STRICT_DECODE_OPTIONS,
-} from "./schemaPrimitives";
+import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UserDisplayName, UserEmailAddress, UserProfile } from "./userProfile";
 
 // Octant Connect is a service a person runs on their own server. Their apps
@@ -64,6 +58,8 @@ export const ConnectSignInRequestId = GuidString.pipe(Schema.brand("ConnectSignI
 export type ConnectSignInRequestId = typeof ConnectSignInRequestId.Type;
 export const ConnectConnectionId = GuidString.pipe(Schema.brand("ConnectConnectionId"));
 export type ConnectConnectionId = typeof ConnectConnectionId.Type;
+export const ConnectJoinId = GuidString.pipe(Schema.brand("ConnectJoinId"));
+export type ConnectJoinId = typeof ConnectJoinId.Type;
 
 /** A P-256 public key as its DER SubjectPublicKeyInfo, base64url. */
 export const ConnectPublicKey = base64Url(80, 512);
@@ -115,6 +111,8 @@ export const ConnectRefusalKind = Schema.Literals([
   "provider-not-linked",
   "too-many",
   "profile-changed",
+  /** Another computer added to the circle first. */
+  "circle-changed",
   "not-found",
   "not-offered",
   "invalid",
@@ -392,11 +390,13 @@ export const ConnectSocketHello = Schema.Struct({
 });
 export type ConnectSocketHello = typeof ConnectSocketHello.Type;
 
-/** The pairing keys the person ticked on the computer, by fingerprint; empty while it cannot be reached. */
+/** The pairing keys of the devices the computer lets in, by fingerprint; empty while it cannot be reached. */
 export const CONNECT_REACH_MAX_DEVICES = 256;
 export const ConnectReach = Schema.Struct({
   fingerprints: Schema.Array(digest).check(Schema.isMaxLength(CONNECT_REACH_MAX_DEVICES)),
   reachable: Schema.Boolean,
+  /** This computer reads the messages of "Accept once"; an older one is sent none. */
+  circle: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectReach = typeof ConnectReach.Type;
 
@@ -585,6 +585,32 @@ export const ConnectHostRefusalKind = Schema.Union([
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
 
+export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{3} \d{3}$/));
+
+export const ConnectHostStanding = Schema.Union([
+  /** Not signed in, or Connect has not been asked yet. */
+  Schema.Struct({ kind: Schema.Literal("unknown") }),
+  /** Waits for a computer already in; the code shows once one has answered. */
+  Schema.Struct({ kind: Schema.Literal("waiting"), code: Schema.optional(ConnectJoinCode) }),
+  /** A computer accepted it. The person says whether that one showed the same code. */
+  Schema.Struct({ kind: Schema.Literal("confirm"), code: ConnectJoinCode }),
+  Schema.Struct({ kind: Schema.Literal("in") }),
+  /** The service is older than this app and keeps no such list. */
+  Schema.Struct({ kind: Schema.Literal("service-older") }),
+]);
+export type ConnectHostStanding = typeof ConnectHostStanding.Type;
+
+export const ConnectHostAsking = Schema.Struct({
+  joinId: ConnectJoinId,
+  entryId: ConnectEntryId,
+  name: ConnectName,
+  platform: ConnectPlatform,
+  /** A computer that is accepted lets the person's other computers in, and is let in by them. */
+  computer: Schema.Boolean,
+  code: ConnectJoinCode,
+});
+export type ConnectHostAsking = typeof ConnectHostAsking.Type;
+
 export const ConnectHostStatus = Schema.Struct({
   signIn: Schema.optional(ConnectHostSignIn),
   signedIn: Schema.optional(
@@ -595,8 +621,8 @@ export const ConnectHostStatus = Schema.Struct({
       name: ConnectName,
       /** A `computer` was signed in without a window, and reads no list. */
       role: ConnectRole,
-      /** `idle` while the computer is not listed; `ended` once Connect said its key is no longer signed in. */
-      contact: Schema.Literals(["connected", "connecting", "idle", "ended"]),
+      /** `ended` once Connect said its key is no longer signed in. */
+      contact: Schema.Literals(["connected", "connecting", "ended"]),
       /** Why the last try at Connect failed, until one works. */
       problem: Schema.optional(ConnectHostRefusalKind),
       shareAddress: Schema.optional(CanvasPublicShareServiceUrl),
@@ -604,18 +630,14 @@ export const ConnectHostStatus = Schema.Struct({
       suggestedName: Schema.optional(UserDisplayName),
     }),
   ),
-  /** This computer's own choices. All off until the person turns them on here. */
-  listed: Schema.Boolean,
+  /** Whether this computer is one of the person's own yet. */
+  standing: ConnectHostStanding,
+  /** Who asks to be accepted, with the code their own screen shows. */
+  asking: Schema.Array(ConnectHostAsking).check(Schema.isMaxLength(20)),
+  /** Signing in turns it on; the person can turn it off here. */
   reachable: Schema.Boolean,
   /** A device comes through Connect to the same listener as at home, so it must be on. */
   remoteAccess: Schema.Literals(["on", "paused", "off"]),
-  devices: Schema.Array(
-    Schema.Struct({
-      deviceId: GuidString,
-      label: NonEmptyTrimmedString,
-      allowed: Schema.Boolean,
-    }),
-  ),
   profile: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("off") }),
     Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
@@ -647,13 +669,20 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
   Schema.Struct({ kind: Schema.Literal("sign-out") }),
   Schema.Struct({ kind: Schema.Literal("rename"), name: ConnectName }),
-  Schema.Struct({ kind: Schema.Literal("list-computer"), listed: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("reach"), reachable: Schema.Boolean }),
+  /** `code` is the one the person saw, so nothing else can be accepted in its place. */
+  Schema.Struct({ kind: Schema.Literal("accept"), joinId: ConnectJoinId, code: ConnectJoinCode }),
+  Schema.Struct({ kind: Schema.Literal("decline"), joinId: ConnectJoinId }),
+  /** On the computer that was accepted: whether the other one showed the same code. */
   Schema.Struct({
-    kind: Schema.Literal("allow-device"),
-    deviceId: GuidString,
-    allowed: Schema.Boolean,
+    kind: Schema.Literal("confirm"),
+    code: ConnectJoinCode,
+    matches: Schema.Boolean,
   }),
+  /** None of the computers already in is left to accept this one. */
+  Schema.Struct({ kind: Schema.Literal("start-over") }),
+  /** Lets a device back in that the person removed on this computer. */
+  Schema.Struct({ kind: Schema.Literal("let-back-in"), entryId: ConnectEntryId }),
   Schema.Struct({ kind: Schema.Literal("sync-profile"), enabled: Schema.Boolean }),
   Schema.Struct({
     kind: Schema.Literal("choose-profile"),
@@ -705,8 +734,17 @@ export const decodeConnectHostLookAnswer = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+export const ConnectHostAccount = Schema.Struct({
+  ...ConnectAccount.fields,
+  /** The entries that are in the circle, by this computer's own copy of it. */
+  accepted: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
+  /** Of those, the ones the person removed on this computer. */
+  removedHere: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
+});
+export type ConnectHostAccount = typeof ConnectHostAccount.Type;
+
 export const ConnectHostAccountAnswer = Schema.Union([
-  ConnectAccount,
+  ConnectHostAccount,
   Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
 ]);
 export type ConnectHostAccountAnswer = typeof ConnectHostAccountAnswer.Type;
@@ -742,4 +780,5 @@ export const CONNECT_HOST_ROUTES = {
   command: "/api/desktop/connect/command",
   account: "/api/desktop/connect/account",
   open: "/api/desktop/connect/open",
+  addComputer: "/api/desktop/connect/add-computer",
 } as const;

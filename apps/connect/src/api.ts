@@ -21,6 +21,12 @@ import {
   decodeConnectSignOutRequest,
 } from "@octant/contracts/octant-connect";
 import {
+  CONNECT_CIRCLE_ROUTES,
+  decodeConnectCircleWrite,
+  decodeConnectIntroductionRequest,
+  decodeConnectJoinStep,
+} from "@octant/contracts/octant-connect-circle";
+import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
   type ConnectAct,
   connectRoleMay,
@@ -28,6 +34,7 @@ import {
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
 import { answer, refusal } from "./answers.ts";
+import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
 import { hmacBase64Url, isP256PublicKey } from "./keys.ts";
 import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
@@ -44,6 +51,7 @@ export interface ApiContext {
   readonly signIn: SignIn;
   readonly proofs: Proofs;
   readonly relay: ConnectRelay;
+  readonly circles: Circles;
   readonly network: NetworkLimits;
   readonly clock: Clock;
 }
@@ -201,6 +209,30 @@ async function route(
       else if (!store.signOut(entry.accountId, asked.entryId)) throw new Refused("not-found");
       context.relay.sweep();
       return answer(DONE);
+    }
+
+    case `GET ${CONNECT_CIRCLE_ROUTES.circle}`:
+      return answer(context.circles.state(signedBy().accountId));
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.circle}`: {
+      const entry = signedBy("accept-others");
+      const refused = await context.circles.write(entry, read(decodeConnectCircleWrite, body));
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.join}`: {
+      const entry = signedBy();
+      const refused = await context.circles.step(entry, read(decodeConnectJoinStep, body));
+      if (refused !== undefined) throw new Refused(refused);
+      context.relay.sweep();
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.introduction}`: {
+      const entry = signedBy("open-connection");
+      const asked = read(decodeConnectIntroductionRequest, body);
+      return answer(await context.relay.introduce(entry.accountId, asked));
     }
 
     case `POST ${CONNECT_ROUTES.providerLink}`: {

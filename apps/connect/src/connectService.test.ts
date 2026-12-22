@@ -572,6 +572,77 @@ describe("the account", () => {
   });
 });
 
+describe("adding a computer on an accepted device", () => {
+  const introduction = {
+    hostId: HOST_ID,
+    circleId: "c".repeat(64),
+    by: "d".repeat(64),
+    devicePublicKey: testKey().spki,
+    platform: "ios",
+    name: "Phone",
+    sealTo: testKey().spki,
+    at: START,
+    signature: "s".repeat(86),
+  };
+  const request = { identityFingerprint: IDENTITY, introduction };
+  const introduce = (key: TestKey) => ask("POST", "/v1/introduction", request, key);
+  const offline = { status: "refused", kind: "offline" };
+
+  test("passes the ask to that computer and its answer back, and nothing to an older one", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    expect((await introduce(computer)).body.kind).toBe("not-allowed");
+    expect((await introduce(device)).body).toEqual(offline);
+    const older = contact(computer);
+    await older.next();
+    expect((await introduce(device)).body).toEqual(offline);
+    const waiting = open("/v1/computer/contact", computer, {
+      fingerprints: [],
+      reachable: true,
+      circle: true,
+    });
+    expect(await waiting.next()).toEqual({ kind: "ready" });
+    const answered = introduce(device);
+    const heard = (await waiting.next()) as { readonly introductionId: string };
+    expect(heard).toMatchObject({ kind: "introduction", introduction });
+    const answer = {
+      status: "added",
+      sealedBy: introduction.sealTo,
+      sealed: "x".repeat(60),
+      signature: "s".repeat(86),
+    };
+    waiting.socket.send(
+      JSON.stringify({ kind: "introduced", introductionId: heard.introductionId, answer }),
+    );
+    expect((await answered).body).toEqual(answer);
+    const lost = introduce(device);
+    await waiting.next();
+    waiting.socket.close();
+    expect((await lost).body).toEqual(offline);
+  });
+
+  test("tells an account's computers when somebody asks to be accepted", async () => {
+    start();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const waiting = open("/v1/computer/contact", computer, {
+      fingerprints: [],
+      reachable: true,
+      circle: true,
+    });
+    await waiting.next();
+    const device = await signIn();
+    const member = { role: "device", publicKey: device.spki };
+    const step = { kind: "ask", member, commitment: "e".repeat(64) };
+    const state = (await ask("POST", "/v1/circle/join", step, device)).body;
+    expect(state.joins).toHaveLength(1);
+    expect(await waiting.next()).toEqual({ kind: "circle" });
+    expect((await ask("GET", "/v1/circle", undefined, computer)).body).toEqual(state);
+  });
+});
+
 describe("the profile", () => {
   const profile: UserProfile = { displayName: "Ada", accent: "teal", avatar: { kind: "initials" } };
 

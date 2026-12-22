@@ -9,6 +9,7 @@ import type {
   ConnectRole,
   ConnectSignInMethod,
 } from "@octant/contracts/octant-connect";
+import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
@@ -49,6 +50,10 @@ const TABLES = `
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     revision INTEGER NOT NULL, profile TEXT, updated_at INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS circles (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+    entries TEXT NOT NULL, updated_at INTEGER NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
@@ -56,7 +61,14 @@ const TABLES = `
 
 /** What a restore brings back. Keys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
-const ALL_DATA_TABLES = ["entries", "server_codes", ...[...RESTORED_TABLES].reverse()] as const;
+/** A backup from before the circle has none; its computers put theirs back. */
+const RESTORED_IF_THERE = ["circles"] as const;
+const ALL_DATA_TABLES = [
+  "entries",
+  "server_codes",
+  ...RESTORED_IF_THERE,
+  ...[...RESTORED_TABLES].reverse(),
+] as const;
 
 export interface StoredEntry {
   readonly entryId: string;
@@ -521,6 +533,30 @@ export class ConnectStore {
     })();
   }
 
+  // The circle, as the person's computers signed it.
+
+  circle(accountId: string): ReadonlyArray<ConnectCircleEntry> {
+    const row = this.#db
+      .query<{ entries: string }, [string]>("SELECT entries FROM circles WHERE account_id = ?")
+      .get(accountId);
+    return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
+  }
+
+  /** Writes in place of the list the caller checked; false when another came first. */
+  writeCircle(
+    accountId: string,
+    held: ReadonlyArray<ConnectCircleEntry>,
+    entries: ReadonlyArray<ConnectCircleEntry>,
+  ): boolean {
+    return this.#db.transaction(() => {
+      if (JSON.stringify(this.circle(accountId)) !== JSON.stringify(held)) return false;
+      this.#db
+        .query("INSERT OR REPLACE INTO circles (account_id, entries, updated_at) VALUES (?, ?, ?)")
+        .run(accountId, JSON.stringify(entries), this.#clock());
+      return true;
+    })();
+  }
+
   // Backups.
 
   backup(path: string): void {
@@ -535,7 +571,7 @@ export class ConnectStore {
   }
 
   /**
-   * Puts a backup's accounts, links, profiles and address list in place of
+   * Puts a backup's accounts, links, profiles, circles and address list in place of
    * what is here, and brings no key back: everyone signs in again, so a
    * device signed out since the backup stays out.
    */
@@ -565,7 +601,8 @@ export class ConnectStore {
     try {
       this.#db.transaction(() => {
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
-        for (const table of RESTORED_TABLES) {
+        const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
+        for (const table of [...RESTORED_TABLES, ...optional]) {
           this.#db.exec(`INSERT INTO main.${table} SELECT * FROM backup.${table}`);
         }
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
