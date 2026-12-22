@@ -29,19 +29,36 @@ function hasWordRevision(node: OfficeNode): boolean {
   );
 }
 
-// Word can split a word across several runs. Compare the original properties
-// verbatim. Revision session IDs stay on their runs and don't change the style.
-function wordFormat(run: OfficeNode, node: OfficeNode): string | undefined {
+// A hyperlink or extension can carry behavior even when it looks like formatting.
+function plainDrawingFormat(node: OfficeNode): boolean {
+  return (
+    node.name.startsWith("a:") &&
+    !["a:hlinkClick", "a:hlinkMouseOver", "a:extLst"].includes(node.name) &&
+    [...node.attributes.keys()].every((key) => !key.includes(":")) &&
+    node.children.every(plainDrawingFormat)
+  );
+}
+
+// Compare original properties verbatim. An undefined format keeps the run
+// separate even from another run with the same unsupported metadata.
+function runFormat(run: OfficeNode, node: OfficeNode): string | undefined {
   requireOffice(run.children.length <= 2 && run.children.at(-1) === node);
-  if (
-    [...run.attributes.keys()].some((key) => key !== "w:rsidR" && key !== "w:rsidRPr") ||
-    [...node.attributes.keys()].some((key) => key !== "xml:space")
-  )
+  const properties = run.children.length === 2 ? run.children[0] : undefined;
+  if (run.name === "w:r") {
+    // Revision session IDs stay on their runs and don't change the style.
+    if (
+      [...run.attributes.keys()].some((key) => key !== "w:rsidR" && key !== "w:rsidRPr") ||
+      [...node.attributes.keys()].some((key) => key !== "xml:space")
+    )
+      return undefined;
+  } else if (
+    run.attributes.size ||
+    node.attributes.size ||
+    (properties && !plainDrawingFormat(properties))
+  ) {
     return undefined;
-  const properties = run.children[0];
-  return properties && properties !== node
-    ? properties.xml.slice(properties.start, properties.end)
-    : "";
+  }
+  return properties ? properties.xml.slice(properties.start, properties.end) : "";
 }
 
 function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
@@ -78,10 +95,17 @@ function paragraphRuns(
     );
   } else {
     requireOffice(
-      paragraph.children.every((child) => ["a:pPr", "a:r", "a:endParaRPr"].includes(child.name)),
+      paragraph.children.every(
+        (child, i) =>
+          child.name === "a:r" ||
+          (i === 0 && child.name === "a:pPr") ||
+          (i === paragraph.children.length - 1 && child.name === "a:endParaRPr"),
+      ),
     );
   }
   const runs: TextRun[] = [];
+  const plainDefaults =
+    prefix === "w" || [...officeDescendants(paragraph, "a:defRPr")].every(plainDrawingFormat);
   let offset = 0;
   for (const run of paragraph.children) {
     if (run.name !== prefix + ":r") continue;
@@ -90,9 +114,9 @@ function paragraphRuns(
       nodes[runs.length] === node &&
         run.children.every((child) => child === node || child.name === prefix + ":rPr"),
     );
-    const format = prefix === "w" ? wordFormat(run, node) : undefined;
+    const format = runFormat(run, node);
     const end = offset + officeText(node).length;
-    runs.push({ node, start: offset, end, format });
+    runs.push({ node, start: offset, end, format: plainDefaults ? format : undefined });
     offset = end;
   }
   requireOffice(nodes.length === runs.length);
@@ -101,9 +125,14 @@ function paragraphRuns(
 
 /**
  * A plain text edit needs exactly one possible owner, even for repeated
- * text or insertions on a style boundary. PowerPoint keeps single runs.
+ * text or insertions on a style boundary.
  */
-function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[]): void {
+function editParagraph(
+  paragraph: OfficeNode,
+  next: string,
+  edits: OfficeEdit[],
+  allowJoining = true,
+): void {
   const prefix = paragraph.name === "w:p" ? "w" : "a";
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
@@ -118,7 +147,8 @@ function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[])
   let groupStart = 0;
   let change: readonly TextRun[] | undefined;
   for (const [index, run] of runs.entries()) {
-    if (run.format !== undefined && run.format === runs[index + 1]?.format) continue;
+    if (allowJoining && run.format !== undefined && run.format === runs[index + 1]?.format)
+      continue;
     const tail = text.length - run.end;
     if (prefixLength >= groupStart && suffixLength >= tail && groupStart + tail <= next.length) {
       requireOffice(!change);
@@ -197,8 +227,7 @@ export function reviseWord(file: OfficePackage, content: string): void {
   file.edit(path, edits);
 }
 
-function shapeText(shape: OfficeNode): OfficeNode[] {
-  const body = officeChild(shape, "p:txBody");
+function shapeText(body: OfficeNode): OfficeNode[] {
   return body.children.filter(
     (child) =>
       child.name === "a:p" &&
@@ -230,6 +259,13 @@ export function reviseSlides(file: OfficePackage, content: string): void {
     requireOffice(!paths.has(name));
     paths.add(name);
     const slide = file.part(name, "presentationml.slide", "p:sld");
+    // A character animation is indexed into the shape's original text. Even
+    // edits in an earlier paragraph can change what the range points to.
+    const characterTargets = new Set<number>();
+    for (const target of officeDescendants(slide, "p:spTgt")) {
+      if (!officeDescendants(target, "p:charRg").next().done)
+        characterTargets.add(Number(officeAttribute(target, "spid")));
+    }
     const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
     const shapeIds = new Set<number>();
     for (const node of officeDescendants(tree, "p:cNvPr")) {
@@ -243,21 +279,39 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       shapeIds.add(shapeId);
     }
     const edits: OfficeEdit[] = [];
-    const titles: OfficeNode[] = [];
-    const bullets: OfficeNode[] = [];
+    let title = next.title || undefined;
+    let bullet = 0;
     for (const shape of tree.children) {
       if (shape.name !== "p:sp") continue;
-      const properties = officeChild(officeChild(shape, "p:nvSpPr"), "p:nvPr");
+      const nonVisual = officeChild(shape, "p:nvSpPr");
+      const properties = officeChild(nonVisual, "p:nvPr");
       const placeholders = properties.children.filter((child) => child.name === "p:ph");
       requireOffice(placeholders.length <= 1);
       const type = placeholders[0]?.attributes.get("type");
-      if (type === "title" || type === "ctrTitle") titles.push(...shapeText(shape));
-      if (type === "body") bullets.push(...shapeText(shape));
+      if (type !== "title" && type !== "ctrTitle" && type !== "body") continue;
+      const before = edits.length;
+      const body = officeChild(shape, "p:txBody");
+      // Default and level-specific list styles can supply links to runs with
+      // no explicit properties. Keep the runs separate if any level does.
+      const plainList = body.children.every(
+        (child) =>
+          child.name !== "a:lstStyle" ||
+          [...officeDescendants(child, "a:defRPr")].every(plainDrawingFormat),
+      );
+      for (const paragraph of shapeText(body)) {
+        const line = type === "body" ? next.bullets[bullet++] : title;
+        requireOffice(line !== undefined);
+        if (type !== "body") title = undefined;
+        editParagraph(paragraph, line, edits, plainList);
+      }
+      if (edits.length !== before) {
+        const shapeId = Number(officeAttribute(officeChild(nonVisual, "p:cNvPr"), "id"));
+        requireOffice(!characterTargets.has(shapeId));
+        for (const lock of officeDescendants(nonVisual, "a:spLocks"))
+          requireOffice(["0", "false"].includes(lock.attributes.get("noTextEdit") ?? "0"));
+      }
     }
-    requireOffice(titles.length === (next.title ? 1 : 0) && bullets.length === next.bullets.length);
-    if (titles[0]) editParagraph(titles[0], next.title, edits);
-    for (const [i, bullet] of bullets.entries())
-      editParagraph(bullet, next.bullets[i] ?? "", edits);
+    requireOffice(title === undefined && bullet === next.bullets.length);
     if (edits.length) repairWorkTransforms(tree, edits);
     file.edit(name, edits);
   }
