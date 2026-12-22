@@ -9,7 +9,12 @@ import {
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { bindFetchPort } from "./bindFetchPort";
-import { productFetchSession, renewProductSessionIfSpent } from "./productFetchSession";
+import {
+  productFetchSession,
+  registerProductFetch,
+  renewProductSessionIfSpent,
+} from "./productFetchSession";
+import type { RemoteSessionBridge } from "./remoteSessionBridge";
 
 /**
  * Dedicated client for `/api/host-control/update`. Kept on its own subpath
@@ -21,6 +26,8 @@ export interface HostUpdateClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
   readonly windowCapability: string;
+  /** The terminal supplies its own fetch port over the paired bridge. */
+  readonly bridge?: RemoteSessionBridge;
 }
 
 export interface HostUpdateClient {
@@ -47,6 +54,7 @@ export class HostUpdateClientError extends Error {
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export function createHostUpdateClient(options: HostUpdateClientOptions): HostUpdateClient {
+  if (options.bridge !== undefined) registerProductFetch(options.fetch, options.bridge);
   const resolvedFetch = bindFetchPort(options.fetch);
   let reviewedSession = productFetchSession(options.fetch);
 
@@ -58,7 +66,16 @@ export function createHostUpdateClient(options: HostUpdateClientOptions): HostUp
     // Renew before comparing the reviewed session. The transport also renews
     // on first use after sleep, which would otherwise move a start to a new session.
     const renewal = renewProductSessionIfSpent(options.fetch);
-    if (renewal !== undefined) await renewal;
+    if (renewal !== undefined) {
+      try {
+        await renewal;
+      } catch (error) {
+        if (options.bridge?.getState().kind === "unauthorized") {
+          throw new HostUpdateClientError("The paired session was refused.", 401);
+        }
+        throw error;
+      }
+    }
     const session = productFetchSession(options.fetch);
     const inspect = request.action === "inspect" && !forConfirmation;
     if (

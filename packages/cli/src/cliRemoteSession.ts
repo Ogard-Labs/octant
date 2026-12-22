@@ -214,6 +214,7 @@ export async function openAuthenticatedRemoteHostPort(
       updateClient: createHostUpdateClient({
         baseUrl: "http://127.0.0.1",
         fetch: productFetch,
+        bridge,
         windowCapability: "",
       }),
       close: () => bridge.disconnect(),

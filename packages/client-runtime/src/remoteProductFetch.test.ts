@@ -71,6 +71,40 @@ async function readyBridge(
 }
 
 describe("remote product fetch", () => {
+  it("keeps observing an update after the terminal session expires without transferring its offer", async () => {
+    const { bridge } = await readyBridge(() =>
+      Response.json({ hostKind: "headless", state: "running", fromVersion: "0.1.0" }),
+    );
+    const connection = bridge.connection();
+    const session = connection?.session();
+    if (!connection || !session) throw new Error("Expected a paired connection");
+    const requests = vi.spyOn(connection, "authenticatedFetch");
+    const paired = createRemoteProductFetch({ bridge });
+    // The terminal supplies its own fetch port over this bridge.
+    const client = createHostUpdateClient({
+      baseUrl: ORIGIN,
+      fetch: (input, init) => paired(input, init),
+      bridge,
+      windowCapability: "",
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse(session.idleExpiresAt) + 1);
+      const requestId = decodeHostAnswer(AggregateId)(TICKET_ID);
+      await expect(client.update({ action: "status", requestId })).resolves.toMatchObject({
+        state: "running",
+      });
+      expect(connection.session()).not.toBe(session);
+      await expect(client.inspect({ forConfirmation: true })).rejects.toMatchObject({
+        statusCode: 401,
+      });
+      expect(requests).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      bridge.disconnect();
+    }
+  });
+
   it("expires an update offer on renewal and lets the same client inspect again", async () => {
     const snapshot = {
       capabilities: {
