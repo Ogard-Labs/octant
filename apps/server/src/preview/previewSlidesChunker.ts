@@ -9,6 +9,7 @@ import {
   type PreviewSourceVersion,
   type PreviewTargetId,
 } from "@octant/contracts/previews";
+import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import { readWorkZip } from "../work/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
@@ -17,7 +18,6 @@ import {
 import { MAX_PREVIEW_CHUNK_TEXT_BYTES, MAX_PREVIEW_SLIDES } from "./previewFormatBudget";
 
 const decodeSequence = Schema.decodeUnknownSync(PreviewChunkSequence);
-const textDecoder = new TextDecoder("utf-8", { fatal: false });
 
 export interface SlidesChunkBudget {
   readonly maxSlides: number;
@@ -33,174 +33,103 @@ export interface ProduceSlidesChunksInput {
   readonly budget: SlidesChunkBudget;
   /** Pre-verified parsed slides from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedSlides;
+  readonly includeSpeakerNotes?: boolean;
 }
 
 export interface ParsedSlides {
   /** Slide text (title + body bullets joined with newlines) in order. */
   readonly slides: readonly string[];
+  readonly speakerNotes: ReadonlyMap<number, string>;
   readonly truncated: boolean;
 }
 
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
-}
-
-/**
- * Extract paragraph text from a slide shape's XML fragment. Collects all
- * `<a:t>...</a:t>` contents in document order and joins them per
- * paragraph with newlines.
- */
-function extractShapeText(shapeXml: string): string[] {
-  const paragraphs: string[] = [];
-  const paraRegex = /<a:p>([\s\S]*?)<\/a:p>/g;
-  let paraMatch: RegExpExecArray | null;
-  while ((paraMatch = paraRegex.exec(shapeXml)) !== null) {
-    const paraBody = paraMatch[1] ?? "";
-    const runRegex = /<a:t>([\s\S]*?)<\/a:t>/g;
-    let runMatch: RegExpExecArray | null;
-    let paraText = "";
-    while ((runMatch = runRegex.exec(paraBody)) !== null) {
-      paraText += unescapeXml(runMatch[1] ?? "");
-    }
-    if (paraText !== "") paragraphs.push(paraText);
-  }
-  return paragraphs;
-}
-
-/**
- * Parse a slide's XML into title and body bullet text. Splits the shape
- * tree into `<p:sp>` shapes, classifies each by its placeholder type, and
- * extracts text runs. Returns empty content when no title/body
- * placeholder is found.
- */
-function parseSlideXml(xml: string): {
-  readonly title: string;
-  readonly bullets: readonly string[];
-} {
+/** Shape order, including grouped shapes and table paragraphs. Notes use
+ * only body placeholders, never slide numbers, dates or footer fields. */
+function slideText(bytes: Uint8Array, notes: boolean): string {
   let title = "";
-  const bullets: string[] = [];
-  const shapeRegex = /<p:sp>([\s\S]*?)<\/p:sp>/g;
-  let shapeMatch: RegExpExecArray | null;
-  while ((shapeMatch = shapeRegex.exec(xml)) !== null) {
-    const shape = shapeMatch[1] ?? "";
-    const phMatch = /<p:ph\s+[^>]*type="([^"]*)"/.exec(shape);
-    const phType = phMatch?.[1];
-    const texts = extractShapeText(shape);
-    if (phType === "title" && texts.length > 0) {
-      title = texts[0] ?? "";
-    } else if (phType === "body") {
-      for (const text of texts) bullets.push(text);
-    } else if (phType === undefined) {
-      // Shapes without a placeholder (e.g. text boxes) still contribute
-      // body text so slide content is not silently dropped.
-      for (const text of texts) bullets.push(text);
-    }
-  }
-  return { title, bullets };
+  const lines: string[] = [];
+  let type: string | undefined;
+  let paragraph = "";
+  let insideShape = false;
+  visitOfficeXml(bytes, notes ? "p:notes" : "p:sld", {
+    open(name, attrs) {
+      if (name === "p:sp" || name === "p:graphicFrame") {
+        insideShape = true;
+        type = undefined;
+      }
+      if (name === "p:ph") type = attrs.get("type");
+      if (name === "a:p") paragraph = "";
+      if (name === "a:br") paragraph += "\n";
+    },
+    close(name, text) {
+      if (name === "p:sp" || name === "p:graphicFrame") insideShape = false;
+      if (!insideShape) return;
+      if (name === "a:t") paragraph += text;
+      if (name !== "a:p" || !paragraph || (notes && type !== "body")) return;
+      if (!title && (type === "title" || type === "ctrTitle")) title = paragraph;
+      else if (type !== "dt" && type !== "sldNum" && type !== "ftr") lines.push(paragraph);
+    },
+  });
+  return notes ? lines.join("\n") : [title, ...lines].join("\n");
 }
 
-/**
- * Resolve the ordered list of slide part paths from the presentation XML
- * and its rels. Falls back to filename-sort ordering of
- * `ppt/slides/slideN.xml` parts when the presentation or rels part is
- * missing.
- */
-function resolveSlideOrder(entries: Map<string, Uint8Array>): string[] | undefined {
-  const presData = entries.get("ppt/presentation.xml");
-  if (presData === undefined) return undefined;
-  const presXml = textDecoder.decode(presData);
-  const sldIdLstMatch = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(presXml);
-  if (sldIdLstMatch === null) return undefined;
-  const ridRegex = /r:id="([^"]*)"/g;
-  const rids: string[] = [];
-  let ridMatch: RegExpExecArray | null;
-  while ((ridMatch = ridRegex.exec(sldIdLstMatch[1] ?? "")) !== null) {
-    rids.push(ridMatch[1] ?? "");
+function resolveSlideOrder(entries: ReadonlyMap<string, Uint8Array>, limit: number): string[] {
+  const presentation = entries.get("ppt/presentation.xml");
+  if (!presentation) {
+    return [...entries.keys()]
+      .filter((path) => /^ppt\/slides\/slide\d+\.xml$/.test(path))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   }
-  if (rids.length === 0) return undefined;
-  const relsData = entries.get("ppt/_rels/presentation.xml.rels");
-  if (relsData === undefined) return undefined;
-  const relsXml = textDecoder.decode(relsData);
-  const relRegex = /<Relationship\s+([^>]*)\/?\s*>/g;
-  const relMap = new Map<string, string>();
-  let relMatch: RegExpExecArray | null;
-  while ((relMatch = relRegex.exec(relsXml)) !== null) {
-    const attributes = relMatch[1] ?? "";
-    const id = /(?:^|\s)Id="([^"]*)"/.exec(attributes)?.[1];
-    const target = /(?:^|\s)Target="([^"]*)"/.exec(attributes)?.[1];
-    if (id !== undefined && target !== undefined) relMap.set(id, target);
-  }
-  const paths: string[] = [];
-  for (const rid of rids) {
-    const target = relMap.get(rid);
-    if (target === undefined) return undefined;
-    paths.push(target.startsWith("ppt/") ? target : `ppt/${target}`);
-  }
-  return paths;
+  const paths = officeRelationships(entries, "ppt/presentation.xml", "slide");
+  const ordered = new Set<string>();
+  visitOfficeXml(presentation, "p:presentation", {
+    open(name, attrs, parent) {
+      if (name !== "p:sldId" || parent !== "p:sldIdLst" || ordered.size > limit) return;
+      const path = paths.get(attrs.get("r:id") ?? "");
+      if (!path || ordered.has(path)) throw new Error("Invalid slide relationship");
+      ordered.add(path);
+    },
+  });
+  return [...ordered];
 }
 
-/**
- * Parse a PPTX byte container into ordered slide text. Slide-level text
- * (title + body bullets) is extracted; transitions, media playback,
- * themes, and pixel-perfect layout are not preserved. A malformed
- * container returns `undefined`.
- */
 export function parseSlides(
   bytes: Uint8Array,
   budget: Pick<SlidesChunkBudget, "maxSlides" | "maxSlideTextBytes">,
 ): ParsedSlides | undefined {
-  let entries: Map<string, Uint8Array>;
   try {
-    entries = readWorkZip(bytes);
+    const entries = readWorkZip(bytes);
+    const paths = resolveSlideOrder(entries, budget.maxSlides);
+    if (!paths.length) return undefined;
+    const slides: string[] = [];
+    const speakerNotes = new Map<number, string>();
+    const seenNotes = new Set<string>();
+    let truncated = paths.length > budget.maxSlides;
+    for (const path of paths.slice(0, budget.maxSlides)) {
+      const data = entries.get(path);
+      if (!data) return undefined;
+      const text = slideText(data, false);
+      const visible = sliceUtf8AtByteBudget(text, budget.maxSlideTextBytes);
+      slides.push(visible);
+      truncated ||= visible !== text;
+      const links = officeRelationships(entries, path, "notesSlide");
+      const notePath = links.values().next().value;
+      if (links.size !== 1 || !notePath || seenNotes.has(notePath)) continue;
+      seenNotes.add(notePath);
+      const noteData = entries.get(notePath);
+      if (!noteData) continue;
+      const notes = slideText(noteData, true);
+      const bounded = sliceUtf8AtByteBudget(
+        notes,
+        budget.maxSlideTextBytes - Buffer.byteLength(visible),
+      );
+      if (bounded) speakerNotes.set(slides.length, bounded);
+      truncated ||= bounded !== notes;
+    }
+    return { slides, speakerNotes, truncated };
   } catch {
     return undefined;
   }
-  const orderedPaths = resolveSlideOrder(entries);
-  let slideXmls: string[];
-  if (orderedPaths !== undefined && orderedPaths.length > 0) {
-    slideXmls = [];
-    for (const path of orderedPaths) {
-      const data = entries.get(path);
-      if (data === undefined) return undefined;
-      slideXmls.push(textDecoder.decode(data));
-    }
-  } else {
-    const slidePattern = /^ppt\/slides\/slide(\d+)\.xml$/;
-    const found: Array<{ index: number; xml: string }> = [];
-    for (const [name, data] of entries) {
-      const match = slidePattern.exec(name);
-      if (match)
-        found.push({ index: Number.parseInt(match[1] ?? "0", 10), xml: textDecoder.decode(data) });
-    }
-    if (found.length === 0) return undefined;
-    found.sort((a, b) => a.index - b.index);
-    slideXmls = found.map((entry) => entry.xml);
-  }
-  const slides: string[] = [];
-  let truncated = false;
-  for (const xml of slideXmls) {
-    if (slides.length >= budget.maxSlides) {
-      truncated = true;
-      break;
-    }
-    const slide = parseSlideXml(xml);
-    const lines: string[] = [];
-    if (slide.title !== "") lines.push(slide.title);
-    for (const bullet of slide.bullets) lines.push(bullet);
-    const text = lines.join("\n");
-    if (Buffer.byteLength(text, "utf-8") > budget.maxSlideTextBytes) {
-      slides.push(sliceUtf8AtByteBudget(text, budget.maxSlideTextBytes));
-      truncated = true;
-    } else {
-      slides.push(text);
-    }
-  }
-  return { slides, truncated };
 }
 
 /**
@@ -251,23 +180,18 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
     const slideText = parsed.slides[slideIndex];
     if (slideText === undefined) continue;
     const slideNumber = slideIndex + 1;
-    const slideBytes = Buffer.byteLength(slideText, "utf-8");
-    if (renderCap !== undefined && renderedBytes + slideBytes > renderCap) {
-      const chunk = decodePreviewChunk({
-        chunkId: input.chunkId,
-        targetId: input.targetId,
-        sourceVersion: input.sourceVersion,
-        kind: "slides",
-        sequence: decodeSequence(sequence),
-        descriptor: { kind: "slides", slide: slideNumber },
-        payload: { kind: "slides", slideText: "" },
-        isFinal: true,
-      });
-      yield chunk;
-      return;
-    }
-    renderedBytes += slideBytes;
-    const isFinal = slideIndex === parsed.slides.length - 1 && !parsed.truncated;
+    const textBytes = Buffer.byteLength(slideText);
+    if (renderCap !== undefined && renderedBytes + textBytes > renderCap) return;
+    renderedBytes += textBytes;
+    // Never replace a readable slide with a blank just because notes do not fit.
+    const notes = input.includeSpeakerNotes ? parsed.speakerNotes.get(slideNumber) : undefined;
+    const speakerNotes =
+      notes && renderCap !== undefined
+        ? sliceUtf8AtByteBudget(notes, renderCap - renderedBytes)
+        : notes;
+    renderedBytes += Buffer.byteLength(speakerNotes ?? "");
+    const isFinal =
+      slideIndex === parsed.slides.length - 1 && !parsed.truncated && notes === speakerNotes;
     const chunk = decodePreviewChunk({
       chunkId: input.chunkId,
       targetId: input.targetId,
@@ -275,7 +199,7 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
       kind: "slides",
       sequence: decodeSequence(sequence),
       descriptor: { kind: "slides", slide: slideNumber },
-      payload: { kind: "slides", slideText },
+      payload: { kind: "slides", slideText, ...(speakerNotes ? { speakerNotes } : {}) },
       isFinal,
     });
     yield chunk;
@@ -286,13 +210,12 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
 function sliceUtf8AtByteBudget(text: string, budget: number): string {
   let total = 0;
   let i = 0;
-  while (i < text.length) {
-    const char = text[i];
-    if (char === undefined) break;
+  if (Buffer.byteLength(text) <= budget) return text;
+  for (const char of text) {
     const charBytes = Buffer.byteLength(char, "utf-8");
     if (total + charBytes > budget) break;
     total += charBytes;
-    i += 1;
+    i += char.length;
   }
   return text.slice(0, i);
 }

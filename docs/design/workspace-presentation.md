@@ -161,6 +161,14 @@ handoffs. The viewer and its fidelity notice stay visible. The document or
 grid scrolls within the available pane below its controls. See
 [Panes and content navigation](workspace.md#panes-and-content-navigation).
 
+In both Document and its full tab, keep the worksheet tabs and read-only
+formula bar above the scrolling grid. Show the selected address, value or
+formula and any stored result status. Wrap long expressions within a bounded
+area. Keep lettered columns and numbered rows visible while scrolling. Frame
+the selected cell in the accent and keep keyboard focus visible. For slides,
+show any speaker notes under their own heading below the slide text. Both
+views keep the limited-fidelity notice visible.
+
 ## Sidebar
 
 The desktop sidebar has one list for authorized ordinary threads. Its

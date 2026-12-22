@@ -1,6 +1,12 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { PreviewChunk, PreviewManifest, WorkbookCellValue } from "@octant/contracts/previews";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { Fragment, type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { indexToColumnLetters } from "@octant/domain";
+import type {
+  PreviewChunk,
+  PreviewManifest,
+  WorkbookCellDetail,
+  WorkbookCellValue,
+} from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { usePreviewGridCell } from "./usePreviewGridCell";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
@@ -14,6 +20,35 @@ function formatCell(cell: WorkbookCellValue): string {
   if (typeof cell === "boolean") return cell ? "TRUE" : "FALSE";
   if (typeof cell === "number") return Number.isFinite(cell) ? String(cell) : "";
   return cell;
+}
+
+function FormulaBar(props: {
+  readonly address: string;
+  readonly value: string;
+  readonly detail: WorkbookCellDetail | undefined;
+}) {
+  const { address, value, detail } = props;
+  const formula = detail?.formula;
+  const expression = formula === null ? "Formula unavailable" : formula ? "=" + formula : undefined;
+  let result: string | undefined;
+  if (detail?.result === "missing") result = "No cached result";
+  if (detail?.result === "cached") result = "Cached result " + (value || "(empty text)");
+  if (detail?.result === "error") result = (expression ? "Cached error " : "Cell error ") + value;
+  return (
+    <div role="status" aria-label="Formula bar" className="preview-workbook__formula">
+      <span className="preview-workbook__address">{address}</span>
+      <div
+        key={address}
+        className="preview-workbook__contents"
+        role="region"
+        aria-label={`Cell ${address} contents`}
+        tabIndex={0}
+      >
+        {expression ?? (result ? null : value || "Empty cell")}
+        {result ? <span data-result={detail?.result}>{result}</span> : null}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -42,24 +77,37 @@ export function WorkbookViewer(props: {
     () => rows.reduce((max, row) => Math.max(max, row.length), 0),
     [rows],
   );
-  const header = rows[0] ?? [];
-  const bodyRows = useMemo(() => rows.slice(1), [rows]);
+  const columns = useMemo(
+    () => Array.from({ length: columnCount }, (_, i) => indexToColumnLetters(i)),
+    [columnCount],
+  );
   const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
-    bodyRows.length,
+    rows.length,
     columnCount,
     sheet?.name,
   );
-  const virtualize = bodyRows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
+  const virtualize = rows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
   const virtualizer = useVirtualizer({
-    count: virtualize ? bodyRows.length : 0,
+    count: virtualize ? rows.length : 0,
     getScrollElement: () => panelRef.current,
     estimateSize: () => WORKBOOK_ROW_ESTIMATE_PX,
     overscan: 10,
+    // Keep the single tab stop mounted when the reader scrolls away from it.
+    rangeExtractor: (range) => {
+      const indices = defaultRangeExtractor(range);
+      if (
+        activeCell.row < rows.length &&
+        activeCell.row >= 0 &&
+        !indices.includes(activeCell.row)
+      ) {
+        indices.push(activeCell.row);
+        indices.sort((a, b) => a - b);
+      }
+      return indices;
+    },
   });
   const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
-  const firstItem = virtualItems[0];
   const lastItem = virtualItems[virtualItems.length - 1];
-  const useVirtualWindow = virtualize && firstItem !== undefined && lastItem !== undefined;
 
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;
@@ -69,14 +117,15 @@ export function WorkbookViewer(props: {
     );
     if (cell === null || cell === undefined) return;
     pendingFocusRef.current = undefined;
-    cell.focus();
-  }, [activeCell, safeActive, firstItem?.index, lastItem?.index]);
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeCell, safeActive, lastItem?.index, pendingFocusRef]);
 
   const moveFocus = (nextRow: number, nextCol: number) => {
-    const clampedRow = Math.max(-1, Math.min(bodyRows.length - 1, nextRow));
+    const clampedRow = Math.max(0, Math.min(rows.length - 1, nextRow));
     const clampedCol = Math.max(0, Math.min(Math.max(0, columnCount - 1), nextCol));
     pendingFocusRef.current = { row: clampedRow, col: clampedCol };
-    if (virtualize && clampedRow >= 0) {
+    if (virtualize && lastItem) {
       virtualizer.scrollToIndex(clampedRow, { align: "auto" });
     }
     setActiveCell({ row: clampedRow, col: clampedCol });
@@ -103,18 +152,18 @@ export function WorkbookViewer(props: {
         break;
       case "Home":
         event.preventDefault();
-        moveFocus(event.ctrlKey || event.metaKey ? -1 : activeCell.row, 0);
+        moveFocus(event.ctrlKey || event.metaKey ? 0 : activeCell.row, 0);
         break;
       case "End":
         event.preventDefault();
         moveFocus(
-          event.ctrlKey || event.metaKey ? bodyRows.length - 1 : activeCell.row,
+          event.ctrlKey || event.metaKey ? rows.length - 1 : activeCell.row,
           columnCount - 1,
         );
         break;
       case "PageDown":
         event.preventDefault();
-        moveFocus(Math.max(0, activeCell.row) + 10, activeCell.col);
+        moveFocus(activeCell.row + 10, activeCell.col);
         break;
       case "PageUp":
         event.preventDefault();
@@ -136,24 +185,47 @@ export function WorkbookViewer(props: {
     );
   }
 
-  const renderBodyRow = (row: ReadonlyArray<WorkbookCellValue>, r: number) => (
+  const selectedValue = formatCell(rows[activeCell.row]?.[activeCell.col] ?? "");
+  const selectedDetail = sheet?.details.get(`${activeCell.row}:${activeCell.col}`);
+  const renderBodyRow = (r: number) => (
     <tr
+      aria-rowindex={r + 2}
       data-index={virtualize ? r : undefined}
       key={r}
       ref={virtualize ? virtualizer.measureElement : undefined}
     >
-      {Array.from({ length: columnCount }, (_, c) => (
-        <td
-          data-cell-coord={`${String(r)}:${String(c)}`}
-          key={c}
-          onFocus={() => setActiveCell({ row: r, col: c })}
-          tabIndex={activeCell.row === r && activeCell.col === c ? 0 : -1}
-        >
-          {formatCell(row[c] ?? "")}
-        </td>
-      ))}
+      <th className="rownum" scope="row">
+        {r + 1}
+      </th>
+      {columns.map((letter, c) => {
+        const coord = `${r}:${c}`;
+        const detail = sheet?.details.get(coord);
+        const value = rows[r]?.[c];
+        const selected = activeCell.row === r && activeCell.col === c;
+        return (
+          <td
+            role="gridcell"
+            aria-selected={selected}
+            className={typeof value === "number" ? "num" : undefined}
+            data-result={detail?.result}
+            data-cell-coord={coord}
+            key={letter}
+            onFocus={() => setActiveCell({ row: r, col: c })}
+            tabIndex={selected ? 0 : -1}
+          >
+            {detail?.result === "missing" ? "No cached result" : formatCell(value ?? "")}
+          </td>
+        );
+      })}
     </tr>
   );
+
+  const spacer = (height: number) =>
+    height > 0 ? (
+      <tr aria-hidden="true">
+        <td colSpan={columnCount + 1} style={{ height, padding: 0, border: 0 }} />
+      </tr>
+    ) : null;
 
   return (
     <section className="preview-viewer" aria-label="Workbook preview">
@@ -184,68 +256,62 @@ export function WorkbookViewer(props: {
             </OctantTabsTab>
           ))}
         </OctantTabsList>
+        {columnCount > 0 && (
+          <FormulaBar
+            address={indexToColumnLetters(activeCell.col) + String(activeCell.row + 1)}
+            value={selectedValue}
+            detail={selectedDetail}
+          />
+        )}
         <OctantTabsPanel
           key={sheet?.name}
           className="preview-viewer__body preview-viewer__body--flush mt-0"
           ref={panelRef}
+          tabIndex={columnCount === 0 ? 0 : -1}
           value={safeActive}
         >
-          <table
-            aria-label={`${sheet?.name ?? "Worksheet"}`}
-            className="preview-table datatable"
-            onKeyDown={handleTableKeyDown}
-          >
-            <caption>
-              Worksheet {sheet?.name ?? ""}: {rows.length} rows, {columnCount} columns.
-            </caption>
-            <thead>
-              <tr>
-                {Array.from({ length: columnCount }, (_, c) => (
-                  <th
-                    data-cell-coord={`-1:${String(c)}`}
-                    key={c}
-                    onFocus={() => setActiveCell({ row: -1, col: c })}
-                    scope="col"
-                    tabIndex={activeCell.row === -1 && activeCell.col === c ? 0 : -1}
-                  >
-                    {formatCell(header[c] ?? "")}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {useVirtualWindow ? (
-                <>
-                  {firstItem.start > 0 ? (
-                    <tr aria-hidden="true">
-                      <td
-                        colSpan={Math.max(1, columnCount)}
-                        style={{ height: `${String(firstItem.start)}px`, padding: 0, border: 0 }}
-                      />
-                    </tr>
-                  ) : null}
-                  {virtualItems.map((item) => {
-                    const row = bodyRows[item.index];
-                    return row === undefined ? null : renderBodyRow(row, item.index);
-                  })}
-                  {virtualizer.getTotalSize() - lastItem.end > 0 ? (
-                    <tr aria-hidden="true">
-                      <td
-                        colSpan={Math.max(1, columnCount)}
-                        style={{
-                          height: `${String(virtualizer.getTotalSize() - lastItem.end)}px`,
-                          padding: 0,
-                          border: 0,
-                        }}
-                      />
-                    </tr>
-                  ) : null}
-                </>
-              ) : (
-                bodyRows.map(renderBodyRow)
-              )}
-            </tbody>
-          </table>
+          {columnCount === 0 ? (
+            <div role="status" className="preview-empty">
+              Empty worksheet.
+            </div>
+          ) : (
+            <table
+              role="grid"
+              aria-readonly="true"
+              aria-rowcount={rows.length + 1}
+              aria-label={`${sheet?.name ?? "Worksheet"}`}
+              className="preview-table datatable"
+              onKeyDown={handleTableKeyDown}
+            >
+              <thead>
+                <tr aria-rowindex={1}>
+                  <th className="rownum" aria-label="Row" scope="col" />
+                  {columns.map((letter) => (
+                    <th key={letter} scope="col">
+                      {letter}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {lastItem ? (
+                  <>
+                    {virtualItems.map((item, i) => (
+                      <Fragment key={item.index}>
+                        {spacer(item.start - (virtualItems[i - 1]?.end ?? 0))}
+                        {renderBodyRow(item.index)}
+                      </Fragment>
+                    ))}
+                    {spacer(virtualizer.getTotalSize() - lastItem.end)}
+                  </>
+                ) : virtualize ? (
+                  renderBodyRow(activeCell.row)
+                ) : (
+                  rows.map((_, index) => renderBodyRow(index))
+                )}
+              </tbody>
+            </table>
+          )}
         </OctantTabsPanel>
       </OctantTabs>
     </section>

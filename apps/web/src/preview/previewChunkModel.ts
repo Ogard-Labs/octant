@@ -1,4 +1,9 @@
-import type { PreviewChunk, PreviewDelimiter, WorkbookCellValue } from "@octant/contracts/previews";
+import type {
+  PreviewChunk,
+  PreviewDelimiter,
+  WorkbookCellDetail,
+  WorkbookCellValue,
+} from "@octant/contracts/previews";
 
 /**
  * Accumulated PDF view model: per-page extracted text in page order.
@@ -21,6 +26,7 @@ export interface TableViewModel {
 export interface WorkbookViewModel {
   readonly worksheets: ReadonlyArray<{
     readonly name: string;
+    readonly details: ReadonlyMap<string, WorkbookCellDetail>;
     readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   }>;
 }
@@ -36,7 +42,10 @@ export interface DocumentViewModel {
  * Accumulated slides view model: slide text in slide order.
  */
 export interface SlidesViewModel {
-  readonly slides: ReadonlyArray<string>;
+  readonly slides: ReadonlyArray<{
+    readonly slideText: string;
+    readonly speakerNotes?: string | undefined;
+  }>;
 }
 
 /**
@@ -89,17 +98,27 @@ export function buildTableViewModel(chunks: ReadonlyArray<PreviewChunk>): TableV
  * from the first chunk of each worksheet.
  */
 export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): WorkbookViewModel {
-  const worksheets = new Map<number, { name: string; rows: WorkbookCellValue[][] }>();
+  const worksheets = new Map<
+    number,
+    {
+      name: string;
+      rows: Array<readonly WorkbookCellValue[]>;
+      details: Map<string, WorkbookCellDetail>;
+    }
+  >();
   for (const chunk of chunks) {
     if (chunk.payload.kind !== "workbook") continue;
     if (chunk.descriptor.kind !== "workbook") continue;
     const index = chunk.descriptor.worksheet;
     let entry = worksheets.get(index);
     if (entry === undefined) {
-      entry = { name: chunk.payload.worksheetName, rows: [] };
+      entry = { name: chunk.payload.worksheetName, rows: [], details: new Map() };
       worksheets.set(index, entry);
     }
-    for (const row of chunk.payload.rows) entry.rows.push([...row]);
+    for (const row of chunk.payload.rows) entry.rows.push(row);
+    for (const detail of chunk.payload.cellDetails ?? []) {
+      entry.details.set(`${detail.row - 1}:${detail.column - 1}`, detail);
+    }
   }
   const ordered = [...worksheets.entries()].sort((a, b) => a[0] - b[0]).map(([, value]) => value);
   return { worksheets: ordered };
@@ -129,16 +148,16 @@ export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): Doc
  * descriptor.
  */
 export function buildSlidesViewModel(chunks: ReadonlyArray<PreviewChunk>): SlidesViewModel {
-  const slides = new Map<number, string>();
+  const slides = new Map<number, SlidesViewModel["slides"][number]>();
   let maxSlide = 0;
   for (const chunk of chunks) {
     if (chunk.payload.kind !== "slides") continue;
     if (chunk.descriptor.kind !== "slides") continue;
     const slide = chunk.descriptor.slide;
-    slides.set(slide, chunk.payload.slideText);
+    slides.set(slide, chunk.payload);
     if (slide > maxSlide) maxSlide = slide;
   }
-  const ordered: string[] = [];
-  for (let s = 1; s <= maxSlide; s += 1) ordered.push(slides.get(s) ?? "");
+  const ordered: SlidesViewModel["slides"][number][] = [];
+  for (let s = 1; s <= maxSlide; s += 1) ordered.push(slides.get(s) ?? { slideText: "" });
   return { slides: ordered };
 }

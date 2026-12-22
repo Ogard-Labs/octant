@@ -157,7 +157,7 @@ function fidelityFor(
       return {
         level: "limited",
         notice:
-          "Stored cell values and cached formula results only. Formula execution, macros, charts, and embedded objects are disabled.",
+          "Stored values only. Cached results may be out of date. Formulas and macros never run. Formatting and charts are omitted.",
       };
     case "document":
       return {
@@ -168,8 +168,7 @@ function fidelityFor(
     case "slides":
       return {
         level: "limited",
-        notice:
-          "Slide text only. Transitions, media playback, embedded objects, and pixel-perfect layout are not guaranteed.",
+        notice: "Text only. Layout, images, media and transitions are omitted.",
       };
     case "text":
     case "markdown":

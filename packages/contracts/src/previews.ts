@@ -323,10 +323,28 @@ const TablePayload = Schema.Struct({
 const WorkbookCellValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null]);
 export type WorkbookCellValue = typeof WorkbookCellValue.Type;
 
+// Sparse, one-based worksheet coordinates. A shared formula may have no
+// expression in this cell. A stored result never proves the calculation is current.
+const WorkbookCellCoordinates = { row: PositiveInt, column: PositiveInt };
+const WorkbookCellDetail = Schema.Union([
+  Schema.Struct({
+    ...WorkbookCellCoordinates,
+    result: Schema.Literals(["cached", "missing"]),
+    formula: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    ...WorkbookCellCoordinates,
+    result: Schema.Literal("error"),
+    formula: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+]);
+export type WorkbookCellDetail = typeof WorkbookCellDetail.Type;
+
 const WorkbookPayload = Schema.Struct({
   kind: Schema.Literal("workbook"),
   worksheetName: NonEmptyTrimmedString,
   rows: Schema.Array(Schema.Array(WorkbookCellValue)),
+  cellDetails: Schema.optional(Schema.Array(WorkbookCellDetail)),
 });
 
 const DocumentPayload = Schema.Struct({
@@ -337,6 +355,7 @@ const DocumentPayload = Schema.Struct({
 const SlidesPayload = Schema.Struct({
   kind: Schema.Literal("slides"),
   slideText: Schema.String,
+  speakerNotes: Schema.optional(Schema.String),
   renderedRef: Schema.optional(NonEmptyTrimmedString),
 });
 
