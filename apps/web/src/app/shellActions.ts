@@ -41,13 +41,12 @@ import type { Dispatch, SetStateAction } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
-import type { ThreadRestRow } from "./threadRestRowActions";
+import type { ThreadRestRow, ThreadRestOutcome } from "./threadRestRowActions";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";
-import type { ReviewActionOutcome } from "../review/ReviewPage";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
 import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
 import type { WrittenDocument } from "../shell/writtenDocuments";
@@ -314,7 +313,7 @@ export type ShellActions = {
   readonly openWrittenDocument: (document: WrittenDocument) => void;
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
   readonly pinChatThreadInPane: (threadId: string) => void;
-  readonly pinCodeThread: CodeController["pinThread"];
+  readonly pinCodeThread: (threadId: string, pinned: boolean) => void;
   readonly setCodeThreadPin: CodeController["setThreadPin"];
   readonly setChatThreadPin: ChatController["setThreadPin"];
   readonly pinCodeThreadInPane: (threadId: string) => void;
@@ -518,7 +517,7 @@ export type ShellActions = {
   readonly tryWorkRestCommand: (
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
-  ) => Promise<ReviewActionOutcome>;
+  ) => Promise<ThreadRestOutcome>;
   readonly updateSettings: ShellController["updateSettings"];
   readonly viewAllChatProjectThreads: NonNullable<
     WorkspaceViewProps["onViewAllChatProjectThreads"]

@@ -2,7 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { couldNotDo, couldNotLoadNotice } from "../shell/windowNotice";
@@ -30,7 +30,14 @@ export type ThreadRestChange =
 
 /** What the host did with one change: accepted it, or refused it in its own words. */
 export type ThreadRestOutcome =
-  | { readonly status: "ok" }
+  | {
+      readonly status: "ok";
+      /** A thread update answers at this version, even when the list has moved on. */
+      readonly version?: AggregateVersion;
+      readonly wasPinned?: boolean;
+      /** Some ways of marking Done leave the pin in place. */
+      readonly pinned?: true;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 /** The row a change was made from, read before the change is sent. */

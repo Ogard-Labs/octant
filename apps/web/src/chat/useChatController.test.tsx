@@ -1018,6 +1018,38 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.pinned).toBeUndefined());
   });
 
+  it("sends a pin Undo at the answered version even if another window changed the thread", async () => {
+    const listed = bootstrap().threads[0];
+    const execute = vi.fn<ChatClient["execute"]>(async () => {
+      throw new Error("The thread changed.");
+    });
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      thread: vi.fn(async () =>
+        decodeChatThreadView({ ...threadView(1), thread: { ...listed, version: 8 } }),
+      ),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, serverUrl: "http://127.0.0.1", windowCapability: capability }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const reads = vi.mocked(client.bootstrap).mock.calls.length;
+    await act(async () => {
+      expect(
+        await result.current.setThreadPin(threadId, false, threadView(1).thread.version),
+      ).toMatchObject({ status: "refused" });
+    });
+    expect(execute).toHaveBeenCalledExactlyOnceWith({
+      kind: "pin-chat-thread",
+      threadId,
+      expectedVersion: threadView(1).thread.version,
+      pinned: false,
+    });
+    expect(vi.mocked(client.bootstrap).mock.calls.length).toBeGreaterThan(reads);
+  });
+
   it("pins and archives the open thread with the version the host holds, and lists it as the host answers", async () => {
     const listed = bootstrap().threads[0];
     if (listed === undefined) throw new Error("The fixture lists no thread.");
@@ -1060,7 +1092,12 @@ describe("useChatController", () => {
     expect(row()?.pinned).toBeUndefined();
 
     await act(async () => {
-      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+      expect(await result.current.setThreadPin(threadId, true)).toEqual({
+        status: "ok",
+        version: 6,
+        pinned: true,
+        wasPinned: false,
+      });
     });
     expect(execute).toHaveBeenLastCalledWith({
       kind: "pin-chat-thread",
@@ -1135,7 +1172,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(row()?.unread).toBe(false));
 
     await act(async () => {
-      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+      expect(await result.current.setThreadPin(threadId, true)).toMatchObject({ status: "ok" });
     });
     // The list has since read the pin's position from the host, and the row
     // is pinned and still read.
@@ -1199,8 +1236,8 @@ describe("useChatController", () => {
     // One closure sends both, so no render falls between them.
     const controller = result.current;
     await act(async () => {
-      expect(await controller.reopenThread(threadId)).toEqual({ status: "ok" });
-      expect(await controller.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+      expect(await controller.reopenThread(threadId)).toMatchObject({ status: "ok" });
+      expect(await controller.setThreadPin(threadId, true)).toMatchObject({ status: "ok" });
     });
     const reads = navigation.mock.calls.length;
     await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(reads + 1));
@@ -1370,7 +1407,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(row()?.unread).toBe(false));
 
     await act(async () => {
-      expect(await result.current.setThreadPin(threadId, true)).toEqual({ status: "ok" });
+      expect(await result.current.setThreadPin(threadId, true)).toMatchObject({ status: "ok" });
     });
     await waitFor(() => expect(row()).toMatchObject({ pinned: true, unread: true }));
     expect(readCursorStore.isUnread(threadId, 9)).toBe(true);

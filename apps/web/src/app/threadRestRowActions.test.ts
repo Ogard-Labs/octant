@@ -1,3 +1,4 @@
+import { decodeAggregateVersion } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { couldNotDo } from "../shell/windowNotice";
@@ -7,6 +8,7 @@ import {
   runAsOneThreadRestBatch,
   threadRestRowActions,
   type ThreadRestUndoNotice,
+  type ThreadRestOutcome,
 } from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
 import { inverseThreadRestChange } from "./threadRestRun";
@@ -22,67 +24,36 @@ function shellActions() {
     const notice = threadRestUndoStore.current();
     if (notice !== undefined) offered.push(notice);
   });
+  const accepted = { status: "ok", version: decodeAggregateVersion(4) } as const;
   return {
     offered,
     archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
     restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    archiveCodeThread: vi.fn(
-      async (
-        _id: string,
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
-    ),
-    restoreCodeThread: vi.fn(
-      async (
-        _id: string,
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
-    ),
-    completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    reopenChatThread: vi.fn(async (_id: string, _options?: { readonly undoesSettle?: true }) => ({
-      status: "ok" as const,
-    })),
+    archiveCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
+    restoreCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
+    completeChatThread: vi.fn<ShellActions["completeChatThread"]>(async () => accepted),
+    reopenChatThread: vi.fn<ShellActions["reopenChatThread"]>(async () => accepted),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    completeCodeThread: vi.fn(
-      async (
-        _id: string,
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
-    ),
+    completeCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
     reopenCodeThread: vi.fn(
       async (
         _id: string,
         _options?: { readonly undoesSettle?: true },
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
+      ): Promise<ThreadRestOutcome> => accepted,
     ),
     snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadPin: vi.fn(
-      async (
-        _id: string,
-        _pinned: boolean,
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
+      async (_id: string, _pinned: boolean): Promise<ThreadRestOutcome> => accepted,
     ),
     setChatThreadPin: vi.fn(
-      async (
-        _id: string,
-        _pinned: boolean,
-      ): Promise<
-        { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
-      > => ({ status: "ok" }),
+      async (_id: string, _pinned: boolean): Promise<ThreadRestOutcome> => accepted,
     ),
     setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
-    tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => ({ status: "ok" })),
+    markCodeThreadDone: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
+    tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => accepted),
     setWindowNotice: vi.fn(),
     threadRestRow: vi.fn(
       (
@@ -127,7 +98,9 @@ describe("Undo after a sidebar state change", () => {
       ),
     );
     // One reopen, refused in the host's own words: nothing is sent again.
-    expect(shell.reopenCodeThread.mock.calls).toEqual([[CODE_ID, { undoesSettle: true }]]);
+    expect(shell.reopenCodeThread.mock.calls).toEqual([
+      [CODE_ID, { undoesSettle: true, expectedVersion: 4 }],
+    ]);
     // An Undo is itself a person's command, not a change that offers another Undo.
     expect(shell.offered).toHaveLength(1);
   });
@@ -139,13 +112,19 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { undoesSettle: true }),
+      expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, {
+        undoesSettle: true,
+        expectedVersion: 4,
+      }),
     );
     actions.chat.onCompleteThread?.(CHAT_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
     shell.offered[1]?.undo();
     await vi.waitFor(() =>
-      expect(shell.reopenChatThread).toHaveBeenCalledWith(CHAT_ID, { undoesSettle: true }),
+      expect(shell.reopenChatThread).toHaveBeenCalledWith(CHAT_ID, {
+        undoesSettle: true,
+        expectedVersion: 4,
+      }),
     );
     actions.work.onCompleteThread?.(WORK_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(3));
@@ -206,7 +185,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
     expect(shell.setCodeThreadPin.mock.calls).toEqual([
       [CODE_ID, true],
-      [CODE_ID, false],
+      [CODE_ID, false, 4],
     ]);
     const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map(
       (call) =>
@@ -255,11 +234,93 @@ describe("Undo after a sidebar state change", () => {
     shell.offered[0]?.undo();
     // Reopen is the host's only way to clear the Done mark, and it clears the
     // settlement too, so Undo settles the thread again after it.
-    await vi.waitFor(() => expect(shell.completeCodeThread).toHaveBeenCalledWith(CODE_ID));
-    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID);
+    await vi.waitFor(() => expect(shell.completeCodeThread).toHaveBeenCalledWith(CODE_ID, 4));
+    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { expectedVersion: 4 });
     expect(shell.reopenCodeThread.mock.invocationCallOrder[0]).toBeLessThan(
       shell.completeCodeThread.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it("restores the pin dropped by Mark done on an active Code thread at the reopen version", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
+    shell.markCodeThreadDone.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(8),
+    });
+    shell.reopenCodeThread.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(9),
+    });
+    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true, 9));
+    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { expectedVersion: 8 });
+    expect(shell.completeCodeThread).not.toHaveBeenCalled();
+  });
+
+  it("does not write an extra pin if Mark done kept the thread active and pinned", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
+    shell.reopenCodeThread.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(9),
+      pinned: true,
+    });
+    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(shell.setCodeThreadPin).not.toHaveBeenCalled();
+  });
+
+  it("restores the pin after undoing Reopen settles a pinned Chat thread", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({
+      title: "Draft",
+      pinned: true,
+      completedAt: "2026-11-25T10:00:00.000Z",
+    });
+    shell.reopenChatThread.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(10),
+    });
+    shell.completeChatThread.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(11),
+    });
+    threadRestRowActions(shell).chat.onReopenThread?.(CHAT_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 11));
+    expect(shell.completeChatThread).toHaveBeenCalledWith(CHAT_ID, 10);
+  });
+
+  it("stops Undo of Reopen when another device changes the Work thread", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({
+      title: "Report",
+      pinned: true,
+      completedAt: "2026-11-25T10:00:00.000Z",
+    });
+    shell.tryWorkRestCommand
+      .mockResolvedValueOnce({ status: "ok", version: decodeAggregateVersion(7) })
+      .mockResolvedValueOnce({ status: "refused", message: "Stale." });
+    threadRestRowActions(shell).work.onReopenThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Stale.")),
+    );
+    expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2);
+    expect(
+      shell.tryWorkRestCommand.mock.calls[1]?.[1](decodeAggregateVersion(8), {} as never),
+    ).toMatchObject({
+      kind: "complete-work-thread",
+      expectedVersion: 7,
+    });
   });
 
   it("puts back the pin of a settled, pinned thread when Mark done is undone", async () => {
@@ -272,7 +333,7 @@ describe("Undo after a sidebar state change", () => {
     threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true));
+    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true, 4));
     // Settle drops the pin, so the pin goes back only after it.
     expect(shell.completeCodeThread.mock.invocationCallOrder[0]).toBeLessThan(
       shell.setCodeThreadPin.mock.invocationCallOrder[0] ?? 0,
@@ -307,6 +368,83 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.offered).toHaveLength(0);
   });
 
+  it("binds pin Undo to the version each host command returned and skips an unchanged pin", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    shell.setChatThreadPin.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(11),
+      wasPinned: false,
+    });
+    shell.setCodeThreadPin.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(21),
+      wasPinned: true,
+    });
+    shell.tryWorkRestCommand.mockResolvedValueOnce({
+      status: "ok",
+      version: decodeAggregateVersion(31),
+      wasPinned: false,
+    });
+    runAsOneThreadRestBatch(() => {
+      actions.chat.onPinThread?.(CHAT_ID, true);
+      actions.code.onPinThread?.(CODE_ID, true);
+      actions.work.onPinThread?.(WORK_ID, true);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]?.title).toBe("Pinned 2");
+    expect(shell.offered[0]?.detail).toContain("inactivity");
+    shell.setChatThreadPin.mockResolvedValueOnce({ status: "refused", message: "Access revoked." });
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    expect(shell.setChatThreadPin).toHaveBeenLastCalledWith(CHAT_ID, false, 11);
+    expect(shell.setCodeThreadPin).toHaveBeenCalledTimes(1);
+    expect(
+      shell.tryWorkRestCommand.mock.calls[1]?.[1](decodeAggregateVersion(33), {} as never),
+    ).toMatchObject({ expectedVersion: 31, pinned: false });
+    expect(shell.setWindowNotice).toHaveBeenCalledWith(
+      couldNotDo("Controller foundation: Access revoked."),
+    );
+  });
+
+  it("stops a Settle Undo if the window switches computers during reopen", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
+    shell.reopenCodeThread.mockImplementationOnce(async () => {
+      threadRestUndoStore.retire();
+      return { status: "ok", version: decodeAggregateVersion(12) };
+    });
+    threadRestRowActions(shell).code.onCompleteThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(shell.setCodeThreadPin).not.toHaveBeenCalled();
+  });
+
+  it("uses the confirmed pin before a Settle, then the reopen version, and explains a partial Undo", async () => {
+    const shell = shellActions();
+    shell.tryWorkRestCommand
+      .mockResolvedValueOnce({ status: "ok", version: decodeAggregateVersion(11), wasPinned: true })
+      .mockResolvedValueOnce({ status: "ok", version: decodeAggregateVersion(12) })
+      .mockResolvedValueOnce({ status: "refused", message: "Stale." });
+    threadRestRowActions(shell).work.onCompleteThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNotDo("Reopened, but could not pin. Stale."),
+      ),
+    );
+    const sent = shell.tryWorkRestCommand.mock.calls
+      .slice(1)
+      .map(([, build]) => build(decodeAggregateVersion(20), {} as never));
+    expect(sent).toMatchObject([
+      { kind: "reopen-work-thread", expectedVersion: 11 },
+      { kind: "pin-work-thread", expectedVersion: 12 },
+    ]);
+  });
+
   it("pins a Chat and a Work thread through their own commands, with no refusal, and Undo unpins them", async () => {
     const shell = shellActions();
     const actions = threadRestRowActions(shell);
@@ -320,7 +458,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
     expect(shell.setChatThreadPin.mock.calls).toEqual([
       [CHAT_ID, true],
-      [CHAT_ID, false],
+      [CHAT_ID, false, 4],
     ]);
     const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
       call[1](4 as never, { title: "Quarterly report" } as never),
@@ -341,7 +479,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
 
     for (const notice of shell.offered) notice.undo();
-    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true));
+    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 4));
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(3));
     // Reopen first: the pin goes back onto a thread that is in play again.
     expect(shell.reopenChatThread.mock.invocationCallOrder[0]).toBeLessThan(
@@ -389,7 +527,7 @@ describe("Undo after a sidebar state change", () => {
     expect(undo?.(7 as never, { title: "Quarterly report" } as never)).toEqual({
       kind: "confirm-work-thread-completion",
       threadId: WORK_ID,
-      expectedVersion: 7,
+      expectedVersion: 4,
       deliveryTarget: "Quarterly report",
     });
   });
@@ -430,7 +568,7 @@ describe("Undo after one change to several selected threads", () => {
     shell.completeCodeThread.mockImplementation(async (id: string) =>
       id === refusedId
         ? { status: "refused" as const, message: "It is waiting on you." }
-        : { status: "ok" as const },
+        : { status: "ok" as const, version: decodeAggregateVersion(3) },
     );
     const code = threadRestRowActions(shell).code;
     runAsOneThreadRestBatch(() => {
@@ -443,7 +581,7 @@ describe("Undo after one change to several selected threads", () => {
     expect(shell.offered[0]?.detail).toContain("Thread 3: It is waiting on you.");
 
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(pinnedId, true));
+    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(pinnedId, true, 4));
     expect(shell.reopenCodeThread.mock.calls.map(([id]) => id)).toEqual(
       ids.filter((id) => id !== refusedId),
     );
@@ -463,18 +601,21 @@ describe("Undo after one change to several selected threads", () => {
       actions.work.onPinThread?.(WORK_ID, true);
     });
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    expect(shell.offered[0]).toMatchObject({ title: "Pinned 3", detail: "3 threads" });
+    expect(shell.offered[0]).toMatchObject({
+      title: "Pinned 3",
+      detail: "Pinned threads won’t settle from inactivity.",
+    });
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
 
     shell.offered[0]?.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
     expect(shell.setCodeThreadPin.mock.calls).toEqual([
       [CODE_ID, true],
-      [CODE_ID, false],
+      [CODE_ID, false, 4],
     ]);
     expect(shell.setChatThreadPin.mock.calls).toEqual([
       [CHAT_ID, true],
-      [CHAT_ID, false],
+      [CHAT_ID, false, 4],
     ]);
     const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
       call[1](4 as never, { title: "Quarterly report" } as never),

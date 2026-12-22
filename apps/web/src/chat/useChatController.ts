@@ -1,3 +1,4 @@
+import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import type { ThreadUsageLimited } from "@octant/contracts";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
@@ -69,9 +70,7 @@ import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
-export type ChatThreadRestOutcome =
-  | { readonly status: "ok" }
-  | { readonly status: "refused"; readonly message: string };
+export type ChatThreadRestOutcome = ThreadRestOutcome;
 
 /**
  * The longest a dropped stream waits before trying the host again. Long enough
@@ -1937,38 +1936,55 @@ export function useChatController(options: ChatControllerOptions) {
         current.lastSequence <= heard &&
         navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
       const thread = current?.thread ?? listed;
-      const result = await execute(command(thread.version, thread));
+      const request = command(thread.version, thread);
+      const tracksPin =
+        request.kind === "pin-chat-thread" ||
+        request.kind === "complete-chat-thread" ||
+        request.kind === "reopen-chat-thread";
+      const result = await execute(request);
       if (result !== undefined) {
         if (result.kind === "thread-updated") {
           foldThread(result.thread);
           // An archived row is read through its Archive too, so its Restore
           // finds it read and brings it back read.
           if (wasRead) await keepRead(threadId, result.thread.version);
+          if (tracksPin) {
+            return {
+              status: "ok",
+              version: result.thread.version,
+              ...(result.thread.pinned ? { pinned: true as const } : {}),
+              wasPinned: thread.pinned === true,
+            };
+          }
         }
         return { status: "ok" };
       }
+      if (tracksPin) void loadBootstrap();
       return {
         status: "refused",
         message: lastExecuteError.current ?? "This computer could not change this thread.",
       };
     },
-    [bootstrap, client, execute, foldThread, keepRead],
+    [bootstrap, client, execute, foldThread, keepRead, loadBootstrap],
   );
   const completeThread = useCallback(
-    (threadId: ChatThreadId) =>
+    (threadId: ChatThreadId, undoVersion?: ChatThread["version"]) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "complete-chat-thread",
         threadId,
-        expectedVersion,
+        expectedVersion: undoVersion ?? expectedVersion,
       })),
     [restCommand],
   );
   const reopenThread = useCallback(
-    (threadId: ChatThreadId, options?: { readonly undoesSettle?: true }) =>
+    (
+      threadId: ChatThreadId,
+      options?: { readonly undoesSettle?: true; readonly expectedVersion?: ChatThread["version"] },
+    ) =>
       restCommand(threadId, (expectedVersion, thread) => ({
         kind: "reopen-chat-thread",
         threadId,
-        expectedVersion,
+        expectedVersion: options?.expectedVersion ?? expectedVersion,
         // Marked only where the host recorded the Settle; see reopenMayMarkSettleUndo.
         ...(options?.undoesSettle === true && reopenMayMarkSettleUndo(thread)
           ? { undoesSettle: true as const }
@@ -1997,11 +2013,11 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** A sidebar pin from a row, which has nowhere else to show a refusal. */
   const setThreadPin = useCallback(
-    (threadId: ChatThreadId, pinned: boolean) =>
+    (threadId: ChatThreadId, pinned: boolean, undoVersion?: ChatThread["version"]) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "pin-chat-thread",
         threadId,
-        expectedVersion,
+        expectedVersion: undoVersion ?? expectedVersion,
         pinned,
       })),
     [restCommand],

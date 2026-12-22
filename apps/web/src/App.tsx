@@ -173,7 +173,11 @@ import {
 import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
-import { restoreArchivedThread, threadRestRowActions } from "./app/threadRestRowActions";
+import {
+  restoreArchivedThread,
+  threadRestRowActions,
+  type ThreadRestOutcome,
+} from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
 import type {
   DesktopContinuation,
@@ -792,7 +796,6 @@ import type {
 } from "./home/runningServices";
 import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
-import type { ReviewActionOutcome } from "./review/ReviewPage";
 import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
 import {
   repositoryCatalogueCardCapability,
@@ -8365,7 +8368,8 @@ function LaunchedShell(
       openWrittenDocument,
       persistBottomPanelPresentation,
       pinChatThreadInPane,
-      pinCodeThread: codeController.pinThread,
+      pinCodeThread: (threadId, pinned) =>
+        threadRestRowActions(actions).code.onPinThread?.(threadId, pinned),
       setCodeThreadPin: codeController.setThreadPin,
       setChatThreadPin: chatController.setThreadPin,
       pinCodeThreadInPane,
@@ -9629,7 +9633,7 @@ function LaunchedShell(
   async function tryWorkRestCommand(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
-  ): Promise<ReviewActionOutcome> {
+  ): Promise<ThreadRestOutcome> {
     // The thread as the list or this window's last answer holds it, whichever
     // is newer: a second command of one chain is sent before the first one's
     // answer has rendered. An archived thread is in neither; the host has it.
@@ -9641,11 +9645,18 @@ function LaunchedShell(
     }
     try {
       const result = await workThreadClient.execute(command(thread.version, thread));
-      if (
-        "kind" in result &&
-        (result.kind === "thread-updated" || result.kind === "thread-completion-confirmed")
-      ) {
+      if (!("kind" in result)) {
+        void workNavigation.refresh();
+        return { status: "refused", message: result.message };
+      }
+      if (result.kind === "thread-updated" || result.kind === "thread-completion-confirmed") {
         workNavigation.applyThread(result.thread);
+        return {
+          status: "ok",
+          version: result.thread.version,
+          ...(result.thread.pinned ? { pinned: true as const } : {}),
+          wasPinned: thread.pinned === true,
+        };
       }
       return { status: "ok" };
     } catch (error) {
