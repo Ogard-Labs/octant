@@ -69,21 +69,29 @@ describe("offlineStoreRestore", () => {
     expect(verified).toEqual({ migrationVersion: 3, journalHead: 12 });
   });
 
-  it("refuses a corrupt backup without modifying the live store", async () => {
-    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-cli-restore-"));
-    roots.push(dataDirectory);
-    const databasePath = join(dataDirectory, "octant.sqlite3");
-    const backupPath = join(dataDirectory, "octant.sqlite3.backup-corrupt");
+  it.each(["corrupt", "empty", "-wal", "-journal"])(
+    "refuses an unusable snapshot (%s) without modifying the live store",
+    async (fault) => {
+      const dataDirectory = mkdtempSync(join(tmpdir(), "octant-cli-restore-"));
+      roots.push(dataDirectory);
+      const databasePath = join(dataDirectory, "octant.sqlite3");
+      const backupPath = join(dataDirectory, "octant.sqlite3.backup-corrupt");
 
-    createStoreFixture(databasePath, { migrationVersion: 4, journalHead: 15 });
-    const beforeBytes = readFileSync(databasePath);
-    writeFileSync(backupPath, "not a sqlite database");
+      createStoreFixture(databasePath, { migrationVersion: 4, journalHead: 15 });
+      const beforeBytes = readFileSync(databasePath);
+      if (fault === "corrupt" || fault === "empty") {
+        writeFileSync(backupPath, fault === "corrupt" ? "not a sqlite database" : "");
+      } else {
+        createStoreFixture(backupPath, { migrationVersion: 3, journalHead: 12 });
+        writeFileSync(`${backupPath}${fault}`, "sidecar");
+      }
 
-    await expect(
-      restoreOfflineStoreBackup({ dataDirectory, databasePath, backupPath }),
-    ).rejects.toBeInstanceOf(OfflineStoreRestoreError);
-    expect(readFileSync(databasePath)).toEqual(beforeBytes);
-  });
+      await expect(
+        restoreOfflineStoreBackup({ dataDirectory, databasePath, backupPath }),
+      ).rejects.toBeInstanceOf(OfflineStoreRestoreError);
+      expect(readFileSync(databasePath)).toEqual(beforeBytes);
+    },
+  );
 
   it("refuses a backup outside the data directory or behind a symbolic link", async () => {
     const outer = mkdtempSync(join(tmpdir(), "octant-cli-restore-outer-"));

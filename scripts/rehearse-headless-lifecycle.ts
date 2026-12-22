@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -17,6 +17,13 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 
+import {
+  createReleaseFeedVerifier,
+  decodeHeadlessArtifactManifest,
+  encodeHeadlessArtifactSignature,
+  signHeadlessArtifactManifest,
+} from "@octant/host-runtime";
+import { rehearseUpgradeRecovery } from "./rehearse-headless-recovery";
 import { installerPath } from "./headless-installer-tools";
 
 const execFileAsync = promisify(execFile);
@@ -89,17 +96,16 @@ function tarHeader(name: string, size: number, typeFlag: "0" | "5", mode: string
   return header;
 }
 
-function makeFixtureArtifact(input: {
+interface FixtureBuild {
   readonly version: string;
   readonly target: string;
   readonly ring: "stable" | "candidate" | "preview";
   readonly storeVersion: number;
-  readonly baseUrl: string;
-  readonly privateKeyPem: string;
-  readonly tamperTar?: boolean;
-}) {
+  readonly privateKey: KeyObject;
+}
+
+function makeFixtureFiles(input: FixtureBuild) {
   const [platform, arch] = input.target.split("-") as [string, string];
-  const prefix = `octant-${input.version}-${input.target}`;
   const cliScript = Buffer.from(
     [
       "#!/bin/sh",
@@ -210,13 +216,25 @@ function makeFixtureArtifact(input: {
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest), "utf8");
   const sigBytes = Buffer.from(
-    JSON.stringify({
-      schemaVersion: 1,
-      ring: input.ring,
-      signature: sign(null, manifestBytes, input.privateKeyPem).toString("base64"),
-    }),
-    "utf8",
+    encodeHeadlessArtifactSignature(
+      signHeadlessArtifactManifest(
+        decodeHeadlessArtifactManifest(manifestBytes.toString("utf8")),
+        input.ring,
+        input.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
+      ),
+    ),
   );
+  return [
+    ...files,
+    { rel: "octant-artifact.json", data: manifestBytes, mode: "0000644" },
+    { rel: "octant-artifact.sig", data: sigBytes, mode: "0000644" },
+  ];
+}
+
+function makeFixtureArtifact(
+  input: FixtureBuild & { readonly baseUrl: string; readonly tamperTar?: boolean },
+) {
+  const prefix = `octant-${input.version}-${input.target}`;
   const blocks: Buffer[] = [tarHeader(`${prefix}/`, 0, "5", "0000755")];
   for (const d of ["bin", "server", "web", "native", "migrations", "templates", "runtime"]) {
     blocks.push(tarHeader(`${prefix}/${d}/`, 0, "5", "0000755"));
@@ -227,9 +245,7 @@ function makeFixtureArtifact(input: {
     const pad = (512 - (data.byteLength % 512)) % 512;
     if (pad > 0) blocks.push(Buffer.alloc(pad, 0));
   };
-  for (const f of files) add(f.rel, f.data, f.mode);
-  add("octant-artifact.json", manifestBytes, "0000644");
-  add("octant-artifact.sig", sigBytes, "0000644");
+  for (const f of makeFixtureFiles(input)) add(f.rel, f.data, f.mode);
   blocks.push(Buffer.alloc(1024, 0));
   const tarBytes = gzipSync(Buffer.concat(blocks));
   const sha256 = createHash("sha256").update(tarBytes).digest("hex");
@@ -249,10 +265,44 @@ function makeFixtureArtifact(input: {
     signature: sign(
       null,
       Buffer.from(canonicalReleaseJson(release), "utf8"),
-      input.privateKeyPem,
+      input.privateKey,
     ).toString("base64"),
   });
   return { servedTar, listing };
+}
+
+function fixtureKeys() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pubBase64 = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  return { privateKey, pubBase64 };
+}
+
+function writeFixture(root: string, input: FixtureBuild) {
+  const source = join(root, input.version);
+  for (const file of makeFixtureFiles(input)) {
+    const path = join(source, file.rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, file.data, { mode: parseInt(file.mode, 8) });
+  }
+  return source;
+}
+
+function scenarioChecks(results: ScenarioResult[]) {
+  return async (
+    name: string,
+    detail: string,
+    test: () => Promise<boolean>,
+    mode: ScenarioResult["mode"] = "native",
+  ) => {
+    // Only emit fixed descriptions and verdicts, never raw installer output or file paths.
+    const passed = await test().catch(() => false);
+    results.push({
+      name,
+      status: passed ? "passed" : "failed",
+      mode,
+      detail: passed ? detail : `Expected ${detail}`,
+    });
+  };
 }
 
 async function main() {
@@ -265,13 +315,73 @@ async function main() {
   }
   const work = mkdtempSync(join(tmpdir(), "octant-rehearsal-"));
   const results: ScenarioResult[] = [];
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const pubBase64 = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-  const privPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-  const roguePriv = generateKeyPairSync("ed25519")
-    .privateKey.export({ type: "pkcs8", format: "pem" })
-    .toString();
+  const offline = process.argv.includes("--offline-recovery");
+  try {
+    const { privateKey, pubBase64 } = fixtureKeys();
+    const check = scenarioChecks(results);
+    const verifier = createReleaseFeedVerifier({ stable: [pubBase64], candidate: [], preview: [] });
+    for (const [name, detail] of [
+      [
+        "unhealthy-candidate",
+        "0.1.0 ready after 0.2.0 failed, identity and journal intact without restore",
+      ],
+      [
+        "unhealthy-after-migration",
+        "0.1.0 ready after 0.2.0 failed, identity and journal restored",
+      ],
+      [
+        "unusable-migration-backup",
+        "0.2.0 stopped for recovery, migrated identity and journal intact",
+      ],
+    ] as const) {
+      const root = join(work, name);
+      await check(
+        name,
+        detail,
+        async () => {
+          await rehearseUpgradeRecovery({
+            root,
+            fault: name,
+            verifier,
+            writeArtifact: (version, storeVersion) =>
+              writeFixture(root, { version, storeVersion, target, ring: "stable", privateKey }),
+          });
+          return true;
+        },
+        "simulated",
+      );
+    }
+    if (!offline) await rehearseInstaller(work, target, results);
+    const summary = {
+      schemaVersion: 1,
+      recordedAt: new Date().toISOString(),
+      platform: process.platform,
+      arch: process.arch,
+      target,
+      installer: offline
+        ? "offline upgrade coordinator with signed fixtures"
+        : "shell with signed fixture CLI and loopback HTTPS",
+      passed: results.filter((r) => r.status === "passed").length,
+      failed: results.filter((r) => r.status === "failed").length,
+      skipped: results.filter((r) => r.status === "skipped").length,
+      results,
+    };
+    const json = `${JSON.stringify(summary, null, 2)}\n`;
+    if (outPath !== undefined) {
+      mkdirSync(dirname(resolve(outPath)), { recursive: true });
+      writeFileSync(resolve(outPath), json, "utf8");
+    }
+    process.stdout.write(json);
+    if (summary.failed > 0) process.exitCode = 1;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
 
+async function rehearseInstaller(work: string, target: string, results: ScenarioResult[]) {
+  const check = scenarioChecks(results);
+  const { privateKey, pubBase64 } = fixtureKeys();
+  const roguePriv = generateKeyPairSync("ed25519").privateKey;
   let currentVersion = "0.1.0";
   type Fault = "offline-feed" | "offline-archive" | "signature" | "digest" | "space" | "owner";
   let fault: Fault | undefined;
@@ -296,7 +406,7 @@ async function main() {
       ring: "stable",
       storeVersion: 1,
       baseUrl,
-      privateKeyPem: fault === "signature" ? roguePriv : privPem,
+      privateKey: fault === "signature" ? roguePriv : privateKey,
       tamperTar: fault === "digest",
     });
     res.writeHead(200, { "content-type": listing ? "application/json" : "application/gzip" });
@@ -392,17 +502,6 @@ async function main() {
         reply.target === target
       );
     };
-    const check = async (
-      name: string,
-      detail: string,
-      test: () => Promise<boolean>,
-      mode: ScenarioResult["mode"] = "native",
-    ) => {
-      // Only emit fixed descriptions and verdicts, never raw installer output or file paths.
-      const passed = await test().catch(() => false);
-      results.push({ name, status: passed ? "passed" : "failed", mode, detail });
-    };
-
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     writeFileSync(sentinel, "keep-me");
     const intact = async (version: string) => {
@@ -512,29 +611,8 @@ async function main() {
       mode: "maintainer",
       detail: "Requires a published signed release and physical iOS/Android device.",
     });
-
-    const summary = {
-      schemaVersion: 1,
-      recordedAt: new Date().toISOString(),
-      platform: process.platform,
-      arch: process.arch,
-      target,
-      installer: "shell with signed fixture CLI and loopback HTTPS",
-      passed: results.filter((r) => r.status === "passed").length,
-      failed: results.filter((r) => r.status === "failed").length,
-      skipped: results.filter((r) => r.status === "skipped").length,
-      results,
-    };
-    const json = `${JSON.stringify(summary, null, 2)}\n`;
-    if (outPath !== undefined) {
-      mkdirSync(dirname(resolve(outPath)), { recursive: true });
-      writeFileSync(resolve(outPath), json, "utf8");
-    }
-    process.stdout.write(json);
-    if (summary.failed > 0) process.exitCode = 1;
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
-    rmSync(work, { recursive: true, force: true });
   }
 }
 

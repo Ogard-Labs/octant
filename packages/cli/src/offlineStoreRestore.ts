@@ -8,6 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 /**
  * Offline SQLite store backup verification and atomic restore for the CLI
@@ -105,7 +106,15 @@ function numberValue(row: unknown): number {
 async function openRuntimeInspector(path: string): Promise<ReadOnlySqliteInspector> {
   if (process.versions.bun !== undefined) {
     const bunSqlite = await import("bun:sqlite");
-    const db = new bunSqlite.Database(path, { readonly: true });
+    // A verified snapshot can retain WAL mode without its temporary sidecars.
+    // Inspect exactly the standalone file we copy. Some SQLite builds otherwise
+    // try to open the absent WAL even on a read-only connection.
+    const uri = pathToFileURL(path);
+    uri.searchParams.set("immutable", "1");
+    const db = new bunSqlite.Database(
+      uri.href,
+      bunSqlite.constants.SQLITE_OPEN_READONLY | bunSqlite.constants.SQLITE_OPEN_URI,
+    );
     return {
       integrityCheck: () => {
         const rows = db.query<Record<string, unknown>, []>("PRAGMA integrity_check").all();
@@ -188,6 +197,20 @@ export async function verifyOfflineStoreBackup(input: {
   const open = input.openInspector ?? openRuntimeInspector;
   let inspector: ReadOnlySqliteInspector | undefined;
   try {
+    // SQLite accepts zero bytes as a new database. A completed VACUUM INTO
+    // always has a header, and the restore copies no pending journal frames.
+    if (
+      statSync(input.backupPath).size === 0 ||
+      ["-wal", "-journal"].some((suffix) => {
+        const sidecar = lstatSync(input.backupPath + suffix, { throwIfNoEntry: false });
+        return sidecar !== undefined && (!sidecar.isFile() || sidecar.size > 0);
+      })
+    ) {
+      throw new OfflineStoreRestoreError(
+        "unreadable",
+        "The store backup is not a standalone snapshot.",
+      );
+    }
     inspector = await open(input.backupPath);
     if (inspector.integrityCheck() !== "ok") {
       throw new OfflineStoreRestoreError(

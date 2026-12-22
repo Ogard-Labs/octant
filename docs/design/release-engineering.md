@@ -153,8 +153,14 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     running. After the swap, failed health polls stop the unhealthy candidate;
     when the store was migrated, the CLI verifies and atomically restores the
     pre-upgrade SQLite backup offline under exclusive maintenance ownership
-    before switching `current` back and restarting the previous build. If
-    restore fails, Octant stays stopped and reports recovery-required clearly.
+    before switching `current` back and restarting the previous build. The
+    snapshot must stand alone. A WAL-mode header is valid without sidecars,
+    but an empty file or a nonempty WAL or rollback journal beside the backup
+    makes the restore unsafe. Copying just the main file could lose events.
+    If restore fails, Octant stays stopped and reports recovery-required.
+    The CLI tells the operator to preserve the data directory, avoid any
+    rejected backup and recover offline with a verified backup for this host
+    and the previous version before restarting.
     The runner writes an atomic result file (`host-update-result.json`) in the
     host's state directory; whichever version starts next journals the terminal
     `host-update.step@1` outcome and serves it on `status`. The host data map
@@ -482,7 +488,15 @@ Nightly (`preview`).
   archive outages, and simulated low disk space. Each refusal must match its
   expected code and request sequence. A successful retry must switch the
   launcher, preserve the data sentinel and leave the first CLI runnable.
-  The fixture CLI does not exercise service health, migrations or reboot.
-  Live checks stay separate from the automated results. It runs on ready PRs
-  changing the installer, rehearsal, artifact packaging, signing or release
-  workflow and on manual dispatch.
+  The workflow runs on manual dispatch and on ready PRs changing the installer,
+  rehearsal, upgrade and backup code, packaging, signing or release workflow.
+- Run `bun scripts/rehearse-headless-lifecycle.ts --offline-recovery` for just
+  the simulated recovery cases, without a listener. The full matrix includes
+  these cases too. Each uses signed fixtures, the CLI upgrade coordinator and
+  an isolated SQLite store. A simulated service fails health with and without
+  applying the latest migration. The previous build must reopen the original
+  schema, pass integrity checks and replay the same events with the same host
+  identity. After a migration this requires the verified pre-upgrade backup.
+  Corrupting that backup must leave the migrated store intact and Octant
+  stopped for recovery. Only fixed descriptions and verdicts enter the matrix.
+  Native service health, reboot and live pairing still need separate evidence.
