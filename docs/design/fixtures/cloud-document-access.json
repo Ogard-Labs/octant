@@ -1,0 +1,124 @@
+{
+  "google": {
+    "metadata": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": { "name": "Octant", "version": "1.0.0" },
+      "io.modelcontextprotocol/clientCapabilities": { "elicitation": { "form": {} } }
+    },
+    "posts": [
+      {
+        "id": 1,
+        "method": "server/discover",
+        "params": {},
+        "headers": { "Mcp-Method": "server/discover" }
+      },
+      {
+        "id": 2,
+        "method": "tools/list",
+        "params": {},
+        "headers": { "Mcp-Method": "tools/list" },
+        "result": { "tools": [], "nextCursor": "page-2" }
+      },
+      {
+        "id": 3,
+        "method": "tools/list",
+        "params": { "cursor": "page-2" },
+        "headers": { "Mcp-Method": "tools/list" },
+        "result": { "tools": [{ "name": "fixture_edit", "inputSchema": { "type": "object" } }] }
+      },
+      {
+        "id": 4,
+        "method": "tools/call",
+        "params": { "name": "fixture_edit", "arguments": { "item": "doc-A", "revision": "v1" } },
+        "headers": { "Mcp-Method": "tools/call", "Mcp-Name": "fixture_edit" },
+        "result": {
+          "resultType": "input_required",
+          "requestState": "fixture-state",
+          "inputRequests": {
+            "approval_choice": {
+              "method": "elicitation/create",
+              "params": {
+                "mode": "form",
+                "message": "Apply the example edit?",
+                "requestedSchema": {
+                  "type": "object",
+                  "required": ["approval_choice"],
+                  "properties": {
+                    "approval_choice": {
+                      "type": "string",
+                      "title": "Edit doc-A",
+                      "enum": ["ALLOW_ONCE", "DENY_ONCE"],
+                      "enumNames": ["Allow once", "Deny once"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "fixture_edit",
+          "arguments": { "item": "doc-A", "revision": "v1" },
+          "requestState": "fixture-state",
+          "inputResponses": {
+            "approval_choice": {
+              "action": "accept",
+              "content": { "approval_choice": "ALLOW_ONCE" }
+            }
+          }
+        },
+        "headers": { "Mcp-Method": "tools/call", "Mcp-Name": "fixture_edit" }
+      },
+      {
+        "method": "notifications/cancelled",
+        "params": { "requestId": 5, "reason": "The request was stopped." },
+        "headers": { "Mcp-Method": "notifications/cancelled" }
+      }
+    ],
+    "outcome": "unconfirmed"
+  },
+  "graph": [
+    {
+      "case": "work drive changes during upload",
+      "grant": "Files.ReadWrite",
+      "item": { "tenant": "org", "drive": "work", "id": "book-A", "revision": "v1" },
+      "commit": { "condition": "v1", "current": "v2", "status": 412 },
+      "expect": { "outcome": "conflict", "keepEdit": true, "replacements": 0 }
+    },
+    {
+      "case": "personal drive can check only at session start",
+      "grant": "Files.ReadWrite",
+      "item": { "tenant": "personal", "drive": "home", "id": "book-A", "revision": "v1" },
+      "commit": { "condition": null },
+      "expect": { "outcome": "copy-only", "uploadRequests": 0, "replacements": 0 }
+    },
+    {
+      "case": "mail denied while files remain readable",
+      "grant": "Files.Read",
+      "mailConsent": "denied",
+      "expect": { "mailRequests": 0, "canBrowseFiles": true }
+    },
+    {
+      "case": "primary mailbox with remote image and two attachments",
+      "grant": "Mail.Read",
+      "message": {
+        "id": "message-A",
+        "body": { "contentType": "html", "content": "<img src=\"https://image.invalid/pixel\">" },
+        "attachments": [
+          { "id": "file-A", "@odata.type": "#microsoft.graph.fileAttachment", "name": "book.xlsx" },
+          { "id": "link-A", "@odata.type": "#microsoft.graph.referenceAttachment" }
+        ]
+      },
+      "expect": {
+        "file-A": "read-only",
+        "link-A": "files-required",
+        "externalLoads": 0,
+        "writes": 0
+      }
+    }
+  ]
+}

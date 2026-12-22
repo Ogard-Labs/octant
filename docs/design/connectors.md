@@ -1808,3 +1808,245 @@ OAuth exchange. See the [Workspace setup guide](https://developers.google.com/wo
 [native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
 and the
 [user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
+
+## Cloud document access proposal
+
+This design is for review. It enables no connector, permission, request or
+tool. Changes to traffic, credential handling, scopes, confinement or cost
+require explicit maintainer approval before implementation. Review any new
+[public plugin capability](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
+separately. Keep a route unavailable where the service terms, identity or
+operation guarantees cannot be established.
+
+In Work and Code the person chooses an account and an existing item. The
+provider owns the document and its history. Opening, previewing, editing,
+saving and recovery create no Canvas, artifact record, mirror, replica or
+share link. Import and artifact export are separate actions. Keep these
+operations out of Chat and leave Bots off.
+
+### Google transport and tool references
+
+Today [the HTTP client](../../apps/server/src/extensions/agentPluginMcpClient.ts)
+recognizes exact [catalog resources](../../packages/domain/src/googleWorkspaceConnectors.ts)
+for Gmail, Drive and Calendar. It sets `Mcp-Protocol-Version` to
+`2026-07-28`, sends `server/discover` with empty parameters and ignores
+the result. It includes [request metadata](../../apps/server/src/extensions/googleMcpForm.ts)
+on listing and calls, including continuations, but derives neither
+`Mcp-Method` nor `Mcp-Name`. The [catalog probe](../../scripts/check-connector-catalog.ts)
+checks `initialize` and metadata. It cannot establish that discovery,
+listing or an edit works.
+
+For the proposed Google profile, derive reserved headers from the actual
+JSON-RPC message. Reject conflicting configured headers case-insensitively.
+Use the supported version in both the discovery header and `params._meta`
+with client info and form capability. Validate the discovery result and
+require an agreed supported version before listing. Carry that version in
+both places throughout the session. Never downgrade or switch endpoints on
+failure.
+
+| POST             | `Mcp-Method`              | Additional checks                                                                            |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
+| Discover         | `server/discover`         | Exact resource, matching reply ID and compatible capabilities                                |
+| List and page    | `tools/list`              | Keep metadata on every page, reject repeated cursors, retain the 16-page and 256-tool limits |
+| Call or continue | `tools/call`              | `Mcp-Name` equals the listed wire name in `params.name`, never the model's alias             |
+| Cancel           | `notifications/cancelled` | Identify only the outstanding request by `requestId`, omit the notification ID and tool name |
+
+Keep redirects refused and session cleanup bounded. Leave other servers'
+`initialize`, negotiated version and `notifications/initialized` path intact.
+An approved credential-free probe would stop after discovery and listing.
+It must never call a tool.
+
+Keep the [session manager's](../../apps/server/src/extensions/agentPluginMcpSessionManager.ts)
+2,048-character model description ceiling. Compute the existing per-tool
+approval digest from the full original name, description and input schema.
+Offer original text on demand only for a model-visible tool selected and
+authorized on this turn. Read the original listing in memory without a
+network call. Bind an opaque cursor to the turn, connection generation,
+session, tool, digest and offset. Return up to 4,096 Unicode code points
+per page with a next cursor or explicit end. Never present a truncated
+listing as complete. Recheck on every page. Reject stale, cross-turn,
+hidden and revoked lookups without returning text. Keep editing guidance
+on demand and check the [prompt budget](agent-tools.md#how-tools-reach-a-model).
+
+### Choosing Google access
+
+Show the active account, route and [access](credentials.md#cloud-document-grants-proposal)
+for each connected service. Distinguish provider reach from Octant's allowed
+items. Offer selected files first. Even if the app can reach previously
+authorized files, use only the current selection. Choosing an item never
+grants its siblings, children or containing drive. Require a separate choice
+for any supported folder or drive access.
+
+- **Composio.** Before sign-in disclose third-party credential custody,
+  content processing and retention as above. Octant holds only its Composio
+  grant. Resolve the actual vendor account, connected app, available tools,
+  item limits and supported operations through that route. Do not assume
+  access to a direct Google or Graph grant. Offer Microsoft services through
+  Composio only where the same checks are possible.
+- **Personal or existing client.** Guide a single user through a creator-only
+  Personal setup or reuse a compatible Internal or External registration,
+  respecting organization policy. Require an agentic Desktop client for MCP.
+  Keep human operations separate where the service requires another client.
+- **Octant Google experiment.** Hide the option without an approved official
+  build configuration. Default it off. Use an isolated public client. Explain
+  possible warnings and user caps for unapproved sensitive or restricted
+  scopes. Denying or disabling the experiment leaves user-owned grants alone.
+
+**Choose files** would use the system-browser desktop Picker with
+`drive.file` alone, `prompt=consent`, `trigger_onepick=true` and the broker
+callback. Treat returned IDs as candidates. Verify account, scope, metadata,
+service eligibility and effective file permissions before opening. Selection
+never moves credentials between resources. Never widen after refusal or
+silently change route or account.
+
+Prefer `drive.file` for native operations where supported. A Drive listing
+proves no editor capability. Wider access needs an explicit service and
+access choice. Preserve both existing Drive profiles below. Its write
+profile includes broad read access and cannot implement **Choose files**.
+
+| Service | Resource host              | Read                     | Write                              |
+| ------- | -------------------------- | ------------------------ | ---------------------------------- |
+| Drive   | `drivemcp.googleapis.com`  | `drive.readonly`         | `drive.readonly` plus `drive.file` |
+| Docs    | `docsmcp.googleapis.com`   | `documents.readonly`     | `documents`                        |
+| Sheets  | `sheetsmcp.googleapis.com` | `spreadsheets.readonly`  | `spreadsheets`                     |
+| Slides  | `slidesmcp.googleapis.com` | `presentations.readonly` | `presentations`                    |
+
+Use only the exact HTTPS `/mcp/v1` resource and the scope prefix
+`https://www.googleapis.com/auth/`. Docs, Sheets and Slides are candidates.
+Verify each resource, scope and tool independently before offering it. Keep
+the [contract resource list](../../packages/contracts/src/hostOAuth.ts),
+catalog, sign-in discovery and broker validation in agreement.
+
+### OneDrive and Outlook
+
+Offer **Files** and **Mail** independently with their own connect, switch,
+reconnect and disconnect controls. Resolve each direct operation against
+`https://graph.microsoft.com/v1.0` using its own delegated grant. Denial by
+a tenant, unsupported mailbox or cancelled consent affects only that choice.
+
+- **Files.** Request `Files.Read` for browse, search, metadata and content.
+  Request `Files.ReadWrite` only for create, conditional replacement or
+  **Save a copy**. Explain that the provider permission can cover the user's
+  files beyond the chosen item. Resolve the account's drive through
+  `/me/drive`, then address items by drive and item ID. Limit use to the
+  selected personal or work/school drive and explicitly authorized libraries.
+  Omit SharePoint locations the grant cannot reach.
+  **Open from link** accepts only a recognized provider or verified tenant
+  link as a candidate. Resolve through the authorized service and verify
+  drive, item and account without redeeming access or fetching the pasted URL.
+- **Mail.** Request `Mail.Read` for folder navigation, paged search, message
+  and attachment reads in the selected primary Outlook.com or Exchange
+  Online mailbox. Restrict requests to `/me/mailFolders`, `/me/messages`
+  and their relevant children. Render inert content with remote loads off.
+  A file attachment opens read-only. Editing requires an explicit copy to an
+  authorized destination. A reference attachment needs independent Files
+  resolution. Refuse unsupported attachment kinds. No send, draft or
+  read-state changes, shared mailboxes, on-premises Exchange or bulk import.
+
+Bind page cursors to service, account, query and location. Check continuation
+origin and operation path, reject loops and cap pages, bytes and elapsed time.
+Refuse redirects by default. For an authorized content read only, accept a
+single temporary HTTPS download location from Graph if its public origin is
+approved for that provider and tenant. Use a fresh bounded request without
+authorization or cookies and refuse further redirects. Apply the same origin
+and credential checks to any temporary upload destination. Keep temporary
+URLs in host memory only. An unrecognized destination fails closed.
+
+### Operation authority and handoff
+
+The host resolves each operation (browse, read, edit, create or copy) to a
+fixed service action and bounded inputs. Neither a plugin nor an agent can
+supply an arbitrary request, endpoint or credential. Keep vendor payloads at
+the adapter. A proposed `octant_document` tool would use a capability-scoped
+[platform tool port](../../packages/plugin-api/src/platformTools.ts) shared
+with first-party tools. Keep unsupported operations absent until a reviewed
+port can express them. Map each allowed tool and its validated arguments to
+one operation on the resolved item. Do not expose unrestricted MCP calls
+under a document grant.
+
+- [Document](workspace.md#panes-and-content-navigation) owns panes and
+  selection. Exchange a host-issued `opaqueRef`, opaque `revision`, bounded
+  selection anchor and supported operations. Bind the reference to host,
+  principal, Project, thread and applicable checkout. Keep the connection
+  generation, provider, tenant/account, drive or library, stable item ID and
+  actual version on the host. Mail also binds mailbox, message and attachment.
+  A title, path, link or view position is never proof of identity.
+- Check the live principal, Work or Code mode, Project, active thread, Done,
+  applicable folder or checkout binding, turn and tool constraints, effective
+  connector, account, item selection and operation permission before dispatch,
+  after waits and before returning content. Refuse a stale pane selection
+  or changed binding. Clear previews on access loss and ignore late replies.
+- For agents also enforce Agent access Off, Ask and Allow, ordinary
+  [approval policy](approvals.md#guardrail-levels-and-strict), Strict and
+  transfer consent. A person's Save grants no agent access. Plan allows only
+  proven reads under an already eligible read-only grant with per-call MCP
+  approval. Even `drive.file` alone is write-capable. No consent expansion,
+  creation, copy, edit or write continuation in Plan. Full access and Strict
+  off cannot supply missing authority or make an unsafe replacement reliable.
+- Apply outside-content provenance and [Shield](shield.md) to tool references,
+  retrieved content, results and errors before model use. Preserve the
+  connector binding for later transfers. Fetch only on demand. No background
+  indexing or telemetry.
+
+### One Save and its outcome
+
+1. Bind the proposed change to the observed revision and target. Use native
+   operations for a Doc paragraph, Sheet formula or range, or Slide shape.
+   Never drive an editor DOM or convert through Office. For OneDrive, pass
+   bounded working bytes to the preserving Office editor. It validates the
+   package and returns staged bytes. The connector alone owns remote commit.
+2. Establish **before editing** whether this route and item support a
+   provider-enforced condition at the final commit. Test each service,
+   account class and upload method separately. Candidates include a required
+   revision ID for Docs or Slides and a final `If-Match` on the OneDrive item
+   ETag. A condition only at upload-session creation, a fresh read or a
+   successful read-back cannot prevent overwriting a collaborator. Default
+   Sheets and any other unproven route to comparison and explicit copy only.
+3. One **Save** authorizes one supported change to that item at that revision,
+   without a second Octant prompt. Apply the same checks to a granted agent
+   edit. Serialize by source, recheck authority, identity, permission and
+   baseline, then send the conditional operation. If Google asks, show its
+   offered choices and continue once with the same tool, arguments and
+   host-only state after rechecking. A denial never authorizes a mutation.
+4. Require a matching receipt and authorized read-back of the same item,
+   resulting version and affected region or bytes before reporting **Saved**.
+   Refresh only that view. A definitive stale revision (including HTTP 412)
+   means **Conflict**. Keep the proposed edit, fetch current content only if
+   still authorized and offer comparison or **Save a copy**. Never silently
+   rebase. Native creation and **Save a copy** require an explicit request,
+   destination, account, format and name. Check source access for a copy and
+   require independent destination authority and exclusive creation for both.
+5. Refusal or cancellation before dispatch sends no mutation. After possible
+   dispatch, interruption, disconnect, an ambiguous response or failed
+   read-back means **Unconfirmed**. Keep unsaved edits in a bounded host
+   draft tied to the original account and source. After revocation hide it
+   until that same source is authorized again. Reconcile with an authorized
+   read and provider evidence before any new attempt. If the
+   outcome cannot be established, keep it unresolved. Never replay a write.
+
+Journal the actor, operation ID, opaque source binding, expected revision
+reference and decision before dispatch, then the outcome and verified version
+reference. Deduplicate by operation ID. Replay rebuilds status only. Treat a
+dispatch without a recorded outcome as unconfirmed on restart. Keep tokens,
+temporary URLs, provider state, document content and mail bodies out of these
+records and diagnostics.
+
+### Offline examples
+
+The [synthetic exchanges](fixtures/cloud-document-access.json) contain no
+credentials. For the Google example, build each JSON-RPC 2.0 message from
+`method`, optional `id` and `params`, adding the shared `metadata` as
+`params._meta` and its version as `Mcp-Protocol-Version` alongside the listed
+headers. Assume compatible discovery. Feed each supplied `result` back under
+the corresponding request ID. The second list page supplies the tool. The
+first call requests input. Cancelling the pending continuation leaves the
+edit unconfirmed. Dropping discovery metadata, swapping a method or changing
+the wire name should fail the exchange. Revoking before the answer must
+prevent the continuation entirely.
+
+The Graph examples give a fake adapter's observations and expected outcomes.
+The same item ID in two drives exercises identity separation. A failed final
+condition and a missing final condition both protect the original, but only
+the former reaches commit. Neither a denied service nor a reference in a
+message can borrow the other service's permissions. These examples establish
+no live provider capability.
