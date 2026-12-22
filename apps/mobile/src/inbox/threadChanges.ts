@@ -6,7 +6,7 @@ import type {
 import type { SelectionRun } from "./threadRowActions";
 
 export interface UndoableChange {
-  readonly verb: "settled" | "snoozed" | "archived";
+  readonly verb: "settled" | "snoozed" | "archived" | "pinned" | "unpinned";
   readonly rows: ReadonlyArray<MobileInboxRow>;
 }
 
@@ -47,7 +47,10 @@ export async function runThreadChanges(
       if (result.status === "done") changed.push(afterThreadChange(row, result));
       else refused.push({ row, message: result.message });
     } catch {
-      refused.push({ row, message: "The host could not be reached. Nothing changed." });
+      refused.push({
+        row,
+        message: "The computer didn’t confirm the change. Check the refreshed list.",
+      });
     }
   }
   return { changed, refused };
@@ -88,6 +91,9 @@ export function undoThreadChanges(
   send: (row: MobileInboxRow, action: MobileThreadRestAction) => Promise<MobileThreadRestResult>,
 ): Promise<ThreadChangeOutcome> {
   return runThreadChanges(change.rows, async (row) => {
+    if (change.verb === "pinned" || change.verb === "unpinned") {
+      return send(row, { kind: "pin", pinned: row.pinned === true });
+    }
     if (change.verb === "archived") return send(row, { kind: "unarchive" });
     if (change.verb === "snoozed") return send(row, { kind: "wake" });
     const reopened = await send(row, { kind: "reopen", undoesSettle: true });

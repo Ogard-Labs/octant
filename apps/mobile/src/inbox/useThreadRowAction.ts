@@ -27,7 +27,7 @@ export function useThreadRowAction(input: {
   readonly run: (action: MobileThreadRestAction | ThreadRowLocalRun) => void;
 } {
   const [busy, setBusy] = useState(false);
-  const { showThreadNotice, setRead } = useMobileThreadActions();
+  const { showThreadNotice, setRead, refresh } = useMobileThreadActions();
   const { row, transport } = input;
   return {
     busy,
@@ -48,10 +48,21 @@ export function useThreadRowAction(input: {
             if (result.status === "refused") {
               hapticFailure();
               input.onFailed(result.message);
+              if (action.kind === "pin") void refresh();
               return;
             }
             hapticSuccess();
-            if (action.kind === "put-away" || action.kind === "archive") {
+            if (action.kind === "pin" && action.pinned !== (row.pinned === true)) {
+              const verb = action.pinned ? "pinned" : "unpinned";
+              showThreadNotice({
+                text: action.pinned
+                  ? "Pinned. This thread won’t settle from inactivity."
+                  : "Unpinned.",
+                ...(result.version === undefined
+                  ? {}
+                  : { undo: { verb, rows: [afterThreadChange(row, result)] } }),
+              });
+            } else if (action.kind === "put-away" || action.kind === "archive") {
               const verb = action.kind === "put-away" ? "settled" : "archived";
               showThreadNotice({
                 text: `Thread ${verb}`,
@@ -60,7 +71,10 @@ export function useThreadRowAction(input: {
             }
             input.onDone(action);
           },
-          () => input.onFailed("The host could not be reached. Nothing changed."),
+          () => {
+            input.onFailed("The computer didn’t confirm the change. Check the refreshed list.");
+            void refresh();
+          },
         )
         .finally(() => setBusy(false));
     },

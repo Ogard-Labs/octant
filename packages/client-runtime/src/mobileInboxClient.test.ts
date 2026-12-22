@@ -4,6 +4,7 @@ import {
   decodeChatThread,
   decodeChatThreadView,
   decodeCodeBootstrap,
+  decodeCodeThread,
   decodeCodeBoardView,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
@@ -194,6 +195,22 @@ describe("mobileInboxClient", () => {
       expect(rows.find((row) => row.threadId === chatThread.id)).not.toHaveProperty("toolsOff");
       expect(rows.find((row) => row.threadId === restricted.id)?.toolsOff).toBe(true);
     }
+  });
+
+  it("keeps pins on every mode's fallback rows and omits false", () => {
+    const rows = normalizeMobileInbox({
+      hostId,
+      chatThreads: [{ ...chatThread, pinned: true }],
+      workThreads: [{ ...workThread, pinned: true }],
+      codeThreads: [decodeCodeThread({ ...codeThread, pinned: false })],
+    });
+    expect(
+      rows
+        .filter((row) => row.pinned)
+        .map((row) => row.mode)
+        .sort(),
+    ).toEqual(["chat", "work"]);
+    expect(rows.find((row) => row.mode === "code")).not.toHaveProperty("pinned");
   });
 
   it("normalizes host-qualified rows and sorts by freshness desc", () => {

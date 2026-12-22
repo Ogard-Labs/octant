@@ -235,7 +235,7 @@ describe("selecting threads across computers", () => {
     expect(peak).toBe(1);
     expect(sent).toEqual(["one:chat:2", "two:work:8", "three:code:4", "one:chat:2"]);
     expect(result.refused).toEqual([
-      { row: b, message: "The host could not be reached. Nothing changed." },
+      { row: b, message: "The computer didn’t confirm the change. Check the refreshed list." },
       { row: c, message: "A question is waiting." },
     ]);
     const notice = selectionNotice("snooze", result);
@@ -247,6 +247,24 @@ describe("selecting threads across computers", () => {
       return { status: "done" };
     });
     expect(woke).toEqual(["wake:thread:7", "wake:last:7"]);
+  });
+
+  it("undoes the original pin on its own computer and stops on a stale version", async () => {
+    const sent: unknown[] = [];
+    for (const [verb, entry] of [
+      ["pinned", b],
+      ["unpinned", a],
+    ] as const) {
+      const result = await undoThreadChanges({ verb, rows: [entry] }, async (target, action) => {
+        sent.push([target.hostId, target.version, action]);
+        return { status: "refused", message: "Stale." };
+      });
+      expect(result.refused).toEqual([{ row: entry, message: "Stale." }]);
+    }
+    expect(sent).toEqual([
+      ["two", 8, { kind: "pin", pinned: false }],
+      ["one", 2, { kind: "pin", pinned: true }],
+    ]);
   });
 
   it("restores a previous pin only after reopening, using the new version", async () => {
