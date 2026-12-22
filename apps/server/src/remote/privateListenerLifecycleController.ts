@@ -620,9 +620,10 @@ export function createPrivateListenerLifecycleController(
     serialize(async () => {
       if (state !== "ready") return;
       found = readFound();
-      if (gateway?.facts().waiting === true && hasNow(activeConfig!.hostname)) {
-        await gateway.stopWaiting?.();
-        const { waits: _waits, ...bound } = activeRequested!;
+      const isWaiting = gateway?.facts().waiting === true;
+      if (isWaiting && activeRequested !== undefined && hasNow(activeRequested.hostname)) {
+        await gateway?.stopWaiting?.();
+        const { waits: _waits, ...bound } = activeRequested;
         activeRequested = bound as RequestedPrivateListenerConfig;
       }
       await serveRoutes();
