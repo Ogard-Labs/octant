@@ -4585,11 +4585,13 @@ export function startOctantServer(
           // after the loopback listener binds. A failure fails closed with a
           // typed error code, keeps the remembered setting for the next start,
           // and never prevents the loopback listener from serving.
-          const startupListenerConfig =
-            options.remoteListener?.config ?? privateListenerSetting.load();
+          const givenListenerConfig = options.remoteListener?.config;
+          const startupListenerConfig = givenListenerConfig ?? privateListenerSetting.load();
           if (startupListenerConfig !== undefined) {
             try {
-              await privateListenerController.enable(startupListenerConfig);
+              await (givenListenerConfig === undefined
+                ? privateListenerController.resume(startupListenerConfig)
+                : privateListenerController.enable(startupListenerConfig));
               remoteHost.recordStartupListener();
             } catch (error) {
               remoteListenerError =

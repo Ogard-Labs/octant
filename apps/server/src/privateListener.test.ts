@@ -123,6 +123,29 @@ describe("private listener lifecycle", () => {
     expect(listener.facts()).toMatchObject({ state: "disabled" });
   });
 
+  it("is ready without binding while its address is away, then binds it", async () => {
+    const serve = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("in use"), { code: "EADDRINUSE" }))
+      .mockResolvedValue({ url: new URL("https://192.168.1.20:9443"), stop: vi.fn() });
+    const listener = createPrivateListener({
+      config: validConfig({ waits: true }),
+      fetch: () => new Response("ok"),
+      serve,
+      validateTls: () => undefined,
+    });
+    await listener.start();
+    expect(serve).not.toHaveBeenCalled();
+    expect(listener.facts()).toMatchObject({ state: "ready", waiting: true, port: 9443 });
+    await listener.stopWaiting();
+    expect(listener.facts()).toMatchObject({ state: "ready", waiting: true });
+    await listener.stopWaiting();
+    expect(listener.facts()).toMatchObject({ state: "ready" });
+    expect(listener.facts().waiting).toBeUndefined();
+    await listener.stop();
+    expect(listener.facts()).toMatchObject({ state: "disabled" });
+  });
+
   it("retains a failed shutdown handle so a later stop can retry", async () => {
     const stop = vi
       .fn<() => Promise<void>>()

@@ -787,6 +787,7 @@ describe("a listener on every private address", () => {
     directories.push(directory);
     let addresses = initial;
     let routes: ReadonlyArray<PrivateListenerConfig> = [];
+    let waiting = false;
     const served: RemoteGatewayConfig[] = [];
     const rereads: Array<() => void> = [];
     const { gateway } = fakeGateway({
@@ -794,6 +795,10 @@ describe("a listener on every private address", () => {
         state: "ready",
         origin: primaryOrigin,
         routeOrigins: routes.map((route) => route.origin ?? ""),
+        ...(waiting ? { waiting } : {}),
+      }),
+      stopWaiting: vi.fn(async () => {
+        waiting = false;
       }),
       setRoutes: vi.fn(async (next: ReadonlyArray<PrivateListenerConfig>) => {
         routes = next;
@@ -803,6 +808,7 @@ describe("a listener on every private address", () => {
     const controller = createPrivateListenerLifecycleController({
       createGateway: (config) => {
         served.push(config);
+        waiting = config.listener.waits === true;
         return gateway;
       },
       selfMadeCertificate: store,
@@ -837,6 +843,28 @@ describe("a listener on every private address", () => {
       { ...TAILSCALE, origin: null, primary: false, serving: "not-served" },
       { ...LAN, origin: null, primary: false, serving: "not-served" },
     ]);
+  });
+
+  it("is ready without its saved address after a start elsewhere, and binds it once it is back", async () => {
+    const { controller, rereads, served, setAddresses } = setup([LAN], SELF_MADE.origin);
+    const away = await controller.resume(SELF_MADE);
+    expect(away).toMatchObject({ enabled: true, origin: SELF_MADE.origin });
+    expect(served[0]?.listener.waits).toBe(true);
+    expect(away.addresses).toEqual([
+      { ...TAILSCALE, origin: SELF_MADE.origin, primary: true, serving: "not-served" },
+      { ...LAN, origin: "https://192.168.1.20:8443", primary: false, serving: "served" },
+    ]);
+    setAddresses([TAILSCALE, LAN]);
+    rereads[0]?.();
+    await vi.waitFor(() =>
+      expect(controller.status().addresses?.[0]).toMatchObject({ serving: "served" }),
+    );
+  });
+
+  it("binds its saved address at once when this computer has it", async () => {
+    const { controller, served } = setup([TAILSCALE], SELF_MADE.origin);
+    await controller.resume(SELF_MADE);
+    expect(served[0]?.listener.waits).toBeUndefined();
   });
 
   it("serves a second private address on the same key and pin", async () => {

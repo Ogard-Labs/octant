@@ -303,6 +303,8 @@ export interface RemoteGatewayFacts {
   readonly origin: string;
   /** The other origins served now, each on its own address. */
   readonly routeOrigins: ReadonlyArray<string>;
+  /** Ready, while this computer does not have the primary address. */
+  readonly waiting?: true;
   readonly hostId: StableHostId;
   readonly errorCode?: PrivateListenerFailureCode;
   readonly finalizationFailure?: RemoteGatewayFinalizationFailure;
@@ -321,6 +323,8 @@ export interface RemoteGateway {
    * that stay are untouched; nothing is finalized.
    */
   readonly setRoutes: (routes: ReadonlyArray<PrivateListenerConfig>) => Promise<void>;
+  /** The primary address is back: binds it, or keeps waiting. */
+  readonly stopWaiting: () => Promise<void>;
   readonly listener: () => PrivateListener | undefined;
   /** Local packaged-host administration over the loopback desktop bridge. */
   readonly localDeviceAdministration: () => LocalDeviceAdministrationPort | undefined;
@@ -471,6 +475,7 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     state,
     origin: generation.identity.origin,
     routeOrigins: [...routeListeners.keys()],
+    ...(listener?.facts().waiting === true ? { waiting: true as const } : {}),
     hostId: generation.identity.hostId,
     ...(errorCode === undefined ? {} : { errorCode }),
     ...(finalizationFailure === undefined ? {} : { finalizationFailure }),
@@ -657,6 +662,7 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     stop,
     restart,
     setRoutes,
+    stopWaiting: async () => await listener?.stopWaiting(),
     listener: () => listener,
     localDeviceAdministration: () => generation.services.localDeviceAdministration,
     approvedPairingDevice: (ticket) => generation.services.approvedPairingDevice(ticket),
