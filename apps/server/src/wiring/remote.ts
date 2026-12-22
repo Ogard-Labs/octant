@@ -787,28 +787,28 @@ export function wireRemote(deps: RemoteDependencies) {
       relaysBound = relays;
     },
     reconcile: () => {
-      connectSlot.current?.devicesChanged();
       // A pause ends the relays already carrying, not only the next ones.
       if (readRemoteAccessPaused(persistence.connection)) {
         relaysBound?.hub.closeAll();
         relaysBound?.closeForwarded?.();
       }
+      connectSlot.current?.devicesChanged();
       void publicEntranceBound?.reconcile().catch(() => undefined);
     },
     standInFrozen: () => {
       relaysBound?.hub.closeAll();
     },
     deviceRemoved: (deviceId: string) => {
-      connectSlot.current?.devicesChanged();
       void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined);
+      connectSlot.current?.devicesChanged();
     },
     deviceKeyRotated: () => {
-      connectSlot.current?.devicesChanged("after-response");
       // Drain rather than immediately destroying so a device rotating its key
       // over the hub relay still receives the rotation receipt before the old
       // tunnel closes.
       relaysBound?.spoke.sweep("after-response");
       void relaysBound?.spoke.publish().catch(() => undefined);
+      connectSlot.current?.devicesChanged("after-response");
     },
   };
   const injectedRemoteListenerServices = options.remoteListener?.services;

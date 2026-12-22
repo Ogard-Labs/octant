@@ -7,7 +7,7 @@ import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-conne
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
-import { networkKey } from "./limits.ts";
+import { AddressLimits, networkKey } from "./limits.ts";
 import type { Mail } from "./mail.ts";
 import { type ConnectService, ConnectStartRefused, startConnectService } from "./server.ts";
 import { ConnectStore } from "./store.ts";
@@ -358,6 +358,19 @@ describe("an email code", () => {
     expect(
       (await complete(key, "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a99", "12345678")).body.kind,
     ).toBe("code-refused");
+  });
+
+  test("forgets no address for having heard of many others", () => {
+    const limits = new AddressLimits(() => 0);
+    const askedOut = (email: string) => {
+      for (let asked = 0; asked < 5; asked += 1) limits.take(email);
+    };
+    askedOut(ME);
+    askedOut("stranger@example.com");
+    for (let other = 0; other < 20_000; other += 1) {
+      limits.take(`${String(other)}@example.com`);
+    }
+    expect([limits.take(ME), limits.take("stranger@example.com")]).toEqual([false, false]);
   });
 
   test("survives a stranger asking again and again", async () => {
@@ -859,7 +872,7 @@ describe("a pass for the share service", () => {
         `octant/connect-share-pass/v1|https://share.octant.example.com|${shareId}|${String(expiresAt)}`,
       )
       .digest("base64url");
-    expect(pass.body.pass).toBe(`v1.${String(expiresAt)}.${signature}`);
+    expect(pass.body.pass).toBe(`v1.${shareId}.${String(expiresAt)}.${signature}`);
     const device = await signIn();
     expect((await ask("POST", "/v1/share-pass", { shareId }, device)).body.kind).toBe(
       "not-allowed",

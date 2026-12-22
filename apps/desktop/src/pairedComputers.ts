@@ -278,7 +278,14 @@ export class PairedComputerPins {
       ...(record.relay?.via === undefined ? {} : { via: record.relay.via }),
       ...(address === undefined ? {} : { address }),
     };
-    if (JSON.stringify(relay) === JSON.stringify(record.relay ?? { enabled: false })) return;
+    const known = record.relay?.address;
+    if (
+      known?.relayUrl === address?.relayUrl &&
+      known?.hubMemberId === address?.hubMemberId &&
+      record.relay?.fallbacks === undefined
+    ) {
+      return;
+    }
     this.#replace(record, { ...record, relay });
   }
 

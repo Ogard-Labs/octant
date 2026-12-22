@@ -45,6 +45,7 @@ import {
 import {
   connectEmailKey,
   connectNameFrom,
+  connectPageIsOwn,
   connectRoleMay,
   decideConnectProfileStep,
   readConnectTypedCode,
@@ -212,7 +213,7 @@ export class ConnectHostService {
 
   /** Picks up where the last run left off, and forgets keys no sign-in uses. */
   start(): void {
-    void this.#next(() => this.#reconcile());
+    this.#later(() => this.#reconcile());
   }
 
   stop(): void {
@@ -234,7 +235,14 @@ export class ConnectHostService {
     // With the listener off no device is known, which says nothing about the ticks.
     if (this.#options.remoteAccess() !== "off") {
       const kept = this.#state.deviceIds.filter((id) => known.has(id));
-      if (kept.length !== this.#state.deviceIds.length) this.#save({ deviceIds: kept });
+      if (kept.length !== this.#state.deviceIds.length) {
+        try {
+          this.#save({ deviceIds: kept });
+        } catch {
+          // What must end now ends now. A tick left on the disk names a device
+          // that is gone, and the next change writes it off.
+        }
+      }
     }
     this.#contact?.reachChanged(mode);
   }
@@ -242,7 +250,7 @@ export class ConnectHostService {
   /** The person edited their profile here. */
   profileChanged(): void {
     if (this.#state.profile === undefined) return;
-    void this.#next(() => this.#syncProfile());
+    this.#later(() => this.#syncProfile());
   }
 
   async lookAt(address: string): Promise<ConnectHostLookAnswer> {
@@ -308,6 +316,11 @@ export class ConnectHostService {
     const result = this.#turn.then(run);
     this.#turn = result.catch(() => undefined);
     return result;
+  }
+
+  /** Nobody waits for it, and the next regular look tries again. */
+  #later(run: () => Promise<unknown>): void {
+    void this.#next(run).catch(() => undefined);
   }
 
   #save(change: Partial<ConnectHostState>): void {
@@ -469,7 +482,7 @@ export class ConnectHostService {
     started: ConnectProviderStarted,
     made?: MadeKey,
   ): ConnectHostRefusalKind | undefined {
-    if (name === undefined || !started.openUrl.startsWith(`${address}/`)) return "not-connect";
+    if (name === undefined || !connectPageIsOwn(address, started.openUrl)) return "not-connect";
     this.#pending = {
       ...(made === undefined ? {} : { made }),
       shown: {

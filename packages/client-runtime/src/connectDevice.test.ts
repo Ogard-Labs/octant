@@ -43,11 +43,16 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
   };
   const storage = createInMemoryExpoSecureStringStorage();
   let locked = false;
+  let unreadable = false;
   let now = NOW;
   const open = () =>
     new ConnectDevice({
       storage: {
         ...storage,
+        getItem: async (key) => {
+          if (unreadable) throw new Error("The phone is locked.");
+          return await storage.getItem(key);
+        },
         setItem: async (key, value) => {
           if (locked) throw new Error("The phone is locked.");
           await storage.setItem(key, value);
@@ -76,6 +81,10 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
     lockStorage: () => {
       locked = true;
     },
+    loseStorage: () => {
+      unreadable = true;
+    },
+    kept: () => storage.getItem("octant.connect.device.v1"),
     asked,
     say: (path: string, answer: Answer) => {
       said[path] = answer;
@@ -150,6 +159,14 @@ describe("a phone signing in to Octant Connect", () => {
     app.later(600_000);
     expect(await app.device.status()).toEqual({});
     expect(await app.device.enterCode("12345678")).toBe("no-sign-in");
+    // Nor does the key made for it stay behind.
+    expect(await app.kept()).toBeNull();
+  });
+
+  it("does not call a phone signed out when it cannot read what it keeps", async () => {
+    const app = phone();
+    app.loseStorage();
+    expect(await app.device.status()).toEqual({ problem: "no-key-storage" });
   });
 
   it("opens no provider page that is not the service's own", async () => {

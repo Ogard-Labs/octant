@@ -268,7 +268,7 @@ async function route(
       return answer({
         status: "ok",
         shareAddress: share.origin,
-        pass: formatConnectSharePass(expiresAt, signature),
+        pass: formatConnectSharePass({ shareId, expiresAt }, signature),
       } satisfies ConnectSharePass);
     }
 

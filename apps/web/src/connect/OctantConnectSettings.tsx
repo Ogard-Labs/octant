@@ -244,7 +244,7 @@ function SignedIn(
                 props.onSignedOut(
                   refused === undefined
                     ? undefined
-                    : "Signed out here. Octant Connect did not answer, so this computer may still be on your list. Sign it out there from another device.",
+                    : "Signed out here. Octant Connect did not confirm it, so this computer may still be on your list. Sign it out there from another device.",
                 );
               });
             }}

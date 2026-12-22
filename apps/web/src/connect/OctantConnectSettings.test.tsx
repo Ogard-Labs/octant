@@ -213,6 +213,30 @@ describe("Settings › Octant Connect", () => {
     expect(commands.map((command) => command.kind)).toEqual(["ask-provider", "stop-sign-in"]);
   });
 
+  it("says why an account could not be linked once its code is over", async () => {
+    const signedIn = signedInAs({ provider: { name: "Google" } as never });
+    const openUrl = `${CONNECT_ADDRESS}/sign-in/provider?request=${REQUEST}`;
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn }),
+      account: () => account,
+      answer: (command) =>
+        command.kind === "link-provider"
+          ? {
+              status: "ok",
+              connect: connectStatus({
+                signedIn,
+                signIn: waiting({ kind: "provider", name: "Google", openUrl }, { linking: true }),
+              }),
+            }
+          : { status: "refused", kind: "no-sign-in", connect: connectStatus({ signedIn }) },
+    });
+    show({ hub, externalUrlHost: { openBrowserExternal: async () => {} } });
+    await userEvent.click(await screen.findByRole("button", { name: "Link Google" }));
+    await userEvent.type(await screen.findByLabelText("Code"), "12345678{Enter}");
+    expect(await screen.findByText(/or it ran out/)).toBeVisible();
+    expect(screen.queryByLabelText("Code")).toBeNull();
+  });
+
   it("lets through only the devices the person ticks, and says when remote access is off", async () => {
     const devices = [{ deviceId: PHONE, label: "Ada's phone", allowed: false }];
     const { commands, hub } = connectHub({

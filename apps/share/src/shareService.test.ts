@@ -334,7 +334,7 @@ describe("share service", () => {
     });
     const passFor = (id: string, expiresAt = now + 60_000, origin = service?.publicUrl ?? "") =>
       formatConnectSharePass(
-        expiresAt,
+        { shareId: id, expiresAt },
         createHmac("sha256", connectPassKey)
           .update(connectSharePassPayload({ shareId: id, shareOrigin: origin, expiresAt }))
           .digest("base64url"),

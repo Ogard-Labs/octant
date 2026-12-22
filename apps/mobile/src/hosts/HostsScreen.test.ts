@@ -315,11 +315,12 @@ it("says which way a connection takes when it is not a direct one", async () => 
     hub: { bridgeForOrigin: () => ({ connection: () => ({ session: () => facts }) }) },
   };
   const page = { page: { kind: "computer", hostId: laptop.hostId } } as const;
+  const origin = `https://${laptop.hostId}.example.test`;
+  await session.relayChoices.setAwayRoute(origin, "entrance");
   await show("manage", page);
+  await act(async () => Promise.resolve());
   expect(container.textContent).toContain("Ready · Through its public entrance");
-  await act(async () =>
-    session.relayChoices.setAwayRoute(`https://${laptop.hostId}.example.test`, "connect"),
-  );
+  await act(async () => session.relayChoices.setAwayRoute(origin, "connect"));
   await act(async () => Promise.resolve());
   expect(container.textContent).toContain("Ready · Through Connect");
 });

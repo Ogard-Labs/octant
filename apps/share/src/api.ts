@@ -208,11 +208,14 @@ async function createShare(
       "unauthorized",
       "This service publishes only for computers signed in to its Octant Connect.",
     );
-  if (
-    passKey !== undefined &&
-    (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now()))
-  ) {
-    return noPass();
+  if (passKey !== undefined) {
+    if (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now())) {
+      return noPass();
+    }
+    const expected = createHmac("sha256", passKey)
+      .update(connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin }))
+      .digest("base64url");
+    if (!digestsMatch(expected, pass.signature)) return noPass();
   }
   const parsed = await parseBody(
     request,
@@ -229,20 +232,8 @@ async function createShare(
   const owned = parsed.value.kind === "canvas-public-share-owned-create" ? parsed.value : undefined;
   if (owned !== undefined && ownedId(owned.ownerSecret) !== String(owned.shareId))
     return refusal("unauthorized", "The owned id does not match its owner proof.");
-  if (passKey !== undefined) {
-    // The older form names no id for a pass to be for, so it is refused here.
-    if (owned === undefined || pass === undefined) return noPass();
-    const expected = createHmac("sha256", passKey)
-      .update(
-        connectSharePassPayload({
-          shareId: String(owned.shareId),
-          shareOrigin: ctx.publicOrigin,
-          expiresAt: pass.expiresAt,
-        }),
-      )
-      .digest("base64url");
-    if (!digestsMatch(expected, pass.signature)) return noPass();
-  }
+  // The older form names no id for a pass to be for, so it is refused here.
+  if (passKey !== undefined && String(owned?.shareId) !== pass?.shareId) return noPass();
   const requestDigest =
     owned === undefined
       ? undefined

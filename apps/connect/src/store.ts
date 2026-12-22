@@ -213,14 +213,18 @@ export class ConnectStore {
   // Accounts and provider links.
 
   hasAccount(email: string): boolean {
-    return this.#db.query("SELECT 1 FROM accounts WHERE email = ?").get(email) !== null;
+    return this.#accountId(email) !== undefined;
+  }
+
+  #accountId(email: string): string | undefined {
+    return this.#db
+      .query<{ account_id: string }, [string]>("SELECT account_id FROM accounts WHERE email = ?")
+      .get(email)?.account_id;
   }
 
   #accountFor(email: string): string {
-    const held = this.#db
-      .query<{ account_id: string }, [string]>("SELECT account_id FROM accounts WHERE email = ?")
-      .get(email);
-    if (held !== null) return held.account_id;
+    const held = this.#accountId(email);
+    if (held !== undefined) return held;
     const accountId = randomUUID();
     this.#db
       .query("INSERT INTO accounts (account_id, email, created_at) VALUES (?, ?, ?)")
@@ -321,18 +325,26 @@ export class ConnectStore {
       ) {
         return undefined;
       }
+      const linked =
+        input.provider === undefined
+          ? undefined
+          : this.providerLink(input.provider.issuer, input.provider.subject);
+      if (linked !== undefined && linked.email !== input.email) return undefined;
+      const fingerprint = keyFingerprint(input.registration.publicKey);
+      const held = this.#accountId(input.email);
+      const others = (held === undefined ? [] : this.entries(held)).filter(
+        (entry) => entry.keyFingerprint !== fingerprint,
+      );
+      if (others.length >= ENTRIES_PER_ACCOUNT) return undefined;
+      // Refusals are behind it: from here on everything is written.
       const accountId = this.#accountFor(input.email);
       let linkId: string | null = null;
       if (input.provider !== undefined) {
         this.linkProvider(accountId, input.provider);
-        const link = this.providerLink(input.provider.issuer, input.provider.subject);
-        if (link?.accountId !== accountId) return undefined;
-        linkId = link.linkId;
+        linkId = this.providerLink(input.provider.issuer, input.provider.subject)?.linkId ?? null;
       }
       this.forgetIdle();
-      const fingerprint = keyFingerprint(input.registration.publicKey);
       this.#db.query("DELETE FROM entries WHERE key_fingerprint = ?").run(fingerprint);
-      if (this.entries(accountId).length >= ENTRIES_PER_ACCOUNT) return undefined;
       const entryId = randomUUID();
       this.#db
         .query(
@@ -513,8 +525,13 @@ export class ConnectStore {
 
   backup(path: string): void {
     if (existsSync(path)) throw new Error("That file exists already.");
-    this.#db.query("VACUUM INTO ?").run(path);
-    chmodSync(path, 0o600);
+    // Readable by nobody else from its first byte.
+    const before = process.umask(0o077);
+    try {
+      this.#db.query("VACUUM INTO ?").run(path);
+    } finally {
+      process.umask(before);
+    }
   }
 
   /**

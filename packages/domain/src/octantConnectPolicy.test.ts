@@ -13,6 +13,7 @@ import {
   connectEmailKey,
   connectEntryIsIdle,
   connectNameFrom,
+  connectPageIsOwn,
   connectProofIsTimely,
   connectProofPayload,
   connectRoleMay,
@@ -114,6 +115,8 @@ describe("what a person types", () => {
 
   it("spells one email address one way", () => {
     expect(connectEmailKey(" Person@Example.COM ")).toBe("person@example.com");
+    // The Kelvin sign folds to a plain k, which would make this somebody else's address.
+    expect(connectEmailKey("\u212aim@example.com")).not.toBe("kim@example.com");
   });
 
   it("reads both kinds of code however they were spaced", () => {
@@ -213,12 +216,31 @@ describe("a provider's answer", () => {
 
 describe("a share pass", () => {
   it("lasts at most five minutes", () => {
-    const text = formatConnectSharePass(300_000, "h".repeat(43));
-    expect(parseConnectSharePass(text)).toEqual({ expiresAt: 300_000, signature: "h".repeat(43) });
-    expect(parseConnectSharePass("v1.1.short")).toBeUndefined();
+    const facts = { shareId: "s".repeat(22), expiresAt: 300_000 };
+    const signature = "h".repeat(43);
+    expect(parseConnectSharePass(formatConnectSharePass(facts, signature))).toEqual({
+      ...facts,
+      signature,
+    });
+    expect(parseConnectSharePass(`v1.300000.${signature}`)).toBeUndefined();
     expect(connectSharePassIsTimely(300_000, 0)).toBe(true);
     expect(connectSharePassIsTimely(300_000, 300_000)).toBe(false);
     expect(connectSharePassIsTimely(300_001, 0)).toBe(false);
+  });
+});
+
+describe("a page a service asks to have opened", () => {
+  it("is its own, and holds nothing a terminal would act on", () => {
+    const address = "https://octant.example.com";
+    expect(connectPageIsOwn(address, `${address}/sign-in/provider?request=1`)).toBe(true);
+    for (const wrong of [
+      "https://octant.example.com.example.net/sign-in",
+      `${address}/\u001b]52;c;eA==\u0007`,
+      `${address}/a b`,
+      `${address}/${"a".repeat(3_000)}`,
+    ]) {
+      expect(connectPageIsOwn(address, wrong)).toBe(false);
+    }
   });
 });
 
@@ -276,6 +298,16 @@ describe("a profile meeting Connect's copy", () => {
     expect(
       decideConnectProfileStep({ mine, synced, theirs: { revision: 4, profile: newer } }),
     ).toEqual({ kind: "ask", theirs: newer, revision: 4 });
+  });
+
+  it("lets a copy from a restored backup take nothing back unasked", () => {
+    const synced = { revision: 7, profile: mine };
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 5, profile: theirs } }),
+    ).toEqual({ kind: "ask", theirs, revision: 5 });
+    expect(
+      decideConnectProfileStep({ mine, synced, theirs: { revision: 5, profile: mine } }),
+    ).toEqual({ kind: "take", profile: mine, revision: 5 });
   });
 
   it("does not bring back a copy the person deleted", () => {

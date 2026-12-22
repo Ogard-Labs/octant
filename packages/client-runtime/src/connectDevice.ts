@@ -30,6 +30,7 @@ import {
 import type { UserEmailAddress } from "@octant/contracts/user-profile";
 import {
   CONNECT_MAX_ANSWER_BYTES,
+  connectPageIsOwn,
   connectProofPayload,
   formatConnectProof,
   readConnectAnswer,
@@ -45,6 +46,8 @@ const TIMEOUT_MS = 10_000;
 const ALGORITHM: EcKeyGenParams = { name: "ECDSA", namedCurve: "P-256" };
 
 export interface ConnectDeviceStatus {
+  /** What this phone keeps could not be read, so whether it is signed in is not known. */
+  readonly problem?: ConnectHostRefusalKind;
   /** A sign-in that waits for its code; gone once the code would be late. */
   readonly signIn?: ConnectHostSignIn;
   readonly signedIn?: {
@@ -90,9 +93,13 @@ export class ConnectDevice {
   }
 
   async status(): Promise<ConnectDeviceStatus> {
-    const { signIn, signedIn } = await this.#read();
+    const record = await this.#read().catch(() => undefined);
+    if (record === undefined) return { problem: "no-key-storage" };
+    const { signIn, signedIn } = record;
+    const waits = signIn !== undefined && this.#waits(signIn.asked);
+    if (signIn !== undefined && !waits) void this.#dropLate(signIn.asked.requestId);
     return {
-      ...(signIn === undefined || !this.#waits(signIn.asked) ? {} : { signIn: signIn.asked }),
+      ...(waits ? { signIn: signIn.asked } : {}),
       ...(signedIn === undefined
         ? {}
         : {
@@ -157,7 +164,7 @@ export class ConnectDevice {
       if (started.status === "refused") return started;
       const { expiresAt, openUrl, requestId } = started.value;
       // It opens in the person's browser, so it must be the service's own page.
-      if (!openUrl.startsWith(`${about.address}/`)) return refused("not-connect");
+      if (!connectPageIsOwn(about.address, openUrl)) return refused("not-connect");
       return {
         status: "ok",
         value: {
@@ -202,6 +209,17 @@ export class ConnectDevice {
     return this.#command(async () => {
       const { signedIn } = await this.#read();
       await this.#write(signedIn === undefined ? {} : { signedIn });
+      return undefined;
+    });
+  }
+
+  /** The key made for a sign-in goes once its code would be late, unless another began meanwhile. */
+  #dropLate(requestId: string): Promise<Refusal> {
+    return this.#command(async () => {
+      const { signIn, signedIn } = await this.#read();
+      if (signIn?.asked.requestId === requestId) {
+        await this.#write(signedIn === undefined ? {} : { signedIn });
+      }
       return undefined;
     });
   }

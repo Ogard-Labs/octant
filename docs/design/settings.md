@@ -690,11 +690,11 @@ and a new cloud machine's "For example, Build box", since a bare name read as
 one already filled in.
 
 **When away** is a choice on each paired computer, in the desktop app only:
-**Private network only** (the start), **Its public entrance** once that computer
-has told of one, and **Octant Connect** while this app is signed in there. It is
-one select at the row's end, and the row's line says which way is set and what it
-still needs. While a connection is carried the row says **Through its public
-entrance** or **Through Connect** in place of the address.
+**Private network only** (the start), **Its public entrance** or **Octant
+Connect**. It is one select at the row's end, and the row's line says which way is
+set and what it still needs: a first direct connection to learn where the public
+entrance is, or a sign-in under Octant Connect. While a connection is carried the
+row adds **Through its public entrance** or **Through Connect**.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and

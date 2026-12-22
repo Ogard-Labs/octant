@@ -187,7 +187,7 @@ export class SignIn {
     const listed = this.#store.isListed(key);
     const send = this.#sendMail;
     const delivery: ConnectCodeDelivery =
-      send === undefined ? "not-set-up" : this.#limits.take(key, listed) ? "mail" : "too-many";
+      send === undefined ? "not-set-up" : this.#limits.take(key) ? "mail" : "too-many";
     const started = this.#begin(registration, { email: key });
     const code = mintDigits();
     const waiting: Waiting =

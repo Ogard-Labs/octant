@@ -63,6 +63,8 @@ export function ConnectAccountSection(props: {
   const paired = usePairedNames(useHostFederationStack());
   const [account, setAccount] = useState<ConnectAccount>();
   const [problem, setProblem] = useState<string>();
+  /** Why the last linking ended; said once its code row, which says it meanwhile, is gone. */
+  const [linkProblem, setLinkProblem] = useState<string>();
   const [question, setQuestion] = useState<Question>();
   const opener = useRef<HTMLElement | null>(null);
 
@@ -94,6 +96,7 @@ export function ConnectAccountSection(props: {
 
   const run = async (command: Question["command"]) => {
     const { refused, status: after } = await connect.run(command);
+    setLinkProblem(undefined);
     if (command.kind === "link-provider") {
       openProviderPage(props.externalUrlHost, after?.signIn);
     }
@@ -184,7 +187,7 @@ export function ConnectAccountSection(props: {
               connect={connect}
               externalUrlHost={props.externalUrlHost}
               key={linking.requestId}
-              onEnded={(reason) => (reason === undefined ? void refresh() : undefined)}
+              onEnded={(reason) => (reason === undefined ? void refresh() : setLinkProblem(reason))}
               signIn={linking}
             />
           ) : null}
@@ -261,6 +264,9 @@ export function ConnectAccountSection(props: {
             </OctantButton>
           </SettingRow>
         </div>
+        {linking !== undefined || linkProblem === undefined ? null : (
+          <SettingsState kind="error">{linkProblem}</SettingsState>
+        )}
       </SettingsSection>
       <OctantDialogPresence>
         {question === undefined ? null : (

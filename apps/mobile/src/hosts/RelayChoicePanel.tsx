@@ -19,6 +19,8 @@ export interface RelayChoicePanelProps {
   readonly choices: Pick<RelayChoiceStore, "read" | "setAwayRoute" | "subscribe">;
   /** This phone's sign-in to Octant Connect; absent where it cannot sign in. */
   readonly connect: Pick<ConnectDevice, "status" | "subscribe"> | undefined;
+  /** Leads to where this phone signs in; picking Octant Connect before that goes there. */
+  readonly onSignIn: (() => void) | undefined;
   readonly testIdSuffix: string;
 }
 
@@ -31,12 +33,18 @@ export interface RelayChoicePanelProps {
 export function RelayChoicePanel(props: RelayChoicePanelProps) {
   const { choices, connect, origin } = props;
   const choice = useRelayChoice(choices, origin);
-  const signedIn = useConnectStatus(connect)?.signedIn;
+  const status = useConnectStatus(connect);
+  const signedIn = status?.signedIn !== undefined && !status.signedIn.ended;
   const [failed, setFailed] = useState(false);
   const route = pairedHostAwayRoute(choice);
   const pick = (next: PairedHostAwayRoute): void => {
     setFailed(false);
-    void choices.setAwayRoute(origin, next).catch(() => setFailed(true));
+    void choices.setAwayRoute(origin, next).then(
+      () => {
+        if (next === "connect" && status !== undefined && !signedIn) props.onSignIn?.();
+      },
+      () => setFailed(true),
+    );
   };
   const offered = ROUTES.filter(
     ({ id }) => id !== "connect" || connect !== undefined || route === "connect",
@@ -44,9 +52,7 @@ export function RelayChoicePanel(props: RelayChoicePanelProps) {
   return (
     <ListSection
       footer={
-        failed
-          ? "That choice could not be kept. Try again."
-          : awayWords(route, choice, signedIn !== undefined && !signedIn.ended)
+        failed ? "That choice could not be kept. Try again." : awayWords(route, choice, signedIn)
       }
       testID={`mobile-host-relay-${props.testIdSuffix}`}
       title="When away"

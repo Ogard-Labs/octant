@@ -183,8 +183,8 @@ These rules hold for every phase and are not reopened by any slice:
   sessions cannot change health. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
 - **When away.** A computer's Settings page holds one choice of three:
-  private network only (the start), its public entrance once the computer has
-  told of one, or [Octant Connect](octant-connect.md). Picking Octant Connect
+  private network only (the start), its public entrance or
+  [Octant Connect](octant-connect.md). Picking Octant Connect
   while signed out leads to its page. The phone tries the direct routes first,
   and connection health says when a connection is carried.
 - **Octant Connect.** Settings › This phone and Add computer lead to one page.

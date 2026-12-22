@@ -33,6 +33,7 @@ async function show(
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
+  const onSignIn = vi.fn<() => void>();
   await act(async () =>
     root.render(
       createElement(ThemeProvider, {
@@ -42,6 +43,7 @@ async function show(
           origin: ORIGIN,
           choices,
           connect,
+          onSignIn,
           testIdSuffix: "studio",
         }),
       }),
@@ -51,6 +53,7 @@ async function show(
     container.querySelector<HTMLElement>(`[aria-label="Reach Studio Mac when away: ${label}"]`);
   return {
     container,
+    onSignIn,
     row,
     pick: async (label: string) => {
       const found = row(label);
@@ -91,7 +94,10 @@ describe("the phone’s choice of how to reach a computer when away", () => {
     await signedOut.pick("Octant Connect");
     expect(await choices.read(ORIGIN)).toEqual({ enabled: true, via: "connect" });
     expect(signedOut.container.textContent).toContain("Sign in under Settings › Octant Connect");
+    expect(signedOut.onSignIn).toHaveBeenCalledOnce();
     const signedIn = await show(choices, signedInTo("https://connect.example.com"));
+    await signedIn.pick("Octant Connect");
+    expect(signedIn.onSignIn).not.toHaveBeenCalled();
     expect(signedIn.container.textContent).toContain("Allow this phone on that computer too");
   });
 

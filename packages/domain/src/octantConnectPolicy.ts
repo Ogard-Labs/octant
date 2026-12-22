@@ -196,9 +196,22 @@ export function connectNameFrom(name: string, fallback: string): string {
   return shown.trim() === "" ? fallback : shown.trim();
 }
 
-/** One spelling of an email address for the list, the limits and the account. */
+/**
+ * One spelling of an email address for the list, the limits and the account.
+ * Only the case of plain letters is dropped: other characters have foldings
+ * that turn one address into somebody else's.
+ */
 export function connectEmailKey(address: string): string {
-  return address.trim().normalize("NFC").toLowerCase();
+  return address.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
+/**
+ * Whether a page a service asks to have opened is its own. It is opened in the
+ * person's browser and printed in a terminal, so nothing but plain address
+ * characters may be in it.
+ */
+export function connectPageIsOwn(address: string, openUrl: string): boolean {
+  return openUrl.startsWith(`${address}/`) && /^[\x21-\x7e]{1,2048}$/.test(openUrl);
 }
 
 /** Digits from a number below 10^8, with its leading zeros. */
@@ -337,12 +350,15 @@ export function decideConnectProviderSignIn(input: {
 
 export const CONNECT_SHARE_PASS_LIFETIME_MS = 5 * 60 * 1000;
 
-/** The text the pass's key signs: one link, one service, one end time. */
-export function connectSharePassPayload(input: {
+export interface ConnectSharePassFacts {
   readonly shareId: string;
-  readonly shareOrigin: string;
   readonly expiresAt: number;
-}): string {
+}
+
+/** The text the pass's key signs: one link, one service, one end time. */
+export function connectSharePassPayload(
+  input: ConnectSharePassFacts & { readonly shareOrigin: string },
+): string {
   return [
     "octant/connect-share-pass/v1",
     input.shareOrigin,
@@ -351,17 +367,20 @@ export function connectSharePassPayload(input: {
   ].join("|");
 }
 
-export function formatConnectSharePass(expiresAt: number, signature: string): string {
-  return `v1.${String(expiresAt)}.${signature}`;
+export function formatConnectSharePass(facts: ConnectSharePassFacts, signature: string): string {
+  return `v1.${facts.shareId}.${String(facts.expiresAt)}.${signature}`;
 }
 
+/** Names its link itself, so the share service can check it before it reads a page in. */
 export function parseConnectSharePass(
   text: string | null | undefined,
-): { readonly expiresAt: number; readonly signature: string } | undefined {
-  const parts = /^v1\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{43})$/.exec(text ?? "");
-  const [, expiresAt, signature] = parts ?? [];
-  if (expiresAt === undefined || signature === undefined) return undefined;
-  return { expiresAt: Number(expiresAt), signature };
+): (ConnectSharePassFacts & { readonly signature: string }) | undefined {
+  const parts = /^v1\.([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{43})$/.exec(
+    text ?? "",
+  );
+  const [, shareId, expiresAt, signature] = parts ?? [];
+  if (shareId === undefined || expiresAt === undefined || signature === undefined) return undefined;
+  return { shareId, expiresAt: Number(expiresAt), signature };
 }
 
 /** A pass that ended, or that claims to last longer than one does, opens nothing. */
@@ -418,8 +437,13 @@ export function decideConnectProfileStep(input: {
       ? { kind: "nothing" }
       : { kind: "take", profile: theirs.profile, revision: theirs.revision };
   }
+  // An older copy than the one agreed on comes from a restored backup. It is not
+  // news, so it takes nothing back here without asking.
+  const restored = synced !== undefined && theirs.revision < synced.revision;
   const iChanged =
-    synced === undefined ? !connectProfileIsEmpty(mine) : !sameConnectProfile(mine, synced.profile);
+    synced === undefined || restored
+      ? !connectProfileIsEmpty(mine)
+      : !sameConnectProfile(mine, synced.profile);
   const theyChanged = synced?.revision !== theirs.revision;
   if (!iChanged) return { kind: "take", profile: theirs.profile, revision: theirs.revision };
   if (!theyChanged) return { kind: "send", baseRevision: theirs.revision };

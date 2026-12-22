@@ -1,3 +1,5 @@
+import { createHmac, randomBytes } from "node:crypto";
+
 export type Clock = () => number;
 
 interface Window {
@@ -49,28 +51,32 @@ export class WindowCounter {
 
 const HOUR = 60 * 60 * 1000;
 const STRANGERS = 10_000;
+const ADDRESS_SLOTS = 2 ** 16;
 
 /**
- * At most 5 codes an hour and 20 a day for one address, listed or not. Listed
- * addresses are counted apart, so asking for thousands of made-up ones never
- * makes the service forget a real one's count.
+ * At most 5 codes an hour and 20 a day for one address, listed or not. The
+ * count never forgets an address to make room for another: being remembered
+ * for longer than a made-up one is how a listed address would show. Instead
+ * each address has one of a fixed number of slots, which it shares with any
+ * other that lands there, and only this process knows which.
  */
 export class AddressLimits {
-  readonly #listed: ReadonlyArray<WindowCounter>;
-  readonly #others: ReadonlyArray<WindowCounter>;
+  readonly #key = randomBytes(32);
+  readonly #windows: ReadonlyArray<WindowCounter>;
 
   constructor(clock: Clock) {
-    const pair = (capacity: number) => [
+    const capacity = ADDRESS_SLOTS;
+    this.#windows = [
       // The hour first, so asking again within a full hour does not use up the day.
       new WindowCounter({ clock, windowMs: HOUR, limit: 5, capacity }),
       new WindowCounter({ clock, windowMs: 24 * HOUR, limit: 20, capacity }),
     ];
-    this.#listed = pair(Number.POSITIVE_INFINITY);
-    this.#others = pair(STRANGERS);
   }
 
-  take(emailKey: string, listed: boolean): boolean {
-    return (listed ? this.#listed : this.#others).every((counter) => counter.take(emailKey) === 0);
+  take(emailKey: string): boolean {
+    const digest = createHmac("sha256", this.#key).update(emailKey).digest();
+    const slot = String(digest.readUInt32BE(0) % ADDRESS_SLOTS);
+    return this.#windows.every((window) => window.take(slot) === 0);
   }
 }
 

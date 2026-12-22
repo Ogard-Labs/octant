@@ -543,9 +543,9 @@ export function HostsScreen(props: {
                       hostId={host.hostId}
                       status={status}
                       through={
-                        !relayed
+                        !relayed || awayChoice === undefined
                           ? undefined
-                          : awayChoice?.via === "connect"
+                          : awayChoice.via === "connect"
                             ? "Through Connect"
                             : "Through its public entrance"
                       }
@@ -636,6 +636,11 @@ export function HostsScreen(props: {
                       <RelayChoicePanel
                         choices={relayChoices}
                         connect={connect}
+                        onSignIn={
+                          props.onOpenPage === undefined
+                            ? undefined
+                            : () => props.onOpenPage?.({ kind: "connect" })
+                        }
                         hostLabel={host.label}
                         origin={host.origin}
                         testIdSuffix={host.hostId}

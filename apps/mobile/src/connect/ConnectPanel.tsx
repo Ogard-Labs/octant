@@ -67,7 +67,14 @@ export function ConnectPanel(props: ConnectPanelProps) {
   const { connect } = props;
   const status = useConnectStatus(connect);
   if (status === undefined) return <SkeletonRows plain rows={2} />;
-  const { signIn, signedIn } = status;
+  const { problem, signIn, signedIn } = status;
+  if (problem !== undefined) {
+    return (
+      <ListSection footer={connectRefusalWords(problem)}>
+        <ListRow label="This phone could not read its sign-in" last />
+      </ListSection>
+    );
+  }
   if (signIn !== undefined) {
     return <CodeStep connect={connect} key={signIn.requestId} signIn={signIn} />;
   }

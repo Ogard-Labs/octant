@@ -223,7 +223,8 @@ authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
 - **Sync my profile** is its own switch on each computer. Connect holds one
   copy, which each computer reads when it starts and every ten minutes, and
   writes when the person edits it there. When only the other side changed, the
-  computer takes the newer copy.
+  computer takes the newer copy. A copy that comes back older, from a restored
+  backup, is shown beside the computer's own instead of taking its place.
 - When both have a profile the first time, or both changed since, the computer
   shows them beside each other and the person picks one. Neither is overwritten
   unasked, and an edit made against an older copy is refused.
@@ -300,7 +301,7 @@ told and answers for their data.
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Someone in the person's mail or Google account | Sign in; read computer names, platforms and online status, and the profile; change the profile; sign devices out                                               | Open a computer, start a connection to one, pair, or remove the account                                    |
 | Someone who controls the Connect server        | All of that for every account; see who connects when and from where; refuse or cut connections; read published links and profiles; offer a false share address | Reach a computer's listener without a ticked device, read or change a relayed connection, pair, or approve |
-| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around                                                                                   | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                   |
+| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end provider sign-ins that are under way      | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                   |
 | Someone with a stolen, unlocked device         | What it could do on each paired computer, now also from outside the network where that was turned on                                                           | Outlast being revoked on the computer, or pair and administer through Connect                              |
 | Another account on the same service            | Use bandwidth                                                                                                                                                  | See or reach anything of the person's                                                                      |
 

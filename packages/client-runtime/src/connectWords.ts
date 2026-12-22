@@ -14,7 +14,7 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "code-refused": "That code did not work. Check it, or ask for a new one.",
   "provider-refused": "That account may not sign in here.",
   "provider-not-linked":
-    "That address already has an account here. Sign in with an email code, then link the account in Settings › Octant Connect.",
+    "That address already has an account here. Sign in with an email code, then link the account on a computer, in Settings › Octant Connect.",
   "too-many": "Too many tries. Wait a while and try again.",
   "profile-changed": "The profile changed on another computer. Look at it again and choose.",
   "not-found": "That is no longer there.",
