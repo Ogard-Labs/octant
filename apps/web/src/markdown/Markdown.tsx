@@ -77,6 +77,8 @@ export type MarkdownTextTransform = (text: string) => ReactNode;
 
 export interface MarkdownProps {
   readonly body: string;
+  /** Keep labels without exposing or acting on a display-only URL. */
+  readonly omitLinkTargets?: boolean;
   readonly className?: string;
   /** Hide unsupported GitHub HTML instead of showing its source in a review. */
   readonly skipHtml?: boolean;
@@ -164,6 +166,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
               // reply streams, so an earlier index always names the same block.
               <MarkdownBlock
                 body={block}
+                omitLinkTargets={props.omitLinkTargets === true}
                 documentFragments={props.documentFragments === true}
                 index={index}
                 key={index}
@@ -184,6 +187,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
  */
 const MarkdownBlock = memo(function MarkdownBlock(props: {
   readonly body: string;
+  readonly omitLinkTargets: boolean;
   readonly index: number;
   readonly skipHtml: boolean | undefined;
   readonly documentFragments: boolean;
@@ -197,7 +201,13 @@ const MarkdownBlock = memo(function MarkdownBlock(props: {
         components={components}
         skipHtml={props.skipHtml}
         remarkPlugins={remarkPlugins}
-        urlTransform={props.documentFragments ? documentFragmentOrHttpUrls : onlyHttpUrls}
+        urlTransform={
+          props.omitLinkTargets
+            ? () => ""
+            : props.documentFragments
+              ? documentFragmentOrHttpUrls
+              : onlyHttpUrls
+        }
       >
         {props.body}
       </ReactMarkdown>

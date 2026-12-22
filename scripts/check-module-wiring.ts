@@ -96,10 +96,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   ],
   // ── Remaining ──
   [
-    "packages/domain/src/displayMaskingPolicy.ts",
-    "Broadcast display detection is deliberately tested in isolation. Remove when a display surface consumes the policy after the host matching boundary is in place.",
-  ],
-  [
     "apps/server/src/remote/remoteExitEvidenceADriver.ts",
     "Browser-realm bundle entry built by remoteExitEvidenceA.smoke.test.ts via `bun build`; excluded from the server tsconfig on purpose. Remove once that evidence is served by a product caller or the smoke is retired.",
   ],

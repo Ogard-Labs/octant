@@ -11,6 +11,8 @@ import { ChatPendingQuestions, ChatTranscript } from "./ChatTranscript";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { SideTaskProvider } from "../followUps/SideTaskCards";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
+import { buildChatMarkdownExport } from "./chatMarkdownExport";
 
 // The transcript tests the words in a fenced block. Starting the editor
 // for its highlighting can outlive the block and query a missing OS theme.
@@ -197,6 +199,96 @@ function longView(count: number) {
 }
 
 describe("ChatTranscript", () => {
+  it("masks a sent prompt and a joined reply only on screen, then restores the same turn", async () => {
+    const key = `ghp_${"Ab09".repeat(6)}`;
+    const prompt = `🚀 Ask Demo Person at ada@example.test about ${key}`;
+    const reply = [
+      "See [the report](https://private.example.test/log) for `192.0.2.5`.",
+      "",
+      "```diff",
+      "--- a/.env",
+      "+++ b/.env",
+      "-APP_TOKEN=previous",
+      `+APP_TOKEN=${key}`,
+      " VERSION=1.2.3",
+      "```",
+    ].join("\n");
+    // A credential crosses two stored response references.
+    const split = reply.indexOf(key) + 10;
+    const base = viewFixture();
+    const view = viewFixture({
+      turns: base.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) =>
+          attempt.outcome !== "completed"
+            ? attempt
+            : {
+                ...attempt,
+                responseRefs: [
+                  reference(ids.responseContent, "b"),
+                  reference(ids.responseContent2, "c"),
+                ],
+              },
+        ),
+      })),
+      contents: [
+        body(ids.userContent, "user", prompt, "a"),
+        body(ids.responseContent, "assistant", reply.slice(0, split), "b"),
+        body(ids.responseContent2, "assistant", reply.slice(split), "c"),
+      ],
+    });
+    const bytes = () => new TextEncoder().encode(JSON.stringify(view));
+    const original = bytes();
+    const exported = buildChatMarkdownExport({ view });
+    const onRewindTurn = vi.fn();
+    const transcript = (enabled?: boolean) => (
+      <TranscriptDisplayMaskContext
+        value={enabled === undefined ? undefined : { enabled, identities: ["Demo Person"] }}
+      >
+        <ChatTranscript onRewindTurn={onRewindTurn} view={view} />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(transcript());
+    const code = () => container.querySelector("pre code")?.textContent;
+    const unmaskedCode = code();
+    expect(unmaskedCode).toContain(`+APP_TOKEN=${key}`);
+    expect(screen.getByText(prompt)).toBeVisible();
+    expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(
+      "href",
+      "https://private.example.test/log",
+    );
+
+    rerender(transcript(true));
+    expect(screen.getByText("🚀 Ask •••• at •••• about ••••")).toBeVisible();
+    expect(screen.getByText("the report", { exact: false })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "the report" })).toBeNull();
+    expect(code()).toBe("--- a/.env\n+++ b/.env\n-APP_••••\n+APP_••••\n VERSION=1.2.3");
+    for (const raw of [
+      "Demo Person",
+      "ada@example.test",
+      key,
+      "private.example.test",
+      "192.0.2.5",
+      "previous",
+    ]) {
+      expect(container.textContent).not.toContain(raw);
+      expect(container.innerHTML).not.toContain(raw);
+    }
+    expect(bytes()).toEqual(original);
+    expect(buildChatMarkdownExport({ view })).toEqual(exported);
+    await chooseTurnAction("Rewind to here…");
+    expect(onRewindTurn).toHaveBeenCalledWith({ turnId: ids.turn, prompt, removedTurns: 1 });
+
+    rerender(transcript(false));
+    expect(screen.getByText(prompt)).toBeVisible();
+    expect(code()).toBe(unmaskedCode);
+    expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(
+      "href",
+      "https://private.example.test/log",
+    );
+    expect(bytes()).toEqual(original);
+  });
+
   it("shows a side-task offer inside the turn whose reply made it", async () => {
     const offer = {
       status: "offered",

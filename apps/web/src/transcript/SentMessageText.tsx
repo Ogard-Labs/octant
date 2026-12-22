@@ -1,6 +1,7 @@
 import type { TrackerMention } from "@octant/contracts";
 import { lazyOr } from "../lib/lazyOr";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
+import { useTranscriptDisplayMask } from "./displayMask";
 import { renderPromptTokens } from "./promptTokens";
 
 const LazySentMentionText = lazyOr<{
@@ -30,6 +31,9 @@ export function SentMessageText(props: {
   readonly threadMentionIds?: ReadonlyArray<string> | undefined;
   readonly trackerMentions?: ReadonlyArray<TrackerMention> | undefined;
 }) {
+  const mask = useTranscriptDisplayMask();
+  // An enriched mention can introduce another title or start a tracker lookup.
+  if (mask) return <p className="tracker-reference-text">{renderPromptTokens(mask(props.text))}</p>;
   const threadMentionIds = props.threadMentionIds ?? [];
   const trackerMentions = props.trackerMentions ?? [];
   return threadMentionIds.length === 0 && trackerMentions.length === 0 ? (

@@ -332,17 +332,18 @@ cards; general Azure CLI credentials remain unavailable by design.
 
 ## Broadcast display masking
 
-Broadcast is off by default. The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts)
-has no rendering or settings integration. [Account hiding](settings.md#groups-and-pages)
-continues to work independently. Detection is local and deterministic. It
-requires no network, model, telemetry, credential lookup or persistent state.
-It may miss sensitive details.
+Broadcast is off by default. No window enables it or offers a switch.
+[Account hiding](settings.md#groups-and-pages) continues to work independently.
+The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts) and
+the opt-in transcript rendering path use local, deterministic detection.
+Detection requires no network, model, telemetry, credential lookup or
+persistent state. It may miss sensitive details.
 
 Given one complete display string, `displayMaskSpans` returns no matches
 without explicit enablement. When enabled it returns only sorted, disjoint
 half-open UTF-16 offsets into the original string. Touching or overlapping
-matches become one span. A display can substitute a neutral placeholder
-such as `••••` for each span. Never feed that substitution into prompts, tool
+matches become one span. `displayText` substitutes `••••` for each span
+in a separate string. Never feed that substitution into prompts, tool
 calls, PTY bytes, files, the journal, logs, exports or storage. The secret
 guard and its existing redaction rules apply independently.
 
@@ -362,6 +363,37 @@ guard and its existing redaction rules apply independently.
   A span in a complete string gives no guarantee for separate chunks, wrapped
   terminal cells, or text split by markup or control codes.
 
+### Transcript rendering
+
+Only an explicit [transcript scope](../../apps/web/src/transcript/displayMask.ts)
+with `enabled: true` opts in. It accepts local identities already available
+to the renderer. It has no broker input. With the scope absent or disabled,
+the existing renderers receive the original text.
+
+- Project the sent message before highlighting prompt tokens. Join the
+  reply's stored fragments before parsing its parts. Withhold a streaming
+  assistant body until it settles because a prefix may look harmless.
+  Project complete prose before Markdown parsing and syntax highlighting,
+  including inline and fenced code. In this scope, render static Markdown
+  without link targets or tracker lookups. Resolving references could fetch
+  or introduce an unmasked title.
+- Mask reasoning and tool summaries before deriving previews, including
+  closed disclosure bodies kept for Find, titles, accessible names and
+  attributes used by CSS. Project kept input and output when displayed.
+  Keep record IDs, read permissions and the original records intact.
+- Recompute from the original on each change. Never replace the thread
+  view, draft or tool data with the display copy. Rewind, retry, history
+  and export keep their existing sources and redaction rules.
+
+The [transcript test](../../apps/web/src/chat/ChatTranscript.test.tsx)
+uses a key split across stored fragments in a fenced diff. The
+[rendering tests](../../apps/web/src/transcript/displayMask.test.tsx)
+exercise local detection, unfinished text and tool records. The
+[host retry test](../../apps/server/src/chat/chatService.test.ts) checks
+stored content and the prompt the provider receives. These checks cover
+specific text paths. A diff in a reply does not establish coverage of a
+file editor or a review pane.
+
 ### Proposed host matching for known values
 
 Keep the broker, OAuth, active thread and secret MCP values in their owning
@@ -371,15 +403,47 @@ URL, JSON, hex and aligned base64 forms produced by
 encodings as sensitive too. Do not fetch credentials to populate a list,
 extend their lifetime, or give clients a dictionary, fingerprints or keys.
 
-The host would run `hostDisplayMaskSpans` on an already authorized display
-read. Bind the result to that client, resource, revision and exact text.
-Return offsets only for text the client already has. Where the host owns the
-text, return a masked display copy so matching never delivers the secret to
-the renderer. Do not expose an endpoint that tests arbitrary guesses against
-host secrets. Invalidate results on edits, a change in secret lifetime, or
-disconnect. With masking enabled, withhold the affected display until a
-current result exists, including on error or stale replies.
+Match as part of an existing authorized read on the owning host, after
+ordinary redaction. Never offer a client an endpoint to test guesses against
+host secrets. There are two possible results.
 
-This is a proposal. There is no new transport or credential access. Clipboard
-behavior, images, browser content, client coverage and reveal controls need
-separate decisions before claiming coverage on those surfaces.
+- For host-owned text, use `maskedHostDisplayText` and return only that
+  display copy. The [host test](../../apps/server/src/process/displayMaskingPolicy.test.ts)
+  exercises the pure projection with synthetic issued values. Returning the
+  original alongside offsets would deliver readable credentials.
+- For an exact value the client already holds and the host can independently
+  identify, return only `hostDisplayMaskSpans` offsets. Union them with local
+  matches against the same original before substituting. Never apply offsets
+  to a transformed, truncated or newer string.
+
+Bind the result to the authorized client, resource, field, revision and
+current lifetime of the known forms. Invalidate on edits, grant changes,
+disconnect and mode changes. Withhold the affected text before first paint
+and on missing, malformed, stale or failed results. Disabling the mode
+restores only what the ordinary read permits. No transport, additional
+credential access or matching against live host state is enabled here.
+
+### Proposed integration beyond the transcript
+
+Apply the same display boundary at each drawing surface. Scan a complete
+file or each side of a diff before clipping, highlighting or virtualizing
+lines. Preserve model offsets, file bytes and edit operations. For a terminal,
+match logical text after control sequences and cursor updates, map matches
+back to cells across wraps and scrollback, and cover WebGL and fallback
+painting. Keep PTY bytes unchanged. A DOM overlay cannot cover those cells.
+
+Use field classification for Settings, account, machine, server and billing
+values. Derive secondary views such as search hits, turn previews, window
+titles, menu bar labels and notifications from safe display values in the
+process that draws them. Coordinate all windows before showing an enabled
+indicator, including on restart. Explain that detection may miss details.
+These surfaces and controls require separate integration and verification.
+
+### Open product choices
+
+The rendering scope settles no clipboard, selection, quoting or reveal
+policy. The existing account reveal action remains independent. Browser
+content, images and attachments, client coverage, manual or automatic
+activation, and the final placeholder or blur treatment remain open.
+Changing what agents, providers or tools receive would require a separate
+decision outside display masking.

@@ -7,6 +7,7 @@ import {
 import { Markdown, renderDiffCounts } from "../markdown/Markdown";
 import { useTrackerReferenceResolutions } from "../tracker/TrackerReferenceContext";
 import { splitPlainTextWithTrackerReferences } from "../tracker/TrackerReferenceText";
+import { useTranscriptDisplayMask } from "../transcript/displayMask";
 
 export interface ChatRichTextProps {
   readonly body: string;
@@ -21,6 +22,15 @@ export interface ChatRichTextProps {
  * debounce, while pull request mentions read only what Octant already holds.
  */
 export const ChatRichText = memo(function ChatRichText(props: ChatRichTextProps) {
+  const mask = useTranscriptDisplayMask();
+  // Project before Markdown creates attributes or splits code into tokens.
+  // Keep substituted text out of reference resolution and link actions.
+  if (mask)
+    return <Markdown body={mask(props.body)} className="chat-rich-text" omitLinkTargets still />;
+  return <ResolvedChatRichText body={props.body} />;
+});
+
+function ResolvedChatRichText(props: ChatRichTextProps) {
   const { byIdentity } = useTrackerReferenceResolutions(props.body, { computeSpans: false });
   const prCatalog = usePullRequestCatalog();
   const prThreadScope = usePullRequestThreadScope();
@@ -34,4 +44,4 @@ export const ChatRichText = memo(function ChatRichText(props: ChatRichTextProps)
     [byIdentity, prCatalog, prThreadScope],
   );
   return <Markdown body={props.body} className="chat-rich-text" transformText={transformText} />;
-});
+}
