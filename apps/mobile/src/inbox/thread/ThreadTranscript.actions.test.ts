@@ -53,6 +53,7 @@ const turn = (index: number): MobileCodeConversationTurn => ({
 function render(
   turns: ReadonlyArray<MobileCodeConversationTurn>,
   onContinueOnDesktop?: (turnId: string) => void,
+  agentLabels?: ReadonlyMap<string, string>,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -69,6 +70,7 @@ function render(
           codeConversation: { turns, hasEarlier: false, hasLater: false } as never,
           replyDetail: "low",
           onContinueOnDesktop,
+          agentLabels,
           turnActionsFor: () => [
             {
               id: "fork",
@@ -86,6 +88,19 @@ function render(
 }
 
 describe("message actions in a long thread", () => {
+  it("keeps picked computer and Project names in a sent bubble and copies the exact route", async () => {
+    accessibility.screenReader = true;
+    const tag =
+      "@computer(98000000-0000-4000-8000-000000000001, project=98000000-0000-4000-8000-000000000002)";
+    const prompt = "Build on " + tag;
+    const labels = new Map([[tag, "@[Cabin / Research]"]]);
+    const host = render([{ ...turn(1), prompt }], undefined, labels);
+    expect(host.textContent).toContain("Build on @[Cabin / Research]");
+    expect(host.textContent).not.toContain("98000000");
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenCalledWith(prompt);
+  });
+
   it("shows short references while Copy keeps the original prompt", async () => {
     accessibility.screenReader = true;
     const provider = "ff000000-0000-4000-8000-000000000456";

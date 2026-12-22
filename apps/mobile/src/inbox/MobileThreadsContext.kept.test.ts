@@ -378,6 +378,34 @@ afterEach(() => {
 
 // Each run waits for the app's own writes and reads, which are slow on a busy machine.
 describe("the thread list after a restart", { timeout: 60_000 }, () => {
+  it("remembers picked names only in memory for the same Full pairing", async () => {
+    pairedWith("key-1", true);
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const app = await launch();
+    const owner = { actsAsHostPerson: true };
+    const library = () => app.threads().composerInserts(transport, owner);
+    const tag = "@provider(10000000-0000-4000-8000-000000000001)";
+    await act(async () => library()?.rememberAgentLabel?.(tag, "@[Personal]"));
+    expect(library()?.agentLabels?.get(tag)).toBe("@[Personal]");
+    expect(
+      app.threads().composerInserts({ ...transport, hostId: laptop }, owner)?.agentLabels,
+    ).toBeUndefined();
+    expect(
+      app.threads().composerInserts(transport, { ...owner, accessLevel: "read-only" }),
+    ).toBeUndefined();
+    pairedWith("key-2");
+    await app.again();
+    expect(library()?.agentLabels).toBeUndefined();
+    pairedWith("key-1");
+    await app.again();
+    expect(library()?.agentLabels).toBeUndefined();
+    await act(async () => library()?.rememberAgentLabel?.(tag, "@[Personal]"));
+    await app.quit();
+    const next = await launch();
+    expect(next.threads().composerInserts(transport, owner)?.agentLabels).toBeUndefined();
+    await next.quit();
+  });
+
   it("seals edited snippets for one pairing and erases them when the computer rejects the phone", async () => {
     pairedWith("key-1", true);
     phone.inbox = { rows: [row], reachable: true, offline: [] };

@@ -58,6 +58,7 @@ function renderQueue(
   session: RemoteSessionStanding,
   queue = queueSnapshot,
   onEdit = vi.fn(async () => true),
+  agentLabels?: ReadonlyMap<string, string>,
 ) {
   const surfaces = listMobileThreadSurfaces({ mode: "work", session });
   const composerAccess = conversationComposerAccess(surfaces);
@@ -83,6 +84,7 @@ function renderQueue(
         preference: "light",
         children: createElement(QueuedMessages, {
           actions,
+          agentLabels,
           changing: false,
           queue,
         }),
@@ -102,14 +104,22 @@ describe("QueuedMessages", () => {
       items: [{ ...queueSnapshot.items[0], payload: { mode: "work", prompt } }],
     });
     const onEdit = vi.fn(async () => true);
-    const host = renderQueue({ actsAsHostPerson: true, accessLevel: "full" }, queue, onEdit);
-    expect(host.textContent).toContain("swift");
+    const label = "@[Swift · Personal]";
+    const labels = new Map([["@model(" + provider + "/swift)", label]]);
+    const host = renderQueue(
+      { actsAsHostPerson: true, accessLevel: "full" },
+      queue,
+      onEdit,
+      labels,
+    );
+    expect(host.textContent).toContain(label);
     expect(host.textContent).not.toContain(provider);
     await act(async () =>
       host.querySelector<HTMLElement>("[data-testid^='mobile-thread-queue-edit-']")?.click(),
     );
     const input = host.querySelector("textarea");
     if (!input) throw new Error("Missing queue editor");
+    expect(input.value).toContain(label);
     expect(input.value).not.toContain(provider);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(

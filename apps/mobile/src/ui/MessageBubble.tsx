@@ -24,6 +24,7 @@ export interface MessageBubbleProps {
   readonly role: string;
   readonly body: string;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /** Structured parts from host when present (preferred over body fences). */
   readonly parts?: ReadonlyArray<ChatMessagePart>;
   readonly testID?: string;
@@ -164,7 +165,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   if (user) {
     // The bubble and screen reader share the short label. Copy, rewind and
     // desktop handoff still use the exact recorded prompt.
-    const shown = agentMentionDraft(props.body, undefined, props.providerDirectory).shown;
+    const shown = agentMentionDraft(props.body, props.agentLabels, props.providerDirectory).shown;
     const actions = disabled
       ? []
       : [copy, ...(props.extraActions ?? []), ...(props.turnActions ?? [])];

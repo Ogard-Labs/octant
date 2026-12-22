@@ -92,6 +92,7 @@ interface AtMentionSuggestionsProps {
   readonly draft: string;
   readonly active: ActiveFileMention;
   readonly maxHeight: number;
+  readonly stackDetails: boolean;
   readonly agentScope: AgentMentionScope | undefined;
   readonly agentTransport: MobileRemoteTransport | undefined;
   readonly fileScope: MobileMentionFileScope | undefined;
@@ -408,7 +409,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
           ) : (
             <Icon name={row.icon} size={17} color={colors.textSecondary} />
           )}
-          <View style={styles.labels}>
+          <View style={props.stackDetails ? styles.stackedLabels : styles.labels}>
             <Text numberOfLines={1} style={[styles.title, { color: colors.textPrimary }]}>
               {row.title}
             </Text>
@@ -416,7 +417,11 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
               <Text
                 numberOfLines={1}
                 ellipsizeMode="head"
-                style={[styles.detail, { color: colors.textSecondary }]}
+                style={[
+                  styles.detail,
+                  !props.stackDetails && styles.inlineDetail,
+                  { color: colors.textSecondary },
+                ]}
               >
                 {row.detail}
               </Text>
@@ -452,7 +457,9 @@ const styles = StyleSheet.create({
   },
   labels: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm },
   title: { flexShrink: 1, fontWeight: "500", fontSize: typography.detail.fontSize },
-  detail: { maxWidth: "45%", fontSize: typography.caption.fontSize },
+  stackedLabels: { flex: 1, gap: 2 },
+  detail: { fontSize: typography.caption.fontSize },
+  inlineDetail: { maxWidth: "45%" },
   status: { padding: space.md, fontSize: typography.detail.fontSize },
   search: {
     padding: space.sm,

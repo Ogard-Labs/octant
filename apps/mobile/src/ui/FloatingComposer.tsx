@@ -312,7 +312,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (!drafted) setNames(undefined);
   }, [drafted]);
-  const labels = names?.scope === insertScope ? names.labels : undefined;
+  const labels = names?.scope === insertScope ? names.labels : inserts?.agentLabels;
   const projection = useMemo(
     () => agentMentionDraft(drafted, labels, props.providerDirectory),
     [drafted, labels, props.providerDirectory],
@@ -663,6 +663,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               ref={mentionKeyboard}
               key={insertScope + mention.start}
               active={mention}
+              stackDetails={fontScale > CONTROL_TEXT_SCALE}
               maxHeight={suggestionHeight}
               draft={props.value}
               agentScope={props.agentMentionScope}
@@ -670,11 +671,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
               fileScope={props.fileMentionScope}
               fileTransport={props.fileMentionTransport}
               onChoose={({ draft, caret, label, path }) => {
-                if (label)
+                if (label) {
+                  inserts?.rememberAgentLabel?.(label.text, label.shown);
                   setNames({
                     scope: insertScope,
                     labels: new Map(labels).set(label.text, label.shown),
                   });
+                }
                 if (path) props.onChooseFileMention?.(path);
                 noteTypedComposerText(props.typedScope, draft);
                 props.onChangeText?.(draft);

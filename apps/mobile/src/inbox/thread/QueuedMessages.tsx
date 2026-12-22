@@ -24,6 +24,7 @@ function editScope(messageId: string): string {
 export function QueuedMessages(props: {
   readonly queue: ThreadMessageQueueSnapshot;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /** A change is on its way, so no second one starts. */
   readonly changing: boolean;
   /** The composer shows a shortcut to the queue while it holds the keyboard. */
@@ -117,7 +118,11 @@ export function QueuedMessages(props: {
           const sending = item.steering === true || item.status !== "queued";
           const { actions } = props;
           if (editing?.messageId === messageId && actions !== undefined) {
-            const draft = agentMentionDraft(editing.text, undefined, props.providerDirectory);
+            const draft = agentMentionDraft(
+              editing.text,
+              props.agentLabels,
+              props.providerDirectory,
+            );
             return (
               <View key={messageId} style={styles.row}>
                 <TextInput
@@ -170,7 +175,7 @@ export function QueuedMessages(props: {
                 {
                   agentMentionDraft(
                     item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
-                    undefined,
+                    props.agentLabels,
                     props.providerDirectory,
                   ).shown
                 }

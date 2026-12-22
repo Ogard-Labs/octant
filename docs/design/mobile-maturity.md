@@ -239,8 +239,10 @@ These rules hold for every phase and are not reopened by any slice:
   Show a readable inline label in the native text field. An edit through a
   label replaces the whole reference. Preserve its exact text for send,
   queues, draft recovery and **Copy with references**. Native text selection
-  copies the displayed words. Allow short IDs when the name is unknown and
-  never contact a linked computer to display an old reference.
+  copies the displayed words. Reuse recently picked labels in sent and queued
+  messages for the same Full pairing. Keep them in memory only. Allow short IDs
+  when the name is unknown and never contact a linked computer to display an
+  old reference.
 - **Briefing and Project overview.** Activity compares changes since the
   last visit in memory, even after dismissal of the recap. Today and Last
   7 days use local calendar dates and the latest visible active thread

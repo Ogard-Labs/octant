@@ -13,6 +13,8 @@ export interface ComposerInserts {
   readonly demo: boolean;
   readonly restricted?: boolean;
   readonly transport: MobileRemoteTransport;
+  readonly agentLabels?: ReadonlyMap<string, string> | undefined;
+  readonly rememberAgentLabel?: (reference: string, shown: string) => void;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly thread?: { readonly id: string; readonly page: KeptThreadPage | undefined };
   readonly snippets: ReadonlyArray<string> | undefined;

@@ -1658,7 +1658,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     (offset: number) => setReplyOffset({ turnId: props.focusTurnId, offset }),
     [props.focusTurnId],
   );
+  const focus = useContext(ThreadViewsContext)?.focus;
+  const library =
+    !unreached && !saved.shown && selected
+      ? composerInserts?.(
+          transport,
+          standing,
+          {
+            id: `${selected.mode}:${selected.threadId}`,
+            page: livePage,
+          },
+          focus,
+        )
+      : undefined;
   const transcriptRows = useThreadTranscriptRows({
+    agentLabels: historyOnly ? undefined : library?.agentLabels,
     toolsOff,
     awaitingLiveRead,
     onContinueOnDesktop: continueTurn,
@@ -1891,7 +1905,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (restoring || props.focusTurnId !== undefined) return;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage, props.focusTurnId, restoring]);
-  const focus = useContext(ThreadViewsContext)?.focus;
   const focusedRows = focus?.rows ?? allThreadRows;
   const nextThread = useMemo(
     () =>
@@ -2038,18 +2051,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
   const [inserting, setInserting] = useState(false);
-  const inserts =
-    editableSheet && !unreached && !saved.shown && selected
-      ? composerInserts?.(
-          transport,
-          standing,
-          {
-            id: `${selected.mode}:${selected.threadId}`,
-            page: livePage,
-          },
-          focus,
-        )
-      : undefined;
+  const inserts = editableSheet ? library : undefined;
   const agentMentionScope =
     inserts && selected && !offlineDemo && !threadProject?.onServer
       ? { mode: selected.mode, threadId: selected.threadId }
@@ -3411,6 +3413,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
             {turnControl.queue === undefined ? null : (
               <QueuedMessages
+                agentLabels={library?.agentLabels}
                 collapsed={typing}
                 providerDirectory={models.providerDirectory}
                 actions={threadQueueActions(

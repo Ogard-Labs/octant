@@ -8,9 +8,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { FloatingComposer, type FloatingComposerProps } from "./FloatingComposer";
 
+const phone = vi.hoisted(() => ({ width: 390, height: 800, scale: 2, fontScale: 1 }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
-  useWindowDimensions: () => ({ width: 390, height: 800, scale: 2, fontScale: 1 }),
+  useWindowDimensions: () => phone,
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
@@ -32,6 +33,7 @@ const host = document.createElement("div");
 document.body.append(host);
 const root = createRoot(host);
 afterEach(() => {
+  phone.fontScale = 1;
   room.keyboard = 0;
   vi.useRealTimers();
   act(() => root.render(null));
@@ -292,6 +294,29 @@ const emptyCatalog = { computers: [], projects: [], targets: [] };
 const catalog = { ...emptyCatalog, computers: [computer], targets: [target] };
 const modelRow = "mobile-at-model-" + providerInstanceId + "/swift";
 
+it("puts the provider below the model at accessibility text sizes", async () => {
+  const authenticatedFetch = vi.fn(async () => Response.json(catalog));
+  const props = {
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const, threadId },
+    value: "@swift",
+  };
+  const labels = () => {
+    const container = Array.from(all(modelRow)[0]?.children ?? []).find((node) =>
+      node.textContent?.includes("Swift"),
+    );
+    if (!container) throw new Error("Missing model label");
+    expect(container.textContent).toContain("Personal");
+    return getComputedStyle(container).flexDirection;
+  };
+  await draw(props);
+  expect(labels()).toBe("row");
+  phone.fontScale = 2;
+  await draw(props);
+  expect(labels()).toBe("column");
+  expect(authenticatedFetch).toHaveBeenCalledOnce();
+});
+
 it("uses a narrow search only on the source host when a model is beyond the first page", async () => {
   vi.useFakeTimers();
   const requests: unknown[] = [];
@@ -463,8 +488,9 @@ it("reads only a picked computer and Project and binds its provider, model and r
     );
   const onChangeText = vi.fn();
   const agentMentionScope = { mode: "code" as const, projectId: threadId };
+  const rememberAgentLabel = vi.fn();
   const props = {
-    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    inserts: { ...inserts, rememberAgentLabel, transport: { hostId: "a", authenticatedFetch } },
     agentMentionScope,
     onChangeText,
   };
@@ -492,6 +518,10 @@ it("reads only a picked computer and Project and binds its provider, model and r
     reasoning: "high",
     destination: { member, projectId },
   });
+  expect(rememberAgentLabel).toHaveBeenCalledExactlyOnceWith(
+    tag,
+    "@[Swift · Remote · high · Cabin / Research]",
+  );
   const value = "Check private text " + tag + " ";
   expect(onChangeText).toHaveBeenCalledExactlyOnceWith(value);
   const field = host.querySelector("textarea");

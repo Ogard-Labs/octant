@@ -84,6 +84,7 @@ export interface ThreadTranscriptProps {
   readonly modelOptions?: ReadonlyArray<MobileModelOption>;
   /** Full provider directory (including disabled/unready accounts) for historical handoff labels. */
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /**
    * A turn to bring into view, from a message search hit: its row is marked
    * so the screen can scroll to it. The id is the
@@ -493,6 +494,7 @@ export function useThreadTranscriptRows(
             <MessageBubble
               role="user"
               providerDirectory={providerDirectory}
+              agentLabels={props.agentLabels}
               body={textFor(prompt, "user") ?? "Message content is unavailable."}
               at={turn.createdAt}
               testID={`mobile-message-${prompt.contentId}`}
@@ -553,6 +555,7 @@ export function useThreadTranscriptRows(
               replyDetail={replyDetail}
               body={turn.prompt}
               providerDirectory={providerDirectory}
+              agentLabels={props.agentLabels}
               role="user"
               testID={`mobile-work-prompt-${String(turn.turnId)}`}
               turnActions={messageActions(
@@ -657,6 +660,7 @@ export function useThreadTranscriptRows(
                 body={turn.prompt}
                 role="user"
                 providerDirectory={providerDirectory}
+                agentLabels={props.agentLabels}
                 testID={`mobile-code-prompt-${turn.operationId}`}
                 turnActions={messageActions(
                   turn.operationId,
@@ -928,6 +932,7 @@ export function useThreadTranscriptRows(
               body={content.body}
               role={content.role}
               providerDirectory={providerDirectory}
+              agentLabels={props.agentLabels}
               actionRow={isLastAssistant}
               {...(content.role === "assistant" && stableOpenCitedFile !== undefined
                 ? { onOpenCitedFile: stableOpenCitedFile }
@@ -1053,6 +1058,7 @@ export function useThreadTranscriptRows(
     messages,
     pendingFailure,
     pendingPrompt,
+    props.agentLabels,
     providerDirectory,
     replyDetail,
     retryableAttempt,
