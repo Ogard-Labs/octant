@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { WorkThread } from "@octant/contracts";
 import type { MobileThreads } from "./MobileThreadsContext";
 
 const phone = vi.hoisted(() => {
@@ -430,6 +431,31 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     await settled(() => expect(phone.files.has(file)).toBe(false));
     expect(phone.secure.has("octant.snippets.key.v1")).toBe(false);
     await second.quit();
+  });
+
+  it("shares the page privacy read and forgets recent views when the vault unmounts", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    const views = first.threads().recentViews;
+    const pairing = { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" };
+    const reads = () => asked.filter((path) => path === "/api/person-memory").length;
+    const before = reads();
+    const view = {
+      mode: "work",
+      thread: { id: row.threadId } as WorkThread,
+      run: { turns: [], hasEarlier: true },
+    } as const;
+    views?.keep(pairing, row.threadId, view);
+    expect(views?.read(pairing, row)).toBe(view);
+    await first.threads().keptPages?.noteThreadPage(studio, "work", row.threadId, {
+      mode: "work",
+      turns: [],
+    });
+    expect(reads()).toBe(before);
+    await first.quit();
+    views?.keep(pairing, row.threadId, view);
+    expect(views?.read(pairing, row)).toBeUndefined();
   });
 
   it("restores a sealed reading position on restart and erases it when the host rejects the phone", async () => {
