@@ -239,6 +239,10 @@ it("keeps only the latest 32 Work checkpoints and removes staged text and notes 
   moveWork(false, "retention"));
 it("settles a report under a renewed grant without locking the original", () =>
   moveWork(false, "renewed"));
+it("keeps both copies writable when only the source plan changed after the checkpoint", () =>
+  moveWork(false, "plan-changed"));
+it("retires a retried checkpoint when the original becomes read-only after reconnecting", () =>
+  moveWork(false, "retry-before-report"));
 it("reconciles an offline Work continuation while the source is busy without waiting or holding either copy", () =>
   moveWork(false, "busy"));
 it("moves text-only Work once, refusing file edits and a Git destination before locking the source", () =>
@@ -272,6 +276,8 @@ async function moveWork(
   loseReceipt: boolean,
   scenario?:
     | "renewed"
+    | "plan-changed"
+    | "retry-before-report"
     | "planned"
     | "retention"
     | "busy"
@@ -314,7 +320,7 @@ async function moveWork(
           store: new JournalPlanStore({ journal: a.journal }),
           clock,
         });
-        await planService.execute({
+        const { plan } = await planService.execute({
           kind: "propose-thread-plan",
           threadId,
           expectedVersion: 0,
@@ -326,6 +332,14 @@ async function moveWork(
             { stepId: randomUUID(), title: "Review /Users/local-user/private-info" },
           ],
         });
+        const approvePlan = () =>
+          planService.execute({
+            kind: "approve-thread-plan",
+            threadId,
+            expectedVersion: plan.version,
+            planId: plan.id,
+            revisionId: plan.revisionId,
+          });
         const providerSessionId = randomUUID();
         const turn = decodeWorkTurnState({
           providerSessionId,
@@ -379,6 +393,8 @@ async function moveWork(
         });
         if (
           scenario === "retention" ||
+          scenario === "plan-changed" ||
+          scenario === "retry-before-report" ||
           scenario === "busy" ||
           scenario === "planned" ||
           scenario === "renewed"
@@ -395,10 +411,10 @@ async function moveWork(
           const origin: PersonalThreadMoves = new PersonalThreadMoves({
             ...source.options,
             threadHandOffProvider: { readiness: () => "ready", complete },
-            canCheckpoint: (id, direction) => id === target.id && direction === "send",
+            canCheckpoint: (id, direction) => allowed && id === target.id && direction === "send",
             targets: () => [{ memberId: target.id, name: "Desktop" }],
             permissionVersion: () => sendVersion,
-            permitted: (id, dir) => id === target.id && dir === "send",
+            permitted: (id, dir) => allowed && id === target.id && dir === "send",
             childWorkGoing: () => busy,
             send: async (_id, request) => {
               if (request.kind === "prepare") messages.push(request);
@@ -427,8 +443,8 @@ async function moveWork(
             send: async () => undefined,
             sendCheckpointRequest: probe,
           });
-          const checkpoint = () =>
-            origin.sendCheckpoint(threadId, target.id, undefined, () => true);
+          const checkpoint = (previous?: string) =>
+            origin.sendCheckpoint(threadId, target.id, previous, () => true);
           const list = () =>
             destination.command({ kind: "list-checkpoints" }, actor, () => true, target.windowId);
           await checkpoint();
@@ -438,7 +454,7 @@ async function moveWork(
           await checkpoint();
           expect(messages).toHaveLength(0);
           phone = false;
-          await checkpoint();
+          const sent = await checkpoint();
           expect(complete).not.toHaveBeenCalled();
           expect(messages).toHaveLength(1);
           const first = messages[0];
@@ -497,9 +513,13 @@ async function moveWork(
             expect(
               await destination.command(resume, actor, () => true, target.windowId),
             ).toMatchObject({ status: "refused" });
+            // Another preparation was already in flight when the planned move activated.
+            const delayed = { ...first, move: { ...move, moveId: randomUUID() } };
+            expect(await destination.receive(source.id, delayed)).toEqual({ status: "refused" });
+            expect(await list()).toEqual({ status: "checkpoints", items: [] });
             return;
           }
-          if (scenario === "busy" || scenario === "renewed") {
+          if (scenario !== "retention") {
             const resumed = await destination.command(resume, actor, () => true, target.windowId);
             expect(resumed).toEqual({
               status: "checkpoint-started",
@@ -513,7 +533,29 @@ async function moveWork(
             expect(target.options.work.history.peek(staged.destinationThreadId)?.text).toMatch(
               /Launch checklist.*Which day.*Wednesday/s,
             );
-            if (scenario === "renewed") sendVersion++;
+            if (scenario === "retry-before-report") {
+              // The sender lost its first receipt and retries before it hears the outcome.
+              offline = false;
+              expect(await checkpoint()).toHaveProperty("digest");
+              const retry = messages[1];
+              if (!retry) throw Error("Missing retry.");
+              const retried = () =>
+                moveHead(b.journal, INCOMING_MOVE, retry.move.moveId)?.record.phase;
+              expect(retried()).toBe("kept");
+              await destination.reportCheckpoints();
+              expect(threadMoveHeld(a.journal, threadId)).toBe(true);
+              await expect(approvePlan()).rejects.toMatchObject({ category: "failed" });
+              expect(planService.read(threadId).plan).toEqual(plan);
+              expect(retried()).toBe("cancelled");
+              offline = true;
+              expect(await list()).toEqual({ status: "checkpoints", items: [] });
+              return;
+            }
+            if (scenario === "plan-changed") {
+              const before = await origin.checkpointFingerprint(threadId);
+              await approvePlan();
+              expect(await origin.checkpointFingerprint(threadId)).not.toBe(before);
+            } else if (scenario === "renewed") sendVersion++;
             else busy = true;
             offline = false;
             await destination.reportCheckpoints();
@@ -542,24 +584,51 @@ async function moveWork(
             expect(moveHead(a.journal, OUTGOING_MOVE, threadId)?.version).toBe(recorded?.version);
             expect(threadMoveHeld(a.journal, threadId)).toBe(false);
             expect(threadMoveHeld(b.journal, staged.destinationThreadId)).toBe(false);
+            if (scenario === "plan-changed") {
+              if (!sent || sent === "skip") throw Error("Expected an initial checkpoint.");
+              await checkpoint(sent.digest);
+              expect(messages[1]?.note).toContain("Launch checklist (approved)");
+            } else {
+              expect(
+                await destination.receive(source.id, {
+                  ...first,
+                  move: {
+                    ...move,
+                    moveId: randomUUID(),
+                    revision: move.revision + 1,
+                    checkpoint: {
+                      takenAt: decodeUtcTimestamp(new Date(Date.now() - 90_000).toISOString()),
+                    },
+                  },
+                }),
+              ).toMatchObject({ status: "prepared" });
+              allowed = false;
+              expect(origin.checkpointDestination()).toBeUndefined();
+              await expect(approvePlan()).resolves.toMatchObject({ plan: { status: "approved" } });
+            }
             return;
           }
           const count = () =>
             b.connection.prepare("SELECT count(*) AS n FROM chat_content_store").get();
           const start = Date.now();
-          const keep = async (id: string, index: number) =>
+          const keep = async (id: string, index: number, revision = move.revision) =>
             destination.receive(source.id, {
               ...first,
               move: {
                 ...move,
                 moveId: randomUUID(),
                 threadId: id,
+                revision,
                 checkpoint: { takenAt: decodeUtcTimestamp(new Date(start + index).toISOString()) },
               },
             });
           expect(await keep(threadId, 1)).toMatchObject({ status: "prepared" });
           expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.phase).toBe("cancelled");
           expect(await keep(threadId, 0)).toEqual({ status: "refused" });
+          // Correcting a fast clock must not lose a later turn or restore the earlier one.
+          expect(await keep(threadId, 90_000)).toMatchObject({ status: "prepared" });
+          expect(await keep(threadId, 2, move.revision + 1)).toMatchObject({ status: "prepared" });
+          expect(await keep(threadId, 91_000)).toEqual({ status: "refused" });
           expect(
             await destination.command(resume, actor, () => true, target.windowId),
           ).toMatchObject({ status: "refused" });

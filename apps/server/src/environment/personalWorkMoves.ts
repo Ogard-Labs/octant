@@ -184,7 +184,9 @@ export function personalWorkMoves(options: {
     owns: (id: string) => projection.read(decodeWorkThreadId(id)) !== undefined,
     checkpointFingerprint(id: string) {
       const source = projection.read(decodeWorkThreadId(id));
-      return source && idle(id, source.version) ? String(source.version) : undefined;
+      return source && idle(id, source.version)
+        ? { version: source.version, projectId: source.projectId }
+        : undefined;
     },
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeWorkThreadId(id)),

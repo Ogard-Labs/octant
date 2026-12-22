@@ -364,12 +364,12 @@ export function personalCodeMoves(options: {
       return !commits && !!files && !!(await moveFileModes(root, checkout.head, files));
     },
     owns: (id: string) => thread(id) !== undefined,
-    async checkpointFingerprint(id: string) {
+    async checkpointFingerprint(id: string, windowId: WindowId) {
       const source = thread(id);
       if (!source || !idle(id, source.version) || source.markedDoneAt) return;
-      const root = await service.moveRoot(ROUTINE_HOST_SCOPE_ID, source);
+      const root = await service.moveRoot(windowId, source);
       const files = root && (await moveCheckpointFiles(root));
-      return files ? source.version + ":" + files : undefined;
+      return files ? { version: source.version, projectId: source.projectId, files } : undefined;
     },
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
