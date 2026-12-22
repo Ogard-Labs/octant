@@ -4694,7 +4694,9 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(workbook).toHaveTextContent("Budget");
     expect(worksheet).toHaveTextContent("Costs");
     expect(dialog.getByRole("status")).toHaveTextContent("2 data rows");
-    expect(dialog.getByText(/Other worksheets/)).toHaveTextContent("formatting");
+    const omissions = dialog.getByText(/Other worksheets/);
+    expect(omissions).toHaveTextContent("formatting");
+    expect(omissions).toHaveTextContent("Detected paths and secrets are redacted");
     expect(dialog.getByText(/Design,120/)).toBeInTheDocument();
     const choose = async (field: HTMLElement, key: "Home" | "End", name: RegExp) => {
       await waitFor(() => expect(field).toHaveFocus());

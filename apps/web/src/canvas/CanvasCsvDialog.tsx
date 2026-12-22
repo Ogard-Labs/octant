@@ -99,8 +99,8 @@ export function CanvasCsvDialog(props: CanvasCsvDialogProps) {
             </pre>
             <p className="canvas-export__note">
               CSV includes column labels and all rows, even filtered rows. Formulas become values.
-              Other worksheets and workbooks, formatting, generated totals, summaries and the rest
-              of the Canvas are omitted.
+              Detected paths and secrets are redacted. Other worksheets and workbooks, formatting,
+              generated totals, summaries and the rest of the Canvas are omitted.
             </p>
           </>
         )}

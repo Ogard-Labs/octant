@@ -1255,7 +1255,8 @@ function compareScalars(a: CanvasScalar, b: CanvasScalar): number {
   if (b === null) return typeof a === "number" ? (a < 0 ? -1 : a > 0 ? 1 : 0) : 1;
   if (typeof a === "number" && typeof b === "number") return a < b ? -1 : 1;
   if (typeof a === "boolean" && typeof b === "boolean") return a ? 1 : -1;
-  return toText(a).toLowerCase().localeCompare(toText(b).toLowerCase());
+  // A paired browser and the host may have different default locales.
+  return toText(a).toLowerCase().localeCompare(toText(b).toLowerCase(), "en");
 }
 
 function matchesCriterion(value: CanvasScalar, criterion: CanvasScalar): boolean {
