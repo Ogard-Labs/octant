@@ -213,7 +213,8 @@
     "./pull-request-review-policy": "./src/pullRequestReviewPolicy.ts",
     "./worktree-dependency-clone-policy": "./src/worktreeDependencyClonePolicy.ts",
     "./repository-bootstrap-policy": "./src/repositoryBootstrapPolicy.ts",
-    "./fleet-update-policy": "./src/fleetUpdatePolicy.ts"
+    "./fleet-update-policy": "./src/fleetUpdatePolicy.ts",
+    "./octant-connect-policy": "./src/octantConnectPolicy.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

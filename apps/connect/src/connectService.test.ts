@@ -1,0 +1,873 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ConnectAccount, ConnectRole, UserProfile } from "@octant/contracts";
+import { runAdmin } from "./admin.ts";
+import { type ConnectConfig, readConnectConfig } from "./config.ts";
+import { networkKey } from "./limits.ts";
+import type { Mail } from "./mail.ts";
+import { type ConnectService, ConnectStartRefused, startConnectService } from "./server.ts";
+import { ConnectStore } from "./store.ts";
+import {
+  FakeProvider,
+  proofFor,
+  registration,
+  symmetricToken,
+  testKey,
+  type TestKey,
+} from "./testing.ts";
+
+const START = Date.parse("2026-12-22T08:00:00.000Z");
+const MINUTE = 60_000;
+const ME = "me@example.com";
+const SMTP = {
+  host: "mail.example.com",
+  port: 587,
+  security: "starttls",
+  user: undefined,
+  password: undefined,
+  from: "octant@example.com",
+} as const;
+
+let dataDir = "";
+let service: ConnectService | undefined;
+let provider: FakeProvider | undefined;
+let now = START;
+let mails: Mail[] = [];
+const sockets: WebSocket[] = [];
+
+afterEach(() => {
+  for (const socket of sockets.splice(0)) socket.close();
+  service?.stop();
+  service = undefined;
+  provider?.stop();
+  provider = undefined;
+  if (dataDir !== "") rmSync(dataDir, { recursive: true, force: true });
+  dataDir = "";
+  now = START;
+  mails = [];
+});
+
+function folder(): string {
+  if (dataDir === "") dataDir = mkdtempSync(join(tmpdir(), "octant-connect-"));
+  return dataDir;
+}
+
+function start(overrides: Partial<ConnectConfig> = {}): ConnectService {
+  service = startConnectService(
+    {
+      host: "127.0.0.1",
+      port: 0,
+      address: undefined,
+      dataDir: folder(),
+      firstEmail: ME,
+      smtp: SMTP,
+      provider: undefined,
+      share: undefined,
+      trustProxy: true,
+      ...overrides,
+    },
+    {
+      clock: () => now,
+      sendMail: async (mail) => {
+        mails.push(mail);
+      },
+    },
+  );
+  return service;
+}
+
+/** Runs a server command the way the shell does: another opening of the same data. */
+function admin(...args: string[]) {
+  const store = new ConnectStore(folder(), () => now);
+  try {
+    return runAdmin(args, store);
+  } finally {
+    store.close();
+  }
+}
+
+interface Answer {
+  readonly status: number;
+  // Tests read whatever came back.
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly body: any;
+}
+
+let caller = 0;
+async function ask(
+  method: string,
+  path: string,
+  value?: unknown,
+  key?: TestKey,
+  proof: { readonly address?: string; readonly at?: number; readonly nonce?: string } = {},
+): Promise<Answer> {
+  const body = value === undefined ? "" : JSON.stringify(value);
+  const address = service?.address ?? "";
+  // Each call comes from its own network address, so only the tests about limits meet them.
+  caller += 1;
+  const response = await fetch(`${address}${path}`, {
+    method,
+    headers: {
+      "x-forwarded-for": `10.${String((caller >> 16) & 255)}.${String((caller >> 8) & 255)}.${String(caller & 255)}`,
+      ...(key === undefined
+        ? {}
+        : {
+            "octant-connect-proof": proofFor(
+              key,
+              { method, path, body },
+              { address, at: now, ...proof },
+            ),
+          }),
+    },
+    ...(body === "" ? {} : { body }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+const startEmail = async (key: TestKey, email = ME, role: ConnectRole = "device") =>
+  await ask("POST", "/v1/sign-in/email", { registration: registration(key, role), email });
+const codeFrom = (mail: Mail | undefined) =>
+  /Your code is (\d{4} \d{4})/.exec(mail?.text ?? "")?.[1] ?? "";
+const complete = async (key: TestKey, requestId: string, code: string) =>
+  await ask("POST", "/v1/sign-in/complete", { requestId, code }, key);
+
+async function signIn(role: ConnectRole = "device", email = ME): Promise<TestKey> {
+  const key = testKey();
+  const started = await startEmail(key, email, role);
+  await settled();
+  const mail = mails.filter((each) => each.subject === "Your Octant Connect code").at(-1);
+  const done = await complete(key, started.body.requestId, codeFrom(mail));
+  expect(done.body.status).toBe("signed-in");
+  return key;
+}
+
+const HOST_ID = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
+const IDENTITY = "a".repeat(64);
+const PAIRING = "b".repeat(64);
+
+async function listComputer(key: TestKey, name = "Studio") {
+  const update = { name, computer: { hostId: HOST_ID, identityFingerprint: IDENTITY } };
+  expect((await ask("PUT", "/v1/account/this", update, key)).body.status).toBe("done");
+}
+
+interface TestSocket {
+  readonly socket: WebSocket;
+  readonly next: () => Promise<unknown>;
+  readonly closed: Promise<number>;
+}
+
+function open(path: string, key: TestKey, value: unknown): TestSocket {
+  const address = service?.address ?? "";
+  const body = JSON.stringify(value);
+  const socket = new WebSocket(`${address.replace("http", "ws")}${path}`);
+  socket.binaryType = "arraybuffer";
+  sockets.push(socket);
+  const held: unknown[] = [];
+  const waiting: Array<(message: unknown) => void> = [];
+  socket.onmessage = ({ data }) => {
+    const message: unknown = typeof data === "string" ? JSON.parse(data) : new Uint8Array(data);
+    const next = waiting.shift();
+    if (next === undefined) held.push(message);
+    else next(message);
+  };
+  socket.onopen = () =>
+    socket.send(
+      JSON.stringify({
+        proof: proofFor(key, { method: "GET", path, body }, { address, at: now }),
+        body,
+      }),
+    );
+  return {
+    socket,
+    next: () =>
+      held.length > 0
+        ? Promise.resolve(held.shift())
+        : new Promise((resolve) => waiting.push(resolve)),
+    closed: new Promise((resolve) => {
+      socket.onclose = ({ code }) => resolve(code);
+    }),
+  };
+}
+
+const contact = (key: TestKey, fingerprints: ReadonlyArray<string> = [PAIRING], reachable = true) =>
+  open("/v1/computer/contact", key, { fingerprints, reachable });
+const reachFor = (key: TestKey, pairingKeyFingerprint = PAIRING, hostId = HOST_ID) =>
+  open("/v1/relay/open", key, { hostId, identityFingerprint: IDENTITY, pairingKeyFingerprint });
+
+async function joined(device: TestKey, computer: TestKey) {
+  const waiting = contact(computer);
+  expect(await waiting.next()).toEqual({ kind: "ready" });
+  const deviceEnd = reachFor(device);
+  const asked = (await waiting.next()) as { readonly connectionId: string };
+  const computerEnd = open("/v1/relay/serve", computer, { connectionId: asked.connectionId });
+  expect(await deviceEnd.next()).toEqual({ kind: "joined", connectionId: asked.connectionId });
+  expect(await computerEnd.next()).toEqual({ kind: "joined", connectionId: asked.connectionId });
+  return { waiting, deviceEnd, computerEnd };
+}
+
+describe("starting", () => {
+  const env = {
+    OCTANT_CONNECT_DATA_DIR: "/data",
+    OCTANT_CONNECT_ADDRESS: "https://octant.example.com",
+    OCTANT_CONNECT_SERVER_CODES: "1",
+  };
+
+  test("refuses without a sign-in method, a usable address or a data folder", () => {
+    expect(readConnectConfig(env).status).toBe("ok");
+    for (const wrong of [
+      { ...env, OCTANT_CONNECT_SERVER_CODES: undefined },
+      { ...env, OCTANT_CONNECT_ADDRESS: "http://octant.example.com" },
+      { ...env, OCTANT_CONNECT_ADDRESS: "https://octant.example.com/connect" },
+      { ...env, OCTANT_CONNECT_DATA_DIR: "" },
+      { ...env, OCTANT_CONNECT_OIDC_ISSUER: "https://accounts.google.com" },
+      { ...env, OCTANT_CONNECT_SMTP_HOST: "mail.example.com" },
+      {
+        ...env,
+        OCTANT_CONNECT_SMTP_HOST: "mail.example.com",
+        OCTANT_CONNECT_SMTP_FROM: "a@example.com",
+        OCTANT_CONNECT_SMTP_SECURITY: "none",
+      },
+      { ...env, OCTANT_CONNECT_SHARE_ORIGIN: "https://share.octant.example.com" },
+    ]) {
+      expect(readConnectConfig(wrong).status).toBe("refused");
+    }
+  });
+
+  test("reads a secret from its file and never repeats it in a refusal", () => {
+    const issuer = {
+      ...env,
+      OCTANT_CONNECT_OIDC_ISSUER: "https://accounts.google.com",
+      OCTANT_CONNECT_OIDC_CLIENT_ID: "client",
+      OCTANT_CONNECT_OIDC_CLIENT_SECRET_FILE: "/run/secret",
+    };
+    const result = readConnectConfig(issuer, () => "very-secret\n");
+    expect(result.status === "ok" && result.config.provider).toEqual({
+      name: "Google",
+      issuer: "https://accounts.google.com",
+      clientId: "client",
+      clientSecret: "very-secret",
+    });
+    const both = readConnectConfig(
+      { ...issuer, OCTANT_CONNECT_OIDC_CLIENT_SECRET: "very-secret" },
+      () => "very-secret",
+    );
+    expect(both.status).toBe("refused");
+    expect(JSON.stringify(both)).not.toContain("very-secret");
+  });
+
+  test("refuses while nobody may sign in, and makes nobody the owner by arriving first", () => {
+    expect(() => start({ firstEmail: undefined })).toThrow(ConnectStartRefused);
+    admin("add", ME);
+    start({ firstEmail: undefined });
+    expect(statSync(join(folder(), "connect.sqlite")).mode & 0o077).toBe(0);
+  });
+
+  test("adds the first address once, so taking it off later stays done", () => {
+    start();
+    admin("add", "other@example.com");
+    admin("remove", ME);
+    service?.stop();
+    start();
+    expect(admin("people").message).toBe("other@example.com");
+  });
+});
+
+describe("an email code", () => {
+  test("signs in once, only with the key that asked", async () => {
+    start();
+    const key = testKey();
+    const started = await startEmail(key);
+    await settled();
+    const code = codeFrom(mails[0]);
+    const other = testKey();
+    expect((await complete(other, started.body.requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(key, started.body.requestId, code)).body).toMatchObject({
+      status: "signed-in",
+      email: ME,
+    });
+    expect((await complete(key, started.body.requestId, code)).body.kind).toBe("code-refused");
+    expect((await ask("GET", "/v1/account", undefined, key)).body.email).toBe(ME);
+  });
+
+  test("carries no link and nothing the asker wrote", async () => {
+    start();
+    const key = testKey();
+    await ask("POST", "/v1/sign-in/email", {
+      registration: registration(key, "device", "Visit evil.example now"),
+      email: ME,
+    });
+    await settled();
+    const text = `${mails[0]?.subject ?? ""}\n${mails[0]?.text ?? ""}`;
+    expect(text).not.toContain("evil");
+    expect(text).not.toMatch(/https?:/);
+  });
+
+  test("ends after ten minutes and after five wrong tries", async () => {
+    start();
+    const late = testKey();
+    const first = await startEmail(late);
+    await settled();
+    now += 10 * MINUTE;
+    expect((await complete(late, first.body.requestId, codeFrom(mails[0]))).body.kind).toBe(
+      "code-refused",
+    );
+    const guessing = testKey();
+    const second = await startEmail(guessing);
+    await settled();
+    const code = codeFrom(mails[1]);
+    const wrong = code.startsWith("0000") ? "1111 1111" : "0000 0000";
+    for (let tries = 0; tries < 5; tries += 1) {
+      expect((await complete(guessing, second.body.requestId, wrong)).body.kind).toBe(
+        "code-refused",
+      );
+    }
+    expect((await complete(guessing, second.body.requestId, code)).body.kind).toBe("code-refused");
+  });
+
+  test("answers an unlisted address as it does a listed one, and mails it nothing", async () => {
+    start();
+    const deliveries = async (email: string) => {
+      const seen: string[] = [];
+      for (let asked = 0; asked < 7; asked += 1) {
+        const started = await startEmail(testKey(), email);
+        expect(Object.keys(started.body).sort()).toEqual([
+          "delivery",
+          "expiresAt",
+          "requestId",
+          "status",
+        ]);
+        seen.push(`${String(started.status)} ${started.body.delivery}`);
+      }
+      return seen;
+    };
+    const listed = await deliveries(ME);
+    expect(listed.filter((each) => each === "200 mail")).toHaveLength(5);
+    expect(await deliveries("stranger@example.com")).toEqual(listed);
+    await settled();
+    expect(mails.map((mail) => mail.to)).toEqual(Array.from({ length: 5 }, () => ME));
+    const key = testKey();
+    const stranger = await startEmail(key, "nobody@example.com");
+    expect((await complete(key, stranger.body.requestId, "12345678")).body.kind).toBe(
+      "code-refused",
+    );
+    expect(
+      (await complete(key, "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a99", "12345678")).body.kind,
+    ).toBe("code-refused");
+  });
+
+  test("survives a stranger asking again and again", async () => {
+    start();
+    const key = testKey();
+    const mine = await startEmail(key);
+    await settled();
+    const code = codeFrom(mails[0]);
+    for (let asked = 0; asked < 10; asked += 1) await startEmail(testKey());
+    expect((await complete(key, mine.body.requestId, code)).body.status).toBe("signed-in");
+  });
+
+  test("counts 20 a day, and an hour's refusals do not use them up", async () => {
+    start();
+    const day: string[] = [];
+    for (let hour = 0; hour < 5; hour += 1) {
+      for (let asked = 0; asked < 8; asked += 1) {
+        day.push((await startEmail(testKey())).body.delivery);
+      }
+      now += 60 * MINUTE;
+    }
+    expect(day.filter((delivery) => delivery === "mail")).toHaveLength(20);
+    expect(day.slice(-8)).not.toContain("mail");
+  });
+
+  test("printed on the server works when an address's codes are used up", async () => {
+    start();
+    for (let asked = 0; asked < 5; asked += 1) await startEmail(testKey());
+    const key = testKey();
+    const started = await startEmail(key);
+    expect(started.body.delivery).toBe("too-many");
+    const printed = admin("code", ME).message.split("\n")[0] ?? "";
+    expect((await complete(key, started.body.requestId, "ZZZZ-ZZZZ-ZZZZ-ZZZZ")).body.kind).toBe(
+      "code-refused",
+    );
+    expect((await complete(key, started.body.requestId, printed)).body.status).toBe("signed-in");
+    const again = testKey();
+    const second = await startEmail(again);
+    expect((await complete(again, second.body.requestId, printed)).body.kind).toBe("code-refused");
+    expect(admin("code", "stranger@example.com").code).toBe(1);
+  });
+
+  test("is limited by network address, one IPv6 network as one", async () => {
+    start();
+    const from = async (address: string) =>
+      await fetch(`${service?.address ?? ""}/v1/sign-in/email`, {
+        method: "POST",
+        headers: { "x-forwarded-for": `1.1.1.1, ${address}` },
+        body: JSON.stringify({ registration: registration(testKey()), email: "x@example.com" }),
+      });
+    for (let asked = 0; asked < 20; asked += 1) {
+      expect((await from(`2001:db8::${String(asked + 1)}`)).status).toBe(200);
+    }
+    const refused = await from("2001:db8::ffff");
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await from("2001:db8:0:1::1")).status).toBe(200);
+    expect(networkKey("::ffff:192.0.2.1")).toBe("192.0.2.1");
+    expect(networkKey("2001:0db8:0000:0000:1::")).toBe("2001:db8:0:0::/64");
+  });
+});
+
+describe("a signed request", () => {
+  test("is refused when replayed, late, altered or signed for another address", async () => {
+    start();
+    const key = await signIn();
+    const account = (proof: Parameters<typeof ask>[4]) =>
+      ask("GET", "/v1/account", undefined, key, proof);
+    const nonce = randomBytes(16).toString("base64url");
+    expect((await account({ nonce })).status).toBe(200);
+    expect((await account({ nonce })).body.kind).toBe("bad-proof");
+    expect((await account({ at: now - 61_000 })).body.kind).toBe("clock-differs");
+    expect((await account({ address: "https://other.example.com" })).body.kind).toBe("bad-proof");
+    const proof = proofFor(
+      key,
+      { method: "GET", path: "/v1/account", body: "" },
+      { address: service?.address ?? "", at: now },
+    );
+    const moved = await fetch(`${service?.address ?? ""}/v1/profile`, {
+      headers: { "octant-connect-proof": proof },
+    });
+    expect(moved.status).toBe(401);
+    expect((await ask("GET", "/v1/account")).body.kind).toBe("bad-proof");
+    expect((await ask("GET", "/v1/account", undefined, testKey())).body.kind).toBe("not-signed-in");
+  });
+
+  test("is what the web page sends", async () => {
+    start();
+    const { makeKey, publicKeyOf, signedHeaders } = await import("./page/request.js");
+    const keyPair = await makeKey();
+    const address = service?.address ?? "";
+    const started = await ask("POST", "/v1/sign-in/email", {
+      registration: {
+        publicKey: await publicKeyOf(keyPair),
+        name: "Web browser",
+        platform: "browser",
+        role: "device",
+      },
+      email: ME,
+    });
+    await settled();
+    const body = JSON.stringify({ requestId: started.body.requestId, code: codeFrom(mails[0]) });
+    const path = "/v1/sign-in/complete";
+    const response = await fetch(`${address}${path}`, {
+      method: "POST",
+      headers: await signedHeaders(keyPair, { address, method: "POST", path, body, now }),
+      body,
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test("ends after 90 days without use", async () => {
+    start();
+    const key = await signIn();
+    now += 89 * 24 * 60 * MINUTE;
+    expect((await ask("GET", "/v1/account", undefined, key)).status).toBe(200);
+    now += 91 * 24 * 60 * MINUTE;
+    expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
+  });
+});
+
+describe("the account", () => {
+  test("shows a computer by name and never to a computer without a window", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, device)).body;
+    const listed = account.entries.find((entry) => entry.computer !== undefined);
+    expect(listed).toMatchObject({
+      name: "Studio",
+      current: false,
+      signedInBy: "email",
+      computer: { hostId: HOST_ID, identityFingerprint: IDENTITY, online: false, reachable: false },
+    });
+    expect((await ask("GET", "/v1/account", undefined, computer)).body.kind).toBe("not-allowed");
+    const out = { kind: "all" };
+    expect((await ask("POST", "/v1/account/sign-out", out, computer)).body.kind).toBe(
+      "not-allowed",
+    );
+    expect(
+      (
+        await ask(
+          "PUT",
+          "/v1/account/this",
+          { name: "Phone", computer: { hostId: HOST_ID, identityFingerprint: IDENTITY } },
+          device,
+        )
+      ).body.kind,
+    ).toBe("not-allowed");
+  });
+
+  test("keeps two people apart", async () => {
+    start();
+    admin("add", "other@example.com");
+    const mine = await signIn("computer");
+    await listComputer(mine);
+    const waiting = contact(mine);
+    await waiting.next();
+    const theirs = await signIn("device", "other@example.com");
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, theirs)).body;
+    expect(account.entries).toHaveLength(1);
+    expect(await reachFor(theirs).closed).toBe(4404);
+    const device = await signIn();
+    const entries = (await ask("GET", "/v1/account", undefined, device)).body.entries;
+    const out = { kind: "one", entryId: entries[0].entryId };
+    expect((await ask("POST", "/v1/account/sign-out", out, theirs)).body.kind).toBe("not-found");
+  });
+
+  test("ends every key at once when the server takes an address off", async () => {
+    start();
+    const key = await signIn();
+    admin("remove", ME);
+    expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
+    admin("add", ME);
+    expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
+  });
+
+  test("comes back from a backup without a single key", async () => {
+    start();
+    const key = await signIn();
+    const profile: UserProfile = {
+      displayName: "Ada",
+      accent: "teal",
+      avatar: { kind: "initials" },
+    };
+    await ask("PUT", "/v1/profile", { baseRevision: 0, profile }, key);
+    const file = join(folder(), "backup.sqlite");
+    expect(admin("backup", file).code).toBe(0);
+    expect(statSync(file).mode & 0o077).toBe(0);
+    admin("delete-account", ME);
+    admin("add", "later@example.com");
+    expect(admin("restore", file)).toMatchObject({ code: 0 });
+    expect(admin("people").message).toBe(ME);
+    expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
+    const again = await signIn();
+    expect((await ask("GET", "/v1/profile", undefined, again)).body.profile).toEqual(profile);
+    expect(admin("restore", join(folder(), "nothing")).code).toBe(1);
+  });
+});
+
+describe("the profile", () => {
+  const profile: UserProfile = { displayName: "Ada", accent: "teal", avatar: { kind: "initials" } };
+
+  test("is refused when edited against an older copy", async () => {
+    start();
+    const one = await signIn();
+    const two = await signIn("computer");
+    expect((await ask("GET", "/v1/profile", undefined, one)).body).toEqual({
+      status: "ok",
+      revision: 0,
+    });
+    const first = await ask("PUT", "/v1/profile", { baseRevision: 0, profile }, one);
+    expect(first.body).toMatchObject({ revision: 1, profile });
+    const older = { baseRevision: 0, profile: { ...profile, displayName: "Grace" } };
+    expect((await ask("PUT", "/v1/profile", older, two)).body.kind).toBe("profile-changed");
+    const deleted = await ask("DELETE", "/v1/profile", undefined, two);
+    expect(deleted.body.revision).toBe(2);
+    expect(deleted.body.profile).toBeUndefined();
+  });
+
+  test("takes no picture a computer would not", async () => {
+    start();
+    const key = await signIn();
+    const avatar = { kind: "image", source: "upload", dataUrl: "https://evil.example/x.png" };
+    const write = { baseRevision: 0, profile: { ...profile, avatar } };
+    expect((await ask("PUT", "/v1/profile", write, key)).body.kind).toBe("invalid");
+  });
+});
+
+describe("a sign-in provider", () => {
+  const claims = (nonce: string) => ({
+    iss: provider?.issuer,
+    aud: "client",
+    sub: "person-1",
+    email: ME,
+    email_verified: true,
+    name: "Ada Lovelace",
+    nonce,
+    exp: now / 1000 + 300,
+  });
+
+  function startWithProvider() {
+    provider = new FakeProvider();
+    return start({
+      provider: {
+        name: "Example ID",
+        issuer: provider.issuer,
+        clientId: "client",
+        clientSecret: "hush",
+      },
+    });
+  }
+
+  /** Follows the browser to the provider and back, and answers the page it ends on. */
+  async function visit(
+    openUrl: string,
+    change: (claims: Record<string, unknown>) => Record<string, unknown> = (each) => each,
+    options: { readonly cookie?: string; readonly state?: string } = {},
+  ): Promise<{ readonly status: number; readonly text: string }> {
+    const left = await fetch(openUrl, { redirect: "manual" });
+    const to = new URL(left.headers.get("location") ?? "");
+    expect(to.searchParams.get("scope")).toBe("openid email profile");
+    expect(to.searchParams.get("code_challenge_method")).toBe("S256");
+    if (provider !== undefined) {
+      provider.claims = change(claims(to.searchParams.get("nonce") ?? ""));
+    }
+    const back = new URL(to.searchParams.get("redirect_uri") ?? "");
+    back.searchParams.set("state", options.state ?? to.searchParams.get("state") ?? "");
+    back.searchParams.set("code", "provider-code");
+    const cookie = options.cookie ?? left.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const page = await fetch(back, { headers: { cookie } });
+    return { status: page.status, text: await page.text() };
+  }
+
+  const shown = (page: { readonly text: string }) =>
+    /class="code">(\d{4} \d{4})</.exec(page.text)?.[1] ?? "";
+  const begin = async (key: TestKey) =>
+    (await ask("POST", "/v1/sign-in/provider", { registration: registration(key) })).body;
+
+  test("signs in with the code its page shows, in the app that asked", async () => {
+    startWithProvider();
+    const key = testKey();
+    const started = await begin(key);
+    const code = shown(await visit(started.openUrl));
+    expect((await complete(testKey(), started.requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(key, started.requestId, code)).body).toMatchObject({
+      status: "signed-in",
+      email: ME,
+      suggestedName: "Ada Lovelace",
+    });
+    expect(provider?.tokenRequests[0]?.get("code_verifier")).toHaveLength(43);
+    const moved = testKey();
+    const again = await begin(moved);
+    const page = await visit(again.openUrl, (each) => ({ ...each, email: "renamed@example.com" }));
+    expect((await complete(moved, again.requestId, shown(page))).body.email).toBe(ME);
+  });
+
+  test("refuses an answer with anything wrong in it", async () => {
+    startWithProvider();
+    const wrong: ReadonlyArray<(each: Record<string, unknown>) => Record<string, unknown>> = [
+      (each) => ({ ...each, iss: "https://other.example.com" }),
+      (each) => ({ ...each, aud: "another-client" }),
+      (each) => ({ ...each, aud: ["client", "another-client"] }),
+      (each) => ({ ...each, nonce: "another" }),
+      (each) => ({ ...each, exp: now / 1000 - 120 }),
+      (each) => ({ ...each, email_verified: false }),
+      (each) => ({ ...each, email_verified: "true" }),
+      (each) => ({ ...each, email: "stranger@example.com" }),
+      (each) => ({ ...each, sub: "" }),
+    ];
+    for (const change of wrong) {
+      const page = await visit((await begin(testKey())).openUrl, change);
+      expect([page.status, shown(page)]).toEqual([403, ""]);
+    }
+    if (provider === undefined) throw new Error("No provider");
+    const { claims: held } = provider;
+    for (const tamper of [
+      (token: string) => `${token.slice(0, -8)}AAAAAAAA`,
+      () => symmetricToken(held, "client"),
+      (token: string) => `${token.split(".").slice(0, 2).join(".")}.`,
+    ]) {
+      provider.tamper = tamper;
+      expect((await visit((await begin(testKey())).openUrl)).status).toBe(403);
+    }
+  });
+
+  test("holds the trip to one browser and one state", async () => {
+    startWithProvider();
+    const key = testKey();
+    const url = async () => (await begin(key)).openUrl;
+    expect((await visit(await url(), undefined, { cookie: "octant-connect-trip=x" })).status).toBe(
+      403,
+    );
+    expect((await visit(await url(), undefined, { state: "made-up" })).status).toBe(403);
+    expect((await fetch(`${service?.address ?? ""}/sign-in/provider?request=none`)).status).toBe(
+      410,
+    );
+  });
+
+  test("never joins an existing account by its email address alone", async () => {
+    startWithProvider();
+    const key = await signIn();
+    const page = await visit((await begin(testKey())).openUrl);
+    expect(page.status).toBe(403);
+    expect(page.text).toContain("already has an account");
+
+    const linking = (await ask("POST", "/v1/account/provider", {}, key)).body;
+    const code = shown(await visit(linking.openUrl));
+    const finish = { requestId: linking.requestId, code };
+    const other = await signIn();
+    expect((await ask("POST", "/v1/account/provider/complete", finish, other)).body.kind).toBe(
+      "code-refused",
+    );
+    expect((await ask("POST", "/v1/account/provider/complete", finish, key)).body.status).toBe(
+      "done",
+    );
+
+    const linked = testKey();
+    const started = await begin(linked);
+    const in_ = await complete(linked, started.requestId, shown(await visit(started.openUrl)));
+    expect(in_.body.status).toBe("signed-in");
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, key)).body;
+    expect(account.providerLinks).toHaveLength(1);
+    const unlink = { linkId: account.providerLinks[0]?.linkId };
+    expect((await ask("POST", "/v1/account/provider/remove", unlink, key)).body.status).toBe(
+      "done",
+    );
+    expect((await ask("GET", "/v1/account", undefined, linked)).body.kind).toBe("not-signed-in");
+    expect((await ask("GET", "/v1/account", undefined, key)).status).toBe(200);
+  });
+
+  test("is not tied to an account made while the person was away at it", async () => {
+    startWithProvider();
+    const key = testKey();
+    const started = await begin(key);
+    const code = shown(await visit(started.openUrl));
+    await signIn();
+    expect((await complete(key, started.requestId, code)).body.kind).toBe("code-refused");
+  });
+});
+
+describe("the relay", () => {
+  test("passes bytes both ways, and says a computer is online while it waits", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { deviceEnd, computerEnd } = await joined(device, computer);
+    deviceEnd.socket.send(new Uint8Array([1, 2, 3]));
+    expect(await computerEnd.next()).toEqual(new Uint8Array([1, 2, 3]));
+    computerEnd.socket.send(JSON.stringify({ kind: "open" }));
+    expect(await deviceEnd.next()).toEqual({ kind: "open" });
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, device)).body;
+    expect(account.entries.at(-1)?.computer).toMatchObject({ online: true, reachable: true });
+    deviceEnd.socket.close();
+    expect(await computerEnd.closed).toBe(1000);
+  });
+
+  test("asks the computer nothing for a device it did not tick, or while it is off", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    expect(await reachFor(device).closed).toBe(4404);
+    const waiting = contact(computer);
+    await waiting.next();
+    expect(await reachFor(device, "c".repeat(64)).closed).toBe(4403);
+    expect(await reachFor(device, PAIRING, "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12").closed).toBe(
+      4404,
+    );
+    waiting.socket.send(JSON.stringify({ fingerprints: [PAIRING], reachable: false }));
+    await settled();
+    expect(await reachFor(device).closed).toBe(4403);
+  });
+
+  test("lets in no stranger, no replay and no computer that was not asked", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    const other = await signIn("computer");
+    await listComputer(computer);
+    expect(await contact(testKey()).closed).toBe(4401);
+    expect(await contact(other).closed).toBe(4403);
+    expect(await reachFor(computer).closed).toBe(4403);
+    const waiting = contact(computer);
+    await waiting.next();
+    const deviceEnd = reachFor(device);
+    const { connectionId } = (await waiting.next()) as { readonly connectionId: string };
+    expect(await open("/v1/relay/serve", other, { connectionId }).closed).toBe(4404);
+    const serving = open("/v1/relay/serve", computer, { connectionId });
+    await serving.next();
+    expect(await open("/v1/relay/serve", computer, { connectionId }).closed).toBe(4404);
+    expect(await deviceEnd.next()).toMatchObject({ kind: "joined" });
+    const early = reachFor(device);
+    await waiting.next();
+    early.socket.send("too soon");
+    expect(await early.closed).toBe(4401);
+  });
+
+  test.each([
+    ["the device is unticked", "untick"],
+    ["the switch goes off", "off"],
+    ["the device is signed out", "device-out"],
+    ["the computer is signed out", "computer-out"],
+    ["the computer leaves the list", "unlisted"],
+    ["the address leaves the server's list", "address"],
+  ])("closes an open connection when %s", async (_name, how) => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { waiting, deviceEnd, computerEnd } = await joined(device, computer);
+    if (how === "untick") {
+      waiting.socket.send(JSON.stringify({ fingerprints: [], reachable: true }));
+    } else if (how === "off") {
+      waiting.socket.send(JSON.stringify({ fingerprints: [PAIRING], reachable: false }));
+    } else if (how === "address") {
+      admin("remove", ME);
+    } else if (how === "unlisted") {
+      await ask("PUT", "/v1/account/this", { name: "Studio", computer: null }, computer);
+    } else {
+      const helper = await signIn();
+      const { entries } = (await ask("GET", "/v1/account", undefined, helper)).body;
+      const { entryId } = entries[how === "device-out" ? 0 : 1];
+      await ask("POST", "/v1/account/sign-out", { kind: "one", entryId }, helper);
+    }
+    expect(await deviceEnd.closed).toBeGreaterThanOrEqual(4401);
+    expect(await computerEnd.closed).toBeGreaterThanOrEqual(4401);
+    expect(await reachFor(device).closed).toBeGreaterThanOrEqual(4401);
+  });
+
+  test("holds one computer to 32 connections", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const waiting = contact(computer);
+    await waiting.next();
+    for (let opened = 0; opened < 32; opened += 1) {
+      reachFor(device);
+      await waiting.next();
+    }
+    expect(await reachFor(device).closed).toBe(4429);
+  });
+});
+
+describe("a pass for the share service", () => {
+  test("goes to a computer, for one link, and to no device", async () => {
+    start({ share: { origin: "https://share.octant.example.com", passKey: "k".repeat(43) } });
+    const about = await ask("GET", "/v1/about");
+    expect(about.body.shareAddress).toBe("https://share.octant.example.com");
+    const computer = await signIn("computer");
+    const shareId = "s".repeat(22);
+    const pass = await ask("POST", "/v1/share-pass", { shareId }, computer);
+    expect(pass.body.pass).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+    const device = await signIn();
+    expect((await ask("POST", "/v1/share-pass", { shareId }, device)).body.kind).toBe(
+      "not-allowed",
+    );
+  });
+});
+
+describe("what a browser gets", () => {
+  test("cannot be framed, cached or made to run anything else", async () => {
+    start();
+    const page = await fetch(`${service?.address ?? ""}/`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect((await ask("GET", "/nothing")).status).toBe(404);
+  });
+});

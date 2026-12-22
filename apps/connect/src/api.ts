@@ -1,0 +1,327 @@
+import {
+  CONNECT_PROOF_HEADER,
+  CONNECT_ROUTES,
+  CONNECT_WIRE_VERSION,
+  type ConnectAbout,
+  type ConnectAccount,
+  type ConnectEmailSignInStarted,
+  type ConnectProfileCopy,
+  type ConnectProviderStarted,
+  type ConnectRefusalKind,
+  type ConnectSharePass,
+  type ConnectSignedIn,
+  decodeConnectCompleteRequest,
+  decodeConnectEmailSignInRequest,
+  decodeConnectOwnEntryUpdate,
+  decodeConnectProfileCopy,
+  decodeConnectProfileWrite,
+  decodeConnectProviderSignInRequest,
+  decodeConnectProviderUnlinkRequest,
+  decodeConnectSharePassRequest,
+  decodeConnectSignOutRequest,
+} from "@octant/contracts";
+import {
+  CONNECT_SHARE_PASS_LIFETIME_MS,
+  type ConnectAct,
+  connectRoleMay,
+  connectSharePassPayload,
+  formatConnectSharePass,
+} from "@octant/domain/octant-connect-policy";
+import { answer, refusal } from "./answers.ts";
+import type { ShareServiceConfig } from "./config.ts";
+import { hmacBase64Url, isP256PublicKey } from "./keys.ts";
+import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
+import type { Proofs } from "./proofs.ts";
+import type { ConnectRelay } from "./relay.ts";
+import type { SignIn } from "./signIn.ts";
+import type { ConnectStore, StoredEntry } from "./store.ts";
+
+export interface ApiContext {
+  readonly address: string;
+  readonly mails: boolean;
+  readonly share: ShareServiceConfig | undefined;
+  readonly store: ConnectStore;
+  readonly signIn: SignIn;
+  readonly proofs: Proofs;
+  readonly relay: ConnectRelay;
+  readonly network: NetworkLimits;
+  readonly clock: Clock;
+}
+
+class Refused extends Error {
+  readonly kind: ConnectRefusalKind;
+  constructor(kind: ConnectRefusalKind) {
+    super(kind);
+    this.kind = kind;
+  }
+}
+
+const DONE = { status: "done" } as const;
+const BUCKETS: Readonly<Record<string, NetworkBucket>> = {
+  [CONNECT_ROUTES.signInEmail]: "sign-in",
+  [CONNECT_ROUTES.signInProvider]: "sign-in",
+  [CONNECT_ROUTES.providerLink]: "sign-in",
+  [CONNECT_ROUTES.signInComplete]: "code",
+  [CONNECT_ROUTES.providerLinkComplete]: "code",
+};
+
+const iso = (at: number) => new Date(at).toISOString();
+
+function read<A>(decode: (value: unknown) => A, body: string): A {
+  try {
+    return decode(JSON.parse(body));
+  } catch {
+    throw new Refused("invalid");
+  }
+}
+
+export function about(context: ApiContext): ConnectAbout {
+  const provider = context.signIn.providerName;
+  return {
+    service: "octant-connect",
+    wireVersion: CONNECT_WIRE_VERSION,
+    address: context.address as ConnectAbout["address"],
+    email: context.mails,
+    ...(provider === undefined ? {} : { provider: { name: provider } }),
+    ...(context.share === undefined ? {} : { shareAddress: context.share.origin }),
+  };
+}
+
+/** One request to `/v1/`. Undefined when no route has that path. */
+export async function handleApi(
+  request: Request,
+  url: URL,
+  context: ApiContext,
+  client: string,
+): Promise<Response | undefined> {
+  if (!url.pathname.startsWith("/v1/")) return undefined;
+  const wait = context.network.take(BUCKETS[url.pathname] ?? "read", client);
+  if (wait > 0) return refusal("too-many", wait);
+  try {
+    return await route(request, url, context);
+  } catch (error) {
+    if (error instanceof Refused) return refusal(error.kind);
+    throw error;
+  }
+}
+
+async function route(
+  request: Request,
+  url: URL,
+  context: ApiContext,
+): Promise<Response | undefined> {
+  const { store, signIn } = context;
+  const { method } = request;
+  const path = `${url.pathname}${url.search}`;
+  const body = method === "GET" || method === "DELETE" ? "" : await request.text();
+  const at = `${method} ${url.pathname}`;
+
+  /** The entry whose key signed this request, once it may do `act`. */
+  const signedBy = (act?: ConnectAct): StoredEntry => {
+    const checked = context.proofs.check(
+      { proof: request.headers.get(CONNECT_PROOF_HEADER), method, path, body },
+      (fingerprint) => store.entryByKey(fingerprint)?.publicKey,
+    );
+    if (checked.status === "refused") throw new Refused(checked.kind);
+    const entry = store.entryByKey(checked.keyFingerprint);
+    if (entry === undefined) throw new Refused("not-signed-in");
+    if (act !== undefined && !connectRoleMay(entry.role, act)) throw new Refused("not-allowed");
+    store.used(entry);
+    return entry;
+  };
+
+  switch (at) {
+    case `GET ${CONNECT_ROUTES.about}`:
+      return answer(about(context));
+
+    case `POST ${CONNECT_ROUTES.signInEmail}`: {
+      const asked = read(decodeConnectEmailSignInRequest, body);
+      if (!isP256PublicKey(asked.registration.publicKey)) throw new Refused("invalid");
+      const started = signIn.startEmail(asked.registration, asked.email);
+      // The mail leaves after the answer, so its time says nothing about the address.
+      setTimeout(started.after, 0);
+      return answer({
+        status: "started",
+        requestId: started.requestId as ConnectEmailSignInStarted["requestId"],
+        expiresAt: iso(started.expiresAt) as ConnectEmailSignInStarted["expiresAt"],
+        delivery: started.delivery,
+      } satisfies ConnectEmailSignInStarted);
+    }
+
+    case `POST ${CONNECT_ROUTES.signInProvider}`: {
+      const asked = read(decodeConnectProviderSignInRequest, body);
+      if (signIn.providerName === undefined) throw new Refused("not-offered");
+      if (!isP256PublicKey(asked.registration.publicKey)) throw new Refused("invalid");
+      return answer(providerStarted(signIn.startProvider(asked.registration)));
+    }
+
+    case `POST ${CONNECT_ROUTES.signInComplete}`: {
+      const asked = read(decodeConnectCompleteRequest, body);
+      const key = signIn.keyOf(asked.requestId);
+      if (key === undefined) throw new Refused("code-refused");
+      const checked = context.proofs.check(
+        { proof: request.headers.get(CONNECT_PROOF_HEADER), method, path, body },
+        () => key,
+      );
+      if (checked.status === "refused") throw new Refused(checked.kind);
+      const result = signIn.complete(asked.requestId, asked.code);
+      if (result.status === "refused") throw new Refused(result.kind);
+      return answer({
+        status: "signed-in",
+        entryId: result.entry.entryId as ConnectSignedIn["entryId"],
+        email: result.entry.email,
+        ...(result.suggestedName === undefined ? {} : { suggestedName: result.suggestedName }),
+      } satisfies ConnectSignedIn);
+    }
+
+    case `GET ${CONNECT_ROUTES.account}`: {
+      const entry = signedBy("read-account");
+      return answer(accountOf(context, entry));
+    }
+
+    case `PUT ${CONNECT_ROUTES.ownEntry}`: {
+      const entry = signedBy();
+      const update = read(decodeConnectOwnEntryUpdate, body);
+      if (update.computer !== null && !connectRoleMay(entry.role, "be-listed")) {
+        throw new Refused("not-allowed");
+      }
+      store.updateEntry(entry.entryId, update);
+      context.relay.sweep();
+      return answer(DONE);
+    }
+
+    case `POST ${CONNECT_ROUTES.signOut}`: {
+      const entry = signedBy();
+      const asked = read(decodeConnectSignOutRequest, body);
+      const itself = asked.kind === "one" && asked.entryId === entry.entryId;
+      if (!itself && !connectRoleMay(entry.role, "sign-others-out")) {
+        throw new Refused("not-allowed");
+      }
+      if (asked.kind === "all") store.signOutAccount(entry.accountId);
+      else if (!store.signOut(entry.accountId, asked.entryId)) throw new Refused("not-found");
+      context.relay.sweep();
+      return answer(DONE);
+    }
+
+    case `POST ${CONNECT_ROUTES.providerLink}`: {
+      const entry = signedBy("change-provider");
+      if (signIn.providerName === undefined) throw new Refused("not-offered");
+      const { name, platform, publicKey, role } = entry;
+      return answer(
+        providerStarted(
+          signIn.startProvider(
+            { name, platform, publicKey, role },
+            { entryId: entry.entryId, accountId: entry.accountId },
+          ),
+        ),
+      );
+    }
+
+    case `POST ${CONNECT_ROUTES.providerLinkComplete}`: {
+      const entry = signedBy("change-provider");
+      const asked = read(decodeConnectCompleteRequest, body);
+      if (!signIn.completeLink(asked.requestId, asked.code, entry)) {
+        throw new Refused("code-refused");
+      }
+      return answer(DONE);
+    }
+
+    case `POST ${CONNECT_ROUTES.providerUnlink}`: {
+      const entry = signedBy("change-provider");
+      const asked = read(decodeConnectProviderUnlinkRequest, body);
+      if (!store.unlinkProvider(entry.accountId, asked.linkId)) throw new Refused("not-found");
+      context.relay.sweep();
+      return answer(DONE);
+    }
+
+    case `GET ${CONNECT_ROUTES.profile}`:
+      return answer(profileOf(store, signedBy("sync-profile")));
+
+    case `PUT ${CONNECT_ROUTES.profile}`: {
+      const entry = signedBy("sync-profile");
+      const write = read(decodeConnectProfileWrite, body);
+      if (!store.writeProfile(entry.accountId, write.baseRevision, write.profile)) {
+        throw new Refused("profile-changed");
+      }
+      return answer(profileOf(store, entry));
+    }
+
+    case `DELETE ${CONNECT_ROUTES.profile}`: {
+      const entry = signedBy("sync-profile");
+      const held = store.profile(entry.accountId);
+      if (held.profile !== undefined) {
+        store.writeProfile(entry.accountId, held.revision, undefined);
+      }
+      return answer(profileOf(store, entry));
+    }
+
+    case `POST ${CONNECT_ROUTES.sharePass}`: {
+      signedBy("ask-share-pass");
+      const { share } = context;
+      if (share === undefined) throw new Refused("not-offered");
+      const { shareId } = read(decodeConnectSharePassRequest, body);
+      const expiresAt = context.clock() + CONNECT_SHARE_PASS_LIFETIME_MS;
+      const signature = hmacBase64Url(
+        share.passKey,
+        connectSharePassPayload({ shareId, shareOrigin: share.origin, expiresAt }),
+      );
+      return answer({
+        status: "ok",
+        shareAddress: share.origin,
+        pass: formatConnectSharePass(expiresAt, signature),
+      } satisfies ConnectSharePass);
+    }
+
+    default:
+      return undefined;
+  }
+}
+
+function providerStarted(started: {
+  readonly requestId: string;
+  readonly expiresAt: number;
+  readonly openUrl: string;
+}): ConnectProviderStarted {
+  return {
+    status: "started",
+    requestId: started.requestId as ConnectProviderStarted["requestId"],
+    expiresAt: iso(started.expiresAt) as ConnectProviderStarted["expiresAt"],
+    openUrl: started.openUrl,
+  };
+}
+
+function accountOf(context: ApiContext, asking: StoredEntry): ConnectAccount {
+  const { store, relay } = context;
+  return {
+    status: "ok",
+    email: asking.email,
+    entries: store.entries(asking.accountId).map((entry) => ({
+      entryId: entry.entryId as ConnectAccount["entries"][number]["entryId"],
+      name: entry.name,
+      platform: entry.platform,
+      role: entry.role,
+      current: entry.entryId === asking.entryId,
+      signedInAt: iso(entry.signedInAt) as ConnectAccount["entries"][number]["signedInAt"],
+      signedInBy: entry.signedInBy,
+      lastUsedAt: iso(entry.lastUsedAt) as ConnectAccount["entries"][number]["lastUsedAt"],
+      ...(entry.computer === undefined
+        ? {}
+        : { computer: { ...entry.computer, ...relay.presence(entry.entryId) } }),
+    })),
+    providerLinks: store.providerLinks(asking.accountId).map((link) => ({
+      linkId: link.linkId,
+      name: link.name,
+      linkedAt: iso(link.linkedAt) as ConnectAccount["providerLinks"][number]["linkedAt"],
+    })),
+  };
+}
+
+function profileOf(store: ConnectStore, entry: StoredEntry): ConnectProfileCopy {
+  const held = store.profile(entry.accountId);
+  return decodeConnectProfileCopy({
+    status: "ok",
+    revision: held.revision,
+    ...(held.profile === undefined ? {} : { profile: held.profile }),
+    ...(held.updatedAt === undefined ? {} : { updatedAt: iso(held.updatedAt) }),
+  });
+}

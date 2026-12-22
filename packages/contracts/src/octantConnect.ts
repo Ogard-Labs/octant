@@ -1,0 +1,694 @@
+import { Schema } from "effect";
+import { CanvasPublicShareId, CanvasPublicShareServiceUrl } from "./canvasPublicShare";
+import { UtcTimestamp } from "./events";
+import { StableHostId } from "./remoteAccess";
+import {
+  GuidString,
+  NonEmptyTrimmedString,
+  NonNegativeInt,
+  PositiveInt,
+  STRICT_DECODE_OPTIONS,
+} from "./schemaPrimitives";
+import { UserDisplayName, UserEmailAddress, UserProfile } from "./userProfile";
+
+// Octant Connect is a service a person runs on their own server. Their apps
+// sign in once, see their computers by name, reach one when away and carry one
+// profile. These are the shapes between an app or a computer and that service,
+// and between a window and its own host about it. Rules live in
+// docs/design/octant-connect.md.
+
+export const CONNECT_WIRE_VERSION = 1 as const;
+
+const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+const base64Url = (minimum: number, maximum: number) =>
+  Schema.String.check(
+    Schema.isMinLength(minimum),
+    Schema.isMaxLength(maximum),
+    Schema.isPattern(/^[A-Za-z0-9_-]+$/),
+  );
+
+/**
+ * Where a Connect service answers: an https origin, or http on a loopback
+ * host so it can be tried on one computer. An origin alone, since the address
+ * is part of what every request signs.
+ */
+export const ConnectAddress = Schema.String.check(
+  Schema.isMaxLength(300),
+  Schema.makeFilter(
+    (value) => {
+      try {
+        const parsed = new URL(value);
+        if (parsed.origin !== value) return false;
+        if (parsed.protocol === "https:") return true;
+        return (
+          parsed.protocol === "http:" &&
+          (parsed.hostname === "127.0.0.1" ||
+            parsed.hostname === "localhost" ||
+            parsed.hostname === "[::1]")
+        );
+      } catch {
+        return false;
+      }
+    },
+    { message: "An Octant Connect address is https, or http on this computer's loopback address." },
+  ),
+  // A signed text separates its parts with this character.
+  Schema.makeFilter((value) => !value.includes("|")),
+);
+export type ConnectAddress = typeof ConnectAddress.Type;
+export const isConnectAddress = Schema.is(ConnectAddress);
+
+export const ConnectEntryId = GuidString.pipe(Schema.brand("ConnectEntryId"));
+export type ConnectEntryId = typeof ConnectEntryId.Type;
+export const ConnectSignInRequestId = GuidString.pipe(Schema.brand("ConnectSignInRequestId"));
+export type ConnectSignInRequestId = typeof ConnectSignInRequestId.Type;
+export const ConnectConnectionId = GuidString.pipe(Schema.brand("ConnectConnectionId"));
+export type ConnectConnectionId = typeof ConnectConnectionId.Type;
+
+/** A P-256 public key as its DER SubjectPublicKeyInfo, base64url. */
+export const ConnectPublicKey = base64Url(80, 512);
+/** An ECDSA P-256 signature over SHA-256, IEEE-P1363, base64url. */
+export const ConnectSignature = base64Url(86, 86);
+
+export const CONNECT_NAME_MAX_CHARACTERS = 64;
+/** A name a person reads in a list. No control or direction characters, which could disguise it. */
+export const ConnectName = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(CONNECT_NAME_MAX_CHARACTERS),
+  Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+);
+export type ConnectName = typeof ConnectName.Type;
+
+export const ConnectPlatform = Schema.Literals([
+  "macos",
+  "windows",
+  "linux",
+  "ios",
+  "android",
+  "browser",
+]);
+export type ConnectPlatform = typeof ConnectPlatform.Type;
+
+/**
+ * What signed in. A `device` reads the list and opens connections. A
+ * `computer` without a window can be listed and reached and sees no list. A
+ * `desktop` is an app with its own computer, and is both.
+ */
+export const ConnectRole = Schema.Literals(["device", "computer", "desktop"]);
+export type ConnectRole = typeof ConnectRole.Type;
+
+/** Every refusal the service answers with. None names what would have been right. */
+export const ConnectRefusalKind = Schema.Literals([
+  /** The key is unknown, signed out, unused too long, or its address left the list. */
+  "not-signed-in",
+  /** The signature, its address or its nonce did not hold. */
+  "bad-proof",
+  /** The app's clock differs from the service's by more than a proof may. */
+  "clock-differs",
+  /** This kind of sign-in may not do that. */
+  "not-allowed",
+  /** The code did not work: wrong, late, used, ended, or for an address that may not sign in. */
+  "code-refused",
+  /** The provider's answer did not hold, or its address may not sign in here. */
+  "provider-refused",
+  /** The address already has an account that this provider is not linked to. */
+  "provider-not-linked",
+  "too-many",
+  "profile-changed",
+  "not-found",
+  "not-offered",
+  "invalid",
+  "unavailable",
+]);
+export type ConnectRefusalKind = typeof ConnectRefusalKind.Type;
+
+export const ConnectRefusal = Schema.Struct({
+  status: Schema.Literal("refused"),
+  kind: ConnectRefusalKind,
+  retryAfterSeconds: Schema.optional(PositiveInt),
+});
+export type ConnectRefusal = typeof ConnectRefusal.Type;
+export const decodeConnectRefusal = Schema.decodeUnknownSync(ConnectRefusal, STRICT_DECODE_OPTIONS);
+
+/** What anyone may ask a Connect address before signing in. */
+export const ConnectAbout = Schema.Struct({
+  service: Schema.Literal("octant-connect"),
+  wireVersion: Schema.Literal(CONNECT_WIRE_VERSION),
+  address: ConnectAddress,
+  /** Whether codes can be mailed. A code printed on the server works either way. */
+  email: Schema.Boolean,
+  /** The OpenID Connect provider the service's owner set, by the name they gave it. */
+  provider: Schema.optional(Schema.Struct({ name: ConnectName })),
+  /** Its own Canvas share service, which Settings may offer. */
+  shareAddress: Schema.optional(CanvasPublicShareServiceUrl),
+});
+export type ConnectAbout = typeof ConnectAbout.Type;
+export const decodeConnectAbout = Schema.decodeUnknownSync(ConnectAbout, STRICT_DECODE_OPTIONS);
+
+/** The app or computer asking to sign in, with the key it made for this service. */
+export const ConnectRegistration = Schema.Struct({
+  publicKey: ConnectPublicKey,
+  name: ConnectName,
+  platform: ConnectPlatform,
+  role: ConnectRole,
+});
+export type ConnectRegistration = typeof ConnectRegistration.Type;
+
+export const ConnectEmailSignInRequest = Schema.Struct({
+  registration: ConnectRegistration,
+  email: UserEmailAddress,
+});
+export type ConnectEmailSignInRequest = typeof ConnectEmailSignInRequest.Type;
+export const decodeConnectEmailSignInRequest = Schema.decodeUnknownSync(
+  ConnectEmailSignInRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * How a code reaches the person. `mail` says only that one is sent if the
+ * address may sign in, since the service never tells which addresses may.
+ */
+export const ConnectCodeDelivery = Schema.Literals(["mail", "too-many", "not-set-up"]);
+export type ConnectCodeDelivery = typeof ConnectCodeDelivery.Type;
+
+export const ConnectEmailSignInStarted = Schema.Struct({
+  status: Schema.Literal("started"),
+  requestId: ConnectSignInRequestId,
+  expiresAt: UtcTimestamp,
+  delivery: ConnectCodeDelivery,
+});
+export type ConnectEmailSignInStarted = typeof ConnectEmailSignInStarted.Type;
+export const decodeConnectEmailSignInStarted = Schema.decodeUnknownSync(
+  ConnectEmailSignInStarted,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectProviderSignInRequest = Schema.Struct({ registration: ConnectRegistration });
+export type ConnectProviderSignInRequest = typeof ConnectProviderSignInRequest.Type;
+export const decodeConnectProviderSignInRequest = Schema.decodeUnknownSync(
+  ConnectProviderSignInRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectProviderStarted = Schema.Struct({
+  status: Schema.Literal("started"),
+  requestId: ConnectSignInRequestId,
+  expiresAt: UtcTimestamp,
+  /** Opened in the system browser. It ends on a page of this service that shows a code. */
+  openUrl: Schema.String.check(Schema.isMaxLength(600)),
+});
+export type ConnectProviderStarted = typeof ConnectProviderStarted.Type;
+export const decodeConnectProviderStarted = Schema.decodeUnknownSync(
+  ConnectProviderStarted,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** What the person typed. Digits from a mail or the provider page, or the longer code a server prints. */
+export const ConnectTypedCode = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
+
+export const ConnectCompleteRequest = Schema.Struct({
+  requestId: ConnectSignInRequestId,
+  code: ConnectTypedCode,
+});
+export type ConnectCompleteRequest = typeof ConnectCompleteRequest.Type;
+export const decodeConnectCompleteRequest = Schema.decodeUnknownSync(
+  ConnectCompleteRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSignedIn = Schema.Struct({
+  status: Schema.Literal("signed-in"),
+  entryId: ConnectEntryId,
+  email: UserEmailAddress,
+  /** A name the provider stated, for the person to accept into an empty name field. */
+  suggestedName: Schema.optional(UserDisplayName),
+});
+export type ConnectSignedIn = typeof ConnectSignedIn.Type;
+export const decodeConnectSignedIn = Schema.decodeUnknownSync(
+  ConnectSignedIn,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A computer as its own entry lists it. No address, pin, Project, thread or provider. */
+export const ConnectListedComputer = Schema.Struct({
+  hostId: StableHostId,
+  /** SHA-256 of the host's identity key, which a device compares with its pairing record. */
+  identityFingerprint: digest,
+});
+export type ConnectListedComputer = typeof ConnectListedComputer.Type;
+
+export const ConnectSignInMethod = Schema.Literals(["email", "server", "provider"]);
+export type ConnectSignInMethod = typeof ConnectSignInMethod.Type;
+
+export const ConnectAccountEntry = Schema.Struct({
+  entryId: ConnectEntryId,
+  name: ConnectName,
+  platform: ConnectPlatform,
+  role: ConnectRole,
+  /** The entry that asked. */
+  current: Schema.Boolean,
+  signedInAt: UtcTimestamp,
+  signedInBy: ConnectSignInMethod,
+  lastUsedAt: UtcTimestamp,
+  computer: Schema.optional(
+    Schema.Struct({
+      ...ConnectListedComputer.fields,
+      online: Schema.Boolean,
+      /** The person turned on reaching it through Connect, on that computer. */
+      reachable: Schema.Boolean,
+    }),
+  ),
+});
+export type ConnectAccountEntry = typeof ConnectAccountEntry.Type;
+
+export const ConnectProviderLink = Schema.Struct({
+  linkId: GuidString,
+  name: ConnectName,
+  linkedAt: UtcTimestamp,
+});
+export type ConnectProviderLink = typeof ConnectProviderLink.Type;
+
+export const ConnectAccount = Schema.Struct({
+  status: Schema.Literal("ok"),
+  email: UserEmailAddress,
+  entries: Schema.Array(ConnectAccountEntry).check(Schema.isMaxLength(200)),
+  providerLinks: Schema.Array(ConnectProviderLink).check(Schema.isMaxLength(10)),
+});
+export type ConnectAccount = typeof ConnectAccount.Type;
+export const decodeConnectAccount = Schema.decodeUnknownSync(ConnectAccount, STRICT_DECODE_OPTIONS);
+
+/** What a computer says about itself: its name here, and whether it is listed at all. */
+export const ConnectOwnEntryUpdate = Schema.Struct({
+  name: ConnectName,
+  computer: Schema.NullOr(ConnectListedComputer),
+});
+export type ConnectOwnEntryUpdate = typeof ConnectOwnEntryUpdate.Type;
+export const decodeConnectOwnEntryUpdate = Schema.decodeUnknownSync(
+  ConnectOwnEntryUpdate,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectSignOutRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("one"), entryId: ConnectEntryId }),
+  Schema.Struct({ kind: Schema.Literal("all") }),
+]);
+export type ConnectSignOutRequest = typeof ConnectSignOutRequest.Type;
+export const decodeConnectSignOutRequest = Schema.decodeUnknownSync(
+  ConnectSignOutRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectProviderUnlinkRequest = Schema.Struct({ linkId: GuidString });
+export const decodeConnectProviderUnlinkRequest = Schema.decodeUnknownSync(
+  ConnectProviderUnlinkRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectDone = Schema.Struct({ status: Schema.Literal("done") });
+export const decodeConnectDone = Schema.decodeUnknownSync(ConnectDone, STRICT_DECODE_OPTIONS);
+
+/** The one copy of the profile Connect holds; `revision` 0 means it holds none. */
+export const ConnectProfileCopy = Schema.Struct({
+  status: Schema.Literal("ok"),
+  revision: NonNegativeInt,
+  profile: Schema.optional(UserProfile),
+  updatedAt: Schema.optional(UtcTimestamp),
+});
+export type ConnectProfileCopy = typeof ConnectProfileCopy.Type;
+export const decodeConnectProfileCopy = Schema.decodeUnknownSync(
+  ConnectProfileCopy,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** An edit names the copy it was made against, and is refused against an older one. */
+export const ConnectProfileWrite = Schema.Struct({
+  baseRevision: NonNegativeInt,
+  profile: UserProfile,
+});
+export type ConnectProfileWrite = typeof ConnectProfileWrite.Type;
+export const decodeConnectProfileWrite = Schema.decodeUnknownSync(
+  ConnectProfileWrite,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A computer asks for a pass to create the one link it names on Connect's share service. */
+export const ConnectSharePassRequest = Schema.Struct({ shareId: CanvasPublicShareId });
+export const decodeConnectSharePassRequest = Schema.decodeUnknownSync(
+  ConnectSharePassRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectSharePass = Schema.Struct({
+  status: Schema.Literal("ok"),
+  shareAddress: CanvasPublicShareServiceUrl,
+  pass: Schema.String.check(Schema.isMaxLength(300)),
+});
+export type ConnectSharePass = typeof ConnectSharePass.Type;
+export const decodeConnectSharePass = Schema.decodeUnknownSync(
+  ConnectSharePass,
+  STRICT_DECODE_OPTIONS,
+);
+/** The header a create carries its pass in. */
+export const CONNECT_SHARE_PASS_HEADER = "octant-connect-pass";
+
+export const CONNECT_ROUTES = {
+  about: "/v1/about",
+  signInEmail: "/v1/sign-in/email",
+  signInProvider: "/v1/sign-in/provider",
+  signInComplete: "/v1/sign-in/complete",
+  account: "/v1/account",
+  ownEntry: "/v1/account/this",
+  signOut: "/v1/account/sign-out",
+  providerLink: "/v1/account/provider",
+  providerLinkComplete: "/v1/account/provider/complete",
+  providerUnlink: "/v1/account/provider/remove",
+  profile: "/v1/profile",
+  sharePass: "/v1/share-pass",
+  /** A listed computer's waiting WebSocket. */
+  contact: "/v1/computer/contact",
+  /** A device's WebSocket to one computer. */
+  open: "/v1/relay/open",
+  /** The computer's own WebSocket for one device's connection. */
+  serve: "/v1/relay/serve",
+} as const;
+
+/** The header a signed request carries its proof in. */
+export const CONNECT_PROOF_HEADER = "octant-connect-proof";
+/** How far a proof's time may stray from the service's clock. */
+export const CONNECT_PROOF_WINDOW_MS = 60_000;
+/** A key unused this long signs in again. */
+export const CONNECT_ENTRY_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+export const CONNECT_CODE_LIFETIME_MS = 10 * 60 * 1000;
+export const CONNECT_CODE_TRIES = 5;
+export const CONNECT_CODE_DIGITS = 8;
+
+/**
+ * The first message on every WebSocket to Connect. A browser's WebSocket sets
+ * no headers, so the same proof a request carries signs `body` instead, as a
+ * request to the socket's own path.
+ */
+export const ConnectSocketHello = Schema.Struct({
+  proof: Schema.String.check(Schema.isMaxLength(400)),
+  body: Schema.String.check(Schema.isMaxLength(32 * 1024)),
+});
+export type ConnectSocketHello = typeof ConnectSocketHello.Type;
+
+/** The pairing keys the person ticked on the computer, by fingerprint; empty while it cannot be reached. */
+export const CONNECT_REACH_MAX_DEVICES = 256;
+export const ConnectReach = Schema.Struct({
+  fingerprints: Schema.Array(digest).check(Schema.isMaxLength(CONNECT_REACH_MAX_DEVICES)),
+  reachable: Schema.Boolean,
+});
+export type ConnectReach = typeof ConnectReach.Type;
+
+export const ConnectOpenRequest = Schema.Struct({
+  hostId: StableHostId,
+  identityFingerprint: digest,
+  /** The key the device paired with that computer, which it must hold to answer the computer. */
+  pairingKeyFingerprint: digest,
+});
+export type ConnectOpenRequest = typeof ConnectOpenRequest.Type;
+
+export const ConnectServeRequest = Schema.Struct({ connectionId: ConnectConnectionId });
+export type ConnectServeRequest = typeof ConnectServeRequest.Type;
+
+/** What Connect tells a waiting computer. */
+export const ConnectContactMessage = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("ready") }),
+  Schema.Struct({ kind: Schema.Literal("beat") }),
+  Schema.Struct({
+    kind: Schema.Literal("connection"),
+    connectionId: ConnectConnectionId,
+    pairingKeyFingerprint: digest,
+  }),
+]);
+export type ConnectContactMessage = typeof ConnectContactMessage.Type;
+
+/** What Connect sends both ends once it joined them. Everything after passes through unread. */
+export const ConnectJoined = Schema.Struct({
+  kind: Schema.Literal("joined"),
+  connectionId: ConnectConnectionId,
+});
+export type ConnectJoined = typeof ConnectJoined.Type;
+
+/** The computer's own one-use question to the device, sent before it serves a byte. */
+export const ConnectDeviceChallenge = Schema.Struct({
+  kind: Schema.Literal("challenge"),
+  challenge: base64Url(43, 43),
+  hostId: StableHostId,
+  connectAddress: ConnectAddress,
+  connectionId: ConnectConnectionId,
+});
+export type ConnectDeviceChallenge = typeof ConnectDeviceChallenge.Type;
+
+/** The device's answer, signed with the key it paired with that computer. */
+export const ConnectDeviceAnswer = Schema.Struct({
+  kind: Schema.Literal("answer"),
+  deviceSpki: ConnectPublicKey,
+  signature: ConnectSignature,
+});
+export type ConnectDeviceAnswer = typeof ConnectDeviceAnswer.Type;
+
+/**
+ * Text messages once the computer accepted the device; binary ones carry the
+ * device's TLS. `took` returns room to the other end, so neither side sends
+ * more than one window ahead of a slow reader.
+ */
+export const ConnectCarryMessage = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("open") }),
+  Schema.Struct({ kind: Schema.Literal("took"), bytes: PositiveInt }),
+]);
+export type ConnectCarryMessage = typeof ConnectCarryMessage.Type;
+
+/** How many bytes either end may have on the way before the other says it took them. */
+export const CONNECT_CARRY_WINDOW_BYTES = 1024 * 1024;
+/** The largest binary message either end sends. */
+export const CONNECT_CARRY_MESSAGE_BYTES = 64 * 1024;
+/** Connections open to one computer at a time. */
+export const CONNECT_CONNECTIONS_PER_COMPUTER = 32;
+/** How often Connect speaks on a waiting connection; a computer that hears nothing for longer than twice this dials again. */
+export const CONNECT_BEAT_MS = 25_000;
+
+/** Why Connect or the computer closed a WebSocket, as its close code. */
+export const CONNECT_CLOSE = {
+  refused: 4401,
+  notAllowed: 4403,
+  offline: 4404,
+  clockDiffers: 4408,
+  replaced: 4409,
+  tooMany: 4429,
+  unavailable: 4503,
+} as const;
+
+const json = <S extends Schema.Top>(schema: S) => Schema.fromJsonString(schema);
+export const decodeConnectSocketHello = Schema.decodeUnknownSync(
+  json(ConnectSocketHello),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectReach = Schema.decodeUnknownSync(
+  json(ConnectReach),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectOpenRequest = Schema.decodeUnknownSync(
+  json(ConnectOpenRequest),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectServeRequest = Schema.decodeUnknownSync(
+  json(ConnectServeRequest),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectContactMessage = Schema.decodeUnknownSync(
+  json(ConnectContactMessage),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectJoined = Schema.decodeUnknownSync(
+  json(ConnectJoined),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectDeviceChallenge = Schema.decodeUnknownSync(
+  json(ConnectDeviceChallenge),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectDeviceAnswer = Schema.decodeUnknownSync(
+  json(ConnectDeviceAnswer),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectCarryMessage = Schema.decodeUnknownSync(
+  json(ConnectCarryMessage),
+  STRICT_DECODE_OPTIONS,
+);
+
+// Between a window on a computer and that computer's own host.
+
+export const ConnectHostSignIn = Schema.Struct({
+  address: ConnectAddress,
+  requestId: ConnectSignInRequestId,
+  expiresAt: UtcTimestamp,
+  triesLeft: NonNegativeInt,
+  via: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("email"),
+      email: UserEmailAddress,
+      delivery: ConnectCodeDelivery,
+    }),
+    Schema.Struct({ kind: Schema.Literal("provider"), name: ConnectName, openUrl: Schema.String }),
+  ]),
+  /** Links the provider to the account already signed in, instead of signing in. */
+  linking: Schema.optional(Schema.Literal(true)),
+});
+export type ConnectHostSignIn = typeof ConnectHostSignIn.Type;
+
+export const ConnectHostStatus = Schema.Struct({
+  signIn: Schema.optional(ConnectHostSignIn),
+  signedIn: Schema.optional(
+    Schema.Struct({
+      address: ConnectAddress,
+      email: UserEmailAddress,
+      entryId: ConnectEntryId,
+      name: ConnectName,
+      /** `ended` once Connect said this key is no longer signed in. */
+      contact: Schema.Literals(["connected", "connecting", "idle", "ended"]),
+      shareAddress: Schema.optional(CanvasPublicShareServiceUrl),
+      provider: Schema.optional(Schema.Struct({ name: ConnectName })),
+      suggestedName: Schema.optional(UserDisplayName),
+    }),
+  ),
+  /** This computer's own choices. All off until the person turns them on here. */
+  listed: Schema.Boolean,
+  reachable: Schema.Boolean,
+  devices: Schema.Array(
+    Schema.Struct({
+      deviceId: GuidString,
+      label: NonEmptyTrimmedString,
+      allowed: Schema.Boolean,
+    }),
+  ),
+  profile: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("off") }),
+    Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
+    /** Both have one, or both changed: the person picks. */
+    Schema.Struct({ kind: Schema.Literal("choose"), theirs: UserProfile }),
+  ]),
+});
+export type ConnectHostStatus = typeof ConnectHostStatus.Type;
+export const decodeConnectHostStatus = Schema.decodeUnknownSync(
+  ConnectHostStatus,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectHostCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ask-email-code"),
+    address: ConnectAddress,
+    email: UserEmailAddress,
+  }),
+  Schema.Struct({ kind: Schema.Literal("ask-provider"), address: ConnectAddress }),
+  Schema.Struct({ kind: Schema.Literal("link-provider") }),
+  Schema.Struct({ kind: Schema.Literal("enter-code"), code: ConnectTypedCode }),
+  Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
+  Schema.Struct({ kind: Schema.Literal("sign-out") }),
+  Schema.Struct({ kind: Schema.Literal("rename"), name: ConnectName }),
+  Schema.Struct({ kind: Schema.Literal("list-computer"), listed: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("reach"), reachable: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("allow-device"),
+    deviceId: GuidString,
+    allowed: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: Schema.Literal("sync-profile"), enabled: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("choose-profile"),
+    keep: Schema.Literals(["this-computer", "connect"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("delete-profile-copy") }),
+  Schema.Struct({ kind: Schema.Literal("sign-out-entry"), entryId: ConnectEntryId }),
+  Schema.Struct({ kind: Schema.Literal("sign-out-everywhere") }),
+  Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
+]);
+export type ConnectHostCommand = typeof ConnectHostCommand.Type;
+export const decodeConnectHostCommand = Schema.decodeUnknownSync(
+  ConnectHostCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Every command answers with the state it left, or with why it did not run. */
+export const ConnectHostRefusalKind = Schema.Union([
+  ConnectRefusalKind,
+  Schema.Literals([
+    /** Nothing answered at the address. */
+    "unreachable",
+    /** Something answered that is not an Octant Connect service. */
+    "not-connect",
+    /** This computer has nowhere protected to keep the key. */
+    "no-key-storage",
+    "no-sign-in",
+  ]),
+]);
+export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
+
+export const ConnectHostAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("ok"), connect: ConnectHostStatus }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    kind: ConnectHostRefusalKind,
+    connect: ConnectHostStatus,
+  }),
+]);
+export type ConnectHostAnswer = typeof ConnectHostAnswer.Type;
+export const decodeConnectHostAnswer = Schema.decodeUnknownSync(
+  ConnectHostAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectHostLookRequest = Schema.Struct({ address: ConnectAddress });
+export const decodeConnectHostLookRequest = Schema.decodeUnknownSync(
+  ConnectHostLookRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectHostLookAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("ok"), about: ConnectAbout }),
+  Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
+]);
+export type ConnectHostLookAnswer = typeof ConnectHostLookAnswer.Type;
+export const decodeConnectHostLookAnswer = Schema.decodeUnknownSync(
+  ConnectHostLookAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectHostAccountAnswer = Schema.Union([
+  ConnectAccount,
+  Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
+]);
+export type ConnectHostAccountAnswer = typeof ConnectHostAccountAnswer.Type;
+export const decodeConnectHostAccountAnswer = Schema.decodeUnknownSync(
+  ConnectHostAccountAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A window asks its host to sign the first message of a connection to another computer. */
+export const decodeConnectHostOpenRequest = Schema.decodeUnknownSync(
+  ConnectOpenRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectHostOpenAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    connectAddress: ConnectAddress,
+    /** The first message, already signed; good for one connection within a minute. */
+    hello: Schema.String.check(Schema.isMaxLength(2_000)),
+  }),
+  Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
+]);
+export type ConnectHostOpenAnswer = typeof ConnectHostOpenAnswer.Type;
+export const decodeConnectHostOpenAnswer = Schema.decodeUnknownSync(
+  ConnectHostOpenAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A window on this computer only: the private listener refuses this whole prefix. */
+export const CONNECT_HOST_ROUTES = {
+  status: "/api/desktop/connect/status",
+  look: "/api/desktop/connect/look",
+  command: "/api/desktop/connect/command",
+  account: "/api/desktop/connect/account",
+  open: "/api/desktop/connect/open",
+} as const;

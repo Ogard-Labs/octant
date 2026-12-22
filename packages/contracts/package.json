@@ -107,6 +107,7 @@
     "./canvas-export-folder": "./src/canvasExportFolder.ts",
     "./canvas-network": "./src/canvasNetwork.ts",
     "./canvas-public-share": "./src/canvasPublicShare.ts",
+    "./octant-connect": "./src/octantConnect.ts",
     "./guardrail-lowering": "./src/guardrailLowering.ts",
     "./provider-tooling": "./src/providerTooling.ts",
     "./sandbox-policy": "./src/sandboxPolicy.ts",
