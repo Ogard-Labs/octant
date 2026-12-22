@@ -17,6 +17,7 @@ import {
   settlePairedComputer,
   STAGED_PIN_MS,
 } from "./pairedComputers";
+import type { discoverComputers } from "./computerDiscovery";
 import { requestPairedComputer } from "./pairedComputerRequests";
 import { IPC_CHANNELS } from "./preload";
 
@@ -346,6 +347,7 @@ describe("pairing with another computer from its code", () => {
       IPC_CHANNELS.pairedComputerRouteOrder,
       IPC_CHANNELS.pairedComputerRelayChoice,
       IPC_CHANNELS.pairedComputerRelaySigned,
+      IPC_CHANNELS.pairedComputerDiscover,
     ]);
     expect(Object.values(PAIRED_COMPUTER_CHANNELS)).toEqual([...handlers.keys()]);
     for (const channel of handlers.keys()) {
@@ -353,6 +355,67 @@ describe("pairing with another computer from its code", () => {
         Promise.resolve().then(() => handlers.get(channel)?.({}, "octant-pair-1.x")),
       ).rejects.toThrow("Octant rejected an unauthorized paired-computer request.");
     }
+  });
+});
+
+describe("looking for computers", () => {
+  const searched = {
+    status: "searched",
+    computers: [],
+    asked: 0,
+    alreadyPaired: 0,
+    leftOut: 0,
+  } as const;
+
+  function discoverHandler(discover: typeof discoverComputers, pins = freshPins()) {
+    const handlers = new Map<string, (event: unknown, ...args: readonly unknown[]) => unknown>();
+    installPairedComputerIpcHandlers({
+      handle: (channel, handler) => handlers.set(channel, handler),
+      resolveOwnedWindow: () => undefined,
+      pins: () => pins,
+      webBuildVersion: "0.1.0",
+      hubAdministration: () => {
+        throw new Error("No hub administration in this test.");
+      },
+      discover,
+    });
+    return () => handlers.get(PAIRED_COMPUTER_CHANNELS.discover)?.({});
+  }
+
+  it("runs one look at a time, shares its answer, and looks again when asked later", async () => {
+    let finish: () => void = () => {};
+    const discover = vi.fn(
+      () => new Promise<typeof searched>((resolve) => (finish = () => resolve(searched))),
+    );
+    const look = discoverHandler(discover);
+
+    const both = [look(), look()];
+    await Promise.resolve();
+    finish();
+
+    expect(await Promise.all(both)).toEqual([searched, searched]);
+    expect(discover).toHaveBeenCalledOnce();
+    const again = look();
+    await Promise.resolve();
+    finish();
+    await again;
+    expect(discover).toHaveBeenCalledTimes(2);
+  });
+
+  it("knows a computer paired here by its address, another of its routes, or its host id", async () => {
+    const pins = freshPins();
+    pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: "sha256-a", hostId: HOST_ID });
+    pins.rememberRoutes(ORIGIN, [ORIGIN, "https://192.168.1.20:8443"]);
+    let isPaired: Parameters<typeof discoverComputers>[0]["isPaired"] = () => false;
+    await discoverHandler(async (input) => {
+      isPaired = input.isPaired;
+      return searched;
+    }, pins)();
+
+    expect(isPaired({ origin: ORIGIN })).toBe(true);
+    expect(isPaired({ origin: "https://192.168.1.20:8443" })).toBe(true);
+    expect(isPaired({ origin: "https://100.64.0.9:8443", hostId: HOST_ID })).toBe(true);
+    expect(isPaired({ origin: "https://100.64.0.9:8443" })).toBe(false);
   });
 });
 

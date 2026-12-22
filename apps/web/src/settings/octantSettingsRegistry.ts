@@ -2518,6 +2518,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "pair pairing another computer code",
         },
         {
+          id: settingId("paired-computers-find"),
+          label: "Find computers on Tailscale",
+          scope: "app",
+          keywords: "add discover search tailnet network another computer pair",
+        },
+        {
           id: settingId("agent-access"),
           label: "Agents on other computers",
           scope: "host",

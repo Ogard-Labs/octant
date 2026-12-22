@@ -178,6 +178,7 @@ export * from "./debugLaunchFileImport";
 export * from "./debugSessionStartPolicy";
 export * from "./languageServerLaunchPolicy";
 export * from "./remoteAccessPolicy";
+export * from "./tailnetComputers";
 export * from "./machineConnectionMap";
 export * from "./remotePairingCode";
 export * from "./remoteClockRecoveryPolicy";

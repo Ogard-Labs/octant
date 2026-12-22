@@ -13,7 +13,7 @@ import {
   type MemberInstallTarget,
   type ShieldServer,
 } from "@octant/contracts/shield-servers";
-import { classifyRemoteListenerAddress } from "@octant/domain";
+import { classifyRemoteListenerAddress, COMMAND_LINE_LISTENER_PORT } from "@octant/domain";
 import { Schema } from "effect";
 import type {
   ServerAddress,
@@ -74,7 +74,7 @@ export interface MemberInstallOptions {
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 
 /** The private listener's port, as `octant server install --pair` uses. */
-const LISTEN_PORT = 8443;
+const LISTEN_PORT = COMMAND_LINE_LISTENER_PORT;
 const PLAN_LIFETIME_MS = 15 * 60 * 1_000;
 const PROBE_TIMEOUT_MS = 20_000;
 const COPY_TIMEOUT_MS = 10 * 60 * 1_000;

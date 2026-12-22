@@ -158,6 +158,39 @@ describe("RemoteAccessSettingsSection", () => {
     expect(pairWithPairingCode).not.toHaveBeenCalled();
   });
 
+  it("looks once for my computers on Tailscale each time I press Add computer, and never before", async () => {
+    const user = userEvent.setup();
+    const discoverComputers = vi.fn(async () => ({
+      status: "searched" as const,
+      computers: [{ origin: "https://100.64.0.2:8443", displayName: "Studio Mac" }],
+      asked: 1,
+      alreadyPaired: 0,
+      leftOut: 0,
+    }));
+    render(
+      <RemoteAccessSettingsSection
+        bridge={bridge(off)}
+        pairedComputers={{
+          pairWithPairingCode: vi.fn(),
+          listPairedComputers: async () => [],
+          forgetPairedComputer: vi.fn(),
+          settlePairedComputer: vi.fn(),
+          requestPairedComputer: vi.fn(),
+          discoverComputers,
+        }}
+      />,
+    );
+    const add = await screen.findByRole("button", { name: "Add computer" });
+    expect(discoverComputers).not.toHaveBeenCalled();
+
+    await user.click(add);
+    expect(await screen.findByRole("button", { name: "Pair with Studio Mac…" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus();
+    expect(discoverComputers).toHaveBeenCalledOnce();
+    await user.click(add);
+    await waitFor(() => expect(discoverComputers).toHaveBeenCalledTimes(2));
+  });
+
   it("focuses the real listener form when the setup journey continues here", async () => {
     render(<RemoteAccessSettingsSection bridge={bridge(off)} focusedSetting="remote-listener" />);
 

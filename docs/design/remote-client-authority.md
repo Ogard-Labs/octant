@@ -909,7 +909,8 @@
   - **Client trust rule.** The client runtime holds one rule every client
     that reaches another host as a paired device applies; each platform's TLS
     layer gathers the facts and sends no request bytes until the rule
-    accepts.
+    accepts. One request has no stored trust to pass, the hello of
+    [Finding computers](#finding-computers-on-tailscale).
     - **What a client keeps.** Each origin's pairing record (the device key's
       metadata and the client host registry) holds that origin's trust:
       `platform`, or `pinned` with a `sha256-` pin taken from a pairing
@@ -1343,6 +1344,10 @@
     (`y` or `yes`); any other answer denies the request, and an input that
     ends without an answer leaves it pending for `octant pair approve`. It
     changes no firewall rule and runs no Tailscale command.
+- **Finding computers.** The desktop app lists the person's own computers on
+  Tailscale that run Octant, so pairing starts from a name; see
+  [Finding computers on Tailscale](#finding-computers-on-tailscale). It
+  changes nothing about how a computer is paired.
 - **Hosted relay.** Removed. It was canceled (maintainer decision, 2026-10-30)
   because hub and spokes covers remote reach, and its specification, wire
   contract and pure policy are removed. The
@@ -1366,6 +1371,59 @@
   network. Webhook payloads are outside content, a run a
   webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
+
+## Finding computers on Tailscale
+
+The desktop app can look for the person's other computers on their tailnet
+(maintainer decision, 2026-12-21). It answers "which of my computers can I
+pair with", and grants nothing: a found computer is a name and an address on
+screen until it is paired with its own code, claimed and approved as above.
+
+- **Only when asked.** One look runs when the person presses **Find
+  computers**, or **Add computer** over the connections map. Nothing looks at
+  start-up, on a timer or when Settings opens. A look already running is
+  shared, so asking again asks no computer twice.
+- **Which computers.** Main runs the installed Tailscale command
+  (`status --json`) from its known install locations, never from the `PATH`,
+  with a short list of environment variables. Of the peers it names,
+  `readTailnetComputers` keeps those online now that are signed in as the same
+  person, or tagged and named on this tailnet, since a server often joins
+  without a person. It leaves out other people's computers, computers shared in
+  from another tailnet, phones and this computer. It asks at most 64, the
+  person's own first, and says how many it left out. A computer this app
+  already paired with is counted and not asked.
+- **What is sent.** Each computer is tried on the two ports a listener starts
+  on, `13774` (Settings) and `8443` (`octant server install --pair`); one on
+  another port is paired by its code. The first connection passes the address
+  rule, completes a TLS handshake to read the served key and closes without a
+  request byte. The second is held to that key and carries only
+  `GET /api/remote/hello` with a fresh nonce, the request any peer on the
+  private network may make before sign-in. No name, key or version of this app
+  or its person goes with it. This is the one place a client takes the key a
+  listener happens to serve: nothing else is known yet, and the answer is
+  public.
+- **What counts.** A hello counts only when it verifies against the key it
+  names, answers that nonce and names the address asked. It is read up to
+  16 KiB. Dialling and a handshake have four seconds each, the second
+  connection and its answer four together, and 16 computers are asked at once.
+- **What is kept.** Nothing. The served key is dropped with the answer: no pin
+  is staged or recorded, and the pairing code still brings the pin, so a
+  computer that lies about its name gains only a line on screen. The window
+  receives names and addresses alone, on an Octant-only channel. The host
+  journals nothing and lists nothing to approve, since a hello was always
+  answered this way.
+- **Pairing one that was found.** Its code names the address its listener was
+  turned on at. A computer found on Tailscale whose listener was turned on at
+  a LAN address therefore pairs only while this computer reaches that LAN
+  address; afterwards it is reached on both.
+- **Who can look.** The full desktop app and the app without a local host. A
+  paired browser and the phone have no local Tailscale command to ask, and
+  Octant Nightly's client manages pairing in Octant.
+
+Rationale: a person with several computers on one tailnet had to go to each,
+and then could not tell which had remote access on. A sweep of the local
+network was not chosen: it would send traffic to devices that are not the
+person's, where Tailscale already knows whose each computer is.
 
 ## Host trust and platform identity
 
