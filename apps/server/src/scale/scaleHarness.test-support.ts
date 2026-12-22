@@ -4,7 +4,10 @@ import { Effect } from "effect";
 import { expect, vi } from "vitest";
 import {
   createInMemoryDeviceKeyStore,
+  createMachineChangeClient,
+  createRemoteProductFetch,
   createRemoteSessionBridge,
+  type MachineChangeClient,
   openAppPairingCode,
 } from "@octant/client-runtime";
 import { buildPairingCode } from "@octant/domain";
@@ -67,6 +70,9 @@ export interface ScaleHost {
   readonly databasePath: string;
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
+  readonly windowGet: (path: string) => Promise<Response>;
+  readonly windowChanges: MachineChangeClient;
+  readonly phoneChanges: MachineChangeClient;
   /**
    * Runs `body` with `Date.now` held still, so host caches that expire by age
    * answer every read in it alike however slow the machine is. The Projects
@@ -214,8 +220,16 @@ export async function withScaleHost<A>(input: {
           });
           if (status.kind !== "approved") throw new Error(`Pairing ${status.kind}`);
           const bridge = createRemoteSessionBridge({ fetch: dispatchFetch, deviceKeyStore });
+          // Bun's test runner has no vi.waitFor. Follow the bridge until its
+          // initial handshake succeeds or fails on either runtime.
+          const ready = Promise.withResolvers<void>();
+          const unsubscribe = bridge.subscribe(({ kind }) => {
+            if (kind === "ready") ready.resolve();
+            if (kind === "unauthorized" || kind === "incompatible" || kind === "unavailable")
+              ready.reject(new Error(`Scale host pairing failed (${kind})`));
+          });
           bridge.connect(status.approval);
-          await vi.waitFor(() => expect(bridge.getState().kind).toBe("ready"));
+          await ready.promise.finally(unsubscribe);
           const get = (path: string) => {
             const connection = bridge.connection();
             if (connection === undefined) throw new Error("Missing paired connection");
@@ -226,12 +240,30 @@ export async function withScaleHost<A>(input: {
               ...(query === undefined ? {} : { query: `?${query}` }),
             });
           };
+          const windowFetch: typeof fetch = Object.assign(
+            async (...args: Parameters<typeof fetch>) => dispatchLocal(new Request(...args)),
+            { preconnect() {} },
+          );
           outcome = {
             value: await input.body({
               persistence,
               summary,
               databasePath: join(directory, "octant.sqlite3"),
               get,
+              windowGet: (path) =>
+                windowFetch(new URL(path, localOrigin), {
+                  headers: { "x-octant-window-capability": capability },
+                }),
+              windowChanges: createMachineChangeClient({
+                baseUrl: localOrigin,
+                fetch: windowFetch,
+                windowCapability: capability,
+              }),
+              phoneChanges: createMachineChangeClient({
+                baseUrl: localOrigin,
+                fetch: createRemoteProductFetch({ bridge }),
+                windowCapability: "",
+              }),
               withClockHeld,
             }),
           };

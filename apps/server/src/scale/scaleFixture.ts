@@ -7,6 +7,9 @@ import {
   decodeProviderModelId,
   decodeProviderSessionId,
   decodeWorkThreadId,
+  type CodeOperationId,
+  type CodeThreadId,
+  type WorkThreadId,
 } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
@@ -49,6 +52,12 @@ export interface ScaleFixtureSummary {
   readonly firstThreadIds: { readonly work: string; readonly code: string; readonly chat: string };
   /** A live Code turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
+  readonly liveCodeTurns: ReadonlyArray<{
+    readonly threadId: CodeThreadId;
+    readonly operationId: CodeOperationId;
+    readonly cursor: number;
+  }>;
+  readonly liveWorkThreadIds: ReadonlyArray<WorkThreadId>;
   /** A Code thread with a full transcript. */
   readonly sampledCode: { readonly threadId: string; readonly turns: number };
 }
@@ -238,9 +247,9 @@ export function seedScaleStore(
     `${kind} ${index + 1}, step ${turn + 1}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(3 + (turn % 5)).trim()}`;
 
   let archived = 0;
-  let liveRuns = 0;
+  const liveWorkThreadIds: WorkThreadId[] = [];
+  const liveCodeTurns: Array<ScaleFixtureSummary["liveCodeTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
-  let liveCode: ScaleFixtureSummary["liveCode"] | undefined;
   const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
 
   // Chat, then Work, then Code, each in transactions of 500 aggregates.
@@ -337,7 +346,7 @@ export function seedScaleStore(
       at(index),
     );
     const live = isLive(index);
-    if (live) liveRuns += 1;
+    if (live) liveWorkThreadIds.push(id);
     for (let turn = 0; turn < turnsFor(index); turn += 1) {
       const requestId = uuid();
       const turnId = uuid();
@@ -444,7 +453,7 @@ export function seedScaleStore(
           prompt: evidence.put(text("Code prompt", index, turn)),
         },
       });
-      codeEvents.append({
+      const reply = codeEvents.append({
         ...operation,
         expectedCursor: 1,
         event: {
@@ -454,8 +463,7 @@ export function seedScaleStore(
         },
       });
       if (live && turn === turns - 1) {
-        liveRuns += 1;
-        liveCode ??= { threadId: String(id), operationId: String(operation.operationId) };
+        liveCodeTurns.push({ ...operation, cursor: reply.cursor });
         continue;
       }
       codeEvents.append({
@@ -467,6 +475,7 @@ export function seedScaleStore(
     if (turns > 1 && !isArchived(index)) sampledCode ??= { threadId: String(id), turns };
   });
 
+  const [liveCode] = liveCodeTurns;
   if (
     firstThreadIds.chat === undefined ||
     firstThreadIds.work === undefined ||
@@ -485,7 +494,9 @@ export function seedScaleStore(
       code: options.threadsPerMode,
     },
     archived,
-    liveRuns,
+    liveRuns: liveCodeTurns.length + liveWorkThreadIds.length,
+    liveCodeTurns,
+    liveWorkThreadIds,
     firstThreadIds: {
       chat: firstThreadIds.chat,
       work: firstThreadIds.work,

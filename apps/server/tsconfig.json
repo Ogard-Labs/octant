@@ -30,6 +30,8 @@
     "src/remote/remoteServerForwarder.twoHost.test.ts",
     "src/scale/scaleHarness.test-support.ts",
     "src/scale/threadLists.benchmark.test.ts",
-    "src/scale/threadLists.scale.smoke.test.ts"
+    "src/scale/threadLists.scale.smoke.test.ts",
+    // The refresh benchmark uses the client runtime's change feed for both window and phone.
+    "src/scale/threadRefresh.benchmark.test.ts"
   ]
 }

@@ -46,6 +46,8 @@ it.skipIf(!enabled)(
           for (let run = 0; run < WARM_UP_RUNS + MEASURED_RUNS; run += 1) {
             const started = performance.now();
             const response = await get(read.path);
+            if (response.status !== 200)
+              throw new Error(`${read.name} answered ${response.status}`);
             await response.arrayBuffer();
             if (run >= WARM_UP_RUNS) times.push(performance.now() - started);
           }

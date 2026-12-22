@@ -1,4 +1,9 @@
-import { decodeWindowId, GlobalSequence, UtcTimestamp } from "@octant/contracts";
+import {
+  decodeThreadBoardPullRequestSummaries,
+  decodeWindowId,
+  GlobalSequence,
+  UtcTimestamp,
+} from "@octant/contracts";
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import {
@@ -49,7 +54,40 @@ interface Seed {
   readonly coordinator?: boolean;
   readonly toolsOff?: true;
   readonly pinned?: boolean;
+  readonly withPullRequest?: boolean;
 }
+
+const linkedPullRequest = {
+  kind: "linked",
+  freshness: "fresh",
+  number: 42,
+  url: "https://github.com/example/project/pull/42",
+  baseRepository: "example/project",
+  baseBranch: "main",
+  headBranch: "feat",
+  state: "open",
+  matchesDeliveryBranch: true,
+} as const;
+const pullRequestSummaries = decodeThreadBoardPullRequestSummaries({
+  items: [
+    {
+      identity: {
+        projectId: "00000000-0000-4000-8000-000000000a02",
+        repositoryOwner: "example",
+        repositoryName: "project",
+        number: 42,
+      },
+      title: "A change",
+      state: "open",
+      checks: "passing",
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: true,
+    },
+  ],
+  hiddenCount: 0,
+});
 
 /** Indexes 52 to 99 and 100 to 5,899 are settled. */
 const SETTLED = 5_848;
@@ -191,8 +229,12 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
               kind: "available" as const,
               head: { kind: "branch" as const, name: "feat" },
             },
-            pullRequestSummaries: { items: [], hiddenCount: 0 },
-            linkedPullRequest: { kind: "none" as const, freshness: "fresh" },
+            pullRequestSummaries: seed.withPullRequest
+              ? pullRequestSummaries
+              : { items: [], hiddenCount: 0 },
+            linkedPullRequest: seed.withPullRequest
+              ? linkedPullRequest
+              : { kind: "none" as const, freshness: "fresh" as const },
           })),
         };
       },
@@ -604,13 +646,31 @@ describe("thread list", () => {
     expect(row("work-settled-before")).not.toHaveProperty("settledFrom");
   });
 
-  it("fills review state and branch for Code threads of the current shelf and leaves them out when the board fails", async () => {
-    const seeds = seedSixThousand();
-    const withBoard = await read(await route(seeds)(localRequest("?modes=code")));
-    expect(withBoard.rows[0]?.reviewState).toBe("approved");
-    expect(withBoard.rows[0]?.branch).toBe("feat");
-    const without = await read(await route(seeds, "fails")(localRequest("?modes=code")));
+  it("keeps review, branch and pull requests on the matching phone row while the board is available", async () => {
+    const seeds: Seed[] = [
+      { mode: "code", id: "other", lifecycle: "active", updatedAt: iso(NOW) },
+      {
+        mode: "code",
+        id: "linked",
+        lifecycle: "active",
+        updatedAt: iso(NOW - HOUR),
+        withPullRequest: true,
+      },
+    ];
+    const phone = device({ admittedBy: "host-person" });
+    const withBoard = await read(await route(seeds)(deviceRequest(phone, "?modes=code")));
+    expect(withBoard.rows[0]?.linkedPullRequest?.kind).toBe("none");
+    expect(withBoard.rows[1]).toMatchObject({
+      threadId: "linked",
+      reviewState: "approved",
+      branch: "feat",
+      pullRequestSummaries,
+      linkedPullRequest,
+    });
+    const without = await read(await route(seeds, "fails")(deviceRequest(phone, "?modes=code")));
     expect(without.rows[0]?.reviewState).toBeUndefined();
+    expect(without.rows[1]?.linkedPullRequest).toBeUndefined();
+    expect(without.rows[1]?.pullRequestSummaries).toBeUndefined();
     expect(without.rows.length).toBe(withBoard.rows.length);
   });
 
@@ -692,5 +752,23 @@ describe("thread list", () => {
       expect(response?.status).toBe(403);
       expect(JSON.stringify(await response?.json())).not.toContain("Thread chat");
     }
+  });
+
+  it("marks only the Work thread with a visible pending request on the phone", async () => {
+    const work = { mode: "work", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const handler = route([
+      { ...work, id: "asking", awaitingInput: true },
+      { ...work, id: "quiet" },
+    ]);
+    const page = await read(
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), "?modes=work")),
+    );
+    expect(page.rows[0]).toMatchObject({
+      threadId: "asking",
+      awaitingInput: true,
+      awaitingKind: "approval",
+    });
+    expect(page.rows[1]).not.toHaveProperty("awaitingKind");
+    expect(page.rows[1]).not.toHaveProperty("awaitingInput");
   });
 });
