@@ -1515,3 +1515,186 @@ The source owner's window retains authority over release and continuation.
   gain that, and any other device the host knows only through the hub's
   roster keeps the hub grant
   ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+
+## Hosted browser feasibility
+
+The approved direction is a free static client at `https://app.octant.sh`.
+Keep the full paired workspace at that address in the same tab. **Add a host**
+works independently of Connect. One person can pair many browsers with many
+computers without a desktop installation, account, hub, roster or primary
+computer. The browser talks directly to the selected computer, which runs
+the work and keeps its data. No redirect or Octant-operated workspace proxy.
+
+**Feasibility finding.** The shared renderer builds as static files. Serving
+those files elsewhere cannot connect it to a different host today. The
+[current release boundary](../architecture.md#current-release-boundary) and
+[traffic inventory](host-protocol.md#local-first-traffic-inventory) still
+apply. Before implementation, prove the routes with synthetic data, obtain
+maintainer approval to change the hosting boundary and trust the publisher,
+and complete privacy review of the actual data flows. Public ingress and
+deployment each need a separate decision.
+
+### What the existing client and host establish
+
+- [App](../../apps/web/src/App.tsx) passes the page origin to
+  [RemotePairingView](../../apps/web/src/remote/RemotePairingView.tsx).
+  [useRemotePairing](../../apps/web/src/remote/useRemotePairing.ts) resumes
+  against that address. Parsing a pairing link extracts a ticket, discarding
+  its address. A hosted entry point must select the endpoint explicitly and
+  check any supplied link against it before sending a ticket.
+- The [page policy](../../apps/web/index.html) limits `connect-src` to self,
+  specific loopback destinations and HTTPS under `*.ts.net`. Arbitrary LAN
+  and custom HTTPS endpoints fall outside it.
+- The [route policy](../../apps/server/src/remoteRoutePolicy.ts) checks
+  destination, Host, Origin and fetch metadata. Its cross-origin exception
+  covers only three hub requests. In a synthetic check, route inspection
+  admitted same-origin reads of hello and device metadata and preflights
+  for pairing, challenge and device metadata. A different site got 403 for
+  all five, before authentication.
+- [RemoteConnection](../../packages/client-runtime/src/remoteConnection.ts)
+  signs requests and uses a session cookie. [HTTP authentication](../../apps/server/src/remote/remoteHttpAuthentication.ts)
+  reads a `Secure`, `HttpOnly`, `SameSite=Strict` cookie and requires same-origin
+  metadata on writes. A browser controls `Cookie`, `Origin` and `Sec-Fetch-Site`.
+  The headers supplied to a test transport cannot make a hosted request
+  same-origin.
+- [Protocol negotiation](../../apps/server/src/remote/remoteProtocolService.ts)
+  accepts loopback, private LAN and Tailscale source classes. Registration
+  names the listener's primary origin. A later session stays on the served
+  origin it negotiated. A secondary address can answer hello yet refuse first
+  pairing. A browser needs a trusted certificate naming the address. It cannot
+  use the native app's pin for a self-made certificate.
+
+### Direct pairing and return
+
+1. Accept a hostname or IP with port and show the canonical HTTPS endpoint.
+   Reject URL credentials, redirects and HTTP. Check reachability and protocol
+   compatibility before asking for approval. Verify the fresh signed
+   [hello](../../packages/client-runtime/src/remotePairingClient.ts), including
+   its nonce, expiry and selected origin. Show the name and key fingerprint
+   for comparison on the computer. Identify the requesting browser, access
+   level and publisher and offer to remember the pairing. A signed hello
+   alone cannot identify the intended computer.
+2. Require a separate host opt-in for the exact app origin. Retain the
+   host-served client's existing checks. Limit hosted CORS preflight and
+   actual requests by route, method and header. Refuse wildcard, missing or
+   null origins on this path. Use a single-use ticket and ask the host to
+   approve each browser profile once. Bind the app origin, endpoint, verified host
+   id and key, device key and current grant generation through negotiation
+   and session use. Verify that binding on both sides. Today the client reads
+   the negotiation without verifying its host signature, and a change of
+   access level is separate from a change of credential generation.
+3. Reuse single-use challenges and short-lived sessions. Keep the hosted
+   session in memory. Test a dedicated header for its identifier and require
+   a signed device proof on each workspace request, including reads, streams
+   and transfers. No cross-site Octant cookie is needed. Retain nonce replay
+   checks, method, path, query and body binding, CSRF protection and command
+   ids on writes. Use authenticated streaming fetch where a browser API
+   cannot supply proofs. Never put credentials in URLs. Recheck admission
+   on stream open and reconnect, and cancel on loss of authority.
+4. List saved computers and show the active one, connection and access level.
+   On refresh, restart or network return, resume the selected saved pairing
+   automatically. Verify host identity, establish a fresh session and check
+   [standing](../../packages/client-runtime/src/remoteSurfaceMatrix.ts) and
+   the action catalog before showing work. Respect narrower grants immediately.
+   [The gateway](../../apps/server/src/remote/remoteGateway.ts) checks the
+   level on each request and cancels work on changes. Keep host checks for
+   mode, Project, thread, Done and approvals before effects. Never queue
+   disconnected writes or retry a possibly delivered action on another route.
+5. On switch or sign-out, cancel pending requests and streams, clear the old
+   views and reject late replies even after switching back. Isolate drafts,
+   caches and actions by pairing and session. The [session bridge](../../packages/client-runtime/src/remoteSessionBridge.ts)
+   looks up a saved key by origin. On sign-out, end the session and suppress
+   automatic return across reloads until the person resumes deliberately. **Forget**
+   removes the local descriptor and key. Host revocation ends every session
+   and stream for that device. Stop on pairing expiry, revocation, lost key
+   or changed identity. Explain why and require explicit reauthorization.
+
+**Optional Connect.** The self-hosted Connect design lists identities without
+listener addresses and its relay requires an existing pairing. Offer
+**Sign in with Octant Connect** only after approval of a browser contract for
+sign-in, discovery and first contact. Show named computers and availability.
+Match a saved selection by host id and fingerprint. For a new computer the
+contract must explain how to reach a verified endpoint for direct pairing.
+Manual address entry remains available independently. Sign-in grants no workspace rights.
+Apply the same approval, return and revocation rules on either path.
+Keep direct access independent through Connect outage or logout. Never
+silently switch routes or send workspace traffic through the directory.
+
+### Publisher trust and privacy review
+
+Explain once before approval that the publisher supplies code able to read
+the workspace and exercise the browser's grant even with a non-exportable
+key. Require reviewed immutable versioned builds, signed release provenance
+checked before publication, controlled rollback, restrictive content policy
+and no third-party scripts or analytics. Prove how the static page can reach
+a chosen address without telling the publisher that address or relaxing
+existing clients' policies. A compromised publisher remains a risk. Give
+each host a local switch to refuse hosted access and terminate its live
+sessions while leaving the host-served client usable.
+
+- **Browser and computer.** The [registry shared with Settings](../../apps/web/src/host/browserHostRegistryStorage.ts)
+  uses local storage and can silently miss a write. Device keys use IndexedDB
+  where available. Persist only remembered host descriptors, registration
+  metadata and non-exportable keys. Confirm persistence before promising
+  automatic return. Temporary pairings live only in memory. Keep workspace
+  content and session material out of persistent browser caches.
+- **Publisher and CDN.** Asset requests reveal IP, time and client metadata.
+  Keep addresses of selected computers, tickets and workspace data out of
+  site URLs, referrers and logs. The proposed limits are no persistent access
+  logs and at most seven days for justified security logs, subject to review.
+- **Intermediaries.** A chosen TLS terminator can read plaintext. Optional
+  Connect sees only approved sign-in and directory data on this path. Review
+  each operator's actual processing, including identity providers, CDN logs
+  and backups, against the [privacy boundary](../legal/README.md). The GDPR
+  review covers purposes, roles, lawful bases, regions, transfers, subprocessors,
+  retention, export, deletion, notices, incident response and how customers
+  obtain, execute and retrieve a DPA where required.
+
+### Synthetic browser and route matrix
+
+First add failing tests for pairing, isolation and permission changes beside
+[useRemotePairing](../../apps/web/src/remote/useRemotePairing.test.tsx),
+[route policy](../../apps/server/src/remoteRoutePolicy.test.ts) and
+[session authentication](../../apps/server/src/remote/remoteHttpAuthentication.test.ts).
+Run every row separately in current desktop Chrome, Edge, Firefox and Safari,
+Android Chrome and iOS Safari. Record browser and OS versions, both builds,
+route, trust and permission setup, observed result and redacted evidence per
+combination. These are test conditions. No browser combination is proven by
+the local build or in-process checks.
+
+| Route                         | Additional checks and recovery                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| IP and port                   | Match the certificate to the IP. Check port and local-network permission. On denial, show where to allow access.                       |
+| LAN hostname                  | Check local name resolution, certificate name and OS permission. Rejoin the network or correct the name.                               |
+| Tailscale name or IP          | Verify route and matching certificate. Restore the VPN, then test resume after backgrounding.                                          |
+| Cloudflare Tunnel with Access | Test interactive sign-in, preflight, blocked cross-site cookies, expiry and renewal during streams. Prompt to renew Access separately. |
+| Custom HTTPS                  | Check proxy trust, header handling, buffering, transfers and redirects. Ask for the final approved endpoint.                           |
+| Optional Connect              | Repeat the selected route. Exercise offline, denied and revoked computers, expired sign-in and directory outage. Offer direct entry.   |
+
+Public proxies require separately approved, authenticated ingress bound to
+the external origin and browser identity. A forwarded header or a local
+proxy hop cannot establish private-client trust. Never expose the private
+listener, expand device authority, bypass TLS or browser controls, or
+downgrade for an older host.
+Ask for the primary pairing address, a trusted certificate or a host update
+as appropriate. If the browser conceals the cause, report the last confirmed
+step and checks to try.
+
+For every combination, compare [RemoteShellView](../../apps/web/src/remote/RemoteShellView.tsx)
+with the host-served build at **Full**, **Approve and steer** and **Read only**.
+Check the live catalog, rendered controls and host decisions for threads, streaming,
+Projects, files, diffs, terminal, Browser, Canvas, uploads, downloads,
+approvals, providers, Settings and supported administration. Include running
+Canvas frames and [owner merge unlock](../../apps/web/src/host/browserHubGuest.ts),
+which depend on the page origin. Keep native-only actions such as opening
+the host's external editor local.
+
+Pair two isolated profiles with two computers. Capture preflights and request
+destinations. Confirm direct access works without Connect and only the chosen
+computer receives workspace calls. Verify one approval per pair across reload,
+restart and network loss. Take one offline, work on the other and check stale
+views, late replies and blocked writes. Exercise narrower grants, wrong origins,
+replay, identity changes, expiry, revocation during streams, temporary sessions,
+sign-out, forgetting and the host disable switch. Repeat host-served pairing
+with the site unavailable. Record each missing route or action as unmet and
+seek a scope decision before narrowing support.
