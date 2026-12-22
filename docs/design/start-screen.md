@@ -1560,9 +1560,9 @@ as Settings. Merely opening it requests no access. Progress survives relaunch.
 
 **Octant Connect** follows Computer use, in a window on the computer itself; a
 paired browser and the managed Nightly do not show it. Opened, it asks for the
-address of the service the person runs, then for a sign-in, then offers the same
-switches as Settings: show this computer on the list, reach it through Connect,
-and sync the profile. Nothing is contacted before the person continues from the
+address of the service the person runs, then for a sign-in, then shows the code
+this computer is accepted by, unless it is the first, and the same switches as
+Settings: reach it through Connect, which is on, and sync the profile. Nothing is contacted before the person continues from the
 address, and closed it says nothing about signing in. The rules are in
 [Octant Connect](octant-connect.md#where-it-appears).
 

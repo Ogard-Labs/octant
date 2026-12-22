@@ -4681,24 +4681,28 @@ between hosts on loopback; what is not built is listed below.
 - **Off by default.** The owner enables Device relay and allows the
   specific paired device on the serving computer. A standalone computer
   can serve its own devices (`octant public relay allow <device-id>`).
-  Earlier groups additionally require the host's Relay grant. Each phone
-  and desktop app separately chooses whether to use a relay when away.
-  Get the relay address over a direct connection. A plain browser cannot
-  check the pin and never relays.
-- **When a device relays.** Only when its choice for that host is on, it
-  holds the relay address that host told it, and the direct private
-  connection failed before anything was sent. A refused host key, or a
-  failure after a request may have left, is never retried through the hub.
+  Earlier groups additionally require the host's Relay grant. A phone or
+  desktop app has nothing to choose: it learns the relay address over a direct
+  connection and uses it by itself. A plain browser cannot check the pin and
+  never relays.
+- **When a device relays.** Only when it holds the relay address that host told
+  it, or is signed in to the person's own [Octant
+  Connect](octant-connect.md#reaching-a-computer-when-away), which goes first,
+  and the direct private connection failed before anything was sent. A refused
+  host key, or a failure after a request may have left, is never retried through
+  a relay. A first hello gives the direct routes three seconds. After that the
+  relay is asked beside a direct route that is still answering, and the first
+  answer wins, since a hello carries no authority.
   After the relay answers, requests keep going through it. Every 30 seconds
   one look at the private network runs beside them, and they move home once it
   answers. At home, a request goes straight there while the last answer is
   under 10 seconds old. After a pause the device looks first, for 2.5 seconds
   at most, then takes the way that answers. A look asks only for `/health`, so
   it carries nothing and can be given up on, while a request that was cut off
-  may have arrived. A relay that cannot be reached, or a change to the pairing,
-  the choice or the stored address, makes the device look home at once.
+  may have arrived. A relay that cannot be reached, or a change to the pairing
+  or the stored address, makes the device look home at once.
   Revoking the phone from the phone itself, or removing the computer there,
-  forgets the choice and the address, so pairing again starts with it off.
+  forgets the address.
 - **How a device learns the relay address.** The acting hub works out its
   own public address: the address the person typed for their own front
   (`octant hub public address <https-url>`, taken only as an `https:` origin
@@ -4717,9 +4721,9 @@ between hosts on loopback; what is not built is listed below.
   answers only on the private network: through the relay it is refused
   (`relayed-admin-refused`), so a device keeps the address it learned at home
   and uses it when away. The phone asks each paired computer when its
-  connection becomes ready, every ten minutes while it stays so, and when the
-  person turns that computer's switch on, so an approval given after an
-  earlier "unavailable" answer is learned while still at home. The signed host
+  connection becomes ready and every ten minutes while it stays so, so an
+  approval given after an earlier "unavailable" answer is learned while still at
+  home. The signed host
   hello is unchanged. Rejected: a new
   field in the signed hello (it changes a signed contract), and typing the
   address into each device (error-prone).

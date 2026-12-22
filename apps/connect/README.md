@@ -1,13 +1,14 @@
 # @octant/connect — Octant Connect
 
-A small service you run on your own server. Your Octant apps sign in to it
-once, see your computers by name, reach them when you are away, and carry one
-profile. It runs beside the [Canvas share service](../share/README.md), so one
+A small service you run on your own server. Each of your computers and phones
+signs in to it once and is accepted once, on a computer you already use. Then it
+has all your computers, at home and away, and they can share one profile. It runs beside the [Canvas share service](../share/README.md), so one
 setup gives you both. Ogard Labs runs no such service and Octant works without
 one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
 
-Signing in never opens a computer. Each device is still paired with each
-computer, once, on your own network or over Tailscale.
+Signing in alone never opens a computer, and the service can let nobody in: your
+computers decide that between them. Pairing a device with a code, without an
+account, works as before.
 
 ## What you need
 
@@ -38,7 +39,8 @@ curl --fail https://octant.example.com/healthz
 
 Then enter `octant.example.com` under **Settings › Octant Connect** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
-window. Git and Docker builds both ignore the `.env` file.
+window. Do it on a computer first: that one accepts the others, each with one
+click when it shows the same six digits. Git and Docker builds both ignore the `.env` file.
 
 `SMTP_SECURITY` is `starttls` (port 587) unless you set it to `tls` (port 465).
 Mail is never sent without encryption.
