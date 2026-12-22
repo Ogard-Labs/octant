@@ -48,6 +48,7 @@ it.runIf(process.platform === "darwin")(
     await import("./entry");
 
     expect(fixture.failure).toHaveBeenCalledExactlyOnceWith({
+      commandName: "octant",
       title: "Octant could not start",
       message: expect.stringContaining(`symbolic link: ${join(root, "link")}.`),
     });

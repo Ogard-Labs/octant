@@ -1,5 +1,14 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { releaseBuildSource } from "./diagnosticBuildSource";
+
+// Vitest resolves extensionless imports that tsdown's native Node loader rejects.
+it.each(["desktop", "server"])("loads the %s build configuration directly in Node", (app) => {
+  const config = fileURLToPath(new URL(`../apps/${app}/tsdown.config.ts`, import.meta.url));
+  expect(() => execFileSync(process.execPath, [config], { stdio: "pipe" })).not.toThrow();
+});
+
 describe("source mapping at release build time", () => {
   const rollback = "b".repeat(40);
   const release = {

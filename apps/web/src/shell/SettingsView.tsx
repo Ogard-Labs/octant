@@ -4420,7 +4420,7 @@ function DiagnosticsReportsSection({
     >
       <div className="setgroup">
         <SettingRow
-          description="Choose the facts to include in a brief or bug report. Nothing is sent until you choose Send."
+          description="Choose what to include in a brief or bug report without sending it."
           focused={focusedSetting === settingId("troubleshoot-octant")}
           label="Troubleshoot Octant"
           scope="host"

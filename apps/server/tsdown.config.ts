@@ -1,5 +1,5 @@
 import { defineConfig } from "tsdown";
-import { diagnosticBuildDefine } from "../../scripts/diagnosticBuildSource";
+import { diagnosticBuildDefine } from "../../scripts/diagnosticBuildSource.ts";
 
 export const SERVER_INTERNAL_RUNTIME_PATTERN = /^@octant(?:\/|$)/;
 export const MEDIATION_STANDALONE_RUNTIME_PATTERN = /./;

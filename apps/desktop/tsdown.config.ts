@@ -1,5 +1,5 @@
 import { defineConfig } from "tsdown";
-import { diagnosticBuildDefine } from "../../scripts/diagnosticBuildSource";
+import { diagnosticBuildDefine } from "../../scripts/diagnosticBuildSource.ts";
 
 export const DESKTOP_PRELOAD_FORMAT = "cjs" as const;
 export const DESKTOP_INTERNAL_RUNTIME_PATTERN = /^@octant(?:\/|$)/;
