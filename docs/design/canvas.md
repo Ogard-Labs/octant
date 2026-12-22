@@ -5917,7 +5917,7 @@ network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
 **Editable downloads.** **Save as Word (.docx)**, **Save as Excel (.xlsx)**
-and **Save as CSV** use the same reader-authorized `POST /api/canvas/html-file`
+and **Save as CSV…** use the same reader-authorized `POST /api/canvas/html-file`
 request. The host reads the named version, including one opened from history,
 and refuses a missing or mismatched version. It excludes discarded directions
 before building the Word outline, notes and tables or choosing a spreadsheet.
@@ -5927,10 +5927,25 @@ contains a path or credential.
 
 Word carries supported text and tables as editable content. Excel carries all
 sheets of the first remaining spreadsheet block, including supported formulas.
-CSV carries that block’s first sheet as UTF-8 with column labels, calculated
-values and formula-like text marked as text. Without a remaining spreadsheet,
-both spreadsheet requests return `unavailable`. The host checks the 7 MiB file
-limit before encoding the bytes for the requesting window.
+Without a remaining spreadsheet, both spreadsheet requests return
+`unavailable`. The host checks the 7 MiB file limit before encoding the bytes
+for the requesting window.
+
+**Save as CSV…** opens a choice of **Workbook** and **Worksheet** from the
+selected version. A new head leaves that choice and its preview on the
+version shown in the dialog. Changing workbooks selects the new workbook’s
+first worksheet. Before **Download CSV**, show the row and column counts, a
+sample of the outgoing CSV and what it leaves out. The UTF-8 file carries
+column labels and all data rows, including rows hidden by a filter. Formulas
+use values calculated with the full workbook, formula-like text is marked as
+text and detected paths and secrets are redacted. Other worksheets, formatting,
+generated totals, summaries and other Canvas blocks stay out.
+
+Only the `csv` form accepts `csv: { blockId, sheetId }`. The host resolves the
+workbook among the active blocks of the named version and the worksheet within
+that workbook. A missing or ambiguous choice returns `unavailable`. Older
+clients that omit the entire choice still receive the first sheet of the
+first active workbook.
 
 These downloads create independent files. Editing a download leaves Canvas
 unchanged. The reader gets the file directly, with no destination approval,

@@ -40,6 +40,28 @@ function sampleSpreadsheet() {
 }
 
 describe("canvasSpreadsheetIo", () => {
+  it("evaluates the whole workbook but never substitutes a sheet for a missing or ambiguous CSV choice", () => {
+    const base = sampleSpreadsheet();
+    const sheet = base.sheets[0];
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        sheet,
+        {
+          ...sheet,
+          sheetId: "result",
+          name: "Result",
+          rows: [{ id: "r1", cells: ["Total", { formula: "=Plan!B3" }] }],
+        },
+      ],
+    });
+    expect(serializeCanvasSpreadsheetCsv(book, "result")).toBe("Item,Amount\r\nTotal,150\r\n");
+    expect(serializeCanvasSpreadsheetCsv(book, "gone")).toBeUndefined();
+    expect(
+      serializeCanvasSpreadsheetCsv({ ...base, sheets: [sheet, sheet] }, "s1"),
+    ).toBeUndefined();
+  });
+
   it("round-trips CSV export and import while neutralizing formula-injection text and redacting secrets", () => {
     const base = sampleSpreadsheet();
     const baseSheet = base.sheets[0];
