@@ -4618,13 +4618,14 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       expect(
         await screen.findByRole("menuitem", { name: "Save as Word (.docx)" }),
       ).toBeInTheDocument();
-      for (const name of ["Save as CSV…", "Save as Excel (.xlsx)"]) {
+      for (const name of ["Save as CSV…", "Save as Excel (.xlsx)…"]) {
         expect(screen.queryByRole("menuitem", { name }) !== null).toBe(!discarded);
       }
     },
   );
 
-  it("reviews one historical worksheet and downloads the selected CSV by keyboard", async () => {
+  function historicalSpreadsheetDownload(format: "csv" | "xlsx") {
+    const excel = format === "xlsx";
     const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
     const inputs = {
       sheetId: "inputs",
@@ -4640,16 +4641,19 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         budget,
         {
           ...budget,
-          title: "Forecast",
+          title: excel ? "Budget" : "Forecast",
           blockId: "forecast",
           sheets: [
             inputs,
             {
               ...inputs,
               sheetId: "costs",
-              name: "Projected costs",
+              name: excel ? "Inputs?" : "Projected costs",
               rows: [{ id: "result", cells: [{ formula: "=Inputs!A1*2" }] }],
             },
+            ...(excel
+              ? [{ ...inputs, sheetId: "private", name: "/private/plan.txt", rows: [] }]
+              : []),
           ],
         },
       ],
@@ -4668,9 +4672,11 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       kind: "ready-binary",
       canvasId: quarterlyCanvasId,
       versionId: older,
-      fileName: "Earlier report.csv",
-      mimeType: "text/csv;charset=utf-8",
-      base64: btoa("Net\r\n50\r\n"),
+      fileName: excel ? "Earlier report.xlsx" : "Earlier report.csv",
+      mimeType: excel
+        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : "text/csv;charset=utf-8",
+      base64: btoa(excel ? "workbook" : "Net\r\n50\r\n"),
     }));
     const client = createCanvasClient(readyVersion, undefined, {
       get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
@@ -4685,6 +4691,72 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       prepareExport: vi.fn(),
     });
     render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
+    return { older, htmlFile, client };
+  }
+
+  it("previews every sheet and downloads the chosen historical Excel workbook by keyboard", async () => {
+    const { older, htmlFile, client } = historicalSpreadsheetDownload("xlsx");
+    const user = userEvent.setup();
+    await openCanvasTool("Save as Excel (.xlsx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as Excel" }));
+    expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
+    const workbook = dialog.getByRole("combobox", { name: "Workbook" });
+    expect(workbook).toHaveTextContent("1. Budget");
+    expect(dialog.queryByRole("combobox", { name: "Worksheet" })).toBeNull();
+    expect(dialog.getByRole("status")).toHaveTextContent("1 worksheet");
+    expect(dialog.getByText("Costs")).toBeInTheDocument();
+    await waitFor(() => expect(workbook).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "2. Budget" });
+    expect(screen.queryByRole("option", { name: /Old budget/ })).toBeNull();
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(workbook).toHaveFocus());
+    expect(workbook).toHaveTextContent("2. Budget");
+    expect(dialog.getByRole("status")).toHaveTextContent("3 worksheets");
+    const preview = dialog.getByRole("list", { name: "Worksheets in the Excel file" });
+    expect(preview).toHaveTextContent("Inputs");
+    expect(preview).toHaveTextContent("Inputs (2)");
+    expect(preview).toHaveTextContent("0 data rows");
+    expect(preview).toHaveTextContent("redacted");
+    expect(preview).not.toHaveTextContent("/private/");
+    expect(preview).not.toHaveTextContent("Costs");
+    expect(dialog.getByText(/Other workbooks/)).toHaveTextContent(/summaries/);
+    expect(htmlFile).not.toHaveBeenCalled();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const original = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const create = vi.fn((_blob: Blob) => "blob:xlsx");
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = vi.fn();
+    try {
+      await user.tab();
+      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await user.tab();
+      expect(dialog.getByRole("button", { name: "Download XLSX" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
+        schemaVersion: 1,
+        kind: "canvas-html-file",
+        canvasId: quarterlyCanvasId,
+        versionId: older,
+        form: "xlsx",
+        xlsx: { blockId: "forecast" },
+      });
+      expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+        "Saved Earlier report.xlsx.",
+      );
+      expect(await create.mock.calls[0]?.[0].text()).toBe("workbook");
+      expect(click).toHaveBeenCalledOnce();
+      expect(client.prepareExport).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = original;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it("reviews one historical worksheet and downloads the selected CSV by keyboard", async () => {
+    const { older, htmlFile, client } = historicalSpreadsheetDownload("csv");
     const user = userEvent.setup();
     await openCanvasTool("Save as CSV…");
     const dialog = within(await screen.findByRole("dialog", { name: "Save as CSV" }));
@@ -4761,66 +4833,125 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     }
   });
 
-  it("cancels without a download and keeps an open CSV choice on its version across a new head", async () => {
-    const user = userEvent.setup();
-    const source = {
-      ...readyVersion.version,
-      definition: { ...canvasFixture, blocks: [budget] },
-    };
-    let current = source.versionId;
-    const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>().mockResolvedValue({
-      kind: "refused",
-      code: "unavailable",
-      message: "This version is no longer available.",
-    });
-    const client = createCanvasClient(readyVersion, undefined, {
-      get: vi.fn<CanvasClient["get"]>(async () =>
-        current === source.versionId
-          ? { ...readyVersion, version: source }
-          : {
-              ...readyVersion,
-              version: {
-                ...readyVersion.version,
-                versionId: current,
-                sequence: source.sequence + 1,
+  it.each([
+    {
+      menu: "Save as CSV…",
+      title: "Save as CSV",
+      action: "Download CSV",
+      choice: { csv: { blockId: "budget", sheetId: "costs" } },
+    },
+    {
+      menu: "Save as Excel (.xlsx)…",
+      title: "Save as Excel",
+      action: "Download XLSX",
+      choice: { xlsx: { blockId: "budget" } },
+    },
+  ])(
+    "cancels and keeps an open $title choice on its version across a new head",
+    async ({ menu, title, action, choice }) => {
+      const user = userEvent.setup();
+      const source = {
+        ...readyVersion.version,
+        definition: { ...canvasFixture, blocks: [budget] },
+      };
+      let current = source.versionId;
+      const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>().mockResolvedValue({
+        kind: "refused",
+        code: "unavailable",
+        message: "This version is no longer available.",
+      });
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn<CanvasClient["get"]>(async () =>
+          current === source.versionId
+            ? { ...readyVersion, version: source }
+            : {
+                ...readyVersion,
+                version: {
+                  ...readyVersion.version,
+                  versionId: current,
+                  sequence: source.sequence + 1,
+                },
               },
-            },
-      ),
-      history: vi.fn<CanvasClient["history"]>(async () => ({
-        kind: "ready",
-        history: { canvasId: quarterlyCanvasId, currentVersionId: current, entries: [] },
-      })),
-      htmlFile,
-    });
-    const view = () => <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={current} />;
-    const { rerender } = render(view());
-    await openCanvasTool("Save as CSV…");
-    await screen.findByRole("dialog", { name: "Save as CSV" });
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(htmlFile).not.toHaveBeenCalled();
-    await openCanvasTool("Save as CSV…");
-    const dialog = within(await screen.findByRole("dialog", { name: "Save as CSV" }));
-    current = decodeCanvasVersionId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-    rerender(view());
-    expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent(
-      `Version ${source.sequence}`,
-    );
-    expect(dialog.getByRole("combobox", { name: "Worksheet" })).toHaveTextContent("Costs");
-    await user.click(dialog.getByRole("button", { name: "Download CSV" }));
-    expect(htmlFile).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        versionId: source.versionId,
-        csv: { blockId: "budget", sheetId: "costs" },
-      }),
-    );
-    expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
-      "This version is no longer available.",
-    );
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
-    await screen.findByRole("menuitem", { name: "Save as Word (.docx)" });
-    expect(screen.queryByRole("menuitem", { name: "Save as CSV…" })).toBeNull();
-  });
+        ),
+        history: vi.fn<CanvasClient["history"]>(async () => ({
+          kind: "ready",
+          history: { canvasId: quarterlyCanvasId, currentVersionId: current, entries: [] },
+        })),
+        htmlFile,
+      });
+      const view = () => (
+        <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={current} />
+      );
+      const { rerender } = render(view());
+      await openCanvasTool(menu);
+      await screen.findByRole("dialog", { name: title });
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(htmlFile).not.toHaveBeenCalled();
+      await openCanvasTool(menu);
+      const dialog = within(await screen.findByRole("dialog", { name: title }));
+      current = decodeCanvasVersionId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+      rerender(view());
+      expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent(
+        `Version ${source.sequence}`,
+      );
+      expect(dialog.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("Budget");
+      expect(dialog.getByText("Costs")).toBeInTheDocument();
+      await user.click(dialog.getByRole("button", { name: action }));
+      expect(htmlFile).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          versionId: source.versionId,
+          ...choice,
+        }),
+      );
+      expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+        "This version is no longer available.",
+      );
+      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await screen.findByRole("menuitem", { name: "Save as Word (.docx)" });
+      expect(screen.queryByRole("menuitem", { name: menu })).toBeNull();
+    },
+  );
+
+  it.each(["Save as Excel (.xlsx)…", "Save as CSV…"])(
+    "closes %s when access is lost and never reopens with a different workbook",
+    async (menu) => {
+      const user = userEvent.setup();
+      const source = {
+        ...readyVersion.version,
+        definition: decodeCanvasDefinition({
+          ...canvasFixture,
+          blocks: [budget, { ...budget, blockId: "other", title: "Other" }],
+        }),
+      };
+      const htmlFile = vi.fn();
+      let available = true;
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn<CanvasClient["get"]>(async () =>
+          available
+            ? { ...readyVersion, version: source }
+            : { kind: "unavailable", canvasId: quarterlyCanvasId, reason: "No longer available." },
+        ),
+        htmlFile,
+      });
+      const view = (key: string) => (
+        <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={key} />
+      );
+      const { rerender } = render(view("initial"));
+      await openCanvasTool(menu);
+      await user.click(await screen.findByRole("combobox", { name: "Workbook" }));
+      await user.click(await screen.findByRole("option", { name: "2. Other" }));
+      expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("2. Other");
+      available = false;
+      rerender(view("unavailable"));
+      await screen.findByText("Canvas unavailable");
+      available = true;
+      rerender(view("restored"));
+      await screen.findByRole("button", { name: "More Canvas actions" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(htmlFile).not.toHaveBeenCalled();
+    },
+  );
 
   // A text block whose last line is a `/`, so the editor opens on its menu.
   const slash = decodeCanvasBlock({

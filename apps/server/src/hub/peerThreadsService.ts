@@ -92,6 +92,7 @@ export interface PeerThreadsHostPort {
     readonly projectId?: ProjectId;
     readonly search?: string;
     readonly ceiling?: WorkAccess;
+    readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
     readonly unavailableTargets: PeerThreadsCapabilitiesResponse["unavailableTargets"];
@@ -510,10 +511,20 @@ export class PeerThreadsService {
               const mode = this.#workerMode(sender, projectId);
               return mode === undefined ? [] : [{ projectId, name: boundedTitle(name), mode }];
             }) ?? []);
+      // Picker discovery is always for one eligible destination. A grant to
+      // read status alone may never be used to offer a helper there.
+      if (
+        request.forComposer &&
+        (ceiling === undefined ||
+          !projects.some((project) => project.projectId === request.projectId))
+      ) {
+        return { status: "refused", kind: "unauthorized" };
+      }
       const discovered = this.#options.host.capabilities?.({
         ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
         ...(request.search === undefined ? {} : { search: request.search }),
         ...(ceiling === undefined ? {} : { ceiling }),
+        ...(request.forComposer ? { forComposer: true } : {}),
       }) ?? { targets: [], unavailableTargets: [] };
       const hostPlatform: PeerThreadsCapabilitiesResponse["platform"] =
         rawOffered?.platform ??

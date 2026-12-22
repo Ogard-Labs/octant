@@ -297,6 +297,7 @@
 }
 
 .preview-document :is(ol, ul) {
+  list-style-type: revert;
   padding-inline-start: var(--oct-space-6);
 }
 

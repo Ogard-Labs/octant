@@ -54,11 +54,7 @@ export async function readRemoteSessionStanding(transport: {
  */
 export async function askRemoteSessionStanding(
   transport: Parameters<typeof readRemoteSessionStanding>[0],
-): Promise<{
-  readonly answered: boolean;
-  readonly standing: RemoteSessionStanding;
-  readonly statusCode?: number;
-}> {
+): Promise<{ readonly answered: boolean; readonly standing: RemoteSessionStanding }> {
   let answered = false;
   try {
     const response = await transport.authenticatedFetch({
@@ -66,9 +62,7 @@ export async function askRemoteSessionStanding(
       path: "/api/remote/auth/device",
     });
     answered = response.status < 500;
-    if (!response.ok) {
-      return { answered, standing: RESTRICTED_REMOTE_SESSION, statusCode: response.status };
-    }
+    if (!response.ok) return { answered, standing: RESTRICTED_REMOTE_SESSION };
     const device = decodeHostAnswer(RemoteOwnDeviceMetadataV1)(await response.json());
     return {
       answered,

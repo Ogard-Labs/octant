@@ -10,6 +10,7 @@ import {
   projectCodeEntries,
   providerOwnMemoryLaunches,
 } from "@octant/domain";
+import { maskAgentMentions } from "@octant/domain/agent-mentions";
 import {
   decodeProviderFailure,
   decodeProviderProbeResult,
@@ -1194,7 +1195,9 @@ async function codexReferencedMentions(
         items.push({ type: "skill", name, path: paths[0] });
     }
   }
-  const pluginNames = referencedNames(input.prompt, "@");
+  // A helper tag must not attach a plugin that happens to be called "model",
+  // "provider" or "computer". Keep bare plugin references and turn text intact.
+  const pluginNames = referencedNames(maskAgentMentions(input.prompt), "@");
   if (pluginNames.length > 0 && input.threadConfig["features.plugins"] !== false) {
     const installed = await client
       .pluginInstalled?.({ cwds: [input.projectRoot] })

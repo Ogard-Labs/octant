@@ -213,7 +213,9 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     providerInstanceId: props.selectedProviderInstanceId,
   });
   const atMenu = useComposerAtMenu({
-    modelGroups: props.providerGroups,
+    agentScope:
+      serverWorkProject !== undefined ? undefined : { mode: "work", projectId: props.projectId },
+    modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft: prompt,
@@ -679,7 +681,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   ? {}
                   : { onPasteAsFile: (file: File) => images.attach([file]) })}
                 inlineChips={mention.inlineChips}
-                renderModelChip={atMenu.renderModelChip}
+                renderAgentChip={atMenu.renderAgentChip}
                 aria-label="First message"
                 aria-autocomplete="list"
                 aria-expanded={atMenu.open || slash.open || mention.listed}

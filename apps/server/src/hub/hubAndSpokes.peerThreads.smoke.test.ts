@@ -21,6 +21,7 @@ import {
   decodeProjectId,
   decodeProviderInstanceId,
   decodeSiblingThreadId,
+  decodeWindowId,
   type ProjectId,
   type WorkAccess,
 } from "@octant/contracts";
@@ -31,6 +32,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
+import { createAgentMentionSearch } from "../agentRun/agentMentionCatalog";
 import { readRemoteFinishWaitTarget } from "../automation/automationThreadFinishRemote";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
@@ -1148,11 +1150,21 @@ describe("standalone computers", () => {
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const actions = fakeActionsHost(vi.fn());
     let beforeReply: (() => Promise<void>) | undefined;
+    let legacyPeer = false;
+    const legacyReads: unknown[] = [];
     const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.1",
       network,
       cleanups,
+      directTransport: (transport) => (target) => async (url, init) => {
+        if (legacyPeer && new URL(url).pathname === PEER_THREADS_ROUTES.capabilities) {
+          const body = JSON.parse(init?.body ?? "{}");
+          legacyReads.push(body);
+          if (body.forComposer) return Response.json({ kind: "invalid" }, { status: 400 });
+        }
+        return transport(target)(url, init);
+      },
     });
     const studio = await startHubTestHost({
       name: "Studio",
@@ -1275,6 +1287,13 @@ describe("standalone computers", () => {
       response: { readThreads: { projects: [grantedProjectId] } },
     });
     expect(await laptop.remoteThreads.grant(b.id)).not.toHaveProperty("response.workerProjects");
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: grantedProjectId,
+        callerLevel: "plan",
+        forComposer: true,
+      }),
+    ).toEqual({ status: "refused", kind: "unauthorized" });
     expect(await save(studio, a, "ask", 1)).toMatchObject({ status: "saved" });
     expect(await save(studio, c, "off")).toMatchObject({ status: "saved" });
     expect(await save(third, b, "view")).toMatchObject({ status: "saved" });
@@ -1308,6 +1327,64 @@ describe("standalone computers", () => {
         callerLevel: "auto",
       }),
     ).toEqual({ status: "refused", kind: "unauthorized" });
+    expect(
+      await laptop.remoteThreads.capabilities?.(b.id, {
+        projectId: grantedProjectId,
+        callerLevel: "plan",
+        forComposer: true,
+      }),
+    ).toMatchObject({
+      status: "capabilities",
+      response: {
+        ceiling: "plan",
+        projects: [{ projectId: grantedProjectId, name: "Billing", mode: "code" }],
+        targets: [{ displayName: "Claude Aurora" }],
+      },
+    });
+    const mentions = createAgentMentionSearch({
+      admission: {
+        authorizeCreation: () => undefined,
+        settings: { current: () => ({ creationPosture: "automatic" }) },
+      },
+      persistence: { readProject: () => undefined, readWindowWorkspace: () => undefined },
+      isPersonDevice: () => true,
+      modeEnabled: () => true,
+      parentTools: () => undefined,
+      localTargets: () => [],
+      linked: () => ({ remote: laptop.remoteThreads, mayReachMembers: () => true }),
+    });
+    const context = {
+      windowId: decodeWindowId(callerThreadId),
+      device: true,
+      signal: new AbortController().signal,
+    };
+    const dials = network.dialled.length;
+    expect(await mentions({ mode: "chat" }, context)).toMatchObject({
+      computers: [{ memberId: b.id, name: "Studio" }],
+    });
+    expect(network.dialled).toHaveLength(dials);
+    expect(await mentions({ mode: "chat", member: b.id }, context)).toEqual({
+      computers: [],
+      projects: [{ projectId: grantedProjectId, name: "Billing", mode: "code" }],
+      targets: [],
+    });
+    legacyPeer = true;
+    expect(
+      await mentions(
+        {
+          mode: "chat",
+          member: b.id,
+          destinationProjectId: grantedProjectId,
+          search: "aurora",
+        },
+        context,
+      ),
+    ).toMatchObject({ targets: [{ displayName: "Claude Aurora" }] });
+    expect(legacyReads).toEqual([
+      { projectId: grantedProjectId, callerLevel: "plan", forComposer: true },
+      { projectId: grantedProjectId, callerLevel: "plan" },
+    ]);
+    legacyPeer = false;
     const workers = new LinkedWorkers(laptop.remoteThreads, laptop.peerThreadActions);
     const input = {
       callerThreadId,

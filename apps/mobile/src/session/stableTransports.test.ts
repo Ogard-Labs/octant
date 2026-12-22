@@ -7,9 +7,17 @@ const stale: RemoteSessionBridgeState = { kind: "idle" };
 
 function connection(hostId = "a") {
   const session = { hostId };
+  const identity = {
+    hostId,
+    hostKeyFingerprint: "key",
+    deviceId: "device",
+    credentialGeneration: 1,
+  };
   return {
     session: () => session,
     renewIfSpent: async () => undefined,
+    identity,
+    deviceIdentity: () => identity,
     authenticatedFetch: vi.fn(async () => new Response("ok")),
   };
 }
@@ -21,7 +29,7 @@ function slot(
 ): TransportSlot {
   const current = state.kind === "ready" ? { ...state, hostId } : state;
   return {
-    registration: { hostId },
+    registration: { hostId, hostKeyFingerprint: "key", credentialGeneration: 1 },
     bridge: { connection: () => live, getState: () => current },
     state: current,
   };
@@ -57,6 +65,34 @@ describe("stable transports", () => {
     expect(live.authenticatedFetch).not.toHaveBeenCalled();
     const [current] = build([a]);
     expect((await current?.authenticatedFetch(request))?.status).toBe(200);
+  });
+
+  it("uses the live identity and refuses a stale transport after re-pairing", async () => {
+    const build = createStableTransports();
+    const a = connection();
+    expect(build([slot("other", ready, a)])).toHaveLength(0);
+    const [transport] = build([slot("a", ready, a)]);
+    a.identity.hostKeyFingerprint = "different";
+    await expect(
+      transport?.authenticatedFetch({ method: "POST", path: "/api/host-control/update" }),
+    ).rejects.toThrow("changed");
+    expect(a.authenticatedFetch).not.toHaveBeenCalled();
+    expect(build([slot("a", ready, a)])).toHaveLength(0);
+  });
+
+  it("ignores answers that outlive the authenticated pairing", async () => {
+    const live = connection();
+    const transport = createStableTransports()([slot("a", ready, live)])[0];
+    const deferred = Promise.withResolvers<Response>();
+    live.authenticatedFetch.mockReturnValueOnce(deferred.promise);
+    const answer = transport?.authenticatedFetch({
+      method: "POST",
+      path: "/api/host-control/update",
+    });
+    await vi.waitFor(() => expect(live.authenticatedFetch).toHaveBeenCalledOnce());
+    live.identity.credentialGeneration++;
+    deferred.resolve(new Response("old"));
+    await expect(answer).rejects.toThrow("changed");
   });
 
   it("keeps the same transports array across emits with unchanged connections", () => {

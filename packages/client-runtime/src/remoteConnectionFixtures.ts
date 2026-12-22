@@ -608,6 +608,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path === "/api/plans" ||
         path === "/api/plans/commands" ||
         path === "/api/thread-mentions/trackers" ||
+        path === "/api/thread-mentions/agents" ||
         path === "/api/usage/hub-members" ||
         path.startsWith("/api/browser/") ||
         path.startsWith("/api/spend-ceilings") ||

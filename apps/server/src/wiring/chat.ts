@@ -168,6 +168,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   Pick<
     AgentRunsWiring,
     | "agentsManagedToolsFor"
+    | "agentMentionSearch"
     | "capacityScheduler"
     | "externalContentIngestionStore"
     | "runtimeOutsideContentMarks"
@@ -1207,6 +1208,16 @@ export function wireChat(deps: ChatDependencies) {
     });
     const threadMentionRoutes = createThreadMentionRouteHandler({
       service: threadMentionService,
+      agents: async (request, context) => {
+        if (
+          request.mode === "chat" &&
+          request.threadId !== undefined &&
+          sideChatSidecars.findBySidecarThread(decodeChatThreadId(request.threadId)) !== undefined
+        ) {
+          return undefined;
+        }
+        return deps.agentMentionSearch(request, context);
+      },
       trackers: trackerMentionSearch,
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeAccountReadResult,
   decodeModelListResult,
+  decodePluginInstalledResult,
   type CodexServerNotification,
   type CodexServerRequest,
 } from "./codexProtocol";
@@ -287,6 +288,56 @@ describe("CodexRpcClient", () => {
       message: "Codex message exceeded the line limit.",
     });
     expect(failure.message).not.toContain("xxx");
+  });
+
+  it("keeps the provider available after a fragmented installed plugin catalog exceeds 1 MiB", async () => {
+    const { client, stdout } = transport();
+    const catalog = client.request("plugin/installed", {}, decodePluginInstalledResult);
+    const plugin = {
+      id: "example@local",
+      name: "example",
+      installed: true,
+      enabled: true,
+      interface: { shortDescription: "a".repeat(1_024) },
+    };
+    const plugins = Array.from({ length: 1_500 }, () => plugin);
+    const line = JSON.stringify({ id: 1, result: { marketplaces: [{ plugins }] } });
+    stdout.write(line.slice(0, 1_100_000));
+    stdout.write(`${line.slice(1_100_000)}\r\n`);
+    await expect(catalog.then((result) => result.marketplaces[0]?.plugins.length)).resolves.toBe(
+      plugins.length,
+    );
+
+    const next = client.request("model/list", {}, decodeModelListResult);
+    stdout.write(`${JSON.stringify({ id: 2, result: modelResult })}\n`);
+    await expect(next).resolves.toEqual(modelResult);
+    await client.close();
+  });
+
+  it.each([
+    { id: 2, result: "x".repeat(512) },
+    { method: "future/notification", params: { content: "x".repeat(512) } },
+    { id: 1, error: { code: -1, message: "x".repeat(512) } },
+  ])("keeps the normal limit for other messages during plugin discovery (%#)", async (message) => {
+    const { client, stdout } = transport({ limits: { lineBytes: 256 } });
+    const catalog = failureOf(client.request("plugin/installed", {}, decodePluginInstalledResult));
+    const other = failureOf(client.request("model/list", {}, decodeModelListResult));
+    stdout.write(`${JSON.stringify(message)}\n`);
+    await expect(failureOf(client.exited)).resolves.toMatchObject({
+      kind: "protocol",
+      message: "Codex message exceeded the line limit.",
+    });
+    await Promise.all([catalog, other]);
+  });
+
+  it("bounds an unfinished plugin catalog even while its request is pending", async () => {
+    const { client, stdout } = transport();
+    const catalog = failureOf(client.request("plugin/installed", {}, decodePluginInstalledResult));
+    stdout.write("x".repeat(4 * 1_024 * 1_024 + 1));
+    await expect(catalog).resolves.toMatchObject({
+      kind: "protocol",
+      message: "Codex message exceeded the line limit.",
+    });
   });
 
   it("accepts Codex's echo of a message as large as one this host sent it", async () => {

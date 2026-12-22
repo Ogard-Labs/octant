@@ -136,6 +136,7 @@ export * from "./diagnosticsPolicy";
 export * from "./credentialShapePolicy";
 export * from "./diagnosticsExportPolicy";
 export * from "./supportBundlePolicy";
+export * from "./diagnosticsTriage";
 export * from "./workConfinementPolicy";
 export * from "./workDeliveryPolicy";
 export * from "./workPromotionPolicy";

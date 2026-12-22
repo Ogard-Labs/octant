@@ -620,8 +620,12 @@ describe("authenticated product route dispatch", () => {
         ?.status,
     ).toBe(403);
 
-    // Combined hub spoke usage stays Full host-person only.
+    // Computer and agent discovery and combined usage stay Full host-person only.
     for (const device of [reader, steer, principal]) {
+      expect(
+        (await product({ ...handoff("/api/thread-mentions/agents", "POST"), principal: device }))
+          ?.status,
+      ).toBe(403);
       expect(
         (await product({ ...handoff("/api/usage/hub-members", "GET"), principal: device }))?.status,
       ).toBe(403);

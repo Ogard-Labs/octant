@@ -13,10 +13,15 @@ import {
   type SupportBundleFile,
   type SupportBundleOutcome,
   type SupportBundlePreview,
+  type TriageBuild,
+  type TriagePreview,
 } from "@octant/contracts";
 import {
   buildSupportBundleFiles,
   describeSupportBundle,
+  diagnosticBuild,
+  diagnosticSystem,
+  diagnosticCrashes,
   SUPPORT_BUNDLE_JOURNAL_EVENT_LIMIT,
   SUPPORT_BUNDLE_LOG_LINE_LIMIT,
   type SupportBundleCrashRecord,
@@ -320,6 +325,38 @@ export async function gatherSupportBundleFacts(
     ...(journalEvents === undefined ? {} : { journalEvents }),
     ...(confinement === undefined ? {} : { confinement }),
     ...(processFacts === undefined ? {} : { process: processFacts }),
+  };
+}
+
+declare const __OCTANT_RELEASE_SOURCE__: TriageBuild | null;
+
+/** A troubleshooting draft never needs the log, journal, or full store inspection. */
+export async function previewDiagnosticTriage(
+  sources: SupportBundleSources,
+): Promise<TriagePreview> {
+  const stamp =
+    typeof __OCTANT_RELEASE_SOURCE__ === "undefined"
+      ? undefined
+      : (__OCTANT_RELEASE_SOURCE__ ?? undefined);
+  const enabled = attempt(() => readProviders(sources)?.enabled);
+  const records = await sources.readCrashRecords?.().catch(() => undefined);
+  return {
+    host: diagnosticBuild(sources.octantVersion, stamp, { allowSourceOnly: true }),
+    ...diagnosticSystem(process.platform, process.arch),
+    ...(enabled === undefined
+      ? {}
+      : {
+          providers: {
+            enabled: enabled.length,
+            unavailable: enabled.filter((provider) => provider.readiness === "unavailable").length,
+            unauthenticated: enabled.filter((provider) => provider.readiness === "unauthenticated")
+              .length,
+            stopped: enabled.filter((provider) => provider.processState === "stopped").length,
+            unknown: enabled.filter((provider) => provider.readiness === "unknown").length,
+          },
+        }),
+    // The reader also returns an empty list for missing or unreadable records.
+    ...(!records?.length ? {} : { crashes: diagnosticCrashes(records) }),
   };
 }
 

@@ -70,6 +70,7 @@ import {
   resolvePluginCliCommand,
   runPluginCliCommand,
 } from "./pluginCommand";
+import { resolveTriageCommand, runLocalDiagnosticsTriage } from "./diagnosticsTriage";
 import { resolveDiagnosticsCliCommand, runDiagnosticsCliCommand } from "./diagnosticsCommand";
 import {
   AGENT_SWITCHES,
@@ -626,6 +627,10 @@ export async function runCli(
     );
   }
   if (args.command === "diagnostics") {
+    const triage = resolveTriageCommand(args.positional, args.flags);
+    if (triage !== undefined) {
+      return runLocalDiagnosticsTriage(triage, context.environment, process.stdout);
+    }
     const command = resolveDiagnosticsCliCommand(args.positional, args.flags);
     if (command === undefined) {
       printUsage(context.identity);
@@ -1545,6 +1550,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "harness slots [--json]" },
   { octant: "harness session <thread-id> [--json]" },
   { octant: "harness agents <thread-id> [<n>|<id>] [--json]" },
+  { octant: "diagnostics triage [--include builds,system,providers,crashes|none] [--report]" },
   { octant: "diagnostics export (--out <folder or .zip> | --list)" },
   { octant: "project add <path> [--type work|code] [--name <name>]" },
   { octant: "project remove <name>" },

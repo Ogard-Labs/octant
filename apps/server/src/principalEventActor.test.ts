@@ -75,6 +75,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
     "answers a device's read of its own standing; that route journals nothing",
   "terminalSessions/terminalSessionAuthority.ts": "an authority predicate; changes nothing",
   "threadDocumentDeliveryAuthority.ts": "an authority predicate; changes nothing",
+  "threadMentionRoutes.ts":
+    "agent and tracker lookups journal nothing and only local windows can issue commands",
   "wiring/context.ts": "checks whether the device may open a thread; the check journals nothing",
   "wiring/harness.ts":
     "checks thread access after nativeHarnessSessionRoutes resolves the actor for the device's changes",

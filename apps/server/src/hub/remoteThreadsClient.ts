@@ -22,9 +22,10 @@ import {
   type ProjectId,
   type SiblingThreadId,
 } from "@octant/contracts";
+import { AGENT_MENTION_MAX_RESPONSE_BYTES } from "@octant/contracts/agent-mentions";
 import { parseRemoteSiblingThreadReference, remoteSiblingThreadReference } from "@octant/domain";
 import { listenerPinFromDigest } from "./hubCrypto";
-import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
+import { HUB_LINK_REQUEST_TIMEOUT_MS, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
@@ -86,7 +87,10 @@ export interface RemoteThreadsPort {
    * What that member's grant lets this computer's agents do there. A member
    * from before the route answers `unsupported`; it stays listed without it.
    */
-  readonly grant: (memberId: HubMemberId) => Promise<RemoteThreadsGrantResult>;
+  readonly grant: (
+    memberId: HubMemberId,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<RemoteThreadsGrantResult>;
   readonly capabilities?: (
     memberId: HubMemberId,
     request?: PeerThreadsCapabilitiesRequest,
@@ -160,6 +164,8 @@ type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
       /** The deadline passed after the request went: it may have run there. */
       readonly timedOut?: true;
+      /** An older peer may refuse an unrecognized optional field on a read. */
+      readonly invalidRequest?: true;
     };
 
 /**
@@ -225,6 +231,13 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     if (statusCode === 401 || statusCode === 403) {
       return { status: "refused", kind: "unauthorized" };
     }
+    if (
+      statusCode === 400 &&
+      path === PEER_THREADS_ROUTES.capabilities &&
+      resolved.current?.() !== false
+    ) {
+      return { status: "refused", kind: "unavailable", invalidRequest: true };
+    }
     if (statusCode !== 200) {
       return { status: "refused", kind: "unavailable" };
     }
@@ -274,8 +287,14 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: "unavailable" };
       }
     },
-    grant: async (memberId) => {
-      const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
+    grant: async (memberId, callOptions) => {
+      const sent = await send(
+        memberId,
+        PEER_THREADS_ROUTES.grant,
+        {},
+        "unreachable",
+        callOptions?.signal,
+      );
       if (sent.status === "refused") return sent;
       try {
         return {
@@ -287,13 +306,32 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       }
     },
     capabilities: async (memberId, request = {}, callOptions) => {
-      const sent = await send(
-        memberId,
-        PEER_THREADS_ROUTES.capabilities,
-        request,
-        "unreachable",
-        callOptions?.signal,
-      );
+      const read = (body: PeerThreadsCapabilitiesRequest) =>
+        send(
+          memberId,
+          PEER_THREADS_ROUTES.capabilities,
+          body,
+          "unreachable",
+          callOptions?.signal,
+          request.forComposer
+            ? {
+                timeoutMs: HUB_LINK_REQUEST_TIMEOUT_MS,
+                maxResponseBytes: AGENT_MENTION_MAX_RESPONSE_BYTES,
+              }
+            : undefined,
+        );
+      let sent = await read(request);
+      if (
+        request.forComposer &&
+        sent.status === "refused" &&
+        sent.invalidRequest &&
+        !callOptions?.signal?.aborted
+      ) {
+        // Pre-picker peers still know the eligible IDs and reasoning levels.
+        // Retry only a schema rejection, with the very same Project and ceiling.
+        const { forComposer: _, ...legacy } = request;
+        sent = await read(legacy);
+      }
       if (sent.status === "refused") return sent;
       try {
         const response = decodePeerThreadsCapabilitiesResponse(JSON.parse(sent.body));

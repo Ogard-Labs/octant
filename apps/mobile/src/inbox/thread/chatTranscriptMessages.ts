@@ -1,0 +1,50 @@
+import { mobileChatMessages, type MobileChatMessage } from "@octant/client-runtime";
+import type { ChatAttempt, ChatContentId, ChatThreadView } from "@octant/contracts";
+import { withoutFollowUpBlocks } from "@octant/domain/chat-message-parts";
+import { isLiveChatAttempt } from "./turnActivity";
+
+interface TranscriptMessage extends MobileChatMessage {
+  readonly reply?: {
+    readonly refs: ChatAttempt["responseRefs"];
+    readonly body: string;
+  };
+}
+
+/** A provider can store each text delta separately. Keep the first row stable as
+ * the reply grows, and leave the host's content bodies and digests untouched. */
+export function chatTranscriptMessages(view: ChatThreadView): ReadonlyArray<TranscriptMessage> {
+  const messages = mobileChatMessages(view);
+  const byId = new Map(messages.map((message) => [message.content.contentId, message]));
+  const rows = new Map<ChatContentId, TranscriptMessage>(byId);
+  for (const turn of view.turns) {
+    for (const attempt of turn.attempts) {
+      const refs = attempt.responseRefs;
+      if (refs.length === 0) continue;
+      const fragments = refs.map((ref) => byId.get(ref.contentId));
+      const first = fragments.find((item) => item?.content.role === "assistant");
+      if (!first) continue;
+      const complete = fragments.every(
+        (item, index) =>
+          item?.content.role === "assistant" && item.content.digest === refs[index]?.digest,
+      );
+      const raw = complete
+        ? fragments.map((item) => item?.content.body).join("")
+        : "Reply unavailable.";
+      const body = withoutFollowUpBlocks(raw, { streaming: isLiveChatAttempt(attempt) });
+      // The host derives parts per fragment. They describe the displayed text
+      // only when a single body arrived intact, with no hidden follow-up block.
+      if (complete && refs.length === 1 && body === raw) continue;
+      for (const item of fragments) {
+        if (item?.content.role === "assistant" && item !== first)
+          rows.delete(item.content.contentId);
+      }
+      const targets = fragments.at(-1)?.targets;
+      rows.set(first.content.contentId, {
+        content: first.content,
+        reply: { refs, body: body === raw ? body : body.trimEnd() },
+        ...(targets === undefined ? {} : { targets }),
+      });
+    }
+  }
+  return [...rows.values()];
+}

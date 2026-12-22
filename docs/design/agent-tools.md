@@ -82,6 +82,13 @@ tools from plugins or MCP servers the person added are not listed.
 
 ## Child runs
 
+A [composer mention](thread-view.md#choosing-a-subagent-model-in-a-prompt)
+tells the lead which helper to use. Check `octant_agents` capabilities on
+the named computer and Project before delegating. Keep the requested
+provider, model and optional reasoning together. A provider alone allows
+a choice among its eligible models. Tell the person if a choice is unavailable.
+The [delegation checks](agent-runs.md) apply to every launch.
+
 A child run started through `octant_agents` inherits its parent's tools by
 default (maintainer decision, 2026-11-17), each built again from the child's own
 run: its recorded workspace (its own worktree in Code, the Project's folder in

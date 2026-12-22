@@ -164,7 +164,11 @@ if (
           ? error.message
           : "Octant Nightly could not open its authenticated client window.";
       writeDiagnostic(`${identity.productName}: ${message}`);
-      void showStartupFailureAndQuit({ title: identity.productName, message });
+      void showStartupFailureAndQuit({
+        title: identity.productName,
+        commandName: identity.commandName,
+        message,
+      });
     });
   } else {
     await launchDesktop();
@@ -311,6 +315,7 @@ async function launchDesktop(): Promise<void> {
         ? { label: "Use Nightly's own data", run: () => void relaunchOnOwnData(storage) }
         : undefined;
     void showStartupFailureAndQuit({
+      commandName: identity.commandName,
       title: identity.productName,
       message: outcome.message,
       ...(ownData === undefined ? {} : { alternative: ownData }),
@@ -415,6 +420,7 @@ function showRefusedHostPaths(): boolean {
   if (identity.flavor === "stable") useTemporaryWindowStorage();
   const byHand = desktopStartupFailureByHand(refusal);
   void showStartupFailureAndQuit({
+    commandName: identity.commandName,
     title: `${identity.productName} could not start`,
     message,
     ...(byHand === undefined ? {} : { byHand }),

@@ -1,6 +1,20 @@
 import { homedir } from "node:os";
 import { HostRuntimePathError } from "@octant/host-runtime/paths";
 
+/** Only suggest a command distributed for this product and platform. */
+export function startupTriageHint(
+  command: "octant" | "octant-nightly" | undefined,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (!command || (platform !== "darwin" && !(platform === "linux" && command === "octant")))
+    return "";
+  return (
+    "For a read-only brief, run " +
+    command +
+    " diagnostics triage in a terminal with the Octant CLI. Nothing is sent."
+  );
+}
+
 /**
  * Where a path stands under the home folder ("" for the home folder itself),
  * or undefined where it is elsewhere or the platform has no `~`.

@@ -57,6 +57,7 @@ it("starts Nightly's own host for test data without asking Octant for status or 
     expect(fixture.error).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Octant Nightly",
+        commandName: "octant-nightly",
         message: "Octant Nightly could not start the host for its own data.",
       }),
     ),

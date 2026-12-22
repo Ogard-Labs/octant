@@ -4,7 +4,12 @@ import type {
   RemoteSessionBridgeState,
 } from "@octant/client-runtime";
 
-type SlotConnection = Pick<RemoteConnection, "authenticatedFetch" | "renewIfSpent"> & {
+import type { MobileHostRegistration } from "../hosts/HostRegistry";
+
+type SlotConnection = Pick<
+  RemoteConnection,
+  "authenticatedFetch" | "renewIfSpent" | "deviceIdentity"
+> & {
   readonly session: () => { readonly hostId: string } | undefined;
 };
 
@@ -14,7 +19,10 @@ export interface SessionTransport extends MobileRemoteTransport {
 }
 
 export interface TransportSlot {
-  readonly registration: { readonly hostId: string };
+  readonly registration: Pick<
+    MobileHostRegistration,
+    "hostId" | "hostKeyFingerprint" | "credentialGeneration"
+  >;
   readonly bridge: {
     readonly connection: () => SlotConnection | undefined;
     readonly getState: () => RemoteSessionBridgeState;
@@ -51,20 +59,28 @@ export function createStableTransports(): (
       const kind = slot.state.kind;
       const connection = slot.bridge.connection();
       if (connection === undefined) continue;
-      const hostId = slot.registration.hostId;
+      const { hostId, hostKeyFingerprint, credentialGeneration } = slot.registration;
+      const paired = () => {
+        const identity = connection.deviceIdentity();
+        return (
+          identity?.hostId === hostId &&
+          identity.hostKeyFingerprint === hostKeyFingerprint &&
+          identity.credentialGeneration === credentialGeneration &&
+          slot.bridge.connection() === connection
+        );
+      };
       // An origin can have a different registration after re-pairing. Never
       // present the registry label as proof of the signed-in computer.
       const matches = () => {
         const state = slot.bridge.getState();
         const session = connection.session();
         return (
-          slot.bridge.connection() === connection &&
           (state.kind === "ready" || state.kind === "stale") &&
           state.hostId === hostId &&
           (session?.hostId === hostId || (state.kind === "stale" && session === undefined))
         );
       };
-      if (slot.state.hostId !== hostId || !matches()) continue;
+      if (slot.state.hostId !== hostId || !paired() || !matches()) continue;
       seen.add(hostId);
       const cached = byHost.get(hostId);
       const session = connection.session();
@@ -85,9 +101,11 @@ export function createStableTransports(): (
         const transport: MobileRemoteTransport = {
           hostId,
           authenticatedFetch: async (request) => {
+            if (!paired()) throw new Error("The paired connection changed.");
             if (!matches()) return new Response(null, { status: 403 });
             if (request.path === "/api/host-control/update") {
               await connection.renewIfSpent();
+              if (!paired()) throw new Error("The paired connection changed.");
               if (!matches()) return new Response(null, { status: 403 });
               const live = connection.session();
               if (live === undefined || !sessions.has(live)) {
@@ -97,7 +115,10 @@ export function createStableTransports(): (
                 );
               }
             }
-            return connection.authenticatedFetch(request);
+            const response = await connection.authenticatedFetch(request);
+            if (!paired()) throw new Error("The paired connection changed.");
+            if (!matches()) return new Response(null, { status: 403 });
+            return response;
           },
         };
         return { transport, sessions };
@@ -106,7 +127,7 @@ export function createStableTransports(): (
       const transport: SessionTransport = {
         ...bound,
         forInspection: async () => {
-          if (matches()) await connection.renewIfSpent();
+          if (paired() && matches()) await connection.renewIfSpent();
           return bindSession().transport;
         },
       };

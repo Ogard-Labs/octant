@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-mentions": "./src/agentMentions.ts",
     "./host-export-policy": "./src/hostExportPolicy.ts",
     "./host-resource-policy": "./src/hostResourcePolicy.ts",
     "./agent-profile-policy": "./src/agentProfilePolicy.ts",

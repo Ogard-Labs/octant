@@ -9,6 +9,8 @@ import {
   type AgentRunAuthority,
   type AgentRunParentThreadId,
   type CodeThread,
+  type OctantMode,
+  type ProjectId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
   type WindowId,
@@ -22,6 +24,7 @@ import {
   clampTurnAccessPosture,
   defaultAgentRunAuthorityCeilingForMode,
   extractReasoningFromModelOptions,
+  isToolAllowedByAllowlist,
   resolveAgentRunLiveParentGrant,
   windowAdmitsProject,
   workThreadAccessOf,
@@ -230,6 +233,8 @@ type AgentRunCreationInput = {
   readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly windowId: string;
+  /** A Full device has no desktop layout. Only host-resolved parent facts qualify. */
+  readonly deviceParent?: { readonly mode: OctantMode; readonly projectId: ProjectId | null };
   readonly codeSessionAuthority: CodeSessionAuthorityStore;
   readonly activeTurn?: CodeParentActiveTurn;
   /**
@@ -260,10 +265,28 @@ export function authorizeAgentRunCreation(
 function authorizeParentThread(
   input: AgentRunCreationInput,
 ): AgentRunControlParentFacts | undefined {
-  const workspace = input.persistence.readWindowWorkspace(input.windowId as WindowId)?.workspace;
-  if (workspace === undefined) return undefined;
-
-  const chatContext = workspace.contextByMode.chat;
+  const { deviceParent } = input;
+  const workspace =
+    deviceParent === undefined
+      ? input.persistence.readWindowWorkspace(input.windowId as WindowId)?.workspace
+      : undefined;
+  if (workspace === undefined && deviceParent === undefined) return undefined;
+  const admits = (mode: OctantMode, projectId: ProjectId | null): boolean => {
+    if (deviceParent !== undefined) {
+      return deviceParent.mode === mode && deviceParent.projectId === projectId;
+    }
+    if (workspace === undefined) return false;
+    const context = workspace.contextByMode[mode];
+    return (
+      context.mode === mode &&
+      windowAdmitsProject(workspace, mode, projectId) &&
+      layoutContainsAgentRunThread(
+        workspace.layouts[mode],
+        String(input.parentThreadId),
+        String(context.host),
+      )
+    );
+  };
   let chatThread;
   try {
     chatThread = input.persistence.readChatThread(decodeChatThreadId(String(input.parentThreadId)));
@@ -274,13 +297,7 @@ function authorizeParentThread(
     chatThread !== undefined &&
     chatThread.toolsOff !== true &&
     chatThread.lifecycle === "active" &&
-    chatContext.mode === "chat" &&
-    windowAdmitsProject(workspace, "chat", chatThread.projectId ?? null) &&
-    layoutContainsAgentRunThread(
-      workspace.layouts.chat,
-      String(chatThread.id),
-      String(chatContext.host),
-    )
+    admits("chat", chatThread.projectId ?? null)
   ) {
     const parentAuthority = defaultAgentRunAuthorityCeilingForMode("chat");
     const liveAuthority = chatParentLiveGrant();
@@ -301,7 +318,6 @@ function authorizeParentThread(
     };
   }
 
-  const workContext = workspace.contextByMode.work;
   let workThread;
   try {
     workThread = input.workThreadProjection.read(input.parentThreadId as never);
@@ -311,13 +327,7 @@ function authorizeParentThread(
   if (
     workThread !== undefined &&
     workThread.lifecycle === "active" &&
-    workContext.mode === "work" &&
-    windowAdmitsProject(workspace, "work", workThread.projectId) &&
-    layoutContainsAgentRunThread(
-      workspace.layouts.work,
-      String(workThread.id),
-      String(workContext.host),
-    )
+    admits("work", workThread.projectId)
   ) {
     const project = input.persistence.readProject(workThread.projectId);
     if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
@@ -351,7 +361,6 @@ function authorizeParentThread(
     };
   }
 
-  const codeContext = workspace.contextByMode.code;
   let codeThread;
   try {
     codeThread = input.persistence.readCodeThread(decodeCodeThreadId(String(input.parentThreadId)));
@@ -361,13 +370,7 @@ function authorizeParentThread(
   if (
     codeThread !== undefined &&
     codeThread.lifecycle === "active" &&
-    codeContext.mode === "code" &&
-    windowAdmitsProject(workspace, "code", codeThread.projectId) &&
-    layoutContainsAgentRunThread(
-      workspace.layouts.code,
-      String(codeThread.id),
-      String(codeContext.host),
-    )
+    admits("code", codeThread.projectId)
   ) {
     const sessionThread = input.codeSessionAuthority.effectiveThread(
       input.windowId as WindowId,
@@ -380,6 +383,9 @@ function authorizeParentThread(
       parentMode: "code",
       parentAuthority,
       liveAuthority,
+      ...(isToolAllowedByAllowlist(codeThread.toolConstraints ?? [], "octant_agents")
+        ? {}
+        : { newDelegationRefusal: "This thread’s profile does not allow starting helpers." }),
       ...(effectiveThread.autoApprove === true && liveAuthority.executionPolicy === "approval-gated"
         ? { parentReviewed: true }
         : {}),

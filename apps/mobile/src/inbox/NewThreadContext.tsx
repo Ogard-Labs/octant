@@ -24,6 +24,7 @@ import {
   type MobileCodeDeliveryTargetProposal,
   type MobileCodeProjectOption,
   type MobileInboxRow,
+  type MobileProviderDirectoryEntry,
   type MobileWorkProjectOption,
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
@@ -62,6 +63,7 @@ import type { KeptPairing } from "./keptThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadViewsContext } from "./useThreadViews";
 import type { ComposerInserts } from "../ui/composerInserts";
+import type { AgentMentionScope } from "../ui/useAtMentionResults";
 import { createRequestGuard } from "./requestGuard";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
@@ -188,6 +190,8 @@ interface PendingPromptHints {
 
 export interface NewThreadPage {
   readonly inserts: ComposerInserts | undefined;
+  readonly agentMentionScope: AgentMentionScope | undefined;
+  readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly mode: MobileCreateMode;
   readonly prompt: string;
   /** The draft the page holds, which says whose typing a send may claim. */
@@ -1401,6 +1405,13 @@ export function NewThreadProvider(props: {
 
   const page: NewThreadPage = {
     inserts: composerInserts?.(placementTransport, standing, undefined, focus),
+    providerDirectory: models.providerDirectory,
+    agentMentionScope:
+      usingScratch || composerMode === "chat"
+        ? { mode: attachmentMode }
+        : chosenProject && !chosenProject.onServer
+          ? { mode: composerMode, projectId: chosenProject.projectId }
+          : undefined,
     typedScope: HOME_TYPED_SCOPE,
     mode: composerMode,
     prompt,

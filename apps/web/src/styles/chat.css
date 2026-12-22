@@ -999,6 +999,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 .prompt-token--command,
+.prompt-token--agent,
 .prompt-token--file {
   background: var(--oct-accent-tint);
   color: var(--oct-accent-fg);

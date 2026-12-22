@@ -2748,6 +2748,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
         },
         {
+          id: settingId("troubleshoot-octant"),
+          label: "Troubleshoot Octant",
+          scope: "host",
+          keywords: "troubleshoot problem startup failure bug report diagnostics brief tools off",
+        },
+        {
           id: settingId("save-diagnostics"),
           label: "Save diagnostics",
           scope: "host",

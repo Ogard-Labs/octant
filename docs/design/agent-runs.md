@@ -25,6 +25,16 @@ target either child harness. A provider's own native subagents are not
 `octant_agents` children: they run where
 [Key providers run as themselves](provider-runtimes.md#key-providers)
 says, each shown as a child run of its thread.
+
+An accepted local or linked delegation returns its `runId` and a `wait`
+object the lead can pass straight back to `octant_agents`. If the lead omits
+the ID, only a bare `wait` with an optional `timeoutMs` can use that receipt.
+It must be the next call to this tool after the bound turn's first and only
+delegation attempt, and the receipt must match the thread's only child across
+local and linked runs. The usual ownership, consumption and outside-content
+checks still apply. Otherwise the lead can recover IDs with `status` and
+wait explicitly. No other operation infers a target.
+
 Every child appears in the Agents surface, where the person can watch, stop,
 or resume it, and `cancel` is the agent's way to stop one it started. Only the
 thread's agent starts a child, and the parent-child hierarchy is the only
@@ -233,6 +243,18 @@ Only notes retained in the fitted provider request are recorded and acknowledged
 notes omitted to fit the context limit are refused.
 Unsupported steering is reported as such; a saved note alone is not evidence
 that the running child received it.
+
+[Agent mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt) are
+instructions for the lead. For each requested helper it checks the named route
+with `capabilities`. A model fixes the provider instance and model, with
+optional reasoning. A provider alone leaves the model open within that
+profile. A computer fixes the linked member and destination Project for both
+`capabilities` and `delegate`. Use those IDs together and resolve the profile
+on that computer. Report unavailable choices without substitution. Respect
+dependencies in the request, including a review before a build. Text never
+creates a run or extra authority. The creation checks apply again at launch,
+including the parent profile's tool allowlist for new delegations. An existing
+helper keeps its lifecycle controls.
 
 Delegation resolves explicit provider/model selections against the parent's
 current eligible catalog, including Project policy and supported reasoning
@@ -843,13 +865,18 @@ cannot retarget the run.
 
 ### Integrate selected branches
 
-The [branch integration preflight](../../packages/domain/src/parallelRunPolicy.ts)
-checks supplied observations offline. It compares the reviewed Project binding,
-repository, base, criteria and ordered source links with the current selection.
-Each source ref and worktree must still match the reviewed branch and commit.
-A refusal identifies the affected source by position. A successful check
-returns the ordered pins and criteria. It grants no authority. Live observation,
-the selection UI and execution below remain proposed.
+The [Board](workspace.md#boards-and-integrations) offers a read-only preview.
+The host resolves the base and the ordered sources from local Git, then
+[checks their pins](../../packages/domain/src/parallelRunPolicy.ts) before
+and after [simulating the order](code-worktrees.md#previewing-branches).
+It checks the caller, Project binding, repository, checkout and source
+threads throughout. A refusal names the affected step when known.
+**Recheck** compares the caller's reviewed revision, including the order,
+criteria and full commit IDs. Edits or moved commits require a fresh review.
+
+This preview grants no authority, runs no checks from the criteria and
+creates no run or journal entry. A plan-run selection, **Integrate** and
+the execution and recovery steps below remain proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.
@@ -907,7 +934,7 @@ affected work under host lifecycle controls. Record revocation separately.
 
 The examples use synthetic provider instances A and B. The current picker,
 Canvas validator, plan preview, helper dependency policy, branch integration
-preflight and pinned checkout command can exercise the inputs offline. The
+preflight, Board preview and pinned checkout command can exercise the inputs offline. The
 live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |

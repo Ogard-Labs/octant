@@ -19,6 +19,7 @@ import {
   type AgentRunControlRequest,
   type NativeHarnessRouteDecision,
   type OctantMode,
+  type PeerCapabilityTarget,
   type Project,
   type ProviderExecutionPolicy,
   type ProviderInstance,
@@ -269,7 +270,7 @@ function parentHelperRunRefusal(options: AgentRunDelegationOptions): string | un
 
 /** Filters and bounds advertised targets and unavailable providers for an optional `search` query. */
 export function filterCapabilityTargets<
-  TTarget extends AgentsToolTarget,
+  TTarget extends PeerCapabilityTarget,
   TUnavailable extends {
     readonly providerInstanceId: string;
     readonly displayName: string;
@@ -360,7 +361,7 @@ export function agentRunDelegationCapabilities(
   const tainted = options.isTainted?.() === true && options.askMarkedDelegation === undefined;
   const paused = options.isPaused?.() === true;
   const parent = parentFactsOf(options);
-  const refused = parent?.helperRunRefusal !== undefined;
+  const refused = (parent?.helperRunRefusal ?? parent?.newDelegationRefusal) !== undefined;
   const filtered = filterCapabilityTargets(
     options.listTargets(),
     options.listUnavailableTargets?.() ?? [],
@@ -591,9 +592,10 @@ export async function startAgentRunDelegation(
         if (parent === undefined) return undefined;
         // Read before a route replaces the parent's own, so a thread on such
         // a provider starts no helper on any provider.
-        if (parent.helperRunRefusal !== undefined) {
+        const blocked = parent.helperRunRefusal ?? parent.newDelegationRefusal;
+        if (blocked !== undefined) {
           refusal = "helper-runs-refused";
-          refusalMessage = parent.helperRunRefusal;
+          refusalMessage = blocked;
           return undefined;
         }
         // Authority is checked on the host before any side effect: a level

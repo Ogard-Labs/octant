@@ -133,6 +133,8 @@ export interface ChatComposerProps {
   readonly recall?: ReadonlyArray<SentPrompt> | undefined;
   readonly stash?: ComposerStashBinding | undefined;
   readonly readOnly?: boolean;
+  /** A side conversation has no agent tools. */
+  readonly agentThreadId?: string | null;
   readonly benchmarkProjectId?: ProjectId | undefined;
   /** Caller-owned pending text. The component never persists or clears this value itself. */
   readonly draft: string;
@@ -325,7 +327,9 @@ export function ChatComposer(props: ChatComposerProps) {
     ),
   ];
   const atMenu = useComposerAtMenu({
-    modelGroups: props.providerGroups,
+    agentScope:
+      props.agentThreadId === null ? undefined : { mode: "chat", threadId: props.agentThreadId },
+    modelGroups: props.agentThreadId === null ? undefined : props.providerGroups,
     provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
     draft: props.draft,
     onDraftChange: props.onDraftChange,
@@ -712,7 +716,7 @@ export function ChatComposer(props: ChatComposerProps) {
             }
       }
       inlineChips={mention.inlineChips}
-      renderModelChip={atMenu.renderModelChip}
+      renderAgentChip={atMenu.renderAgentChip}
       aria-activedescendant={
         atMenu.active !== undefined
           ? `${atMenu.listId}-${atMenu.active.id}`

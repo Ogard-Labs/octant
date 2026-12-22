@@ -635,6 +635,22 @@ flowchart LR
   restarts often still forgets samples past 14 days. It names nothing Project-scoped, so
   any authenticated window may read it. The lifetime counters a diagnostics
   export carries are unchanged.
+- **Troubleshooting preview.** An authenticated local window or the local
+  CLI may request `GET /api/diagnostics/triage`. Even a
+  fully paired device is refused this view. Older hosts refuse the separate
+  path without gathering the broader bundle. It reads the host build, system
+  platform and architecture, counts of enabled providers by observed status
+  and counts of recent host and desktop crash records. An empty list cannot
+  distinguish a missing or unreadable folder, so counts are unavailable in
+  that case. These are the same
+  sources Save diagnostics uses. A strict schema admits only known system
+  values, bounded build identifiers and counts. Nothing reads journal events,
+  gathers the host log, probes an account or hands over a bundle. Nothing is
+  recorded for preview, editing or cancellation. Treat diagnostic text as
+  untrusted. Apply both support bundle and credential-shape redaction before
+  review and hold copy and Send if edits introduce sensitive text. The
+  [reviewed brief](settings.md#save-diagnostics) follows ordinary Tools off
+  persistence on Send.
 - **Support bundle.** The maintainer approved a diagnostics file the person
   saves and sends themselves (2026-10-31); Octant never sends it. Host ›
   Maintenance › Save diagnostics and `octant diagnostics export --out <folder

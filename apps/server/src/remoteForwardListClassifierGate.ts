@@ -138,6 +138,7 @@ const PRODUCT_PROBES = [
   { path: "/api/plans?threadId=00000000-0000-4000-8000-000000000001", method: "GET" },
   { path: "/api/plans/commands", method: "POST" },
   { path: "/api/thread-mentions/trackers", method: "POST" },
+  { path: "/api/thread-mentions/agents", method: "POST" },
   { path: "/api/android/toolchain", method: "POST" },
   { path: "/api/android/artifacts", method: "POST" },
   { path: "/api/android/screen-stream", method: "POST" },

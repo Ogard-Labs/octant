@@ -651,6 +651,142 @@ describe("canvasSpreadsheetIo", () => {
     if (!refused.ok) expect(refused.message).toContain("DOCTYPE");
   });
 
+  it("leaves sensitive validation, formatting and range names out of the workbook", () => {
+    const base = sampleSpreadsheet();
+    const path = "/private/forecast.txt";
+    const key = "ghp_" + "a".repeat(24);
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      names: [
+        { name: key, sheetId: "s1", range: "A1" },
+        { name: "Items", sheetId: "s1", range: "A1:A2" },
+      ],
+      sheets: [
+        {
+          ...base.sheets[0],
+          columns: [
+            {
+              id: "c1",
+              label: "Item",
+              type: "text",
+              validation: { kind: "list", values: ["Hosting", path] },
+            },
+            { id: "c2", label: "Amount", type: "number" },
+          ],
+          conditionalFormats: [
+            {
+              ruleId: "private",
+              range: "A1:A2",
+              predicate: "contains",
+              value: path,
+              tone: "warning",
+            },
+            { ruleId: "safe", range: "A1:A2", predicate: "eq", value: "Hosting", tone: "success" },
+          ],
+        },
+      ],
+    });
+    const bytes = buildCanvasSpreadsheetXlsx(block, undefined, { bodyFont: path });
+    const text = new TextDecoder().decode(bytes);
+    expect(text).not.toContain(path);
+    expect(text).not.toContain(key);
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "fresh", title: "Report" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.block.names).toMatchObject([{ name: "Items" }]);
+    expect(reopened.block.sheets[0]?.columns[0]?.validation).toBeUndefined();
+    expect(reopened.block.sheets[0]?.conditionalFormats).toMatchObject([{ value: "Hosting" }]);
+  });
+
+  it("keeps redacted results and unsupported formulas inert when reopened", () => {
+    const base = sampleSpreadsheet();
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...base.sheets[0],
+          rows: [
+            { id: "path", cells: ["Plan", { formula: '="/private/"&"plan.txt"' }] },
+            { id: "unknown", cells: ["Random", { formula: "=RAND()" }] },
+            { id: "syntax", cells: ["Invalid", { formula: "=1+" }] },
+            { id: "safe", cells: ["Total", { formula: "=2+3" }] },
+          ],
+        },
+      ],
+    });
+    const bytes = buildCanvasSpreadsheetXlsx(block);
+    const xml = new TextDecoder().decode(bytes);
+    expect(xml).not.toContain("/private/");
+    expect(xml).not.toContain("RAND(");
+    expect(xml).not.toContain("<f>1+</f>");
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "fresh", title: "Report" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.warnings).toEqual([]);
+    expect(reopened.block.sheets[0].rows.map((row) => row.cells[1])).toEqual([
+      "[redacted]",
+      "#NAME?",
+      "#VALUE!",
+      { formula: "=2+3", cached: 5 },
+    ]);
+  });
+
+  it("exports references by exact sheet ID only when no sheet name matches", () => {
+    const base = sampleSpreadsheet();
+    const inputs = {
+      name: "Input data",
+      sheetId: "source",
+      columns: [{ id: "value", label: "Value", type: "number" }],
+      rows: [{ id: "data", cells: [42] }],
+    };
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        inputs,
+        { ...inputs, sheetId: "shadow", name: "Other", rows: [{ id: "data", cells: [5] }] },
+        { ...inputs, sheetId: "SOURCE", name: "Shadow", rows: [{ id: "data", cells: [7] }] },
+        {
+          ...inputs,
+          sheetId: "results",
+          name: "Results",
+          rows: [
+            { id: "id", cells: [{ formula: "=source!A1" }] },
+            { id: "case", cells: [{ formula: "='SOURCE'!A1" }] },
+            { id: "name", cells: [{ formula: "=shadow!A1" }] },
+          ],
+        },
+      ],
+    });
+    const bytes = buildCanvasSpreadsheetXlsx(block);
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "fresh", title: "Results" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.warnings).toEqual([]);
+    expect(reopened.block.sheets[3]?.rows.map((row) => row.cells[0])).toEqual([
+      { formula: "='Input data'!A1", cached: 42 },
+      { formula: "=Shadow!A1", cached: 7 },
+      { formula: "=Shadow!A1", cached: 7 },
+    ]);
+  });
+
+  it("keeps a lone text row as data without an exported header marker", () => {
+    const bytes = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: '<workbook><sheets><sheet name="Notes" sheetId="1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Note</t></is></c></row></sheetData></worksheet>',
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "other", title: "Notes" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.block.sheets[0].columns[0].label).toBe("A");
+    expect(reopened.block.sheets[0].rows[0]?.cells).toEqual(["Note"]);
+  });
+
   it("redacts unsafe formula source in XLSX exports instead of emitting secret formulas", () => {
     const base = sampleSpreadsheet();
     const baseSheet = base.sheets[0];

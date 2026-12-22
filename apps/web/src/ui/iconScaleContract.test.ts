@@ -268,9 +268,10 @@ describe("icon scale contract", () => {
 
   it("sees the icons the composer menus build without JSX", () => {
     // The `/` menu's rows carry no icon: their group label names them.
+    // The `@` menu draws a 16px category icon or a 16px provider mark.
     expect(
       objectSizes(readFileSync(resolve(sourceRoot, "composer/useComposerAtMenu.ts"), "utf8")),
-    ).toEqual([16]);
+    ).toEqual([16, 16]);
   });
 
   it("sees a size asked for through a namespaced component", () => {

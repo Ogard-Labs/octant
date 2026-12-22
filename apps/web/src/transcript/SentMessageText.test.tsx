@@ -62,6 +62,21 @@ describe("SentMessageText", () => {
     ]);
   });
 
+  it("labels multiple exact agent addresses without looking up linked computers or embedded issue keys", async () => {
+    const member = "db74042e-f9f5-429a-8141-b06961f23a1d";
+    const project = "0eca8218-cf17-4ed6-9bca-c52a07db674a";
+    const tag = `@model(account/vendor/DEV-123, reasoning=high, member=${member}, project=${project})`;
+    const { container } = renderMessage(`Ask @provider(account) and ${tag} on @README.md`);
+    const chip = await screen.findByTitle(tag);
+    expect(chip).toHaveTextContent(
+      "@vendor/DEV-123 · Provider …ccount · high · Computer …f23a1d · Project …db674a",
+    );
+    expect(container.querySelectorAll("[data-prompt-token='agent']")).toHaveLength(2);
+    expect(container.querySelector("[data-prompt-token='file']")).toHaveTextContent("@README.md");
+    expect(container).not.toHaveTextContent(member);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("leaves URLs, Unix paths, email addresses, and currency values as plain text", () => {
     const text =
       "Email dev@example.com about https://example.com/review in /usr/local/bin for $100 or $HOME";

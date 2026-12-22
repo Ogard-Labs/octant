@@ -45,6 +45,18 @@ export function useComposerInserts(
 ) {
   const [keptSnippets, setKeptSnippets] = useState<Saved>();
   const [samples, setSamples] = useState<Saved | undefined>({});
+  // A sent or queued reference can keep the name just picked, even on a
+  // linked computer. Keep only display labels, never a catalog or a draft.
+  const [labels, setLabels] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(
+    () => new Map(),
+  );
+  useEffect(() => {
+    const allowed = new Set(live ? pairings?.map(key) : []);
+    setLabels((before) => {
+      const kept = new Map([...before].filter(([id]) => allowed.has(id)));
+      return kept.size === before.size ? before : kept;
+    });
+  }, [live, pairings]);
   const saved = live ? keptSnippets : samples;
   const setSaved = live ? setKeptSnippets : setSamples;
   const persisted = useRef<Saved>(undefined);
@@ -108,6 +120,18 @@ export function useComposerInserts(
         transport,
         pairingKey,
         demo: !live,
+        agentLabels: live ? labels.get(pairingKey) : undefined,
+        rememberAgentLabel: (reference, shown) => {
+          if (!live) return;
+          setLabels((before) => {
+            const recent = new Map(before.get(pairingKey));
+            recent.delete(reference);
+            recent.set(reference, shown);
+            const oldest = recent.keys().next();
+            if (recent.size > 64 && !oldest.done) recent.delete(oldest.value);
+            return new Map(before).set(pairingKey, recent);
+          });
+        },
         rows: !live || currentLists.has(transport) ? (focus?.rows ?? rows) : [],
         restricted: focus?.restricted ?? false,
         ...(thread ? { thread } : {}),
@@ -124,6 +148,6 @@ export function useComposerInserts(
         },
       };
     },
-    [pairings, live, rows, currentLists, saved, setSaved],
+    [pairings, live, rows, currentLists, saved, setSaved, labels],
   );
 }

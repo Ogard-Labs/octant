@@ -53,6 +53,26 @@ function handler(overrides: Partial<Parameters<typeof createRemoteRouteHandler>[
 }
 
 describe("remote route policy", () => {
+  it("forwards the bounded agent mention read outside the restricted device catalogue", () => {
+    const path = "/api/thread-mentions/agents";
+    const read = { method: "POST", headers: { "content-type": "application/json" } };
+    const remote = createRemoteRoutePolicy({ origin });
+    expect(remote.inspect(request(path, read))).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 16 * 1_024,
+      maxResponseBytes: 1_048_576,
+    });
+    expect(classifyProductAction(request(path, read))).toBeUndefined();
+    for (const denied of [
+      request(path),
+      request(path + "?member=local", read),
+      request(path, { method: "POST", headers: { "content-type": "text/plain" }, body: "wrong" }),
+      request("/api/thread-mentions/commands", read),
+    ])
+      expect(remote.inspect(denied).kind).toBe("reject");
+  });
+
   it("forwards only the signed forge account read outside the restricted action catalogue", () => {
     const path = "/api/code/forge-accounts";
     const remote = createRemoteRoutePolicy({ origin });

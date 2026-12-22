@@ -1,0 +1,25 @@
+.settings-form-dialog.troubleshoot-dialog {
+  --octant-dialog-width: 560px;
+  width: var(--octant-dialog-width);
+}
+
+.troubleshoot-dialog textarea {
+  field-sizing: fixed;
+  height: 7.5em;
+  overflow-y: auto;
+}
+
+.troubleshoot-dialog textarea.troubleshoot-dialog__review {
+  height: clamp(12em, 40vh, 24em);
+}
+
+.troubleshoot-dialog .settings-form-dialog__choices span {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .troubleshoot-dialog textarea {
+    height: 6em;
+  }
+}

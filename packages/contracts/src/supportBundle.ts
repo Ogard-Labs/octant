@@ -64,6 +64,47 @@ export const SupportBundlePreview = Schema.Struct({
 });
 export type SupportBundlePreview = typeof SupportBundlePreview.Type;
 
+// A smaller, local-only view of the same sources. No provider names, messages,
+// crash output or free-form status fields can cross this boundary.
+const TriageCount = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 0, maximum: 100_000 }),
+);
+export const TriageBuild = Schema.Struct({
+  version: Schema.optional(
+    Schema.String.check(
+      Schema.isMaxLength(64),
+      Schema.isPattern(
+        /^\d+\.\d+\.\d+(?:-(?:preview|candidate|nightly|dev|test|beta|rc)(?:\.\d+)*)?$/,
+      ),
+    ),
+  ),
+  commit: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/))),
+});
+export type TriageBuild = typeof TriageBuild.Type;
+export const TriageSystem = Schema.Struct({
+  platform: Schema.Literals(["darwin", "win32", "linux"]),
+  architecture: Schema.Literals(["arm64", "x64", "arm", "ia32"]),
+});
+export const TriagePreview = Schema.Struct({
+  host: Schema.optional(TriageBuild),
+  system: Schema.optional(TriageSystem),
+  providers: Schema.optional(
+    Schema.Struct({
+      enabled: TriageCount,
+      unavailable: TriageCount,
+      unauthenticated: TriageCount,
+      stopped: TriageCount,
+      unknown: TriageCount,
+    }),
+  ),
+  crashes: Schema.optional(Schema.Struct({ host: TriageCount, desktop: TriageCount })),
+});
+export type TriagePreview = typeof TriagePreview.Type;
+export const decodeTriagePreview = Schema.decodeUnknownSync(TriagePreview, STRICT_DECODE_OPTIONS);
+export const decodeTriageBuild = Schema.decodeUnknownOption(TriageBuild, STRICT_DECODE_OPTIONS);
+export const decodeTriageSystem = Schema.decodeUnknownOption(TriageSystem, STRICT_DECODE_OPTIONS);
+
 export const SupportBundleExportRequest = Schema.Struct({
   destinationCategory: SupportBundleDestinationCategory,
 });
