@@ -161,6 +161,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: '[data-setting-id^="connect-entry-"]',
   },
+  {
+    id: "settings-octant-connect-list",
+    waitFor: '[data-setting-id^="connect-entry-00000003"]',
+    scrollTo: '[data-setting-id^="connect-entry-00000003"]',
+  },
+  // Signing in again: the address is known, so Continue asks what the service offers.
+  {
+    id: "settings-octant-connect-sign-in",
+    open: '[data-setting-id="connect-address"] button',
+    waitFor: '[data-setting-id="connect-provider"]',
+  },
   { id: "settings-usage" },
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },

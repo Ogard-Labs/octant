@@ -1,6 +1,8 @@
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { SettingsView } from "../shell/SettingsView";
+import { CONNECT_WIRE_VERSION } from "@octant/contracts/octant-connect";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { useState } from "react";
 
 const HOST = "55555555-5555-4555-8555-555555555555";
 const FINGERPRINT = "ab".repeat(32);
@@ -37,7 +39,7 @@ const ANSWERS: Readonly<Record<string, () => unknown>> = {
     remoteAccess: "on",
     devices: [
       { deviceId: PHONE, label: "Ada's phone", allowed: true },
-      { deviceId: HOST, label: "Kitchen browser", allowed: false },
+      { deviceId: HOST, label: "Ada's tablet", allowed: false },
     ],
     profile: { kind: "in-step" },
   }),
@@ -74,8 +76,37 @@ const ANSWERS: Readonly<Record<string, () => unknown>> = {
   }),
 };
 
+/** A sign-in that ended: the form again, with the address it had. */
+const ENDED: typeof ANSWERS = {
+  "connect-status": () => ({
+    signedIn: {
+      address: "https://octant.example.com",
+      email: "ada@example.com",
+      entryId: "00000001-0000-4000-8000-000000000000",
+      name: "Ada's laptop",
+      role: "desktop",
+      contact: "ended",
+    },
+    listed: true,
+    reachable: false,
+    remoteAccess: "on",
+    devices: [],
+    profile: { kind: "off" },
+  }),
+  "connect-look": () => ({
+    status: "ok",
+    about: {
+      service: "octant-connect",
+      wireVersion: CONNECT_WIRE_VERSION,
+      address: "https://octant.example.com",
+      email: true,
+      provider: { name: "Google" },
+    },
+  }),
+};
+
 /** The parts of the desktop's bridge that say this window may sign the computer in. */
-const BRIDGE: Partial<OctantHostBridge> = {
+const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
   getPrivateListenerStatus: never,
   enablePrivateListener: never,
   restartPrivateListener: never,
@@ -90,14 +121,15 @@ const BRIDGE: Partial<OctantHostBridge> = {
   revokeAllRemoteDevices: never,
   hubAdministrationRequest: async (operation: string) => ({
     status: 200,
-    body: ANSWERS[operation]?.(),
+    body: answers[operation]?.(),
   }),
-};
+});
 
-export function OctantConnectScene() {
+export function OctantConnectScene(props: { readonly ended?: boolean }) {
+  const [hostBridge] = useState(() => bridge(props.ended === true ? ENDED : ANSWERS));
   return (
     <SettingsView
-      hostBridge={BRIDGE as OctantHostBridge}
+      hostBridge={hostBridge as OctantHostBridge}
       initialDeepLink={{ section: "octant-connect" }}
       nativeBoundsAvailable
       onResetLayout={noop}

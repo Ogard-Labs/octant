@@ -1110,6 +1110,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
+  { id: "settings-octant-connect-list", render: () => <OctantConnectScene /> },
+  { id: "settings-octant-connect-sign-in", render: () => <OctantConnectScene ended /> },
   {
     id: "settings-usage",
     render: () => (

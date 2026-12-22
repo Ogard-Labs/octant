@@ -48,7 +48,7 @@ export function ConnectComputerChoices(props: {
         description={REACH[status.remoteAccess]}
         focused={focused("connect-reach")}
         label="Reach this computer through Connect"
-        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Connect carries the connection encrypted and cannot read it. Each device chooses it for this computer too, and uses it only when it cannot connect directly."
+        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Connect carries the connection encrypted and cannot read it. Each device chooses it for this computer too, and uses it only when it cannot connect directly. The desktop and phone apps can use it, a paired browser cannot."
         scope="host"
         settingId="connect-reach"
       >
