@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { decodeUserEmailAddress, isConnectAddress } from "@octant/contracts";
+import { isConnectAddress } from "@octant/contracts/octant-connect";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 
 export interface SmtpConfig {

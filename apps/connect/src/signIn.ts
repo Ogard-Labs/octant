@@ -4,8 +4,8 @@ import {
   type ConnectCodeDelivery,
   type ConnectRefusalKind,
   type ConnectRegistration,
-  UserDisplayName,
-} from "@octant/contracts";
+} from "@octant/contracts/octant-connect";
+import { UserDisplayName } from "@octant/contracts/user-profile";
 import {
   connectEmailKey,
   decideConnectProviderSignIn,

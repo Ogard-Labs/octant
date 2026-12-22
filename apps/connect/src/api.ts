@@ -19,7 +19,7 @@ import {
   decodeConnectProviderUnlinkRequest,
   decodeConnectSharePassRequest,
   decodeConnectSignOutRequest,
-} from "@octant/contracts";
+} from "@octant/contracts/octant-connect";
 import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
   type ConnectAct,

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectAccount, ConnectRole, UserProfile } from "@octant/contracts";
+import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
+import type { UserProfile } from "@octant/contracts/user-profile";
 import { runAdmin } from "./admin.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
 import { networkKey } from "./limits.ts";
@@ -853,7 +854,13 @@ describe("a pass for the share service", () => {
     const computer = await signIn("computer");
     const shareId = "s".repeat(22);
     const pass = await ask("POST", "/v1/share-pass", { shareId }, computer);
-    expect(pass.body.pass).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+    const expiresAt = now + 5 * MINUTE;
+    const signature = createHmac("sha256", "k".repeat(43))
+      .update(
+        `octant/connect-share-pass/v1|https://share.octant.example.com|${shareId}|${String(expiresAt)}`,
+      )
+      .digest("base64url");
+    expect(pass.body.pass).toBe(`v1.${String(expiresAt)}.${signature}`);
     const device = await signIn();
     expect((await ask("POST", "/v1/share-pass", { shareId }, device)).body.kind).toBe(
       "not-allowed",

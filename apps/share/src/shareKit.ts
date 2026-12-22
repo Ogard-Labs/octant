@@ -37,6 +37,12 @@ export {
   type CanvasPublicShareRefusalCode,
   type CanvasPublicShareReportReason,
 } from "@octant/contracts/canvas-public-share";
+export { CONNECT_SHARE_PASS_HEADER } from "@octant/contracts/octant-connect";
+export {
+  connectSharePassIsTimely,
+  connectSharePassPayload,
+  parseConnectSharePass,
+} from "@octant/domain/octant-connect-policy";
 export {
   DESIGN_FRAME_KIT,
   designBrandDeclarations,

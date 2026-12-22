@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   decodeCanvasPublicShareServiceUrl,
@@ -30,10 +31,16 @@ export interface ShareConfig {
    */
   readonly operatorPort: number;
   readonly operatorToken: string | undefined;
+  /**
+   * Set when an Octant Connect deployment runs this service beside its own. A
+   * new link then needs that deployment's pass, signed with this key.
+   */
+  readonly connectPassKey?: string | undefined;
 }
 
 /** At least 32 characters, so the operator token cannot be guessed. */
 const MIN_OPERATOR_TOKEN_LENGTH = 32;
+const MIN_CONNECT_PASS_KEY_LENGTH = 32;
 
 export type ShareConfigResult =
   | { readonly status: "ok"; readonly config: ShareConfig }
@@ -71,7 +78,10 @@ function origin(value: string): string | undefined {
  * than a quiet default, because a service that starts with the wrong origins
  * would draw author markup on the origin that holds the viewer.
  */
-export function readShareConfig(env: Environment): ShareConfigResult {
+export function readShareConfig(
+  env: Environment,
+  readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): ShareConfigResult {
   const refuse = (reason: string): ShareConfigResult => ({ status: "refused", reason });
   const host = env["OCTANT_SHARE_HOST"] ?? "127.0.0.1";
   const port = integer(env, "OCTANT_SHARE_PORT", 4100, 0, 65_535);
@@ -148,6 +158,21 @@ export function readShareConfig(env: Environment): ShareConfigResult {
   if (publicOrigin.value !== undefined && publicOrigin.value === usercontentOrigin.value) {
     return refuse("The public origin and the user-content origin must differ.");
   }
+  // An unreadable or short key is a refusal: starting without it would let anyone publish.
+  const passKeyFile = env["OCTANT_SHARE_CONNECT_PASS_KEY_FILE"];
+  let connectPassKey = env["OCTANT_SHARE_CONNECT_PASS_KEY"];
+  if (passKeyFile !== undefined && passKeyFile !== "") {
+    try {
+      connectPassKey = readFile(passKeyFile).trim();
+    } catch {
+      return refuse("The file OCTANT_SHARE_CONNECT_PASS_KEY_FILE names cannot be read.");
+    }
+    if (connectPassKey === "") return refuse("The Octant Connect pass key file is empty.");
+  }
+  if (connectPassKey === "") connectPassKey = undefined;
+  if (connectPassKey !== undefined && connectPassKey.length < MIN_CONNECT_PASS_KEY_LENGTH) {
+    return refuse("The Octant Connect pass key must be at least 32 characters.");
+  }
   const abuseContact = env["OCTANT_SHARE_ABUSE_CONTACT"];
   return {
     status: "ok",
@@ -165,6 +190,7 @@ export function readShareConfig(env: Environment): ShareConfigResult {
       operatorPort,
       operatorToken:
         operatorToken === undefined || operatorToken === "" ? undefined : operatorToken,
+      connectPassKey,
     },
   };
 }

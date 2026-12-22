@@ -1,4 +1,4 @@
-import { CONNECT_PROOF_WINDOW_MS } from "@octant/contracts";
+import { CONNECT_PROOF_WINDOW_MS } from "@octant/contracts/octant-connect";
 import {
   connectProofIsTimely,
   connectProofPayload,

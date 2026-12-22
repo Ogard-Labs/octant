@@ -371,6 +371,40 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Built and started, never published.
+  connect-image:
+    name: Build and start the Octant Connect deployment
+    needs: scope
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'connect-image')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Caddy signs its own certificates for names under localhost.
+      - name: Start Connect, the share service and the proxy
+        env:
+          CONNECT_DOMAIN: connect.localhost
+          FIRST_EMAIL: someone@example.com
+          SERVER_CODES: "1"
+        run: |
+          compose="docker compose -f apps/connect/compose.yaml"
+          $compose up -d --build
+          ask() { curl --fail --silent --show-error --insecure --retry 20 --retry-delay 2 --retry-all-errors --resolve "*:443:127.0.0.1" "$@"; }
+          ask https://connect.localhost/healthz
+          ask https://connect.localhost/v1/about | tee /dev/stderr | grep -q '"shareAddress":"https://share.connect.localhost"'
+          ask https://share.connect.localhost/healthz
+          test "$($compose exec -T connect octant-connect people)" = someone@example.com
+          $compose exec -T connect octant-connect code someone@example.com
+          # The share service beside Connect takes no link from a stranger.
+          test "$(curl --silent --insecure --resolve '*:443:127.0.0.1' -o /dev/null -w '%{http_code}' -X POST https://share.connect.localhost/api/v1/shares -d '{}')" = 403
+      - if: failure()
+        run: docker compose -f apps/connect/compose.yaml logs --no-color
+        env:
+          CONNECT_DOMAIN: connect.localhost
+          FIRST_EMAIL: someone@example.com
+
   web:
     name: Web tests (${{ matrix.shard }}/5)
     needs: scope

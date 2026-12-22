@@ -305,6 +305,7 @@ describe("test selection for a pull request", () => {
         "desktop",
         "desktop-linux",
         "share-image",
+        "connect-image",
         "packages-windows",
         "electron-windows",
         "server-windows",

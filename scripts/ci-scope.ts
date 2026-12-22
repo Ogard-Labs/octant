@@ -31,6 +31,7 @@ const allTests: CiTests = {
     "packages-windows",
     "server-windows",
     "share-image",
+    "connect-image",
     "download-manifest-ui",
   ],
   filters: separateSuites.map((name) => `--filter=!@octant/${name}`).join(" "),
@@ -154,6 +155,7 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
   if (separateSuites.some((name) => affected.has(name))) jobs.add("desktop");
   if (affected.has("domain") || affected.has("contracts")) jobs.add("packages-windows");
   if (affected.has("share")) jobs.add("share-image");
+  if (affected.has("connect")) jobs.add("connect-image");
   const filters = [...affected]
     .filter((name) => !separateSuites.includes(name))
     .map((name) => `--filter=@octant/${name}`);

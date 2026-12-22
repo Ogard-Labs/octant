@@ -1,4 +1,4 @@
-import { decodeUserEmailAddress } from "@octant/contracts";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import { mintServerCode } from "./keys.ts";
 import { ConnectStore } from "./store.ts";

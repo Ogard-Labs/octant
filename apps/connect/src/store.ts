@@ -8,8 +8,8 @@ import type {
   ConnectRegistration,
   ConnectRole,
   ConnectSignInMethod,
-  UserProfile,
-} from "@octant/contracts";
+} from "@octant/contracts/octant-connect";
+import type { UserProfile } from "@octant/contracts/user-profile";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";

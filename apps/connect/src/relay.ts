@@ -12,7 +12,7 @@ import {
   decodeConnectReach,
   decodeConnectServeRequest,
   decodeConnectSocketHello,
-} from "@octant/contracts";
+} from "@octant/contracts/octant-connect";
 import { connectRoleMay } from "@octant/domain/octant-connect-policy";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import type { Clock } from "./limits.ts";

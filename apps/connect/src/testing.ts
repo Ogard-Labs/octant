@@ -9,7 +9,7 @@ import {
   sign,
   type KeyObject,
 } from "node:crypto";
-import type { ConnectPlatform, ConnectRole } from "@octant/contracts";
+import type { ConnectPlatform, ConnectRole } from "@octant/contracts/octant-connect";
 import { connectProofPayload, formatConnectProof } from "@octant/domain/octant-connect-policy";
 
 export interface TestKey {

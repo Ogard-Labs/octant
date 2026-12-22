@@ -11,8 +11,8 @@ import {
   CONNECT_ENTRY_IDLE_MS,
   CONNECT_PROOF_WINDOW_MS,
   type ConnectRole,
-  type UserProfile,
-} from "@octant/contracts";
+} from "@octant/contracts/octant-connect";
+import type { UserProfile } from "@octant/contracts/user-profile";
 
 // A signed request.
 

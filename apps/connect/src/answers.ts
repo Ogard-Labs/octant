@@ -1,4 +1,4 @@
-import type { ConnectRefusal, ConnectRefusalKind } from "@octant/contracts";
+import type { ConnectRefusal, ConnectRefusalKind } from "@octant/contracts/octant-connect";
 
 /** Headers that keep any answer out of caches, indexes, frames and referrers. */
 export const PRIVATE_HEADERS: Readonly<Record<string, string>> = {

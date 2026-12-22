@@ -1,0 +1,90 @@
+name: octant-connect
+services:
+  # Gives the volumes to the services' user, and makes the one key Connect and
+  # the share service hold in common.
+  setup:
+    image: oven/bun:1.4.4
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        test -s /keys/share-pass.key || head -c 32 /dev/urandom | base64 | tr -d '\n' > /keys/share-pass.key
+        chown -R 1000:1000 /keys /connect-data /share-data
+    volumes:
+      - keys:/keys
+      - connect-data:/connect-data
+      - share-data:/share-data
+    restart: "no"
+
+  connect:
+    build:
+      context: ../..
+      dockerfile: apps/connect/Dockerfile
+    environment:
+      OCTANT_CONNECT_ADDRESS: https://${CONNECT_DOMAIN:?Set the domain}
+      OCTANT_CONNECT_FIRST_EMAIL: ${FIRST_EMAIL:?Set the first address that may sign in}
+      OCTANT_CONNECT_TRUST_PROXY: "1"
+      OCTANT_CONNECT_SHARE_ORIGIN: https://share.${CONNECT_DOMAIN}
+      OCTANT_CONNECT_SHARE_PASS_KEY_FILE: /keys/share-pass.key
+      OCTANT_CONNECT_SMTP_HOST: ${SMTP_HOST:-}
+      OCTANT_CONNECT_SMTP_PORT: ${SMTP_PORT:-}
+      OCTANT_CONNECT_SMTP_SECURITY: ${SMTP_SECURITY:-}
+      OCTANT_CONNECT_SMTP_USER: ${SMTP_USER:-}
+      OCTANT_CONNECT_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      OCTANT_CONNECT_SMTP_FROM: ${SMTP_FROM:-}
+      OCTANT_CONNECT_OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OCTANT_CONNECT_OIDC_NAME: ${OIDC_NAME:-}
+      OCTANT_CONNECT_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OCTANT_CONNECT_OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OCTANT_CONNECT_SERVER_CODES: ${SERVER_CODES:-}
+    volumes:
+      - connect-data:/data
+      - keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  share:
+    build:
+      context: ../..
+      dockerfile: apps/share/Dockerfile
+    environment:
+      OCTANT_SHARE_PUBLIC_ORIGIN: https://share.${CONNECT_DOMAIN}
+      OCTANT_SHARE_USERCONTENT_ORIGIN: https://content.${CONNECT_DOMAIN}
+      OCTANT_SHARE_CONNECT_PASS_KEY_FILE: /keys/share-pass.key
+      OCTANT_SHARE_TRUST_PROXY: "1"
+      OCTANT_SHARE_ABUSE_CONTACT: ${ABUSE_CONTACT:-}
+      OCTANT_SHARE_OPERATOR_TOKEN: ${SHARE_OPERATOR_TOKEN:-}
+    volumes:
+      - share-data:/data
+      - keys:/keys:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      CONNECT_DOMAIN: ${CONNECT_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+    depends_on:
+      - connect
+      - share
+    restart: unless-stopped
+
+volumes:
+  keys:
+  connect-data:
+  share-data:
+  certificates:
+  caddy-config:
