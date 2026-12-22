@@ -1,4 +1,9 @@
 import {
+  AUTO_FIX_OFFER,
+  MERGE_WHEN_READY_OFFER,
+  PULL_REQUEST_HANDOFF_HEADING,
+} from "@octant/domain/code-pull-request-switch-policy";
+import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
   type CodeClient,
@@ -5692,6 +5697,87 @@ describe("useCodeController", () => {
       status: "refused",
       message: "A turn is already running on this thread.",
     });
+  });
+
+  it("reads an offer in the open thread on a follow-up change without marking it as waiting", async () => {
+    const readFollowUp = vi.fn().mockResolvedValue(followUpView(false));
+    const client = fakeClient({ readFollowUp });
+    const { result, rerender } = renderHook(
+      (followUpRevision: number) =>
+        useCodeController({ activeThreadId: ids.thread, client, followUpRevision }),
+      { initialProps: 0 },
+    );
+    await waitFor(() =>
+      expect(result.current.followUps.get(String(ids.thread))?.followUpVersion).toBe(0),
+    );
+    const reason = PULL_REQUEST_HANDOFF_HEADING + `org/app#9 ${AUTO_FIX_OFFER}`;
+    readFollowUp.mockResolvedValue({
+      threadId: ids.thread,
+      followUpVersion: 2,
+      followUp: { ...openFollowUp(), reason },
+    });
+    rerender(1);
+    await waitFor(() =>
+      expect(result.current.followUps.get(String(ids.thread))?.followUp?.reason).toBe(reason),
+    );
+    expect(result.current.navigation[0]?.followUp).toBe(false);
+  });
+
+  it("dismisses only the chosen offer against a fresh version, leaving other notices and manual reminders intact", async () => {
+    const line = `org/app#9 ${AUTO_FIX_OFFER}`;
+    const other = `org/app#9 ${MERGE_WHEN_READY_OFFER}`;
+    const executeFollowUp = vi.fn().mockResolvedValue({ kind: "follow-up-updated" });
+    const readFollowUp = vi.fn().mockResolvedValue(followUpView(false));
+    const client = fakeClient({ readFollowUp, executeFollowUp });
+    const { result } = renderHook(() => useCodeController({ activeThreadId: ids.thread, client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const dismiss = async () =>
+      act(async () => {
+        expect(await result.current.dismissPullRequestOffer(ids.thread, line)).toBe(true);
+      });
+    const current = {
+      threadId: ids.thread,
+      followUpVersion: 4,
+      followUp: { ...openFollowUp(), reason: PULL_REQUEST_HANDOFF_HEADING + line },
+    };
+    readFollowUp.mockResolvedValue({
+      ...current,
+      followUp: { ...current.followUp, reason: current.followUp.reason + "\n" + other },
+    });
+    await dismiss();
+    expect(executeFollowUp).toHaveBeenCalledExactlyOnceWith({
+      kind: "open-code-follow-up",
+      origin: "automatic",
+      threadId: ids.thread,
+      expectedVersion: 4,
+      triggerSequence: 6,
+      reason: PULL_REQUEST_HANDOFF_HEADING + other,
+    });
+    readFollowUp.mockResolvedValue({ ...current, followUpVersion: 5 });
+    await dismiss();
+    expect(executeFollowUp).toHaveBeenLastCalledWith({
+      kind: "complete-code-follow-up",
+      threadId: ids.thread,
+      expectedVersion: 5,
+      acknowledgedThroughSequence: 5,
+    });
+    readFollowUp.mockResolvedValue({
+      ...current,
+      followUpVersion: 6,
+      followUp: { ...current.followUp, origin: "manual" },
+    });
+    await dismiss();
+    readFollowUp.mockResolvedValue(followUpView(true));
+    await dismiss();
+    expect(executeFollowUp).toHaveBeenCalledTimes(2);
+    readFollowUp.mockRejectedValue(
+      new CodeClientFailure({ category: "unavailable", message: "Offline." }),
+    );
+    await act(async () => {
+      expect(await result.current.dismissPullRequestOffer(ids.thread, line)).toBe(false);
+    });
+    expect(executeFollowUp).toHaveBeenCalledTimes(2);
+    expect(result.current.errorMessage).toBe("Offline.");
   });
 
   it("marks a manual follow-up with a strictly newer trigger sequence", async () => {

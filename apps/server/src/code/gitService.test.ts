@@ -4,6 +4,19 @@ import type { GitMutationResult } from "./gitMutationPort";
 import { GitService } from "./gitService";
 
 describe("GitService", () => {
+  it("shares concurrent observations only when their diff paths match", async () => {
+    const observe = vi.fn(async () => readyObservation());
+    const service = new GitService({ observe }, mutationPort());
+    await Promise.all([
+      service.observe("/repo"),
+      service.observe("/repo", undefined, { diffPaths: ["a"] }),
+      service.observe("/repo", undefined, { diffPaths: ["a"] }),
+      service.observe("/repo", undefined, { diffPaths: ["a", "b"] }),
+      service.observe("/repo", undefined, { diffPaths: ["b"] }),
+    ]);
+    expect(observe).toHaveBeenCalledTimes(4);
+  });
+
   it("rejects stale state, unlisted staging, and an inexact staged commit summary", async () => {
     const observation = readyObservation();
     const mutation = mutationPort();

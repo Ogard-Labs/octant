@@ -2262,6 +2262,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          hostLabel={hostLabel}
           hasGitCheckout={hasGitCheckout}
           focusDiff={reviewFocus}
           onContinueOnDesktop={continueOnDesktop}
@@ -2315,6 +2316,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     activePane,
     historyOnly,
     hasGitCheckout,
+    hostLabel,
     code.thread,
     colors,
     continueOnDesktop,
@@ -4023,6 +4025,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            hostLabel={hostLabel}
             hasGitCheckout={hasGitCheckout}
             focusDiff={reviewFocus}
             onContinueOnDesktop={continueOnDesktop}

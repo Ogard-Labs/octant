@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { PreviewClientFailure } from "@octant/client-runtime/preview-client";
 import type {
@@ -14,6 +14,7 @@ import type {
 export type PreviewTransportStatus =
   | "idle"
   | "opening"
+  | "refreshing"
   | "streaming"
   | "ready"
   | "reconnecting"
@@ -44,6 +45,7 @@ export interface UsePreviewControllerOptions {
   readonly client: PreviewClient | undefined;
   readonly target: PreviewTarget | undefined;
   readonly enabled: boolean;
+  readonly scope?: string;
 }
 
 export interface PreviewController {
@@ -68,16 +70,33 @@ const INITIAL_MODEL: PreviewControllerModel = {
 const HANDOFF_FAILURE_MESSAGE = "Octant could not complete the preview handoff.";
 
 export function usePreviewController(options: UsePreviewControllerOptions): PreviewController {
-  const [model, setModel] = useState<PreviewControllerModel>(INITIAL_MODEL);
+  const [view, setView] = useState<{
+    readonly client: PreviewClient;
+    readonly scope: string | undefined;
+    readonly model: PreviewControllerModel;
+  }>();
+  // Effects run after render. Never pair a new tab, client or target with the
+  // previous view (including its source editor), even for the first frame.
+  const inScope =
+    options.enabled &&
+    view !== undefined &&
+    options.client === view.client &&
+    options.scope === view.scope &&
+    options.target !== undefined &&
+    view.model.target !== undefined &&
+    sameSource(options.target, view.model.target) &&
+    options.target.boundCodeThreadId === view.model.target.boundCodeThreadId;
+  const model = inScope ? view.model : INITIAL_MODEL;
   const [retryToken, setRetryToken] = useState(0);
   const [handoffPending, setHandoffPending] = useState(false);
   const [handoffMessage, setHandoffMessage] = useState<string | undefined>();
-  const generation = useRef(0);
   const cancelRef = useRef<AbortController | undefined>(undefined);
   const handoffGeneration = useRef(0);
   const handoffAbortRef = useRef<AbortController | undefined>(undefined);
   const modelRef = useRef(model);
-  modelRef.current = model;
+  useLayoutEffect(() => {
+    modelRef.current = model;
+  }, [model]);
 
   const retry = useCallback(() => setRetryToken((v) => v + 1), []);
 
@@ -87,11 +106,16 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
     cancelRef.current = undefined;
     controller.abort();
     if (options.client !== undefined && options.target !== undefined) {
+      setView({
+        client: options.client,
+        scope: options.scope,
+        model: { ...INITIAL_MODEL, target: options.target, status: "interrupted", canRetry: true },
+      });
       void options.client.cancel(options.target).catch(() => {
         /* cancellation is best-effort; surface interrupted state regardless */
       });
     }
-  }, [options.client, options.target]);
+  }, [options.client, options.scope, options.target]);
 
   const cancelHandoff = useCallback(() => {
     handoffGeneration.current += 1;
@@ -105,7 +129,14 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   const handoff = useCallback(
     async (kind: PreviewHandoffKind) => {
       if (options.client === undefined || options.target === undefined) return;
-      if (modelRef.current.status === "stale") return;
+      if (
+        modelRef.current.status === "stale" ||
+        modelRef.current.status === "refreshing" ||
+        modelRef.current.status === "unauthorized" ||
+        modelRef.current.status === "idle"
+      ) {
+        return;
+      }
 
       const previous = handoffAbortRef.current;
       if (previous !== undefined) previous.abort();
@@ -155,7 +186,6 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   );
 
   useEffect(() => {
-    const operation = ++generation.current;
     // A target or enablement change supersedes any in-flight handoff.
     handoffGeneration.current += 1;
     handoffAbortRef.current?.abort();
@@ -165,7 +195,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
 
     if (!options.enabled || options.client === undefined || options.target === undefined) {
       cancelRef.current = undefined;
-      setModel(INITIAL_MODEL);
+      setView(undefined);
       return;
     }
 
@@ -173,18 +203,29 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
     const target = options.target;
     const controller = new AbortController();
     cancelRef.current = controller;
-    setModel({
-      status: "opening",
-      message: "Opening preview…",
-      target,
-      chunks: [],
-      canRetry: false,
-      canRevealInFinder: false,
-      canQuickLook: false,
-      canOpenExternally: false,
-    });
+    const previous = modelRef.current;
+    const refreshing =
+      target.kind === "file" &&
+      (previous.status === "ready" ||
+        previous.status === "limited-fidelity" ||
+        previous.status === "refreshing");
+    const publish = (next: PreviewControllerModel) => {
+      if (!controller.signal.aborted) setView({ client, scope: options.scope, model: next });
+    };
+    publish(
+      refreshing
+        ? {
+            ...previous,
+            target,
+            status: "refreshing",
+            canRevealInFinder: false,
+            canQuickLook: false,
+            canOpenExternally: false,
+          }
+        : { ...INITIAL_MODEL, status: "opening", target },
+    );
 
-    void runPreview(client, target, controller, operation, generation, setModel).finally(() => {
+    void runPreview(client, target, controller.signal, refreshing, publish).finally(() => {
       if (cancelRef.current === controller) cancelRef.current = undefined;
     });
 
@@ -199,7 +240,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         /* cancellation is best-effort; the next target owns the active state */
       });
     };
-  }, [options.client, options.enabled, options.target, retryToken]);
+  }, [options.client, options.enabled, options.scope, options.target, retryToken]);
 
   return {
     model,
@@ -207,8 +248,8 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
     cancel,
     handoff,
     cancelHandoff,
-    handoffPending,
-    ...(handoffMessage === undefined ? {} : { handoffMessage }),
+    handoffPending: inScope && handoffPending,
+    ...(!inScope || handoffMessage === undefined ? {} : { handoffMessage }),
   };
 }
 
@@ -223,153 +264,77 @@ function handoffDoneMessage(kind: PreviewHandoffKind): string {
   }
 }
 
+function sameSource(a: PreviewTarget, b: PreviewTarget): boolean {
+  return (
+    a.targetId === b.targetId &&
+    a.hostId === b.hostId &&
+    a.projectId === b.projectId &&
+    a.kind === b.kind &&
+    a.opaqueRef === b.opaqueRef
+  );
+}
+
 async function runPreview(
   client: PreviewClient,
   target: PreviewTarget,
-  controller: AbortController,
-  operation: number,
-  generation: RefObject<number>,
-  setModel: (model: PreviewControllerModel) => void,
+  signal: AbortSignal,
+  refreshing: boolean,
+  publish: (model: PreviewControllerModel) => void,
 ): Promise<void> {
-  let outcome: PreviewOutcome;
+  const stale = () => publish({ ...INITIAL_MODEL, target, status: "stale", canRetry: true });
   try {
-    outcome = await client.open(target);
+    // A version-checked refresh only detects a change. Reopen the same
+    // authorized target to request the latest version and pin all reads to it.
+    const outcome = await client.open(target);
+    if (signal.aborted) return;
+    if (outcome.kind !== "ready" && outcome.kind !== "limited-fidelity") {
+      publish(modelFromOutcome(outcome, target));
+      return;
+    }
+    const { manifest } = outcome;
+    const { sourceVersion } = manifest;
+    // The host builds the manifest from its file record, which can omit the
+    // Code thread. Check any returned binding and keep the original on every read.
+    if (
+      !sameSource(target, manifest.target) ||
+      (manifest.target.boundCodeThreadId !== undefined &&
+        manifest.target.boundCodeThreadId !== target.boundCodeThreadId)
+    ) {
+      return stale();
+    }
+
+    const opened = modelFromOutcome(outcome, target);
+    // First opens stream progressively. On refresh a partial grid, page list
+    // or slide deck would clamp the reader's position before it exists again.
+    const chunks: PreviewChunk[] = [];
+    for (;;) {
+      if (!refreshing) publish({ ...opened, status: "streaming", chunks: chunks.slice() });
+      const reply = await client.readChunks(target, sourceVersion, chunks.length, signal);
+      if (signal.aborted) return;
+      if (reply.kind !== "chunks") {
+        publish(modelFromOutcome(reply, target));
+        return;
+      }
+      for (const chunk of reply.chunks) {
+        if (
+          chunk.targetId !== target.targetId ||
+          chunk.kind !== manifest.kind ||
+          chunk.sourceVersion.contentSha256 !== sourceVersion.contentSha256 ||
+          chunk.sourceVersion.byteSize !== sourceVersion.byteSize ||
+          chunk.sequence !== chunks.length ||
+          chunks.at(-1)?.isFinal
+        ) {
+          return stale();
+        }
+        chunks.push(chunk);
+      }
+      if (reply.chunks.length === 0 || chunks.at(-1)?.isFinal) {
+        publish({ ...opened, chunks });
+        return;
+      }
+    }
   } catch (error) {
-    if (operation !== generation.current) return;
-    setModel(failureModel(error, target));
-    return;
-  }
-  if (operation !== generation.current) return;
-
-  let openState = modelFromOutcome(outcome, target);
-  setModel(openState);
-  if (openState.status !== "ready" && openState.status !== "limited-fidelity") return;
-
-  const sourceVersion = openState.sourceVersion;
-  if (sourceVersion === undefined) return;
-
-  // Stream chunks until a final chunk arrives or the operation is superseded.
-  let afterSequence = 0;
-  for (;;) {
-    if (controller.signal.aborted || operation !== generation.current) {
-      return;
-    }
-    if (operation === generation.current) {
-      setModel({ ...openState, status: "streaming" });
-    }
-    let reply;
-    try {
-      reply = await client.readChunks(target, sourceVersion, afterSequence, controller.signal);
-    } catch (error) {
-      if (operation !== generation.current) return;
-      if (controller.signal.aborted) {
-        setModel({
-          ...openState,
-          status: "interrupted",
-          canRetry: true,
-          canRevealInFinder: false,
-          canQuickLook: false,
-          canOpenExternally: false,
-        });
-        return;
-      }
-      setModel(failureModel(error, target));
-      return;
-    }
-    if (operation !== generation.current) return;
-
-    if (reply.kind === "chunks") {
-      const lastChunk = reply.chunks.at(-1);
-      if (lastChunk === undefined) {
-        setModel({ ...openState, status: "ready" });
-        return;
-      }
-      afterSequence = lastChunk.sequence + 1;
-      const accumulated = [...openState.chunks, ...reply.chunks];
-      const nextState: PreviewControllerModel = {
-        ...openState,
-        chunks: accumulated,
-        status: "streaming",
-      };
-      openState = nextState;
-      setModel(nextState);
-      const last = reply.chunks[reply.chunks.length - 1]!;
-      if (last.isFinal) {
-        setModel({ ...nextState, status: "ready" });
-        return;
-      }
-      continue;
-    }
-    if (reply.kind === "interrupted") {
-      setModel({
-        ...openState,
-        status: "interrupted",
-        canRetry: reply.canRetry,
-        canRevealInFinder: false,
-        canQuickLook: false,
-        canOpenExternally: false,
-      });
-      return;
-    }
-    if (reply.kind === "stale") {
-      setModel({
-        ...openState,
-        status: "stale",
-        canRetry: true,
-        canRevealInFinder: false,
-        canQuickLook: false,
-        canOpenExternally: false,
-      });
-      return;
-    }
-    if (reply.kind === "unauthorized") {
-      setModel({
-        status: "unauthorized",
-        target,
-        chunks: [],
-        canRetry: false,
-        canRevealInFinder: false,
-        canQuickLook: false,
-        canOpenExternally: false,
-      });
-      return;
-    }
-    if (reply.kind === "unavailable") {
-      setModel({
-        status: "unavailable",
-        target,
-        chunks: [],
-        canRetry: true,
-        canRevealInFinder: false,
-        canQuickLook: false,
-        canOpenExternally: false,
-      });
-      return;
-    }
-    if (reply.kind === "unsupported") {
-      setModel({
-        status: "unsupported",
-        target,
-        chunks: [],
-        canRetry: false,
-        canRevealInFinder: false,
-        canQuickLook: false,
-        canOpenExternally: reply.canOpenExternally,
-      });
-      return;
-    }
-    // failed
-    setModel({
-      status: "failure",
-      target,
-      chunks: [],
-      canRetry: true,
-      canRevealInFinder: false,
-      canQuickLook: false,
-      canOpenExternally: false,
-      message: reply.message ?? "Preview could not be read.",
-    });
-    return;
+    publish(failureModel(error, target));
   }
 }
 
@@ -482,7 +447,7 @@ function modelFromOutcome(outcome: PreviewOutcome, target: PreviewTarget): Previ
 
 function failureModel(error: unknown, target: PreviewTarget): PreviewControllerModel {
   if (error instanceof PreviewClientFailure) {
-    if (error.status === 401) {
+    if (error.status === 401 || error.status === 403) {
       return {
         status: "unauthorized",
         target,

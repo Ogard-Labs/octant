@@ -87,6 +87,32 @@ const definition = {
 } as const;
 
 describe("Code operation contracts", () => {
+  const observe = { ...scope, kind: "observe-git", gitOperationId: ids.git, maxDiffBytes: 262_144 };
+
+  it("accepts an observe-git that names one or two paths for its diff", () => {
+    for (const diffPaths of [["*.ts"], ["old name", "src/new.ts"]]) {
+      const command = { ...observe, diffPaths };
+      expect(decodeCodeOperationCommand(command)).toEqual(command);
+    }
+  });
+
+  it("refuses empty, duplicate, excessive or invalid observe-git diff paths", () => {
+    for (const diffPaths of [
+      [],
+      ["a", "a"],
+      ["a", "b", "c"],
+      ["a", "../x"],
+      ["/x"],
+      ["."],
+      [""],
+      ["x\\y"],
+      ["a\0b"],
+      ["e\u0301"],
+    ]) {
+      expect(() => decodeCodeOperationCommand({ ...observe, diffPaths })).toThrow();
+    }
+  });
+
   it("accepts an exact review head and base only when drafting a pull request", () => {
     const reviewedPullRequest = {
       headBranch: "feature/upper",

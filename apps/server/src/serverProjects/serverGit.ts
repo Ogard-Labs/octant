@@ -46,6 +46,7 @@ const MUTATION_TIMEOUT_MS = 120_000;
 
 interface ServerCommandResult {
   readonly utf8Valid?: boolean;
+  readonly truncatedStdout?: string;
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -87,7 +88,12 @@ export function createServerGitService(options: ServerGitOptions): GitService {
     if (call.status === "ran") {
       // A cut-off listing would parse as a shorter one, so it fails instead.
       return call.truncated
-        ? { exitCode: 1, stdout: "", stderr: "Git's output was too large to read." }
+        ? {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Git's output was too large to read.",
+            ...(call.exitCode === 0 ? { truncatedStdout: call.output.toString("utf8") } : {}),
+          }
         : {
             exitCode: call.exitCode,
             stdout: call.output.toString("utf8"),

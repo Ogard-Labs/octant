@@ -661,6 +661,7 @@ export interface CodeOperationRuntimeOptions {
   readonly linkedIssues?: (threadId: CodeThreadId) => ReadonlyArray<LinkedIssueRef>;
   /** A thread's agent opened its pull request through the pull-request tool. */
   readonly onPullRequestCreated?: (threadId: CodeThreadId) => void;
+  readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
   /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
   readonly projectForgeChoices?: (thread: CodeThread) => ProjectForgeChoices;
   /**
@@ -2363,6 +2364,9 @@ export function createCodeOperationRuntime(
     ...(options.pullRequestLinks === undefined
       ? {}
       : { pullRequestLinks: options.pullRequestLinks }),
+    ...(options.onPullRequestOpened === undefined
+      ? {}
+      : { onPullRequestOpened: options.onPullRequestOpened }),
     events,
     ...(options.resolveSideChatReturns === undefined
       ? {}
@@ -12009,17 +12013,12 @@ const decodeCodeGitOperationId = Schema.decodeUnknownSync(CodeGitOperationId);
 function codeOperationGitPort(git: GitService): CodeOperationGitPort {
   return {
     remoteHead: (input, signal) => git.remoteHead(input, signal),
-    observe: async ({ checkoutRoot, maxDiffBytes, ignoreWhitespace, untrackedFiles }) =>
+    observe: async ({ checkoutRoot, maxDiffBytes, ...options }) =>
       mapGitObservation(
         await git.observe(
           checkoutRoot,
           undefined,
-          ignoreWhitespace === true || untrackedFiles === "all"
-            ? {
-                ...(ignoreWhitespace === true ? { ignoreWhitespace: true } : {}),
-                ...(untrackedFiles === "all" ? { untrackedFiles: "all" as const } : {}),
-              }
-            : undefined,
+          Object.keys(options).length ? options : undefined,
         ),
         maxDiffBytes,
       ),

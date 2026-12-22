@@ -16,7 +16,9 @@ import {
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
   type CodeProjectPullRequestWatchUntil,
+  type CodeThreadFollowUp,
 } from "@octant/contracts";
+import type { PullRequestLinkRecord } from "./pullRequestIdentityPolicy";
 
 export const PULL_REQUEST_HANDOFF_HEADING = "Pull request updates\n";
 export function readyPullRequestNotice(headSha: string): string {
@@ -29,23 +31,84 @@ export function readyPullRequestNotice(headSha: string): string {
  */
 export const MERGE_WHEN_READY_OFFER =
   "is open for its linked issue. Turn on Merge when ready to land it once its checks pass.";
+export const AUTO_FIX_OFFER =
+  "was opened by this thread. Start Auto-fix to watch it and fix failing checks.";
+
+export function autoFixOfferFor(input: {
+  readonly threadId: string;
+  readonly link: Pick<
+    PullRequestLinkRecord,
+    "status" | "threadIds" | "repositoryOwner" | "repositoryName" | "number"
+  >;
+  readonly autoFixOn: boolean;
+}): { readonly ref: string; readonly line: string } | undefined {
+  const { link, threadId, autoFixOn } = input;
+  if (
+    autoFixOn ||
+    link.status !== "active" ||
+    link.threadIds.length !== 1 ||
+    String(link.threadIds[0]) !== String(threadId)
+  )
+    return undefined;
+  const ref = `${link.repositoryOwner}/${link.repositoryName}#${link.number}`;
+  return { ref, line: `${ref} ${AUTO_FIX_OFFER}` };
+}
+
+export function isPullRequestOfferLine(line: string): boolean {
+  return line.endsWith(` ${AUTO_FIX_OFFER}`) || line.endsWith(` ${MERGE_WHEN_READY_OFFER}`);
+}
+
+export function pullRequestHandoffHasNotice(lines: readonly string[], ref: string): boolean {
+  const prefix = `${ref.toLowerCase()} `;
+  return lines.some(
+    (line) => line.toLowerCase().startsWith(prefix) && !isPullRequestOfferLine(line),
+  );
+}
+
+export function pullRequestHandoffLines(reason: string | undefined): string[] {
+  return reason?.startsWith(PULL_REQUEST_HANDOFF_HEADING)
+    ? reason.slice(PULL_REQUEST_HANDOFF_HEADING.length).split("\n")
+    : [];
+}
+
+export function followUpAwaitsPerson(
+  followUp: Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined,
+): boolean {
+  if (followUp?.state !== "open") return false;
+  if (followUp.origin !== "automatic") return true;
+  const lines = pullRequestHandoffLines(followUp.reason);
+  return lines.length === 0 || lines.some((line) => !line.endsWith(` ${AUTO_FIX_OFFER}`));
+}
+
+export function withoutPullRequestHandoffLine(reason: string, line: string): string | undefined {
+  const lines = pullRequestHandoffLines(reason);
+  if (!lines.includes(line)) return reason;
+  const kept = lines.filter((entry) => entry !== line);
+  return kept.length === 0 ? undefined : PULL_REQUEST_HANDOFF_HEADING + kept.join("\n");
+}
 
 /**
- * A thread's one "Pull request updates" follow-up with `line` in it: each
- * key (a pull request or an issue reference) keeps only its newest line.
- * Answers undefined when the follow-up already says exactly that.
+ * Offers for a pull request can coexist. A notice supersedes both offers.
+ * Repeating an existing line leaves the follow-up untouched.
  */
 export function withPullRequestHandoffLine(
   previous: string | undefined,
   key: string,
   line: string,
 ): string | undefined {
-  const lines =
-    previous !== undefined && previous.startsWith(PULL_REQUEST_HANDOFF_HEADING)
-      ? previous.slice(PULL_REQUEST_HANDOFF_HEADING.length).split("\n")
-      : [];
+  const lines = pullRequestHandoffLines(previous);
   if (lines.includes(line)) return undefined;
-  const kept = lines.filter((entry) => !entry.toLowerCase().startsWith(`${key.toLowerCase()} `));
+  if (line.endsWith(` ${AUTO_FIX_OFFER}`)) {
+    // An optional offer must never hide a failure on this or another pull request.
+    if (pullRequestHandoffHasNotice(lines, key)) return undefined;
+    if (lines.length === 0 && previous)
+      return PULL_REQUEST_HANDOFF_HEADING + previous + "\n" + line;
+  }
+  const prefix = `${key.toLowerCase()} `;
+  const offer = isPullRequestOfferLine(line);
+  const kept = lines.filter(
+    (entry) => !entry.toLowerCase().startsWith(prefix) || (offer && isPullRequestOfferLine(entry)),
+  );
   return PULL_REQUEST_HANDOFF_HEADING + [...kept, line].join("\n");
 }
 

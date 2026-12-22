@@ -3,7 +3,10 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { PreviewClientFailure } from "@octant/client-runtime/preview-client";
 import {
+  decodePreviewChunk,
   decodePreviewHostId,
+  decodePreviewOpaqueRef,
+  decodePreviewOutcome,
   decodePreviewTargetId,
   decodePreviewSourceVersion,
   type PreviewChunksReply,
@@ -11,11 +14,13 @@ import {
   type PreviewTarget,
 } from "@octant/contracts/previews";
 import { decodeProjectId } from "@octant/contracts/projects";
+import { decodeCodeThreadId } from "@octant/contracts/code";
 import { usePreviewController } from "./usePreviewController";
 
 const targetId = decodePreviewTargetId("11111111-1111-4111-8111-111111111111");
 const projectId = decodeProjectId("22222222-2222-4222-8222-222222222222");
 const hostId = decodePreviewHostId("33333333-3333-4333-8333-333333333333");
+const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
 
 const stableTarget: PreviewTarget = {
   targetId,
@@ -57,16 +62,16 @@ function readyOutcome(): PreviewOutcome {
 }
 
 function textChunk(sequence: number, text: string, isFinal: boolean) {
-  return {
+  return decodePreviewChunk({
     chunkId: "66666666-6666-4666-8666-666666666666",
     targetId,
     sourceVersion: makeManifest().sourceVersion,
-    kind: "text" as const,
+    kind: "markdown",
     sequence,
-    descriptor: { kind: "text" as const, startLine: sequence + 1, endLine: sequence + 1 },
-    payload: { kind: "text" as const, text, encoding: "utf-8" },
+    descriptor: { kind: "markdown", startLine: sequence + 1, endLine: sequence + 1 },
+    payload: { kind: "markdown", text, encoding: "utf-8" },
     isFinal,
-  };
+  });
 }
 
 function makeClient(overrides: Partial<PreviewClient> = {}): PreviewClient {
@@ -83,6 +88,154 @@ function makeClient(overrides: Partial<PreviewClient> = {}): PreviewClient {
 }
 
 describe("usePreviewController", () => {
+  it("keeps the last complete view through overlapping reads and ignores a late version", async () => {
+    const pending = Promise.withResolvers<PreviewChunksReply>();
+    const first = textChunk(0, "original", true);
+    const current = textChunk(0, "current", true);
+    const readChunks = vi
+      .fn<PreviewClient["readChunks"]>()
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [first] })
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [textChunk(0, "partial", false)] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [current] });
+    const client = makeClient({ readChunks });
+    const { result } = renderHook(() =>
+      usePreviewController({ client, target: stableTarget, enabled: true }),
+    );
+    await waitFor(() => expect(result.current.model.chunks).toEqual([first]));
+    act(() => result.current.retry());
+    await waitFor(() => expect(readChunks).toHaveBeenCalledTimes(3));
+    expect(result.current.model.chunks).toEqual([first]);
+    await act(async () => result.current.handoff("quick-look"));
+    expect(client.handoff).not.toHaveBeenCalled();
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.model.chunks).toEqual([current]));
+    await act(async () =>
+      pending.resolve({ kind: "chunks", chunks: [textChunk(1, "late", true)] }),
+    );
+    expect(result.current.model.chunks).toEqual([current]);
+  });
+
+  it.each(["client", "target", "thread", "scope", "disabled"])(
+    "never renders the old view after changing %s",
+    async (change) => {
+      const client = makeClient();
+      const seen: Array<string | undefined> = [];
+      const { result, rerender } = renderHook(
+        (options) => {
+          const controller = usePreviewController(options);
+          seen.push(controller.model.manifest?.target.displayName);
+          return controller;
+        },
+        { initialProps: { client, target: stableTarget, scope: "first", enabled: true } },
+      );
+      await waitFor(() => expect(result.current.model.status).toBe("ready"));
+      seen.length = 0;
+      const open = vi.fn<PreviewClient["open"]>().mockReturnValue(new Promise(() => undefined));
+      const next = makeClient({ open });
+      vi.mocked(client.open).mockImplementation(open);
+      rerender({
+        client: change === "client" ? next : client,
+        target:
+          change === "target"
+            ? { ...stableTarget, opaqueRef: decodePreviewOpaqueRef("other") }
+            : change === "thread"
+              ? { ...stableTarget, boundCodeThreadId: threadId }
+              : stableTarget,
+        scope: change === "scope" ? "second" : "first",
+        enabled: change !== "disabled",
+      });
+      expect(seen).not.toContain(stableTarget.displayName);
+    },
+  );
+
+  it("keeps the requested Code thread on chunk reads when the host omits it from the manifest", async () => {
+    const target = { ...stableTarget, boundCodeThreadId: threadId };
+    const client = makeClient();
+    const { result } = renderHook(() => usePreviewController({ client, target, enabled: true }));
+    await waitFor(() => expect(result.current.model.status).toBe("ready"));
+    expect(client.readChunks).toHaveBeenCalledWith(
+      target,
+      makeManifest().sourceVersion,
+      0,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("drops the prior view and partial replacement on a refused chunk", async () => {
+    const readChunks = vi
+      .fn<PreviewClient["readChunks"]>()
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [textChunk(0, "original", true)] })
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [textChunk(0, "first", false)] })
+      .mockResolvedValueOnce({ kind: "unauthorized", targetId });
+    const client = makeClient({ readChunks });
+    const { result } = renderHook(() =>
+      usePreviewController({ client, target: stableTarget, enabled: true }),
+    );
+    await waitFor(() => expect(result.current.model.status).toBe("ready"));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.model.status).toBe("unauthorized"));
+    expect(result.current.model.chunks).toEqual([]);
+    expect(result.current.model.manifest).toBeUndefined();
+  });
+
+  it.each(["manifest", "thread", "target", "version", "sequence"])(
+    "rejects a mismatched %s before publishing chunks",
+    async (mismatch) => {
+      const otherId = decodePreviewTargetId("44444444-4444-4444-8444-444444444444");
+      const chunk = textChunk(mismatch === "sequence" ? 1 : 0, "wrong file", true);
+      const client = makeClient({
+        open: async () =>
+          decodePreviewOutcome({
+            kind: "ready",
+            manifest: {
+              ...makeManifest(),
+              target:
+                mismatch === "manifest"
+                  ? { ...stableTarget, targetId: otherId }
+                  : mismatch === "thread"
+                    ? { ...stableTarget, boundCodeThreadId: threadId }
+                    : stableTarget,
+            },
+          }),
+        readChunks: vi.fn<PreviewClient["readChunks"]>().mockResolvedValue({
+          kind: "chunks",
+          chunks: [
+            {
+              ...chunk,
+              targetId: mismatch === "target" ? otherId : targetId,
+              sourceVersion:
+                mismatch === "version"
+                  ? { ...chunk.sourceVersion, byteSize: 42 }
+                  : chunk.sourceVersion,
+            },
+          ],
+        }),
+      });
+      const { result } = renderHook(() =>
+        usePreviewController({ client, target: stableTarget, enabled: true }),
+      );
+      await waitFor(() => expect(result.current.model.status).toBe("stale"));
+      expect(result.current.model.chunks).toEqual([]);
+      expect(result.current.model.manifest).toBeUndefined();
+      if (mismatch === "manifest" || mismatch === "thread")
+        expect(client.readChunks).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores an open result arriving after cancellation", async () => {
+    const pending = Promise.withResolvers<PreviewOutcome>();
+    const client = makeClient({ open: () => pending.promise });
+    const { result } = renderHook(() =>
+      usePreviewController({ client, target: stableTarget, enabled: true }),
+    );
+    act(() => result.current.cancel());
+    await act(async () => pending.resolve(readyOutcome()));
+    expect(result.current.model.status).toBe("interrupted");
+    expect(result.current.model.manifest).toBeUndefined();
+    expect(client.readChunks).not.toHaveBeenCalled();
+  });
+
   it("opens a ready target and streams text chunks to ready", async () => {
     const client = makeClient({
       readChunks: vi.fn(

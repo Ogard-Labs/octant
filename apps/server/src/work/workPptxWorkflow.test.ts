@@ -13,6 +13,7 @@ import { WorkArtifactProjection } from "./workArtifactProjection";
 import { WorkMutationService } from "./workMutationService";
 import { baseWorkCapabilityReport } from "./workCapabilityCatalog";
 import type { WorkFilesystemPort } from "./workFilesystemPort";
+import { getWorkFormatAdapter } from "./workFormatAdapter";
 import { workFilesystemFixture } from "./workFilesystemFixture";
 
 const ids = {
@@ -95,7 +96,7 @@ describe("WorkMutationService pptx workflow", () => {
   });
 
   it("revises the pptx artifact and increments the version sequence", async () => {
-    const { service } = createService();
+    const { service, filesystem } = createService();
     const created = await service.mutate(
       {
         kind: "create-artifact",
@@ -122,6 +123,8 @@ describe("WorkMutationService pptx workflow", () => {
     expect(reply.outcome.kind).toBe("revised");
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.version.sequence).toBe(2);
+    const updated = await filesystem.readFile("/work/deck.pptx");
+    expect(getWorkFormatAdapter("pptx")?.decode(updated)).toBe("# Revised\n- new point");
   });
 
   it("transforms pptx to markdown-deck and writes UTF-8 deck text", async () => {

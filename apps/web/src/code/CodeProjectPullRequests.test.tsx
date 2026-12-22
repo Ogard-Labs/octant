@@ -1,3 +1,8 @@
+import {
+  AUTO_FIX_OFFER,
+  MERGE_WHEN_READY_OFFER,
+  PULL_REQUEST_HANDOFF_HEADING,
+} from "@octant/domain/code-pull-request-switch-policy";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import {
   decodeCodeProjectPullRequestView,
@@ -380,6 +385,48 @@ describe("CodeProjectPullRequests", () => {
     });
   });
 
+  it("renders both offers separately and dismisses only the Auto-fix line", async () => {
+    const selected = view().rows[0]!.linkedThreads[0]!.threadId;
+    const line = `octant/octant#12 ${AUTO_FIX_OFFER}`;
+    const merge = `octant/octant#12 ${MERGE_WHEN_READY_OFFER}`;
+    const onDismissLine = vi.fn().mockResolvedValue(true);
+    render(
+      <ThreadWatchHandoff
+        client={{
+          ...createCodeClient({
+            baseUrl: "http://127.0.0.1",
+            windowCapability: "test",
+            fetch: vi.fn(),
+          }),
+          queryProjectPullRequestSwitches: vi
+            .fn()
+            .mockResolvedValue({ autoFix: { status: "off" } }),
+        }}
+        projectId={projectAId}
+        threadId={selected}
+        mayStartAutoFix
+        onDismissLine={onDismissLine}
+        followUp={{
+          state: "open",
+          origin: "automatic",
+          threadId: selected,
+          createdAt: decodeUtcTimestamp(generatedAt),
+          triggerSequence: 1,
+          acknowledgedThroughSequence: 0,
+          reason: PULL_REQUEST_HANDOFF_HEADING + [line, merge].join("\n"),
+        }}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Merge octant/octant#12 when ready" }),
+    ).toBeVisible();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Not now for octant/octant#12" }),
+    );
+    expect(onDismissLine).toHaveBeenCalledExactlyOnceWith(line);
+    expect(screen.getByText(merge)).toBeVisible();
+  });
+
   it("confirms the exact ready commit for the chosen PR in a multi-PR thread notice", async () => {
     const user = userEvent.setup();
     const heads = ["a".repeat(40), "b".repeat(40), "c".repeat(40)];
@@ -404,6 +451,8 @@ describe("CodeProjectPullRequests", () => {
     const query = vi.fn().mockResolvedValue({ rows });
     render(
       <ThreadWatchHandoff
+        mayStartAutoFix
+        onDismissLine={vi.fn()}
         client={
           {
             queryProjectPullRequests: query,
@@ -2883,6 +2932,8 @@ describe("GitLab merge requests on the Pull requests page", () => {
     const merge = vi.fn().mockResolvedValue({ status: "queued", number: 12 });
     render(
       <ThreadWatchHandoff
+        mayStartAutoFix
+        onDismissLine={vi.fn()}
         client={{
           ...createCodeClient({
             baseUrl: "http://127.0.0.1",

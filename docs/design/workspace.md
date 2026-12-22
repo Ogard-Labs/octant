@@ -737,8 +737,9 @@ whose row reads Failed ([Sidebar thread status](#sidebar-thread-status)) is
 visited from the host's report that its latest turn failed, until a later turn
 replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
-A due follow-up is a reminder, not a waiting thread, and is left out. The
-list's **Needs you** and **Finished** status headings are the
+A due follow-up is a reminder, not a waiting thread, and is left out.
+A Code follow-up that only offers Auto-fix is also left out.
+The list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 **Send and go to the next thread that needs you** in a thread's composer
@@ -1784,6 +1785,22 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
+**Refresh** reopens an open file preview through the host and reads each
+batch against the returned version. Only the same tab, mode, client, host,
+Project, target kind, target ID, opaque reference and Code thread binding
+may keep the last complete view on screen during that read. A new request
+supersedes the previous one. Reject a mismatched manifest, version, target or
+chunk sequence. Closing the view, switching scope or losing access clears
+the preview and its reading position. No preview text or position is saved.
+
+The replacement appears in one update so an incomplete page list or grid
+cannot reset the reader's place. Keep scroll, PDF page, slide, worksheet by
+name and active cell where possible. Clamp positions that fall outside the
+new bounds. If the sheet disappeared, start at the first sheet's first cell.
+Keep a native text selection only when the same text remains at its endpoints.
+Refresh neither takes focus from another pane nor reloads editable source.
+Draft recovery and conflicts follow [File editing](#file-editing).
+
 A window keeps in memory what the eight Code threads that left its panes last
 showed, so coming back to one draws its conversation in the first frame, never
 an empty transcript or the previous thread's text. Leaving a thread still stops
@@ -2166,6 +2183,26 @@ fenced code block, or paste a proposed replacement. Preview replacement shows a
 comparison. Apply replacement to draft is allowed only while the complete draft
 still equals the captured baseline and the editor is writable; it writes no
 file. Save remains the explicit disk write.
+
+### Legacy Work Office revisions
+
+For an existing Work artifact in DOCX, XLSX or PPTX format, the legacy
+`revise-artifact` request supplies replacement text for the whole file.
+After checking authority and the source version, the host decodes and
+re-encodes the current package and the proposed replacement in memory. Both
+must reproduce their own bytes exactly. The deterministic encoders cover
+plain paragraphs, a single sheet of text cells, or slide titles and bullets.
+Even a change to ZIP metadata can put a file outside this limited set.
+
+Approval cannot make an unsupported edit lossless. At every access level,
+including with Strict off, the host must report its capabilities honestly
+and fail closed. If it cannot reproduce either package, it returns
+`unsupported` with an external-open option before writing the file or
+recording a revision. This protects formatting, formulas, notes and other
+content absent from the decoded text. A rename or supported same-format
+identity transform keeps the file bytes. Converting to Markdown, CSV or a
+Markdown deck remains a separate, explicitly approved lossy operation.
+This check leaves ordinary Office files and Canvas delivery unchanged.
 
 ### Files a reply cites
 
@@ -3238,7 +3275,8 @@ A pull request a linked thread opens through its tool carries `Fixes #N`
 (or `Fixes owner/repo#N`, or `Fixes ENG-12`) for each linked issue its body
 does not already name. Once it is open, the thread's Pull request updates
 follow-up offers **Merge when ready…** once per pull request while the host
-runs, never in place of an Auto-fix line for the same pull request, and never
+runs, never in place of an Auto-fix notice for the same pull request
+(the Auto-fix offer is not one), and never
 over a follow-up the person set by hand (the offer waits until they finish
 it), which the person confirms; the host
 reads the head at that moment (from GitHub when no detail is cached yet) and

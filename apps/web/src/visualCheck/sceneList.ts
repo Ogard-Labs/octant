@@ -360,6 +360,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
+  { id: "thread-auto-fix-offer", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
   {
     id: "pull-request-redraft",

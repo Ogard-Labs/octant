@@ -173,8 +173,10 @@ import {
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
 import { pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
+import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import {
   splitRepositoryName,
+  type PullRequestLinkObservationResult,
   type PullRequestLinkReader,
   type PullRequestLinkRecorder,
 } from "./pullRequestLinkService";
@@ -790,6 +792,7 @@ export interface CodeOperationGitPort {
   readonly observe: (input: {
     readonly checkoutRoot: string;
     readonly maxDiffBytes: number;
+    readonly diffPaths?: ReadonlyArray<CodeRelativePath>;
     readonly ignoreWhitespace?: boolean;
     readonly untrackedFiles?: "all";
   }) => Promise<{
@@ -1828,6 +1831,11 @@ export interface CodeOperationServiceOptions {
    * or observed PR and resolves canonical identity across repository renames.
    */
   readonly pullRequestLinks?: PullRequestLinkRecorder & Partial<PullRequestLinkReader>;
+  /** A person or agent opened and linked a new pull request from this thread's own local checkout. */
+  readonly onPullRequestOpened?: (input: {
+    readonly thread: CodeThread;
+    readonly link: PullRequestLinkRecord;
+  }) => void;
   /**
    * The thread's push and pull request steps whose outcome the host never
    * learned (`ambiguous`), and how to settle one. Observing the checkout or the
@@ -7050,6 +7058,7 @@ export class CodeOperationService {
     const result = await git.observe({
       checkoutRoot,
       maxDiffBytes: command.maxDiffBytes,
+      ...(command.diffPaths === undefined ? {} : { diffPaths: command.diffPaths }),
       ...(command.ignoreWhitespace === true ? { ignoreWhitespace: true } : {}),
       ...(command.untrackedFiles === "all" ? { untrackedFiles: "all" as const } : {}),
     });
@@ -7857,7 +7866,17 @@ export class CodeOperationService {
         ...(result.code === "invalid-base" ? { failureCode: "invalid-base" } : {}),
       });
     const primary = String(command.checkoutId) === String(thread.checkoutId);
-    if (primary) await this.#recordPullRequestLink(thread, result.pullRequest);
+    if (primary) {
+      const observed = await this.#recordPullRequestLink(thread, result.pullRequest);
+      if (
+        result.status === "created" &&
+        caller.checkout.kind !== "remote-root" &&
+        observed !== undefined &&
+        observed.status !== "ignored"
+      ) {
+        this.#options.onPullRequestOpened?.({ thread, link: observed.link });
+      }
+    }
     // A creation in an attached checkout cannot offer a draft from the primary one.
     return pullRequestState(
       command.operationId,
@@ -8415,7 +8434,7 @@ export class CodeOperationService {
   async #recordPullRequestLink(
     thread: CodeThread,
     pr: CodeOperationPullRequestIdentity,
-  ): Promise<void> {
+  ): Promise<PullRequestLinkObservationResult | undefined> {
     if (this.#options.pullRequestLinks === undefined) return;
     const repo = splitRepositoryName(pr.canonicalBaseRepository ?? pr.baseRepository);
     if (repo === undefined) return;
@@ -8424,7 +8443,7 @@ export class CodeOperationService {
       splitRepositoryName(thread.deliveryTarget.proposedBaseRepository);
     const host = await this.#repositoryHost(thread.projectId);
     if (host === undefined) return;
-    await this.#options.pullRequestLinks
+    return this.#options.pullRequestLinks
       .recordObservation({
         projectId: thread.projectId,
         host,

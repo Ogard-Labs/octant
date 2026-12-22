@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { decodePreviewTarget } from "@octant/contracts/previews";
+import { decodePreviewTarget, type PreviewChunksReply } from "@octant/contracts/previews";
+import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { PreviewTextEditor } from "./PreviewTextEditor";
+import { PreviewWorkspaceTab } from "./PreviewWorkspaceTab";
+import { buildChunk, buildManifest } from "./previewViewTestModel";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 
 vi.mock("../code/MonacoEditorAdapter", () => ({
@@ -46,6 +49,60 @@ function client(): PreviewClient & Required<Pick<PreviewClient, "text">> {
   };
 }
 describe("Work source editing", () => {
+  it("leaves a draft and its selection alone when an earlier preview refresh completes", async () => {
+    localStorage.clear();
+    const api = client();
+    const pending = Promise.withResolvers<PreviewChunksReply>();
+    const manifest = buildManifest({ kind: "markdown", displayName: target.displayName });
+    vi.mocked(api.open).mockResolvedValue({
+      kind: "limited-fidelity",
+      manifest: {
+        ...manifest,
+        target,
+        capabilities: { ...manifest.capabilities, canEditInMonaco: true },
+      },
+    });
+    vi.mocked(api.readChunks)
+      .mockResolvedValueOnce({ kind: "chunks", chunks: [] })
+      .mockReturnValueOnce(pending.promise);
+    render(
+      <PreviewWorkspaceTab
+        client={api}
+        tab={{
+          ...target,
+          kind: "preview",
+          targetKind: target.kind,
+          mode: "work",
+          title: target.displayName,
+          id: decodeWorkspaceTabId("00000000-0000-4000-8000-000000000901"),
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>("Source text");
+    fireEvent.change(editor, { target: { value: "my draft" } });
+    editor.setSelectionRange(3, 8);
+    await act(async () =>
+      pending.resolve({
+        kind: "chunks",
+        chunks: [
+          buildChunk({
+            kind: "markdown",
+            sequence: 0,
+            isFinal: true,
+            descriptor: { kind: "markdown", startLine: 1, endLine: 1 },
+            payload: { kind: "markdown", text: "Updated preview", encoding: "utf-8" },
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByLabelText("Source text")).toBe(editor);
+    expect(editor).toHaveValue("my draft");
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([3, 8]);
+    expect(api.text).toHaveBeenCalledOnce();
+  });
+
   it("loads full source only on request, previews a draft, saves and clears recovery", async () => {
     localStorage.clear();
     const api = client();

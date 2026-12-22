@@ -45,6 +45,7 @@ import {
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
+import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { Journal } from "./journal";
@@ -469,7 +470,7 @@ export function readCodeThreadFollowUp(
   return decodeCodeThreadFollowUp(JSON.parse(row.follow_up_json));
 }
 
-/** Board cards need only the state already projected beside the full follow-up. */
+/** Read open follow-ups together so board attention can exclude optional Auto-fix offers. */
 export function readOpenCodeFollowUpThreadIds(
   connection: SqliteConnection,
   threadIds: ReadonlyArray<CodeThreadId>,
@@ -477,19 +478,22 @@ export function readOpenCodeFollowUpThreadIds(
   if (threadIds.length === 0) return new Set();
   const rows = connection
     .prepare(
-      `SELECT thread_id, schema_version FROM code_thread_follow_up_projection
+      `SELECT thread_id, schema_version, follow_up_json FROM code_thread_follow_up_projection
        WHERE thread_id IN (SELECT value FROM json_each(?)) AND state = 'open'`,
     )
     .all(JSON.stringify(threadIds)) as ReadonlyArray<{
     readonly thread_id: string;
     readonly schema_version: number;
+    readonly follow_up_json: string;
   }>;
-  return new Set(
-    rows.map((row) => {
-      assertCodeProjectionSchema(row.schema_version);
-      return row.thread_id;
-    }),
-  );
+  const waiting = new Set<string>();
+  for (const row of rows) {
+    assertCodeProjectionSchema(row.schema_version);
+    if (followUpAwaitsPerson(decodeCodeThreadFollowUp(JSON.parse(row.follow_up_json)))) {
+      waiting.add(row.thread_id);
+    }
+  }
+  return waiting;
 }
 
 export function readCodeFollowUpAggregateVersion(

@@ -1075,6 +1075,7 @@ function useRemoteCodeController(
     ...(props.machineChanges
       ? {
           changeRevision: props.machineChanges.codeNavigation,
+          followUpRevision: props.machineChanges.threadFollowUps,
           messageQueueRevision: props.machineChanges.threadMessageQueue,
         }
       : {}),

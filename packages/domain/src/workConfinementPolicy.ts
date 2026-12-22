@@ -200,9 +200,9 @@ const LOSSY_TRANSFORMS: ReadonlyArray<readonly [WorkArtifactFormat, WorkArtifact
  * classification carries an actionable notice the renderer can present in the
  * approval path. Delete is destructive. A format-changing transform is lossy
  * when the target format cannot preserve the source's fidelity (e.g.,
- * DOCX -> Markdown loses layout). Create, revise, rename, version, and
- * export are safe because prior versions are retained and export produces a
- * derived copy.
+ * DOCX -> Markdown loses layout). This classifies the requested operation.
+ * The server must separately prove the Office adapter can reproduce the
+ * file before allowing a text revision, even with approval.
  */
 export function classifyDestructiveChange(input: {
   readonly kind: WorkMutationKind;
@@ -251,9 +251,9 @@ export function classifyDestructiveChange(input: {
 const INHERENTLY_LIMITED_WORK_FORMATS: ReadonlyArray<WorkArtifactFormat> = ["docx", "xlsx", "pptx"];
 
 const INHERENT_LIMIT_NOTICES: Readonly<Record<string, string>> = {
-  docx: "Document round-trip preserves text and structure; complex layout, fields, and tracked changes may be lost",
-  xlsx: "Workbook round-trip preserves stored values and formulas without execution; charts and embedded objects may be omitted",
-  pptx: "Presentation round-trip preserves slides and text; transitions, media, and pixel-perfect layout are not guaranteed",
+  docx: "Work can revise only simple text documents it can reproduce exactly. Open documents with formatting, fields or tracked changes externally.",
+  xlsx: "Work can revise only simple, single-sheet text workbooks it can reproduce exactly. Open workbooks with formulas, charts or styles externally.",
+  pptx: "Work can revise only simple title and bullet slides it can reproduce exactly. Open presentations with notes, media or transitions externally.",
 };
 
 /**
