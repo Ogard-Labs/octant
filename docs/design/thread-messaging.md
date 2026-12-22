@@ -422,16 +422,21 @@ worker thread under the rules in
   `attach`, `worktree-status`, and `worktree-list`. Work has each action it
   has a command for, run through Work's own commands as the turn's window:
   `launch` (title, first message, model, level), `send`, `interrupt`,
-  `organize` (`snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
+  `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
   `unarchive`), `update` (`rename`, `regenerate-title`), `configure` (model),
   `transfer` (`fork`, `status`), `queue`, `pending-requests` (questions only,
   never a secret one), and `attach` (files from the caller's folder, up to
-  10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
-  `mark-unread`, `merge-back` and the worktree reads refuse in Work with
-  "Not available in Work.": a Work thread's pin is the person's own, set
-  from its row; a Work thread has no worktree; and mark-unread opens a
-  follow-up that Work does not have (the sidebar's own Mark as unread only
-  moves this device's read cursor).
+  10 MiB each, sent with one turn as Work attachments). Work still refuses
+  `mark-unread`, `merge-back` and the worktree reads. Work has no worktree
+  or follow-up for `mark-unread`. The sidebar's own Mark as unread only moves
+  this device's read cursor.
+  - **Sidebar pins.** A Work or Code agent can pin or unpin an active Work or
+    Code thread it may organize. Strict asks once for the action on the named
+    thread. The host checks the turn's authority again after approval and
+    sends the mode's pin command at the version originally reviewed. This keeps
+    an approval from applying to a changed target or outliving Project access.
+    Only a person can change a Chat pin or a pin in the Archive. An outside
+    agent grant gives no direct pin command.
   - **Asks.** Plan refuses every action and keeps the reads. Under Strict
     every action asks the person, and a decline changes nothing. Otherwise no
     action asks, `settle` and `archive` included, except a `launch` that names

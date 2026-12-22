@@ -1124,17 +1124,14 @@ the heading opens Automations.
 
 #### Pinned threads
 
-**Pinned threads** reads the active threads the person pinned, of every mode,
-directly from window memory (excluding archived threads and Project
-conversations), so Home shows the same pinned threads in Chat, Work and Code
-without reading from mode-filtered lists: the Code threads the window holds and
-the Chat and Work rows its sidebar lists. Each row shows the thread's live
-state glyph, title, Project, branch (a Code thread's) and last activity age;
-a Code thread the board has read is the row Recent work draws, with where it
-stands as the chip at its end, so one thread does not read as Waiting in one
-tile and as a bare title in the next. One press closes Home and opens the
-thread in its own mode. The heading returns
-to the workspace and its sidebar.
+**Pinned threads** shows active sidebar pins across Chat, Work and Code.
+It reads the window's Code threads and the sidebar's Chat and Work rows
+regardless of the selected mode. It excludes archived threads and Project
+conversations. Each row shows the thread's live state glyph, title and last
+activity age, plus its Project and branch when present. A Code thread the
+board has read uses the same row and status chip as Recent work. One press
+closes Home and opens the thread in its own mode. The heading returns to the
+workspace and its sidebar.
 
 ### Customize Home
 
