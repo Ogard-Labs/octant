@@ -60,7 +60,14 @@ interface Measured {
 }
 
 const measurements = new Map<string, Measured>();
-let listedCodeThreads = 0;
+const listReads = [
+  "code-bootstrap",
+  "code-navigation",
+  "work-bootstrap",
+  "work-navigation",
+  "thread-list",
+];
+const listedThreads = new Map<string, number>();
 const directory = mkdtempSync(join(tmpdir(), "octant-scale-budget-"));
 
 function normalized(sql: string): string {
@@ -105,7 +112,6 @@ async function run(): Promise<void> {
     counter,
     body: async ({ persistence, summary, databasePath, get, withClockHeld }) => {
       const reads = scaleReads(summary);
-      listedCodeThreads = persistence.readListedCodeThreads().length;
       // Plans without planner statistics first, then as a long-lived host holds them.
       const sqlByRead = new Map<string, ReadonlySet<string>>();
       const sized = new Map<string, { bytes: number; statements: number }>();
@@ -118,18 +124,27 @@ async function run(): Promise<void> {
             if (response.status !== 200) {
               throw new Error(`${read.name} answered ${response.status}`);
             }
-            return Buffer.byteLength(await response.text());
+            return response.text();
           });
         });
+        const bytes = Buffer.byteLength(result);
+        if (listReads.includes(read.name)) {
+          const body = JSON.parse(result);
+          listedThreads.set(
+            read.name,
+            read.name === "thread-list" ? body.rows.length : body.threads.length,
+          );
+        }
         if (process.env.OCTANT_SCALE_BUDGET_REPORT === "1") {
           const top = [...runs].sort((a, b) => b[1] - a[1]).slice(0, 4);
           console.log(
             read.name,
             statements,
+            { bytes, listed: listedThreads.get(read.name) },
             top.map(([text, count]) => `${count}x ${normalized(text).slice(0, 110)}`),
           );
         }
-        sized.set(read.name, { bytes: result, statements });
+        sized.set(read.name, { bytes, statements });
         sqlByRead.set(read.name, sql);
       }
       persistence.connection.exec("DELETE FROM sqlite_stat1");
@@ -230,13 +245,11 @@ describe("host reads over the seeded 6,000-thread store", () => {
   // A statement run once per listed thread grows the read with the list: at
   // 6,000 threads the Code lists ran 11,234 and 9,829 statements, 8,400 of them
   // Project, journal-head and cross-mode lookups repeated for each thread.
-  it.each(["code-bootstrap", "code-navigation"])(
-    "the Code list read runs a bounded number of statements however many threads it lists (%s)",
-    (name) => {
-      expect(listedCodeThreads).toBeGreaterThan(1_000);
-      expect(measuredRead(name).statements).toBeLessThan(listedCodeThreads);
-    },
-  );
+  it.each(listReads)("%s runs fewer statements than it lists threads", (name) => {
+    const count = listedThreads.get(name) ?? 0;
+    expect(count).toBeGreaterThan(1_000);
+    expect(measuredRead(name).statements).toBeLessThan(count);
+  });
 
   it.each(names)(
     "%s runs only statements whose query plans are recorded, with and without planner statistics",

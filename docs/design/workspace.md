@@ -3925,8 +3925,9 @@ unchanged (2026-12-15):
 | work-navigation    | 4,225             | 1,425  |
 | thread-list        | 41,272            | 17,504 |
 
-The smoke also checks that each Code list read runs fewer statements than it
-lists threads. The same change keeps decoded thread and Project rows
+The smoke also checks that the Code and Work bootstrap and navigation reads
+and the phone's combined list each run fewer statements than they list
+threads. The same change keeps decoded thread and Project rows
 between reads, so a list read decodes only what changed. Measured once on an
 Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 9 runs, 2026-12-15): code-bootstrap went from 139.6 to 22.1 ms on Node and from

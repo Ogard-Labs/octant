@@ -1903,7 +1903,16 @@ describe("WorkRequestService hydration and listing", () => {
     });
     expect(recorded.status).toBe("ok");
 
+    // The Work list asks for one thread at a time. Check each authority
+    // while the request is still pending, before reconciliation settles it.
+    expect(service.listPending(ids.project, ids.thread)).toMatchObject([
+      { requestId: ids.request },
+    ]);
+    active = false;
+    expect(service.listPending(ids.project, ids.thread)).toEqual([]);
+    active = true;
     currentProvider = ids.otherProvider;
+    expect(service.listPending(ids.project, ids.thread)).toEqual([]);
     expect(service.listPending(ids.project)).toEqual([]);
     expect(service.listForThread(ids.project, ids.thread)).toEqual([]);
     expect(service.reconcileUnavailableRequests()).toMatchObject([

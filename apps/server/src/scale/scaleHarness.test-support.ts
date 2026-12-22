@@ -214,8 +214,16 @@ export async function withScaleHost<A>(input: {
           });
           if (status.kind !== "approved") throw new Error(`Pairing ${status.kind}`);
           const bridge = createRemoteSessionBridge({ fetch: dispatchFetch, deviceKeyStore });
+          // Bun's test runner has no vi.waitFor. Follow the bridge until its
+          // initial handshake succeeds or fails on either runtime.
+          const ready = Promise.withResolvers<void>();
+          const unsubscribe = bridge.subscribe(({ kind }) => {
+            if (kind === "ready") ready.resolve();
+            if (kind === "unauthorized" || kind === "incompatible" || kind === "unavailable")
+              ready.reject(new Error(`Scale host pairing failed (${kind})`));
+          });
           bridge.connect(status.approval);
-          await vi.waitFor(() => expect(bridge.getState().kind).toBe("ready"));
+          await ready.promise.finally(unsubscribe);
           const get = (path: string) => {
             const connection = bridge.connection();
             if (connection === undefined) throw new Error("Missing paired connection");
