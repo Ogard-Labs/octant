@@ -2296,8 +2296,9 @@ existing positions and patches only the corresponding XML in memory.
   of text that can account for the edit. Adjacent plain runs count as one
   stretch when their `a:rPr` properties are byte-for-byte identical or all
   absent. The host keeps each run and its formatting. It refuses changes to
-  text-locked shapes, paragraphs with fields or line breaks, and edits that
-  cross styles, hyperlinks or extensions. The slide count, masters, notes,
+  text-locked shapes, shapes with character-range animations and paragraphs
+  with fields or line breaks. Edits cannot cross styles, hyperlinks (including
+  paragraph defaults) or extensions. The slide count, masters, notes,
   groups, tables, size and placement stay intact. On an edited slide the host
   corrects the old Work shape transforms inside `p:spPr` to `a:xfrm`, keeping
   the coordinates. Graphic frames keep `p:xfrm`.

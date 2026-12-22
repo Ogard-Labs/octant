@@ -1118,6 +1118,26 @@ describe("WorkMutationService", () => {
       expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
     });
 
+    it("keeps character animations bound to the unchanged shape", async () => {
+      const parts = presentationParts();
+      substitute(parts, slidePath, originalBody, splitBody());
+      substitute(
+        parts,
+        slidePath,
+        "</p:sld>",
+        '<p:timing><p:tnLst><p:anim><p:cBhvr><p:cTn id="1"/><p:tgtEl>' +
+          '<p:spTgt spid="3"><p:txEl><p:charRg st="4" end="6"/></p:txEl></p:spTgt>' +
+          "</p:tgtEl></p:cBhvr></p:anim></p:tnLst></p:timing></p:sld>",
+      );
+      const file = await open("pptx", parts);
+      expect(await file.revise("# First\n- Sales\n---\n# Last\n- Fixed")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
     const linked =
       '<a:rPr><a:hlinkClick action="ppaction://hlinkshowjump?jump=nextslide"/></a:rPr>';
     it.each([
@@ -1143,6 +1163,11 @@ describe("WorkMutationService", () => {
       ["misplaced paragraph properties", splitBody("", "<a:pPr/>"), "Sales"],
       ["duplicate run properties", splitBody("<a:rPr/><a:rPr/>"), "Sales"],
       ["a hyperlink", splitBody(linked), "Sales"],
+      [
+        "a paragraph hyperlink",
+        "<a:pPr>" + linked.replaceAll("a:rPr", "a:defRPr") + "</a:pPr>" + splitBody(),
+        "Sales",
+      ],
       ["an extension", splitBody("<a:rPr><a:extLst/></a:rPr>"), "Sales"],
       ["extra run metadata", splitBody().replaceAll("<a:r>", '<a:r custom="1">'), "Sales"],
       ["extra text metadata", splitBody().replaceAll("<a:t>", '<a:t custom="1">'), "Sales"],

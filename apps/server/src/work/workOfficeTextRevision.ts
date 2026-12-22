@@ -104,6 +104,8 @@ function paragraphRuns(
     );
   }
   const runs: TextRun[] = [];
+  const plainDefaults =
+    prefix === "w" || [...officeDescendants(paragraph, "a:defRPr")].every(plainDrawingFormat);
   let offset = 0;
   for (const run of paragraph.children) {
     if (run.name !== prefix + ":r") continue;
@@ -114,7 +116,7 @@ function paragraphRuns(
     );
     const format = runFormat(run, node);
     const end = offset + officeText(node).length;
-    runs.push({ node, start: offset, end, format });
+    runs.push({ node, start: offset, end, format: plainDefaults ? format : undefined });
     offset = end;
   }
   requireOffice(nodes.length === runs.length);
@@ -252,6 +254,13 @@ export function reviseSlides(file: OfficePackage, content: string): void {
     requireOffice(!paths.has(name));
     paths.add(name);
     const slide = file.part(name, "presentationml.slide", "p:sld");
+    // A character animation is indexed into the shape's original text. Even
+    // edits in an earlier paragraph can change what the range points to.
+    const characterTargets = new Set<number>();
+    for (const target of officeDescendants(slide, "p:spTgt")) {
+      if (!officeDescendants(target, "p:charRg").next().done)
+        characterTargets.add(Number(officeAttribute(target, "spid")));
+    }
     const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
     const shapeIds = new Set<number>();
     for (const node of officeDescendants(tree, "p:cNvPr")) {
@@ -283,6 +292,8 @@ export function reviseSlides(file: OfficePackage, content: string): void {
         editParagraph(paragraph, line, edits);
       }
       if (edits.length !== before) {
+        const shapeId = Number(officeAttribute(officeChild(nonVisual, "p:cNvPr"), "id"));
+        requireOffice(!characterTargets.has(shapeId));
         for (const lock of officeDescendants(nonVisual, "a:spLocks"))
           requireOffice(["0", "false"].includes(lock.attributes.get("noTextEdit") ?? "0"));
       }
