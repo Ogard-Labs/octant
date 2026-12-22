@@ -1785,6 +1785,25 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
+In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
+`.pdf` file in Files or following a citation the host places in the same
+authorized folders opens **Document** beside the conversation. **Open in tab**
+uses the same opaque target in a workspace preview. Each view is read-only
+and uses the existing bounded viewers, fidelity notices and permitted native
+handoffs. The host checks content independently of the file extension.
+Opening a file creates no output, Canvas, conversion or external request.
+
+A Work listing or citation binds the reference to the exact approved folder
+addition and the file within it. For Code, `POST /api/preview/code-file`
+accepts a local window's choice only for its active Project, thread and
+checkout. The host uses the same checkout read checks as Files. The token
+also binds the window, checkout root identity and applicable folder addition.
+A matching visible Code preview tab can stand in for its own thread when it
+replaces the conversation. Recheck authority and confinement for each read
+and handoff. Removing and adding the same folder again, rebinding or switching
+checkout cannot silently redirect a reference. Server Projects, paired clients
+and paths outside the approved roots gain no access through this flow.
+
 **Refresh** reopens an open file preview through the host and reads each
 batch against the returned version. Only the same tab, mode, client, host,
 Project, target kind, target ID, opaque reference and Code thread binding
@@ -2082,8 +2101,9 @@ already in a tab needs no repeated line.
 With no file open the editor's place holds one quiet centred line. The tree
 toggle used to stand in a row of the editor's column, and in a pane under 480px
 that column collapsed to the toggle's 40px and stood as an empty gutter left of
-the tree (measured 2026-11-15). A single click on a tree row previews
-the file in the one italic tab that the next single click replaces; a double
+the tree (measured 2026-11-15). Local Office and PDF choices open in Document
+and leave editor tabs intact. For other files a single click on a tree row
+previews the file in the one italic tab that the next single click replaces; a double
 click on the row or the tab, or an edit, keeps the tab. In a tool narrower than
 480px the tree and the editor take turns: the tree fills the pane, and choosing a file closes it. The editor draws no eyebrow and no
 rows of text buttons: Save (only while the buffer is dirty) and Open externally
@@ -2219,14 +2239,16 @@ files, a cited path stays plain text rather than a web address.
 The renderer sends the path as written and the host places it, because only
 the host knows the thread's folders and its own home.
 
-- **Code**: a file inside the checkout opens in the editor at the cited line,
+- **Code**: local Office and PDF files inside the checkout open in Document.
+  Other files inside the checkout open in the editor at the cited line,
   as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
   no line number was cited, with a one-click **Preview / Source** toggle). A
   file elsewhere on the host opens read-only in a tab of its own named by its
   full path, with no Save, edits, or selection to the agent.
 - **Work**: `GET /api/work/files/cited` resolves the path against the Work
   Project's main folder and extra folders first, returning a host-minted opaque
-  preview reference that opens in Work's file preview. A path outside those
+  preview reference. Local Office and PDF files open in Document and other
+  files open in Work's file preview. A path outside those
   folders follows the same host read-only rules as Code and opens read-only in
   Work's Files tool. A server Work Project refuses with an honest notice because
   its files have no local preview.

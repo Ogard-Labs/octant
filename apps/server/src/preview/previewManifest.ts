@@ -43,6 +43,8 @@ export interface ProducePreviewManifestInput {
   readonly projectId: ProjectId;
   readonly record: PreviewTargetRecord;
   readonly budget: PreviewBudget;
+  readonly confinedRead?: Buffer | { readonly oversized: number };
+  readonly boundCodeThreadId?: import("@octant/contracts").CodeThreadId;
 }
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
@@ -64,33 +66,40 @@ export function producePreviewManifest(input: ProducePreviewManifestInput): Prev
     kind: record.kind,
     opaqueRef: record.opaqueRef,
     displayName: basename(record.relativePath),
+    ...(input.boundCodeThreadId === undefined
+      ? {}
+      : { boundCodeThreadId: input.boundCodeThreadId }),
   });
 
-  // P1: resolve the confined canonical path BEFORE any filesystem side
-  // effect. A symlink or traversal that escapes the root must surface as
-  // containment-violation without reading a single byte of the target.
-  const confined = resolveConfinedPath(projectRoot, record.relativePath);
-  if (!confined.ok) return confined;
-
-  // P2: stat before read so a file exceeding the byte-size budget is
-  // rejected without materializing its full content in memory.
-  let size: number;
-  try {
-    size = statSync(confined.absolutePath).size;
-  } catch {
-    return { ok: false, code: "unavailable" };
+  let bytes = input.confinedRead;
+  if (bytes !== undefined && !Buffer.isBuffer(bytes)) {
+    return { ok: false, code: "too-large", byteSize: bytes.oversized, limit: budget.maxByteSize };
   }
-  if (size > budget.maxByteSize) {
-    return { ok: false, code: "too-large", byteSize: size, limit: budget.maxByteSize };
-  }
+  if (bytes === undefined) {
+    // P1: resolve the confined canonical path BEFORE any filesystem side
+    // effect. A symlink or traversal that escapes the root must surface as
+    // containment-violation without reading a single byte of the target.
+    const confined = resolveConfinedPath(projectRoot, record.relativePath);
+    if (!confined.ok) return confined;
 
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(confined.absolutePath);
-  } catch {
-    return { ok: false, code: "unavailable" };
-  }
+    // P2: stat before read so a file exceeding the byte-size budget is
+    // rejected without materializing its full content in memory.
+    let size: number;
+    try {
+      size = statSync(confined.absolutePath).size;
+    } catch {
+      return { ok: false, code: "unavailable" };
+    }
+    if (size > budget.maxByteSize) {
+      return { ok: false, code: "too-large", byteSize: size, limit: budget.maxByteSize };
+    }
 
+    try {
+      bytes = readFileSync(confined.absolutePath);
+    } catch {
+      return { ok: false, code: "unavailable" };
+    }
+  }
   // P2: supply a non-empty declared media type so the unsupported branch
   // never produces an empty sniffedMediaType that decodePreviewManifest
   // would reject.

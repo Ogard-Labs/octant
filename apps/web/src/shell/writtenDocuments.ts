@@ -1,3 +1,34 @@
+import type { CodeRelativePath, PreviewTarget, ProjectSummary } from "@octant/contracts";
+
+/** Invalidate a visible file immediately when the host reports a new binding. */
+export function localDocumentBinding(project: ProjectSummary | undefined) {
+  return project && project.type !== "chat"
+    ? [project.bindingRevisionId, project.workingFolders?.map((folder) => folder.id)]
+    : undefined;
+}
+
+/** A person's explicit file choice. It never enters the thread's written outputs. */
+export interface LocalDocument {
+  readonly target: PreviewTarget;
+  readonly origin: string;
+  readonly checkoutPath?: CodeRelativePath;
+}
+
+export function isLocalDocumentPath(path: string): boolean {
+  return /[^/]\.(docx|xlsx|pptx|pdf)$/i.test(path);
+}
+
+/** Keep only recent opaque choices, scoped by the shell to one pane and binding. */
+export function selectLocalDocument(
+  choices: ReadonlyArray<LocalDocument>,
+  selected: LocalDocument,
+): ReadonlyArray<LocalDocument> {
+  return [
+    selected,
+    ...choices.filter((choice) => choice.target.targetId !== selected.target.targetId),
+  ].slice(0, 8);
+}
+
 /**
  * Documents an agent turn wrote for a thread, and which of them the dock has
  * already shown.

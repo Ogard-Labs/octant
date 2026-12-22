@@ -1,3 +1,4 @@
+import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import "../styles/files-viewer.css";
@@ -76,6 +77,7 @@ export interface CodeFilesViewerProps {
    * Absent where there is no workspace to open it in (a paired browser).
    */
   readonly onOpenInMainArea?: (path: CodeRelativePath) => void;
+  readonly onOpenDocument?: (path: CodeRelativePath, signal: AbortSignal) => Promise<void>;
   /**
    * Shows every file without edits or Save: a paired device reads the
    * thread's files, and the host keeps edits to its own windows.
@@ -115,6 +117,17 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     if (width > 0 && width < NARROW_PANE_PX) setTreeOpen(false);
   }, []);
 
+  const documentRequest = useRef<AbortController | undefined>(undefined);
+  const documentOpener = useRef(props.onOpenDocument);
+  documentOpener.current =
+    props.view?.checkout.kind === "remote-root" || props.readOnly
+      ? undefined
+      : props.onOpenDocument;
+  useEffect(
+    () => () => documentRequest.current?.abort(),
+    [props.explorer.threadId, props.explorer.checkoutId],
+  );
+
   const open = useCallback(
     (
       path: CodeRelativePath,
@@ -122,6 +135,17 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       fromTree = false,
       defaultView?: "preview" | "source",
     ) => {
+      documentRequest.current?.abort();
+      if (documentOpener.current && isLocalDocumentPath(path)) {
+        const controller = new AbortController();
+        documentRequest.current = controller;
+        setCiteNotice(undefined);
+        void documentOpener.current(path, controller.signal).catch(() => {
+          if (!controller.signal.aborted)
+            setCiteNotice("This document is unavailable. Refresh Files and try again.");
+        });
+        return;
+      }
       setFiles((current) => {
         const existing = current.find((file) => file.path === path);
         if (existing !== undefined) {
@@ -221,6 +245,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const requested = props.requestedFile;
   useEffect(() => {
     if (requested === undefined) return;
+    documentRequest.current?.abort();
     const { client, view } = citeScope.current;
     const cited = requested.file;
     if (view === undefined) return;

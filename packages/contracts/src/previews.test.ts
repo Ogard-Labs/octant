@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decodePreviewCancelReply,
+  decodePreviewCodeFileRequest,
   decodePreviewCancelRequest,
   decodePreviewChunksReply,
   decodePreviewChunksRequest,
@@ -806,4 +807,19 @@ describe("PreviewHandoffReply", () => {
       decodePreviewHandoffReply({ kind: "done", handoffKind: "open-external", path: "/x" }),
     ).toThrow();
   });
+});
+
+it("accepts a Code file choice only with a thread, checkout and valid Project file name", () => {
+  const choice = {
+    threadId: ids.target,
+    checkoutId: ids.host,
+    projectId: ids.project,
+    relativePath: "docs/report.pdf",
+  };
+  expect(decodePreviewCodeFileRequest(choice)).toEqual(choice);
+  expect(() => decodePreviewCodeFileRequest({ ...choice, checkoutId: undefined })).toThrow();
+  expect(() =>
+    decodePreviewCodeFileRequest({ ...choice, relativePath: "../report.pdf" }),
+  ).toThrow();
+  expect(() => decodePreviewCodeFileRequest({ ...choice, root: "/repo" })).toThrow();
 });

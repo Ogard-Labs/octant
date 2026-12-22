@@ -1,3 +1,4 @@
+import type { WindowId } from "@octant/contracts";
 import { editPreviewText } from "./previewTextEditor";
 import type { PreviewTextRequest, PreviewTextReply } from "@octant/contracts/previews";
 import { randomUUID } from "node:crypto";
@@ -26,7 +27,6 @@ import {
   type PreviewSourceVersion,
   type PreviewTarget,
   type PreviewTargetId,
-  type PreviewTargetKind,
 } from "@octant/contracts/previews";
 import {
   authorizePreviewHandoff,
@@ -97,6 +97,7 @@ export interface PreviewAuthorityContext {
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
   readonly activeThreadId?: CodeThreadId;
+  readonly localWindowId?: WindowId;
   readonly posture: PreviewPosture;
 }
 
@@ -137,21 +138,23 @@ export type PreviewHandoffPrincipalKind = "local-window" | "remote-device";
  * revoked window cannot probe target existence.
  */
 export interface PreviewTargetResolver {
-  resolve(input: {
-    readonly projectId: ProjectId;
-    readonly opaqueRef: string;
-    readonly kind: PreviewTargetKind;
-  }): Promise<
+  resolve(
+    input: PreviewTarget,
+    localWindowId: WindowId | undefined,
+    maximumBytes: number,
+  ): Promise<
     | {
         readonly ok: true;
         readonly relativePath: string;
         readonly displayName: string;
         /**
-         * The Project's extra folder `relativePath` is relative to. Absent
-         * means the Project's main folder. The resolver has already placed
-         * the path inside one of the Project's current extra folders.
+         * The host-authorized folder or checkout for this relative path.
+         * Absent means the Project's main folder.
          */
         readonly folder?: string;
+        /** Code bytes come from the checked checkout handle, never a second path open. */
+        readonly confinedRead?: Buffer | { readonly oversized: number };
+        readonly current?: () => boolean;
       }
     | { readonly ok: false; readonly code: "not-found" }
   >;
@@ -240,7 +243,7 @@ export class PreviewService {
       authorizePreviewTarget(this.#authorityInput(authority, request.target)) === "deny"
     )
       return { kind: "unauthorized" };
-    const resolution = await this.#resolveTarget(request.target);
+    const resolution = await this.#resolveTarget(request.target, authority);
     const root = await this.#projectRootResolver.resolve(request.target.projectId);
     if (!resolution.ok || !root.ok) return { kind: "unavailable" };
     const sourceRoot = resolution.folder ?? root.canonicalRoot;
@@ -252,7 +255,7 @@ export class PreviewService {
       request,
       current: async () => {
         if (!(await input.current())) return false;
-        const latest = await this.#resolveTarget(request.target);
+        const latest = await this.#resolveTarget(request.target, authority);
         const latestRoot = await this.#projectRootResolver.resolve(request.target.projectId);
         if (
           !latest.ok ||
@@ -279,12 +282,13 @@ export class PreviewService {
     if (authorizePreviewTarget(this.#authorityInput(input.authority, input.target)) === "deny") {
       return this.#unauthorized(input.target.targetId);
     }
-    const resolution = await this.#resolveTarget(input.target);
+    const resolution = await this.#resolveTarget(input.target, input.authority);
     if (!resolution.ok) return this.#unauthorized(input.target.targetId);
 
     const root = await this.#projectRootResolver.resolve(input.target.projectId);
     if (!root.ok) return this.#unavailable(input.target);
 
+    if (resolution.current?.() === false) return this.#unauthorized(input.target.targetId);
     const manifest = producePreviewManifest({
       projectRoot: resolution.folder ?? root.canonicalRoot,
       hostId: this.#hostId,
@@ -295,6 +299,10 @@ export class PreviewService {
         opaqueRef: input.target.opaqueRef,
         relativePath: resolution.relativePath,
       },
+      ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
+      ...(input.target.boundCodeThreadId === undefined
+        ? {}
+        : { boundCodeThreadId: input.target.boundCodeThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -307,7 +315,7 @@ export class PreviewService {
           target: input.target,
           byteSize: manifest.byteSize,
           limit: manifest.limit,
-          canOpenExternally: true,
+          canOpenExternally: input.authority.posture !== "plan",
         });
       }
       return this.#unavailable(input.target);
@@ -360,7 +368,7 @@ export class PreviewService {
     if (authorizePreviewTarget(this.#authorityInput(input.authority, input.target)) === "deny") {
       return this.#unauthorizedChunks(input.target.targetId);
     }
-    const resolution = await this.#resolveTarget(input.target);
+    const resolution = await this.#resolveTarget(input.target, input.authority);
     if (!resolution.ok) return this.#unauthorizedChunks(input.target.targetId);
 
     const root = await this.#projectRootResolver.resolve(input.target.projectId);
@@ -379,15 +387,19 @@ export class PreviewService {
 
     const controller = this.#registerInFlight(input.target.targetId, input.signal);
     try {
-      return await this.#produceChunks({
+      const reply = await this.#produceChunks({
         target: input.target,
         sourceVersion: input.sourceVersion,
         afterSequence: input.afterSequence,
         ...(input.maxChunks === undefined ? {} : { maxChunks: input.maxChunks }),
         absolutePath: confined.absolutePath,
+        ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
         displayName: resolution.displayName,
         controller,
       });
+      return resolution.current?.() === false
+        ? this.#unauthorizedChunks(input.target.targetId)
+        : reply;
     } finally {
       this.#unregisterInFlight(input.target.targetId, controller);
     }
@@ -436,7 +448,7 @@ export class PreviewService {
     ) {
       return this.#handoffUnauthorized(input.target.targetId);
     }
-    const resolution = await this.#resolveTarget(input.target);
+    const resolution = await this.#resolveTarget(input.target, input.authority);
     if (!resolution.ok) return this.#handoffUnauthorized(input.target.targetId);
 
     const root = await this.#projectRootResolver.resolve(input.target.projectId);
@@ -452,6 +464,7 @@ export class PreviewService {
       }
       return this.#handoffUnavailable(input.target);
     }
+    if (resolution.current?.() === false) return this.#handoffUnauthorized(input.target.targetId);
     if (input.signal?.aborted) return this.#handoffFailed("cancelled");
 
     // Re-check the effective visible capability for the requested kind before
@@ -469,6 +482,10 @@ export class PreviewService {
         opaqueRef: input.target.opaqueRef,
         relativePath: resolution.relativePath,
       },
+      ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
+      ...(input.target.boundCodeThreadId === undefined
+        ? {}
+        : { boundCodeThreadId: input.target.boundCodeThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -527,12 +544,8 @@ export class PreviewService {
     };
   }
 
-  async #resolveTarget(target: PreviewTarget) {
-    return this.#targetResolver.resolve({
-      projectId: target.projectId,
-      opaqueRef: target.opaqueRef,
-      kind: target.kind,
-    });
+  async #resolveTarget(target: PreviewTarget, authority: PreviewAuthorityContext) {
+    return this.#targetResolver.resolve(target, authority.localWindowId, this.#budget.maxByteSize);
   }
 
   #registerInFlight(targetId: PreviewTargetId, signal: AbortSignal | undefined): AbortController {
@@ -561,28 +574,30 @@ export class PreviewService {
     readonly absolutePath: string;
     readonly displayName: string;
     readonly controller: AbortController;
+    readonly confinedRead?: Buffer | { readonly oversized: number };
   }): Promise<PreviewChunksReply> {
-    let size: number;
-    try {
-      size = (await stat(input.absolutePath)).size;
-    } catch {
-      return this.#unavailableChunks(input.target);
+    let bytes = input.confinedRead;
+    if (!Buffer.isBuffer(bytes)) {
+      let size: number;
+      try {
+        size = bytes?.oversized ?? (await stat(input.absolutePath)).size;
+      } catch {
+        return this.#unavailableChunks(input.target);
+      }
+      if (bytes !== undefined || size > this.#budget.maxByteSize) {
+        return decodePreviewChunksReply({
+          kind: "failed",
+          target: input.target,
+          reason: "read-failed",
+          message: "Preview source exceeds the read budget.",
+        });
+      }
+      try {
+        bytes = await readFile(input.absolutePath);
+      } catch {
+        return this.#unavailableChunks(input.target);
+      }
     }
-    if (size > this.#budget.maxByteSize) {
-      return decodePreviewChunksReply({
-        kind: "failed",
-        target: input.target,
-        reason: "read-failed",
-        message: "Preview source exceeds the read budget.",
-      });
-    }
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(input.absolutePath);
-    } catch {
-      return this.#unavailableChunks(input.target);
-    }
-
     const sniffed = sniffPreviewKind(bytes, input.displayName, "application/octet-stream", {
       maxSniffBytes: this.#budget.maxSniffBytes,
       maxByteSize: this.#budget.maxByteSize,

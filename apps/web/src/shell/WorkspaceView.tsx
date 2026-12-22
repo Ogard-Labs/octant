@@ -1,4 +1,5 @@
 import "../styles/project-conversation.css";
+import { isLocalDocumentPath, localDocumentBinding } from "./writtenDocuments";
 import {
   rememberProjectDestination,
   type CodeProjectDestination,
@@ -3310,9 +3311,16 @@ function renderNonCodeTab(
     );
   }
   if (tab.kind === "preview") {
+    const key =
+      tab.targetKind === "file" && isLocalDocumentPath(tab.displayName)
+        ? JSON.stringify([
+            tab.id,
+            localDocumentBinding(props.projects.find((project) => project.id === tab.projectId)),
+          ])
+        : tab.id;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading preview" />}>
-        <PreviewWorkspaceTab key={tab.id} tab={tab} client={props.previewClient} />
+        <PreviewWorkspaceTab key={key} tab={tab} client={props.previewClient} />
       </Suspense>
     );
   }

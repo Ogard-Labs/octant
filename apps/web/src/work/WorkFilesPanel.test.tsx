@@ -113,6 +113,39 @@ describe("WorkFilesPanel", () => {
     expect(within(folder).getByText("Folder")).toBeVisible();
   });
 
+  it("opens same-named local documents beside the thread with the chosen host reference", async () => {
+    const onOpenFile = vi.fn();
+    const onOpenDocument = vi.fn();
+    const user = userEvent.setup();
+    const entries = ["drafts/plan.docx", "/extra/finals/plan.docx"].map((path, index) => ({
+      kind: "file",
+      byteLength: 5,
+      origin: "untouched",
+      path,
+      preview: { targetId: "target-" + index, opaqueRef: "ref-" + index },
+    }));
+    const client = {
+      list: vi.fn().mockResolvedValue({
+        status: "listed",
+        listing: { entries, projectId, threadId, previewHostId: "host" },
+      }),
+    };
+    render(<WorkFilesPanel {...{ client, projectId, threadId, onOpenDocument, onOpenFile }} />);
+    await user.click((await screen.findAllByRole("button", { name: /plan.docx/ }))[1]!);
+    expect(onOpenDocument).toHaveBeenCalledWith(
+      {
+        kind: "file",
+        targetId: "target-1",
+        opaqueRef: "ref-1",
+        projectId,
+        hostId: "host",
+        displayName: "plan.docx",
+      },
+      "finals",
+    );
+    expect(onOpenFile).not.toHaveBeenCalled();
+  });
+
   it("opens a listed file through the target the host minted for it", async () => {
     const onOpenFile = vi.fn();
     const user = userEvent.setup();

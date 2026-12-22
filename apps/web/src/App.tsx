@@ -699,6 +699,9 @@ import {
   noteExistingDocuments,
   noteWrittenDocument,
   showWrittenDocument,
+  type LocalDocument,
+  localDocumentBinding,
+  selectLocalDocument,
   type WrittenDocument,
   type WrittenDocumentOffers,
 } from "./shell/writtenDocuments";
@@ -4826,6 +4829,23 @@ function LaunchedShell(
           },
     [activeMode, dockCheckoutId, dockThreadId],
   );
+  const documentProject = projectController.projects.find(
+    (project) => project.id === activeProjectId,
+  );
+  const documentScope = JSON.stringify([
+    activePaneId,
+    dockThreadKey,
+    activeProjectId,
+    dockCheckoutId,
+    activePaneSurface && "hostId" in activePaneSurface ? activePaneSurface.hostId : undefined,
+    localDocumentBinding(documentProject),
+  ]);
+  const [selectedDocuments, setSelectedDocuments] = useState<{
+    readonly scope: string;
+    readonly choices: ReadonlyArray<LocalDocument>;
+  }>();
+  const localDocuments =
+    selectedDocuments?.scope === documentScope ? selectedDocuments.choices : undefined;
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
@@ -4835,7 +4855,8 @@ function LaunchedShell(
       appleProjects[0]?.projectPath !== undefined && appleToolchainClient !== undefined,
     hasWrittenDocument:
       dockThreadKey !== undefined &&
-      writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file",
+      (localDocuments !== undefined ||
+        writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file"),
     mode: activeMode,
     planClient,
     ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
@@ -4942,6 +4963,7 @@ function LaunchedShell(
     if (next === offers) return;
     setWrittenDocumentsByThread((current) => new Map(current).set(key, next));
     if (!open) return;
+    setSelectedDocuments(undefined);
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
@@ -5141,8 +5163,30 @@ function LaunchedShell(
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "artifacts"));
     setDockVisible(true);
   }
+  function openLocalDocument(scope: string, document: LocalDocument) {
+    if (
+      scope !== documentScope ||
+      dockThreadKey === undefined ||
+      document.target.projectId !== activeProjectId ||
+      (activeMode === "code"
+        ? document.target.boundCodeThreadId !== activeCodeThreadId || dockServerCheckout
+        : activeMode !== "work" ||
+          document.target.boundCodeThreadId !== undefined ||
+          dockServerWork)
+    )
+      return;
+    setSelectedDocuments((current) => ({
+      scope,
+      choices: selectLocalDocument(current?.scope === scope ? current.choices : [], document),
+    }));
+    setRequestedCitedFile((request) =>
+      request?.threadKey === dockThreadKey ? undefined : request,
+    );
+    openDockTab("document");
+  }
   /** The person picked one of the dock thread's outputs: its tool opens on it. */
   function openWrittenDocument(document: WrittenDocument): void {
+    if (document.kind === "file") setSelectedDocuments(undefined);
     if (dockThreadKey === undefined) return;
     const key = dockThreadKey;
     setWrittenDocumentsByThread((current) =>
@@ -8363,6 +8407,7 @@ function LaunchedShell(
       openThreadBrowserPage,
       openWorkThread: controller.openWorkThread,
       openWrittenDocument,
+      openLocalDocument,
       persistBottomPanelPresentation,
       pinChatThreadInPane,
       pinCodeThread: codeController.pinThread,
@@ -13383,6 +13428,8 @@ function LaunchedShell(
                     serverUrl={props.launch.serverUrl}
                     windowCapability={props.projectWindowCapability}
                     writtenDocumentsByThread={writtenDocumentsByThread}
+                    documentScope={documentScope}
+                    {...(localDocuments === undefined ? {} : { localDocuments })}
                   />
                 </TabActivationProvider>
               </ThreadNotesProvider>

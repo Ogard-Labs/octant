@@ -50,7 +50,7 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { ReviewActionOutcome } from "../review/ReviewPage";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
 import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
-import type { WrittenDocument } from "../shell/writtenDocuments";
+import type { LocalDocument, WrittenDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
@@ -310,6 +310,7 @@ export type ShellActions = {
   /** Shows one page of a thread's Browser in the side panel, as its picture-in-picture card asks. */
   readonly openThreadBrowserPage: NonNullable<WorkspaceViewProps["onOpenThreadBrowserPage"]>;
   readonly openWorkThread: ShellController["openWorkThread"];
+  readonly openLocalDocument: (scope: string, document: LocalDocument) => void;
   /** Opens one of the dock thread's outputs in the tool that shows it. */
   readonly openWrittenDocument: (document: WrittenDocument) => void;
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];

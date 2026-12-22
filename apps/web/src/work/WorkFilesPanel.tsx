@@ -1,4 +1,6 @@
 import "../styles/files-viewer.css";
+import type { PreviewTarget } from "@octant/contracts/previews";
+import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { useDockBarControls, useDockBarLead } from "../shell/dockBarControls";
 import type {
   PreviewHostId,
@@ -58,6 +60,7 @@ export interface WorkFilesPanelProps {
   readonly windowCapability?: string | undefined;
   /** Absent on a surface that cannot open a preview; rows then stay read-only. */
   readonly onOpenFile?: (request: WorkFileOpenRequest) => void;
+  readonly onOpenDocument?: (target: PreviewTarget, origin: string) => void;
   /** A file a reply cited; a new object asks the host to open it again. */
   readonly requestedFile?: { readonly file: CitedFile };
 }
@@ -149,7 +152,18 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
   const refresh = useCallback(() => setReloadKey((current) => current + 1), []);
 
-  const onOpenFile = props.onOpenFile;
+  const { onOpenFile, onOpenDocument } = props;
+  const openChoice = useCallback(
+    (request: WorkFileOpenRequest, path: string) => {
+      if (onOpenDocument !== undefined && isLocalDocumentPath(path)) {
+        onOpenDocument(
+          { ...request, kind: "file" },
+          pathBasename(pathParent(path)) || "Main folder",
+        );
+      } else onOpenFile?.(request);
+    },
+    [onOpenDocument, onOpenFile],
+  );
   const hostFilesRef = useRef(hostFiles);
   hostFilesRef.current = hostFiles;
   const activeHostRef = useRef(activeHost);
@@ -166,14 +180,14 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
   const citeScope = useRef({
     client,
-    onOpenFile,
+    onOpenFile: onOpenFile === undefined ? undefined : openChoice,
     projectId,
     serverLocation: props.serverLocation,
     threadId: props.threadId,
   });
   citeScope.current = {
     client,
-    onOpenFile,
+    onOpenFile: onOpenFile === undefined ? undefined : openChoice,
     projectId,
     serverLocation: props.serverLocation,
     threadId: props.threadId,
@@ -226,13 +240,16 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
             return;
           }
           setActiveHost(undefined);
-          openProjectFile({
-            targetId: answer.preview.targetId,
-            opaqueRef: answer.preview.opaqueRef,
-            hostId: answer.previewHostId,
-            projectId: activeProjectId,
-            displayName: pathBasename(answer.path),
-          });
+          openProjectFile(
+            {
+              targetId: answer.preview.targetId,
+              opaqueRef: answer.preview.opaqueRef,
+              hostId: answer.previewHostId,
+              projectId: activeProjectId,
+              displayName: pathBasename(answer.path),
+            },
+            answer.path,
+          );
           return;
         }
         if (answer.status === "refused") {
@@ -265,15 +282,18 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
     }
     return (entry: FileEntry) => {
       if (entry.preview === undefined) return;
-      onOpenFile({
-        targetId: entry.preview.targetId,
-        opaqueRef: entry.preview.opaqueRef,
-        hostId: previewHostId,
-        projectId,
-        displayName: pathBasename(entry.path),
-      });
+      openChoice(
+        {
+          targetId: entry.preview.targetId,
+          opaqueRef: entry.preview.opaqueRef,
+          hostId: previewHostId,
+          projectId,
+          displayName: pathBasename(entry.path),
+        },
+        entry.path,
+      );
     };
-  }, [onOpenFile, previewHostId, projectId, props.serverLocation]);
+  }, [onOpenFile, openChoice, previewHostId, projectId, props.serverLocation]);
 
   const authored = entries.filter(
     (entry): entry is FileEntry => entry.kind === "file" && entry.origin === "authored",

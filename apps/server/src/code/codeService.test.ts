@@ -8774,6 +8774,42 @@ describe("CodeService.openCitedFile", () => {
 });
 
 describe("CodeService.readFile", () => {
+  it("places a preview only in the live local checkout of the requested thread and Project", async () => {
+    const fixture = serviceFixture();
+    const relativePath = decodeCodeRelativePath("draft.docx");
+    const choice = {
+      threadId: ids.thread,
+      projectId: ids.project,
+      checkoutId: checkout.id,
+      relativePath,
+    };
+    let live = true;
+    const root = {
+      fileId: ids.file,
+      rootPath: "/checkout",
+      rootIdentity: { device: "1", inode: "3" },
+      current: () => live,
+    };
+    fixture.roots.resolve.mockResolvedValue(root);
+    const resolved = await fixture.service.resolvePreviewFile(ids.window, choice);
+    expect(resolved).toMatchObject({ folder: "/checkout", relativePath });
+    expect(
+      await fixture.service.resolvePreviewFile(ids.window, {
+        ...choice,
+        projectId: ids.unauthorizedProject,
+      }),
+    ).toBeUndefined();
+    expect(
+      await fixture.service.resolvePreviewFile(ids.window, {
+        ...choice,
+        checkoutId: decodeCodeCheckoutId(randomUUID()),
+      }),
+    ).toBeUndefined();
+    live = false;
+    expect(resolved?.current()).toBe(false);
+    expect(await fixture.service.resolvePreviewFile(ids.window, choice)).toBeUndefined();
+  });
+
   it("reads a listed file on a host with no file helper, where the editor open fails", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-code-read-")));
     try {

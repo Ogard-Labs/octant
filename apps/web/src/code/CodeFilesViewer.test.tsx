@@ -150,6 +150,7 @@ const listing = {
       file("logo.png", 4),
       file("data.bin", 5),
       file("src/a.ts", 6),
+      file("brief.PDF", 7),
     ],
     truncated: false,
     observedAt: "2026-08-14T08:00:00.000Z",
@@ -160,6 +161,7 @@ function mount(
   options: {
     readonly status?: ReadonlyArray<unknown>;
     readonly listingFails?: boolean;
+    readonly onOpenDocument?: CodeFilesViewerProps["onOpenDocument"];
     readonly hostBridge?: CodeFilesViewerProps["hostBridge"];
     readonly checkoutKind?: "worktree" | "remote-root";
     readonly pendingDraft?: string;
@@ -215,6 +217,9 @@ function mount(
           } as never,
         }}
         {...(options.hostBridge === undefined ? {} : { hostBridge: options.hostBridge })}
+        {...(options.onOpenDocument === undefined
+          ? {}
+          : { onOpenDocument: options.onOpenDocument })}
         filesCloseScope={scope}
         onOpenInMainArea={onOpenInMainArea}
         {...(options.readOnly === true ? { readOnly: true } : {})}
@@ -230,6 +235,17 @@ function mount(
 const tabNames = () => screen.queryAllByRole("tab").map((tab) => tab.textContent);
 
 describe("CodeFilesViewer", () => {
+  it("hands explicit local Office and PDF choices to Document and preserves the source editor", async () => {
+    const user = userEvent.setup();
+    const onOpenDocument = vi.fn(async () => undefined);
+    mount({ onOpenDocument });
+    await user.click(await screen.findByRole("treeitem", { name: "notes.md" }));
+    expect(await screen.findByRole("region", { name: "Code editor for notes.md" })).toBeVisible();
+    await user.click(screen.getByRole("treeitem", { name: "brief.PDF" }));
+    expect(onOpenDocument).toHaveBeenCalledExactlyOnceWith("brief.PDF", expect.any(AbortSignal));
+    expect(tabNames()).toEqual(["notes.md, preview"]);
+  });
+
   it("opens a cited file in the checkout as an editor tab at the line the reply named", async () => {
     const openCitedFile = vi.fn(async () => ({ status: "checkout", relativePath: "b.ts" }));
     mount({ openCitedFile, requestedFile: { file: { path: "/work/repo/b.ts", line: 12 } } });

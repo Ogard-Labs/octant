@@ -394,7 +394,8 @@ describe("Work cited-file routes", () => {
         type: "work",
         lifecycle: "active",
         binding: { canonicalRoot: mainRoot },
-        extraFolders: [{ canonicalRoot: extraRoot }],
+        bindingHistory: [{ revisionId: "00000000-0000-4000-8000-0000000000b1" }],
+        extraFolders: [{ canonicalRoot: extraRoot, addedAt: "2026-12-11T00:00:00.000Z" }],
       };
       const store = new WindowAuthorityStore();
       store.register({ windowId, capability, now: 0 });
@@ -427,9 +428,13 @@ describe("Work cited-file routes", () => {
         previewHostId,
       });
       if (mainEnv.result.status !== "project-file") throw new Error("expected project-file");
-      expect(previewRefs.resolve(projectId as never, mainEnv.result.preview.opaqueRef)).toBe(
-        "notes/plan.md",
-      );
+      expect(
+        previewRefs.lookup({
+          ...mainEnv.result.preview,
+          projectId: projectId as never,
+          hostId: previewHostId,
+        })?.relativePath,
+      ).toBe("notes/plan.md");
 
       // Inside extra folder -> opaque preview ref
       const extraRes = await handler(authorized(citedUrl(join(extraRoot, "brief.md"))));
@@ -606,9 +611,13 @@ describe("Work cited-file routes", () => {
         previewHostId,
       });
       if (envelope.result.status !== "project-file") throw new Error("expected project-file");
-      expect(previewRefs.resolve(projectId as never, envelope.result.preview.opaqueRef)).toBe(
-        join(extraRoot, "notes.md"),
-      );
+      expect(
+        previewRefs.lookup({
+          ...envelope.result.preview,
+          projectId: projectId as never,
+          hostId: previewHostId,
+        })?.relativePath,
+      ).toBe("notes.md");
     } finally {
       await rm(base, { recursive: true, force: true });
     }

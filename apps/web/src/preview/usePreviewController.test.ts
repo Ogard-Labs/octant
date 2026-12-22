@@ -456,6 +456,8 @@ describe("usePreviewController", () => {
     });
     expect(result.current.handoffMessage).toBe("Octant could not complete the preview handoff.");
     expect(result.current.handoffMessage).not.toMatch(/\//);
+    expect(result.current.model.status).toBe("unauthorized");
+    expect(result.current.model.chunks).toEqual([]);
   });
 
   it("cancels an in-flight handoff and ignores superseded completion", async () => {

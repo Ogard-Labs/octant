@@ -26,6 +26,11 @@ function folders(project: BoundProject) {
     ),
   }));
 }
+/** Identity of this exact root addition, including the Project binding revision. */
+export function approvedWorkingFolderId(project: BoundProject, root: string) {
+  return folders(project).find((folder) => folder.root === root)?.id;
+}
+
 export function approvedWorkingFolderChoices(
   project: BoundProject,
 ): ReadonlyArray<ApprovedWorkingFolder> {
