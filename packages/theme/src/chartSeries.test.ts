@@ -3,10 +3,11 @@ import { CHART_SERIES_HUES, chartSeriesColors } from "./chartSeries";
 import { contrastRatio, hexToOklch } from "./color";
 import { getDefaultToken } from "./tokens";
 
-const hueDistance = (a: number, b: number): number => {
-  const distance = Math.abs(a - b) % 360;
-  return distance > 180 ? 360 - distance : distance;
-};
+/**
+ * The amber and yellow band of the hue circle (oklch degrees), the same band
+ * a Project's mark never takes, because amber means something is held.
+ */
+const AMBER_BAND = { from: 50, to: 120 } as const;
 
 describe("chart series", () => {
   it("assigns six hues in a fixed order, blue then orange first", () => {
@@ -32,13 +33,14 @@ describe("chart series", () => {
     },
   );
 
-  it.each(["light", "dark"] as const)(
-    "keeps every %s series clear of the warning tone's amber",
-    (mode) => {
-      const warning = hexToOklch(getDefaultToken("warning-border", mode)).h;
-      for (const color of chartSeriesColors(mode)) {
-        expect(hueDistance(hexToOklch(color).h, warning)).toBeGreaterThanOrEqual(25);
-      }
-    },
-  );
+  it.each(["light", "dark"] as const)("draws no %s series in amber or yellow", (mode) => {
+    // The band holds the warning tone itself, so a series never reads as one.
+    const warning = hexToOklch(getDefaultToken("warning-border", mode)).h;
+    expect(warning).toBeGreaterThan(AMBER_BAND.from);
+    expect(warning).toBeLessThan(AMBER_BAND.to);
+    for (const color of chartSeriesColors(mode)) {
+      const { h } = hexToOklch(color);
+      expect(h < AMBER_BAND.from || h > AMBER_BAND.to, `${color} at ${String(h)}°`).toBe(true);
+    }
+  });
 });

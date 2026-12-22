@@ -2032,6 +2032,24 @@ describe("design frame pages", () => {
     expect(page).toContain("/* url(octant-asset:hero) */");
   });
 
+  test("draws a design's chart series in the app's colours, blue first, and none in amber", () => {
+    const page = renderDesignFramePage(
+      design({
+        schemaVersion: 30,
+        theme: "workspace",
+        frames: [{ frameId: "home", title: "Home", html: "<p>Sales</p>" }],
+      }) as never,
+      [],
+      () => "",
+    );
+    // Light, then dark under the scheme query.
+    expect(page).toContain("--oct-series-1: #1e5fae;");
+    expect(page).toContain("--oct-series-2: #b2511e;");
+    expect(page).toContain("--oct-series-1: #74b0f3;");
+    expect(page).toContain("--oct-series-2: #ee8f63;");
+    expect(page).not.toMatch(/--oct-series-\d: (?:#a86400|#e0a23c);/);
+  });
+
   test("draws a share's look from its own stylesheet, its faces from this service, and its themed frames in it", async () => {
     start();
     const look = canvasLookDesignSystem("editorial", "dark")?.brand ?? {};

@@ -39,6 +39,7 @@ export {
 } from "@octant/contracts/canvas-public-share";
 export {
   DESIGN_FRAME_KIT,
+  defaultWorkspaceFrameTheme,
   designBrandDeclarations,
   designBrandScheme,
   designBrandStyleTags,
