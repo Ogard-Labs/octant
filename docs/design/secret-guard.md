@@ -407,9 +407,10 @@ the preview shows the original comparison.
 - Scan each complete side of the available Git comparison before selecting
   hunks, highlighting replacements or virtualizing rows. Keep line breaks
   through multiline matches. Hide shared context on both sides if either
-  side identifies it as sensitive. Raw pull request diffs use the complete
-  available text before highlighting. Truncated evidence may omit context
-  needed for detection.
+  side identifies it as sensitive. For raw pull request diffs, scan both
+  the full patch and each reconstructed side before highlighting. A removed
+  delimiter cannot end a multiline match on the added side. Truncated
+  evidence may omit context needed for detection.
 - Keep the original evidence, paths, line numbers, quoted source and hunk
   identities for review operations. The read-only side-by-side editor compares
   display copies, so changes between two masked values can look identical.

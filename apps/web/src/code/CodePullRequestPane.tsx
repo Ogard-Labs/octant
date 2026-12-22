@@ -392,7 +392,7 @@ function EvidenceBlock(props: {
   if (props.state.text.trim().length === 0) return <p role="status">{props.empty}</p>;
   return props.pre === true ? (
     <div className="code-pr-review__diff">
-      <CodeBlock code={display.side(props.state.text)} language="diff" />
+      <CodeBlock code={display.patch(props.state.text)} language="diff" />
     </div>
   ) : (
     <p className="code-pr-review__description">{props.state.text}</p>

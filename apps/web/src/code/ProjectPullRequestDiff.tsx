@@ -111,7 +111,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
         </p>
       ) : files.length === 0 ? (
         <div className="code-pr-review__diff">
-          <CodeBlock code={display.side(props.diff)} language="diff" />
+          <CodeBlock code={display.patch(props.diff)} language="diff" />
         </div>
       ) : (
         <div className="code-pr-review__diff">

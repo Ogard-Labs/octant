@@ -43,6 +43,46 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it.each(["added", "removed"])(
+    "masks both sides of a raw diff when a block is extended on the %s side",
+    async (side) => {
+      const end = "-----END PRIVATE KEY-----";
+      const patch = [
+        " before",
+        " -----BEGIN PRIVATE KEY-----",
+        " shared-example",
+        ...(side === "added"
+          ? [`-${end}`, "+extra-example", `+${end}`]
+          : [`+${end}`, "-extra-example", `-${end}`]),
+        " after",
+      ].join("\n");
+      const { container } = render(
+        <DiffDisplayMaskContext value={{ enabled: true }}>
+          <PullRequestDiffWithNotes
+            diff={patch}
+            diffTruncated={false}
+            linkedThreads={[]}
+            noticeClassName="notice"
+          />
+          <CodePullRequestPane
+            client={codeClient({ evidence: patch })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            review={observedReview()}
+            scope={scope}
+          />
+        </DiffDisplayMaskContext>,
+      );
+      await waitFor(() => expect(container.querySelectorAll("pre code")).toHaveLength(2));
+      for (const code of container.querySelectorAll("pre code")) {
+        expect(code.textContent).toContain("before");
+        expect(code.textContent).toContain("after");
+        expect(code.textContent?.split("\n")).toHaveLength(7);
+        expect(code.textContent).not.toMatch(/example|PRIVATE KEY/);
+      }
+    },
+  );
+
   it.each([false, true])(
     "keeps Copy code tied to the displayed raw diff with masking set to %s",
     async (enabled) => {

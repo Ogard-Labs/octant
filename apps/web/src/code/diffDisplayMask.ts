@@ -3,6 +3,7 @@ import {
   displayMaskSpans,
   displayText,
   type DisplayMaskOptions,
+  type DisplayMaskSpan,
 } from "@octant/domain/display-masking-policy";
 import type { DiffLine, ParsedDiffFile } from "./unifiedDiff";
 
@@ -12,8 +13,7 @@ export const DiffDisplayMaskContext = createContext<DiffMask | undefined>(undefi
 
 // A key block (or the policy's work limit) can cover several rows. Keep every
 // line break so the read-only comparison still maps to the same source lines.
-function displaySide(text: string, options: DiffMask | undefined): string {
-  const spans = displayMaskSpans(text, options);
+function maskLines(text: string, spans: ReadonlyArray<DisplayMaskSpan>): string {
   if (spans.length === 0) return text;
   let result = "";
   let cursor = 0;
@@ -24,6 +24,41 @@ function displaySide(text: string, options: DiffMask | undefined): string {
   return result + text.slice(cursor);
 }
 
+function displaySide(text: string, options: DiffMask | undefined): string {
+  return maskLines(text, displayMaskSpans(text, options));
+}
+
+// Raw evidence may lack parseable hunk headers. Keep the whole-patch scan for
+// metadata, then check each side separately so a removed delimiter cannot end
+// a multiline match on the added side (or vice versa).
+function displayPatch(text: string, options: DiffMask | undefined): string {
+  if (!options?.enabled) return text;
+  const spans = displayMaskSpans(text, options);
+  const masked = maskLines(text, spans);
+  if (spans[0]?.[0] === 0 && spans[0][1] === text.length) return masked;
+  const rows = text.split("\n");
+  const result = masked.split("\n");
+  for (const omit of ["+", "-"]) {
+    const side = rows
+      .filter((row) => !row.startsWith(omit))
+      .map((row) => row.replace(/^[ +-]/, ""));
+    const projected = displaySide(side.join("\n"), options).split("\n");
+    let index = 0;
+    for (const [position, row] of rows.entries()) {
+      if (row.startsWith(omit)) continue;
+      const shown = projected[index];
+      const source = side[index++];
+      if (shown === source) continue;
+      const candidate = (row.match(/^[ +-]/)?.[0] ?? "") + shown;
+      // Never undo a mask contributed by the raw scan or the other side.
+      if (result[position] === row) result[position] = candidate;
+      else if (result[position] !== candidate)
+        result[position] = row.endsWith("\r") ? "••••\r" : "••••";
+    }
+  }
+  return result.join("\n");
+}
+
 export function useDiffDisplay() {
   const options = useContext(DiffDisplayMaskContext);
   return useMemo(
@@ -31,6 +66,7 @@ export function useDiffDisplay() {
       enabled: options?.enabled === true,
       text: (value: string) => displayText(value, options),
       side: (value: string) => displaySide(value, options),
+      patch: (value: string) => displayPatch(value, options),
     }),
     [options],
   );
