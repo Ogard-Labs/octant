@@ -4,11 +4,20 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import {
+  decodeAgentMentionCatalog,
+  decodeAgentMentionRequest,
+} from "@octant/contracts/agent-mentions";
+import {
   decodeTrackerMentionSearchRequest,
   decodeTrackerMentionSearchResponse,
 } from "@octant/contracts/tracker-mention-search";
-import { isAgentGrantSession, type ClientPrincipal } from "./clientPrincipal";
-import { authenticateRoutePrincipal } from "./principalRouteContext";
+import type { AgentMentionSearch } from "./agentRun/agentMentionCatalog";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
+import {
+  authenticateRoutePrincipal,
+  retainRouteAdmissionCurrent,
+  type PrincipalRouteContext,
+} from "./principalRouteContext";
 import { isLoopbackHostname } from "./shellRoutes";
 import type { TrackerMentionSearch } from "./trackerMentions/trackerMentionSearch";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -18,6 +27,7 @@ const METHODS = "POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 const COMMANDS_PATH = "/api/thread-mentions/commands";
 const TRACKERS_PATH = "/api/thread-mentions/trackers";
+const AGENTS_PATH = "/api/thread-mentions/agents";
 
 export interface ThreadMentionRouteDependencies {
   readonly service: {
@@ -28,6 +38,7 @@ export interface ThreadMentionRouteDependencies {
   };
   /** The pull requests and issues the `#` list offers. Absent serves none. */
   readonly trackers?: TrackerMentionSearch;
+  readonly agents?: AgentMentionSearch;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxJsonBodySize?: number;
   readonly now?: () => number;
@@ -49,7 +60,9 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const trackers = url.pathname === TRACKERS_PATH ? dependencies.trackers : undefined;
-    if (url.pathname !== COMMANDS_PATH && trackers === undefined) return undefined;
+    const agents = url.pathname === AGENTS_PATH ? dependencies.agents : undefined;
+    if (url.pathname !== COMMANDS_PATH && trackers === undefined && agents === undefined)
+      return undefined;
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failure("Thread mention API requests must use loopback.", 400, null);
@@ -67,7 +80,9 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
     let body: unknown;
     try {
       requireJsonContentType(request);
-      body = parseJson(await readBoundedBytes(request, jsonLimit));
+      body = parseJson(
+        await readBoundedBytes(request, agents ? Math.min(jsonLimit, 16 * 1_024) : jsonLimit),
+      );
     } catch (error) {
       if (error instanceof ThreadMentionRouteRejected) {
         return failure(error.message, error.status, origin);
@@ -75,22 +90,57 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
       return failure("Thread mention request is invalid.", 400, origin);
     }
 
-    let windowId: WindowId;
-    let principal: ClientPrincipal;
+    let routeContext: PrincipalRouteContext;
     try {
-      const routeContext = authenticateRoutePrincipal({
+      routeContext = authenticateRoutePrincipal({
         request,
         body,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
-      windowId = routeContext.scopeId;
-      principal = routeContext.principal;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failure("Thread mention request is unauthorized.", 401, origin);
       }
       return failure("Thread mention request is invalid.", 400, origin);
+    }
+
+    const { scopeId: windowId, principal } = routeContext;
+    if (agents !== undefined) {
+      const current = retainRouteAdmissionCurrent({
+        request,
+        context: routeContext,
+        store: dependencies.windowAuthorityStore,
+        now,
+      });
+      if (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal) || !current()) {
+        return failure("Agent mentions are not authorized.", 403, origin);
+      }
+      let query;
+      try {
+        query = decodeAgentMentionRequest(body);
+      } catch {
+        return failure("Agent mention request is invalid.", 400, origin);
+      }
+      const signal =
+        routeContext.abortSignal === undefined
+          ? request.signal
+          : AbortSignal.any([request.signal, routeContext.abortSignal]);
+      try {
+        const result = await agents(query, {
+          windowId,
+          device: principal.kind === "remote-device",
+          signal,
+        });
+        if (result === undefined || !current()) {
+          return failure("Agent mentions are unavailable.", 403, origin);
+        }
+        const response = json(decodeAgentMentionCatalog(result), 200, origin);
+        response.headers.set("cache-control", "no-store");
+        return response;
+      } catch {
+        return failure("Agent mentions are unavailable.", 503, origin);
+      }
     }
 
     if (trackers !== undefined) {

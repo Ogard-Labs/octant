@@ -570,6 +570,7 @@ export function startOctantServer(
       nativeHarnessRoutingStore,
       computerLinksHolder,
       readHostCapabilities,
+      agentMentionSearch,
       runtimeOutsideContentMarks,
       sideTasks,
       sideTaskReports,
@@ -586,6 +587,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      workCoordinatorProjection,
       threadRuntimeScratch,
       hostDrain,
       isPairedDeviceScope,
@@ -1867,6 +1869,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      agentMentionSearch,
       hostDrain,
       newThreadOfferIds,
       connectorOff,

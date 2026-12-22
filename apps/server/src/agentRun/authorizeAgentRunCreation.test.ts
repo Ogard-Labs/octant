@@ -37,9 +37,11 @@ import { WINDOW_AUTHORITY_TTL_MS, WindowAuthorityStore } from "../windowAuthorit
 import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { codeParentActiveTurnFrom } from "../wiring/authority";
+import { authorizeScopedAgentRunCreation } from "../wiring/agentRuns";
+import { startAgentRunDelegation, type AgentRunDelegationOptions } from "./agentRunDelegation";
+import { startRemoteAgentRunDelegation } from "./agentRunRemoteDelegation";
 import { resolveAgentRunControlFacts } from "./agentRunControlService";
 import {
-  authorizeAgentRunCreation,
   boundAgentRunLiveAuthority,
   layoutContainsAgentRunThread,
   parentRunsAtFullAccess,
@@ -169,6 +171,8 @@ function workProject(): Project {
 
 function authorize(input: {
   readonly workspace?: WindowWorkspace;
+  readonly device?: "full" | "restricted";
+  readonly purged?: boolean;
   readonly chat?: ReturnType<typeof chatThread>;
   readonly work?: ReturnType<typeof workThread>;
   readonly code?: ReturnType<typeof codeThread>;
@@ -189,8 +193,9 @@ function authorize(input: {
   /** Whether the Work parent's running turn started with the kept sandbox. */
   readonly runningWorkTurnSandbox?: boolean;
 }) {
-  return authorizeAgentRunCreation({
+  return authorizeScopedAgentRunCreation({
     persistence: {
+      connection: { prepare: () => ({ get: () => (input.purged ? {} : undefined) }) },
       readProviderInstance: (providerInstanceId: string) => {
         const driverKind =
           input.driverKindFor?.(String(providerInstanceId)) ?? input.parentDriverKind;
@@ -208,7 +213,9 @@ function authorize(input: {
         input.code !== undefined && String(input.code.id) === String(threadId)
           ? input.code
           : undefined,
-      readProject: () => input.project,
+      readProject: () =>
+        input.project ??
+        (input.code === undefined ? undefined : { type: "code", lifecycle: "active" }),
     } as never,
     workThreadProjection: {
       read: (threadId: WorkThreadId) =>
@@ -218,6 +225,8 @@ function authorize(input: {
     } as never,
     parentThreadId: parentId(input.parentThreadId),
     windowId: String(ids.window),
+    isPairedDeviceScope: () => input.device !== undefined,
+    isRestrictedDeviceScope: () => input.device === "restricted",
     codeSessionAuthority: input.authority ?? new CodeSessionAuthorityStore(),
     ...(input.activeTurn === undefined ? {} : { activeTurn: input.activeTurn }),
     liveTurnProvider: () =>
@@ -447,6 +456,56 @@ describe("authorizeAgentRunCreation", () => {
       authorize({
         parentThreadId: String(ids.chat),
         chat: chatThread(),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("uses a Full device's host-resolved parent and preserves each mode's live ceiling", () => {
+    expect(
+      authorize({
+        parentThreadId: ids.chat,
+        chat: chatThread(),
+        device: "full",
+      })?.liveAuthority.executionPolicy,
+    ).toBe("plan");
+    expect(
+      authorize({
+        parentThreadId: ids.work,
+        work: workThread(),
+        project: workProject(),
+        device: "full",
+        runningWorkTurnAccess: "plan",
+      })?.liveAuthority.executionPolicy,
+    ).toBe("plan");
+    const code = {
+      parentThreadId: ids.code,
+      code: codeThread("full-access"),
+      activeTurn: turnHolding("plan"),
+    };
+    expect(
+      authorize({
+        ...code,
+        device: "full",
+      })?.liveAuthority.executionPolicy,
+    ).toBe("plan");
+    expect(
+      authorize({
+        ...code,
+        device: "full",
+        project: workProject(),
+      }),
+    ).toBeUndefined();
+    expect(
+      authorize({
+        ...code,
+        device: "restricted",
+      }),
+    ).toBeUndefined();
+    expect(
+      authorize({
+        parentThreadId: ids.chat,
+        chat: decodeChatThread({ ...chatThread(), toolsOff: true, restartContinuationOff: true }),
+        device: "full",
       }),
     ).toBeUndefined();
   });
@@ -787,7 +846,7 @@ describe("authorizeAgentRunCreation", () => {
     ).toBeUndefined();
   });
 
-  it("authorizes a Code parent when the window is bound to that Code Project", () => {
+  it("checks a Code window and a Full device before allowing new local or linked helpers under the profile", async () => {
     const thread = codeThread();
     const workspace = withSurface(
       {
@@ -817,6 +876,59 @@ describe("authorizeAgentRunCreation", () => {
       mode: "code",
       projectId: String(ids.project),
     });
+    expect(
+      authorize({ workspace, code: thread, parentThreadId: ids.code, device: "restricted" }),
+    ).toBeUndefined();
+    expect(
+      authorize({ code: thread, parentThreadId: ids.code, device: "full", purged: true }),
+    ).toBeUndefined();
+    for (const scope of [{ workspace }, { device: "full" as const }]) {
+      const parent = (toolConstraints: string[]) =>
+        authorize({
+          ...scope,
+          code: { ...thread, toolConstraints },
+          parentThreadId: ids.code,
+        });
+      const allowed = parent(["octant_agents"]);
+      expect(allowed?.parentMode).toBe("code");
+      expect(allowed?.newDelegationRefusal).toBeUndefined();
+      const limited = parent(["read"]);
+      expect(limited?.newDelegationRefusal).toBeDefined();
+      // The grant and ordinary lifecycle checks for existing children survive.
+      expect(limited?.liveAuthority).toEqual(facts?.liveAuthority);
+      expect(limited?.helperRunRefusal).toBeUndefined();
+      const options: AgentRunDelegationOptions = {
+        mode: "code",
+        windowId: ids.window,
+        parentThreadId: ids.code,
+        orchestration: { start: vi.fn() },
+        persistence: { getById: vi.fn() },
+        admission: {
+          authorizeCreation: () => limited,
+          settings: { current: () => ({ creationPosture: "automatic" }) },
+          orchestration: { admit: vi.fn() },
+          persistence: { getByRequestId: vi.fn() },
+          nativeEvidence: vi.fn(),
+          providerReadiness: { isReady: vi.fn() },
+          uuid: () => ids.binding,
+        },
+        listTargets: () => [],
+        uuid: () => ids.binding,
+      };
+      expect(await startAgentRunDelegation(options, { task: "Test" })).toMatchObject({
+        status: "refused",
+        reason: "helper-runs-refused",
+      });
+      expect(
+        await startRemoteAgentRunDelegation({
+          options,
+          task: "Test",
+          member: ids.otherProject,
+          port: { mayReachMembers: () => true } as never,
+        }),
+      ).toMatchObject({ ok: false, result: { status: "refused", reason: "helper-runs-refused" } });
+      expect(options.orchestration.start).not.toHaveBeenCalled();
+    }
   });
 
   it("refuses a Code parent for a window bound to a different Code Project", () => {

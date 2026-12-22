@@ -61,6 +61,8 @@ export interface AgentRunControlParentFacts {
    * so a route chosen for the child never replaces it.
    */
   readonly helperRunRefusal?: string;
+  /** A profile can exclude new tool delegations without taking away control of an existing helper. */
+  readonly newDelegationRefusal?: string;
 }
 
 export interface AgentRunControlWorkspacePort {

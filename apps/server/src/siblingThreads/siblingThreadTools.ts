@@ -1076,7 +1076,7 @@ function helpLineFor(
   if (operation === "start")
     return [
       mode === "work" ? WORK_START_HELP_LINE : HELP_LINES.start,
-      "Linked start takes title, prompt, optional level and either member + projectId or targets from list (members[].mayDo.workerProjects). Uses the destination model. Read replies by reference.",
+      "Linked start takes title, prompt, optional level and member + projectId or targets from list (members[].mayDo.workerProjects). Check capabilities for @computer(member, project=id) or a tag's member= and project=. Honor @model(profile/model) and reasoning, choose within @provider(profile), or use the destination default. Report unavailable choices. Read replies by reference.",
     ].join(" ");
   return HELP_LINES[operation];
 }
@@ -1325,12 +1325,12 @@ export function threadsToolDefinition(
                 providerInstanceId: {
                   type: "string",
                   description:
-                    "For start, only without a role card: a provider instance; omit to use yours.",
+                    "For linked start or local start without a role card, the provider instance on that computer.",
                 },
                 modelId: {
                   type: "string",
                   description:
-                    "For start, only without a role card: a model of that provider; omit to use yours.",
+                    "For linked start or local start without a role card, a model of that provider.",
                 },
                 reasoning: { type: "string", maxLength: 64 },
                 options: { type: "object" },

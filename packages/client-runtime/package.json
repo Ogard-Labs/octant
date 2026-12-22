@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-mentions": "./src/agentMentions.ts",
     "./provider-cloud-session-client": "./src/providerCloudSessionClient.ts",
     "./git-history-client": "./src/gitHistoryClient.ts",
     ".": "./src/index.ts",

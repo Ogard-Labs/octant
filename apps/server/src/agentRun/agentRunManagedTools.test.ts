@@ -358,6 +358,20 @@ describe("agents managed tools", () => {
     expect(guide).toContain("verify the combined result");
   });
 
+  it.each(["chat", "work", "code"] as const)(
+    "explains scoped agent mentions to a %s lead",
+    (mode) => {
+      const guide = tool({ mode }).set.definitions.find(
+        (entry) => entry.name === "octant_agents",
+      )?.description;
+      expect(guide).toContain("@model(<providerInstanceId>/<modelId>");
+      expect(guide).toContain("@provider(<providerInstanceId>)");
+      expect(guide).toContain("@computer(<member>, project=<projectId>)");
+      expect(guide).toContain("pass member and projectId to both capabilities and delegate");
+      expect(guide).toContain("without substitution");
+    },
+  );
+
   it("answers capabilities with the posture, allowed roles, and ready targets", async () => {
     const { set } = tool({ posture: "automatic" });
     const outcome = await call(set, { operation: "capabilities" });
