@@ -713,6 +713,30 @@ describe("WorkMutationService", () => {
       expect(file.sequence()).toBe(3);
     });
 
+    it.each([
+      {
+        original: "<w:r><w:t>Dr</w:t></w:r><w:r><w:t xml:space='default'>aft copy</w:t></w:r>",
+        expected: "<w:r><w:t>Plan</w:t></w:r><w:r><w:t xml:space='preserve'> copy</w:t></w:r>",
+        revised: "Plan copy",
+      },
+      {
+        original: "<w:r><w:t/></w:r><w:r><w:t>Draft</w:t></w:r>",
+        expected: "<w:r><w:t/></w:r><w:r><w:t>New Draft</w:t></w:r>",
+        revised: "New Draft",
+      },
+    ])(
+      "preserves Word spacing and empty runs when changing a cell to $revised",
+      async ({ original, expected, revised }) => {
+        const parts = wordParts();
+        const path = "word/document.xml";
+        substitute(parts, path, "<w:r><w:t>Draft</w:t></w:r>", original);
+        const file = await open("docx", parts);
+        expect(await file.revise(`Annual Draft\n${revised}\nReview`)).toBe("revised");
+        substitute(parts, path, original, expected);
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
     it("inserts at a split within the same formatting but refuses the boundary between styles", async () => {
       const parts = wordParts();
       substitute(

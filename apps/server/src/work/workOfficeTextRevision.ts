@@ -2,6 +2,7 @@ import type { OfficePackage } from "./workOfficePackage";
 import {
   type OfficeEdit,
   type OfficeNode,
+  editOfficeAttribute,
   editText,
   officeAttribute,
   officeChild,
@@ -49,12 +50,16 @@ function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
     value.trim() !== value &&
     node.attributes.get("xml:space") !== "preserve"
   ) {
-    requireOffice(!node.attributes.has("xml:space"));
-    edits.push({
-      start: node.openEnd - 1,
-      end: node.openEnd - 1,
-      replacement: ' xml:space="preserve"',
-    });
+    if (node.attributes.get("xml:space") === "default") {
+      edits.push(editOfficeAttribute(node, "xml:space", "preserve"));
+    } else {
+      requireOffice(!node.attributes.has("xml:space"));
+      edits.push({
+        start: node.openEnd - 1,
+        end: node.openEnd - 1,
+        replacement: ' xml:space="preserve"',
+      });
+    }
   }
   edits.push(editText(node, value));
 }
@@ -136,12 +141,15 @@ function editParagraph(paragraph: OfficeNode, next: string, edits: OfficeEdit[])
   const to = text.length - suffix;
   let replacement = next.slice(from, next.length - suffix);
   for (const { node, start, end } of change) {
+    if (node.openEnd === node.end) continue;
     if (end < from || (end === from && from !== to)) continue;
     const value = text.slice(start, from) + replacement + text.slice(to, end);
     if (value !== text.slice(start, end)) editRun(node, value, edits);
-    if (end >= to) break;
+    if (end >= to) return;
     replacement = "";
   }
+  // A group of self-closing text nodes has nowhere to insert content.
+  requireOffice(false);
 }
 
 export function reviseWord(file: OfficePackage, content: string): void {

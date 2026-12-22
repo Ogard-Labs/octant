@@ -2,7 +2,7 @@ import type { OfficePackage } from "./workOfficePackage";
 import {
   type OfficeEdit,
   type OfficeNode,
-  editOfficeNumber,
+  editOfficeAttribute,
   editText,
   escapeOfficeText,
   officeAttribute,
@@ -153,7 +153,7 @@ function editSharedStrings(
   if (additions.length) {
     edits.push({ start: table.closeStart, end: table.closeStart, replacement: additions.join("") });
     if (table.attributes.has("uniqueCount"))
-      edits.push(editOfficeNumber(table, "uniqueCount", items.length + additions.length));
+      edits.push(editOfficeAttribute(table, "uniqueCount", items.length + additions.length));
   }
   file.edit(path, edits);
 }
@@ -173,7 +173,7 @@ function recalculate(workbook: OfficeNode): OfficeEdit {
   const fullCalc = node.attributes.get("fullCalcOnLoad");
   if (fullCalc !== undefined) {
     requireOffice(["true", "false", "1", "0"].includes(fullCalc));
-    return editOfficeNumber(node, "fullCalcOnLoad", 1);
+    return editOfficeAttribute(node, "fullCalcOnLoad", 1);
   }
   const tag = node.xml.slice(node.start, node.openEnd);
   const replacement = tag.replace(/(\/?>)$/, ' fullCalcOnLoad="1"$1');
