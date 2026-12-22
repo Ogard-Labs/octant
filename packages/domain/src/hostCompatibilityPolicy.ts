@@ -4,16 +4,16 @@ import type {
   HostUpdateCapabilities,
   HostUpdateManagementSnapshot,
 } from "@octant/contracts/host-update";
+import {
+  MANUAL_HOST_UPDATE_MESSAGE,
+  UNKNOWN_HOST_PROTOCOL_MESSAGE,
+  UPDATE_CLIENT_MESSAGE,
+} from "./hostCompatibilityMessages";
+
+export { MANUAL_HOST_UPDATE_MESSAGE, UNKNOWN_HOST_PROTOCOL_MESSAGE, UPDATE_CLIENT_MESSAGE };
 
 export const CURRENT_MANAGEMENT_API_VERSION = 1;
 export const MIN_MANAGEMENT_API_VERSION = 1;
-
-export const UPDATE_CLIENT_MESSAGE =
-  "This computer needs a newer Octant client. Update this client first, then reconnect.";
-export const MANUAL_HOST_UPDATE_MESSAGE =
-  "This version of Octant cannot update over the paired connection. Run octant update on the remote computer, then reconnect.";
-export const UNKNOWN_HOST_PROTOCOL_MESSAGE =
-  "Octant could not verify this computer's protocol versions. Check both versions before trying again.";
 
 export type HostCompatibilityOutcome =
   | { readonly kind: "refused-identity-mismatch"; readonly message: string }
