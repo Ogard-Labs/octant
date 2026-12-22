@@ -1494,6 +1494,19 @@ thread's agent may watch its own pull request, which needs no approval
 CI or reviewers should be woken, not left polling; maintainer request,
 2026-11-12, removed the per-watch approval).
 
+- **The Auto-fix offer.** When a person or agent opens a new GitHub pull
+  request from an active Code thread's own local checkout, **Pull request
+  updates** offers Auto-fix once if that thread is its only recorded link
+  and Auto-fix is off. Skip existing pull requests, attached or server
+  checkouts, archived threads, ignored or ambiguous links and threads with
+  an open manual reminder. Never retry a skipped or dismissed offer.
+  **Start Auto-fix** enables it for that pull request and thread.
+  **Not now** dismisses the offer without changing either switch. Only
+  a local window or a device the host person paired at Full shows the
+  buttons. There is no shortcut and Enter cannot start Auto-fix. The
+  offer alone does not count as waiting for the person. **Merge when ready**
+  can appear alongside it. A notice for the same pull request replaces both.
+
 - **GitLab Merge when ready.** A local window or the host person's Full
   pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed
   head and use a permitted method. With none chosen, the switch takes the

@@ -1000,6 +1000,17 @@ describe("Merge when ready", () => {
 });
 
 describe("Auto-fix", () => {
+  it("reads local Auto-fix state across restarts without consulting the forge", async () => {
+    const f = fixture();
+    expect(f.service.autoFixOn(target)).toBe(false);
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    expect(f.service.autoFixOn(target)).toBe(true);
+    const restarted = f.restart();
+    expect(restarted.autoFixOn(target)).toBe(true);
+    await restarted.setAutoFix(windowId, { kind: "disable", target }, "user");
+    expect(f.restart().autoFixOn(target)).toBe(false);
+  });
+
   it("refuses a caller that is not the local user", async () => {
     const f = fixture();
     const outcome = await f.service.setAutoFix(

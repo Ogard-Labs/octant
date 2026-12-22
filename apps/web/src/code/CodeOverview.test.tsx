@@ -1415,6 +1415,7 @@ function controller(): CodeController {
     firstPromptInFlight: undefined,
     conversation: [],
     conversationHistory: "loaded" as const,
+    dismissPullRequestOffer: vi.fn(async () => true),
     completeFollowUp: vi.fn(async () => true),
     execute: vi.fn(),
     followUps: new Map(),

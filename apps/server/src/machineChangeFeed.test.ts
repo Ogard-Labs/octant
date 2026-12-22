@@ -668,18 +668,21 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("tells the thread's follow-up readers when a pull-request switch changes", async () => {
-    const feed = new MachineChangeFeed();
-    const controller = new AbortController();
-    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
-    feed.publishCommitted({
-      events: [{ aggregateType: CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE }],
-    });
-    await expect(stream.next()).resolves.toMatchObject({
-      value: { kind: "changed", topics: ["thread-follow-ups", "code-navigation"] },
-    });
-    controller.abort();
-  });
+  it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "code-thread-follow-up"])(
+    "tells follow-up readers when %s changes",
+    async (aggregateType) => {
+      const feed = new MachineChangeFeed();
+      const controller = new AbortController();
+      const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+      feed.publishCommitted({
+        events: [{ aggregateType }],
+      });
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "changed", topics: ["thread-follow-ups", "code-navigation"] },
+      });
+      controller.abort();
+    },
+  );
 
   it("notifies Code navigation when GitLab turns off a merge request's auto-merge", async () => {
     const feed = new MachineChangeFeed();

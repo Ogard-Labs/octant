@@ -6,12 +6,20 @@ import {
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  AUTO_FIX_OFFER,
+  MERGE_WHEN_READY_OFFER,
+  PULL_REQUEST_HANDOFF_HEADING,
   applyPullRequestSwitchEvent,
+  autoFixOfferFor,
   decidePullRequestAutoFix,
   decidePullRequestWatch,
   emptyPullRequestSwitchFold,
+  followUpAwaitsPerson,
+  pullRequestHandoffHasNotice,
   pullRequestWatchBaseline,
   pullRequestWatchExpired,
+  withPullRequestHandoffLine,
+  withoutPullRequestHandoffLine,
   type PullRequestSwitchEvent,
   type PullRequestSwitchFold,
   type PullRequestWatchObservation,
@@ -26,6 +34,73 @@ const target = decodeCodeProjectPullRequestSwitchTarget({
 const threadId = decodeCodeThreadId("00000000-0000-4000-8000-0000000000aa");
 const lint: CodeProjectPullRequestAutoFixFailure = { kind: "check", key: "lint" };
 const review: CodeProjectPullRequestAutoFixFailure = { kind: "review-thread", key: "RT_1" };
+
+describe("Pull request updates lines", () => {
+  const ref = "octant/octant#7";
+  const fix = `${ref} ${AUTO_FIX_OFFER}`;
+  const merge = `${ref} ${MERGE_WHEN_READY_OFFER}`;
+  const notice = `${ref} ready to merge at abc123`;
+  const other = "octant/octant#71 needs attention";
+  const reason = (...lines: string[]) => PULL_REQUEST_HANDOFF_HEADING + lines.join("\n");
+
+  it("keeps both offers in either order without repeating them", () => {
+    expect(withPullRequestHandoffLine(reason(fix), ref, merge)).toBe(reason(fix, merge));
+    expect(withPullRequestHandoffLine(reason(merge), ref, fix)).toBe(reason(merge, fix));
+    expect(withPullRequestHandoffLine(reason(fix, merge), ref, fix)).toBeUndefined();
+  });
+
+  it("retains a separate failing-check reminder when offering Auto-fix", () => {
+    const reminder = "CI is failing on PR #1.";
+    const next = withPullRequestHandoffLine(reminder, ref, fix);
+    expect(next).toBe(reason(reminder, fix));
+    expect(followUpAwaitsPerson({ state: "open", origin: "automatic", reason: next! })).toBe(true);
+    expect(withoutPullRequestHandoffLine(next!, fix)).toBe(reason(reminder));
+    expect(withPullRequestHandoffLine(reason(notice), ref, fix)).toBeUndefined();
+  });
+
+  it("replaces both offers with a notice only for the matching pull request", () => {
+    expect(withPullRequestHandoffLine(reason(fix, other, merge), ref, notice)).toBe(
+      reason(other, notice),
+    );
+  });
+
+  it("distinguishes offers from notices for the same repository regardless of case", () => {
+    expect(pullRequestHandoffHasNotice([fix, merge, other], ref)).toBe(false);
+    expect(pullRequestHandoffHasNotice([notice], ref.toUpperCase())).toBe(true);
+  });
+
+  it("offers only on the active link to exactly this thread while Auto-fix is off", () => {
+    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-0000000000bb");
+    const link = { ...target, status: "active", threadIds: [threadId] } as const;
+    const input = { threadId, link, autoFixOn: false };
+    expect(autoFixOfferFor(input)).toEqual({ ref, line: fix });
+    expect(autoFixOfferFor({ ...input, autoFixOn: true })).toBeUndefined();
+    expect(autoFixOfferFor({ ...input, link: { ...link, status: "merged-into" } })).toBeUndefined();
+    for (const threadIds of [[], [otherId], [threadId, otherId]]) {
+      expect(autoFixOfferFor({ ...input, link: { ...link, threadIds } })).toBeUndefined();
+    }
+  });
+
+  it("removes only the answered line, leaving nothing for the last one", () => {
+    expect(withoutPullRequestHandoffLine(reason(fix, merge), fix)).toBe(reason(merge));
+    expect(withoutPullRequestHandoffLine(reason(fix), fix)).toBeUndefined();
+    expect(withoutPullRequestHandoffLine(reason(other), fix)).toBe(reason(other));
+  });
+
+  it("excludes only automatic follow-ups consisting entirely of Auto-fix offers from attention", () => {
+    const open = { state: "open", origin: "automatic", reason: reason(fix) } as const;
+    expect(followUpAwaitsPerson(undefined)).toBe(false);
+    expect(followUpAwaitsPerson({ ...open, state: "completed", reason: notice })).toBe(false);
+    expect(followUpAwaitsPerson(open)).toBe(false);
+    expect(
+      followUpAwaitsPerson({ ...open, reason: reason(fix, `org/app#9 ${AUTO_FIX_OFFER}`) }),
+    ).toBe(false);
+    expect(followUpAwaitsPerson({ ...open, origin: "manual" })).toBe(true);
+    for (const text of [fix, reason(fix, merge), reason(merge), reason(fix, other), "CI failed"]) {
+      expect(followUpAwaitsPerson({ ...open, reason: text })).toBe(true);
+    }
+  });
+});
 
 function replay(events: ReadonlyArray<PullRequestSwitchEvent>): PullRequestSwitchFold {
   return events.reduce(applyPullRequestSwitchEvent, emptyPullRequestSwitchFold(target));

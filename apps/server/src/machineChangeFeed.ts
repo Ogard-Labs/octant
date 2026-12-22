@@ -473,10 +473,11 @@ function topicsForEvent(event: {
   )
     return ["thread-follow-ups"];
   if (aggregateType === "thread-message-queue") return ["thread-message-queue"];
-  // A watch or Auto-fix changes what its thread waits on. The row above the
+  // A new offer, a watch or Auto-fix changes what its thread waits on. The row above the
   // composer reads that on the follow-up notice: the navigation notice also
   // arrives for every live step of any Code turn.
   if (
+    aggregateType === "code-thread-follow-up" ||
     aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||
     aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
   )

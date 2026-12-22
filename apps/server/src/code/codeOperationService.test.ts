@@ -11,6 +11,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
+  decodePullRequestLinkId,
   decodeSideTaskReportOwed,
   decodeProviderSessionId,
   type CodeOperationEventFrame,
@@ -4366,6 +4367,84 @@ describe("CodeOperationService", () => {
     },
   );
 
+  it.each(["person", "agent", "existing", "ignored", "unrecorded", "attached", "remote"] as const)(
+    "reports a newly linked pull request only from the thread's own local checkout (%s)",
+    async (path) => {
+      const attached = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
+      const owner = decodeCodeThread({
+        ...thread(),
+        linkedCheckouts: [
+          { label: "other", checkoutId: attached, repositoryId: `repo_${"c".repeat(64)}` },
+        ],
+      });
+      const link = {
+        linkId: decodePullRequestLinkId("50000000-0000-4000-8000-000000000001"),
+        status: "active",
+        projectId: owner.projectId,
+        forge: "github",
+        host: "github.com",
+        repositoryPath: "octant/octant",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 175,
+        threadIds: [owner.id],
+        linkedAt: owner.createdAt,
+        createdOrder: 1,
+        displayOrder: 1,
+      } as const;
+      const recordObservation = vi.fn(async () => {
+        if (path === "unrecorded") throw new Error("Link unavailable");
+        return path === "ignored"
+          ? { status: "ignored" as const }
+          : { status: "created" as const, link };
+      });
+      const onPullRequestOpened = vi.fn();
+      const state = path === "existing" ? "existing" : "created";
+      const { service } = providerTurnFixture({
+        thread: owner,
+        remoteRoot: path === "remote",
+        holdsServerThread: () => true,
+        serverGit: () => ({}) as CodeOperationGitPort,
+        pullRequests: {
+          ensure: async () => ({
+            status: state,
+            pullRequest: {
+              number: 175,
+              url: "https://github.com/octant/octant/pull/175",
+              baseRepository: "octant/octant",
+              baseBranch: "main",
+              headOwner: "octant",
+              headBranch: "feature/exact",
+            },
+          }),
+          observeReview: async () => ({ status: "unavailable" }),
+        },
+        pullRequestLinks: { recordObservation },
+        onPullRequestOpened,
+      });
+      const result = await service.execute(
+        ids.window,
+        {
+          kind: "create-pull-request",
+          operationId: ids.operation,
+          threadId: ids.thread,
+          checkoutId: path === "attached" ? attached : ids.checkout,
+          title: "Ship a change",
+          body: "Ready for review.",
+          idempotencyKey: "open-pr",
+          authorization: { kind: "full-access" },
+        },
+        path === "person" ? { initiator: "user" } : {},
+      );
+      expect(result).toMatchObject({ kind: "pull-request-state", state });
+      if (path === "person" || path === "agent") {
+        expect(onPullRequestOpened).toHaveBeenCalledExactlyOnceWith({ thread: owner, link });
+      } else {
+        expect(onPullRequestOpened).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("keeps the delivery-target baseRepository in PR results while recording a renamed canonicalBaseRepository in the link registry", async () => {
     const recordObservation = vi.fn(async () => ({ status: "ignored" as const }));
     const ensure = vi.fn(async () => ({
@@ -5450,6 +5529,7 @@ function providerTurnFixture(
       | "evidence"
       | "pullRequests"
       | "pullRequestLinks"
+      | "onPullRequestOpened"
       | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
@@ -5529,10 +5609,12 @@ function providerTurnFixture(
     authority: {
       readThread: vi.fn(() => activeThread),
       ...(effectiveThread === undefined ? {} : { effectiveThread }),
-      readCheckout: vi.fn(() =>
+      readCheckout: vi.fn((checkoutId: CodeCheckoutId) =>
         decodeCodeCheckoutIdentity({
-          id: ids.checkout,
-          repositoryId: activeThread.repositoryId,
+          id: checkoutId,
+          repositoryId:
+            activeThread.linkedCheckouts?.find((link) => link.checkoutId === checkoutId)
+              ?.repositoryId ?? activeThread.repositoryId,
           availability: "available",
           observedAt: "2026-07-21T10:00:00.000Z",
           ...(remoteRoot === true

@@ -1,6 +1,7 @@
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import {
   createScriptedWorkflowTools,
@@ -3968,7 +3969,7 @@ export function wireWork(deps: WorkDependencies) {
             return sideTaskChildState({
               executing: runtime.executing,
               awaitingInput: runtime.awaitingInput === true,
-              followUp: followUp?.followUp?.state === "open",
+              followUp: followUpAwaitsPerson(followUp?.followUp),
               lifecycle: thread.lifecycle,
             });
           } catch {
@@ -3989,8 +3990,9 @@ export function wireWork(deps: WorkDependencies) {
           ? codeService.threadActivity(decodeCodeThreadId(threadId))
           : {},
       codeFollowUpOpen: (threadId) =>
-        readCodeThreadFollowUp(persistence.connection, decodeCodeThreadId(threadId))?.state ===
-        "open",
+        followUpAwaitsPerson(
+          readCodeThreadFollowUp(persistence.connection, decodeCodeThreadId(threadId)),
+        ),
     });
     restartContinuation.current = async ({ threadId, windowId, mode }) => {
       if (mode === "chat") chatService.settleCutOffTurns(decodeChatThreadId(threadId));

@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from "react";
+import type { CodeClient } from "@octant/client-runtime";
+import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import {
+  CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
+  type CodeProjectPullRequestSwitchTarget,
+  type CodeThreadId,
+} from "@octant/contracts";
+import { preventPermissionEnter } from "../ui/base/AskAnswer";
+import { OctantButton } from "../ui/base/OctantButton";
+import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
+
+export type AutoFixOfferClient = Pick<
+  CodeClient,
+  "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix"
+>;
+
+export function AutoFixOffer({
+  client,
+  target,
+  threadId,
+  mayStartAutoFix,
+  onAnswered,
+}: {
+  readonly client: AutoFixOfferClient;
+  readonly target: CodeProjectPullRequestSwitchTarget;
+  readonly threadId: CodeThreadId;
+  readonly mayStartAutoFix: boolean;
+  readonly onAnswered: () => Promise<boolean>;
+}) {
+  const { projectId, repositoryOwner, repositoryName, number } = target;
+  const ref = `${repositoryOwner}/${repositoryName}#${number}`;
+  const [attempts, setAttempts] = useState(CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS);
+  const [state, setState] = useState<"reading" | "off" | "on" | "started">("reading");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const running = useRef(false);
+  const read = client.queryProjectPullRequestSwitches;
+  const enable = client.setProjectPullRequestAutoFix;
+
+  useEffect(() => {
+    let live = true;
+    async function load() {
+      try {
+        const view = await read?.({ projectId, repositoryOwner, repositoryName, number });
+        if (!live) return;
+        setAttempts(view?.autoFixAttempts ?? CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS);
+        setState(view?.autoFix.status === "on" ? "on" : "off");
+      } catch {
+        // The host validates a start even when its initial switch read failed.
+        if (live) setState("off");
+      }
+    }
+    // Wait until this mount survives Strict Mode's setup/cleanup pass.
+    queueMicrotask(() => {
+      if (live) void load();
+    });
+    return () => {
+      live = false;
+    };
+  }, [read, projectId, repositoryOwner, repositoryName, number]);
+
+  async function answer(start: boolean) {
+    if (running.current || !mayStartAutoFix || !enable || state !== "off") return;
+    running.current = true;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      if (start) {
+        const outcome = await enable({ kind: "enable", target, threadId });
+        if (outcome.status !== "applied") {
+          setMessage(switchRefusalCopy("auto-fix", outcome));
+          return;
+        }
+        setState("started");
+      }
+      if (!(await onAnswered().catch(() => false)))
+        setMessage("Octant could not dismiss the offer.");
+    } catch (error) {
+      setMessage(
+        error instanceof CodeClientFailure && error.category === "unauthorized"
+          ? "Auto-fix can be started only from this computer's Octant window or a device you paired at Full."
+          : (pullRequestControlsLoadMessage(error) ?? "Octant could not start Auto-fix."),
+      );
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (state === "on") return <span role="status">Auto-fix is on for #{number}.</span>;
+  if (state === "started")
+    return (
+      <span role="status">
+        Auto-fix is on for {ref}. {message}
+      </span>
+    );
+  return (
+    <div className="auto-fix-offer">
+      <strong>Watch #{number} and fix failing checks?</strong>
+      <p>
+        Auto-fix wakes this thread when a required check fails, a review thread opens or the branch
+        conflicts with its base, at most {attempts} times for each failure. You can turn it off from
+        the pull request.
+      </p>
+      {!mayStartAutoFix || !enable ? (
+        <p>Start it from this computer's Octant window or a device you paired at Full.</p>
+      ) : state === "reading" ? null : (
+        <div className="auto-fix-offer__actions">
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={`Start Auto-fix for ${ref}`}
+            disabled={busy}
+            onKeyDown={preventPermissionEnter}
+            onClick={() => void answer(true)}
+          >
+            Start Auto-fix
+          </OctantButton>
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={`Not now for ${ref}`}
+            disabled={busy}
+            onClick={() => void answer(false)}
+          >
+            Not now
+          </OctantButton>
+        </div>
+      )}
+      {message && <span role="status">{message}</span>}
+    </div>
+  );
+}

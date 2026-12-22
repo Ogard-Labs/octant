@@ -1065,6 +1065,21 @@
       "bytes": 1557309,
       "statements": 97,
       "plans": {
+        "08fcc55bb54b": {
+          "sql": "SELECT thread_id, schema_version, follow_up_json FROM code_thread_follow_up_projection WHERE thr",
+          "without": [
+            "SEARCH code_thread_follow_up_projection USING INDEX code_thread_follow_up_open_idx (state=?)",
+            "LIST SUBQUERY 1",
+            "SCAN json_each VIRTUAL TABLE INDEX 1:",
+            "CREATE BLOOM FILTER"
+          ],
+          "with": [
+            "SEARCH code_thread_follow_up_projection USING INDEX code_thread_follow_up_open_idx (state=?)",
+            "LIST SUBQUERY 1",
+            "SCAN json_each VIRTUAL TABLE INDEX 1:",
+            "CREATE BLOOM FILTER"
+          ]
+        },
         "24839e35aa7f": {
           "sql": "SELECT thread.thread_id, thread.aggregate_version, thread.schema_version, thread.thread_json, (S",
           "without": [
@@ -1204,21 +1219,6 @@
           "sql": "SELECT * FROM code_checkout_projection ORDER BY observed_at DESC, checkout_id ASC",
           "without": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"],
           "with": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"]
-        },
-        "5dd13afb588c": {
-          "sql": "SELECT thread_id, schema_version FROM code_thread_follow_up_projection WHERE thread_id IN (SELEC",
-          "without": [
-            "SEARCH code_thread_follow_up_projection USING INDEX code_thread_follow_up_open_idx (state=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "CREATE BLOOM FILTER"
-          ],
-          "with": [
-            "SEARCH code_thread_follow_up_projection USING INDEX code_thread_follow_up_open_idx (state=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "CREATE BLOOM FILTER"
-          ]
         },
         "651566a22960": {
           "sql": "SELECT * FROM code_runtime_projection WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER ",
