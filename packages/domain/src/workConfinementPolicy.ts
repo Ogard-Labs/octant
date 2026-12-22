@@ -203,7 +203,7 @@ const LOSSY_TRANSFORMS: ReadonlyArray<readonly [WorkArtifactFormat, WorkArtifact
  * when the target format cannot preserve the source's fidelity (e.g.,
  * DOCX -> Markdown loses layout). This classifies the requested operation.
  * The server must separately prove the Office adapter can reproduce the
- * file before allowing a text revision, even with approval.
+ * file or patch its existing structure without loss, even with approval.
  */
 export function classifyDestructiveChange(input: {
   readonly kind: WorkMutationKind;
@@ -252,9 +252,9 @@ export function classifyDestructiveChange(input: {
 const INHERENTLY_LIMITED_WORK_FORMATS: ReadonlyArray<WorkArtifactFormat> = ["docx", "xlsx", "pptx"];
 
 const INHERENT_LIMIT_NOTICES: Readonly<Record<string, string>> = {
-  docx: "Work can revise only simple text documents it can reproduce exactly. Open documents with formatting, fields or tracked changes externally.",
-  xlsx: "Work can revise only simple, single-sheet text workbooks it can reproduce exactly. Open workbooks with formulas, charts or styles externally.",
-  pptx: "Work can revise only simple title and bullet slides it can reproduce exactly. Open presentations with notes, media or transitions externally.",
+  docx: "In formatted documents, Work can revise only text within one run per paragraph, including in tables. Open the file externally for other edits.",
+  xlsx: "In formatted workbooks, Work can revise only supported first-sheet values. Open the file externally to recalculate formulas and refresh charts or pivots.",
+  pptx: "In presentations with existing layouts, Work can revise only title and body text. Open the file externally for other edits.",
 };
 
 /**

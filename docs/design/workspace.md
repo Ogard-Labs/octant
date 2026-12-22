@@ -2218,27 +2218,54 @@ file. Save remains the explicit disk write.
 
 ### Legacy Work Office revisions
 
-For an existing Work artifact in DOCX, XLSX or PPTX format, the legacy
-`revise-artifact` request supplies replacement text for the whole file.
-After checking authority and the source version, the host decodes and
-re-encodes the current package and the proposed replacement in memory. Both
-must reproduce their own bytes exactly. The deterministic encoders cover
-plain paragraphs, a single sheet of text cells, or slide titles and bullets.
-New Work presentations use 16:9 slides. The title and body are editable
-text shapes with explicit DrawingML transforms inside the slide bounds.
-Even a change to ZIP metadata can put a file outside the reproducible set.
+The legacy `revise-artifact` request supplies the complete text view of an
+existing Work artifact. The host checks authority and source version before
+editing. It can rebuild a whole package only if the current file and the
+proposed replacement each decode and re-encode to their own exact bytes.
+New files pass that same check. The deterministic formats cover plain
+paragraphs, one sheet of text cells, and slide titles and bullets. New Work
+presentations use 16:9 slides with editable title and body shapes.
 
-Approval cannot make an unsupported edit lossless. At every access level,
-including with Strict off, the host must report its capabilities honestly
-and fail closed. If it cannot reproduce either package, it returns
-`unsupported` with an external-open option before writing the file or
-recording a revision. This protects formatting, formulas, notes and other
-content absent from the decoded text. A rename or supported same-format
-identity transform keeps the file bytes. Converting to Markdown, CSV or a
+A richer file may still admit a narrow edit. The host matches the text to
+existing positions and patches only the corresponding XML in memory.
+
+- **Word** keeps paragraph order, including paragraphs in table cells.
+  A change must fit unambiguously inside one text run per changed paragraph.
+  Styles, headers, images, comments and tracked changes survive. Revisions
+  across run boundaries, edits to redlines and documents with complex fields
+  are unsupported.
+- **Excel** uses the existing CSV view of the first visible, first-listed
+  worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
+  simple inline strings, numbers within Excel's precision and range, and
+  booleans of the same type. It refuses changes to shared strings, formulas,
+  cached results or grid structure and edits on a sheet with table definitions.
+  The host clears cached formula values across the workbook and requests
+  full recalculation on open. A cleared value is unknown. No formula runs
+  here. Manual calculation with formulas, array formulas and other unsupported
+  dependencies block the edit. Charts and pivot data are preserved without
+  refreshing their own caches.
+- **PowerPoint** follows presentation order. The same run rule applies to
+  existing title and body placeholder paragraphs. The slide count, masters,
+  notes, groups, tables, size and placement stay intact. On an edited slide
+  the host corrects the old Work shape transforms inside `p:spPr` to
+  `a:xfrm`, keeping the coordinates. Graphic frames keep `p:xfrm`.
+
+The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
+part types, internal relationship targets and scoped identifiers. It rejects
+encrypted, signed, macro-bearing and unsupported protected packages, and
+refuses external relationships without following them. It copies untouched
+compressed entries, keeps the relationship and content-type parts intact,
+checks the changed XML, reopens the package and compares its parts and text
+with the intended result. This is a structural check. It cannot prove how an
+Office application will lay out the result.
+
+Approval cannot make an unsupported edit lossless. To protect work absent
+from the text view, at every access level including with Strict off, the host
+returns `unsupported` with an external-open option before writing or recording
+a revision if it cannot prove preservation. A rename or supported same-format
+identity transform keeps the file bytes. Conversion to Markdown, CSV or a
 Markdown deck remains a separate, explicitly approved lossy operation.
-A new package must pass the same round trip before creation. These checks
-apply to the legacy Work mutation route. Ordinary Office files, provider
-writes and Canvas delivery keep their own paths.
+Ordinary Office files, provider writes and Canvas delivery keep their own paths.
 
 The host binds these saves to the recorded host, Project, folder addition,
 relative path, journal sequence, byte count and digest. A create for a thread

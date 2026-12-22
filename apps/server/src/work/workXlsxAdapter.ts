@@ -1,3 +1,10 @@
+import {
+  ooxmlAttribute,
+  ooxmlEachElement,
+  ooxmlFirstElement,
+  ooxmlText,
+  ooxmlTexts,
+} from "@octant/domain/canvas-ooxml-archive";
 import type { WorkArtifactFormat } from "@octant/contracts/work-artifacts";
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
 import {
@@ -64,7 +71,7 @@ const WORKSHEET_FOOTER = "</sheetData></worksheet>";
  * output-byte budget. The check runs incrementally after each row is added so
  * the allocation never happens, failing closed as `WorkAdapterBudgetError`.
  */
-function parseCsv(input: string): string[][] {
+export function parseCsv(input: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -94,6 +101,8 @@ function parseCsv(input: string): string[][] {
       continue;
     }
     if (ch === ",") {
+      if (totalCells + row.length + 1 >= MAX_XLSX_DECODE_CELLS)
+        throw new WorkAdapterBudgetError("xlsx encode CSV exceeds the cell limit");
       row.push(field);
       field = "";
       i += 1;
@@ -166,16 +175,6 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
-}
-
 /**
  * Build the `xl/worksheets/sheet1.xml` part from a grid of cell values. Each
  * CSV line becomes one `<row>` (1-based `r` attribute) and each cell becomes an
@@ -218,7 +217,7 @@ function buildWorksheetXml(rows: ReadonlyArray<ReadonlyArray<string>>): string {
  * Quote a CSV field when it contains a comma, double quote, or newline. Wraps
  * in double quotes and doubles internal quotes.
  */
-function quoteCsvField(value: string): string {
+export function quoteCsvField(value: string): string {
   if (/[",\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
   }
@@ -231,7 +230,7 @@ function quoteCsvField(value: string): string {
  * letters followed by a row number (e.g. `A1`, `B12`, `AA3`). Returns
  * `undefined` when the attribute is missing or malformed.
  */
-function parseCellRef(ref: string): { row: number; col: number } | undefined {
+export function parseCellRef(ref: string): { row: number; col: number } | undefined {
   const match = /^([A-Z]+)(\d+)$/.exec(ref);
   if (match === null) return undefined;
   const letters = match[1] ?? "";
@@ -251,20 +250,7 @@ function parseCellRef(ref: string): { row: number; col: number } | undefined {
  * the part is missing or malformed so shared-string cells decode to empty.
  */
 function parseSharedStringsXml(xml: string): string[] {
-  const shared: string[] = [];
-  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  let siMatch: RegExpExecArray | null;
-  while ((siMatch = siRegex.exec(xml)) !== null) {
-    const content = siMatch[1] ?? "";
-    const parts: string[] = [];
-    const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
-    let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRegex.exec(content)) !== null) {
-      parts.push(unescapeXml(tMatch[1] ?? ""));
-    }
-    shared.push(parts.join(""));
-  }
-  return shared;
+  return Array.from(ooxmlEachElement(xml, "si"), ({ inner }) => ooxmlTexts(inner, "t").join(""));
 }
 
 /**
@@ -278,87 +264,44 @@ function parseSharedStringsXml(xml: string): string[] {
  * fails.
  */
 function decodeWorksheetXml(xml: string, sharedStrings: readonly string[]): string | undefined {
-  try {
-    const rows: string[][] = [];
-    const rowRegex = /<row\b([^>]*)>([\s\S]*?)<\/row>/g;
-    let rowMatch: RegExpExecArray | null;
-    while ((rowMatch = rowRegex.exec(xml)) !== null) {
-      const rowAttrs = rowMatch[1] ?? "";
-      const rowContent = rowMatch[2] ?? "";
-      const cells: string[] = [];
-      const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
-      let cellMatch: RegExpExecArray | null;
-      while ((cellMatch = cellRegex.exec(rowContent)) !== null) {
-        const cellAttrs = cellMatch[1] ?? "";
-        const cellContent = cellMatch[2] ?? "";
-        const rMatch = /\br="([A-Z]+\d+)"/.exec(cellAttrs);
-        const ref = rMatch ? (rMatch[1] ?? "") : "";
-        const refParsed = parseCellRef(ref);
-        if (refParsed !== undefined) {
-          if (refParsed.col >= MAX_XLSX_DECODE_COLUMNS) {
-            throw new WorkAdapterBudgetError(
-              `xlsx worksheet column index ${refParsed.col + 1} exceeds decode column limit ${MAX_XLSX_DECODE_COLUMNS}`,
-            );
-          }
-          while (cells.length < refParsed.col) cells.push("");
-        }
-        const tMatch = /<t\b[^>]*>([\s\S]*?)<\/t>/.exec(cellContent);
-        if (tMatch !== null) {
-          cells.push(unescapeXml(tMatch[1] ?? ""));
-          continue;
-        }
-        const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(cellContent);
-        if (vMatch !== null) {
-          const raw = (vMatch[1] ?? "").trim();
-          if (/\bt="s"/.test(cellAttrs)) {
-            const index = Number.parseInt(raw, 10);
-            if (Number.isFinite(index) && index >= 0 && index < sharedStrings.length) {
-              cells.push(sharedStrings[index] ?? "");
-            } else {
-              cells.push("");
-            }
-          } else if (/\bt="b"/.test(cellAttrs)) {
-            cells.push(raw === "1" ? "TRUE" : "FALSE");
-          } else {
-            cells.push(raw);
-          }
-          continue;
-        }
-        cells.push("");
+  const rows: string[][] = [];
+  let totalCells = 0;
+  let totalCharacters = 0;
+  for (const row of ooxmlEachElement(xml, "row")) {
+    const cells: string[] = [];
+    for (const cell of ooxmlEachElement(row.inner, "c")) {
+      const ref = parseCellRef(ooxmlAttribute(cell.startTag, "r") ?? "");
+      const column = ref?.col ?? cells.length;
+      const added = Math.max(0, column - cells.length) + 1;
+      totalCells += added;
+      if (column >= MAX_XLSX_DECODE_COLUMNS || totalCells > MAX_XLSX_DECODE_CELLS)
+        throw new WorkAdapterBudgetError("xlsx worksheet exceeds the decode cell limit");
+      while (cells.length < column) cells.push("");
+      const type = ooxmlAttribute(cell.startTag, "t");
+      const text = ooxmlFirstElement(cell.inner, "t");
+      const stored = ooxmlFirstElement(cell.inner, "v");
+      let value = "";
+      if (text) value = ooxmlText(text.inner);
+      else if (stored) {
+        const raw = ooxmlText(stored.inner).trim();
+        if (type === "s") value = sharedStrings[Number.parseInt(raw, 10)] ?? "";
+        else if (type === "b") value = raw === "1" ? "TRUE" : "FALSE";
+        else value = raw;
       }
-      const rowRMatch = /\br="(\d+)"/.exec(rowAttrs);
-      const rowIndex = rowRMatch ? Number.parseInt(rowRMatch[1] ?? "0", 10) - 1 : rows.length;
-      if (Number.isFinite(rowIndex) && rowIndex >= 0) {
-        if (rowIndex >= MAX_XLSX_DECODE_ROWS) {
-          throw new WorkAdapterBudgetError(
-            `xlsx worksheet row index ${rowIndex + 1} exceeds decode row limit ${MAX_XLSX_DECODE_ROWS}`,
-          );
-        }
-        while (rows.length < rowIndex) rows.push([]);
-        rows[rowIndex] = cells;
-      } else {
-        rows.push(cells);
-      }
+      // A small shared-string table can expand far beyond the package budget.
+      totalCharacters += value.length;
+      if (totalCharacters > MAX_WORK_OUTPUT_BYTES)
+        throw new WorkAdapterBudgetError("xlsx worksheet exceeds the decode text limit");
+      cells.push(value);
     }
-    if (rows.length > MAX_XLSX_DECODE_ROWS) {
-      throw new WorkAdapterBudgetError(
-        `xlsx worksheet has ${rows.length} rows exceeding decode row limit ${MAX_XLSX_DECODE_ROWS}`,
-      );
-    }
-    let totalCells = 0;
-    for (const rowCells of rows) {
-      totalCells += rowCells.length;
-      if (totalCells > MAX_XLSX_DECODE_CELLS) {
-        throw new WorkAdapterBudgetError(
-          `xlsx worksheet exceeds decode cell limit ${MAX_XLSX_DECODE_CELLS}`,
-        );
-      }
-    }
-    return rows.map((cells) => cells.map(quoteCsvField).join(",")).join("\n");
-  } catch (error) {
-    if (error instanceof WorkAdapterBudgetError) throw error;
-    return undefined;
+    const number = Number(ooxmlAttribute(row.startTag, "r"));
+    const rowIndex = Number.isInteger(number) && number > 0 ? number - 1 : rows.length;
+    if (rowIndex >= MAX_XLSX_DECODE_ROWS)
+      throw new WorkAdapterBudgetError("xlsx worksheet exceeds the decode row limit");
+    while (rows.length < rowIndex) rows.push([]);
+    rows[rowIndex] = cells;
   }
+  return rows.map((cells) => cells.map(quoteCsvField).join(",")).join("\n");
 }
 
 const xlsxAdapter: WorkFormatAdapter = {

@@ -1,3 +1,11 @@
+import {
+  ooxmlAttribute,
+  ooxmlEachElement,
+  ooxmlStartTag,
+  ooxmlFirstElement,
+  ooxmlRelationships,
+  ooxmlTexts,
+} from "@octant/domain/canvas-ooxml-archive";
 import type { WorkArtifactFormat, WorkCapabilityFlags } from "@octant/contracts/work-artifacts";
 import {
   WorkAdapterBudgetError,
@@ -52,7 +60,7 @@ interface SlideContent {
  * non-empty lines become body bullets (a leading `-` or `*` is stripped when
  * present).
  */
-function parseMarkdownDeck(content: string): SlideContent[] {
+export function parseMarkdownDeck(content: string): SlideContent[] {
   const lines = content.split(/\r?\n/);
   const slides: SlideContent[] = [];
   let current: string[] = [];
@@ -266,54 +274,19 @@ function encodePptx(content: string): Uint8Array {
   return writeWorkZip(entries);
 }
 
-/**
- * Extract text runs from a single slide shape's XML fragment. Collects all
- * `<a:t>...</a:t>` contents in document order and joins them per paragraph.
- */
-function extractShapeText(shapeXml: string): string[] {
-  const paragraphs: string[] = [];
-  const paraRegex = /<a:p>([\s\S]*?)<\/a:p>/g;
-  let paraMatch: RegExpExecArray | null;
-  while ((paraMatch = paraRegex.exec(shapeXml)) !== null) {
-    const paraBody = paraMatch[1] ?? "";
-    const runRegex = /<a:t>([\s\S]*?)<\/a:t>/g;
-    let runMatch: RegExpExecArray | null;
-    let paraText = "";
-    while ((runMatch = runRegex.exec(paraBody)) !== null) {
-      paraText += unescapeXml(runMatch[1] ?? "");
-    }
-    if (paraText !== "") paragraphs.push(paraText);
-  }
-  return paragraphs;
-}
-
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
-}
-
-/**
- * Parse a slide's XML into title and body bullets. Splits the shape tree into
- * `<p:sp>` shapes, classifies each by its placeholder type, and extracts text
- * runs. Returns empty content when no title/body placeholder is found.
- */
+/** The legacy deck text projects title and body placeholders only. */
 function parseSlideXml(xml: string): SlideContent {
   let title = "";
   const bullets: string[] = [];
-  const shapeRegex = /<p:sp>([\s\S]*?)<\/p:sp>/g;
-  let shapeMatch: RegExpExecArray | null;
-  while ((shapeMatch = shapeRegex.exec(xml)) !== null) {
-    const shape = shapeMatch[1] ?? "";
-    const phMatch = /<p:ph\s+[^>]*type="([^"]*)"/.exec(shape);
-    const phType = phMatch?.[1];
-    const texts = extractShapeText(shape);
-    if (phType === "title" && texts.length > 0) {
-      title = texts[0] ?? "";
-    } else if (phType === "body") {
+  for (const { inner } of ooxmlEachElement(xml, "p:sp")) {
+    const placeholder = ooxmlStartTag(inner, "p:ph");
+    if (!placeholder) continue;
+    const type = ooxmlAttribute(placeholder, "type");
+    const texts = Array.from(ooxmlEachElement(inner, "a:p"), (paragraph) =>
+      ooxmlTexts(paragraph.inner, "a:t").join(""),
+    ).filter(Boolean);
+    if ((type === "title" || type === "ctrTitle") && texts.length) title = texts[0] ?? "";
+    else if (type === "body") {
       for (const text of texts) bullets.push(text);
     }
   }
@@ -331,35 +304,18 @@ function parseSlideXml(xml: string): SlideContent {
 function resolveSlideOrderFromPresentation(entries: Map<string, Uint8Array>): string[] | undefined {
   const presData = entries.get("ppt/presentation.xml");
   if (presData === undefined) return undefined;
-  const presXml = textDecoder.decode(presData);
-  const sldIdLstMatch = /<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/.exec(presXml);
-  if (sldIdLstMatch === null) return undefined;
-  const ridRegex = /r:id="([^"]*)"/g;
-  const rids: string[] = [];
-  let ridMatch: RegExpExecArray | null;
-  while ((ridMatch = ridRegex.exec(sldIdLstMatch[1] ?? "")) !== null) {
-    rids.push(ridMatch[1] ?? "");
+  const list = ooxmlFirstElement(textDecoder.decode(presData), "p:sldIdLst");
+  const rels = entries.get("ppt/_rels/presentation.xml.rels");
+  if (!list || !rels) return undefined;
+  const links = ooxmlRelationships(textDecoder.decode(rels), "ppt/presentation.xml");
+  const paths = new Set<string>();
+  for (const slide of ooxmlEachElement(list.inner, "p:sldId")) {
+    const link = links.get(ooxmlAttribute(slide.startTag, "r:id") ?? "");
+    if (!link || link.external || link.type !== REL_SLIDE || paths.has(link.target))
+      return undefined;
+    paths.add(link.target);
   }
-  if (rids.length === 0) return undefined;
-  const relsData = entries.get("ppt/_rels/presentation.xml.rels");
-  if (relsData === undefined) return undefined;
-  const relsXml = textDecoder.decode(relsData);
-  const relRegex = /<Relationship\s+([^>]*)\/?\s*>/g;
-  const relMap = new Map<string, string>();
-  let relMatch: RegExpExecArray | null;
-  while ((relMatch = relRegex.exec(relsXml)) !== null) {
-    const attributes = relMatch[1] ?? "";
-    const id = /(?:^|\s)Id="([^"]*)"/.exec(attributes)?.[1];
-    const target = /(?:^|\s)Target="([^"]*)"/.exec(attributes)?.[1];
-    if (id !== undefined && target !== undefined) relMap.set(id, target);
-  }
-  const paths: string[] = [];
-  for (const rid of rids) {
-    const target = relMap.get(rid);
-    if (target === undefined) return undefined;
-    paths.push(`ppt/${target}`);
-  }
-  return paths;
+  return Array.from(paths);
 }
 
 function decodePptx(bytes: Uint8Array): string | undefined {
