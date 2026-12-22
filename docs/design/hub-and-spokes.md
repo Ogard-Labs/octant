@@ -2562,6 +2562,23 @@ journals `hub-and-spokes.threads-read@1` (`action: "capabilities"`) with byte
 and target counts only. This adds no delegated sessions,
 checkout transfer or automatic dispatch to computers that come online later.
 
+The [composer](thread-view.md#choosing-a-subagent-model-in-a-prompt) reads
+outgoing computer names locally. Only choosing a computer queries its grant.
+Offer the intersection of worker Projects, status-and-text reads and thread
+actions. Choosing a Project requests its signed capabilities with
+`forComposer: true`, the Project and the source ceiling. The responder checks
+the Project and effective level, omits hidden models and returns compact
+labels and reasoning choices. An older peer that rejects the added field
+with HTTP 400 can be retried once without it at the same Project and ceiling.
+Older replies may have fewer labels. Drop replies after a change of link or
+source authority. No prompt, file lookup or typed search travels to a linked
+computer for this picker.
+
+Bound the picker response to 1 MiB and the list to 256 profiles with up to
+512 models each, reducing the count for large replies. A local search may
+ask its own host for missing matches. Indicate a partial list at a destination.
+Discovery never starts a thread or transfers a checkout.
+
 **Finding and reading threads across members (amended 2026-12-08).**
 `octant_threads list` takes an optional `member`, a directly linked computer id. On any
 running turn with the wider view, A's host sends B a signed, pinned member

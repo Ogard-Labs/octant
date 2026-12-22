@@ -479,6 +479,15 @@
     cards, one-use credential cards, saved-command run approvals, and a
     coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
     Always allow in this Project on a rememberable tool prompt.
+  - **Agent choices in the composer.** A local window or a browser or phone
+    paired by the host's person at Full can read `POST /api/thread-mentions/agents`.
+    The host checks the mode, active parent, authority, tool access and Project
+    before listing choices. The parent must belong to the asking window's
+    layout. For a device the host resolves the parent from its own records,
+    without requiring a desktop window. Drafts use a Plan ceiling. The route
+    accepts no caller-selected access level. It grants no actions to an agent
+    or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
+    for the checks at the destination.
   - **What stays on the host (settled 2026-12-11).** The private listener
     intentionally keeps these controls host-local — they are not open remote
     gaps: the listener's own administration and the rest of the desktop bridge,

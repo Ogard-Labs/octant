@@ -229,6 +229,18 @@ These rules hold for every phase and are not reopened by any slice:
   linked pull requests. Exclude links from Leave no trace threads.
   Bound Work and Code threads can also insert file mentions. New thread has
   no transcript or file scope.
+- **Mention an agent.** On a phone paired by the host's person at Full,
+  `@` in an eligible new draft or thread offers the host's
+  [models, provider profiles and linked computers](thread-view.md#choosing-a-subagent-model-in-a-prompt).
+  Mix files into the same list where the thread allows them. Keep the menu
+  scrollable above the keyboard. Selecting a computer asks for its Project
+  before showing its providers and models. Changing the thread or pairing
+  discards old results. Losing agent lookup leaves file completion available.
+  Show a readable inline label in the native text field. An edit through a
+  label replaces the whole reference. Preserve its exact text for send,
+  queues, draft recovery and **Copy with references**. Native text selection
+  copies the displayed words. Allow short IDs when the name is unknown and
+  never contact a linked computer to display an old reference.
 - **Briefing and Project overview.** Activity compares changes since the
   last visit in memory, even after dismissal of the recap. Today and Last
   7 days use local calendar dates and the latest visible active thread

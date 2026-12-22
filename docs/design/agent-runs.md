@@ -231,6 +231,18 @@ notes omitted to fit the context limit are refused.
 Unsupported steering is reported as such; a saved note alone is not evidence
 that the running child received it.
 
+[Agent mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt) are
+instructions for the lead. For each requested helper it checks the named route
+with `capabilities`. A model fixes the provider instance and model, with
+optional reasoning. A provider alone leaves the model open within that
+profile. A computer fixes the linked member and destination Project for both
+`capabilities` and `delegate`. Use those IDs together and resolve the profile
+on that computer. Report unavailable choices without substitution. Respect
+dependencies in the request, including a review before a build. Text never
+creates a run or extra authority. The creation checks apply again at launch,
+including the parent profile's tool allowlist for new delegations. An existing
+helper keeps its lifecycle controls.
+
 Delegation resolves explicit provider/model selections against the parent's
 current eligible catalog, including Project policy and supported reasoning
 values. Every child carries Octant's tools, so a target's model must carry them
