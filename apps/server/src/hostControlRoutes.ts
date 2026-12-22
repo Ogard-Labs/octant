@@ -154,6 +154,8 @@ export interface HostControlRouteDependencies {
   readonly servicePolicy?: HostControlServicePolicyPort;
   /** Graceful owner drain request (the same authority the control socket uses). */
   readonly requestOwnerStop?: () => void;
+  /** Available only when the supervisor can launch a fresh service child. */
+  readonly requestOwnerRestart?: () => void;
   /**
    * Refusing new turns before an update (`octant server drain`); omitting it
    * answers that draining is unavailable on this host.
@@ -707,20 +709,21 @@ async function handleLifecycle(
   if (action === "restart" && controls.restart.kind === "unavailable") {
     return json(refusal(action, "restart-unavailable", controls.restart.reason), 200, origin);
   }
-  if (dependencies.requestOwnerStop === undefined) {
+  const request =
+    action === "restart" ? dependencies.requestOwnerRestart : dependencies.requestOwnerStop;
+  if (request === undefined) {
     return json(
       refusal(action, "unsupported", "This owner does not accept web lifecycle requests."),
       200,
       origin,
     );
   }
-  const requestOwnerStop = dependencies.requestOwnerStop;
-  scheduleStop(() => requestOwnerStop());
+  scheduleStop(request);
   return json(
     accepted(
       action,
       action === "restart"
-        ? "The host is draining; the service manager will start it again."
+        ? "Restart requested. The Octant supervisor will relaunch the service after shutdown."
         : "The host is draining and will stop.",
     ),
     200,
@@ -904,14 +907,22 @@ function lifecycleControls(
       ? {}
       : { supervisor: dependencies.servicePolicy.supervisor }),
   });
+  const restart =
+    derived.restart.kind === "available" && dependencies.requestOwnerRestart === undefined
+      ? {
+          kind: "unavailable" as const,
+          reason:
+            "Restart requires the Octant service supervisor. Run `octant server restart` on this computer.",
+        }
+      : derived.restart;
   if (dependencies.servicePolicy === undefined) {
     const unavailable = {
       kind: "unavailable" as const,
       reason: "The service policy store is not wired on this host.",
     };
-    return { ...derived, enable: unavailable, disable: unavailable };
+    return { ...derived, restart, enable: unavailable, disable: unavailable };
   }
-  return derived;
+  return { ...derived, restart };
 }
 
 async function readPolicy(

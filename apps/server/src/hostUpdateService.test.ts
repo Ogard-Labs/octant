@@ -669,7 +669,7 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(digestMismatchStatus.failureReason).toBe("digest-mismatch");
   });
 
-  it("lifts drain and stays on the old version when out-of-service runner launch fails before swap", async () => {
+  it("lifts drain and stays on the old version when runner launch fails or the pin changes while waiting", async () => {
     const keys = makeKeyPair();
     const fixture = buildSignedHeadlessFixture({
       version: "0.2.0",
@@ -683,6 +683,9 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     mkdirSync(buildsFolder, { recursive: true });
     writeFileSync(join(buildsFolder, `octant-0.2.0-${TARGET}.tar.gz`), fixture.tarBytes);
     const drain = new HostDrain({ now: () => NOW_MS });
+    const policyStore = new HostUpdatePolicyStore({ path: join(dir, "policy.json") });
+    const launchUpgrade = vi.fn(async () => ({ status: "failed" as const }));
+    const turn = { mode: "work", threadId: "busy" };
     const builds = createHeadlessBuilds({
       folder: buildsFolder,
       trustedKeys: { stable: [keys.publicKeyBase64], candidate: [], preview: [] },
@@ -711,7 +714,12 @@ describe("HostUpdateService standalone headless lifecycle", () => {
         origin: "installer-script",
         desktopConflict: false,
       }),
-      launchUpgrade: async () => ({ status: "failed" }),
+      launchUpgrade,
+      policyStore,
+      sleep: async () => {
+        await policyStore.update({ mode: "pinned", pinnedVersion: "0.1.0" });
+        drain.turnEnded(turn);
+      },
     });
 
     const requestId = decodeAggregateId(randomUUID());
@@ -731,6 +739,24 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(status.state).toBe("failed");
     expect(status.failureReason).toBe("runner-launch-failed");
     expect(drain.status()).toEqual({ state: "not-draining" });
+    await policyStore.update({ mode: "pinned", pinnedVersion: "0.2.0" });
+    drain.turnStarted(turn);
+    const next = decodeAggregateId(randomUUID());
+    status = await service.handle({
+      action: "start",
+      requestId: next,
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.2.0",
+      drain: { kind: "wait", minutes: 1 },
+    });
+    expect(status.state).toBe("running");
+    for (let i = 0; i < 40 && status.state === "running"; i += 1) {
+      await new Promise((done) => setTimeout(done, 25));
+      status = await service.handle({ action: "status", requestId: next });
+    }
+    expect(status).toMatchObject({ state: "failed", failureReason: "pinned" });
+    expect(drain.status()).toEqual({ state: "not-draining" });
+    expect(launchUpgrade).toHaveBeenCalledOnce();
     service.dispose();
   });
 
@@ -1113,7 +1139,7 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     service.dispose();
   });
 
-  it("skips a quarantined cached build on unpinned prepare and scheduler checks so a newer or rolled-back feed release can still be fetched", async () => {
+  it("skips a quarantined cached build on unpinned prepare and checks the current pin before starting an exact build", async () => {
     const keys = makeKeyPair();
     const broken = buildSignedHeadlessFixture({
       version: "0.2.0",
@@ -1134,6 +1160,8 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       consecutiveFailures: 1,
       quarantinedVersions: ["0.2.0"],
     });
+    const policyStore = new HostUpdatePolicyStore({ path: join(dir, "policy.json") });
+    const launchUpgrade = vi.fn(async () => ({ status: "failed" as const }));
     const downloadCalls: Array<{ readonly version?: string; readonly newerThan?: string }> = [];
     const baseBuilds = createHeadlessBuilds({
       folder,
@@ -1167,6 +1195,8 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       pendingPath: join(stateDirectory, "host-update-pending.json"),
       builds,
       stateStore,
+      policyStore,
+      launchUpgrade,
       drain: new HostDrain({ now: () => NOW_MS }),
       connection,
       journal,
@@ -1198,9 +1228,10 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(downloadCalls).toHaveLength(2);
 
     // Explicit targetVersion pin still resolves the exact cached artifact without fetching.
+    const requestId = decodeAggregateId(randomUUID());
     const pinned = await service.handle({
       action: "prepare",
-      requestId: decodeAggregateId(randomUUID()),
+      requestId,
       expectedCurrentVersion: "0.1.0",
       ring: "stable",
       targetVersion: "0.2.0",
@@ -1208,6 +1239,18 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(pinned.state).toBe("update-available");
     expect(pinned.toVersion).toBe("0.2.0");
     expect(downloadCalls).toHaveLength(2);
+    // The device may have spent time at a confirmation prompt since inspecting the host.
+    await policyStore.update({ mode: "pinned", pinnedVersion: "0.1.0" });
+    const started = await service.handle({
+      action: "start",
+      requestId,
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.2.0",
+      drain: { kind: "stop-now" },
+    });
+    expect(started).toMatchObject({ state: "refused", failureReason: "pinned" });
+    expect(readJournalEvents(connection, HOST_UPDATE_REQUESTED_EVENT_NAME)).toHaveLength(0);
+    expect(launchUpgrade).not.toHaveBeenCalled();
     service.dispose();
   });
 });

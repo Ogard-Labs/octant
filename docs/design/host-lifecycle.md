@@ -1134,6 +1134,10 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   stored in `<configDirectory>/host-update-policy.json` (`0600`). Supported
   modes: `manual`, `notify`, `download`, `install-when-idle`, `scheduled`
   (IANA time zone with DST and overnight support), and `pinned`.
+  The headless host checks the current pin before accepting an update and
+  again before handing off installation after the work drain. An explicit
+  version must respect the pin. A pin without a named version holds the
+  running version. If the policy cannot be read, the host refuses installation.
 - **Unattended safety:** `HostAutoUpdateScheduler` runs on the host without
   requiring connected clients. Before handing off to the out-of-service runner,
   it rechecks active turns and pending approvals; draining with
@@ -1220,9 +1224,42 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   storing private keys in plaintext files), and uses exit codes
   `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
   `3` (partial fleet failure), and `4` (unauthorized/revoked).
+  The selected ID must match the authenticated host. A new update, rollback,
+  policy change or restart requires `--yes` for scripts and JSON output.
+  With terminal input and output, the CLI otherwise inspects the selection
+  first. It shows eligible hosts and refusals, running and last known available
+  versions, channel, policy, active work, pending approvals, the requested
+  change and its restart impact. Without an exact version, a headless host
+  can use an eligible signed release already verified in its cache.
+  One `y` or `yes` confirms the eligible hosts
+  together. Any other answer or end of input cancels with exit 2 before any
+  download, installation, policy change or restart. Reads, checks and update
+  observation need no confirmation. Repeated selectors, options for a
+  different action and ambiguous IDs (including duplicate fleet entries)
+  fail before any connection. Both check and update require
+  check support. A pinned host can still check for updates. Installing on
+  it requires an explicit version matching its pin. Desktop hosts choose
+  their own offer, so checks and updates with a version or channel selector
+  are unavailable there. Rollback requires a compatible work protocol.
+  `octant host restart` requires a compatible host that advertises restart
+  support. Before confirmation it also checks the running service's restart
+  control at `GET /api/host-control/status`. Foreground owners must be
+  relaunched in their own terminal with `octant server run`. The paired
+  CLI sends the restart action with `requireSupervisedRestart: true`
+  to `POST /api/host-control/lifecycle` over the paired session. Older hosts
+  reject the extra field before dispatch. The client never retries without
+  it, because an older service could shut down and stay stopped. The host
+  enforces `host.service.restart` and requires a service started by the
+  restart-aware `octant server run` supervisor. After graceful shutdown
+  and ownership release, a dedicated exit code asks that supervisor for a
+  fresh child, separate from a clean stop or crash backoff. Success means
+  the host accepted the request. It does not establish that it has returned.
+  After a lost reply, check `octant host status` before retrying.
   For `octant host check`, `octant host update` and a live local
   `octant update`, the CLI polls the same request once a second for up to
   15 minutes while the host downloads and verifies the release. The
   `--wait` option governs the subsequent work drain. A preparation timeout
-  reports the last state and leaves installation unrequested. Resuming with
+  reports the last state and leaves installation unrequested. A lost response
+  or revoked access during an update or rollback preserves the request ID
+  and last observed state when available. Resuming with
   `--request-id` only reads status, even if the host has no record of the ID.

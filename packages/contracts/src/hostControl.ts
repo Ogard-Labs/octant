@@ -307,9 +307,14 @@ export const HOST_LIFECYCLE_ACTIONS = ["stop", "restart", "enable", "disable"] a
 export const HostLifecycleAction = Schema.Literals(HOST_LIFECYCLE_ACTIONS);
 export type HostLifecycleAction = typeof HostLifecycleAction.Type;
 
-export const HostLifecycleRequest = Schema.Struct({
-  action: HostLifecycleAction,
-});
+// An older host rejects the extra field before it can turn a restart into a stop.
+export const HostLifecycleRequest = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("restart"),
+    requireSupervisedRestart: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({ action: Schema.Literals(["stop", "enable", "disable"]) }),
+]);
 export type HostLifecycleRequest = typeof HostLifecycleRequest.Type;
 
 export const HostLifecycleRefusalCode = Schema.Literals([

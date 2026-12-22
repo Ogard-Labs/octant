@@ -1728,17 +1728,8 @@ export class HostUpdateService {
         this.#statuses.set(key, status);
         return status;
       }
-      const policy =
-        this.#options.policyStore === undefined
-          ? undefined
-          : await this.#options.policyStore.read(ring).catch(() => undefined);
-      if (
-        policy !== undefined &&
-        (policy.mode === "pinned" || policy.pinnedVersion !== undefined) &&
-        effectiveVersion === undefined &&
-        policy.pinnedVersion !== undefined &&
-        verified.version !== policy.pinnedVersion
-      ) {
+      const pinRefusal = await this.#pinRefusal(verified.version);
+      if (pinRefusal) {
         releaseReservation();
         const status: HostUpdateStatus = {
           requestId,
@@ -1748,8 +1739,7 @@ export class HostUpdateService {
           toVersion: verified.version,
           ring: verified.ring,
           step: "verify",
-          failureReason: "pinned",
-          message: `This host is pinned to Octant ${policy.pinnedVersion}. Unpin it or request that exact version.`,
+          ...pinRefusal,
         };
         this.#statuses.set(key, status);
         return status;
@@ -1849,6 +1839,33 @@ export class HostUpdateService {
       if (!launched) releaseReservation();
       throw error;
     }
+  }
+
+  // The pin may have changed while a person considered a prepared build
+  // or while the host waited for active work to finish.
+  async #pinRefusal(version: string): Promise<
+    | {
+        readonly failureReason: HostUpdateFailureReason;
+        readonly message: string;
+      }
+    | undefined
+  > {
+    const store = this.#options.policyStore;
+    if (!store) return undefined;
+    const policy = await store.read(this.#options.currentRing()).catch(() => undefined);
+    if (!policy) {
+      return {
+        failureReason: "install-failed",
+        message: "The update policy could not be read. Check it before updating.",
+      };
+    }
+    if (policy.mode !== "pinned" && policy.pinnedVersion === undefined) return undefined;
+    const pin = policy.pinnedVersion ?? this.#options.currentVersion();
+    if (version === pin) return undefined;
+    return {
+      failureReason: "pinned",
+      message: `This host is pinned to Octant ${pin}. Unpin it or request that exact version.`,
+    };
   }
 
   async #runHeadlessUpgrade(input: {
@@ -2039,6 +2056,11 @@ export class HostUpdateService {
         step: "swap",
       });
 
+      const pinRefusal = await this.#pinRefusal(input.build.version);
+      if (pinRefusal) {
+        await failBeforeSwap("swap", pinRefusal.failureReason, pinRefusal.message);
+        return;
+      }
       const launched = await (this.#options.launchUpgrade ?? launchOutOfServiceUpgrade)({
         platform: this.#options.platform,
         uid: this.#options.uid,

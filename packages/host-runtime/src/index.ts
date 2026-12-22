@@ -176,6 +176,7 @@ export {
 export {
   deriveHostServiceState,
   nextRestartBackoff,
+  SUPERVISED_RESTART_EXIT_CODE,
   type HostServiceManagerObservation,
   type HostServiceOwnerObservation,
   type HostServiceState,

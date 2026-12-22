@@ -53,6 +53,9 @@ export function deriveHostServiceState(input: HostServiceStateInput): HostServic
   return { state, actionable: ACTIONS[state] };
 }
 
+/** A service child has released ownership and asks its CLI parent to replace it. */
+export const SUPERVISED_RESTART_EXIT_CODE = 80;
+
 export interface RestartBackoffInput {
   readonly failures: number;
   readonly now: number;

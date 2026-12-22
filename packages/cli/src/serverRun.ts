@@ -9,6 +9,7 @@ import {
   nextRestartBackoff,
   resolveHostRuntimePaths,
   startCredentialBroker,
+  SUPERVISED_RESTART_EXIT_CODE,
   type CredentialBroker,
   type LinkedSecretStores,
 } from "@octant/host-runtime";
@@ -102,6 +103,9 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
         OCTANT_SERVER_INSTANCE_ID: (options.instanceId ?? randomUUID)(),
         ...(options.port === undefined ? {} : { OCTANT_SERVER_PORT: String(options.port) }),
       };
+      const service = childEnv.OCTANT_HOST_SERVICE_MODE === "service";
+      if (service) childEnv.OCTANT_HOST_SUPERVISOR_PID = String(process.pid);
+      else delete childEnv.OCTANT_HOST_SUPERVISOR_PID;
       delete childEnv.OCTANT_CREDENTIAL_BROKER_URL;
       delete childEnv.OCTANT_CREDENTIAL_BROKER_TOKEN;
       if (credentialBroker !== undefined) {
@@ -119,6 +123,10 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
       }
       lastExitCode = await currentChild.exited;
       currentChild = undefined;
+      if (service && lastExitCode === SUPERVISED_RESTART_EXIT_CODE) {
+        if (shutdownRequested) return 0;
+        continue;
+      }
       if (shutdownRequested || lastExitCode === 0) return lastExitCode;
       if (lastExitCode === CONFIGURATION_FAILURE_EXIT_CODE) {
         writeNotice(configurationFailureNotice(env));

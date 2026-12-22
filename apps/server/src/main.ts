@@ -25,6 +25,7 @@ import {
   resolveReportedHostVersion,
   ServicePolicyStore,
   startupFailureExitCode,
+  SUPERVISED_RESTART_EXIT_CODE,
   writeHostInfoReceipt,
   writeBridgeSecretProjection,
   type HostRuntimeBackupOutcome,
@@ -79,6 +80,18 @@ const processErrorNet = installProcessErrorNet({
 // environments where node-pty's NAPI module crashes Bun at import time.
 const launchConfig = parseServerLaunchConfig(process.env);
 const stop = () => abortController.abort();
+// Only the service child of a restart-aware CLI has a restart handoff.
+// Do not pass that signal on to any processes the host starts.
+const supervisedService =
+  launchConfig.hostServiceMode === "service" &&
+  process.env.OCTANT_HOST_SUPERVISOR_PID === String(process.ppid);
+delete process.env.OCTANT_HOST_SUPERVISOR_PID;
+let restartRequested = false;
+const restart = () => {
+  if (abortController.signal.aborted) return;
+  restartRequested = true;
+  stop();
+};
 const stopWatchingDesktopParent = watchDesktopParent({
   enabled: process.env.OCTANT_DESKTOP_PARENT_WATCH === "1",
   input: process.stdin,
@@ -243,6 +256,7 @@ try {
             hostControl: {
               servicePolicy: new ServicePolicyStore({ path: paths.servicePolicyPath }),
               requestOwnerStop: stop,
+              ...(supervisedService ? { requestOwnerRestart: restart } : {}),
               stateDirectory: paths.stateDirectory,
               configDirectory: paths.configDirectory,
               installRoot:
@@ -346,6 +360,7 @@ try {
 // report once and then waited indefinitely, with every launcher waiting on the
 // child waiting with it. Leaving is the only step left once cleanup has run.
 if (failedStartup) process.exit(1);
+if (restartRequested && !process.exitCode) process.exit(SUPERVISED_RESTART_EXIT_CODE);
 
 function canonicalTemporaryDirectory(): string {
   try {
