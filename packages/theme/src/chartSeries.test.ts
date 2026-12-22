@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   CHART_SERIES_AMBER_BAND,
   CHART_SERIES_HUES,
+  CHART_SERIES_WARNING_DISTANCE,
   chartSeriesColors,
   readsAsAmber,
 } from "./chartSeries";
-import { contrastRatio, hexToOklch } from "./color";
+import { contrastRatio, hexToOklch, oklabDistance } from "./color";
 import { getDefaultToken } from "./tokens";
 
 describe("chart series", () => {
@@ -40,6 +41,9 @@ describe("chart series", () => {
     expect(readsAsAmber(warning)).toBe(true);
     for (const color of chartSeriesColors(mode)) {
       expect(readsAsAmber(color), `${color} at ${String(hexToOklch(color).h)}°`).toBe(false);
+      expect(oklabDistance(color, warning), color).toBeGreaterThanOrEqual(
+        CHART_SERIES_WARNING_DISTANCE,
+      );
     }
   });
 
@@ -49,5 +53,12 @@ describe("chart series", () => {
     expect(readsAsAmber("#7a7870")).toBe(false);
     expect(readsAsAmber("#a16207")).toBe(true);
     expect(readsAsAmber("#fbbf24")).toBe(true);
+  });
+
+  it("measures how far apart two colours look", () => {
+    expect(oklabDistance("#000000", "#ffffff")).toBeCloseTo(100, 0);
+    expect(oklabDistance("#b45309", "#b45309")).toBe(0);
+    // Editorial's old rust series and warning tone, which read as one colour.
+    expect(oklabDistance("#9a3412", "#92400e")).toBeLessThan(CHART_SERIES_WARNING_DISTANCE);
   });
 });

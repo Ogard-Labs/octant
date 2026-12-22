@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_BRAND_SCHEMES } from "@octant/contracts/canvas";
-import { readsAsAmber } from "@octant/theme";
+import { CHART_SERIES_WARNING_DISTANCE, oklabDistance, readsAsAmber } from "@octant/theme";
 import {
   DESIGN_FRAME_OPTIONAL_THEME_TOKENS,
   DESIGN_FRAME_THEME_TOKEN_SOURCES,
@@ -19,18 +19,21 @@ import {
 
 describe("brand declarations", () => {
   it.each(CANVAS_BRAND_SCHEMES)(
-    "draws the %s fallback's series in no amber and not in its warning tone",
+    "draws the %s fallback's series in no amber and apart from its warning tone",
     (scheme) => {
       // A brand that names no chart palette is drawn in these; amber means
       // something is held, so a series never reads as a warning.
       const roles = designBrandRoleValues({ "color-scheme": scheme });
-      const warning = roles.get("--oct-warn");
+      const warning = roles.get("--oct-warn") ?? "";
       for (let index = 1; index <= 6; index += 1) {
         const raw = roles.get(`--oct-series-${String(index)}`) ?? "";
         const color = raw === "var(--oct-accent)" ? (roles.get("--oct-accent") ?? "") : raw;
         expect(color, `--oct-series-${String(index)}`).toMatch(/^#[0-9a-f]{6}$/);
         expect(readsAsAmber(color), `--oct-series-${String(index)} ${color}`).toBe(false);
-        expect(color).not.toBe(warning);
+        expect(
+          oklabDistance(color, warning),
+          `--oct-series-${String(index)} ${color}`,
+        ).toBeGreaterThanOrEqual(CHART_SERIES_WARNING_DISTANCE);
       }
     },
   );

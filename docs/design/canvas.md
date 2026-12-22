@@ -558,11 +558,15 @@ exactly as brands did before looks.
   surface (7:1 for High contrast); 4.5:1 for the primary colour on the
   background and for its own text; 3:1 for every chart colour on both
   grounds; and distinct status tones and chart colours. Their own test also
-  keeps every chart colour out of amber and yellow (oklch hue 50° to 120°)
-  and off the look's warning tone, and holds the neutral base a look starts
-  from to the same, so a series never reads as a warning (maintainer
-  decision, 2026-12-22). `checkCanvasLook` leaves that out, so a look or
-  design system of a person's own may still draw a series in amber.
+  keeps every chart colour out of amber and yellow (oklch hue 50° to 120° at
+  chroma 0.03 or more, so grey, black, and white pass) and at least 7 apart
+  (OKLab distance × 100) from the look's warning tone. It holds the neutral
+  base a look starts from to the same, so a series never reads as a warning
+  (maintainer decision, 2026-12-22). A warning tone can sit just outside the
+  band, which is why the distance is checked as well. Editorial's light
+  warning tone moved to `#8a5d06` for this, off its rust first series.
+  `checkCanvasLook` leaves the rule out, so a look or design system of a
+  person's own may still draw a series in amber.
 - **Wearing a look.** **Look…** in a Canvas's More menu lists the six looks,
   each with a light and a dark swatch, above the Project's design systems and
   **Use the workspace colours**. A Canvas without a Project offers the looks
