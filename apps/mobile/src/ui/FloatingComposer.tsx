@@ -142,9 +142,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const [measured, setMeasured] = useState<number>();
   const lineWidth = measured ?? width - space.md * 2 - 12;
   const lineBox = Math.ceil(INPUT_LINE_HEIGHT * Math.max(fontScale, 1));
-  // Let the field scroll on whole lines. A long draft can otherwise occupy
-  // the entire area left by a landscape keyboard.
-  const lines = Math.max(1, Math.floor(available / 5 / lineBox));
+  // At larger text sizes a single mention can wrap. Give it two whole lines
+  // if they fit in a third of the space above the keyboard.
+  const twoLinesFit = fontScale > CONTROL_TEXT_SCALE && lineBox * 2 <= available / 3;
+  const lines = Math.max(twoLinesFit ? 2 : 1, Math.floor(available / 5 / lineBox));
   const maxDraftHeight = Math.max(24, Math.min(Math.max(140, lineBox * 3), lines * lineBox));
   const suggestionHeight = Math.max(56, Math.min(220, Math.floor(available / 3)));
   const styles = useMemo(
@@ -191,7 +192,6 @@ export function FloatingComposer(props: FloatingComposerProps) {
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           minHeight: Math.max(24, lineBox),
-          maxHeight: maxDraftHeight,
           marginVertical: 6,
           paddingHorizontal: 6,
           paddingVertical: 0,
@@ -203,6 +203,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           outlineStyle: "solid",
           outlineWidth: 0,
         },
+        draftLimit: { maxHeight: maxDraftHeight },
         identity: {
           flexDirection: "row",
           alignItems: "center",
@@ -272,9 +273,15 @@ export function FloatingComposer(props: FloatingComposerProps) {
   // moved back as soon as the wider line held the words again, the message
   // and the controls would trade places with every word.
   const [wrapped, setWrapped] = useState(false);
+  // On iOS the field can keep the height of the typed query until the next
+  // keystroke. Measure the visible words until native typing takes over.
+  const [measurePick, setMeasurePick] = useState(false);
   const drafted = props.value ?? "";
   useEffect(() => {
-    if (drafted === "") setWrapped(false);
+    if (drafted === "") {
+      setWrapped(false);
+      setMeasurePick(false);
+    }
   }, [drafted]);
 
   // What the person types is theirs; a value a screen writes is not, and
@@ -308,6 +315,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     setSelection(undefined);
     setPlaced(undefined);
     setNames(undefined);
+    setMeasurePick(false);
   }, [insertScope]);
   useEffect(() => {
     if (!drafted) setNames(undefined);
@@ -384,6 +392,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     index !== null
       ? predictions?.messages[index]
       : undefined;
+  const sizingText = suggestion || (measurePick ? projection.shown : undefined);
   const hideSuggestion = () => setChoice({ key, index: null });
   const acceptSuggestion = () => {
     if (!suggestion) return;
@@ -679,6 +688,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
                   });
                 }
                 if (path) props.onChooseFileMention?.(path);
+                if (Platform.OS === "ios") setMeasurePick(true);
                 noteTypedComposerText(props.typedScope, draft);
                 props.onChangeText?.(draft);
                 const position = { start: caret, end: caret };
@@ -728,20 +738,24 @@ export function FloatingComposer(props: FloatingComposerProps) {
               returnToSend={canSend}
               style={{ flex: 1 }}
             >
-              {suggestion ? (
+              {sizingText ? (
                 <Text
                   accessible={false}
+                  accessibilityElementsHidden
                   pointerEvents="none"
-                  numberOfLines={Math.max(1, Math.min(lines, 3))}
+                  numberOfLines={suggestion ? Math.min(lines, 3) : lines}
                   style={{
                     ...typography.body,
                     lineHeight: INPUT_LINE_HEIGHT,
                     color: colors.textTertiary,
+                    opacity: suggestion ? 1 : 0,
+                    minHeight: Math.max(24, lineBox),
+                    maxHeight: maxDraftHeight,
                     marginVertical: 6,
                     paddingHorizontal: 6,
                   }}
                 >
-                  {suggestion}
+                  {sizingText}
                 </Text>
               ) : null}
               <TextInput
@@ -752,6 +766,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
                 editable={editable}
                 multiline
                 onChangeText={(value) => {
+                  if (measurePick) setMeasurePick(false);
                   if (suggestion && value === " ") {
                     acceptSuggestion();
                     return;
@@ -792,7 +807,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
                 {...(Platform.OS === "android"
                   ? { cursorColor: colors.accent }
                   : { selectionColor: colors.accent })}
-                style={[styles.input, suggestion ? StyleSheet.absoluteFill : null]}
+                style={[styles.input, sizingText ? StyleSheet.absoluteFill : styles.draftLimit]}
                 testID="mobile-composer-input"
                 value={projection.shown}
               />

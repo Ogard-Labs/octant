@@ -9,10 +9,20 @@ import { ThemeProvider } from "../../design-system/theme";
 import { FloatingComposer, type FloatingComposerProps } from "./FloatingComposer";
 
 const phone = vi.hoisted(() => ({ width: 390, height: 800, scale: 2, fontScale: 1 }));
-vi.mock("react-native", async () => ({
-  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
-  useWindowDimensions: () => phone,
-}));
+const platform = vi.hoisted(() => ({ OS: "web" }));
+vi.mock("react-native", async () => {
+  const web = await vi.importActual<typeof import("react-native")>("react-native-web");
+  return {
+    ...web,
+    Platform: {
+      ...web.Platform,
+      get OS() {
+        return platform.OS;
+      },
+    },
+    useWindowDimensions: () => phone,
+  };
+});
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 const copyText = vi.hoisted(() => vi.fn(async (_value: string) => true));
@@ -33,6 +43,7 @@ const host = document.createElement("div");
 document.body.append(host);
 const root = createRoot(host);
 afterEach(() => {
+  platform.OS = "web";
   phone.fontScale = 1;
   room.keyboard = 0;
   vi.useRealTimers();
@@ -139,6 +150,21 @@ it("leaves room above the keys for a long draft, keeps Queue and Stop separate a
   expect(host.querySelector("textarea")).toBe(field);
   expect(height()).toBe(closed);
   expect(all("mobile-composer-show-queue")).toHaveLength(0);
+});
+
+it("fits a wrapped mention at large text sizes when there is room above the keyboard", async () => {
+  phone.fontScale = 2.65;
+  room.keyboard = 300;
+  const value = "Ask @model(98000000-0000-4000-8000-000000000004/astra)";
+  await draw({ value });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing draft");
+  const line = parseFloat(getComputedStyle(field).minHeight);
+  expect(parseFloat(getComputedStyle(field).maxHeight)).toBeGreaterThanOrEqual(2 * line);
+
+  room.keyboard = 555;
+  await draw({ value });
+  expect(parseFloat(getComputedStyle(field).maxHeight)).toBe(line);
 });
 
 it("explains why a model is unavailable until the picker can open", async () => {
@@ -315,6 +341,38 @@ it("puts the provider below the model at accessibility text sizes", async () => 
   await draw(props);
   expect(labels()).toBe("column");
   expect(authenticatedFetch).toHaveBeenCalledOnce();
+});
+
+it("sizes an iOS pick from its visible words until the next keystroke, keeping the field", async () => {
+  platform.OS = "ios";
+  phone.fontScale = 2.65;
+  const authenticatedFetch = vi.fn(async () => Response.json(catalog));
+  const onChangeText = vi.fn<(text: string) => void>();
+  const props = {
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "chat" as const, threadId },
+    onChangeText,
+  };
+  await draw({ ...props, value: "Ask @swift" });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing draft");
+  const limit = getComputedStyle(field).maxHeight;
+  await click(modelRow);
+  await click("mobile-at-reasoning-high");
+  const value = onChangeText.mock.calls[0]?.[0];
+  if (!value) throw new Error("No mention selected");
+  await draw({ ...props, value });
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(field.value).toBe("Ask @[Swift · Personal · high] ");
+  expect(getComputedStyle(field).position).toBe("absolute");
+  expect(getComputedStyle(field).maxHeight).not.toBe(limit);
+  expect(field.selectionStart).toBe(field.value.length);
+  expect(host.textContent).not.toContain(providerInstanceId);
+  await act(async () => enterText(field, field.value + "a"));
+  expect(getComputedStyle(field).position).not.toBe("absolute");
+  expect(getComputedStyle(field).maxHeight).toBe(limit);
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(onChangeText).toHaveBeenLastCalledWith(value + "a");
 });
 
 it("uses a narrow search only on the source host when a model is beyond the first page", async () => {
