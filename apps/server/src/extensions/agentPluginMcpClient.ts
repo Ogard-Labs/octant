@@ -286,8 +286,8 @@ async function initializeAndListTools(
   return listMcpTools(transport, signal);
 }
 
-async function listMcpTools(
-  transport: JsonRpcTransport,
+export async function listMcpTools(
+  transport: Pick<JsonRpcTransport, "request">,
   signal: AbortSignal | undefined,
   metadata?: Readonly<Record<string, unknown>>,
 ): Promise<McpToolDefinition[]> {
