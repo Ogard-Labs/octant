@@ -170,7 +170,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     ...(seed.failed === true ? { latestTurnFailed: true as const } : {}),
   });
   const chatSeeds = ofMode("chat");
-  const inSlice = chatSeeds.slice(0, 1_000);
+  const inSlice = chatSeeds.filter((seed) => seed.lifecycle === "active").slice(0, 1_000);
   return {
     now: () => NOW,
     chat: {
@@ -189,7 +189,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     },
     work: {
       listSearchableThreads: () => ofMode("work").map(thread),
-      bootstrap: async () => ({
+      navigation: async () => ({
         threads: ofMode("work")
           .filter((seed) => seed.lifecycle !== "archived")
           .map(thread),
@@ -386,14 +386,18 @@ describe("thread list", () => {
       updatedAt: iso(NOW - index * 1_000),
     }));
     const sources = sourcesFor(seeds);
-    let reads = 0;
+    const reads: string[] = [];
     const navigationRows = sources.chat.navigationRows;
     const counted: ThreadListSources = {
       ...sources,
       chat: {
         ...sources.chat,
+        navigation: () => {
+          reads.push("bounded");
+          return sources.chat.navigation();
+        },
         navigationRows: () => {
-          reads += 1;
+          reads.push("all");
           return navigationRows();
         },
       },
@@ -407,7 +411,45 @@ describe("thread list", () => {
     });
     const page = await read(await handler(localRequest()));
     expect(page.rows).toHaveLength(1_500);
-    expect(reads).toBe(1);
+    expect(reads).toEqual(["all"]);
+    expect(page.rows.at(-1)?.lastSequence).toBe(9);
+  });
+
+  it("keeps the Chat runtime cutoff for older settled rows and skips runtime for Archive", async () => {
+    const active = { mode: "chat", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const seeds: Seed[] = [
+      { ...active, id: "archived", lifecycle: "archived" },
+      ...Array.from({ length: 1_000 }, (_, i) => ({ ...active, id: String(i) })),
+      { ...active, id: "older", completedAt: iso(NOW - HOUR) },
+    ];
+    const sources = sourcesFor(seeds);
+    const reads: string[] = [];
+    const service = new ThreadListService({
+      ...sources,
+      chat: {
+        ...sources.chat,
+        navigation: () => {
+          reads.push("bounded");
+          return sources.chat.navigation();
+        },
+        navigationRows: () => {
+          reads.push("all");
+          return sources.chat.navigationRows();
+        },
+      },
+    });
+    const modes = ["chat"] as const;
+    const archive = await service.read(windowId, { shelf: "archived", modes });
+    expect(archive.rows.map((row) => row.threadId)).toEqual(["archived"]);
+    expect(reads).toEqual([]);
+    const bounded = await service.read(windowId, { shelf: "current", modes });
+    expect(bounded.rows.at(-1)?.lastSequence).toBeUndefined();
+    expect(reads).toEqual(["bounded"]);
+    const expanded = await new ThreadListService(
+      sourcesFor([...seeds, { ...active, id: "later", snoozeUntil: iso(NOW + HOUR) }]),
+    ).read(windowId, { shelf: "current", modes });
+    expect(expanded.rows.find((row) => row.threadId === "older")?.lastSequence).toBeUndefined();
+    expect(expanded.rows.find((row) => row.threadId === "later")?.lastSequence).toBe(9);
   });
 
   it("holds every thread settled in the last 48 hours even when more than 300 are", async () => {
@@ -733,11 +775,20 @@ describe("thread list", () => {
     const query = { shelf: "current", modes: ["code"] } as const;
     const expected = await new ThreadListService(sources).read(windowId, query);
     const reads: string[] = [];
+    const listed = await sources.code.navigation(windowId);
+    const cached = decodeThreadBoardPullRequestSummaries({ items: [], hiddenCount: 0 });
+    const navigation = {
+      ...listed,
+      runtime: listed.runtime.map((row) => ({ ...row, pullRequestSummaries: cached })),
+    };
+    const snapshots: Array<typeof navigation> = [];
     const service = new ThreadListService({
       ...sources,
       code: {
         ...sources.code,
-        queryThreadListBoard: async (id) => {
+        navigation: () => navigation,
+        queryThreadListBoard: async (id, snapshot) => {
+          snapshots.push(snapshot);
           reads.push(id);
           if (reads.length > 1) throw new Error("board unavailable");
           return (await sources.code.queryBoard?.(id, { version: 1 }))?.cards ?? [];
@@ -752,6 +803,10 @@ describe("thread list", () => {
     const degraded = await service.read(windowId, query);
     expect(degraded.rows[0]?.threadId).toBe("linked");
     expect(degraded.rows[0]?.linkedPullRequest).toBeUndefined();
+    expect(degraded.rows[0]?.pullRequestSummaries).toEqual(cached);
+    await service.read(windowId, { ...query, shelf: "settled" });
+    await service.read(windowId, { ...query, shelf: "archived" });
+    expect(snapshots[0]).toBe(navigation);
     expect(reads).toEqual([windowId, windowId]);
   });
 

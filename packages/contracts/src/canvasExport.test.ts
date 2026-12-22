@@ -360,6 +360,25 @@ describe("a Canvas HTML file", () => {
     expect(() => decodeCanvasHtmlFileRequest({ ...request, path: "/tmp/out.html" })).toThrow();
   });
 
+  it("accepts a complete workbook and sheet choice only for CSV and still reads older requests", () => {
+    const legacy = { ...request, form: "csv" };
+    const csv = { blockId: "budget", sheetId: "rates" };
+    expect(decodeCanvasHtmlFileRequest(legacy)).toEqual(legacy);
+    expect(decodeCanvasHtmlFileRequest({ ...legacy, csv }).csv).toEqual(csv);
+    for (const form of ["xlsx", "docx", "document", undefined]) {
+      expect(() => decodeCanvasHtmlFileRequest({ ...request, form, csv })).toThrow();
+    }
+    for (const invalid of [
+      { blockId: "budget" },
+      { sheetId: "rates" },
+      { ...csv, sheetId: "../other" },
+      { ...csv, blockId: "" },
+      { ...csv, rows: [1] },
+    ]) {
+      expect(() => decodeCanvasHtmlFileRequest({ ...legacy, csv: invalid })).toThrow();
+    }
+  });
+
   it("names one frame for a frame picture, and only for one", () => {
     const frame = { blockId: "screens", frameId: "checkout" };
     const picture = { ...request, form: "frame-png", frame };

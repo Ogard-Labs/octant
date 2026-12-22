@@ -275,7 +275,7 @@ describe("classifyWorkFidelity", () => {
     expect(fidelity.level).toBe("limited");
     expect(fidelity.notice).toContain(
       {
-        docx: "one run per paragraph",
+        docx: "one stretch of text with the same formatting per paragraph",
         xlsx: "recalculate formulas",
         pptx: "title and body text",
       }[format],

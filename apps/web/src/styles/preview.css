@@ -358,6 +358,21 @@
   font-size: var(--oct-text-sm);
 }
 
+.preview-slides__slide .table-scroll {
+  flex: none;
+  margin-block: var(--oct-space-2);
+}
+
+.preview-slides__slide .ds-table {
+  min-width: 100%;
+}
+
+.preview-slides__slide :is(th, td) {
+  min-width: 9ch;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
 .preview-empty {
   display: grid;
   place-items: center;

@@ -219,6 +219,15 @@ retention counts from. `modes=` narrows to some modes. Runtime, review and pull
 request facts are filled for the current shelf only. The read composes the
 modes' own listing reads on the host, saving bytes and round trips.
 
+For Chat, the host chooses one runtime read. It needs the full list only
+when an active Chat past the first 1,000 is unsettled or snoozed. Older
+settled Chats keep the same cutoff for runtime facts. Archive needs no Chat
+runtime read. Work uses its navigation rows, including the last turn position.
+The Code board fields use the window's authorized navigation rows and the
+board's current pull request snapshot. Checkout recovery still runs over
+the entire authorized Code list before the host excludes coordinators and
+completed threads from the board. A phone may reconnect first after restart.
+
 Here and in the three archive routes, a cursor from a host that paged by
 `updatedAt` finishes the list in that order (still preferring `completedAt`
 for settled threads). Switching order partway could repeat a row the earlier

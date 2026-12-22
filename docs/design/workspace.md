@@ -1827,14 +1827,22 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
-For a presentation, follow slide IDs in presentation order. Read speaker notes
-only from the internal notes part linked by the current slide. Use the numbered
+For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.
+After the title, keep text and simple native tables in shape order, including
+inside groups. Use the table's actual rows and cells, including blank cells,
+and keep paragraph and line breaks within a cell. Use only the file's first
+row and first column flags for headers. Merged, nested or irregular tables
+fall back to their text in reading order. Read speaker notes only from the
+internal notes part linked by the current slide.
+
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details and speaker notes travel only in authorized
-local file chunks, including on a cache hit. They use the existing chunk and
-render budgets. Prefer paragraph text when Word structure does not fit.
+Word structure, formula details, slide table ranges and speaker notes travel
+only in authorized local file chunks, including on a cache hit. They use the
+existing chunk and render budgets. Prefer paragraph text when Word structure
+does not fit. Omit slide table ranges when the slide text is clipped or the
+ranges would displace slide text or notes.
 
 A Work listing or citation binds the reference to the exact approved folder
 addition and the file within it. For Code, `POST /api/preview/code-file`
@@ -2261,10 +2269,14 @@ A richer file may still admit a narrow edit. The host matches the text to
 existing positions and patches only the corresponding XML in memory.
 
 - **Word** keeps paragraph order, including paragraphs in table cells.
-  A change must fit unambiguously inside one text run per changed paragraph.
-  Styles, headers, images, comments and tracked changes survive. Revisions
-  across run boundaries, edits to redlines and documents with complex fields
-  are unsupported.
+  Each changed paragraph must have exactly one stretch of text that can
+  account for the edit. Adjacent plain text runs count as one stretch when
+  their run properties are byte-for-byte identical or all absent. The host
+  keeps the runs, their formatting and the surrounding text in place,
+  marking new leading or trailing spaces for preservation. Headers, images,
+  comments and tracked changes survive. A change across styles, an ambiguous
+  insertion between styles, edits to redlines or fields, and documents with
+  complex fields are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
   plain inline or shared strings, numbers within Excel's precision and range,
@@ -2279,8 +2291,8 @@ existing positions and patches only the corresponding XML in memory.
   here. Manual calculation with formulas, array formulas and other unsupported
   dependencies block the edit. Charts and pivot data are preserved without
   refreshing their own caches.
-- **PowerPoint** follows presentation order. The same run rule applies to
-  existing title and body placeholder paragraphs. The slide count, masters,
+- **PowerPoint** follows presentation order. Each edit must fit one unambiguous
+  run in a title or body placeholder paragraph. The slide count, masters,
   notes, groups, tables, size and placement stay intact. On an edited slide
   the host corrects the old Work shape transforms inside `p:spPr` to
   `a:xfrm`, keeping the coordinates. Graphic frames keep `p:xfrm`.
@@ -3997,6 +4009,12 @@ Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 9 runs, 2026-12-15): code-bootstrap went from 139.6 to 22.1 ms on Node and from
 96.8 to 27.4 ms on Bun, and code-navigation from 96.9 to 17.0 ms on Node and
 from 77.9 to 19.9 ms on Bun.
+
+The phone's combined list now uses one Chat runtime query, Work navigation
+and the same authorized Code rows for navigation and board facts. The seeded
+read uses 71 statements, down from 97, with the same 1,557,309 response
+bytes and 4,200 listed threads. The host still checks checkout recovery and
+reads current pull request facts.
 
 These full-read budgets still apply when a client can
 [refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads).

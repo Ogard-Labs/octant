@@ -460,7 +460,8 @@ describe("runHeadlessArtifactCliCommand", () => {
       stderr,
     });
     expect(code).toBe(1);
-    expect(stderr.text()).toContain("Restore the store manually");
+    expect(stderr.text()).toContain("Preserve the entire data directory");
+    expect(stderr.text()).toContain("verified backup for this host and Octant 1.0.0");
   });
 
   it("uninstalls while preserving data, and removes data only with exact confirmation", async () => {
@@ -790,6 +791,8 @@ describe("createLocalHeadlessUpgradePorts", () => {
     });
     expect(recoveryRequired).toBe(1);
     expect(failedStderr.text()).toContain("Octant is stopped.");
+    expect(failedStderr.text()).toContain("Do not use a backup that failed verification");
+    expect(failedStderr.text()).not.toContain(backupPath);
     expect(started).toEqual(["start", "stop"]);
   });
 

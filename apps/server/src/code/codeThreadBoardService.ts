@@ -7,6 +7,7 @@ import {
   type CodeBoardStatus,
   type CodeBoardView,
   type CodeCheckoutIdentity,
+  type CodeNavigation,
   type CodeRuntimeWork,
   type CodeThread,
   type CodeThreadId,
@@ -359,9 +360,41 @@ export type ThreadListBoardCard = Pick<
   | "pullRequestSummaries"
 >;
 
+type BoardList = Pick<CodeNavigation, "threads" | "plannerThreadIds">;
+type ThreadListBoardEntry = Pick<CodeBoardThread, "thread" | "checkout">;
+
+export function readsAsCoordinator(thread: CodeThread, plannerThreadIds: ReadonlySet<string>) {
+  return (
+    thread.coordinator === true ||
+    (thread.coordinatorThreadId === undefined && plannerThreadIds.has(String(thread.id)))
+  );
+}
+
+/** Full Board and phone enrichment must agree on which threads can deliver. */
+export function boardMembers(list: BoardList): ReadonlyArray<CodeThread> {
+  const planners = new Set((list.plannerThreadIds ?? []).map(String));
+  return list.threads.filter(
+    (thread) =>
+      thread.lifecycle !== "archived" &&
+      thread.completedAt === undefined &&
+      !readsAsCoordinator(thread, planners),
+  );
+}
+
+export function threadListBoardEntries(
+  navigation: BoardList,
+  checkouts: ReadonlyArray<CodeCheckoutIdentity>,
+): ReadonlyArray<ThreadListBoardEntry> {
+  const byId = new Map(checkouts.map((checkout) => [String(checkout.id), checkout]));
+  return boardMembers(navigation).map((thread) => ({
+    thread,
+    checkout: byId.get(String(thread.checkoutId)),
+  }));
+}
+
 /** Compute only the fields used on a phone, for the board's authorized threads. */
 export async function threadListBoardCards(
-  entries: ReadonlyArray<Omit<CodeBoardThread, "followUp">>,
+  entries: ReadonlyArray<ThreadListBoardEntry>,
   metadata: Pick<CodeThreadMetadataService, "threadListFields">,
   snapshot: ThreadBoardPullRequestSnapshot,
 ): Promise<ReadonlyArray<ThreadListBoardCard>> {
@@ -378,13 +411,13 @@ export async function threadListBoardCards(
 }
 
 function threadListBoardCard(
-  entry: Omit<CodeBoardThread, "followUp">,
+  entry: ThreadListBoardEntry,
   metadata: Pick<CodeThreadOperationalMetadata, "worktree" | "linkedPullRequest" | "reviewState">,
   snapshot: ThreadBoardPullRequestSnapshot,
 ): ThreadListBoardCard {
   return {
     threadId: entry.thread.id,
-    projectId: entry.project.id,
+    projectId: entry.thread.projectId,
     worktree: overlayCheckoutWorktree(metadata.worktree, entry.checkout),
     linkedPullRequest: metadata.linkedPullRequest,
     pullRequestSummaries: joinCodeThreadBoardPullRequests({ threadId: entry.thread.id, snapshot }),

@@ -4,7 +4,11 @@ import {
   CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
   decodeCanvasHtmlFileResult,
 } from "@octant/contracts/canvas-export";
-import { decodeCanvasSpreadsheetBlock, decodeCanvasVersion } from "@octant/contracts/canvas";
+import {
+  decodeCanvasSpreadsheetBlock,
+  decodeCanvasVersion,
+  type CanvasSpreadsheetBlock,
+} from "@octant/contracts/canvas";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { createHash } from "node:crypto";
 import {
@@ -5716,7 +5720,7 @@ describe("keeping what a person chose", () => {
 });
 
 describe("editable Canvas downloads", () => {
-  function setup() {
+  function setup(extraBooks: ReadonlyArray<CanvasSpreadsheetBlock> = []) {
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
     let active = projectId;
@@ -5775,6 +5779,7 @@ describe("editable Canvas downloads", () => {
             sheets: [{ ...budget.sheets[0], rows: [{ id: "old", cells: ["Discarded", 999] }] }],
           },
           budget,
+          ...extraBooks,
         ],
         directions: [
           {
@@ -5800,7 +5805,7 @@ describe("editable Canvas downloads", () => {
       },
     });
     projection.applyVersionAppended({ canvasId, version: head });
-    const download = async (form: string, versionId = selected.versionId) => {
+    const download = async (form: string, versionId = selected.versionId, csv?: unknown) => {
       const response = await route(
         new Request("http://127.0.0.1/api/canvas/html-file", {
           method: "POST",
@@ -5814,6 +5819,7 @@ describe("editable Canvas downloads", () => {
             canvasId,
             versionId,
             form,
+            csv,
           }),
         }),
       );
@@ -5905,6 +5911,68 @@ describe("editable Canvas downloads", () => {
     if (!sheet.ok) throw new Error(sheet.message);
     expect(sheet.block.sheets[0]?.rows[0]?.cells).toEqual(["Café, Oslo", 40]);
     expect(sheet.block.sheets[0]?.rows[1]?.cells[1]).toBe(42);
+    expect(journal.headSequence()).toBe(before);
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+  });
+
+  it("downloads only the chosen historical worksheet and never falls back for an invalid choice", async () => {
+    const other = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "other",
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "inputs",
+          name: "Inputs",
+          columns: [{ id: "net", label: "Net", type: "number" }],
+          rows: [{ id: "base", cells: [25] }],
+        },
+        {
+          sheetId: "rates",
+          name: "Rates",
+          columns: [{ id: "fee", label: "Fee", type: "number" }],
+          rows: [{ id: "adjusted", cells: [{ formula: "=Inputs!A1*2" }] }],
+        },
+      ],
+    });
+    const { download, selected, head, journal, refreshCanvasExportTargets, switchProject } = setup([
+      other,
+    ]);
+    const before = journal.headSequence();
+    const csv = { blockId: "other", sheetId: "rates" };
+    const file = await download("csv", selected.versionId, csv);
+    expect(file).toMatchObject({
+      kind: "ready-binary",
+      versionId: selected.versionId,
+      fileName: "Costs Q3.csv",
+      mimeType: "text/csv;charset=utf-8",
+      base64: Buffer.from("Fee\r\n50\r\n").toString("base64"),
+    });
+    for (const invalid of [
+      { blockId: "old-budget", sheetId: "costs" },
+      { blockId: "missing", sheetId: "rates" },
+      { blockId: "budget", sheetId: "inputs" },
+      { blockId: "other", sheetId: "missing" },
+    ]) {
+      expect(await download("csv", selected.versionId, invalid)).toMatchObject({
+        kind: "refused",
+        code: "unavailable",
+      });
+    }
+    expect(await download("csv", head.versionId, { ...csv, blockId: "budget" })).toMatchObject({
+      kind: "refused",
+      code: "unavailable",
+    });
+    expect(await download("xlsx", selected.versionId, csv)).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    switchProject();
+    expect(await download("csv", selected.versionId, csv)).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
     expect(journal.headSequence()).toBe(before);
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });

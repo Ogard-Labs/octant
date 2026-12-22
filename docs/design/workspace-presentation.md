@@ -171,9 +171,14 @@ In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
 formula and any stored result status. Wrap long expressions within a bounded
 area. Keep lettered columns and numbered rows visible while scrolling. Frame
-the selected cell in the accent and keep keyboard focus visible. For slides,
-show any speaker notes under their own heading below the slide text. Both
-views keep the limited-fidelity notice visible.
+the selected cell in the accent and keep keyboard focus visible.
+
+In slide previews, show simple tables between the surrounding text shapes.
+Give each table a name, mark the indicated row and column headers, wrap cell
+text and let a wide table scroll within the slide. Tab moves focus into a
+table so the arrow keys scroll it. Arrow keys on the slide change slides.
+Show speaker notes under their own heading below the slide. Keep the
+limited-fidelity notice visible in both workbook and slide previews.
 
 ## Sidebar
 

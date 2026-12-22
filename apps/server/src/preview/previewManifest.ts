@@ -7,10 +7,12 @@ import {
   decodePreviewManifest,
   decodePreviewTarget,
   type PreviewContentBounds,
+  type PreviewFidelity,
   type PreviewHostId,
   type PreviewKind,
   type PreviewManifest,
 } from "@octant/contracts/previews";
+import { classifyFidelity } from "@octant/domain/preview-policy";
 import { computePreviewSourceVersionFromBytes } from "./previewSourceVersion";
 import { sniffPreviewKind } from "./previewSniffer";
 import { resolveConfinedPath, type PreviewTargetRecord } from "./previewTargetRegistry";
@@ -142,10 +144,7 @@ export function producePreviewManifest(input: ProducePreviewManifestInput): Prev
  * table previews are full-fidelity when under the render budget and
  * limited only when the render budget truncates them.
  */
-function fidelityFor(
-  kind: PreviewKind,
-  limited: boolean,
-): { level: "full" | "limited"; notice?: string } {
+function fidelityFor(kind: PreviewKind, limited: boolean): PreviewFidelity {
   switch (kind) {
     case "pdf":
       return {
@@ -166,10 +165,7 @@ function fidelityFor(
           "Text and basic structure only. Numbering and layout may differ. Images, fields, comments and tracked changes may be omitted.",
       };
     case "slides":
-      return {
-        level: "limited",
-        notice: "Text only. Layout, images, media and transitions are omitted.",
-      };
+      return classifyFidelity(kind, false);
     case "text":
     case "markdown":
     case "image":

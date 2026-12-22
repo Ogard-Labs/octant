@@ -93,7 +93,11 @@ function attributePattern(): RegExp {
 }
 
 /** Skip whole quoted values, even if one contains text that looks like an attribute. */
-export function editOfficeNumber(node: OfficeNode, key: string, value: number): OfficeEdit {
+export function editOfficeAttribute(
+  node: OfficeNode,
+  key: string,
+  value: number | "preserve",
+): OfficeEdit {
   const pattern = attributePattern();
   pattern.lastIndex = node.start + 1 + node.name.length;
   for (let match = pattern.exec(node.xml); match; match = pattern.exec(node.xml)) {

@@ -1063,7 +1063,7 @@
     },
     "thread-list": {
       "bytes": 1557309,
-      "statements": 97,
+      "statements": 71,
       "plans": {
         "08fcc55bb54b": {
           "sql": "SELECT thread_id, schema_version, follow_up_json FROM code_thread_follow_up_projection WHERE thr",

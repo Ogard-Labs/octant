@@ -370,7 +370,10 @@ export async function upgradeHeadlessArtifact(
       fromVersion,
       toVersion,
       backupPath: backup.path,
-      guidance: `Octant is stopped. Restore the store manually from ${backup.path} with the offline database CLI, then restart.`,
+      guidance:
+        "Octant is stopped. Automatic restore failed. Preserve the entire data directory. " +
+        "Do not use a backup that failed verification. " +
+        `Before restarting, recover offline with a verified backup for this host and Octant ${fromVersion}.`,
     };
   }
   // Remove the rolled-back candidate once `current` points back to the previous
