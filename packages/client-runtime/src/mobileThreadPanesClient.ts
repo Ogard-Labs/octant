@@ -414,7 +414,13 @@ export async function loadMobileWorkingTreeFileDiff(
     const read = await readWorkingTreePatch(transport, scope, failure, paths);
     if (read.status !== "ready") return read;
     const { observation, text } = read.value;
-    const file = parseMobileUnifiedDiff(text).find((entry) => entry.path === paths.at(-1));
+    const path = paths.at(-1);
+    const file = parseMobileUnifiedDiff(text).find((entry) => entry.path === path);
+    // A staged rename with rewritten contents can appear as a deletion and
+    // an addition. If the deletion consumed the read, give the new path its
+    // own bounded read. A single path can never retry.
+    if (!file && observation.diff.truncated && paths.length === 2 && path !== undefined)
+      return loadMobileWorkingTreeFileDiff(transport, scope, [path]);
     if (!file)
       return { status: "unavailable", message: "This file no longer has a readable diff." };
     return {

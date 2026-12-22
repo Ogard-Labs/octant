@@ -369,6 +369,42 @@ describe("phone thread panes", () => {
     ]);
   });
 
+  it("reads just the new path if the deleted side of a rewritten rename uses the whole patch", async () => {
+    const status = [{ path: "z.txt", originalPath: "a.txt", index: "R", worktree: "M" }];
+    const deletion = observingTransport(
+      status,
+      true,
+      "diff --git a/a.txt b/a.txt\ndeleted file mode 100644\n--- a/a.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-removed",
+    );
+    const addition = observingTransport(
+      status,
+      false,
+      "diff --git a/z.txt b/z.txt\nnew file mode 100644\n--- /dev/null\n+++ b/z.txt\n@@ -0,0 +1 @@\n+rewritten\n",
+    );
+    const paths: string[][] = [];
+    let current = deletion;
+    const transport: MobileRemoteTransport = {
+      ...deletion,
+      authenticatedFetch: async (request) => {
+        if (request.path === "/api/code/commands") {
+          const { diffPaths } = JSON.parse(String(request.body)) as { diffPaths: string[] };
+          paths.push(diffPaths);
+          current = diffPaths.length === 1 ? addition : deletion;
+        }
+        return current.authenticatedFetch(request);
+      },
+    };
+    const read = await loadMobileWorkingTreeFileDiff(transport, { threadId, checkoutId }, [
+      "a.txt",
+      "z.txt",
+    ]);
+    expect(read).toMatchObject({
+      status: "ready",
+      value: { file: { path: "z.txt", additions: 1 }, truncated: false },
+    });
+    expect(paths).toEqual([["a.txt", "z.txt"], ["z.txt"]]);
+  });
+
   it("reports an older computer only for a refused filter and never returns a different patch", async () => {
     const scope = { threadId, checkoutId };
     const old = transportAnswering(() =>
