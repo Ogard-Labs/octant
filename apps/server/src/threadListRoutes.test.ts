@@ -575,24 +575,6 @@ describe("thread list", () => {
     expect(without.rows.length).toBe(withBoard.rows.length);
   });
 
-  it("marks only the Work thread with a visible pending request on the phone", async () => {
-    const work = { mode: "work", lifecycle: "active", updatedAt: iso(NOW) } as const;
-    const handler = route([
-      { ...work, id: "asking", awaitingInput: true },
-      { ...work, id: "quiet" },
-    ]);
-    const page = await read(
-      await handler(deviceRequest(device({ admittedBy: "host-person" }), "?modes=work")),
-    );
-    expect(page.rows[0]).toMatchObject({
-      threadId: "asking",
-      awaitingInput: true,
-      awaitingKind: "approval",
-    });
-    expect(page.rows[1]).not.toHaveProperty("awaitingKind");
-    expect(page.rows[1]).not.toHaveProperty("awaitingInput");
-  });
-
   it("answers the newest 20,000 current rows and says it was cut", async () => {
     const seeds: Seed[] = Array.from({ length: 20_005 }, (_, index) => ({
       id: `work-${index}`,
@@ -661,5 +643,23 @@ describe("thread list", () => {
       expect(response?.status).toBe(403);
       expect(JSON.stringify(await response?.json())).not.toContain("Thread chat");
     }
+  });
+
+  it("marks only the Work thread with a visible pending request on the phone", async () => {
+    const work = { mode: "work", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const handler = route([
+      { ...work, id: "asking", awaitingInput: true },
+      { ...work, id: "quiet" },
+    ]);
+    const page = await read(
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), "?modes=work")),
+    );
+    expect(page.rows[0]).toMatchObject({
+      threadId: "asking",
+      awaitingInput: true,
+      awaitingKind: "approval",
+    });
+    expect(page.rows[1]).not.toHaveProperty("awaitingKind");
+    expect(page.rows[1]).not.toHaveProperty("awaitingInput");
   });
 });
