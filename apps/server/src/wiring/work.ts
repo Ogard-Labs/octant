@@ -217,7 +217,6 @@ import {
   defaultShellSettings,
   effectiveThreadSettleRules,
   enabledModes,
-  isAgentRunActiveStatus,
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
@@ -805,19 +804,15 @@ export function wireWork(deps: WorkDependencies) {
         ? workRequestService.listPending(thread.projectId, threadId).at(0)
         : undefined;
       const latestTurn = workTurnProjection.latestForThread(threadId);
-      const childRuns = persistence.agentRunProjection.parentSummary(
-        decodeAgentRunParentThreadId(String(threadId)),
-      );
+      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(threadId);
       return boardRuntimeActivityFromTurnsAndSignals({
         turns: latestTurn === undefined ? [] : [latestTurn],
         pendingRequest: pendingRequest !== undefined,
         ...(pendingRequest === undefined ? {} : { pendingRequestKind: pendingRequest.detail.kind }),
         leadApprovalWaiting: threadAwaitsHarnessApproval(String(threadId)),
         leadQuestionWaiting: threadAwaitsHarnessQuestion(String(threadId)),
-        childActive: childRuns.filter(
-          (run) => isAgentRunActiveStatus(run.lifecycleStatus) && run.lifecycleStatus !== "waiting",
-        ).length,
-        childWaiting: childRuns.filter((run) => run.lifecycleStatus === "waiting").length,
+        childActive,
+        childWaiting,
       });
     };
     const workThreadService = new WorkThreadService({

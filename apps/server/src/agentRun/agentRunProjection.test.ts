@@ -4,6 +4,7 @@ import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
   decodeAgentRunRequestId,
+  decodeWorkThreadId,
   type EventEnvelope,
   type AgentRun,
   type AgentRunLifecycleStatus,
@@ -151,6 +152,35 @@ function withStatus(
 }
 
 describe("AgentRunProjection", () => {
+  it("keeps queued and working children separate from waits on their own Work parent", () => {
+    const projection = new AgentRunProjection();
+    const parent = decodeWorkThreadId(ids.thread);
+    const run = baseRun();
+    projection.applyRequested(run);
+    projection.applyRequested(
+      baseRun({ id: ids.runB, requestId: ids.requestB, lifecycleStatus: "waiting" }),
+    );
+    expect(projection.childActivity(parent)).toEqual({ childActive: 1, childWaiting: 1 });
+    expect(projection.childActivity(ids.threadOther)).toEqual({ childActive: 0, childWaiting: 0 });
+
+    for (const [version, fromStatus, toStatus, active] of [
+      [2, "queued", "starting", 1],
+      [3, "starting", "running", 1],
+      [4, "running", "completed", 0],
+    ] as const) {
+      projection.applyStatusChanged({
+        runId: run.id,
+        fromStatus,
+        toStatus,
+        version,
+        updatedAt: run.updatedAt,
+      });
+      expect(projection.childActivity(parent)).toEqual({ childActive: active, childWaiting: 1 });
+    }
+    projection.clear();
+    expect(projection.childActivity(parent)).toEqual({ childActive: 0, childWaiting: 0 });
+  });
+
   it("applies a requested run and looks it up by id and request id", () => {
     const projection = new AgentRunProjection();
     const run = baseRun();
