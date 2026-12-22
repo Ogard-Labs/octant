@@ -17,13 +17,15 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 
+import { installerPath } from "./headless-installer-tools";
+
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 interface ScenarioResult {
   readonly name: string;
   readonly status: "passed" | "failed" | "skipped";
-  readonly mode: "native" | "simulated";
+  readonly mode: "native" | "simulated" | "maintainer";
   readonly detail: string;
 }
 
@@ -37,23 +39,27 @@ function targetForHost(): "linux-x64" | "linux-arm64" | "darwin-arm64" {
 function makeSelfSignedCert(dir: string) {
   const keyPath = join(dir, "tls.key");
   const certPath = join(dir, "tls.crt");
-  return execFileAsync("openssl", [
-    "req",
-    "-x509",
-    "-newkey",
-    "rsa:2048",
-    "-keyout",
-    keyPath,
-    "-out",
-    certPath,
-    "-days",
-    "1",
-    "-nodes",
-    "-subj",
-    "/CN=127.0.0.1",
-    "-addext",
-    "subjectAltName=IP:127.0.0.1,DNS:localhost",
-  ]).then(() => ({ key: readFileSync(keyPath), cert: readFileSync(certPath), certPath }));
+  return execFileAsync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-keyout",
+      keyPath,
+      "-out",
+      certPath,
+      "-days",
+      "1",
+      "-nodes",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1,DNS:localhost",
+    ],
+    { env: { PATH: installerPath } },
+  ).then(() => ({ key: readFileSync(keyPath), cert: readFileSync(certPath), certPath }));
 }
 
 function canonicalReleaseJson(release: Readonly<Record<string, string>>): string {
@@ -113,13 +119,16 @@ function makeFixtureArtifact(input: {
       "    esac",
       "  done",
       '  mkdir -p "$root/versions" "$root"',
-      `  dest="$root/versions/${input.version}"`,
-      '  if [ "$action" = "install" ] && [ -e "$dest" ]; then echo "already installed" >&2; exit 1; fi',
-      '  rm -rf "$dest" && cp -R "$artifact" "$dest"',
+      // The installed CLI handles upgrades. Its own version is the one we must keep.
+      '  version=$("$artifact/bin/octant" --version)',
+      "  version=${version#octant }",
+      '  case "$version" in 0.1.0|0.2.0) ;; *) exit 1 ;; esac',
+      '  dest="$root/versions/$version"',
+      '  [ ! -e "$dest" ] && cp -R "$artifact" "$dest" || exit 1',
       '  ln -sfn "$dest" "$root/current"',
-      `  printf '{"schemaVersion":1,"owner":"self-managed","origin":"%s","ring":"${input.ring}","installedAt":"2026-12-18T12:00:00.000Z","updatedAt":"2026-12-18T12:00:00.000Z","lastHealthyVersion":"${input.version}"}\\n' "$origin" > "$root/installation.json"`,
+      `  printf '{"schemaVersion":1,"owner":"self-managed","origin":"%s","ring":"${input.ring}","installedAt":"2026-12-18T12:00:00.000Z","updatedAt":"2026-12-18T12:00:00.000Z","lastHealthyVersion":"%s"}\\n' "$origin" "$version" > "$root/installation.json"`,
       '  chmod 600 "$root/installation.json"',
-      `  echo "Octant ${input.version} \${action}ed."`,
+      `  echo "Octant $version \${action}ed."`,
       "  exit 0",
       "fi",
       'echo "unexpected args: $*" >&2; exit 1',
@@ -243,13 +252,17 @@ function makeFixtureArtifact(input: {
       input.privateKeyPem,
     ).toString("base64"),
   });
-  return { servedTar, listing, prefix };
+  return { servedTar, listing };
 }
 
 async function main() {
   const outIdx = process.argv.indexOf("--out");
   const outPath = outIdx !== -1 ? process.argv[outIdx + 1] : undefined;
   const target = targetForHost();
+  const expectedTarget = process.env.OCTANT_REHEARSAL_TARGET;
+  if (expectedTarget !== undefined && target !== expectedTarget) {
+    throw new Error(`Expected ${expectedTarget}, running on ${target}`);
+  }
   const work = mkdtempSync(join(tmpdir(), "octant-rehearsal-"));
   const results: ScenarioResult[] = [];
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -260,49 +273,34 @@ async function main() {
     .toString();
 
   let currentVersion = "0.1.0";
-  let serveBadSig = false;
-  let serveBadDigest = false;
+  type Fault = "offline-feed" | "offline-archive" | "signature" | "digest" | "space" | "owner";
+  let fault: Fault | undefined;
+  const requests: string[] = [];
   const tls = await makeSelfSignedCert(work);
   const server = createServer({ key: tls.key, cert: tls.cert }, (req, res) => {
     const url = req.url ?? "/";
-    const port = (server.address() as { readonly port: number }).port;
-    const baseUrl = `https://127.0.0.1:${port}`;
-    const v1 = makeFixtureArtifact({
-      version: "0.1.0",
+    const listing = url === `/stable/${target}.octant-headless.json`;
+    const archive = url === `/artifacts/octant-${currentVersion}-${target}.tar.gz`;
+    requests.push(listing ? "feed" : archive ? "archive" : "unexpected");
+    if (!listing && !archive) {
+      res.writeHead(404).end();
+      return;
+    }
+    if ((listing && fault === "offline-feed") || (archive && fault === "offline-archive")) {
+      res.writeHead(503).end();
+      return;
+    }
+    const active = makeFixtureArtifact({
+      version: currentVersion,
       target,
       ring: "stable",
       storeVersion: 1,
       baseUrl,
-      privateKeyPem: serveBadSig ? roguePriv : privPem,
-      tamperTar: serveBadDigest,
+      privateKeyPem: fault === "signature" ? roguePriv : privPem,
+      tamperTar: fault === "digest",
     });
-    const v2 = makeFixtureArtifact({
-      version: "0.2.0",
-      target,
-      ring: "stable",
-      storeVersion: 1,
-      baseUrl,
-      privateKeyPem: serveBadSig ? roguePriv : privPem,
-      tamperTar: serveBadDigest,
-    });
-    const active = currentVersion === "0.2.0" ? v2 : v1;
-    if (url === `/stable/${target}.octant-headless.json`) {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(active.listing);
-      return;
-    }
-    if (url === `/artifacts/${v1.prefix}.tar.gz`) {
-      res.writeHead(200, { "content-type": "application/gzip" });
-      res.end(v1.servedTar);
-      return;
-    }
-    if (url === `/artifacts/${v2.prefix}.tar.gz`) {
-      res.writeHead(200, { "content-type": "application/gzip" });
-      res.end(v2.servedTar);
-      return;
-    }
-    res.writeHead(404);
-    res.end("not found");
+    res.writeHead(200, { "content-type": listing ? "application/json" : "application/gzip" });
+    res.end(listing ? active.listing : active.servedTar);
   });
   await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
   const port = (server.address() as { readonly port: number }).port;
@@ -324,163 +322,194 @@ async function main() {
     const dataDir = join(work, "data");
     mkdirSync(home, { recursive: true, mode: 0o700 });
     const env = {
-      ...process.env,
       HOME: home,
+      TMPDIR: work,
       CURL_CA_BUNDLE: tls.certPath,
       OCTANT_UPDATE_FEED_BASE_URL: baseUrl,
-      PATH: "/usr/bin:/bin",
+      PATH: installerPath,
     };
 
-    const run = async (args: readonly string[]) =>
-      execFileAsync(
-        "/bin/sh",
-        [
-          installerCopy,
-          "--install-root",
-          installRoot,
-          "--bin-dir",
-          binDir,
-          "--data-dir",
-          dataDir,
-          ...args,
-        ],
-        { env },
-      );
-
-    // 1. Fresh install 0.1.0 with minimal PATH (no bun/node required).
-    await run(["--channel", "stable", "--yes"]);
-    const ver1 = (
-      await execFileAsync(join(binDir, "octant"), ["--version"], { env })
-    ).stdout.trim();
-    results.push({
-      name: "fresh-install-no-bun-node",
-      status: ver1 === "octant 0.1.0" ? "passed" : "failed",
-      mode: "native",
-      detail: `installed version output: ${ver1}`,
-    });
-
-    // 2. Idempotent repeat install of 0.1.0.
-    await run(["--channel", "stable", "--yes"]);
-    results.push({
-      name: "idempotent-repeat-install",
-      status: readlinkSync(join(installRoot, "current")).endsWith("0.1.0") ? "passed" : "failed",
-      mode: "native",
-      detail: "repeat install succeeded without corrupting current symlink",
-    });
-
-    // 3. Upgrade 0.1.0 -> 0.2.0 preserving data sentinel.
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dataDir, "sentinel.txt"), "keep-me");
-    currentVersion = "0.2.0";
-    await run(["--channel", "stable", "--yes"]);
-    const ver2 = (
-      await execFileAsync(join(binDir, "octant"), ["--version"], { env })
-    ).stdout.trim();
-    const sentinelOk = existsSync(join(dataDir, "sentinel.txt"));
-    results.push({
-      name: "upgrade-and-preserve-data",
-      status: ver2 === "octant 0.2.0" && sentinelOk ? "passed" : "failed",
-      mode: "native",
-      detail: `version=${ver2}, dataPreserved=${sentinelOk}`,
-    });
-
-    // 4. Reject untrusted signature without changing current.
-    serveBadSig = true;
-    const badSigRoot = join(work, "install-badsig");
-    let badSigRejected = false;
-    try {
-      await execFileAsync(
-        "/bin/sh",
-        [
-          installerCopy,
-          "--install-root",
-          badSigRoot,
-          "--bin-dir",
-          join(work, "bin-badsig"),
-          "--yes",
-        ],
-        { env },
-      );
-    } catch {
-      badSigRejected = !existsSync(join(badSigRoot, "current"));
-    }
-    serveBadSig = false;
-    results.push({
-      name: "reject-untrusted-signature",
-      status: badSigRejected ? "passed" : "failed",
-      mode: "native",
-      detail: badSigRejected ? "refused untrusted Ed25519 signature" : "did not refuse",
-    });
-
-    // 5. Reject tampered digest without changing current.
-    serveBadDigest = true;
-    const badDigRoot = join(work, "install-baddig");
-    let badDigRejected = false;
-    try {
-      await execFileAsync(
-        "/bin/sh",
-        [
-          installerCopy,
-          "--install-root",
-          badDigRoot,
-          "--bin-dir",
-          join(work, "bin-baddig"),
-          "--yes",
-        ],
-        { env },
-      );
-    } catch {
-      badDigRejected = !existsSync(join(badDigRoot, "current"));
-    }
-    serveBadDigest = false;
-    results.push({
-      name: "reject-digest-mismatch",
-      status: badDigRejected ? "passed" : "failed",
-      mode: "native",
-      detail: badDigRejected ? "refused tampered tarball digest" : "did not refuse",
-    });
-
-    // 6. Refuse externally managed owner (package-manager).
-    const extRoot = join(work, "install-ext");
-    mkdirSync(extRoot, { recursive: true, mode: 0o700 });
+    const lowSpace = join(work, "low-space");
+    mkdirSync(lowSpace);
     writeFileSync(
-      join(extRoot, "installation.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        owner: "package-manager",
-        origin: "deb",
-        installedAt: "2026-12-18T12:00:00.000Z",
-        updatedAt: "2026-12-18T12:00:00.000Z",
-      }),
+      join(lowSpace, "df"),
+      "#!/bin/sh\necho header\necho fixture 1024 1023 1 99% /\n",
+      { mode: 0o700 },
     );
-    let extRefused = false;
-    try {
-      await execFileAsync(
-        "/bin/sh",
-        [installerCopy, "--install-root", extRoot, "--bin-dir", join(work, "bin-ext"), "--yes"],
-        { env },
-      );
-    } catch {
-      extRefused = !existsSync(join(extRoot, "current"));
-    }
-    results.push({
-      name: "refuse-external-package-manager-owner",
-      status: extRefused ? "passed" : "failed",
-      mode: "native",
-      detail: extRefused ? "refused modifying package-manager install" : "did not refuse",
-    });
+    const current = join(installRoot, "current");
+    const marker = join(installRoot, "installation.json");
+    const launcher = join(binDir, "octant");
+    const sentinel = join(dataDir, "sentinel.txt");
+    const versionDir = (version: string) => join(installRoot, "versions", version);
+    const versionOf = async (path: string) =>
+      (await execFileAsync(path, ["--version"], { env })).stdout.trim();
 
-    // 7. Record cold reboot & real phone pairing as out-of-band maintainer smokes.
+    // Check both the process exit and the single machine-readable result. An unrelated
+    // failure (e.g. a missing verifier) must never count as an expected refusal.
+    const run = async (expected: string, network: string, failure?: Fault) => {
+      fault = failure;
+      requests.length = 0;
+      const args = [
+        installerCopy,
+        "--install-root",
+        installRoot,
+        "--bin-dir",
+        binDir,
+        "--data-dir",
+        dataDir,
+        "--channel",
+        "stable",
+        "--yes",
+        "--json",
+      ];
+      const { exit, stdout } = await new Promise<{
+        exit: number | string | undefined;
+        stdout: string;
+      }>((done) => {
+        execFile(
+          "/bin/sh",
+          args,
+          {
+            env: failure === "space" ? { ...env, PATH: `${lowSpace}:${installerPath}` } : env,
+          },
+          (error, stdout) => done({ exit: error ? error.code : 0, stdout }),
+        );
+      });
+      const reply: unknown = JSON.parse(stdout);
+      if (!reply || typeof reply !== "object" || !("ok" in reply) || requests.join(",") !== network)
+        return false;
+      if (failure !== undefined) {
+        return exit === 1 && reply.ok === false && "code" in reply && reply.code === expected;
+      }
+      return (
+        exit === 0 &&
+        reply.ok === true &&
+        "outcome" in reply &&
+        reply.outcome === expected &&
+        "version" in reply &&
+        reply.version === currentVersion &&
+        "target" in reply &&
+        reply.target === target
+      );
+    };
+    const check = async (
+      name: string,
+      detail: string,
+      test: () => Promise<boolean>,
+      mode: ScenarioResult["mode"] = "native",
+    ) => {
+      // Only emit fixed descriptions and verdicts, never raw installer output or file paths.
+      const passed = await test().catch(() => false);
+      results.push({ name, status: passed ? "passed" : "failed", mode, detail });
+    };
+
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    writeFileSync(sentinel, "keep-me");
+    const intact = async (version: string) => {
+      const record: unknown = JSON.parse(readFileSync(marker, "utf8"));
+      return (
+        readlinkSync(current) === versionDir(version) &&
+        (await versionOf(launcher)) === `octant ${version}` &&
+        !!record &&
+        typeof record === "object" &&
+        "lastHealthyVersion" in record &&
+        record.lastHealthyVersion === version &&
+        readFileSync(sentinel, "utf8") === "keep-me"
+      );
+    };
+
+    // 1. A package manager owns this prefix. The installer must stop before any request.
+    mkdirSync(installRoot, { recursive: true, mode: 0o700 });
+    const external = JSON.stringify({
+      schemaVersion: 1,
+      owner: "package-manager",
+      origin: "deb",
+      installedAt: "2026-12-18T12:00:00.000Z",
+      updatedAt: "2026-12-18T12:00:00.000Z",
+    });
+    writeFileSync(marker, external);
+    await check(
+      "refuse-external-package-manager-owner",
+      "external-owner before feed fetch",
+      async () =>
+        (await run("external-owner", "", "owner")) &&
+        readFileSync(marker, "utf8") === external &&
+        !existsSync(current) &&
+        !existsSync(launcher),
+    );
+    rmSync(marker, { force: true });
+
+    for (const [failure, code, network] of [
+      ["signature", "untrusted-signature", "feed"],
+      ["digest", "digest-mismatch", "feed,archive"],
+    ] as const) {
+      await check(
+        `fresh-install-reject-${failure}`,
+        `${code} before installation`,
+        async () =>
+          (await run(code, network, failure)) &&
+          !existsSync(current) &&
+          !existsSync(marker) &&
+          !existsSync(launcher) &&
+          !existsSync(versionDir("0.1.0")),
+      );
+    }
+
+    // 2. A first install followed by the same release must fetch only one archive.
+    await check(
+      "fresh-install-no-bun-node",
+      "Install 0.1.0 from the signed local feed",
+      async () => (await run("installed", "feed,archive")) && (await intact("0.1.0")),
+    );
+    const initial = existsSync(marker) ? readFileSync(marker, "utf8") : undefined;
+    const preserved = async () =>
+      (await intact("0.1.0")) &&
+      readFileSync(marker, "utf8") === initial &&
+      !existsSync(versionDir("0.2.0"));
+    await check(
+      "idempotent-repeat-install",
+      "Repeat 0.1.0 without downloading the archive again",
+      async () => (await run("already-installed", "feed")) && (await preserved()),
+    );
+
+    // 3. Exercise all refusals against the same working installation, then retry.
+    currentVersion = "0.2.0";
+    for (const [name, failure, code, network] of [
+      ["reject-low-space", "space", "insufficient-space", ""],
+      ["unavailable-feed", "offline-feed", "release-not-found", "feed"],
+      ["reject-untrusted-signature", "signature", "untrusted-signature", "feed"],
+      ["unavailable-archive", "offline-archive", "download-failed", "feed,archive"],
+      ["reject-digest-mismatch", "digest", "digest-mismatch", "feed,archive"],
+    ] as const) {
+      await check(
+        name,
+        `${code} with 0.1.0 intact and no 0.2.0 installation`,
+        async () => (await run(code, network, failure)) && (await preserved()),
+        failure === "space" ? "simulated" : "native",
+      );
+    }
+
+    // 4. Check the switch, both executable versions and the exact data contents.
+    await check(
+      "upgrade-and-preserve-data",
+      "Retry 0.1.0 to 0.2.0 and retain 0.1.0",
+      async () =>
+        (await run("upgraded", "feed,archive")) &&
+        (await intact("0.2.0")) &&
+        (await versionOf(join(versionDir("0.1.0"), "bin/octant"))) === "octant 0.1.0",
+    );
+
+    // 5. Record cold reboot & real phone pairing as out-of-band maintainer smokes.
     results.push({
       name: "cold-reboot-persistence",
       status: "skipped",
-      mode: "simulated",
+      mode: "maintainer",
       detail: "Requires a rebootable systemd Linux host (recorded in maintainer live smokes).",
     });
     results.push({
       name: "real-phone-pairing-and-live-release-feed",
       status: "skipped",
-      mode: "simulated",
+      mode: "maintainer",
       detail: "Requires a published signed release and physical iOS/Android device.",
     });
 
@@ -490,6 +519,7 @@ async function main() {
       platform: process.platform,
       arch: process.arch,
       target,
+      installer: "shell with signed fixture CLI and loopback HTTPS",
       passed: results.filter((r) => r.status === "passed").length,
       failed: results.filter((r) => r.status === "failed").length,
       skipped: results.filter((r) => r.status === "skipped").length,

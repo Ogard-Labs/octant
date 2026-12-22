@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RELEASE_PREVIEW_PUBLIC_KEY, RELEASE_STABLE_PUBLIC_KEY } from "@octant/host-runtime";
+import { installerPath, verifier } from "./headless-installer-tools";
 import { buildHeadlessRelease, generateFeedKeyPair, signHeadlessFeed } from "./sign-update-feed";
 
 const execFileAsync = promisify(execFile);
@@ -83,34 +84,7 @@ ln -sfn "$inst/versions/${version}" "$inst/current"
   return readFileSync(tarPath);
 }
 
-function hasEd25519OpenSsl(): boolean {
-  const candidates = [
-    "openssl",
-    "/opt/homebrew/opt/openssl@3/bin/openssl",
-    "/usr/local/opt/openssl@3/bin/openssl",
-  ];
-  for (const bin of candidates) {
-    try {
-      const out = execFileSync(bin, ["pkeyutl", "-help"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      if (out.includes("-rawin")) return true;
-    } catch (error) {
-      const stderr = (error as { readonly stderr?: unknown }).stderr;
-      const stdout = (error as { readonly stdout?: unknown }).stdout;
-      if (
-        (typeof stderr === "string" && stderr.includes("-rawin")) ||
-        (typeof stdout === "string" && stdout.includes("-rawin"))
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-describe.skipIf(process.platform === "darwin" && !hasEd25519OpenSsl())(
+describe.skipIf(process.platform === "darwin" && verifier === undefined)(
   "install-headless.sh",
   () => {
     const hostTarget = `${process.platform === "darwin" ? "darwin" : "linux"}-${process.arch === "arm64" ? "arm64" : "x64"}`;
@@ -128,7 +102,7 @@ describe.skipIf(process.platform === "darwin" && !hasEd25519OpenSsl())(
       workRoot = mkdtempSync(join(tmpdir(), "octant-install-sh-test-"));
       const keyPem = join(workRoot, "server.key");
       const certPem = join(workRoot, "server.crt");
-      execFileSync("openssl", [
+      execFileSync(verifier ?? "openssl", [
         "req",
         "-x509",
         "-newkey",
@@ -191,7 +165,7 @@ describe.skipIf(process.platform === "darwin" && !hasEd25519OpenSsl())(
       try {
         const { stdout, stderr } = await execFileAsync("/bin/sh", [patchedScript, ...args], {
           env: {
-            PATH: "/usr/bin:/bin",
+            PATH: installerPath,
             HOME: join(workRoot, "default-home"),
             CURL_HOME: curlHome,
             OCTANT_UPDATE_FEED_BASE_URL: baseUrl,
@@ -627,7 +601,12 @@ describe.skipIf(process.platform === "darwin" && !hasEd25519OpenSsl())(
         "sh",
         "cat",
       ]) {
-        const src = existsSync(`/usr/bin/${tool}`) ? `/usr/bin/${tool}` : `/bin/${tool}`;
+        const src =
+          tool === "openssl" && verifier
+            ? verifier
+            : existsSync(`/usr/bin/${tool}`)
+              ? `/usr/bin/${tool}`
+              : `/bin/${tool}`;
         if (existsSync(src)) execFileSync("ln", ["-sf", src, join(noPyBin, tool)]);
       }
       const marker = join(home, "exec.log");

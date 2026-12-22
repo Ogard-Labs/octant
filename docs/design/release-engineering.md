@@ -476,6 +476,13 @@ Nightly (`preview`).
 - A path-filtered workflow (`.github/workflows/headless-lifecycle-smoke.yml`)
   runs `scripts/rehearse-headless-lifecycle.ts` on native `ubuntu-24.04` (x64)
   and `ubuntu-24.04-arm` (ARM64) runners and uploads a sanitized JSON matrix.
-  It exercises the shell installer with a fixture CLI. It runs on ready PRs
+  It checks the runner and installer target against the matrix. The real shell
+  installer fetches two signed fixture releases over loopback HTTPS. The first
+  must remain usable after a rejected signature, a digest mismatch, feed and
+  archive outages, and simulated low disk space. Each refusal must match its
+  expected code and request sequence. A successful retry must switch the
+  launcher, preserve the data sentinel and leave the first CLI runnable.
+  The fixture CLI does not exercise service health, migrations or reboot.
+  Live checks stay separate from the automated results. It runs on ready PRs
   changing the installer, rehearsal, artifact packaging, signing or release
   workflow and on manual dispatch.
