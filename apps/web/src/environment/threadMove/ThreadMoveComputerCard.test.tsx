@@ -132,13 +132,16 @@ it("publishes a Git handover only after reviewing its note and branch", async ()
   function Computer() {
     const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
     return (
-      <ThreadMoveComputerCard
-        hostName="Laptop"
-        isThisComputer
-        thread={THREAD}
-        threadTitle="Notes"
-        transfer={transfer}
-      />
+      <>
+        <ThreadMoveComputerCard
+          hostName="Laptop"
+          isThisComputer
+          thread={THREAD}
+          threadTitle="Notes"
+          transfer={transfer}
+        />
+        <PersonalMoveHistory transfer={transfer} />
+      </>
     );
   }
   try {
@@ -150,6 +153,7 @@ it("publishes a Git handover only after reviewing its note and branch", async ()
     await user.click(screen.getByRole("button", { name: "Review handover" }));
     expect(await screen.findByText(branch)).toBeVisible();
     expect(screen.getByText("notes.md")).toBeVisible();
+    expect(screen.queryByText("Note for the agent")).toBeNull();
     expect(calls.at(-1)).toMatchObject({ kind: "preview-handover", note, destination });
     await user.click(screen.getByRole("button", { name: "Commit and push" }));
     expect(await screen.findByText(/push was not confirmed/i)).toBeVisible();
@@ -331,13 +335,35 @@ it("creates a No project folder only on request and reviews the returned binding
   }
 });
 
-it("reads a moved file only after opening its message attachment", async () => {
+it("shows the note for the agent even without earlier messages", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ status: "available", computers: [], note: "Review the agenda" }),
+    ),
+  );
+  function History() {
+    const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
+    return <PersonalMoveHistory transfer={transfer} />;
+  }
+  try {
+    render(<History />);
+    await userEvent.click(await screen.findByText(/Earlier conversation/));
+    expect(screen.getByText("Note for the agent")).toBeVisible();
+    expect(screen.getByText("Review the agenda")).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows the note for the agent and reads a moved file only after opening its message attachment", async () => {
   const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     const request = JSON.parse(String(init?.body));
     if (request.kind === "inspect")
       return Response.json({
         status: "available",
         computers: [],
+        note: "Review the agenda",
         history: [
           {
             role: "user",
@@ -360,6 +386,8 @@ it("reads a moved file only after opening its message attachment", async () => {
   try {
     render(<History />);
     await userEvent.click(await screen.findByText(/Earlier conversation/));
+    expect(screen.getByText("Note for the agent")).toBeVisible();
+    expect(screen.getByText("Review the agenda")).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: /agenda.txt/i }));
     expect(await screen.findByText("Agenda")).toBeVisible();
@@ -393,6 +421,13 @@ it.each(["chat", "code", "work"] as const)(
           model: "example-model",
           turns: 4,
           bytes: 1280,
+          ...(mode === "chat"
+            ? {}
+            : {
+                canSummarize: true,
+                summaryProvider: "Source profile",
+                summaryModel: "source-model",
+              }),
           ...(mode === "chat"
             ? {
                 attachmentReview: [
@@ -446,7 +481,13 @@ it.each(["chat", "code", "work"] as const)(
           review,
         });
       if (request.kind === "confirm") {
-        expect(request).toEqual({ kind: "confirm", threadId, destination, review });
+        expect(request).toEqual({
+          kind: "confirm",
+          threadId,
+          destination,
+          review,
+          ...(mode === "work" ? { summarize: true } : {}),
+        });
         return Response.json({ status: "pending", destination, name: "Devbox", canCancel: false });
       }
       return Response.json({
@@ -477,6 +518,15 @@ it.each(["chat", "code", "work"] as const)(
         }),
       );
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
+      const summary = screen.queryByRole("checkbox", { name: "Ask the agent to summarize" });
+      if (mode === "chat") expect(summary).toBeNull();
+      else {
+        expect(summary).not.toBeChecked();
+        expect(summary).toHaveAccessibleDescription(
+          /no charge. If selected, Source profile · source-model will run one summary turn on this computer. This may incur charges./,
+        );
+        if (mode === "work" && summary) await userEvent.click(summary);
+      }
       if (mode === "chat") {
         expect(screen.getByText(/copies.*attachments.*Devbox.*originals stay here/i)).toBeVisible();
         expect(screen.getByText(/2 citations.*1 research note/)).toBeVisible();

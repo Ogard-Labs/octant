@@ -146,6 +146,18 @@ export class JournalPlanStore implements PlanStore {
   }
 }
 
+/** Read just the current plan when a move needs no revision history. */
+export function latestJournalPlan(
+  journal: Pick<Journal, "latestAggregateEvent">,
+  threadId: string,
+) {
+  const event = journal.latestAggregateEvent({
+    aggregateType: THREAD_PLAN_AGGREGATE_TYPE,
+    aggregateId: threadId,
+  });
+  return event && decodeEnvelope(event).plan;
+}
+
 function decodeEnvelope(envelope: EventEnvelope): ThreadPlanUpdated {
   if (
     envelope.eventName !== THREAD_PLAN_EVENT_NAMES.updated ||

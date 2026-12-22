@@ -1,6 +1,15 @@
 import { directTransport } from "./directMoveTransport";
 import { MoveLinkReview } from "../../host/MoveLinkReview";
-import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeHostId } from "@octant/contracts/host";
 import { AddRepositoryToComputerContext } from "../../projects/addRepositoryToComputerContext";
@@ -263,6 +272,16 @@ function ConfirmMove({
   readonly stack: HostFederationStack | undefined;
   readonly back: ReactNode;
 }) {
+  const summaryCostId = useId();
+  const [summaryReview, setSummaryReview] = useState<string>();
+  const summary =
+    preview.canSummarize &&
+    preview.summaryProvider &&
+    preview.summaryModel &&
+    (preview.work || preview.code)
+      ? JSON.stringify([preview.review, preview.summaryProvider, preview.summaryModel])
+      : undefined;
+  const summarize = !!summary && summaryReview === summary;
   const [continuing, setContinuing] = useState(false);
   const [prompt, setPrompt] = useState("");
   const { busy, run } = transfer;
@@ -289,6 +308,7 @@ function ConfirmMove({
       ...selected,
       review,
       ...(preview.phoneRequestId ? { phoneRequestId: preview.phoneRequestId } : {}),
+      ...(summarize ? { summarize: true as const } : {}),
     };
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
@@ -373,6 +393,24 @@ function ConfirmMove({
             ? "This computer requires phone confirmation. Asking sends the thread title for review."
             : "Open Home on the selected phone and approve this thread within five minutes. Then confirm the move here."}
         </span>
+      ) : null}
+      {summary ? (
+        <>
+          <label className="environment-move__actions">
+            <OctantCheckbox
+              aria-describedby={summaryCostId}
+              checked={summarize}
+              disabled={busy}
+              onChange={(event) => setSummaryReview(event.target.checked ? summary : undefined)}
+            />
+            Ask the agent to summarize
+          </label>
+          <span id={summaryCostId}>
+            Octant prepares a note for the agent at no charge. If selected,{" "}
+            {preview.summaryProvider} · {preview.summaryModel} will run one summary turn on this
+            computer. This may incur charges.
+          </span>
+        </>
       ) : null}
       {ready || continuing ? (
         <label className="environment-move__actions">

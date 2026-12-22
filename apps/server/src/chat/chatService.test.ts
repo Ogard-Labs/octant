@@ -18053,6 +18053,18 @@ describe("moving a personal conversation", () => {
     };
   }
 
+  it("keeps a Chat move free of notes and rejects a request to summarize it", async () => {
+    const { command, preview, confirm, laptop, threadId } = await pair();
+    expect(await preview()).not.toHaveProperty("canSummarize");
+    const request = await confirm();
+    expect(await command({ ...request, summarize: true })).toMatchObject({ status: "refused" });
+    expect(threadMoveHeld(laptop.persistence.journal, threadId)).toBe(false);
+    expect(await command(request)).toMatchObject({ status: "complete" });
+    const source = moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)?.record;
+    expect(source?.move).not.toHaveProperty("noteDigest");
+    expect(source).not.toHaveProperty("note");
+  });
+
   it("moves a partial shutdown batch over direct links and continues with the laptop shut down", async () => {
     const { startHubTestHost, HubTestNetwork } = await import("../hub/hubHost.test-support");
     const network = new HubTestNetwork();

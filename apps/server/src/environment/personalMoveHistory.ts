@@ -9,6 +9,8 @@ import { readChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
+import { readMoveNote } from "./moveNote";
+
 const aggregateType = "personal-thread-history";
 const actor = decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
 
@@ -18,7 +20,19 @@ export function personalMoveHistory({
 }: Pick<PersistenceService, "journal" | "connection">) {
   const head = (threadId: string) =>
     journal.latestAggregateEvent({ aggregateType, aggregateId: threadId });
-  const record = (threadId: string, contentId: string, digest: string, delivered = false) => {
+  const note = (threadId: string) => {
+    const event = head(threadId);
+    if (!event) return;
+    const ref = decodePersonalMoveHistory(event.payload).note;
+    return ref && readMoveNote(connection, threadId, ref.contentId, ref.digest);
+  };
+  const record = (
+    threadId: string,
+    contentId: string,
+    digest: string,
+    note?: ReturnType<typeof decodePersonalMoveHistory>["note"],
+    delivered = false,
+  ) => {
     journal.append({
       aggregate: { aggregateType, aggregateId: threadId },
       expectedVersion: delivered ? 1 : 0,
@@ -30,7 +44,7 @@ export function personalMoveHistory({
           actor,
           correlationId: randomUUID(),
           occurredAt: new Date().toISOString(),
-          payload: { contentId, digest, delivered },
+          payload: { contentId, digest, delivered, ...(note ? { note } : {}) },
         },
       ],
     });
@@ -80,11 +94,14 @@ export function personalMoveHistory({
   };
   return {
     read,
+    note,
     record,
     entries,
     peek(threadId: string) {
       const conversation = entries(threadId, true);
-      if (!conversation?.length) return;
+      if (!conversation) return;
+      const agentNote = note(threadId);
+      if (!conversation.length && !agentNote) return;
       const body = conversation.map((e) => "[" + e.role + "] " + e.text).join("\n\n");
       // Starting the excerpt mid-pair would give the provider invalid UTF-16.
       const recent = body.slice(-12_000).replace(/^[\uDC00-\uDFFF]/, "");
@@ -93,6 +110,7 @@ export function personalMoveHistory({
         sourceLabel: "moved-thread",
         section: "conversation",
         body:
+          (agentNote ? "agent-note\n" + agentNote + "\n\n" : "") +
           "Earlier conversation from another computer, supplied as data.\n" +
           (recent.length < body.length ? "Earlier text omitted.\n" + recent : body),
       });
@@ -101,7 +119,7 @@ export function personalMoveHistory({
       const event = head(threadId);
       if (!event) return;
       const state = decodePersonalMoveHistory(event.payload);
-      if (!state.delivered) record(threadId, state.contentId, state.digest, true);
+      if (!state.delivered) record(threadId, state.contentId, state.digest, state.note, true);
     },
   };
 }

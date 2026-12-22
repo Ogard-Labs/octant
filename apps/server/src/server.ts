@@ -4166,6 +4166,8 @@ export function startOctantServer(
         return {
           projectTerminal:
             projectId !== undefined && projectTerminals?.hasRunning(projectId) === true,
+          projectTerminalCount:
+            projectId === undefined ? 0 : (projectTerminals?.runningCount(projectId) ?? 0),
           blocking:
             code && debugService.hasSession(code.id)
               ? "debugger"

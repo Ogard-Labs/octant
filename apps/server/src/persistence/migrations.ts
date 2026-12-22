@@ -3422,6 +3422,24 @@ CREATE INDEX validation_evidence_authority_idx
     // Older readers cannot replay decision.resolved@1.
     sql: "SELECT 1;",
   },
+  {
+    version: 146,
+    name: "store_personal_move_notes",
+    sql: `
+      CREATE TABLE updated_chat_content_store (
+        content_id TEXT PRIMARY KEY CHECK(length(trim(content_id)) > 0),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        content_role TEXT NOT NULL CHECK(content_role IN ('user', 'assistant', 'research', 'snippet', 'move-note')),
+        body_text TEXT NOT NULL,
+        digest TEXT NOT NULL CHECK(length(digest) = 64),
+        byte_length INTEGER NOT NULL CHECK(byte_length >= 0)
+      ) STRICT;
+      INSERT INTO updated_chat_content_store SELECT * FROM chat_content_store;
+      DROP TABLE chat_content_store;
+      ALTER TABLE updated_chat_content_store RENAME TO chat_content_store;
+      CREATE INDEX chat_content_thread_idx ON chat_content_store(thread_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

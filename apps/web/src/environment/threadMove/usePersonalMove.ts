@@ -16,6 +16,7 @@ type MoveAction =
 
 interface MoveState {
   readonly threadId: string;
+  readonly note?: string | undefined;
   readonly history?: Extract<PersonalMoveResult, { status: "available" }>["history"];
   readonly result?: PersonalMoveResult;
   readonly handover?: { readonly destination: string; readonly name: string };
@@ -117,6 +118,12 @@ export function usePersonalMove(
             : previous?.continuation && action.kind !== "preview"
               ? { continuation: previous.continuation }
               : {}),
+          note:
+            action.kind === "inspect" && "note" in reply && reply.status !== "handover-review"
+              ? reply.note
+              : action.kind !== "inspect" && previous?.threadId === threadId
+                ? previous.note
+                : undefined,
           history:
             "history" in reply
               ? reply.history
@@ -128,6 +135,7 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           history: previous?.history,
+          note: previous?.note,
           ...(previous?.handover ? { handover: previous.handover } : {}),
           ...(continuation ? { continuation: "unconfirmed" as const } : {}),
           ...(previous?.result === undefined ? {} : { result: previous.result }),
@@ -161,6 +169,7 @@ export function usePersonalMove(
         : undefined;
   return {
     ...(state.history ? { history: state.history } : {}),
+    ...(state.note ? { note: state.note } : {}),
     async readAttachment(index: number) {
       const { requestPersonalMove } =
         await import("@octant/client-runtime/thread-move-request-client");

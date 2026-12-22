@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
+import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
 import type { CodeOperationServiceOptions } from "../code/codeOperationService";
 import type { WorktreePreparationService } from "../code/worktreePreparationService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -218,6 +219,7 @@ export function personalCodeMoves(options: {
   readonly service: CodeService;
   readonly fileWriter?: GitMutationPort;
   readonly exporter: Pick<ThreadExportService, "codeForMove">;
+  readonly readRepositoryTestStatus?: CodeOperationRuntime["readRepositoryTestStatus"];
   readonly busy: (id: string) => boolean;
 }) {
   const { persistence, service, busy, fileWriter = new GitMutationPort() } = options;
@@ -364,6 +366,23 @@ export function personalCodeMoves(options: {
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
     },
+    async testVerdict(id: string, windowId: WindowId) {
+      const source = thread(id);
+      if (!source || !options.readRepositoryTestStatus) return;
+      const { result } = await options.readRepositoryTestStatus(
+        windowId,
+        source.id,
+        source.checkoutId,
+      );
+      if (result?.state === "completed") return result.verdict;
+    },
+    async allowsSummary(id: string) {
+      const source = thread(id);
+      return (
+        !!source &&
+        service.admitsMoveProject(source.projectId, source.providerInstanceId, source.modelId)
+      );
+    },
     async snapshot(id: string, windowId: WindowId, selection?: NewFileSelection, base?: string) {
       const source = thread(id);
       if (
@@ -458,6 +477,13 @@ export function personalCodeMoves(options: {
       };
       return {
         revision: source.version,
+        bundle: exported.bundle,
+        deliveryTarget: {
+          "investigation-result": "Report the investigation result.",
+          "local-implementation": "Finish the local implementation.",
+          "opened-pr": "Open a pull request.",
+          "merged-pr": "Deliver a merged pull request.",
+        }[source.deliveryTarget.outcomeKind],
         artifactCount: exported.bundle.evidence.artifacts.length,
         sourceCodeProject: source.projectId,
         checkout,

@@ -282,8 +282,12 @@ Work and Code copy eligible attachments with completed messages under the
 attached to messages always pauses. The receiving window lists each file
 beside its message, reads its bytes on demand under current local Project
 access, and keeps the file with that message on a subsequent move.
-The bounded provider context contains conversation text only. Attach a
-file again to share it with the destination model.
+The bounded provider context for Work and Code includes the
+[move note](hub-and-spokes.md#moving-a-personal-conversation) when
+available, followed by the recent conversation. The note has a separate
+32 KiB limit. The complete earlier messages and **Note for the agent**
+remain readable after first use. Attach a file again to share its contents
+with the destination model.
 
 Strict starts on at the destination. Plan stays Plan and all other levels
 start at Ask first. The destination waits for the person's next message,

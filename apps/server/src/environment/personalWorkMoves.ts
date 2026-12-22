@@ -248,6 +248,12 @@ export function personalWorkMoves(options: {
         },
       };
     },
+    async allowsSummary(id: string) {
+      const source = projection.read(decodeWorkThreadId(id));
+      if (!source) return false;
+      await service.admitsMoveProject(source.projectId, source.providerInstanceId, source.modelId);
+      return true;
+    },
     async snapshot(id: string, windowId: WindowId) {
       const threadId = decodeWorkThreadId(id);
       const source = projection.read(threadId);
@@ -359,6 +365,8 @@ export function personalWorkMoves(options: {
         });
       }
       return {
+        bundle: exported.bundle,
+        deliveryTarget: exported.bundle.evidence.completion?.deliveryTarget,
         artifactCount: exported.bundle.evidence.artifacts.length,
         sourceWorkProject: project.id,
         revision: source.version,
