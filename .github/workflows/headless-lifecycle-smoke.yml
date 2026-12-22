@@ -3,13 +3,19 @@ name: Headless lifecycle smoke
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    # The rehearsal serves its own CLI fixture and exercises the shell installer.
+    # Exercise the shell installer and the CLI's offline upgrade coordinator.
     paths:
       - "scripts/install-headless.sh"
       - "scripts/headless-installer-tools.ts"
       - "scripts/package-headless.ts"
       - "scripts/sign-headless-artifact.ts"
       - "scripts/rehearse-headless-lifecycle.ts"
+      - "scripts/rehearse-headless-recovery.ts"
+      - "packages/cli/src/artifactCommand.ts"
+      - "packages/cli/src/artifactInstall.ts"
+      - "packages/cli/src/offlineStoreRestore.ts"
+      - "apps/server/src/persistence/migrationBackup.ts"
+      - "apps/server/src/persistence/storeBackup.ts"
       - ".github/workflows/release-headless.yml"
       - ".github/workflows/headless-lifecycle-smoke.yml"
   workflow_dispatch:
@@ -46,8 +52,12 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - name: Install the rehearsal's runtime dependencies
+        run: bun install --frozen-lockfile --ignore-scripts --production --filter @octant/host-runtime
+
       - name: Run headless lifecycle rehearsal
         env:
+          NODE_ENV: test
           OCTANT_REHEARSAL_TARGET: ${{ matrix.target }}
         run: bun scripts/rehearse-headless-lifecycle.ts --out "out/headless-matrix-${{ matrix.target }}.json"
 
