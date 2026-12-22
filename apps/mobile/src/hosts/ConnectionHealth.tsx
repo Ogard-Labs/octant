@@ -29,23 +29,105 @@ async function lastThreadNotification(transport: MobileRemoteTransport): Promise
   return `${outcome[last.outcome]} · ${messageTime(last.recordedAt, new Date())}`;
 }
 
-export function ConnectionHealth(props: {
+export interface ConnectionProps {
   readonly hostId: string;
   readonly status: MobileHostHealth | undefined;
   /** The way the connection takes when it is not a direct one. */
   readonly through?: string | undefined;
   readonly transport: MobileRemoteTransport | undefined;
-  readonly refreshKey: string;
-  readonly onRefresh: () => void;
   readonly onReconnect: () => void;
   readonly onPairAgain: (() => void) | undefined;
-}) {
+}
+
+/** What may be said of a connection now: only one that is up vouches for its transport. */
+function connectionNow({ status, transport: known }: ConnectionProps) {
+  const transport = status?.kind === "ready" ? known : undefined;
+  const kind: MobileHostHealthKind =
+    status?.kind === "ready" && !transport ? "unavailable" : (status?.kind ?? "idle");
+  return { kind, tone: hostHealthTone(kind), transport };
+}
+
+const updatedAt = (readAt: number) =>
+  `Updated ${messageTime(new Date(readAt).toISOString(), new Date())}`;
+
+/** The one thing that gets a computer back that is not connected. */
+function WayBack(props: ConnectionProps & { readonly kind: MobileHostHealthKind }) {
+  const { colors } = useTheme();
+  const pairAgain = props.kind === "unauthorized" ? props.onPairAgain : undefined;
+  return (
+    <ListRow
+      accessory="none"
+      icon={pairAgain ? "qr-code-outline" : "refresh-outline"}
+      iconTone={colors.paletteGreen}
+      label={pairAgain ? "Pair again" : MOBILE_COPY.settingsReconnect}
+      labelTone={colors.accent}
+      last
+      onPress={pairAgain ?? props.onReconnect}
+      testID={pairAgain ? "mobile-health-pair-again" : `mobile-host-reconnect-${props.hostId}`}
+    />
+  );
+}
+
+/**
+ * Whether the computer answers, first on its page: one line, the way back when
+ * it does not, and what stopped it. The line opens what is known about each
+ * part of the connection.
+ */
+export function ConnectionSummary(
+  props: ConnectionProps & { readonly onOpenDetails?: (() => void) | undefined },
+) {
+  const { colors } = useTheme();
+  const { currentLists } = useMobileThreads();
+  const { hostId, status } = props;
+  const { kind, tone, transport } = connectionNow(props);
+  const readAt = transport && currentLists.get(transport);
+  const detail = [
+    ...(kind === "ready" && props.through !== undefined ? [props.through] : []),
+    ...(readAt === undefined ? [] : [updatedAt(readAt)]),
+    ...(kind === "stale" ? [MOBILE_COPY.settingsConnectionEnded] : []),
+    ...(kind === "unauthorized" ? [MOBILE_COPY.settingsConnectionRefused] : []),
+  ].join(" · ");
+  return (
+    <>
+      <ListSection testID={`mobile-settings-computer-${hostId}`}>
+        <ListRow
+          detail={detail === "" ? undefined : detail}
+          icon="desktop-outline"
+          iconTone={
+            tone === "negative"
+              ? colors.danger
+              : tone === "held"
+                ? colors.warning
+                : kind === "ready"
+                  ? colors.paletteGreen
+                  : colors.textTertiary
+          }
+          label={connectionLabel(kind)}
+          last={transport !== undefined}
+          onPress={props.onOpenDetails}
+          testID="mobile-computer-connection"
+        />
+        {transport === undefined ? <WayBack {...props} kind={kind} /> : null}
+      </ListSection>
+      {status?.diagnosis !== undefined &&
+      (kind === "unavailable" || kind === "unauthorized" || kind === "incompatible") ? (
+        <ConnectionDiagnosisPanel
+          diagnosis={status.diagnosis}
+          testID={`mobile-host-diagnosis-${hostId}`}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Each part of the connection on its own row, since any one of them can be what is wrong. */
+export function ConnectionHealth(
+  props: ConnectionProps & { readonly refreshKey: string; readonly onRefresh: () => void },
+) {
   const { colors } = useTheme();
   const { currentLists, refreshComputer } = useMobileThreads();
-  const { status, hostId, refreshKey } = props;
-  const transport = status?.kind === "ready" ? props.transport : undefined;
-  const kind = status?.kind === "ready" && !transport ? "unavailable" : (status?.kind ?? "idle");
-  const tone = hostHealthTone(kind);
+  const { hostId, refreshKey } = props;
+  const { kind, tone, transport } = connectionNow(props);
   const [refreshing, setRefreshing] = useState(false);
   const readAt = transport && currentLists.get(transport);
   const [receipt, setReceipt] = useState<{
@@ -77,78 +159,63 @@ export function ConnectionHealth(props: {
         ? "Updating…"
         : readAt === undefined
           ? "No confirmed update"
-          : `Updated ${messageTime(new Date(readAt).toISOString(), new Date())}`;
-  const pairAgain = kind === "unauthorized" ? props.onPairAgain : undefined;
+          : updatedAt(readAt);
   return (
-    <>
-      <ListSection
-        title="Connection health"
-        testID={`mobile-settings-computer-${hostId}`}
-        {...(transport === undefined || refreshing
-          ? {}
-          : {
-              action: { label: "Refresh", onPress: refresh, testID: "mobile-health-refresh" },
-            })}
-      >
+    <ListSection testID={`mobile-computer-health-${hostId}`}>
+      <ListRow
+        icon="link-outline"
+        iconTone={colors.paletteTeal}
+        label="Pairing"
+        detail={
+          kind === "unauthorized" ? "Refused" : transport ? "Confirmed" : "Saved on this phone"
+        }
+      />
+      <ListRow
+        icon="desktop-outline"
+        iconTone={colors.paletteBlue}
+        label="Connection"
+        detail={
+          kind === "ready" && props.through !== undefined
+            ? `${connectionLabel(kind)} · ${props.through}`
+            : connectionLabel(kind)
+        }
+        detailTone={
+          tone === "negative" ? colors.danger : tone === "held" ? colors.warning : undefined
+        }
+      />
+      <ListRow
+        icon="chatbubbles-outline"
+        iconTone={colors.palettePurple}
+        label="Thread sync"
+        detail={sync}
+      />
+      <ListRow
+        icon="notifications-outline"
+        iconTone={colors.paletteOrange}
+        label="Last thread notification"
+        detail={
+          transport === undefined || !mobileNotificationPort.available
+            ? "Unavailable"
+            : receipt?.transport === transport
+              ? receipt.detail
+              : "Checking…"
+        }
+      />
+      {transport === undefined ? (
+        <WayBack {...props} kind={kind} />
+      ) : (
         <ListRow
-          icon="link-outline"
-          iconTone={colors.paletteTeal}
-          label="Pairing"
-          detail={
-            kind === "unauthorized" ? "Refused" : transport ? "Confirmed" : "Saved on this phone"
-          }
-        />
-        <ListRow
-          icon="desktop-outline"
-          iconTone={colors.paletteBlue}
-          label="Connection"
-          detail={
-            kind === "ready" && props.through !== undefined
-              ? `${connectionLabel(kind)} · ${props.through}`
-              : connectionLabel(kind)
-          }
-          detailTone={
-            tone === "negative" ? colors.danger : tone === "held" ? colors.warning : undefined
-          }
-        />
-        <ListRow
+          accessory="none"
+          disabled={refreshing}
           icon="refresh-outline"
-          iconTone={colors.palettePurple}
-          label="Thread sync"
-          detail={sync}
+          iconTone={colors.paletteGreen}
+          label="Refresh"
+          labelTone={colors.accent}
+          last
+          onPress={refresh}
+          testID="mobile-health-refresh"
         />
-        <ListRow
-          icon="notifications-outline"
-          iconTone={colors.paletteOrange}
-          label="Last thread notification"
-          detail={
-            transport === undefined || !mobileNotificationPort.available
-              ? "Unavailable"
-              : receipt?.transport === transport
-                ? receipt.detail
-                : "Checking…"
-          }
-          last={transport !== undefined}
-        />
-        {transport !== undefined ? null : (
-          <ListRow
-            accessory="none"
-            icon={pairAgain ? "qr-code-outline" : "refresh-outline"}
-            label={pairAgain ? "Pair again" : MOBILE_COPY.settingsReconnect}
-            labelTone={colors.accent}
-            last
-            onPress={pairAgain ?? props.onReconnect}
-            testID={pairAgain ? "mobile-health-pair-again" : `mobile-host-reconnect-${hostId}`}
-          />
-        )}
-      </ListSection>
-      {status?.diagnosis !== undefined &&
-      (kind === "unavailable" || kind === "unauthorized" || kind === "incompatible") ? (
-        <ConnectionDiagnosisPanel
-          diagnosis={status.diagnosis}
-          testID={`mobile-host-diagnosis-${hostId}`}
-        />
-      ) : null}
-    </>
+      )}
+    </ListSection>
   );
 }

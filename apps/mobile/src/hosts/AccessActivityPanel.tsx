@@ -104,8 +104,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        panel: { gap: mobileSpacing.sm, marginTop: mobileSpacing.lg },
-        title: { ...mobileTypography.title, color: colors.textStrong },
+        panel: { gap: mobileSpacing.sm },
         help: { ...mobileTypography.caption, color: colors.textSecondary },
         box: {
           gap: mobileSpacing.xs,
@@ -120,7 +119,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
           paddingHorizontal: mobileSpacing.md,
           borderRadius: mobileRadii.md,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           minHeight: 44,
           justifyContent: "center",
         },
@@ -173,9 +172,6 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
 
   return (
     <View style={styles.panel} testID="mobile-access-activity">
-      <Text accessibilityRole="header" style={styles.title}>
-        Access activity
-      </Text>
       {reading === undefined && resource.error === undefined ? (
         <View accessibilityLabel="Reading access activity" testID="mobile-access-activity-loading">
           <ActivityIndicator color={colors.accent} />

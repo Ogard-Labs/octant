@@ -292,6 +292,8 @@ export const MOBILE_COPY = {
   connectBesidePairing:
     "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   settingsReconnect: "Reconnect",
+  settingsConnectionEnded: "The last session ran out",
+  settingsConnectionRefused: "Pair this phone again",
   connectionStoppedAt: "Stopped at",
   copyConnectionReport: "Copy connection report",
   connectionReportCopied: "Report copied.",

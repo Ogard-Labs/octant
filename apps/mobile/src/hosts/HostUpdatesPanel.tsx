@@ -263,10 +263,6 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
           padding: mobileSpacing.md,
           gap: mobileSpacing.sm,
         },
-        title: {
-          ...mobileTypography.title,
-          color: colors.textStrong,
-        },
         meta: {
           ...mobileTypography.body,
           color: colors.textSecondary,
@@ -327,9 +323,6 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       style={styles.card}
       testID={`mobile-host-updates-${hostId}`}
     >
-      <Text accessibilityRole="header" style={styles.title}>
-        Updates
-      </Text>
       {!canConnect ? (
         <Text style={styles.meta}>Connect to {hostLabel} to check or manage updates.</Text>
       ) : snapshot !== undefined ? (
@@ -374,6 +367,9 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
               </Pressable>
             ) : null}
           </View>
+          <Text accessibilityRole="header" style={styles.meta}>
+            Automatic updates
+          </Text>
           <View style={styles.row}>
             {HOST_UPDATE_POLICY_MODES.map((mode) => {
               const active = snapshot.policy.mode === mode;

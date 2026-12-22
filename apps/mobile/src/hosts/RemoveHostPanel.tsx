@@ -1,9 +1,7 @@
-import { useMemo } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { Alert } from "react-native";
+import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import { ListRow, ListSection } from "../ui/NativeChrome";
 
 export interface RemoveHostPanelProps {
   readonly hostLabel: string;
@@ -22,49 +20,20 @@ export function RemoveHostPanel(props: RemoveHostPanelProps) {
       { text: MOBILE_COPY.removeHostCancel, style: "cancel" },
       { text: MOBILE_COPY.removeHostConfirmAction, style: "destructive", onPress: props.onRemove },
     ]);
-
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        panel: {
-          marginTop: mobileSpacing.lg,
-          gap: mobileSpacing.sm,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
-          paddingTop: mobileSpacing.md,
-        },
-        help: {
-          ...mobileTypography.body,
-          color: colors.textSecondary,
-        },
-        button: {
-          flex: 1,
-          paddingVertical: mobileSpacing.md,
-          borderRadius: radii.sm,
-          alignItems: "center",
-          backgroundColor: colors.surface,
-        },
-        buttonLabel: {
-          ...mobileTypography.body,
-          color: colors.textPrimary,
-          fontWeight: "500",
-        },
-      }),
-    [colors],
-  );
-
   return (
-    <View style={styles.panel} testID={`mobile-host-remove-${props.testIdSuffix}`}>
-      <Text style={styles.help}>{MOBILE_COPY.removeHostHint}</Text>
-      <Pressable
+    <ListSection
+      footer={MOBILE_COPY.removeHostHint}
+      testID={`mobile-host-remove-${props.testIdSuffix}`}
+    >
+      <ListRow
         accessibilityLabel={`${MOBILE_COPY.removeHostAction} ${props.hostLabel}`}
-        accessibilityRole="button"
+        accessory="none"
+        label={MOBILE_COPY.removeHostAction}
+        labelTone={colors.danger}
+        last
         onPress={ask}
-        style={styles.button}
         testID={`mobile-host-remove-ask-${props.testIdSuffix}`}
-      >
-        <Text style={styles.buttonLabel}>{MOBILE_COPY.removeHostAction}</Text>
-      </Pressable>
-    </View>
+      />
+    </ListSection>
   );
 }

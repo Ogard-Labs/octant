@@ -235,10 +235,13 @@ describe("live status in a computer's notification settings", () => {
 
   it("keeps an off chosen with the switch when the computer's notifications go off and on again", async () => {
     const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    await panel.press('[data-testid="mobile-push-enable"]');
     await panel.press('input[aria-label="Live status"]');
     expect(panel.liveStatusOn()).toBe(false);
 
     await panel.press('[data-testid="mobile-push-clear"]');
+    // With both off there is nothing left to turn off.
+    expect(panel.container.querySelector('[data-testid="mobile-push-clear"]')).toBeNull();
     await panel.press('[data-testid="mobile-push-enable"]');
 
     expect(panel.container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
@@ -441,10 +444,6 @@ describe("mobile notification settings", () => {
     });
     expect(asked).toContain("POST /api/remote/auth/push-token/test");
     expect(container.textContent).toContain("turn Development build off");
-    expect(container.querySelector('[data-testid="mobile-push-kind-approval"]')).toBeNull();
-    await act(async () => {
-      container.querySelector<HTMLElement>('[data-testid="mobile-push-settings"]')?.click();
-    });
     expect(container.querySelector('[data-testid="mobile-push-kind-approval"]')).toBeTruthy();
     removed = true;
     await act(async () => (button as HTMLElement).click());

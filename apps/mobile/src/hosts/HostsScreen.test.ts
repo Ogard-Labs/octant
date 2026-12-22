@@ -22,6 +22,7 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       navigation: undefined as
         | import("../appearance/AppearanceStore").NavigationPreferences
         | undefined,
+      registrations: [] as ReadonlyArray<{ readonly hostId: string }>,
     },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
@@ -101,7 +102,7 @@ vi.mock("../notifications/mobileNotificationPort", () => ({
   mobileNotificationPort: { available: true },
 }));
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
-  mobilePushRegistrationBook: () => ({}),
+  mobilePushRegistrationBook: () => ({ list: async () => context.registrations }),
 }));
 vi.mock("../notifications/PushNotificationsPanel", () => ({
   PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
@@ -152,6 +153,7 @@ let root: Root;
 
 beforeEach(() => {
   context.navigation = undefined;
+  context.registrations = [];
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -324,6 +326,8 @@ it("says when a connection is not a direct one", async () => {
   const page = { page: { kind: "computer", hostId: laptop.hostId } } as const;
   await show("manage", page);
   await act(async () => Promise.resolve());
+  expect(seen("mobile-computer-connection")?.textContent).toBe("ReadyThrough a relay");
+  await show("manage", { page: { ...page.page, section: "connection" } });
   expect(container.textContent).toContain("Ready · Through a relay");
 });
 
@@ -356,9 +360,22 @@ it("edits phone tabs independently of the right rail and resets both without los
 
 it("shows one computer's own settings on that computer's page, under its name", async () => {
   context.session = pairedSession();
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+  context.registrations = [{ hostId: laptop.hostId }];
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const onOpenPage = vi.fn();
+  await show("manage", { page, onOpenPage });
 
   expect(seen("title")?.textContent).toBe("Travel MacBook");
+  // Its first page says how it is and lists the rest; no panel stands open on it.
+  expect(seen("mobile-computer-connection")?.textContent).toContain("Ready");
+  expect(seen("mobile-computer-notifications")?.textContent).toBe("NotificationsOn");
+  expect(seen("notifications")).toBeUndefined();
+  await act(async () => seen("mobile-computer-notifications")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ ...page, section: "notifications" });
+  await act(async () => seen("mobile-computer-connection")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ ...page, section: "connection" });
+  await show("manage", { page: { ...page, section: "notifications" }, onOpenPage });
+  expect(seen("title")?.textContent).toBe("Notifications");
   expect(seen("notifications")?.textContent).toBe("Travel MacBook");
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
   // A page is not searched; the first page is.
@@ -385,10 +402,10 @@ it("checks thread sync and the last thread alert only for this connection, witho
       ],
     }),
   );
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+  const page = { kind: "computer", hostId: laptop.hostId, section: "connection" } as const;
+  await show("manage", { page });
 
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
-  expect(health?.textContent).toContain("Connection health");
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("PairingConfirmed");
   expect(health?.textContent).toContain("ConnectionReady");
   expect(health?.textContent).toContain(
@@ -417,7 +434,7 @@ it("ignores the previous connection's sync and delayed delivery receipt after re
   const pending = Promise.withResolvers<Response>();
   previous.authenticatedFetch.mockReturnValueOnce(pending.promise);
   context.session = before;
-  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const page = { kind: "computer", hostId: laptop.hostId, section: "connection" } as const;
   await show("manage", { page });
   const after = pairedSession();
   after
@@ -428,7 +445,7 @@ it("ignores the previous connection's sync and delayed delivery receipt after re
   context.session = after;
   await show("manage", { page });
   await act(async () => pending.resolve(Response.json({ hostId: laptop.hostId, deliveries: [] })));
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("No confirmed update");
   expect(health?.textContent).toContain("Last thread notificationUnavailable");
   expect(health?.textContent).not.toContain("None in the last 7 days");
@@ -438,12 +455,19 @@ it("offers pairing again and leaves private checks unavailable when the computer
   const session = pairedSession();
   context.session = { ...session, health: [{ hostId: laptop.hostId, kind: "unauthorized" }] };
   const onAddComputer = vi.fn();
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId }, onAddComputer });
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const onOpenPage = () => undefined;
+  await show("manage", { page: { ...page, section: "connection" }, onAddComputer });
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("PairingRefused");
   expect(health?.textContent).toContain("Thread syncUnavailable");
   expect(health?.textContent).toContain("Last thread notificationUnavailable");
   expect(session.transportForHost(laptop.hostId)?.authenticatedFetch).not.toHaveBeenCalled();
+  // What only a connected computer can answer is not offered, and an open page says why.
+  await show("manage", { page, onAddComputer, onOpenPage });
+  expect(seen("mobile-computer-connection")?.textContent).toContain("Pair this phone again");
+  expect(seen("mobile-computer-notifications")).toBeUndefined();
+  await show("manage", { page: { ...page, section: "notifications" }, onAddComputer });
   expect(seen("notifications")).toBeUndefined();
   await act(async () => seen("mobile-health-pair-again")?.click());
   expect(onAddComputer).toHaveBeenCalledOnce();
