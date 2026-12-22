@@ -65,6 +65,11 @@ export const SECRET_SERVICE_THREAD_SECRET_CREDENTIAL_ATTRIBUTE =
  */
 export const SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE =
   "octant.cloud-machine-credentials.v1";
+/**
+ * The keys this installation signs its Octant Connect requests with, keyed by
+ * the sign-in's key reference.
+ */
+export const SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE = "octant.connect-keys.v1";
 const NAMESPACES = {
   provider: { attribute: SECRET_SERVICE_ATTRIBUTE, label: "Octant provider credential" },
   "replica-device-key": {
@@ -106,6 +111,10 @@ const NAMESPACES = {
   "cloud-machine-credential": {
     attribute: SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE,
     label: "Octant cloud machine key",
+  },
+  "connect-key": {
+    attribute: SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE,
+    label: "Octant Connect key",
   },
 } as const;
 export type SecretServiceNamespace = keyof typeof NAMESPACES;

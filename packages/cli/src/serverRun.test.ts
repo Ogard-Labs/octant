@@ -338,6 +338,7 @@ describe("runServerRunCommand", () => {
       expect(response.status).toBe(200);
       expect(namespaces).toContain("canvas-public-share-secret");
       expect(namespaces).toContain("push-platform-credential");
+      expect(namespaces).toContain("connect-key");
     } finally {
       await broker.close();
     }

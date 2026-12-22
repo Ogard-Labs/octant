@@ -278,6 +278,7 @@ try {
     "web-search-credential",
     "thread-secret-credential",
     "cloud-machine-credential",
+    "connect-key",
   ];
   for (const namespace of namespaces) {
     const store = makeWindowsCredentialStore({

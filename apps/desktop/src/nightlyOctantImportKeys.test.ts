@@ -35,6 +35,7 @@ describe("copying Octant's keys", () => {
     expect(COPIED_KEY_NAMESPACES).not.toContain("replica-device-key");
     expect(COPIED_KEY_NAMESPACES).not.toContain("replica-store-credential");
     expect(COPIED_KEY_NAMESPACES).not.toContain("push-platform-credential");
+    expect(COPIED_KEY_NAMESPACES).not.toContain("connect-key");
     expect(COPIED_KEY_NAMESPACES).not.toContain("canvas-public-share-secret");
     const octant = memoryStores({
       [`provider:${id(1)}`]: "sk-provider",
