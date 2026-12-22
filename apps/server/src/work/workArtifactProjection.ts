@@ -6,7 +6,7 @@ import type {
   WorkArtifactMutationFrame,
 } from "@octant/contracts/work-artifacts";
 import type { ProjectId, ProjectWorkingFolderId } from "@octant/contracts";
-import type { PreviewSourceVersion } from "@octant/contracts/previews";
+import type { PreviewHostId, PreviewSourceVersion } from "@octant/contracts/previews";
 import { hydrateJournalProjection } from "../persistence/journalHydration";
 
 export interface WorkArtifactEntry {
@@ -15,6 +15,7 @@ export interface WorkArtifactEntry {
   readonly workingFolderId?: ProjectWorkingFolderId;
   readonly format: WorkArtifactFormat;
   readonly artifactRef: string;
+  readonly hostId: PreviewHostId;
   readonly displayName: string;
   readonly relativePath: string;
   readonly sequence: number;
@@ -61,6 +62,7 @@ export class WorkArtifactProjection {
             : { workingFolderId: artifact.workingFolderId }),
           format: artifact.format,
           artifactRef: artifact.artifactRef,
+          hostId: frame.outcome.previewTarget.hostId,
           displayName: artifact.displayName,
           relativePath: relativePathFor(artifact.displayName, artifact.directory),
           sequence: frame.outcome.version.sequence,
@@ -86,6 +88,7 @@ export class WorkArtifactProjection {
             : { workingFolderId: artifact.workingFolderId }),
           format: artifact.format,
           artifactRef: artifact.artifactRef,
+          hostId: previous?.hostId ?? frame.outcome.previewTarget.hostId,
           displayName: artifact.displayName,
           relativePath: relativePathFor(artifact.displayName, artifact.directory),
           sequence: frame.outcome.version.sequence,

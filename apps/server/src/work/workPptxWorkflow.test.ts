@@ -109,6 +109,7 @@ describe("WorkMutationService pptx workflow", () => {
       fullContext,
     );
     if (created.outcome.kind !== "created") throw new Error("create failed");
+    const before = await filesystem.stat("/work/deck.pptx");
     const reply = await service.mutate(
       {
         kind: "revise-artifact",
@@ -124,6 +125,7 @@ describe("WorkMutationService pptx workflow", () => {
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.version.sequence).toBe(2);
     const updated = await filesystem.readFile("/work/deck.pptx");
+    expect((await filesystem.stat("/work/deck.pptx")).inode).not.toBe(before.inode);
     expect(getWorkFormatAdapter("pptx")?.decode(updated)).toBe("# Revised\n- new point");
   });
 

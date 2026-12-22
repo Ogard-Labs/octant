@@ -1359,16 +1359,19 @@ rather than being presented as proof that nothing changed.
   rather than host bytes or a grant. A Linux listing enumerates the held directory through
   `/proc/self/fd/N`; a macOS listing resolves the path once more, so every name
   it yields is re-resolved and a name present in both the root and the
-  swapped-in folder is the remaining residual there. Hard links are not
-  refused. On Linux a top-level exclusive create that loses the race can leave
+  swapped-in folder is the remaining residual there. General reads allow hard
+  links. [Work Office saves](workspace.md#legacy-work-office-revisions) require
+  a single-link source and use guarded publication in the proved directory.
+  On Linux a top-level exclusive create that loses the race can leave
   one empty file at the swapped-in location; it never receives bytes.
   Work renames and deletes, and the native harness's `write` and `edit`, act
   the same way. Each runs after its containment check and authority decision,
   on the canonical path the check returned, and a path `rename`, `unlink`, or
   `writeFile` resolved the ancestors again: an ancestor swapped for a link to a
   host folder in that window moved, removed, or wrote the host file of that
-  name from the unsandboxed server. A Work rename stays within its directory
-  and renames relative to that directory proved at its canonical path (on
+  name from the unsandboxed server. A Work rename stays within its directory.
+  Office renames use an exclusive link and guarded removal. Other Work
+  renames act relative to the directory proved at its canonical path (on
   Linux under `/proc/self/fd/N`; on macOS by `mv -h` from a child whose working
   directory `/bin/pwd -P` reports at that path, refusing first when the new
   name is an existing folder, which `mv` would move the entry into), and a

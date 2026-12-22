@@ -106,6 +106,7 @@ describe("WorkMutationService xlsx workflow", () => {
       fullContext,
     );
     if (created.outcome.kind !== "created") throw new Error("create failed");
+    const before = await filesystem.stat("/work/report.xlsx");
     const reply = await service.mutate(
       {
         kind: "revise-artifact",
@@ -121,6 +122,7 @@ describe("WorkMutationService xlsx workflow", () => {
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.version.sequence).toBe(2);
     const updated = await filesystem.readFile("/work/report.xlsx");
+    expect((await filesystem.stat("/work/report.xlsx")).inode).not.toBe(before.inode);
     expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe("name,value\nalpha,10\nbeta,20");
   });
 

@@ -2202,7 +2202,46 @@ recording a revision. This protects formatting, formulas, notes and other
 content absent from the decoded text. A rename or supported same-format
 identity transform keeps the file bytes. Converting to Markdown, CSV or a
 Markdown deck remains a separate, explicitly approved lossy operation.
-This check leaves ordinary Office files and Canvas delivery unchanged.
+A new package must pass the same round trip before creation. These checks
+apply to the legacy Work mutation route. Ordinary Office files, provider
+writes and Canvas delivery keep their own paths.
+
+The host binds these saves to the recorded host, Project, folder addition,
+relative path, journal sequence, byte count and digest. A create for a thread
+requires an active thread in that Project, outside Plan and without a Done
+mark. The host rechecks the window, placement and physical root during the
+operation. Saves to the same existing path run in order. A live version also
+pins the device and inode installed by the host. After replay, the host uses
+the recorded binding and content to identify the file and pins its physical
+identity for the operation. The journal does not record inodes, so it cannot
+distinguish an identical copy put in place before that first resolution.
+
+To protect other files and avoid partial packages even with Strict off,
+the host refuses redirected paths, multiply linked sources, stale revisions
+and replacements it cannot prove writable. It writes a sibling file
+exclusively, flushes it and verifies its bytes before publication. Creation
+and rename install a new name exclusively, even if the existing file has
+identical bytes. A rename links the original file, verifies the link and
+removes the old name. A revision checks the source again and uses a guarded
+atomic replacement inside the [proved directory](code-worktrees.md#host-reads-of-a-bound-root).
+There is no fallback to truncation. The host checks the resulting file
+before appending the journal frame. The same checks apply to a new file
+produced by a legacy Work conversion or export from an Office source, even
+when the output is plain text. Matching bytes alone cannot prove an existing
+destination belongs to a previous attempt. A same-path export leaves the
+original bytes in place.
+
+Cancellation or a failed append can undo only that installation while its
+identity, content and authority still match. If the journal reports a commit
+whose returned event fails validation, the host leaves the file in place
+without applying an unverified event. An uncertain result tells the person
+to check the file before retrying. Cleanup after a conversion or deletion
+leaves a changed Office source in place.
+
+The final filesystem comparison and rename or removal are separate system
+operations. Another program can still race in that interval. An abrupt exit
+can leave a temporary file, both names of a rename or a complete file ahead
+of the journal. The host provides no crash recovery or file history here.
 
 ### Files a reply cites
 

@@ -274,6 +274,7 @@ function applySyntheticExport(
         artifactRef: `artifact-${index}`,
         displayName: `artifact-${index}.md`,
       },
+      previewTarget: { hostId: "77777777-7777-4777-8777-777777777777" },
       version: {
         sequence: index * 2 - 1,
         sourceVersion: sourceVersion(index),
