@@ -19,6 +19,16 @@ import {
   type HeadlessChannelName,
 } from "@octant/domain";
 import { Schema } from "effect";
+import {
+  droppedConnectionMessage,
+  hostDiagnostic,
+  redactHostOutcome,
+  writeHostLine,
+  writeHostOutcome,
+  writeHostProgress,
+  type HostOutcome,
+  type HostOutputWriter,
+} from "./remoteHostOutput";
 import { waitForUpdatePreparation } from "./updatePreparation";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -109,6 +119,15 @@ const VALID_ACTIONS = new Set<string>([
   "restart",
 ]);
 
+function invalidRequestId(flags: Readonly<Record<string, string | boolean>>): boolean {
+  // A missing value or unsupported --request-id=... spelling must never
+  // fall through to a fresh update, even when --yes was supplied.
+  return (
+    (flags["request-id"] !== undefined && !Schema.is(AggregateId)(flags["request-id"])) ||
+    Object.keys(flags).some((key) => key.startsWith("request-id="))
+  );
+}
+
 export function resolveRemoteHostCliCommand(
   positional: readonly string[],
   flags: Readonly<Record<string, string | boolean>>,
@@ -133,7 +152,8 @@ export function resolveRemoteHostCliCommand(
   }
   const hostId = typeof flags.id === "string" ? flags.id.trim() : undefined;
   const fleet = flags.fleet === true;
-  if (hostId !== undefined && fleet) return undefined;
+  if (flags.id !== undefined && (!hostId || fleet)) return undefined;
+  if (invalidRequestId(flags)) return undefined;
   const rawWait = flags.wait;
   let waitMinutes: number | undefined;
   if (rawWait !== undefined) {
@@ -203,7 +223,14 @@ export async function loadPairedHostDescriptors(
   if (stats.size > MAX_HOSTS_FILE_BYTES) {
     throw new Error(`Paired hosts file ${path} exceeds size limit.`);
   }
-  const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+  const contents = await readFile(path, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(contents);
+  } catch {
+    // A parser diagnostic can include the contents of the pairing file.
+    throw new Error("The paired hosts file must contain valid JSON.");
+  }
   if (!Array.isArray(parsed)) {
     throw new Error(`Paired hosts file ${path} must contain a JSON array.`);
   }
@@ -236,30 +263,15 @@ export interface RemoteHostClientPort {
   readonly close?: () => void;
 }
 
-interface OutputWriter {
-  write(chunk: string): unknown;
-}
-
 export interface RunRemoteHostCliCommandOptions {
   readonly command: RemoteHostCliCommand;
   readonly configDirectory: string;
   readonly interactive: boolean;
-  readonly stdout: OutputWriter;
-  readonly stderr: OutputWriter;
+  readonly stdout: HostOutputWriter;
+  readonly stderr: HostOutputWriter;
   readonly hosts?: ReadonlyArray<PairedHostDescriptor>;
   readonly connect: (host: PairedHostDescriptor) => Promise<RemoteHostClientPort>;
   readonly sleep?: (ms: number) => Promise<void>;
-}
-
-interface HostOutcome {
-  readonly hostId: string;
-  readonly label?: string;
-  readonly ok: boolean;
-  readonly exitCode: number;
-  readonly requestId?: string;
-  readonly state?: string;
-  readonly message: string;
-  readonly data?: unknown;
 }
 
 export function defaultPairedHostsPath(configDirectory: string): string {
@@ -277,13 +289,14 @@ export async function runRemoteHostCliCommand(
       [
         "Usage:",
         "  octant host list [--json]",
-        "  octant host (--id <host-id> | --fleet) status|check|update|policy|history|rollback|restart [options]",
+        "  octant host <action> (--id <host-id> | --fleet) [options]",
+        "  Actions: status, check, update, policy, history, rollback, restart",
         "",
         "Options:",
-        "  --id <host-id>       Exact paired host identifier (never inferred from display name)",
+        "  --id <host-id>       Exact paired host ID from octant host list",
         "  --fleet              Run across all paired hosts",
         "  --yes                Confirm mutating actions non-interactively",
-        "  --request-id <uuid>  Resume/deduplicate an in-flight update by request id",
+        "  --request-id <uuid>  With update, resume observation only",
         "  --channel <c>        stable | preview | nightly",
         "  --version <v>        Exact retained release version",
         "  --to <v>             Target version for rollback",
@@ -293,7 +306,9 @@ export async function runRemoteHostCliCommand(
         "  --hosts-file <path>  Owner-only (0600) paired hosts descriptor file",
         "  --json               Emit structured JSON output",
         "",
-        "Exit codes: 0=ok, 1=failed/refused/incompatible, 2=usage/target/confirmation, 3=partial fleet failure, 4=unauthorized",
+        "Exit codes:",
+        "  0 success, 1 failed/refused/incompatible, 2 usage or confirmation",
+        "  3 partial fleet failure, 4 unauthorized or revoked",
         "",
       ].join("\n"),
     );
@@ -320,8 +335,8 @@ export async function runRemoteHostCliCommand(
   if (command.action === "list") {
     const sanitized = allHosts.map((h) => ({
       hostId: h.hostId,
-      ...(h.label === undefined ? {} : { label: h.label }),
-      origin: h.origin,
+      ...(h.label === undefined ? {} : { label: hostDiagnostic(h.label, h) }),
+      origin: URL.parse(h.origin)?.origin ?? "[invalid origin]",
       accessLevel: h.accessLevel ?? "unknown",
       direct: h.direct === true,
       revoked: h.revoked === true,
@@ -332,8 +347,9 @@ export async function runRemoteHostCliCommand(
       stdout.write("No paired hosts are configured.\n");
     } else {
       for (const h of sanitized) {
-        stdout.write(
-          `${h.hostId}  ${h.label ?? h.origin}  [${h.accessLevel}${h.revoked ? ", revoked" : ""}]\n`,
+        writeHostLine(
+          stdout,
+          `${h.hostId}${h.label ? `  ${h.label}` : ""}  [${h.accessLevel}${h.revoked ? ", revoked" : ""}]`,
         );
       }
     }
@@ -401,7 +417,12 @@ export async function runRemoteHostCliCommand(
 
   const outcomes: HostOutcome[] = [];
   for (const host of targets) {
-    outcomes.push(await runOneHost(host, command, options.connect, sleep));
+    const outcome = redactHostOutcome(
+      host,
+      await runOneHost(host, command, options.connect, sleep, command.json ? undefined : stdout),
+    );
+    outcomes.push(outcome);
+    if (!command.json) writeHostOutcome(stdout, outcome);
   }
 
   const succeeded = outcomes.filter((o) => o.ok).length;
@@ -428,12 +449,8 @@ export async function runRemoteHostCliCommand(
         results: outcomes,
       })}\n`,
     );
-  } else {
-    for (const o of outcomes) {
-      const name = o.label === undefined ? o.hostId : `${o.label} (${o.hostId})`;
-      const prefix = o.ok ? "OK" : "FAIL";
-      stdout.write(`${prefix}  ${name}\n  ${o.message}\n`);
-    }
+  } else if (command.fleet) {
+    writeHostLine(stdout, `Fleet: ${succeeded} succeeded, ${failed} failed.`);
   }
   return exitCode;
 }
@@ -443,6 +460,7 @@ async function runOneHost(
   command: RemoteHostCliCommand,
   connect: (host: PairedHostDescriptor) => Promise<RemoteHostClientPort>,
   sleep: (ms: number) => Promise<void>,
+  progress: HostOutputWriter | undefined,
 ): Promise<HostOutcome> {
   if (host.revoked === true) {
     return {
@@ -591,6 +609,7 @@ async function runOneHost(
       const drain = command.stopNow
         ? ({ kind: "stop-now" } as const)
         : ({ kind: "wait", minutes: command.waitMinutes ?? 10 } as const);
+      if (progress) writeHostProgress(progress, host.hostId, requestId, "Rolling back");
       const started = await port.updateClient.rollback({
         requestId,
         expectedCurrentVersion: snap.runningVersion,
@@ -603,6 +622,7 @@ async function runOneHost(
 
     // check or update
     const requestId = decodeAggregateId(command.requestId ?? randomUUID());
+    if (progress) writeHostProgress(progress, host.hostId, requestId, "Checking");
     const ring =
       command.channel === undefined ? snap.policy.ring : ringForChannelName(command.channel);
     const initial = await port.updateClient.update({
@@ -654,7 +674,7 @@ async function pollRemoteStatus(
     } catch {
       return {
         ...current,
-        message: `Connection dropped while updating; resume with --request-id ${String(requestId)}.`,
+        message: droppedConnectionMessage(requestId),
       };
     }
   }
@@ -713,18 +733,35 @@ function mapHostError(host: PairedHostDescriptor, error: unknown): HostOutcome {
     ...(host.label === undefined ? {} : { label: host.label }),
     ok: false,
     exitCode: HOST_CLI_EXIT.FAILED,
-    message: error instanceof Error ? error.message : String(error),
+    message: "Could not contact the paired host. Check its connection and try again.",
   };
+}
+
+export function invalidHostCommand(
+  flags: Readonly<Record<string, string | boolean>>,
+  stdout: HostOutputWriter,
+  stderr: HostOutputWriter,
+): number {
+  return fail(
+    flags.json === true,
+    stdout,
+    stderr,
+    invalidRequestId(flags)
+      ? "Use --request-id with the UUID shown by octant host status."
+      : "Invalid host command or options. Run octant host --help for usage.",
+    HOST_CLI_EXIT.USAGE,
+  );
 }
 
 function fail(
   json: boolean,
-  stdout: OutputWriter,
-  stderr: OutputWriter,
+  stdout: HostOutputWriter,
+  stderr: HostOutputWriter,
   message: string,
   exitCode: number,
 ): number {
-  if (json) stdout.write(`${JSON.stringify({ ok: false, exitCode, error: message })}\n`);
-  else stderr.write(`${message}\n`);
+  const error = hostDiagnostic(message);
+  if (json) stdout.write(`${JSON.stringify({ ok: false, exitCode, error })}\n`);
+  else writeHostLine(stderr, error);
   return exitCode;
 }

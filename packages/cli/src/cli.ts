@@ -109,6 +109,7 @@ import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { DOCTOR_SWITCHES, resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
 import {
   HOST_SWITCHES,
+  invalidHostCommand,
   resolveRemoteHostCliCommand,
   runRemoteHostCliCommand,
 } from "./remoteHostCommand";
@@ -970,8 +971,7 @@ export async function runCli(
   if (args.command === "host") {
     const command = resolveRemoteHostCliCommand(args.positional, args.flags);
     if (command === undefined) {
-      printUsage(context.identity);
-      return 2;
+      return invalidHostCommand(args.flags, process.stdout, process.stderr);
     }
     const paths = resolveCliHostRuntimePaths(context);
     return await runRemoteHostCliCommand({

@@ -474,7 +474,7 @@ describe("headless CLI commands", () => {
     expect(JSON.parse(out.read()).status.state).toBe("update-available");
   });
 
-  function pairedHosts() {
+  function pairedHosts(columns = 80) {
     const hosts: PairedHostDescriptor[] = [
       {
         hostId: "host-a",
@@ -505,8 +505,8 @@ describe("headless CLI commands", () => {
         command: cmd,
         configDirectory: "/nonexistent",
         interactive: false,
-        stdout: out.writer,
-        stderr: err.writer,
+        stdout: { ...out.writer, columns },
+        stderr: { ...err.writer, columns },
         hosts,
         connect:
           connectFn ??
@@ -534,8 +534,132 @@ describe("headless CLI commands", () => {
         },
       },
     };
-    return { run, port };
+    return { run, port, hosts };
   }
+
+  it.each([70, 80])(
+    "keeps paired host errors readable and private at %i columns",
+    async (columns) => {
+      const { run, hosts } = pairedHosts(columns);
+      const connect = vi.fn(async () => {
+        throw new HostUpdateClientError("private-fixture-token", 404);
+      });
+      hosts.push({ hostId: "revoked", origin: "https://fixture.invalid", revoked: true });
+      hosts.push({ hostId: "host-b", origin: "https://duplicate.invalid" });
+      const ambiguous = await run(["update"], { id: "host-b", yes: true }, connect);
+      expect(ambiguous).toMatchObject({
+        code: 2,
+        out: "",
+        err: expect.stringContaining("Ambiguous"),
+      });
+      const revoked = await run(["update"], { id: "revoked", yes: true }, connect);
+      expect(revoked).toMatchObject({ code: 4, out: expect.stringContaining("revoked") });
+      expect(connect).not.toHaveBeenCalled();
+      const old = await run(["status"], { id: "host-a" }, connect);
+      expect(old.code).toBe(1);
+      expect(old.out).toContain("older Octant");
+      expect(old.out).toContain("octant update");
+      const unavailable = await run(["status"], { id: "host-a" }, async () => {
+        throw new HostUpdateClientError(
+          "Offline. pairing-code=private-fixture-code\n\u001b[31mhttps://10.0.0.2:8443",
+          503,
+        );
+      });
+      expect(unavailable.out).toContain("Offline.");
+      for (const line of [ambiguous.err, revoked.out, old.out, unavailable.out]
+        .join("\n")
+        .split("\n")) {
+        expect(line).not.toMatch(/private-fixture|10\.0\.0\.2/u);
+        expect(line).not.toContain("\u001b");
+        expect(line.length).toBeLessThanOrEqual(columns);
+      }
+    },
+  );
+
+  it.each([70, 80])(
+    "shows rollback and unsupported restart results at %i columns",
+    async (columns) => {
+      const { run, port } = pairedHosts(columns);
+      const rollback = vi.fn<HostUpdateClient["rollback"]>(
+        async ({ requestId, targetVersion }) => ({
+          ...pairedHostSnapshot.status,
+          requestId,
+          state: "updated",
+          toVersion: targetVersion,
+        }),
+      );
+      const connect = async () => ({ updateClient: { ...port.updateClient, rollback } });
+      const flags = { id: "host-a", yes: true };
+      const missing = await run(["rollback"], flags, connect);
+      expect(missing).toMatchObject({ code: 2, err: expect.stringContaining("--to") });
+      const reverted = await run(["rollback"], { ...flags, to: "0.1.0" }, connect);
+      expect(reverted).toMatchObject({ code: 0, out: expect.stringContaining("0.2.0 -> 0.1.0") });
+      expect(rollback).toHaveBeenCalledTimes(1);
+      const restart = await run(["restart"], flags, connect);
+      expect(restart).toMatchObject({ code: 1, out: expect.stringContaining("not supported") });
+      for (const line of [missing.err, reverted.out, restart.out].join("\n").split("\n")) {
+        expect(line.length).toBeLessThanOrEqual(columns);
+      }
+    },
+  );
+
+  it("keeps the origin in JSON host lists without echoing pairing details", async () => {
+    const { run, hosts } = pairedHosts();
+    hosts.push({
+      hostId: "host-c",
+      origin: "https://user:private-fixture@fixture.invalid:8443/pair?code=private-fixture",
+      label: "Staging token=private-fixture",
+      pin: "private-fixture",
+      fingerprint: "private-fixture",
+    });
+    const list = await run(["list"], { json: true });
+    expect(list.code).toBe(0);
+    expect(list.out).not.toContain("private-fixture");
+    expect(JSON.parse(list.out).hosts[2]).toMatchObject({
+      hostId: "host-c",
+      origin: "https://fixture.invalid:8443",
+    });
+  });
+
+  it.each([70, 80])(
+    "shows a usable request ID after a dropped paired update at %i columns",
+    async (columns) => {
+      const { run, port } = pairedHosts(columns);
+      const update = vi.fn<HostUpdateClient["update"]>(async (request) => {
+        if (request.action !== "prepare" && request.action !== "start") {
+          throw new Error("private-fixture-token");
+        }
+        return {
+          ...pairedHostSnapshot.status,
+          requestId: request.requestId,
+          state: request.action === "prepare" ? "update-available" : "running",
+          toVersion: "0.3.0",
+        };
+      });
+      const connect = async () => ({ updateClient: { ...port.updateClient, update } });
+      const policy = await run(["policy"], { id: "host-a" }, connect);
+      expect(policy.out).toContain("channel=stable");
+      const check = await run(["check"], { id: "host-a" }, connect);
+      expect(check.out).toContain("update-available");
+      expect(check.out).toContain("0.2.0 -> 0.3.0");
+      const result = await run(["update"], { id: "host-a", yes: true }, connect);
+      expect(result.code).toBe(1);
+      expect(result.out).not.toContain("private-fixture");
+      const failure = result.out.slice(result.out.indexOf("FAIL"));
+      expect(failure).toContain("Connection dropped");
+      expect(failure).toContain("running");
+      const requests = update.mock.calls.map(([request]) => request);
+      expect(requests.map((request) => request.action)).toEqual([
+        "prepare",
+        "prepare",
+        "start",
+        "status",
+      ]);
+      const start = requests.find((request) => request.action === "start");
+      expect(failure).toContain(`--request-id ${start?.requestId}`);
+      for (const line of result.out.split("\n")) expect(line.length).toBeLessThanOrEqual(columns);
+    },
+  );
 
   it("enforces exact target matching, confirmation, authority, resume by requestId, and partial fleet exit codes in `octant host`", async () => {
     const { run, port } = pairedHosts();
