@@ -3,8 +3,8 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
-  decodeCanvasDefinition,
   decodeCanvasVersionId,
+  decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
