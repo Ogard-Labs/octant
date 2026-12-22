@@ -11,6 +11,7 @@ import {
   decodeHostAnswer,
   type ThreadNativeSetupRequest,
 } from "@octant/contracts";
+import type { ReadAgentMentions } from "./agentMentions";
 
 export interface ProviderClientOptions {
   readonly baseUrl: string;
@@ -26,6 +27,7 @@ export interface ProviderClientOptions {
 }
 
 export interface ProviderClient {
+  readonly readAgentMentions?: ReadAgentMentions;
   bootstrap(): Promise<ProviderRegistrySnapshot>;
   execute(command: ProviderRegistryCommand): Promise<ProviderRegistryCommandResult>;
   probe(instanceId: ProviderInstanceId): Promise<ProviderProbeResult>;
@@ -84,6 +86,10 @@ export function createProviderClient(options: ProviderClientOptions): ProviderCl
     );
   };
   return {
+    async readAgentMentions(input, signal) {
+      const { readAgentMentions } = await import("./agentMentions");
+      return readAgentMentions(options, input, signal);
+    },
     bootstrap() {
       return request(
         options.fetch,

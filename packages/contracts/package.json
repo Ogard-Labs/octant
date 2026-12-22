@@ -210,6 +210,7 @@
     "./github-issue-context": "./src/githubIssueContext.ts",
     "./tracker-reference": "./src/trackerReference.ts",
     "./tracker-mention": "./src/trackerMention.ts",
+    "./agent-mentions": "./src/agentMentions.ts",
     "./tracker-mention-search": "./src/trackerMentionSearch.ts",
     "./github-onboarding": "./src/githubOnboarding.ts",
     "./code-project-pull-requests": "./src/codeProjectPullRequests.ts",

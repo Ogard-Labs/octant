@@ -65,6 +65,7 @@ export interface HostSiblingThreadsDependencies {
     readonly projectId?: ProjectId;
     readonly search?: string;
     readonly ceiling?: WorkAccess;
+    readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
     readonly unavailableTargets: PeerThreadsCapabilitiesResponse["unavailableTargets"];

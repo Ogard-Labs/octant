@@ -2,7 +2,7 @@ import {
   composerTextReplaced,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { findSubagentModelTags, type SubagentModelTagMatch } from "@octant/domain";
+import { findAgentMentions, type AgentMentionMatch } from "@octant/domain/agent-mentions";
 import {
   createElement,
   forwardRef,
@@ -64,7 +64,7 @@ const LazyQuoteChip = lazyOr<ComposerQuoteChipProps>(
 /**
  * The composer prompt as its callers see it: the element, plus the text-field
  * surface they already read (`value`, the selection, `setSelectionRange`).
- * The prompt is plain text; `@model(...)` tags and the caller's own inline
+ * The prompt is plain text; agent tags and the caller's own inline
  * chips in it render as chips, and a chip counts as its whole text in every
  * offset.
  */
@@ -140,8 +140,8 @@ export interface ComposerInputProps extends ForwardedAttributes {
    * typing before the chip moves it. Without a renderer a tag shows as its
    * text in a chip.
    */
-  readonly renderModelChip?:
-    | ((match: SubagentModelTagMatch, locate: LocateComposerChip) => ReactNode)
+  readonly renderAgentChip?:
+    | ((match: AgentMentionMatch, locate: LocateComposerChip) => ReactNode)
     | undefined;
   readonly inlineChips?: ComposerInlineChips | undefined;
   /**
@@ -187,12 +187,12 @@ const PLAIN_PASTE_WINDOW_MS = 500;
 
 type Chip =
   | {
-      readonly kind: "model";
+      readonly kind: "agent";
       readonly start: number;
       readonly end: number;
       readonly text: string;
       readonly id: string;
-      readonly match: SubagentModelTagMatch;
+      readonly match: AgentMentionMatch;
     }
   | {
       readonly kind: "quote";
@@ -254,11 +254,11 @@ function chipsOf(
       .filter((place) => !overlaps(place, quotes))
       .map((place): Chip => ({ ...place, kind: "inline" })),
   ];
-  const models = findSubagentModelTags(value)
+  const agents = findAgentMentions(value)
     .filter((match) => !overlaps(match, inline))
     .map(
       (match): Chip => ({
-        kind: "model",
+        kind: "agent",
         start: match.start,
         end: match.end,
         text: match.text,
@@ -266,7 +266,7 @@ function chipsOf(
         match,
       }),
     );
-  return [...inline, ...models].sort((left, right) => left.start - right.start);
+  return [...inline, ...agents].sort((left, right) => left.start - right.start);
 }
 
 function segmentsOf(
@@ -625,7 +625,7 @@ interface Snapshot {
 /**
  * The prompt every composer shares. It edits like a text field and holds
  * plain text, so drafts, sends, and copies stay text; what it adds is that a
- * `@model(...)` tag, or a chip its caller finds in the text, sits in the text
+ * agent tag, or a chip its caller finds in the text, sits in the text
  * as one chip. The DOM is rebuilt from the
  * value only when it no longer matches it (a chip appeared or left, a line
  * break, a paste); ordinary typing and IME composition keep the browser's own
@@ -649,7 +649,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       disabled,
       readOnly,
       autoFocus,
-      renderModelChip,
+      renderAgentChip,
       inlineChips,
       typedScope,
       recall,
@@ -1875,8 +1875,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
             return { start, end: start + chip.text.length };
           };
           const drawn =
-            chip.kind === "model" ? (
-              renderModelChip?.(chip.match, locate)
+            chip.kind === "agent" ? (
+              renderAgentChip?.(chip.match, locate)
             ) : chip.kind === "quote" ? (
               <LazyQuoteChip
                 editable={editable}

@@ -2,6 +2,8 @@ import { memo, useContext, useMemo, useState } from "react";
 import { StyleSheet, View, type ViewProps } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
+import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
+import { agentMentionDraft } from "./agentMentionDraft";
 import { radii, useTheme } from "../../design-system";
 import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
 import { MessageActions, type MessageActionItem } from "./MessageActions";
@@ -21,6 +23,8 @@ import { activityLine, transcriptTarget } from "./transcriptLayout";
 export interface MessageBubbleProps {
   readonly role: string;
   readonly body: string;
+  readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly agentLabels?: ReadonlyMap<string, string> | undefined;
   /** Structured parts from host when present (preferred over body fences). */
   readonly parts?: ReadonlyArray<ChatMessagePart>;
   readonly testID?: string;
@@ -159,6 +163,9 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   );
 
   if (user) {
+    // The bubble and screen reader share the short label. Copy, rewind and
+    // desktop handoff still use the exact recorded prompt.
+    const shown = agentMentionDraft(props.body, props.agentLabels, props.providerDirectory).shown;
     const actions = disabled
       ? []
       : [copy, ...(props.extraActions ?? []), ...(props.turnActions ?? [])];
@@ -170,8 +177,8 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
           style={styles.userMenu}
           title={menuTitle}
         >
-          <View style={[styles.bubble, styles.bubbleUser]} {...heardAsOne(props.body, actions)}>
-            <MessageBlocks text={props.body} tone="user" />
+          <View style={[styles.bubble, styles.bubbleUser]} {...heardAsOne(shown, actions)}>
+            <MessageBlocks text={shown} tone="user" />
           </View>
         </MessageMenu>
         {actionRow ? (

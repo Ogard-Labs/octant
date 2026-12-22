@@ -39,9 +39,11 @@ function Prompt(props: {
           props.onValue?.(event.currentTarget.value, event.currentTarget.selectionStart);
         }}
         placeholder="Ask anything"
-        renderModelChip={(match) => (
-          <span data-testid="chip">{`${match.tag.modelId} · ${match.tag.reasoning ?? "default"}`}</span>
-        )}
+        renderAgentChip={(match) =>
+          match.tag.kind === "model" && (
+            <span data-testid="chip">{`${match.tag.modelId} · ${match.tag.reasoning ?? "default"}`}</span>
+          )
+        }
         value={value}
       />
     </>
@@ -361,7 +363,7 @@ describe("ComposerInput", () => {
       <label>
         <span>Message</span>
         <ComposerInput
-          renderModelChip={() => (
+          renderAgentChip={() => (
             <button onClick={onPress} type="button">
               chip
             </button>

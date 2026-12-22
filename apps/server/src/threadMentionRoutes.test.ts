@@ -316,3 +316,100 @@ describe("Pull request and issue search of the # list", () => {
     expect((await handler(pairedCommands))?.status).toBe(403);
   });
 });
+
+describe("agent mentions", () => {
+  const path = "http://127.0.0.1/api/thread-mentions/agents";
+  const jsonHeaders = { "content-type": "application/json" };
+  const catalog = { computers: [], projects: [], targets: [] };
+  const request = (
+    body: unknown = { mode: "chat" },
+    headers: Record<string, string> = authHeaders,
+  ) => new Request(path, { method: "POST", headers, body: JSON.stringify(body) });
+
+  function route() {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const agents = vi.fn<NonNullable<ThreadMentionRouteDependencies["agents"]>>(
+      async () => catalog,
+    );
+    const handler = createThreadMentionRouteHandler({
+      service: { execute: vi.fn() },
+      agents,
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+    return { agents, handler };
+  }
+
+  function device(extra: Record<string, string> = {}, abortSignal?: AbortSignal) {
+    const paired = request(undefined, jsonHeaders);
+    bindPrincipalRouteContext(paired, {
+      principal: {
+        kind: "remote-device",
+        admittedBy: "host-person",
+        deviceId: windowId,
+        ...extra,
+      } as never,
+      scopeId: windowId,
+      ...(abortSignal === undefined ? {} : { abortSignal }),
+    });
+    return paired;
+  }
+
+  it("reads as the authenticated window or a live device the person paired at Full", async () => {
+    const { agents, handler } = route();
+    const response = await handler(request());
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    await expect(response?.json()).resolves.toEqual(catalog);
+    expect(agents).toHaveBeenCalledWith(
+      { mode: "chat" },
+      { windowId, device: false, signal: expect.any(AbortSignal) },
+    );
+    expect((await handler(device({}, new AbortController().signal)))?.status).toBe(200);
+    expect(agents).toHaveBeenLastCalledWith(
+      { mode: "chat" },
+      { windowId, device: true, signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it("refuses unauthenticated, restricted, guest, agent and expired identities before discovery", async () => {
+    const { agents, handler } = route();
+    expect((await handler(request(undefined, jsonHeaders)))?.status).toBe(401);
+    expect((await handler(request({ mode: "chat", windowId })))?.status).toBe(401);
+    for (const invalid of [
+      device({ accessLevel: "read-only" }, new AbortController().signal),
+      device({ accessLevel: "approve-and-steer" }, new AbortController().signal),
+      device({ admittedBy: "hub" }, new AbortController().signal),
+      device({ origin: "octant-agent-access" }, new AbortController().signal),
+      device(),
+      device({}, AbortSignal.abort()),
+    ])
+      expect((await handler(invalid))?.status).toBe(403);
+    expect(agents).not.toHaveBeenCalled();
+  });
+
+  it("bounds input, rejects invented targets and never exposes a stale session's answer", async () => {
+    const { agents, handler } = route();
+    expect(
+      (await handler(request({ mode: "code", destinationProjectId: requestId })))?.status,
+    ).toBe(400);
+    expect((await handler(request({ mode: "chat", search: "a".repeat(16_384) })))?.status).toBe(
+      413,
+    );
+    expect(agents).not.toHaveBeenCalled();
+    const session = new AbortController();
+    agents.mockImplementationOnce(async (_, { signal }) => {
+      session.abort();
+      expect(signal.aborted).toBe(true);
+      return catalog;
+    });
+    expect((await handler(device({}, session.signal)))?.status).toBe(403);
+    agents.mockResolvedValueOnce(undefined);
+    expect((await handler(request()))?.status).toBe(403);
+    agents.mockRejectedValueOnce(new Error("private host detail"));
+    const unavailable = await handler(request());
+    expect(unavailable?.status).toBe(503);
+    expect(await unavailable?.text()).not.toContain("private host detail");
+  });
+});

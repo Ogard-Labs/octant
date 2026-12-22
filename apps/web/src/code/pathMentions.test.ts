@@ -57,6 +57,15 @@ describe("applyPathMention", () => {
     });
   });
 
+  it("completes a filename at a mid-word caret without swallowing punctuation", () => {
+    const draft = "See @Readme, then test";
+    const mention = readPathMentionQuery(draft, "See @Re".length);
+    expect(applyPathMention(draft, mention!, CANDIDATES[3]!)).toEqual({
+      draft: "See @README.md, then test",
+      caret: "See @README.md".length,
+    });
+  });
+
   it("keeps a directory open so the user can keep typing into it", () => {
     const applied = applyPathMention("@sr", { start: 0, query: "sr" }, CANDIDATES[0]!);
     expect(applied.draft).toBe("@src/");

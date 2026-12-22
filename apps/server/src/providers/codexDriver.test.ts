@@ -7749,6 +7749,12 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
             plugins: [
               { id: "docs@local", name: "docs", installed: true, enabled: true },
               { id: "mail@local", name: "mail", installed: true, enabled: false },
+              ...["provider", "model", "computer"].map((name) => ({
+                id: `${name}@local`,
+                name,
+                installed: true,
+                enabled: true,
+              })),
             ],
           },
         ],
@@ -7773,6 +7779,13 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
       { type: "text", text: "Use $tidy and $local, $off, then ask @docs and @mail." },
       { type: "skill", name: "tidy", path: userSkill.path },
       { type: "mention", name: "docs", path: "plugin://docs@local" },
+    ]);
+    const tagged =
+      "Review @model(account/check) and @provider(team) on @computer(db74042e-f9f5-429a-8141-b06961f23a1d, project=0eca8218-cf17-4ed6-9bca-c52a07db674a)";
+    expect(await turnInput("code", tagged)).toEqual([{ type: "text", text: tagged }]);
+    expect(await turnInput("code", tagged + " with @provider.")).toEqual([
+      { type: "text", text: tagged + " with @provider." },
+      { type: "mention", name: "provider", path: "plugin://provider@local" },
     ]);
     // A Chat thread has its plugins switched off, so it names none.
     expect(await turnInput("chat", "Ask @docs.")).toEqual([{ type: "text", text: "Ask @docs." }]);

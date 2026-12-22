@@ -7,6 +7,8 @@
  * returned; it grants nothing by naming a file.
  */
 
+import { atMentionTail } from "@octant/domain/agent-mentions";
+
 export interface PathMentionCandidate {
   readonly path: string;
   readonly kind: "file" | "directory";
@@ -106,9 +108,9 @@ export function applyPathMention(
   mention: PathMentionQuery,
   candidate: PathMentionCandidate,
 ): AppliedPathMention {
-  const after = draft.slice(mention.start + 1 + mention.query.length);
-  const suffix =
-    candidate.kind === "directory" ? "/" : after.length > 0 && /^\s/.test(after) ? "" : " ";
+  const caret = mention.start + 1 + mention.query.length;
+  const after = draft.slice(caret + atMentionTail(draft, caret).length);
+  const suffix = candidate.kind === "directory" ? "/" : /^[\s.,;:!?)}\]]/.test(after) ? "" : " ";
   const replacement = `@${candidate.path}${suffix}`;
   return {
     draft: `${draft.slice(0, mention.start)}${replacement}${after}`,

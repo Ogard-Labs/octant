@@ -3993,6 +3993,26 @@ describe("startOctantServer", () => {
             // exact window, never a raw projection read.
             expect(workBootstrap).toHaveBeenCalledWith(windowId);
             expect(codeBootstrap).toHaveBeenCalledWith(windowId);
+            const agents = yield* Effect.promise(() =>
+              Promise.resolve(
+                routeHandler?.(
+                  new Request("http://127.0.0.1:13773/api/thread-mentions/agents", {
+                    method: "POST",
+                    headers: {
+                      "content-type": "application/json",
+                      "x-octant-window-capability": capability,
+                    },
+                    body: JSON.stringify({ mode: "code" }),
+                  }),
+                ),
+              ).then(assertResponse),
+            );
+            expect(agents.status).toBe(200);
+            expect(yield* Effect.promise(() => agents.json())).toMatchObject({
+              computers: [],
+              projects: [],
+              targets: expect.any(Array),
+            });
           }),
         ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
       );

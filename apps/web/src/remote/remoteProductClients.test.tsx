@@ -175,6 +175,25 @@ describe("remote product clients", () => {
     expect(paths.some((path) => path.startsWith("/api/desktop/"))).toBe(false);
   });
 
+  it("loads allowed agent choices through the paired host's authenticated session", async () => {
+    const sent: URL[] = [];
+    const requests: unknown[] = [];
+    const catalog = { computers: [], projects: [], targets: [] };
+    const bridge = await readyPairedBridge(sent, {
+      actsAsHostPerson: true,
+      accessLevel: "full",
+      handleProductRequest: ({ path, body }) => {
+        if (path !== "/api/thread-mentions/agents") return undefined;
+        requests.push(body);
+        return Response.json(catalog);
+      },
+    });
+    const request = { mode: "work", threadId: "a1b2c3d4-0000-4000-8000-000000000001" } as const;
+    expect(await createRemoteProviderClient(bridge).readAgentMentions?.(request)).toEqual(catalog);
+    expect(requests).toEqual([request]);
+    expect(sent.find((url) => url.pathname === "/api/thread-mentions/agents")?.origin).toBe(ORIGIN);
+  });
+
   it("probes remote providers via probe-provider command instead of the local-only probe path", async () => {
     const sent: URL[] = [];
     const seenBodies: unknown[] = [];
