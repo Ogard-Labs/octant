@@ -1,14 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostOAuthDescriptor } from "@octant/contracts/host-oauth";
 import { GOOGLE_WORKSPACE_SERVICES } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { McpServerSignIn } from "./mcpServerSignIn";
+import { google } from "../../../../docs/design/fixtures/cloud-document-access.json";
+import { driveConfirmationSession } from "./googleDriveConfirmation.test-support";
+import { McpServerSignIn, type McpServerSignInOptions } from "./mcpServerSignIn";
 
 const EXTENSION = "44000000-0000-4000-8000-000000000002";
-const ATTEMPT = "55000000-0000-4000-8000-000000000001";
-const CREDENTIAL = "55000000-0000-4000-8000-000000000002";
 const directories: string[] = [];
 afterEach(async () => {
   for (const directory of directories.splice(0))
@@ -28,24 +29,27 @@ async function googleConnection(
   directories.push(directory);
   const statePath = options.statePath ?? join(directory, "sign-ins.json");
   const begun: HostOAuthDescriptor[] = [];
+  const grants = new Map<string, string>();
   const oauth = {
     acknowledgeTerms: vi.fn(() => ({ kind: "recorded" })),
     begin: vi.fn(async (input: { readonly descriptor: HostOAuthDescriptor }) => {
       begun.push(input.descriptor);
       return {
         kind: "awaiting-consent",
-        attemptId: ATTEMPT,
+        attemptId: randomUUID(),
         flow: "authorization-code-pkce",
         authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
         expiresAt: "2026-11-03T13:30:00.000Z",
       };
     }),
-    status: vi.fn(async () => ({
-      kind: "signed-in",
-      attemptId: ATTEMPT,
-      credentialRef: CREDENTIAL,
-    })),
-    signOut: vi.fn(async () => ({ kind: "signed-out" })),
+    status: vi.fn(async ({ attemptId }: { readonly attemptId: string }) => {
+      const credentialRef = randomUUID();
+      grants.set(credentialRef, `fixture-token-${randomUUID()}`);
+      return { kind: "signed-in", attemptId, credentialRef };
+    }),
+    signOut: vi.fn(async ({ credentialRef }: { readonly credentialRef: string }) => {
+      return grants.delete(credentialRef) ? { kind: "signed-out" } : { kind: "unavailable" };
+    }),
   };
   const fetchImpl = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
@@ -73,14 +77,16 @@ async function googleConnection(
       });
     return new Response(null, { status: 404 });
   });
-  const access = vi.fn(async () => ({
-    kind: "granted",
-    accessToken: "fixture-token-never-persist",
-    tokenType: "Bearer",
-  }));
-  const make = () =>
+  const access = vi.fn(async (ref: string) => {
+    const accessToken = grants.get(ref);
+    return accessToken === undefined
+      ? { kind: "sign-in-again", reason: "revoked" }
+      : { kind: "granted", accessToken, tokenType: "Bearer" };
+  });
+  const make = (onAuthenticationChanged?: McpServerSignInOptions["onAuthenticationChanged"]) =>
     new McpServerSignIn({
       statePath,
+      ...(onAuthenticationChanged ? { onAuthenticationChanged } : {}),
       oauth: oauth as never,
       access,
       serverUrl: async () => resource,
@@ -89,10 +95,47 @@ async function googleConnection(
       pickPort: async () => 43125,
     });
   const service = make();
-  return { service, make, oauth, begun, statePath };
+  return { service, make, oauth, begun, statePath, grants, access };
 }
 
-describe("Google Workspace read-only connections", () => {
+async function signInDrive(
+  service: McpServerSignIn,
+  component: string,
+  access: "read-only" | "read-write",
+) {
+  const attempt = await service.begin(
+    EXTENSION,
+    component,
+    "local-window",
+    undefined,
+    undefined,
+    access,
+  );
+  if (attempt.kind !== "awaiting-consent") throw new Error("Expected a new Drive consent.");
+  expect(await service.poll(EXTENSION, component, attempt.attemptId, "local-window")).toMatchObject(
+    {
+      kind: "signed-in",
+      googleAccess: access,
+    },
+  );
+}
+
+async function configuredDrive() {
+  const host = await googleConnection(google.resource);
+  await host.service.configureClient(
+    {
+      kind: "registered",
+      resource: google.resource,
+      issuer: "https://accounts.google.com",
+      clientId: "123-test.apps.googleusercontent.com",
+      redirectPort: 43125,
+    },
+    "local-window",
+  );
+  return host;
+}
+
+describe("Google Workspace connections", () => {
   it.each(GOOGLE_WORKSPACE_SERVICES)(
     "authorizes only the selected $displayName workflow through a Desktop public client",
     async (profile) => {
@@ -243,7 +286,7 @@ describe("Google Workspace read-only connections", () => {
   });
 
   it("keeps application setup and an account grant after restart without persisting the bearer", async () => {
-    const { service, make, statePath, oauth } = await googleConnection(
+    const { service, make, statePath, oauth, grants } = await googleConnection(
       "https://gmailmcp.googleapis.com/mcp/v1",
     );
     await service.configureClient(
@@ -256,10 +299,11 @@ describe("Google Workspace read-only connections", () => {
       },
       "local-window",
     );
-    expect(await service.begin(EXTENSION, "google", "local-window")).toMatchObject({
-      kind: "awaiting-consent",
-    });
-    expect(await service.poll(EXTENSION, "google", ATTEMPT, "local-window")).toMatchObject({
+    const attempt = await service.begin(EXTENSION, "google", "local-window");
+    if (attempt.kind !== "awaiting-consent") throw new Error("Expected a new Google consent.");
+    expect(
+      await service.poll(EXTENSION, "google", attempt.attemptId, "local-window"),
+    ).toMatchObject({
       kind: "signed-in",
     });
     expect(await make().status(EXTENSION, "google", "local-window")).toMatchObject({
@@ -269,6 +313,9 @@ describe("Google Workspace read-only connections", () => {
       kind: "signed-in",
     });
     expect(oauth.begin).toHaveBeenCalledTimes(1);
+    const grant = grants.entries().next().value;
+    if (grant === undefined) throw new Error("Missing Google grant.");
+    const [credentialRef, accessToken] = grant;
     expect(
       await make().attachBearer(EXTENSION, "google", {
         transport: "streamable-http",
@@ -276,11 +323,57 @@ describe("Google Workspace read-only connections", () => {
         url: "https://gmailmcp.googleapis.com/mcp/v1",
         headers: {},
       }),
-    ).toMatchObject({ headers: { Authorization: "Bearer fixture-token-never-persist" } });
+    ).toMatchObject({ headers: { Authorization: `Bearer ${accessToken}` } });
     const persisted = await readFile(statePath, "utf8");
-    expect(persisted).toContain(CREDENTIAL);
-    expect(persisted).not.toContain("fixture-token-never-persist");
+    expect(persisted).toContain(credentialRef);
+    expect(persisted).not.toContain(accessToken);
     expect(persisted).not.toContain("refresh_token");
+  });
+
+  it("keeps two Drive grants separate across restart and revokes only the selected one", async () => {
+    const { service, make, oauth, grants } = await configuredDrive();
+    await signInDrive(service, "home", "read-only");
+    await signInDrive(service, "work", "read-write");
+    const [homeGrant, workGrant] = grants;
+    if (!homeGrant || !workGrant) throw new Error("Expected two independent Drive grants.");
+
+    const restarted = make();
+    const launch = {
+      transport: "streamable-http",
+      name: "drive",
+      url: google.resource,
+      headers: {},
+    } as const;
+    const home = await restarted.attachBearer(EXTENSION, "home", launch);
+    const work = await restarted.attachBearer(EXTENSION, "work", launch);
+    expect(home).toMatchObject({ headers: { Authorization: `Bearer ${homeGrant[1]}` } });
+    expect(work).toMatchObject({ headers: { Authorization: `Bearer ${workGrant[1]}` } });
+    const read = await restarted.bindAuthentication(EXTENSION, "home", home);
+    const write = await restarted.bindAuthentication(EXTENSION, "work", work);
+    expect(read?.googleReadOnly).toBe(true);
+    expect(write?.googleReadOnly).toBeUndefined();
+    expect(await read?.check()).toBe("unchanged");
+    expect(await write?.check()).toBe("unchanged");
+    const crossed = await restarted.bindAuthentication(EXTENSION, "home", work);
+    expect(await crossed?.check()).toBe("changed");
+    for (const url of [
+      "https://gmailmcp.googleapis.com/mcp/v1",
+      "https://connect.composio.dev/mcp",
+    ]) {
+      const other = { ...launch, url };
+      expect(await restarted.attachBearer(EXTENSION, "work", other)).toEqual(other);
+    }
+
+    expect(await restarted.signOut(EXTENSION, "work", "local-window")).toEqual({
+      kind: "signed-out",
+    });
+    expect(grants).toEqual(new Map([homeGrant]));
+    expect(await write?.check()).toBe("changed");
+    expect(await read?.check()).toBe("unchanged");
+    const reopened = make();
+    expect(await reopened.attachBearer(EXTENSION, "work", launch)).toEqual(launch);
+    expect(await reopened.attachBearer(EXTENSION, "home", launch)).toEqual(home);
+    expect(oauth.begin).toHaveBeenCalledTimes(2);
   });
 
   it("refuses Google's discovery when the token endpoint or resource changes", async () => {
@@ -311,5 +404,250 @@ describe("Google Workspace read-only connections", () => {
       reason: "local-host-required",
     });
     expect(begun).toEqual([]);
+  });
+});
+
+async function drive(mode: "work" | "code" = "work") {
+  const { service, make, grants, access, oauth } = await configuredDrive();
+  await signInDrive(service, "mcp-drive", "read-write");
+  const session = await driveConfirmationSession(EXTENSION, mode, make);
+  return { ...session, grants, access, oauth };
+}
+
+describe("Google Drive tool confirmation", () => {
+  const [, , , call, continuation, cancel] = google.posts;
+  const requests = [call, continuation].map((step) => ({
+    jsonrpc: "2.0",
+    id: step?.id,
+    method: step?.method,
+    params: { ...step?.params, _meta: google.metadata },
+  }));
+
+  it.each(["work", "code"] as const)(
+    "continues exactly the listed edit once in %s",
+    async (mode) => {
+      const host = await drive(mode);
+      const { card, answer, outcome } = await host.start();
+      expect(card).toMatchObject({
+        mcpToolName: "fixture_edit",
+        rememberable: false,
+        googleApproval: {
+          title: "Edit doc-A",
+          message: "Apply the example edit?",
+          choices: [
+            { choice: "ALLOW_ONCE", label: "Allow once" },
+            { choice: "DENY_ONCE", label: "Deny once" },
+          ],
+        },
+      });
+      expect(JSON.stringify(card)).not.toMatch(/fixture-state|fixture-token-/);
+      expect(host.posts.slice(3)).toEqual([requests[0]]);
+      expect(answer("approved")).toBe(true);
+      expect(answer("approved")).toBe(false);
+      const result = await outcome;
+      expect(result.isError).not.toBe(true);
+      expect(result.result).toContain("Drive answered");
+      expect(host.posts.slice(3)).toEqual(requests);
+      expect(host.pending()).toEqual([]);
+      expect(host.ingest).toHaveBeenCalledOnce();
+      expect(JSON.stringify([result, host.ingest.mock.calls])).not.toMatch(
+        /fixture-state|fixture-token-/,
+      );
+      expect(host.oauth.begin).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("sends only the vendor denial and discards any success response", async () => {
+    const host = await drive();
+    const { answer, outcome } = await host.start();
+    expect(answer("denied")).toBe(true);
+    expect(await outcome).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/declined/) },
+    });
+    expect(host.posts.slice(3)).toEqual([
+      requests[0],
+      {
+        ...requests[1],
+        params: {
+          ...requests[1]?.params,
+          inputResponses: {
+            approval_choice: { action: "accept", content: { approval_choice: "DENY_ONCE" } },
+          },
+        },
+      },
+    ]);
+    expect(host.ingest).not.toHaveBeenCalled();
+  });
+
+  it("refuses a write-capable grant in Plan before asking Google", async () => {
+    const host = await drive();
+    expect(await host.invoke(true)).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/Plan/) },
+    });
+    expect(host.posts.slice(3)).toEqual([]);
+    expect(host.pending()).toEqual([]);
+  });
+
+  it.each(["cancel", "sign out"] as const)(
+    "withdraws the card on %s and refuses a late answer",
+    async (action) => {
+      const host = await drive();
+      const { answer, outcome } = await host.start();
+      if (action === "cancel") host.stop.abort();
+      else
+        expect(await host.signIn.signOut(EXTENSION, "mcp-drive", "local-window")).toEqual({
+          kind: "signed-out",
+        });
+      expect(host.pending()).toEqual([]);
+      expect(answer("approved")).toBe(false);
+      expect(await outcome).toMatchObject({ isError: true });
+      expect(host.posts.slice(3)).toEqual([requests[0]]);
+    },
+  );
+
+  it.each(["revoked", "replaced"] as const)(
+    "rechecks a grant that became %s while the card waited",
+    async (condition) => {
+      const host = await drive();
+      const { answer, outcome } = await host.start();
+      if (condition === "revoked") host.grants.clear();
+      if (condition === "replaced") {
+        for (const ref of host.grants.keys()) host.grants.set(ref, "replacement-fixture");
+      }
+      expect(answer("approved")).toBe(true);
+      expect(await outcome).toMatchObject({
+        isError: true,
+        result: { error: expect.stringMatching(/not continued/) },
+      });
+      expect(host.posts.slice(3)).toEqual([requests[0]]);
+      expect(host.ingest).not.toHaveBeenCalled();
+      if (condition === "revoked") {
+        expect(await host.signIn.status(EXTENSION, "mcp-drive", "local-window")).toEqual({
+          kind: "sign-in-again",
+          reason: "revoked",
+        });
+      }
+    },
+  );
+
+  it("requires a fresh decision after the broker recovers and uses only the new state", async () => {
+    const host = await drive();
+    const first = await host.start();
+    host.access.mockRejectedValueOnce(new Error("Broker offline"));
+    expect(first.answer("approved")).toBe(true);
+    expect(await first.outcome).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/not continued/) },
+    });
+    expect(host.posts.slice(3)).toEqual([requests[0]]);
+
+    host.prompt.mockReturnValueOnce({ ...call?.result, requestState: "new-fixture-state" });
+    const next = await host.start();
+    expect(first.answer("approved")).toBe(false);
+    expect(host.continuation).not.toHaveBeenCalled();
+    expect(next.answer("approved")).toBe(true);
+    expect((await next.outcome).isError).not.toBe(true);
+    expect(host.posts.slice(4)).toEqual([
+      { ...requests[0], id: 5 },
+      {
+        ...requests[1],
+        id: 6,
+        params: { ...requests[1]?.params, requestState: "new-fixture-state" },
+      },
+    ]);
+    expect(host.oauth.begin).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a form without state before offering the action", async () => {
+    const host = await drive();
+    host.prompt.mockReturnValueOnce({ ...call?.result, requestState: "" });
+    expect(await host.invoke()).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/cannot complete/) },
+    });
+    expect(host.pending()).toEqual([]);
+    expect(host.posts.slice(3)).toEqual([requests[0]]);
+  });
+
+  it("stops when the continuation asks for another confirmation", async () => {
+    const host = await drive();
+    host.continuation.mockImplementationOnce(async (id) =>
+      Response.json({ jsonrpc: "2.0", id, result: call?.result }),
+    );
+    const { answer, outcome } = await host.start();
+    expect(answer("approved")).toBe(true);
+    expect(await outcome).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/did not accept/) },
+    });
+    expect(host.pending()).toEqual([]);
+    expect(host.posts.slice(3)).toEqual(requests);
+    expect(host.ingest).not.toHaveBeenCalled();
+  });
+
+  it("cancels only the in-flight continuation and never retries the interrupted edit", async () => {
+    const host = await drive();
+    host.continuation.mockImplementationOnce(async () => {
+      host.stop.abort();
+      throw new DOMException("Interrupted", "AbortError");
+    });
+    const { answer, outcome } = await host.start();
+    expect(answer("approved")).toBe(true);
+    expect(await outcome).toMatchObject({ isError: true });
+    expect(host.posts.slice(3)).toEqual([
+      ...requests,
+      { jsonrpc: "2.0", method: cancel?.method, params: cancel?.params },
+    ]);
+    expect(host.ingest).not.toHaveBeenCalled();
+    await host.reconcile();
+    expect(host.continuation).toHaveBeenCalledOnce();
+    expect(host.prompt).toHaveBeenCalledOnce();
+  });
+
+  it("drops a late reply after sign-out without returning its content", async () => {
+    const host = await drive();
+    host.continuation.mockImplementationOnce(async (id) => {
+      await host.signIn.signOut(EXTENSION, "mcp-drive", "local-window");
+      return Response.json({
+        jsonrpc: "2.0",
+        id,
+        result: { content: [{ type: "text", text: "late receipt" }] },
+      });
+    });
+    const { answer, outcome } = await host.start();
+    expect(answer("approved")).toBe(true);
+    expect(await outcome).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/uncertain/) },
+    });
+    expect(host.posts.slice(3)).toEqual(requests);
+    expect(host.ingest).not.toHaveBeenCalled();
+    expect(host.manager.toolDefinitions()).toEqual([]);
+  });
+
+  it("recovers discovery after a lost reply without repeating a possibly completed edit", async () => {
+    const host = await drive();
+    host.continuation.mockRejectedValueOnce(new TypeError("Response lost after dispatch"));
+    const { answer, outcome } = await host.start();
+    expect(answer("approved")).toBe(true);
+    expect(await outcome).toMatchObject({
+      isError: true,
+      result: { error: expect.stringMatching(/uncertain/) },
+    });
+    expect(host.manager.toolDefinitions()).toEqual([]);
+    expect(await host.invoke()).toMatchObject({ isError: true });
+    expect(host.posts.slice(3)).toEqual(requests);
+    await host.reconcile();
+    expect(host.manager.toolDefinitions()).toHaveLength(1);
+    expect(host.posts.slice(5).map(({ method }) => method)).toEqual([
+      "server/discover",
+      "tools/list",
+      "tools/list",
+    ]);
+    expect(host.pending()).toEqual([]);
+    expect(host.ingest).not.toHaveBeenCalled();
+    expect(host.oauth.begin).toHaveBeenCalledOnce();
   });
 });
