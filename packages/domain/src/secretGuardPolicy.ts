@@ -696,6 +696,24 @@ export interface SecretRedaction {
   readonly redacted: boolean;
 }
 
+/** Sorted matches in the original string. They can overlap, including across rules. */
+export function secretGuardMatches(
+  text: string,
+  issuedValues: ReadonlyArray<string>,
+  heldValues: ReadonlyArray<string>,
+): ReadonlyArray<readonly [start: number, end: number]> {
+  const spans: Array<readonly [start: number, end: number]> = [];
+  for (const value of issuedValues)
+    if (value.length >= MINIMUM_ISSUED_VALUE_LENGTH) addOccurrences(spans, text, value);
+  for (const value of heldValues) addOccurrences(spans, text, value);
+  addPuttyKeys(spans, text);
+  for (const shape of SECRET_SHAPES)
+    for (const match of text.matchAll(shape))
+      if (match[0].length > 0) spans.push([match.index, match.index + match[0].length]);
+  if (spans.length > 1) spans.sort((left, right) => left[0] - right[0] || right[1] - left[1]);
+  return spans;
+}
+
 /**
  * Redacts known key formats, every value the credential broker handed out
  * (`issuedValues`), and every value a person gave a thread (`heldValues`) from
@@ -712,16 +730,8 @@ export function redactSecrets(
   issuedValues: ReadonlyArray<string> = [],
   heldValues: ReadonlyArray<string> = [],
 ): SecretRedaction {
-  const spans: Array<readonly [start: number, end: number]> = [];
-  for (const value of issuedValues)
-    if (value.length >= MINIMUM_ISSUED_VALUE_LENGTH) addOccurrences(spans, text, value);
-  for (const value of heldValues) addOccurrences(spans, text, value);
-  addPuttyKeys(spans, text);
-  for (const shape of SECRET_SHAPES)
-    for (const match of text.matchAll(shape))
-      if (match[0].length > 0) spans.push([match.index, match.index + match[0].length]);
+  const spans = secretGuardMatches(text, issuedValues, heldValues);
   if (spans.length === 0) return { text, redacted: false };
-  spans.sort((left, right) => left[0] - right[0] || right[1] - left[1]);
   let output = "";
   let cursor = 0;
   let [start, end] = spans[0] ?? [0, 0];

@@ -329,3 +329,57 @@ cards; general Azure CLI credentials remain unavailable by design.
   that leaves that sandbox asks first, and its file tools are refused by
   Octant's gate. Linux launches are covered by
   tests of the covers they build, not yet by a measured run.
+
+## Broadcast display masking
+
+Broadcast is off by default. The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts)
+has no rendering or settings integration. [Account hiding](settings.md#groups-and-pages)
+continues to work independently. Detection is local and deterministic. It
+requires no network, model, telemetry, credential lookup or persistent state.
+It may miss sensitive details.
+
+Given one complete display string, `displayMaskSpans` returns no matches
+without explicit enablement. When enabled it returns only sorted, disjoint
+half-open UTF-16 offsets into the original string. Touching or overlapping
+matches become one span. A display can substitute a neutral placeholder
+such as `••••` for each span. Never feed that substitution into prompts, tool
+calls, PTY bytes, files, the journal, logs, exports or storage. The secret
+guard and its existing redaction rules apply independently.
+
+- Hide a whole field when its owner identifies an account, host, credential
+  or billing detail. That covers opaque names, single-label computers, plans,
+  payment details and amounts without a currency marker.
+- In free text, use the guard's key formats and private-key blocks, the
+  credential text rules, assignments, supplied local names and logins, email
+  and SSH targets, IP addresses, home folder usernames and common currency
+  amounts. Keep the surrounding path. Recognize bare hosts by familiar public
+  and local suffixes because many ordinary dotted names are code or filenames.
+  A URL or SSH target gives stronger evidence. Ambiguous names can be missed.
+- Hide the whole value if a scan exceeds its work limits. These include
+  131,072 UTF-16 code units per value, 256 consecutive whitespace characters
+  and a bounded number and size of literal searches. Scanning a prefix would
+  expose the tail. Off returns immediately even for oversized inputs.
+  A span in a complete string gives no guarantee for separate chunks, wrapped
+  terminal cells, or text split by markup or control codes.
+
+### Proposed host matching for known values
+
+Keep the broker, OAuth, active thread and secret MCP values in their owning
+host process. Use only forms already available there, including the plain,
+URL, JSON, hex and aligned base64 forms produced by
+[`secretForms`](../../apps/server/src/process/secretRedaction.ts). Treat
+encodings as sensitive too. Do not fetch credentials to populate a list,
+extend their lifetime, or give clients a dictionary, fingerprints or keys.
+
+The host would run `hostDisplayMaskSpans` on an already authorized display
+read. Bind the result to that client, resource, revision and exact text.
+Return offsets only for text the client already has. Where the host owns the
+text, return a masked display copy so matching never delivers the secret to
+the renderer. Do not expose an endpoint that tests arbitrary guesses against
+host secrets. Invalidate results on edits, a change in secret lifetime, or
+disconnect. With masking enabled, withhold the affected display until a
+current result exists, including on error or stale replies.
+
+This is a proposal. There is no new transport or credential access. Clipboard
+behavior, images, browser content, client coverage and reveal controls need
+separate decisions before claiming coverage on those surfaces.
