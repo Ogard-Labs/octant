@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime";
 import {
+  AUTO_FIX_OFFER,
   MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
   readyPullRequestNotice,
@@ -26,7 +27,9 @@ import {
   switchRefusalCopy,
 } from "./ProjectPullRequestSupport";
 
-// The offer appears only on a thread linked to an issue, so it loads on demand.
+const AutoFixOffer = lazy(() =>
+  import("./AutoFixOffer").then((module) => ({ default: module.AutoFixOffer })),
+);
 const MergeWhenReadyOffer = lazy(() =>
   import("./MergeWhenReadyOffer").then((module) => ({ default: module.MergeWhenReadyOffer })),
 );
@@ -282,19 +285,35 @@ export function RowWatchHandoff({
   );
 }
 
+type HandoffClient = Pick<
+  CodeClient,
+  | "queryProjectPullRequests"
+  | "queryProjectPullRequestDetail"
+  | "refreshProjectPullRequestDetail"
+  | "setProjectPullRequestMergeWhenReady"
+> &
+  BabysitClient;
+
+type OfferActions = {
+  readonly mayStartAutoFix: boolean;
+  readonly onDismissLine: (line: string) => Promise<boolean>;
+};
+
 type ReadyHandoff = { readonly row: CodeProjectPullRequestRow; readonly sha: string };
 
 function ThreadHandoffLine({
   client,
   line,
   match,
-  offerClient,
   projectId,
-}: {
-  readonly client: BabysitClient;
+  threadId,
+  mayStartAutoFix,
+  onDismissLine,
+}: OfferActions & {
+  readonly client: HandoffClient;
   readonly line: string;
   readonly match: ReadyHandoff | undefined;
-  readonly offerClient: CodeClient;
+  readonly threadId: CodeThreadId;
   readonly projectId: ProjectId;
 }) {
   // A successful merge removes the row from the open-PR list. The receipt belongs to the notice.
@@ -307,21 +326,30 @@ function ThreadHandoffLine({
         </span>
       </li>
     );
-  const offer = line.endsWith(MERGE_WHEN_READY_OFFER) ? OFFER_LINE.exec(line) : null;
+  const autoFix = line.endsWith(AUTO_FIX_OFFER);
+  const offer = autoFix || line.endsWith(MERGE_WHEN_READY_OFFER) ? OFFER_LINE.exec(line) : null;
   if (offer?.[1] !== undefined && offer[2] !== undefined && offer[3] !== undefined) {
+    const target = {
+      projectId,
+      repositoryOwner: offer[1],
+      repositoryName: offer[2],
+      number: Number(offer[3]),
+    };
     return (
       <li>
-        <span>{line}</span>{" "}
+        {autoFix ? null : <span>{line} </span>}
         <Suspense fallback={null}>
-          <MergeWhenReadyOffer
-            client={offerClient}
-            target={{
-              projectId,
-              repositoryOwner: offer[1],
-              repositoryName: offer[2],
-              number: Number(offer[3]),
-            }}
-          />
+          {autoFix ? (
+            <AutoFixOffer
+              client={client}
+              target={target}
+              threadId={threadId}
+              mayStartAutoFix={mayStartAutoFix}
+              onAnswered={() => onDismissLine(line)}
+            />
+          ) : (
+            <MergeWhenReadyOffer client={client} target={target} />
+          )}
         </Suspense>
       </li>
     );
@@ -350,8 +378,10 @@ export function ThreadWatchHandoff({
   projectId,
   threadId,
   followUp,
-}: {
-  client: CodeClient;
+  mayStartAutoFix,
+  onDismissLine,
+}: OfferActions & {
+  client: HandoffClient;
   projectId: ProjectId;
   threadId: CodeThreadId;
   followUp: CodeThreadFollowUp | undefined;
@@ -424,7 +454,10 @@ export function ThreadWatchHandoff({
       : "Merge request updates"
     : "Pull request updates";
   return (
-    <section aria-label={heading}>
+    <section
+      aria-label={heading}
+      className={reason.includes(AUTO_FIX_OFFER) ? "thread-column pull-request-offers" : undefined}
+    >
       <strong>{heading}</strong>
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul>
@@ -437,7 +470,9 @@ export function ThreadWatchHandoff({
               line={line}
               match={actions.get(line)}
               client={client}
-              offerClient={client}
+              threadId={threadId}
+              mayStartAutoFix={mayStartAutoFix}
+              onDismissLine={onDismissLine}
               projectId={projectId}
             />
           ))}

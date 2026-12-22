@@ -3757,6 +3757,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           )}
           {canBabysit && view && (
             <ThreadWatchHandoff
+              mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
+              onDismissLine={(line) =>
+                props.controller.dismissPullRequestOffer(props.threadId, line)
+              }
               key={String(props.threadId)}
               client={codeClient}
               projectId={view.thread.projectId}

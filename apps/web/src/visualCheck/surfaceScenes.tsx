@@ -1,3 +1,10 @@
+import { createCodeClient } from "@octant/client-runtime/code-client";
+import {
+  AUTO_FIX_OFFER,
+  MERGE_WHEN_READY_OFFER,
+  PULL_REQUEST_HANDOFF_HEADING,
+} from "@octant/domain/code-pull-request-switch-policy";
+import { ThreadWatchHandoff } from "../code/PullRequestHandoff";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -1374,6 +1381,56 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
   unlinkFromThread: async () => ({ status: "ok" }),
 };
 
+function ThreadAutoFixOfferScene() {
+  const [client] = useState(() => ({
+    ...createCodeClient({
+      baseUrl: "http://127.0.0.1",
+      windowCapability: "visual-check",
+      fetch: async () => {
+        throw new Error("No live requests in a visual check.");
+      },
+    }),
+    queryProjectPullRequestSwitches: async () =>
+      decodeCodeProjectPullRequestSwitchesView({
+        version: 1,
+        target: {
+          projectId: CI_PROJECT,
+          repositoryOwner: "octant",
+          repositoryName: "app",
+          number: 42,
+        },
+        mergeWhenReady: { status: "off" },
+        autoFix: { status: "off" },
+        autoFixAttempts: 3,
+        generatedAt: VISUAL_NOW,
+      }),
+  }));
+  return (
+    <section className="code-thread-workspace" aria-label="Code thread">
+      <ThreadWatchHandoff
+        client={client}
+        projectId={CI_PROJECT}
+        threadId={SURFACE_IDS.thread}
+        mayStartAutoFix
+        onDismissLine={async () => true}
+        followUp={{
+          state: "open",
+          origin: "automatic",
+          threadId: SURFACE_IDS.thread,
+          createdAt: decodeUtcTimestamp(VISUAL_NOW),
+          triggerSequence: 1,
+          acknowledgedThroughSequence: 0,
+          reason:
+            PULL_REQUEST_HANDOFF_HEADING +
+            [AUTO_FIX_OFFER, MERGE_WHEN_READY_OFFER]
+              .map((offer) => `octant/app#42 ${offer}`)
+              .join("\n"),
+        }}
+      />
+    </section>
+  );
+}
+
 /**
  * A pull request opened beside a thread in its own `#42` side-panel tab,
  * showing the styled GFM prose (table, blockquote, inline code, task list).
@@ -1947,6 +2004,14 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   },
   { id: "files-pane", render: () => <FilesScene /> },
   { id: "review-pane", render: () => <ReviewScene />, settled: drawn(".unified-diff") },
+  {
+    id: "thread-auto-fix-offer",
+    render: () => <ThreadAutoFixOfferScene />,
+    settled: async () => {
+      await drawn("button[aria-label='Start Auto-fix for octant/app#42']")();
+      await drawn("button[aria-label='Merge octant/app#42 when ready']")();
+    },
+  },
   {
     id: "pull-request-side-panel",
     render: () => <PullRequestSidePanelScene />,

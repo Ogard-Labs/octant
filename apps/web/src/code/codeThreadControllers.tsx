@@ -493,6 +493,7 @@ export function CodeThreadControllerSlots(props: CodeThreadControllerSlotsProps)
   }, [client, listed, registry]);
   // Read once here, not in each slot: a slot re-renders, and publishes, on
   // every other activity the context carries.
+  const followUpRevision = useThreadActivityRevision("threadFollowUps");
   const messageQueueRevision = useThreadActivityRevision("threadMessageQueue");
   return (
     <>
@@ -501,6 +502,7 @@ export function CodeThreadControllerSlots(props: CodeThreadControllerSlotsProps)
           client={props.client}
           navigation={navigation}
           key={String(threadId)}
+          followUpRevision={followUpRevision}
           messageQueueRevision={messageQueueRevision}
           readCursorStore={props.readCursorStore}
           registry={props.registry}
@@ -521,6 +523,7 @@ export function CodeThreadControllerSlots(props: CodeThreadControllerSlotsProps)
 const CodeThreadControllerSlot = memo(function CodeThreadControllerSlot(props: {
   readonly navigation: { readonly bootstrap: CodeBootstrap | undefined };
   readonly client: CodeClient;
+  readonly followUpRevision: number | undefined;
   readonly messageQueueRevision: number | undefined;
   readonly readCursorStore: CodeReadCursorStore;
   readonly registry: CodeThreadControllerRegistry;
@@ -535,6 +538,7 @@ const CodeThreadControllerSlot = memo(function CodeThreadControllerSlot(props: {
     // ask the host for the same list several times a second and answer nothing
     // this thread's own stream does not already report.
     navigationRefreshMs: 0,
+    followUpRevision: props.followUpRevision,
     messageQueueRevision: props.messageQueueRevision,
     readCursorStore: props.readCursorStore,
   });

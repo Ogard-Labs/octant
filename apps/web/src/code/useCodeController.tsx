@@ -1,4 +1,8 @@
 import {
+  followUpAwaitsPerson,
+  withoutPullRequestHandoffLine,
+} from "@octant/domain/code-pull-request-switch-policy";
+import {
   noteTypedComposerText,
   threadDraftScope,
   typedClaimFor,
@@ -535,6 +539,7 @@ export interface CodeControllerOptions {
    */
   readonly worktreeStandingRefreshMs?: number;
   readonly changeRevision?: number;
+  readonly followUpRevision?: number | undefined;
   /**
    * Moves when a message queue on this host changes. A message the runtime
    * takes into a running turn leaves the queue then, and the turn's own
@@ -1176,17 +1181,23 @@ export function useCodeController(options: CodeControllerOptions) {
   }, []);
 
   const refreshFollowUp = useCallback(
-    async (threadId: CodeThreadId): Promise<CodeThreadFollowUpView | undefined> => {
+    async (
+      threadId: CodeThreadId,
+      onFailure?: (error: unknown) => void,
+    ): Promise<CodeThreadFollowUpView | undefined> => {
       try {
         const view = await client.readFollowUp(threadId);
         if (!mounted.current) return undefined;
         setFollowUps((current) => {
           const next = new Map(current);
+          if ((current.get(String(threadId))?.followUpVersion ?? -1) > view.followUpVersion)
+            return current;
           next.set(String(threadId), view);
           return next;
         });
         return view;
-      } catch {
+      } catch (error) {
+        if (mounted.current) onFailure?.(error);
         // Follow-up is a supplementary durable signal; a transient read failure
         // must never block thread activation or invalidate other state.
         return undefined;
@@ -1194,6 +1205,14 @@ export function useCodeController(options: CodeControllerOptions) {
     },
     [client],
   );
+
+  // This aggregate has its own change feed, separate from the thread's turn stream.
+  const lastFollowUpRevision = useRef(options.followUpRevision);
+  useEffect(() => {
+    if (lastFollowUpRevision.current === options.followUpRevision) return;
+    lastFollowUpRevision.current = options.followUpRevision;
+    if (options.activeThreadId !== undefined) void refreshFollowUp(options.activeThreadId);
+  }, [options.followUpRevision, options.activeThreadId, refreshFollowUp]);
 
   const loadBootstrap = useCallback(
     async (reason: "bootstrap" | "retry" | "conflict" = "retry") => {
@@ -2648,7 +2667,11 @@ export function useCodeController(options: CodeControllerOptions) {
       setFollowUps((current) => {
         const next = new Map(current);
         for (const result of views) {
-          if (result !== undefined) next.set(result.id, result.view);
+          if (
+            result !== undefined &&
+            (current.get(result.id)?.followUpVersion ?? -1) <= result.view.followUpVersion
+          )
+            next.set(result.id, result.view);
         }
         return next;
       });
@@ -2942,7 +2965,7 @@ export function useCodeController(options: CodeControllerOptions) {
             createdAt: thread.createdAt,
             threadId: thread.id,
             title: thread.title,
-            followUp: followUps.get(String(thread.id))?.followUp?.state === "open",
+            followUp: followUpAwaitsPerson(followUps.get(String(thread.id))?.followUp),
             unread: (() => {
               const state = readStateOf({
                 threadId: String(thread.id),
@@ -3827,7 +3850,7 @@ export function useCodeController(options: CodeControllerOptions) {
 
   const markFollowUp = useCallback(
     async (threadId: CodeThreadId, reason?: string): Promise<boolean> => {
-      const view = followUps.get(String(threadId)) ?? (await refreshFollowUp(threadId));
+      const view = await refreshFollowUp(threadId, failCommand);
       if (view === undefined) return false;
       // A manual mark must always open (or reopen) the marker, so pick a source
       // sequence strictly newer than any prior trigger or acknowledgement.
@@ -3853,7 +3876,44 @@ export function useCodeController(options: CodeControllerOptions) {
         return false;
       }
     },
-    [client, failCommand, followUps, refreshFollowUp],
+    [client, failCommand, refreshFollowUp],
+  );
+
+  const dismissPullRequestOffer = useCallback(
+    async (threadId: CodeThreadId, line: string): Promise<boolean> => {
+      // Re-read at the click. A newer reminder may have replaced or joined this offer.
+      const view = await refreshFollowUp(threadId, failCommand);
+      if (!view) return false;
+      const { followUp, followUpVersion: expectedVersion } = view;
+      if (followUp?.state !== "open" || followUp.origin !== "automatic") return true;
+      const reason = withoutPullRequestHandoffLine(followUp.reason, line);
+      if (reason === followUp.reason) return true;
+      try {
+        await client.executeFollowUp(
+          reason === undefined
+            ? {
+                kind: "complete-code-follow-up",
+                threadId,
+                expectedVersion,
+                acknowledgedThroughSequence: followUp.triggerSequence,
+              }
+            : {
+                kind: "open-code-follow-up",
+                threadId,
+                expectedVersion,
+                origin: "automatic",
+                reason,
+                triggerSequence:
+                  Math.max(followUp.triggerSequence, followUp.acknowledgedThroughSequence) + 1,
+              },
+        );
+        return (await refreshFollowUp(threadId, failCommand)) !== undefined;
+      } catch (error) {
+        if (mounted.current) failCommand(error);
+        return false;
+      }
+    },
+    [client, failCommand, refreshFollowUp],
   );
 
   const completeFollowUp = useCallback(
@@ -4785,6 +4845,7 @@ export function useCodeController(options: CodeControllerOptions) {
     earlierConversation: earlierRow,
     loadEarlierConversation,
     completeFollowUp,
+    dismissPullRequestOffer,
     errorCategory,
     errorMessage,
     firstPromptInFlight: conversationStarted ? undefined : firstPromptInFlight,

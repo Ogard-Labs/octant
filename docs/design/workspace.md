@@ -737,8 +737,9 @@ whose row reads Failed ([Sidebar thread status](#sidebar-thread-status)) is
 visited from the host's report that its latest turn failed, until a later turn
 replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
-A due follow-up is a reminder, not a waiting thread, and is left out. The
-list's **Needs you** and **Finished** status headings are the
+A due follow-up is a reminder, not a waiting thread, and is left out.
+A Code follow-up that only offers Auto-fix is also left out.
+The list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 **Send and go to the next thread that needs you** in a thread's composer
@@ -3238,7 +3239,8 @@ A pull request a linked thread opens through its tool carries `Fixes #N`
 (or `Fixes owner/repo#N`, or `Fixes ENG-12`) for each linked issue its body
 does not already name. Once it is open, the thread's Pull request updates
 follow-up offers **Merge when ready…** once per pull request while the host
-runs, never in place of an Auto-fix line for the same pull request, and never
+runs, never in place of an Auto-fix notice for the same pull request
+(the Auto-fix offer is not one), and never
 over a follow-up the person set by hand (the offer waits until they finish
 it), which the person confirms; the host
 reads the head at that moment (from GitHub when no detail is cached yet) and
