@@ -382,23 +382,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # Caddy signs its own certificates for names under localhost.
+      # Caddy signs its own certificates for names under localhost. It is reached
+      # on a port Docker picks, since a hosted runner may have its own use of 443.
       - name: Start Connect, the share service and the proxy
         env:
           CONNECT_DOMAIN: connect.localhost
           FIRST_EMAIL: someone@example.com
           SERVER_CODES: "1"
         run: |
-          compose="docker compose -f apps/connect/compose.yaml"
+          printf 'services:\n  proxy:\n    ports: !override ["127.0.0.1::443"]\n' > "$RUNNER_TEMP/ports.yaml"
+          compose="docker compose -f apps/connect/compose.yaml -f $RUNNER_TEMP/ports.yaml"
           $compose up -d --build
-          ask() { curl --fail --silent --show-error --insecure --retry 20 --retry-delay 2 --retry-all-errors --resolve "*:443:127.0.0.1" "$@"; }
+          port="$($compose port proxy 443 | sed 's/.*://')"
+          ask() { curl --fail --silent --show-error --insecure --retry 20 --retry-delay 2 --retry-all-errors --connect-to "::127.0.0.1:$port" "$@"; }
           ask https://connect.localhost/healthz
           ask https://connect.localhost/v1/about | tee /dev/stderr | grep -q '"shareAddress":"https://share.connect.localhost"'
           ask https://share.connect.localhost/healthz
           test "$($compose exec -T connect octant-connect people)" = someone@example.com
           $compose exec -T connect octant-connect code someone@example.com
           # The share service beside Connect takes no link from a stranger.
-          test "$(curl --silent --insecure --resolve '*:443:127.0.0.1' -o /dev/null -w '%{http_code}' -X POST https://share.connect.localhost/api/v1/shares -d '{}')" = 403
+          test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' -X POST https://share.connect.localhost/api/v1/shares -d '{}')" = 403
       - if: failure()
         run: docker compose -f apps/connect/compose.yaml logs --no-color
         env:
