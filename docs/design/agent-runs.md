@@ -843,6 +843,14 @@ cannot retarget the run.
 
 ### Integrate selected branches
 
+The [branch integration preflight](../../packages/domain/src/parallelRunPolicy.ts)
+checks supplied observations offline. It compares the reviewed Project binding,
+repository, base, criteria and ordered source links with the current selection.
+Each source ref and worktree must still match the reviewed branch and commit.
+A refusal identifies the affected source by position. A successful check
+returns the ordered pins and criteria. It grants no authority. Live observation,
+the selection UI and execution below remain proposed.
+
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.
 Require distinct, present, clean sources in the same Project and repository.
@@ -898,8 +906,9 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, plan preview, helper dependency policy and pinned checkout
-command can exercise the inputs offline. The live runs below remain proposed.
+Canvas validator, plan preview, helper dependency policy, branch integration
+preflight and pinned checkout command can exercise the inputs offline. The
+live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

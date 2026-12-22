@@ -1,13 +1,10 @@
 /**
- * Pure policy for bringing a finished run home.
- *
- * Running the same task several ways is only useful if the results can be
- * compared and one of them can be taken. This module decides both: how a set of
- * attempts compares, and whether a particular one may be merged into the branch
- * it targets. It never runs Git; every fact it reads was measured by the host.
+ * Pure checks for comparing runs, bringing one result home and reviewing
+ * several branches together. The host supplies all Git observations.
  */
 
-import type { CodeRunOutcome } from "@octant/contracts/code-operations";
+import type { CodeCheckoutId, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { CodeOperationResult, CodeRunOutcome } from "@octant/contracts/code-operations";
 
 export type RunMergeRefusal =
   | "base-unavailable"
@@ -161,4 +158,156 @@ export function runMergeRefusalText(reason: RunMergeRefusal): string {
     case "head-moved":
       return "This run moved since it was reviewed. Review it again.";
   }
+}
+
+type IntegrationScope = Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId">;
+
+interface BranchPin {
+  /** Exact local branch name without the refs/heads/ prefix. */
+  readonly branch: string;
+  readonly commit: string;
+}
+
+interface IntegrationSource extends BranchPin {
+  readonly threadId: CodeThreadId;
+  readonly checkoutId: CodeCheckoutId;
+}
+
+export interface BranchIntegrationReview extends IntegrationScope {
+  readonly base: BranchPin;
+  readonly acceptanceCriteria: string;
+  readonly sources: ReadonlyArray<IntegrationSource>;
+}
+
+type GitObservation = Extract<CodeOperationResult, { kind: "git-observed" }>;
+
+/** Supply the resolved ref separately from HEAD. If status omits untracked files or
+ * the checkout cannot be read, supply undefined for the worktree. */
+export interface BranchIntegrationSourceObservation extends IntegrationSource, IntegrationScope {
+  readonly worktree: Pick<GitObservation, "head" | "status"> | undefined;
+}
+
+export interface BranchIntegrationFacts extends IntegrationScope {
+  readonly base: BranchPin | undefined;
+  readonly acceptanceCriteria: string;
+  /** Current selection order. Keep an empty slot for a source that could not be resolved. */
+  readonly sources: ReadonlyArray<BranchIntegrationSourceObservation | undefined>;
+}
+
+const integrationRefusals = {
+  "source-count": "Choose between two and six source branches.",
+  "missing-criteria": "Describe how to verify the combined result.",
+  "scope-changed": "Review the base and all sources in the same Project binding and repository.",
+  "selection-changed": "The selection, order or acceptance criteria changed. Review them again.",
+  "invalid-base": "Choose a named base branch and review its full commit ID.",
+  "base-unavailable": "The base branch could not be resolved.",
+  "base-moved": "The base branch or its commit changed. Review the base again.",
+  "invalid-source": "Choose a named source branch and review its full commit ID.",
+  "duplicate-source": "Select each branch and worktree only once.",
+  "source-unavailable": "The source branch could not be resolved.",
+  "source-moved": "The source branch moved. Review its new commit.",
+  "worktree-unavailable": "The source worktree or its status could not be read.",
+  "worktree-moved": "The source worktree is no longer on the reviewed branch and commit.",
+  "source-dirty": "The source has uncommitted changes. Check staged, unstaged and untracked files.",
+};
+
+type BranchIntegrationRefusal = {
+  readonly kind: "refused";
+  readonly reason: keyof typeof integrationRefusals;
+  readonly message: string;
+  /** One-based position in the reviewed order for a source failure. */
+  readonly step?: number;
+};
+
+export type BranchIntegrationPreflight =
+  | ({ readonly kind: "ready" } & BranchIntegrationReview)
+  | BranchIntegrationRefusal;
+
+function refuse(reason: keyof typeof integrationRefusals, step?: number): BranchIntegrationRefusal {
+  const message = integrationRefusals[reason];
+  return step === undefined
+    ? { kind: "refused", reason, message }
+    : { kind: "refused", reason, step, message: `Source ${step} — ${message}` };
+}
+
+function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boolean {
+  return (
+    reviewed.projectId === current.projectId &&
+    reviewed.bindingRevisionId === current.bindingRevisionId &&
+    reviewed.repositoryId === current.repositoryId
+  );
+}
+
+function validPin({ branch, commit }: BranchPin): boolean {
+  // Match existing Code Git observations. Generated worktree names have narrower limits.
+  return (
+    branch !== "HEAD" &&
+    !branch.startsWith("refs/") &&
+    /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch) &&
+    !branch.includes("..") &&
+    !branch.endsWith(".") &&
+    branch
+      .split("/")
+      .every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock")) &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
+    !/^0+$/.test(commit)
+  );
+}
+
+/** Check fresh host facts against the review. A ready snapshot grants no authority to act. */
+export function preflightBranchIntegration(
+  reviewed: BranchIntegrationReview,
+  current: BranchIntegrationFacts,
+): BranchIntegrationPreflight {
+  const { projectId, bindingRevisionId, repositoryId, base, acceptanceCriteria, sources } =
+    reviewed;
+  if (sources.length < 2 || sources.length > 6) return refuse("source-count");
+  if (!acceptanceCriteria.trim()) return refuse("missing-criteria");
+  if (!sameScope(reviewed, current)) return refuse("scope-changed");
+  if (
+    current.acceptanceCriteria !== acceptanceCriteria ||
+    current.sources.length !== sources.length
+  ) {
+    return refuse("selection-changed");
+  }
+  if (!validPin(base)) return refuse("invalid-base");
+  if (current.base === undefined) return refuse("base-unavailable");
+  if (base.branch !== current.base.branch || base.commit !== current.base.commit) {
+    return refuse("base-moved");
+  }
+
+  const ordered: IntegrationSource[] = [];
+  for (const [index, source] of sources.entries()) {
+    const step = index + 1;
+    if (!validPin(source) || source.commit.length !== base.commit.length) {
+      return refuse("invalid-source", step);
+    }
+    const { branch, commit, threadId, checkoutId } = source;
+    if (ordered.some((prior) => prior.branch === branch || prior.checkoutId === checkoutId)) {
+      return refuse("duplicate-source", step);
+    }
+    const live = current.sources[index];
+    if (live === undefined) return refuse("source-unavailable", step);
+    if (!sameScope(reviewed, live)) return refuse("scope-changed", step);
+    if (threadId !== live.threadId || checkoutId !== live.checkoutId || branch !== live.branch) {
+      return refuse("selection-changed", step);
+    }
+    if (commit !== live.commit) return refuse("source-moved", step);
+    if (live.worktree === undefined) return refuse("worktree-unavailable", step);
+    const { head, status } = live.worktree;
+    if (head.kind !== "branch" || head.name !== branch || head.oid !== commit) {
+      return refuse("worktree-moved", step);
+    }
+    if (status.length !== 0) return refuse("source-dirty", step);
+    ordered.push({ branch, commit, threadId, checkoutId });
+  }
+  return {
+    kind: "ready",
+    projectId,
+    bindingRevisionId,
+    repositoryId,
+    base: { branch: base.branch, commit: base.commit },
+    acceptanceCriteria,
+    sources: ordered,
+  };
 }
