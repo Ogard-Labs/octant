@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { Schema } from "effect";
 import {
   decodeWorkArtifactId,
@@ -7,13 +11,15 @@ import {
 } from "@octant/contracts/work-artifacts";
 import { EventActor } from "@octant/contracts/events";
 import { decodeProjectId, decodeProjectWorkingFolderId } from "@octant/contracts";
-import { decodePreviewHostId } from "@octant/contracts/previews";
+import { decodeContentSha256, decodePreviewHostId } from "@octant/contracts/previews";
 import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
 import { WorkArtifactProjection } from "./workArtifactProjection";
 import { WorkMutationService, type WorkMutationEventStorePort } from "./workMutationService";
-import type { WorkFilesystemPort } from "./workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "./workFilesystemPort";
 import { workFilesystemFixture, type WorkFilesystemFixture } from "./workFilesystemFixture";
 import { MAX_WORK_INPUT_BYTES } from "./workBudget";
+import { getWorkFormatAdapter } from "./workFormatAdapter";
+import { readWorkZip, writeWorkZip } from "./workZipPort";
 
 const ids = {
   artifact: decodeWorkArtifactId("11111111-1111-4111-8111-111111111111"),
@@ -71,6 +77,155 @@ const fullContext = {
 };
 
 describe("WorkMutationService", () => {
+  it.each([
+    {
+      format: "docx",
+      content: "Annual report",
+      part: "word/document.xml",
+      plain: "Annual report",
+      rich: "Annual </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>report",
+    },
+    {
+      format: "xlsx",
+      content: "Total,42",
+      part: "xl/worksheets/sheet1.xml",
+      plain: '<c r="B1" t="inlineStr"><is><t>42</t></is></c>',
+      rich: '<c r="B1"><f>SUM(19,23)</f><v>42</v></c>',
+    },
+    {
+      format: "pptx",
+      content: "# Results\n- Sales",
+      part: "ppt/slides/slide1.xml",
+      plain: "</p:sld>",
+      rich: '<p:transition spd="slow"><p:fade/></p:transition></p:sld>',
+    },
+  ] as const)(
+    "refuses a rich $format revision before writing but keeps lossless operations",
+    async ({ format, content, part, plain, rich }) => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-office-")));
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      const context = {
+        ...fullContext,
+        binding: { ...availableBinding, canonicalRoot: root, knownCanonicalRoot: root },
+      };
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const openWriteFile = vi.fn(liveWorkFilesystem.openWriteFile);
+      const { service, projection } = createService(
+        { ...liveWorkFilesystem, openWriteFile },
+        { append },
+      );
+      const displayName = `report.${format}`;
+      const path = join(root, displayName);
+      const request = { requestId: ids.request, projectId: ids.project };
+      const { outcome } = await service.mutate(
+        { kind: "create-artifact", ...request, format, displayName, content },
+        context,
+      );
+      if (outcome.kind !== "created") throw new Error("create failed");
+      const entries = readWorkZip(await readFile(path));
+      const xml = new TextDecoder().decode(entries.get(part));
+      expect(xml).toContain(plain);
+      entries.set(part, new TextEncoder().encode(xml.replace(plain, rich)));
+      const original = writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
+      expect(getWorkFormatAdapter(format)?.decode(original)).toBe(content);
+      await writeFile(path, original);
+
+      const { artifactId } = outcome.artifact;
+      const current = { ...request, artifactId, expectedArtifactVersion: 1 };
+      const revision = {
+        kind: "revise-artifact",
+        ...current,
+        content: "Revised",
+        confirmed: true,
+      } as const;
+      append.mockClear();
+      expect((await service.mutate(revision, context)).outcome.kind).toBe("stale");
+
+      // Replay the rich package as the known version so a fresh revision
+      // reaches the preservation check with the right hash.
+      const { observedAt } = outcome.version.sourceVersion;
+      const sourceVersion = {
+        observedAt,
+        byteSize: original.byteLength,
+        contentSha256: decodeContentSha256(createHash("sha256").update(original).digest("hex")),
+      };
+      projection.apply({
+        ...request,
+        sequence: 1,
+        occurredAt: observedAt,
+        outcome: { ...outcome, version: { ...outcome.version, sourceVersion } },
+      });
+      const revised = await service.mutate(revision, context);
+      expect(revised.outcome).toEqual({
+        kind: "unsupported",
+        artifactId,
+        format,
+        canOpenExternally: true,
+      });
+      expect(openWriteFile).not.toHaveBeenCalled();
+      expect(append).not.toHaveBeenCalled();
+      expect(projection.lookup(artifactId)?.sequence).toBe(1);
+      expect((await readFile(path)).equals(original)).toBe(true);
+
+      const newName = `renamed.${format}`;
+      const renamed = await service.mutate(
+        { kind: "rename-artifact", ...current, displayName: newName },
+        context,
+      );
+      expect(renamed.outcome.kind).toBe("revised");
+      const renamedPath = join(root, newName);
+      expect((await readFile(renamedPath)).equals(original)).toBe(true);
+      // PPTX offers a byte-preserving export, but no same-format transform.
+      const next = { ...current, expectedArtifactVersion: 2 };
+      const identity: WorkMutationRequest =
+        format === "pptx"
+          ? { kind: "export-artifact", ...next, exportFormat: format }
+          : { kind: "transform-artifact", ...next, targetFormat: format };
+      append.mockImplementationOnce(() => {
+        throw new Error("Journal unavailable");
+      });
+      expect((await service.mutate(identity, context)).outcome.kind).toBe("failed");
+      expect(openWriteFile).not.toHaveBeenCalled();
+      const copy = await service.mutate(identity, context);
+      expect(copy.outcome.kind).toBe(format === "pptx" ? "exported" : "revised");
+      expect((await readFile(renamedPath)).equals(original)).toBe(true);
+      expect(openWriteFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { format: "docx", content: "Invalid XML character \u0000" },
+    { format: "xlsx", content: "Invalid XML character \u000b" },
+    { format: "pptx", content: "# Slide\n---\n".repeat(1_000) },
+  ] as const)(
+    "keeps the original $format when a proposed package cannot be read safely",
+    async ({ format, content }) => {
+      const filesystem = workFilesystemFixture();
+      const { service } = createService(filesystem);
+      const displayName = `report.${format}`;
+      const request = { requestId: ids.request, projectId: ids.project };
+      const { outcome } = await service.mutate(
+        { kind: "create-artifact", ...request, format, displayName, content: "Original" },
+        fullContext,
+      );
+      if (outcome.kind !== "created") throw new Error("create failed");
+      const path = `/work/${displayName}`;
+      const original = await filesystem.readFile(path);
+      const revised = await service.mutate(
+        {
+          kind: "revise-artifact",
+          ...request,
+          artifactId: outcome.artifact.artifactId,
+          content,
+          expectedArtifactVersion: 1,
+        },
+        fullContext,
+      );
+      expect(revised.outcome.kind).toBe("unsupported");
+      expect(await filesystem.readFile(path)).toEqual(original);
+    },
+  );
+
   it("creates a markdown artifact and returns a created reply with a preview target", async () => {
     const { service } = createService();
     const reply = await service.mutate(

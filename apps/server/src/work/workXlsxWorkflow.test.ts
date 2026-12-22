@@ -12,6 +12,7 @@ import { WorkResolutionService, type WorkRootBinding } from "./workResolutionSer
 import { WorkArtifactProjection } from "./workArtifactProjection";
 import { WorkMutationService } from "./workMutationService";
 import type { WorkFilesystemPort } from "./workFilesystemPort";
+import { getWorkFormatAdapter } from "./workFormatAdapter";
 import { workFilesystemFixture } from "./workFilesystemFixture";
 import { baseWorkCapabilityReport } from "./workCapabilityCatalog";
 
@@ -92,7 +93,7 @@ describe("WorkMutationService xlsx workflow", () => {
   });
 
   it("revises the xlsx artifact and increments the version sequence", async () => {
-    const { service } = createService();
+    const { service, filesystem } = createService();
     const created = await service.mutate(
       {
         kind: "create-artifact",
@@ -119,6 +120,8 @@ describe("WorkMutationService xlsx workflow", () => {
     expect(reply.outcome.kind).toBe("revised");
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.version.sequence).toBe(2);
+    const updated = await filesystem.readFile("/work/report.xlsx");
+    expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe("name,value\nalpha,10\nbeta,20");
   });
 
   it("transforms xlsx to csv and writes UTF-8 CSV text to the confined root", async () => {
