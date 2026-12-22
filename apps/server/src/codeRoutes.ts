@@ -8,6 +8,8 @@ import {
   decodeCodeBranchPreview,
   type CodeBranchPreviewQuery,
   type CodeBranchPreview,
+} from "@octant/contracts/code-branch-preview";
+import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
   type CodeLineAttributionQuery,
@@ -2262,7 +2264,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           const current = () => liveAdmissionCurrent() && admissionCurrent();
           if (callerAuthority !== "local-window" || agentGrantSession || !current()) {
-            throw new CodeRouteRejected("Only the host's person can preview branches.", 403);
+            throw new CodeRouteRejected(
+              "Preview branches in a local window or on your paired device with Full access.",
+              403,
+            );
           }
           const preview = dependencies.service.previewBranches;
           if (!preview) {

@@ -1291,13 +1291,17 @@ root or missing status cannot establish which work a preview covers.
 
 Resolve exact local branch refs independently of each worktree's HEAD.
 Include staged, unstaged and untracked changes. Refuse a dirty source,
-detached head or mismatched ref. Disable lazy fetching and decline configured
+detached head or mismatched ref. Refuse index flags that hide edits and
+gitlinks whose nested repositories could invoke unchecked commands. Disable
+network access, lazy fetching and recursive status. Decline configured
 filter commands and merge drivers. Calculate the combined tree in order
 with Git's read confinement, using a temporary object directory for trees
 and synthetic parents. This preserves ancestry across steps without
 writing to the repository. Mark a commit already reachable from the base
-or earlier steps as included. Report a conflict at the step that introduces
-it. An unavailable Git answer never counts as a clean result.
+or earlier steps as included. Show selected ancestors in either order,
+excluding commits already in the base. Recheck eligibility and pins before
+reporting success or the first conflicting step. An unavailable Git answer
+never counts as a clean result.
 
 ## Host reads of a bound root
 

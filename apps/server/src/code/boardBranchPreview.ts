@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
-import type { CodeBranchPreview, CodeBranchPreviewQuery } from "@octant/contracts/code-operations";
+import type {
+  CodeBranchPreview,
+  CodeBranchPreviewQuery,
+} from "@octant/contracts/code-branch-preview";
 import {
   preflightBranchIntegration,
   type BranchIntegrationSourceObservation,
@@ -14,6 +17,7 @@ interface BoardBranchAccess {
   readonly windowId: WindowId;
   readonly signal: AbortSignal;
   readonly current: () => boolean;
+  readonly canAccessProject: () => boolean;
   readonly listed: () => Promise<ReadonlyArray<CodeThread>>;
   readonly currentThread: (thread: CodeThread) => boolean;
   readonly checkout: (thread: CodeThread) => CodeCheckoutIdentity | undefined;
@@ -41,8 +45,13 @@ export async function previewBoardBranches(
   const { projectId, baseBranch, sources, acceptanceCriteria } = query;
   const { git, signal } = access;
   if (!access.current() || signal.aborted) return refused(unavailable);
+  if (!access.canAccessProject())
+    return refused(
+      "Open this Project in a pane in this window, then return to the Board to preview its branches.",
+    );
   const listed = new Map((await access.listed()).map((thread) => [thread.id, thread]));
-  if (!access.current() || signal.aborted) return refused(unavailable);
+  if (!access.current() || !access.canAccessProject() || signal.aborted)
+    return refused(unavailable);
   const entries: Array<{
     readonly thread: CodeThread;
     readonly checkout: CodeCheckoutIdentity;
@@ -108,6 +117,7 @@ export async function previewBoardBranches(
   const current = () =>
     !signal.aborted &&
     access.current() &&
+    access.canAccessProject() &&
     roots.every((root) => root.current?.() !== false) &&
     entries.every(({ thread, checkout }) => {
       if (!access.currentThread(thread)) return false;
@@ -148,7 +158,7 @@ export async function previewBoardBranches(
       );
       if (!current()) return refused(unavailable);
       if (!observed)
-        return refused("The host could not verify this worktree and its status.", index + 1);
+        return refused("Git could not verify this worktree and its status.", index + 1);
       if (!observed.base) return refused("The local base branch could not be resolved.");
       if (!observed.commit) return refused("The source branch could not be resolved.", index + 1);
       base ??= observed.base;
@@ -208,8 +218,6 @@ export async function previewBoardBranches(
   );
   if (!current()) return refused(unavailable);
   if (!ordered) return refused("Git could not verify the branch order and shared history.");
-  if (ordered.kind === "conflict")
-    return refused("This branch conflicts with the base or an earlier source.", ordered.step);
   const latest = await observe();
   if (latest.kind !== "observed") return latest;
   const checked = preflightBranchIntegration(review, latest);
@@ -220,12 +228,11 @@ export async function previewBoardBranches(
       ...(checked.step === undefined ? {} : { step: checked.step }),
     };
   const stillListed = new Set((await access.listed()).map((thread) => thread.id));
-  if (
-    !current() ||
-    checked.sources.some((source) => !stillListed.has(source.threadId)) ||
-    ordered.steps.length !== checked.sources.length
-  )
+  if (!current() || checked.sources.some((source) => !stillListed.has(source.threadId)))
     return refused(unavailable);
+  if (ordered.kind === "conflict")
+    return refused("This branch conflicts with the base or an earlier source.", ordered.step);
+  if (ordered.steps.length !== checked.sources.length) return refused(unavailable);
   return {
     kind: "preview",
     revision,

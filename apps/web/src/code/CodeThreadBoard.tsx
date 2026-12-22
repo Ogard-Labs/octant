@@ -291,7 +291,8 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   }, [props.projects]);
 
   const coordinatorTitles = props.coordinators?.titleByCoordinator ?? EMPTY_COORDINATOR_TITLES;
-  const partial = lastUsefulView(board)?.partial === true;
+  const boardView = lastUsefulView(board);
+  const partial = boardView?.partial === true;
   const cardSources = {
     projectNames,
     ...(props.providerLabels === undefined ? {} : { providerLabels: props.providerLabels }),
@@ -361,9 +362,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           <BoardFiltersToggle activeCount={activeAdvancedFilterCount} bar={filtersBar} />
         </div>
 
-        {board.status === "ready" && props.previewBranches && (
+        {boardView && props.previewBranches && (
           <BoardBranchPreview
-            entries={visibleCards(board.view)}
+            entries={visibleCards(boardView)}
+            ready={board.status === "ready"}
             preview={props.previewBranches}
             projectNames={projectNames}
             onOpenThread={props.onOpenThread}

@@ -2913,9 +2913,12 @@ local base branch and acceptance criteria, and select two to six sources.
 Use the up and down buttons to change their order. Each row identifies
 the worktree and opens the source thread by title. **Check branches**
 shows the full base and source commits, steps already included and
-dependencies on earlier commits. A conflict stops the preview at its step.
+dependencies between selected commits, including a parent selected after
+its descendant. A conflict stops the preview at its step. The Project
+must be open in this window for the host to read its checkouts.
 **Recheck** checks the same selection again. An edit clears the result,
-including a reply still in flight. Closing forgets the selection.
+including a reply still in flight. A Board refresh keeps the draft and
+removes changed or unavailable selections. Closing forgets the selection.
 The [preview](agent-runs.md#integrate-selected-branches) starts no work
 and gives no approval to integrate.
 

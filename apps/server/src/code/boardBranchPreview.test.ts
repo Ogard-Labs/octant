@@ -7,7 +7,7 @@ import {
 import {
   decodeCodeBranchPreview,
   decodeCodeBranchPreviewQuery,
-} from "@octant/contracts/code-operations";
+} from "@octant/contracts/code-branch-preview";
 import { describe, expect, it, vi } from "vitest";
 import { previewBoardBranches } from "./boardBranchPreview";
 
@@ -73,6 +73,7 @@ function fixture() {
     windowId: decodeWindowId(id(90)),
     signal: new AbortController().signal,
     current,
+    canAccessProject: () => true,
     listed: async () => threads,
     currentThread: () => true,
     checkout: (thread) =>
@@ -160,6 +161,40 @@ describe("Board branch preview", () => {
       step: 1,
     });
     expect(resolve).not.toHaveBeenCalled();
+  });
+  it("explains how to open an out-of-scope Project without inspecting its branches", async () => {
+    const { access, resolve } = fixture();
+    const listed = vi.fn(access.listed);
+    expect(
+      await previewBoardBranches(query, { ...access, listed, canAccessProject: () => false }),
+    ).toMatchObject({
+      kind: "refused",
+      message: expect.stringContaining("Open this Project in a pane"),
+    });
+    expect(listed).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+  it("discards a conflict if a commit moves or the source stops being eligible during simulation", async () => {
+    for (const move of [true, false]) {
+      const { access, observeIntegrationSource } = fixture();
+      let simulated = false;
+      const git = {
+        previewBranchOrder: async () => {
+          simulated = true;
+          return { kind: "conflict" as const, step: 3 };
+        },
+        observeIntegrationSource: async (root: string, baseName: string, branch: string) => {
+          const read = await observeIntegrationSource(root, baseName, branch);
+          return simulated && move ? { ...read, commit: "1".repeat(40) } : read;
+        },
+      };
+      const listed = async () => (simulated && !move ? threads.slice(1) : threads);
+      expect(await previewBoardBranches(query, { ...access, listed, git })).toMatchObject({
+        kind: "refused",
+        message: expect.stringMatching(move ? /commit|moved/ : /no longer available/),
+      });
+      expect(observeIntegrationSource).toHaveBeenCalledTimes(6);
+    }
   });
   it("refuses a lost binding, missing refs, changed Git directory or dirty source without checking merges", async () => {
     const { access, observeIntegrationSource, previewBranchOrder } = fixture();

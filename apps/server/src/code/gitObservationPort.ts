@@ -1225,13 +1225,24 @@ export class GitObservationPort {
       const symbolic = (await run("symbolic-ref", "--quiet", "HEAD")).trim();
       const oid = (await run("rev-parse", "--verify", "HEAD")).trim();
       if (!symbolic.startsWith("refs/heads/") || !OBJECT_ID_PATTERN.test(oid)) return undefined;
+      // Status can hide edits behind index flags, and recursive status can invoke
+      // a nested repository's filters. Require ordinary entries and never recurse.
+      const indexRows = await run("ls-files", "-v", "--stage", "--abbrev=8", "-z");
+      if (
+        indexRows
+          .split("\0")
+          .some((row) => row !== "" && (!row.startsWith("H ") || row.slice(2, 8) === "160000"))
+      )
+        return undefined;
       const entries = parseStatus(
         await run(
           "status",
           "--porcelain=v1",
           "-z",
           "--untracked-files=all",
-          "--ignore-submodules=none",
+          // Skip nested worktree inspection, but keep staged gitlink removals
+          // visible. "all" would hide them after the link left the index.
+          "--ignore-submodules=dirty",
         ),
       );
       if (!entries) return undefined;
@@ -1280,21 +1291,46 @@ export class GitObservationPort {
         readonly state: "clean" | "included";
         readonly dependsOn: ReadonlyArray<number>;
       }> = [];
-      let tip = base;
+      const mergeBase = async (a: string, b: string) => {
+        const result = await run("merge-base", a, b);
+        const oid = result.stdout.trim();
+        return result.exitCode === 0 && OBJECT_ID_PATTERN.test(oid) ? oid : undefined;
+      };
+      // A selected ancestor already in the base is not a dependency. Check both
+      // directions so a reversed stack still names the prerequisite step.
+      const inBase = new Set<string>();
+      const dependencies = commits.map(() => new Set<number>());
       for (const [index, source] of commits.entries()) {
-        const step = index + 1;
-        const dependsOn: number[] = [];
-        const common = await run("merge-base", tip, source);
-        if (common.exitCode !== 0 || !OBJECT_ID_PATTERN.test(common.stdout.trim()))
-          return undefined;
-        if (common.stdout.trim() === source) {
-          steps.push({ state: "included", dependsOn });
+        const common = await mergeBase(base, source);
+        if (!common) return undefined;
+        if (common === source) {
+          inBase.add(source);
           continue;
         }
         for (const [prior, other] of commits.slice(0, index).entries()) {
-          const ancestor = await run("merge-base", other, source);
-          if (ancestor.exitCode !== 0) return undefined;
-          if (ancestor.stdout.trim() === other) dependsOn.push(prior + 1);
+          if (inBase.has(other) || other === source) continue;
+          const ancestor = await mergeBase(other, source);
+          if (!ancestor) return undefined;
+          // Two different branches may pin the same commit. Name it only once.
+          if (ancestor === other) dependencies[index]?.add(commits.indexOf(other) + 1);
+          if (ancestor === source) dependencies[prior]?.add(commits.indexOf(source) + 1);
+        }
+      }
+      let tip = base;
+      for (const [index, source] of commits.entries()) {
+        const step = index + 1;
+        const dependsOn = Array.from(dependencies[index] ?? []);
+        const included =
+          inBase.has(source) ||
+          commits
+            .slice(0, index)
+            .some(
+              (commit, prior) =>
+                commit === source || dependencies[prior]?.has(commits.indexOf(source) + 1),
+            );
+        if (included) {
+          steps.push({ state: "included", dependsOn });
+          continue;
         }
         const merged = await run("merge-tree", "--write-tree", "--end-of-options", tip, source);
         const tree = merged.stdout.split("\n")[0];
@@ -1430,7 +1466,7 @@ export class GitObservationPort {
         checkoutRoot,
         args,
         temporaryDirectory: this.#confinement.temporaryDirectory,
-        networkEgress: this.#confinement.networkEgress,
+        networkEgress: localOnly ? "none" : this.#confinement.networkEgress,
         // Every command this port runs is a read, so the launch keeps its
         // read-only default and never receives the out-of-root write grant.
         // The quarantined object database is the one thing it writes, and it

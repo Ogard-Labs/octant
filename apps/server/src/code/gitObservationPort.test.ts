@@ -13,7 +13,7 @@ import {
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
 import {
@@ -41,16 +41,19 @@ afterEach(() => {
 describe("GitObservationPort", () => {
   it("checks the accumulated order in quarantine, reports ancestry and leaves all real objects and refs alone", async () => {
     const root = createRepository();
-    const port = new GitObservationPort(confinedOptions());
+    const options = confinedOptions();
+    const prepare = vi.spyOn(options.confinement, "prepare");
+    const port = new GitObservationPort(options);
     const signal = new AbortController().signal;
-    const head = () => gitOutput(root, "rev-parse", "HEAD").trim();
-    const base = head();
+    const head = (path: string) => gitOutput(path, "rev-parse", "HEAD").trim();
+    const base = head(root);
     const change = (branch: string, from: string, path: string) => {
-      git(root, "checkout", "-b", branch, from);
-      writeFileSync(join(root, path), branch);
-      git(root, "add", "--", path);
-      git(root, "commit", "-m", branch);
-      return head();
+      const linked = join(dirname(root), branch);
+      git(root, "worktree", "add", "-b", branch, linked, from);
+      writeFileSync(join(linked, path), branch);
+      git(linked, "add", "--", path);
+      git(linked, "commit", "-m", branch);
+      return head(linked);
     };
     const first = change("parser", "main", "README.md");
     const second = change("formatter", "main", "format.txt");
@@ -58,7 +61,15 @@ describe("GitObservationPort", () => {
     const conflict = change("other", "main", "README.md");
     const objects = allObjectNames(root);
     const refs = gitOutput(root, "show-ref");
-    const preview = (...commits: string[]) => port.previewBranchOrder(root, base, commits, signal);
+    const linked = join(dirname(root), "parser");
+    expect(await port.observeIntegrationSource(linked, "main", "parser", signal)).toMatchObject({
+      commonDirectory: join(root, ".git"),
+      base,
+      commit: first,
+      worktree: { status: [] },
+    });
+    const preview = (...commits: string[]) =>
+      port.previewBranchOrder(linked, base, commits, signal);
     expect(await preview(first, second, third, first)).toEqual({
       kind: "checked",
       steps: [
@@ -68,12 +79,60 @@ describe("GitObservationPort", () => {
         { state: "included", dependsOn: [] },
       ],
     });
+    expect(await preview(base, third, first)).toEqual({
+      kind: "checked",
+      steps: [
+        { state: "included", dependsOn: [] },
+        { state: "clean", dependsOn: [3] },
+        { state: "included", dependsOn: [] },
+      ],
+    });
     expect(await preview(first, second, conflict)).toEqual({ kind: "conflict", step: 3 });
     expect(await preview(first, "0".repeat(40))).toBeUndefined();
     expect(allObjectNames(root)).toEqual(objects);
     expect(gitOutput(root, "show-ref")).toBe(refs);
-    expect(head()).toBe(conflict);
+    expect(head(root)).toBe(base);
+    expect(head(linked)).toBe(first);
+    expect(prepare).toHaveBeenCalled();
+    for (const [launch] of prepare.mock.calls) expect(launch.networkEgress).toBe("none");
     expect(gitOutput(root, "status", "--porcelain")).toBe("");
+  });
+
+  it.each(["--assume-unchanged", "--skip-worktree"])("refuses edits hidden by %s", async (flag) => {
+    const root = createRepository();
+    git(root, "checkout", "-b", "parser");
+    git(root, "update-index", flag, "README.md");
+    writeFileSync(join(root, "README.md"), "hidden change");
+    expect(gitOutput(root, "status", "--porcelain")).toBe("");
+    const port = new GitObservationPort(confinedOptions());
+    expect(
+      await port.observeIntegrationSource(root, "main", "parser", new AbortController().signal),
+    ).toBeUndefined();
+  });
+
+  it("rejects gitlinks before status can read a nested repository's configuration", async () => {
+    const root = createRepository();
+    git(root, "checkout", "-b", "parser");
+    const commit = gitOutput(root, "rev-parse", "HEAD").trim();
+    git(root, "update-index", "--add", "--cacheinfo", "160000", commit, "nested");
+    git(root, "commit", "-m", "nested");
+    const options = confinedOptions();
+    const prepare = vi.spyOn(options.confinement, "prepare");
+    const port = new GitObservationPort(options);
+    expect(
+      await port.observeIntegrationSource(root, "main", "parser", new AbortController().signal),
+    ).toBeUndefined();
+    const commands = prepare.mock.calls.map(([launch]) => launch.args);
+    expect(commands.some((args) => args.includes("ls-files"))).toBe(true);
+    expect(commands.some((args) => args.includes("status"))).toBe(false);
+    git(root, "update-index", "--remove", "--", "nested");
+    const deleted = await port.observeIntegrationSource(
+      root,
+      "main",
+      "parser",
+      new AbortController().signal,
+    );
+    expect(deleted?.worktree.status).toMatchObject([{ path: "nested", index: "D" }]);
   });
 
   it("reads exact local refs and the worktree separately, including untracked files hidden by config", async () => {

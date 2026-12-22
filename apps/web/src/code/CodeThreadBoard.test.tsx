@@ -6,7 +6,10 @@ import type {
   WorkBoardQuery,
   WorkBoardView,
 } from "@octant/contracts";
-import type { CodeBranchPreview, CodeBranchPreviewQuery } from "@octant/contracts/code-operations";
+import type {
+  CodeBranchPreview,
+  CodeBranchPreviewQuery,
+} from "@octant/contracts/code-branch-preview";
 import type { ProjectId } from "@octant/contracts/projects";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -227,6 +230,87 @@ describe("CodeThreadBoard", () => {
     expect(dialog.queryByText("a".repeat(40))).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Work on parser" }));
     expect(onOpenThread).toHaveBeenCalledWith({ projectId: projectA, threadId: rows[0]?.threadId });
+  });
+
+  it("keeps the draft through refresh and drops the reviewed pins when a selected checkout moves", async () => {
+    const rows = ["parser", "formatter", "examples"].map(branchCard);
+    const loadBoard = vi.fn(async () => view(rows));
+    let resolveBoard: ((value: CodeBoardView) => void) | undefined;
+    const previewBranches = vi.fn(
+      async (query: CodeBranchPreviewQuery): Promise<CodeBranchPreview> => ({
+        kind: "preview",
+        revision: "c".repeat(64),
+        projectId: projectA,
+        bindingRevisionId: "binding" as never,
+        repositoryId: "repo" as never,
+        base: { branch: "main", commit: "a".repeat(40) },
+        acceptanceCriteria: query.acceptanceCriteria,
+        sources: query.sources.map((source) => ({
+          ...source,
+          commit: "b".repeat(40),
+          state: "clean",
+          dependsOn: [],
+        })),
+      }),
+    );
+    render(
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={loadBoard}
+        previewBranches={previewBranches}
+      />,
+    );
+    const trigger = await screen.findByRole("button", { name: "Preview branches" });
+    const refresh = screen.getByRole("button", { name: "Refresh board" });
+    fireEvent.click(trigger);
+    const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+    fireEvent.change(dialog.getByLabelText("Base branch"), { target: { value: "main" } });
+    fireEvent.change(dialog.getByLabelText("Acceptance criteria"), { target: { value: "Test" } });
+    for (const branch of ["formatter", "parser"])
+      fireEvent.click(dialog.getByLabelText(new RegExp("Select " + branch)));
+    fireEvent.click(dialog.getByRole("button", { name: "Check branches" }));
+    const pin = await dialog.findByText("a".repeat(40));
+    loadBoard.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveBoard = resolve;
+        }),
+    );
+    fireEvent.click(refresh);
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Recheck" })).toBeDisabled());
+    expect(pin).toBeVisible();
+    expect(dialog.getByLabelText("Acceptance criteria")).toHaveValue("Test");
+    resolveBoard?.(view(["parser", "formatter", "another"].map(branchCard)));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Recheck" })).toBeEnabled());
+    expect(pin).toBeVisible();
+    expect(dialog.getByText(/1\. formatter/)).toBeVisible();
+    loadBoard.mockResolvedValueOnce(
+      view(
+        rows.map((row) =>
+          row.title === "Work on parser" && row.worktree.kind === "available"
+            ? ({
+                ...row,
+                worktree: {
+                  ...row.worktree,
+                  head: { kind: "branch", name: "parser", oid: "f".repeat(40) },
+                },
+              } as CodeBoardCard)
+            : row,
+        ),
+      ),
+    );
+    fireEvent.click(refresh);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Selected branches changed");
+    expect(pin).not.toBeInTheDocument();
+    expect(dialog.getByLabelText(/Select formatter/)).toBeChecked();
+    expect(dialog.getByLabelText(/Select parser/)).not.toBeChecked();
+    expect(dialog.getByLabelText("Base branch")).toHaveValue("main");
+    expect(dialog.getByLabelText("Acceptance criteria")).toHaveValue("Test");
+    loadBoard.mockResolvedValueOnce(view([]));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(dialog.queryByLabelText(/Select formatter/)).toBeNull());
+    expect(dialog.getByLabelText("Acceptance criteria")).toHaveValue("Test");
+    expect(dialog.getByRole("button", { name: "Check branches" })).toBeDisabled();
   });
 
   it("limits the selection to six and discards an answer arriving after an edit", async () => {

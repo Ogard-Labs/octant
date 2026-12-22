@@ -5157,8 +5157,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             !deps.isRestrictedDeviceScope(windowId) &&
             enabledModes(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("code") &&
-            canAccessCodeProject(windowId, query.projectId),
+            ).includes("code"),
+          canAccessProject: () => canAccessCodeProject(windowId, query.projectId),
           listed: async () => {
             const navigation = await baseRouteCodeService.navigation(windowId);
             const busy = new Set(

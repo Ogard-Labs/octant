@@ -1,7 +1,8 @@
-import {
+import type {
   CodeBranchPreview,
-  decodeCodeBranchPreviewQuery,
-  type CodeBranchPreviewQuery,
+  CodeBranchPreviewQuery,
+} from "@octant/contracts/code-branch-preview";
+import {
   CodeLineAttributionResult,
   decodeCodeLineAttributionQuery,
   type CodeLineAttributionQuery,
@@ -742,6 +743,8 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     async previewBranches(query, signal) {
+      const { CodeBranchPreview, decodeCodeBranchPreviewQuery } =
+        await import("@octant/contracts/code-branch-preview");
       return request(
         fetch,
         new URL("/api/code/board/branch-preview", options.baseUrl).toString(),

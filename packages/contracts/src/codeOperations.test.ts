@@ -1,3 +1,4 @@
+import { decodeCodeBranchPreview, decodeCodeBranchPreviewQuery } from "./codeBranchPreview";
 import { describe, expect, it } from "vitest";
 import {
   CODE_OPERATION_COMMAND_KINDS,
@@ -25,8 +26,6 @@ import {
   decodeCodeBoardStatus,
   decodeCodeBoardStatusReason,
   decodeCodeBoardQuery,
-  decodeCodeBranchPreview,
-  decodeCodeBranchPreviewQuery,
   decodeCodeBoardCard,
   decodeCodeBoardView,
   decodeCodeFileOpenResultEnvelope,
