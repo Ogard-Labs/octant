@@ -543,6 +543,82 @@ describe("DocumentViewer", () => {
 });
 
 describe("SlidesViewer", () => {
+  it("interleaves named tables with text and keeps arrow keys available to scroll them", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "slides", displayName: "review.pptx" });
+    const slideText =
+      "Review\nBefore\nItem\nCost\nMay\nJune\n42\nFinal\nBetween\n<img src='unknown'>\nAfter";
+    function cell(text: string) {
+      const startOffset = slideText.indexOf(text);
+      return { startOffset, endOffset: startOffset + text.length };
+    }
+    const blank = { startOffset: cell("May").endOffset, endOffset: cell("May").endOffset };
+    const chunks = [
+      buildChunk({
+        kind: "slides",
+        sequence: 0,
+        descriptor: { kind: "slides", slide: 1 },
+        payload: {
+          kind: "slides",
+          slideText,
+          speakerNotes: "Check totals",
+          tables: [
+            {
+              headerRow: true,
+              headerColumn: true,
+              rows: [
+                [cell("Item"), cell("Cost")],
+                [cell("May"), blank],
+                [cell("June"), cell("42\nFinal")],
+              ],
+            },
+            { headerRow: false, headerColumn: false, rows: [[cell("<img src='unknown'>")]] },
+          ],
+        },
+      }),
+      buildChunk({
+        kind: "slides",
+        sequence: 1,
+        descriptor: { kind: "slides", slide: 2 },
+        payload: { kind: "slides", slideText: "Summary\nPlain text" },
+        isFinal: true,
+      }),
+    ];
+    render(<SlidesViewer manifest={manifest} chunks={chunks} />);
+    const slide = screen.getByRole("document", { name: "Slide 1 text" });
+    const first = screen.getByRole("table", { name: "Table 1" });
+    const second = screen.getByRole("table", { name: "Table 2" });
+    expect(Array.from(slide.children, (node) => node.textContent)).toEqual([
+      "Review",
+      "Before",
+      "ItemCostMayJune42\nFinal",
+      "Between",
+      "<img src='unknown'>",
+      "After",
+    ]);
+    expect(within(first).getAllByRole("row")).toHaveLength(3);
+    expect(within(first).getByRole("columnheader", { name: "Cost" })).toHaveAttribute(
+      "scope",
+      "col",
+    );
+    expect(within(first).getByRole("rowheader", { name: "May" })).toHaveAttribute("scope", "row");
+    expect(within(first).getByRole("cell", { name: "" })).toBeEmptyDOMElement();
+    expect(within(first).getByRole("cell", { name: "42\nFinal" })).toBeVisible();
+    expect(within(second).getByRole("cell")).toHaveTextContent("<img src='unknown'>");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("region", { name: "Speaker notes" })).toHaveTextContent("Check totals");
+    expect(screen.getByRole("status")).toHaveTextContent("Limited-fidelity preview.");
+    slide.focus();
+    await user.tab();
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(screen.getByRole("region", { name: "Table 1 contents" })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("document", { name: "Slide 2 text" })).toHaveFocus();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("Plain text")).toBeVisible();
+  });
+
   it("renders slide title and body with slide navigation", async () => {
     const user = userEvent.setup();
     const manifest = buildManifest({

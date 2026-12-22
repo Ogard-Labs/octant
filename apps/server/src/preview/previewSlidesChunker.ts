@@ -8,6 +8,7 @@ import {
   type PreviewContentBounds,
   type PreviewSourceVersion,
   type PreviewTargetId,
+  type SlideTable,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import { readWorkZip } from "../work/workZipPort";
@@ -15,7 +16,12 @@ import {
   computePreviewSourceVersionFromBytes,
   samePreviewSourceVersion,
 } from "./previewSourceVersion";
-import { MAX_PREVIEW_CHUNK_TEXT_BYTES, MAX_PREVIEW_SLIDES } from "./previewFormatBudget";
+import {
+  MAX_PREVIEW_CHUNK_TEXT_BYTES,
+  MAX_PREVIEW_SLIDES,
+  MAX_PREVIEW_TABLE_COLUMNS,
+  MAX_PREVIEW_TABLE_ROWS,
+} from "./previewFormatBudget";
 
 const decodeSequence = Schema.decodeUnknownSync(PreviewChunkSequence);
 
@@ -34,43 +40,139 @@ export interface ProduceSlidesChunksInput {
   /** Pre-verified parsed slides from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedSlides;
   readonly includeSpeakerNotes?: boolean;
+  readonly includeTables?: boolean;
 }
 
 export interface ParsedSlides {
-  /** Slide text (title + body bullets joined with newlines) in order. */
+  /** Title and paragraphs, including table text, in presentation order. */
   readonly slides: readonly string[];
   readonly speakerNotes: ReadonlyMap<number, string>;
+  readonly tables: ReadonlyMap<number, readonly SlideTable[]>;
+  readonly structuredBytes: number;
   readonly truncated: boolean;
+}
+
+interface DrawingTable {
+  headerRow: boolean;
+  headerColumn: boolean;
+  readonly rows: { startOffset: number; endOffset: number }[][];
+}
+
+const MIN_CELL_BYTES = JSON.stringify({ startOffset: 0, endOffset: 0 }).length;
+
+function simpleCell(attrs: ReadonlyMap<string, string>): boolean {
+  return (
+    (attrs.get("gridSpan") ?? "1") === "1" &&
+    (attrs.get("rowSpan") ?? "1") === "1" &&
+    /^(0|false)$/.test(attrs.get("hMerge") ?? "0") &&
+    /^(0|false)$/.test(attrs.get("vMerge") ?? "0")
+  );
 }
 
 /** Shape order, including grouped shapes and table paragraphs. Notes use
  * only body placeholders, never slide numbers, dates or footer fields. */
-function slideText(bytes: Uint8Array, notes: boolean): string {
+function slideContent(bytes: Uint8Array, notes: boolean, limit: number, tableBudget = 0) {
   let title = "";
-  const lines: string[] = [];
+  let body = "";
   let type: string | undefined;
   let paragraph = "";
-  let insideShape = false;
+  let shape: string | undefined;
+  const tables: DrawingTable[] = [];
+  let table: DrawingTable | undefined;
+  let tableDepth = 0;
+  let gridWidth = 0;
+  let cellStart: number | undefined;
+  // Even empty cells consume space. Bound the ranges while reading, then
+  // charge the exact serialized size after the title and notes are known.
+  let cellsLeft = Math.floor(Math.min(limit, tableBudget) / MIN_CELL_BYTES);
   visitOfficeXml(bytes, notes ? "p:notes" : "p:sld", {
-    open(name, attrs) {
+    open(name, attrs, parent) {
       if (name === "p:sp" || name === "p:graphicFrame") {
-        insideShape = true;
+        shape = name;
         type = undefined;
       }
       if (name === "p:ph") type = attrs.get("type");
       if (name === "a:p") paragraph = "";
-      if (name === "a:br") paragraph += "\n";
+      if (name === "a:br" && paragraph.length <= limit) paragraph += "\n";
+      if (name === "a:tbl") {
+        tableDepth++;
+        table =
+          cellsLeft > 0 &&
+          tableDepth === 1 &&
+          shape === "p:graphicFrame" &&
+          parent === "a:graphicData"
+            ? { headerRow: false, headerColumn: false, rows: [] }
+            : undefined;
+        cellStart = undefined;
+        gridWidth = 0;
+      }
+      if (!table) return;
+      if (name === "a:tblPr" && parent === "a:tbl") {
+        table.headerRow = /^(1|true)$/.test(attrs.get("firstRow") ?? "");
+        table.headerColumn = /^(1|true)$/.test(attrs.get("firstCol") ?? "");
+      }
+      if (name === "a:gridCol" && parent === "a:tblGrid") gridWidth++;
+      if (name === "a:tr") {
+        if (parent !== "a:tbl" || table.rows.length >= MAX_PREVIEW_TABLE_ROWS) table = undefined;
+        else table.rows.push([]);
+      } else if (name === "a:tc") {
+        const row = table.rows.at(-1);
+        if (
+          parent !== "a:tr" ||
+          !row ||
+          row.length >= MAX_PREVIEW_TABLE_COLUMNS ||
+          cellsLeft <= 0 ||
+          !simpleCell(attrs)
+        ) {
+          table = undefined;
+        } else {
+          cellsLeft--;
+          cellStart = body.length;
+        }
+      }
+      if (name === "a:p" && cellStart === undefined) table = undefined;
     },
     close(name, text) {
-      if (name === "p:sp" || name === "p:graphicFrame") insideShape = false;
-      if (!insideShape) return;
-      if (name === "a:t") paragraph += text;
+      if (name === "a:tbl") tableDepth--;
+      if (name === "p:sp" || name === "p:graphicFrame") shape = undefined;
+      if (!shape) return;
+      if (table && name === "a:tc" && cellStart !== undefined) {
+        // Skip the separator before the first paragraph, keeping internal breaks.
+        table.rows.at(-1)?.push({
+          startOffset: cellStart < body.length ? cellStart + 1 : cellStart,
+          endOffset: body.length,
+        });
+        cellStart = undefined;
+      }
+      if (table && name === "a:tr") {
+        const width = table.rows.at(-1)?.length;
+        if (!width || width !== table.rows[0]?.length || (gridWidth > 0 && width !== gridWidth))
+          table = undefined;
+      }
+      if (table && name === "a:tbl") {
+        if (table.rows.length) tables.push(table);
+        table = undefined;
+      }
+      // Keep one extra code unit to detect clipping before the UTF-8 cut.
+      if (name === "a:t" && paragraph.length <= limit)
+        paragraph += text.slice(0, limit + 1 - paragraph.length);
       if (name !== "a:p" || !paragraph || (notes && type !== "body")) return;
-      if (!title && (type === "title" || type === "ctrTitle")) title = paragraph;
-      else if (type !== "dt" && type !== "sldNum" && type !== "ftr") lines.push(paragraph);
+      if (!title && shape === "p:sp" && (type === "title" || type === "ctrTitle"))
+        title = paragraph;
+      else if (type !== "dt" && type !== "sldNum" && type !== "ftr" && body.length <= limit + 1)
+        body += "\n" + paragraph.slice(0, limit + 1 - body.length);
     },
   });
-  return notes ? lines.join("\n") : [title, ...lines].join("\n");
+  // A title placeholder may follow a table in the shape tree.
+  for (const { rows } of tables) {
+    for (const row of rows) {
+      for (const cell of row) {
+        cell.startOffset += title.length;
+        cell.endOffset += title.length;
+      }
+    }
+  }
+  return { text: notes ? body.slice(1) : title + body, tables };
 }
 
 function resolveSlideOrder(entries: ReadonlyMap<string, Uint8Array>, limit: number): string[] {
@@ -95,7 +197,7 @@ function resolveSlideOrder(entries: ReadonlyMap<string, Uint8Array>, limit: numb
 
 export function parseSlides(
   bytes: Uint8Array,
-  budget: Pick<SlidesChunkBudget, "maxSlides" | "maxSlideTextBytes">,
+  budget: SlidesChunkBudget,
 ): ParsedSlides | undefined {
   try {
     const entries = readWorkZip(bytes);
@@ -103,30 +205,48 @@ export function parseSlides(
     if (!paths.length) return undefined;
     const slides: string[] = [];
     const speakerNotes = new Map<number, string>();
+    const tables = new Map<number, readonly SlideTable[]>();
+    const renderCap = budget.maxRenderBytes ?? Number.POSITIVE_INFINITY;
+    let structuredBytes = 0;
     const seenNotes = new Set<string>();
     let truncated = paths.length > budget.maxSlides;
     for (const path of paths.slice(0, budget.maxSlides)) {
       const data = entries.get(path);
       if (!data) return undefined;
-      const text = slideText(data, false);
+      const { text, tables: slideTables } = slideContent(
+        data,
+        false,
+        budget.maxSlideTextBytes,
+        renderCap - structuredBytes,
+      );
       const visible = sliceUtf8AtByteBudget(text, budget.maxSlideTextBytes);
       slides.push(visible);
       truncated ||= visible !== text;
+      let slideBytes = Buffer.byteLength(visible);
       const links = officeRelationships(entries, path, "notesSlide");
       const notePath = links.values().next().value;
-      if (links.size !== 1 || !notePath || seenNotes.has(notePath)) continue;
-      seenNotes.add(notePath);
-      const noteData = entries.get(notePath);
-      if (!noteData) continue;
-      const notes = slideText(noteData, true);
-      const bounded = sliceUtf8AtByteBudget(
-        notes,
-        budget.maxSlideTextBytes - Buffer.byteLength(visible),
-      );
-      if (bounded) speakerNotes.set(slides.length, bounded);
-      truncated ||= bounded !== notes;
+      const noteData = notePath && entries.get(notePath);
+      if (links.size === 1 && notePath && noteData && !seenNotes.has(notePath)) {
+        seenNotes.add(notePath);
+        const remaining = budget.maxSlideTextBytes - slideBytes;
+        const notes = slideContent(noteData, true, remaining).text;
+        const bounded = sliceUtf8AtByteBudget(notes, remaining);
+        if (bounded) speakerNotes.set(slides.length, bounded);
+        truncated ||= bounded !== notes;
+        slideBytes += Buffer.byteLength(bounded);
+      }
+      if (slideTables.length && visible === text) {
+        const tableBytes = Buffer.byteLength(JSON.stringify({ tables: slideTables }));
+        if (slideBytes + tableBytes <= budget.maxSlideTextBytes) {
+          tables.set(slides.length, slideTables);
+          slideBytes += tableBytes;
+        }
+      }
+      structuredBytes += slideBytes;
+      // Once structure would crowd out text, stop retaining it in the parse cache.
+      if (structuredBytes > renderCap) tables.clear();
     }
-    return { slides, speakerNotes, truncated };
+    return { slides, speakerNotes, tables, structuredBytes, truncated };
   } catch {
     return undefined;
   }
@@ -138,10 +258,8 @@ export function parseSlides(
  * malformed.
  */
 export function computeSlidesBounds(bytes: Uint8Array): PreviewContentBounds {
-  const parsed = parseSlides(bytes, {
-    maxSlides: MAX_PREVIEW_SLIDES,
-    maxSlideTextBytes: MAX_PREVIEW_CHUNK_TEXT_BYTES,
-  });
+  // Validate the same parts without allocating table ranges just to count slides.
+  const parsed = parseSlides(bytes, { ...DEFAULT_SLIDES_BUDGET, maxRenderBytes: 0 });
   if (parsed === undefined) return {};
   return { slides: parsed.slides.length };
 }
@@ -166,14 +284,14 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
     const current = computePreviewSourceVersionFromBytes(bytes);
     if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
 
-    parsed = parseSlides(bytes, {
-      maxSlides: input.budget.maxSlides,
-      maxSlideTextBytes: input.budget.maxSlideTextBytes,
-    });
+    parsed = parseSlides(bytes, input.budget);
     if (parsed === undefined) return;
   }
 
   const renderCap = input.budget.maxRenderBytes;
+  // Never spend the space needed by later slides or notes on optional structure.
+  const includeTables =
+    input.includeTables && (renderCap === undefined || parsed.structuredBytes <= renderCap);
   let renderedBytes = 0;
   let sequence = 0;
   for (let slideIndex = 0; slideIndex < parsed.slides.length; slideIndex += 1) {
@@ -185,6 +303,7 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
     renderedBytes += textBytes;
     // Never replace a readable slide with a blank just because notes do not fit.
     const notes = input.includeSpeakerNotes ? parsed.speakerNotes.get(slideNumber) : undefined;
+    const tables = includeTables ? parsed.tables.get(slideNumber) : undefined;
     const speakerNotes =
       notes && renderCap !== undefined
         ? sliceUtf8AtByteBudget(notes, renderCap - renderedBytes)
@@ -199,7 +318,12 @@ export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator
       kind: "slides",
       sequence: decodeSequence(sequence),
       descriptor: { kind: "slides", slide: slideNumber },
-      payload: { kind: "slides", slideText, ...(speakerNotes ? { speakerNotes } : {}) },
+      payload: {
+        kind: "slides",
+        slideText,
+        ...(tables ? { tables } : {}),
+        ...(speakerNotes ? { speakerNotes } : {}),
+      },
       isFinal,
     });
     yield chunk;

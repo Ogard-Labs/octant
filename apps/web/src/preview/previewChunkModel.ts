@@ -1,6 +1,7 @@
 import type {
   PreviewChunk,
   PreviewDelimiter,
+  SlideTable,
   WorkbookCellDetail,
   WorkbookCellValue,
 } from "@octant/contracts/previews";
@@ -71,6 +72,7 @@ export interface DocumentViewModel {
 export interface SlidesViewModel {
   readonly slides: ReadonlyArray<{
     readonly slideText: string;
+    readonly tables?: readonly SlideTable[] | undefined;
     readonly speakerNotes?: string | undefined;
   }>;
 }

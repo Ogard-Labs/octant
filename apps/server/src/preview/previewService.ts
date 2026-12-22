@@ -880,32 +880,24 @@ export class PreviewService {
     }
     if (input.kind === "slides") {
       const cached = this.#readCachedParse(cacheKey, "slides");
+      const budget = { ...DEFAULT_SLIDES_BUDGET, maxRenderBytes: this.#budget.maxRenderBytes };
       let parsed: ParsedSlides | "parse-failed";
       if (cached !== undefined) {
         parsed = cached.parsed;
       } else {
-        parsed = safeParse(() =>
-          parseSlides(input.bytes, {
-            maxSlides: DEFAULT_SLIDES_BUDGET.maxSlides,
-            maxSlideTextBytes: DEFAULT_SLIDES_BUDGET.maxSlideTextBytes,
-          }),
-        );
+        parsed = safeParse(() => parseSlides(input.bytes, budget));
         if (parsed === "parse-failed") return parsed;
         this.#storeCachedParse(cacheKey, { kind: "slides", parsed });
       }
       return produceSlidesChunks({
         includeSpeakerNotes: input.localDocument,
+        includeTables: input.localDocument,
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
         parsed,
-        budget: {
-          ...DEFAULT_SLIDES_BUDGET,
-          ...(this.#budget.maxRenderBytes === undefined
-            ? {}
-            : { maxRenderBytes: this.#budget.maxRenderBytes }),
-        },
+        budget,
       });
     }
     return undefined;

@@ -428,3 +428,36 @@ export function buildReviewSlidesFixture(): Uint8Array {
   );
   return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
 }
+
+/** A grouped drawing between two text shapes on the first slide in presentation order. */
+export function buildTableSlidesFixture(): Uint8Array {
+  const entries = readWorkZip(buildReviewSlidesFixture());
+  editPart(
+    entries,
+    "ppt/slides/slide2.xml",
+    "</p:spTree>",
+    `<p:grpSp xmlns:d="http://schemas.openxmlformats.org/drawingml/2006/main">
+      <p:graphicFrame><d:graphic><d:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">
+        <d:tbl><d:tblPr firstRow="1" firstCol="true"/><d:tblGrid><d:gridCol/><d:gridCol/></d:tblGrid>
+          <d:tr>
+            <d:tc><d:txBody><d:p><d:r><d:t>Month</d:t></d:r></d:p></d:txBody></d:tc>
+            <d:tc><d:txBody><d:p><d:r><d:t>Net 📈</d:t></d:r></d:p></d:txBody></d:tc>
+          </d:tr>
+          <d:tr>
+            <d:tc><d:txBody><d:p><d:r><d:t>May</d:t></d:r></d:p></d:txBody></d:tc>
+            <d:tc><d:txBody><d:p/></d:txBody></d:tc>
+          </d:tr>
+          <d:tr>
+            <d:tc><d:txBody><d:p><d:r><d:t>June</d:t></d:r></d:p></d:txBody></d:tc>
+            <d:tc><d:txBody>
+              <d:p><d:r><d:t>4</d:t></d:r><d:r><d:t>2</d:t></d:r></d:p>
+              <d:p><d:r><d:t>Net &amp; tax</d:t></d:r><d:br/><d:r><d:t>Final</d:t></d:r></d:p>
+            </d:txBody></d:tc>
+          </d:tr>
+        </d:tbl>
+      </d:graphicData></d:graphic></p:graphicFrame>
+      <p:sp><p:txBody><d:p><d:r><d:t>After the table</d:t></d:r></d:p></p:txBody></p:sp>
+    </p:grpSp></p:spTree>`,
+  );
+  return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
+}

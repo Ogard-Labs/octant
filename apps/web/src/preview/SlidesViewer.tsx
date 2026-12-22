@@ -1,15 +1,72 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { PreviewChunk, PreviewManifest, SlideTable } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildSlidesViewModel } from "./previewChunkModel";
 
-/**
- * Read-only PPTX preview viewer. Renders slide text (title + body
- * bullets) with slide navigation and keyboard accessibility.
- * Transitions, media playback, embedded objects, and pixel-perfect
- * layout are not preserved; the fidelity notice surfaces the limitation.
- */
+function renderBody(text: string, titleLength: number, tables: readonly SlideTable[]) {
+  const blocks: ReactNode[] = [];
+  let cursor = titleLength;
+  function addText(end: number) {
+    const body = text.slice(cursor, end).trim();
+    if (body)
+      blocks.push(
+        <p key={cursor} className="preview-slides__slide-body">
+          {body}
+        </p>,
+      );
+  }
+  for (const [index, table] of tables.entries()) {
+    const first = table.rows[0]?.[0];
+    const last = table.rows.at(-1)?.at(-1);
+    if (!first || !last) continue;
+    addText(first.startOffset);
+    cursor = last.endOffset;
+    const label = `Table ${index + 1}`;
+    blocks.push(
+      <div
+        key={label}
+        className="table-scroll"
+        role="region"
+        aria-label={`${label} contents`}
+        tabIndex={0}
+      >
+        <table className="ds-table" aria-label={label}>
+          <tbody>
+            {table.rows.map((row, r) => (
+              <tr key={r}>
+                {row.map(({ startOffset, endOffset }, c) => {
+                  const scope =
+                    table.headerRow && r === 0
+                      ? "col"
+                      : table.headerColumn && c === 0
+                        ? "row"
+                        : undefined;
+                  const Cell = scope ? "th" : "td";
+                  return (
+                    <Cell key={c} scope={scope}>
+                      {text.slice(startOffset, endOffset)}
+                    </Cell>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
+    );
+  }
+  addText(text.length);
+  return blocks.length ? (
+    blocks
+  ) : (
+    <p className="preview-slides__slide-body">
+      <span className="preview-pdf__page--empty">No body text.</span>
+    </p>
+  );
+}
+
+/** Read-only slide text and simple native tables in shape order. */
 export function SlidesViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
@@ -42,9 +99,8 @@ export function SlidesViewer(props: {
   }
 
   const current = Math.min(slide, slideCount);
-  const { slideText = "", speakerNotes } = model.slides[current - 1] ?? {};
-  const [title, ...bodyLines] = slideText.split("\n");
-  const body = bodyLines.join("\n").trim();
+  const { slideText = "", tables = [], speakerNotes } = model.slides[current - 1] ?? {};
+  const [title = ""] = slideText.split("\n", 1);
   const moveSlide = (delta: number) => {
     const nextSlide = Math.min(slideCount, Math.max(1, current + delta));
     if (nextSlide === current) return;
@@ -100,6 +156,7 @@ export function SlidesViewer(props: {
             tabIndex={0}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
               if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
                 event.preventDefault();
                 moveSlide(-1);
@@ -116,13 +173,7 @@ export function SlidesViewer(props: {
                 <span className="preview-pdf__page--empty">Untitled slide</span>
               )}
             </h3>
-            <p className="preview-slides__slide-body">
-              {body.length > 0 ? (
-                body
-              ) : (
-                <span className="preview-pdf__page--empty">No body text.</span>
-              )}
-            </p>
+            {renderBody(slideText, title.length, tables)}
           </div>
           {speakerNotes ? (
             <section className="preview-slides__notes" aria-label="Speaker notes">

@@ -264,6 +264,7 @@ describe("producePreviewManifest", () => {
     if (result.ok) {
       expect(result.manifest.kind).toBe("slides");
       expect(result.manifest.fidelity.level).toBe("limited");
+      expect(result.manifest.fidelity.notice).toContain("Tables may appear as plain text");
       expect(result.manifest.bounds.slides).toBe(2);
     }
   });

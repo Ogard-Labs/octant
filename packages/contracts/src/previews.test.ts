@@ -175,6 +175,33 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(chunk)).toEqual(chunk);
   });
 
+  it("accepts ordered slide cells including blanks but rejects invalid text ranges and rows", () => {
+    const slide = {
+      ...chunk,
+      kind: "slides",
+      descriptor: { kind: "slides", slide: 1 },
+      payload: { kind: "slides", slideText: "Plan\nQ1\nQ2" },
+    };
+    expect(decodePreviewChunk(slide)).toEqual(slide);
+    const first = { startOffset: 5, endOffset: 7 };
+    const second = { startOffset: 8, endOffset: 10 };
+    const empty = { startOffset: 10, endOffset: 10 };
+    const withRows = (rows: object[][]) => ({
+      ...slide,
+      payload: { ...slide.payload, tables: [{ headerRow: true, headerColumn: false, rows }] },
+    });
+    const table = withRows([
+      [first, second],
+      [empty, empty],
+    ]);
+    expect(decodePreviewChunk(table)).toEqual(table);
+    expect(() => decodePreviewChunk(withRows([[]]))).toThrow();
+    expect(() => decodePreviewChunk(withRows([[first, second], [empty]]))).toThrow();
+    expect(() => decodePreviewChunk(withRows([[second, first]]))).toThrow();
+    expect(() => decodePreviewChunk(withRows([[{ ...second, endOffset: 11 }]]))).toThrow();
+    expect(() => decodePreviewChunk(withRows([[{ ...first, startOffset: 1 }]]))).toThrow();
+  });
+
   it("accepts plain or structured Word paragraphs and rejects invalid levels and cell coordinates", () => {
     const paragraph = (structure?: object) => ({
       ...chunk,
