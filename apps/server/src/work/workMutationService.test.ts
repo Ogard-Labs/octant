@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -77,6 +86,418 @@ const fullContext = {
 };
 
 describe("WorkMutationService", () => {
+  describe("local Office saves", () => {
+    const create = {
+      kind: "create-artifact",
+      requestId: ids.request,
+      projectId: ids.project,
+      format: "docx",
+      displayName: "report.docx",
+      content: "Original",
+    } as const;
+    const path = "/work/report.docx";
+    const competing = new TextEncoder().encode("Another writer");
+
+    async function original(service: WorkMutationService) {
+      const { outcome } = await service.mutate(create, fullContext);
+      if (outcome.kind !== "created") throw new Error("create failed");
+      return {
+        kind: "revise-artifact",
+        requestId: ids.request,
+        projectId: ids.project,
+        artifactId: outcome.artifact.artifactId,
+        expectedArtifactVersion: 1,
+        content: "Edited",
+      } as const;
+    }
+
+    it.each(["edit", "replace", "revoke", "abort", "stage"] as const)(
+      "guards the last publication step against a concurrent %s",
+      async (race) => {
+        const root = await realpath(await mkdtemp(join(tmpdir(), "octant-office-race-")));
+        onTestFinished(() => rm(root, { recursive: true, force: true }));
+        const controller = new AbortController();
+        let current = true;
+        const context = {
+          ...fullContext,
+          binding: { ...availableBinding, canonicalRoot: root, knownCanonicalRoot: root },
+          isCurrent: () => current,
+          signal: controller.signal,
+        };
+        const target = join(root, create.displayName);
+        const { publishFile } = liveWorkFilesystem;
+        if (!publishFile) throw new Error("Missing guarded publish");
+        const filesystem: WorkFilesystemPort = {
+          ...liveWorkFilesystem,
+          publishFile: async (input) => {
+            if (input.expected) {
+              if (race === "abort") controller.abort();
+              if (race === "revoke") current = false;
+              if (race === "edit") await writeFile(target, competing);
+              if (race === "replace") {
+                const copy = join(root, "copy");
+                await writeFile(copy, await readFile(target));
+                await rename(copy, target);
+              }
+              if (race === "stage") await writeFile(join(root, input.from), competing);
+            }
+            await publishFile(input);
+          },
+        };
+        const { service, projection } = createService(filesystem);
+        const created = await service.mutate(create, context);
+        if (created.outcome.kind !== "created") throw new Error("create failed");
+        const { artifactId } = created.outcome.artifact;
+        const before = await readFile(target);
+        const result = await service.mutate(
+          {
+            kind: "revise-artifact",
+            requestId: ids.request,
+            projectId: ids.project,
+            artifactId,
+            expectedArtifactVersion: 1,
+            content: "Revision",
+          },
+          context,
+        );
+        expect(result.outcome.kind).toBe(
+          {
+            edit: "stale",
+            replace: "stale",
+            abort: "interrupted",
+            revoke: "unauthorized",
+            stage: "failed",
+          }[race],
+        );
+        expect(projection.lookup(artifactId)?.sequence).toBe(1);
+        expect((await readFile(target)).equals(race === "edit" ? competing : before)).toBe(true);
+        expect(await readdir(root)).toEqual([create.displayName]);
+      },
+    );
+
+    it.each(["docx", "xlsx", "pptx"] as const)(
+      "reopens a saved %s and restores the last committed bytes if append fails",
+      async (format) => {
+        const root = await realpath(await mkdtemp(join(tmpdir(), "octant-office-save-")));
+        onTestFinished(() => rm(root, { recursive: true, force: true }));
+        const context = {
+          ...fullContext,
+          directory: "drafts",
+          binding: { ...availableBinding, canonicalRoot: root, knownCanonicalRoot: root },
+        };
+        const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+        const { service, projection } = createService(liveWorkFilesystem, { append });
+        const displayName = `report.${format}`;
+        const target = join(root, "drafts", displayName);
+        const result = await service.mutate(
+          { ...create, format, displayName, content: "# Title" },
+          context,
+        );
+        if (result.outcome.kind !== "created") throw new Error("create failed");
+        const { artifactId } = result.outcome.artifact;
+        const revise = {
+          kind: "revise-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId,
+          expectedArtifactVersion: 1,
+          content: "# Edited",
+        } as const;
+        expect((await service.mutate(revise, context)).outcome.kind).toBe("revised");
+        const saved = await readFile(target);
+        expect(getWorkFormatAdapter(format)?.decode(saved)).toBe("# Edited");
+        const next = { ...revise, expectedArtifactVersion: 2, content: "# More" };
+        for (const request of [
+          next,
+          { ...next, kind: "rename-artifact", displayName: `new.${format}` },
+        ] as const) {
+          append.mockImplementationOnce(() => {
+            throw new Error("journal unavailable");
+          });
+          expect((await service.mutate(request, context)).outcome.kind).toBe("failed");
+          expect(await readFile(target)).toEqual(saved);
+          expect(await readdir(join(root, "drafts"))).toEqual([displayName]);
+          expect(projection.lookup(artifactId)?.sequence).toBe(2);
+        }
+        await link(target, join(root, "other"));
+        expect((await service.mutate(next, context)).outcome.kind).not.toBe("revised");
+        expect(await readFile(target)).toEqual(saved);
+        expect(await readFile(join(root, "other"))).toEqual(saved);
+      },
+    );
+
+    it("keeps another writer's Office file if it replaces the source while a conversion commits", async () => {
+      const fs = workFilesystemFixture();
+      const { service } = createService(fs, {
+        append: ({ frame }) => {
+          if (frame.outcome.kind === "revised") fs.putFile(path, competing);
+          return frame;
+        },
+      });
+      const revise = await original(service);
+      const result = await service.mutate(
+        {
+          kind: "transform-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId: revise.artifactId,
+          targetFormat: "markdown",
+          expectedArtifactVersion: 1,
+        },
+        fullContext,
+      );
+      expect(result.outcome.kind).toBe("revised");
+      expect(fs.readBytes(path)).toEqual(competing);
+      expect(new TextDecoder().decode(fs.readBytes("/work/report.md"))).toBe("Original");
+    });
+
+    it("refuses a new directory at the same root path during a create", async () => {
+      const fs = workFilesystemFixture();
+      const { publishFile } = fs;
+      if (!publishFile) throw new Error("Missing guarded publish");
+      let swapped = false;
+      const { service } = createService({
+        ...fs,
+        currentDirectoryIdentity: (name) =>
+          swapped
+            ? { canonicalPath: name, device: "1", inode: "another-directory" }
+            : fs.currentDirectoryIdentity?.(name),
+        publishFile: async (input) => {
+          swapped = true;
+          await publishFile(input);
+        },
+      });
+      expect((await service.mutate(create, fullContext)).outcome.kind).toBe("unauthorized");
+      expect(fs.readBytes(path)).toBeUndefined();
+    });
+
+    it("refuses a different file with the same bytes between saves", async () => {
+      const fs = workFilesystemFixture();
+      const { service } = createService(fs);
+      const revise = await original(service);
+      const bytes = await fs.readFile(path);
+      fs.putFile(path, bytes);
+      expect((await service.mutate(revise, fullContext)).outcome.kind).toBe("stale");
+      expect(fs.readBytes(path)).toEqual(bytes);
+    });
+
+    it("keeps a replayed reference bound to its host and folder addition", async () => {
+      const fs = workFilesystemFixture();
+      const first = createService(fs);
+      const workingFolderId = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
+      const context = { ...fullContext, workingFolderId };
+      const { outcome } = await first.service.mutate(create, context);
+      if (outcome.kind !== "created") throw new Error("create failed");
+      const before = await fs.readFile(path);
+      const { service, projection } = createService(fs);
+      const frame = {
+        requestId: ids.request,
+        projectId: ids.project,
+        sequence: 1,
+        occurredAt: outcome.version.createdAt,
+        outcome,
+      };
+      const revise = {
+        kind: "revise-artifact",
+        requestId: ids.request,
+        projectId: ids.project,
+        artifactId: outcome.artifact.artifactId,
+        expectedArtifactVersion: 1,
+        content: "New text",
+      } as const;
+      projection.apply({
+        ...frame,
+        outcome: {
+          ...outcome,
+          previewTarget: {
+            ...outcome.previewTarget,
+            hostId: decodePreviewHostId("55555555-5555-4555-8555-555555555556"),
+          },
+        },
+      });
+      expect((await service.mutate(revise, context)).outcome.kind).toBe("unauthorized");
+      projection.apply(frame);
+      const readded = {
+        ...context,
+        workingFolderId: decodeProjectWorkingFolderId(`folder_${"b".repeat(64)}`),
+      };
+      expect((await service.mutate(revise, readded)).outcome.kind).toBe("unauthorized");
+      expect(fs.readBytes(path)).toEqual(before);
+      expect((await service.mutate(revise, context)).outcome.kind).toBe("revised");
+    });
+
+    it("rechecks the saved hash when the same file is edited between resolution and encoding", async () => {
+      const fs = workFilesystemFixture();
+      let reads = 0;
+      let armed = false;
+      const { service, projection } = createService({
+        ...fs,
+        openFile: async (name) => {
+          if (armed && name === path && ++reads === 2) {
+            const bytes = getWorkFormatAdapter("docx")?.encode("External");
+            if (!bytes) throw new Error("Missing Office adapter");
+            await fs.writeFile(path, bytes);
+          }
+          return fs.openFile(name);
+        },
+      });
+      const revise = await original(service);
+      armed = true;
+      expect((await service.mutate(revise, fullContext)).outcome.kind).toBe("stale");
+      expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(path))).toBe("External");
+      expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+    });
+
+    it("allows one save from a shared baseline, even when both edits have identical content", async () => {
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const { service } = createService(workFilesystemFixture(), { append });
+      const revise = await original(service);
+      const replies = await Promise.all([
+        service.mutate(revise, fullContext),
+        service.mutate(revise, fullContext),
+      ]);
+      expect(replies.map((reply) => reply.outcome.kind).sort()).toEqual(["revised", "stale"]);
+      expect(append).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["create", "revise"] as const)(
+      "keeps partial writes off the %s destination",
+      async (operation) => {
+        const fs = workFilesystemFixture();
+        let interrupted = false;
+        const wrap = (file: Awaited<ReturnType<WorkFilesystemPort["openWriteFile"]>>) => ({
+          ...file,
+          write: async (bytes: Uint8Array) => {
+            if (!interrupted) return file.write(bytes);
+            await file.write(bytes.slice(0, 11));
+            throw new Error("write interrupted");
+          },
+        });
+        const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+        const { service } = createService(
+          {
+            ...fs,
+            openWriteFile: async (...args) => wrap(await fs.openWriteFile(...args)),
+            openDirectory: async (name) => {
+              const dir = await fs.openDirectory(name);
+              return {
+                ...dir,
+                openWriteFile: async (...args) => wrap(await dir.openWriteFile(...args)),
+              };
+            },
+          },
+          { append },
+        );
+        const request = operation === "create" ? create : await original(service);
+        const before = fs.readBytes(path);
+        append.mockClear();
+        interrupted = true;
+        expect((await service.mutate(request, fullContext)).outcome).toMatchObject({
+          kind: "failed",
+          reason: "write-failed",
+        });
+        expect(fs.readBytes(path)).toEqual(before);
+        expect(await (await fs.openDirectory("/work")).read(10)).toEqual(
+          operation === "create" ? [] : [{ name: create.displayName }],
+        );
+        expect(append).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["create", "revise", "rename"] as const)(
+      "does not undo someone else's write when the %s journal append fails",
+      async (operation) => {
+        const fs = workFilesystemFixture();
+        const target = operation === "rename" ? "/work/renamed.docx" : path;
+        let fail = false;
+        const { service } = createService(fs, {
+          append: ({ frame }) => {
+            if (!fail) return frame;
+            void fs.writeFile(target, competing);
+            throw new Error("journal unavailable");
+          },
+        });
+        const request = operation === "create" ? create : await original(service);
+        fail = true;
+        const result = await service.mutate(
+          operation === "rename" && request.kind === "revise-artifact"
+            ? { ...request, kind: "rename-artifact", displayName: "renamed.docx" }
+            : request,
+          fullContext,
+        );
+        expect(result.outcome).toMatchObject({
+          kind: "failed",
+          reason: "write-failed",
+          message: expect.stringContaining("Check it on disk"),
+        });
+        expect(fs.readBytes(target)).toEqual(competing);
+      },
+    );
+
+    it("refuses create and rename collisions even if the other file has the same bytes", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const revise = await original(service);
+      const existing = "/work/existing.docx";
+      fs.putFile(existing, await fs.readFile(path));
+      const before = await fs.stat(existing);
+      for (const request of [
+        { ...create, displayName: "existing.docx" },
+        { ...revise, kind: "rename-artifact", displayName: "existing.docx" },
+      ] as const) {
+        expect((await service.mutate(request, fullContext)).outcome.kind).toBe("failed");
+        expect(await fs.stat(existing)).toEqual(before);
+        expect(fs.readBytes(path)).toEqual(fs.readBytes(existing));
+        expect(projection.lookup(revise.artifactId)?.sequence).toBe(1);
+      }
+    });
+
+    it("does not allow renaming a text file over an Office document", async () => {
+      const fs = workFilesystemFixture();
+      const { service } = createService(fs);
+      const text = await service.mutate(
+        { ...create, format: "markdown", displayName: "text.md" },
+        fullContext,
+      );
+      if (text.outcome.kind !== "created") throw new Error("create failed");
+      fs.putFile(path, competing);
+      const result = await service.mutate(
+        {
+          kind: "rename-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId: text.outcome.artifact.artifactId,
+          displayName: create.displayName,
+          expectedArtifactVersion: 1,
+        },
+        fullContext,
+      );
+      expect(result.outcome.kind).toBe("failed");
+      expect(fs.readBytes(path)).toEqual(competing);
+      expect(fs.readBytes("/work/text.md")).toBeDefined();
+    });
+
+    it("refuses a linked source even when its target inside the Project has the same bytes", async () => {
+      const fs = workFilesystemFixture();
+      const { service } = createService(fs);
+      const revise = await original(service);
+      const before = await fs.readFile(path);
+      fs.putFile("/work/other.docx", before);
+      fs.putSymlink(path, "/work/other.docx");
+      expect((await service.mutate(revise, fullContext)).outcome.kind).not.toBe("revised");
+      expect(fs.readBytes("/work/other.docx")).toEqual(before);
+    });
+
+    it("refuses a new file whose package cannot be reread safely", async () => {
+      const fs = workFilesystemFixture();
+      const { service } = createService(fs);
+      expect(
+        (await service.mutate({ ...create, content: "Invalid\u0000" }, fullContext)).outcome.kind,
+      ).toBe("unsupported");
+      expect(fs.readBytes(path)).toBeUndefined();
+    });
+  });
+
   it.each([
     {
       format: "docx",
@@ -750,6 +1171,44 @@ describe("WorkMutationService", () => {
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.artifact.displayName).toBe("renamed.md");
     expect(reply.outcome.version.sequence).toBe(2);
+  });
+
+  it("still restores an ordinary rename cancelled after the move", async () => {
+    const filesystem = workFilesystemFixture();
+    const controller = new AbortController();
+    const { service } = createService({
+      ...filesystem,
+      rename: async (from, to) => {
+        await filesystem.rename(from, to);
+        controller.abort();
+      },
+    });
+    const { outcome } = await service.mutate(
+      {
+        kind: "create-artifact",
+        requestId: ids.request,
+        projectId: ids.project,
+        format: "markdown",
+        displayName: "notes.md",
+        content: "Original",
+      },
+      fullContext,
+    );
+    if (outcome.kind !== "created") throw new Error("create failed");
+    const reply = await service.mutate(
+      {
+        kind: "rename-artifact",
+        requestId: ids.request,
+        projectId: ids.project,
+        artifactId: outcome.artifact.artifactId,
+        displayName: "renamed.md",
+        expectedArtifactVersion: 1,
+      },
+      { ...fullContext, signal: controller.signal },
+    );
+    expect(reply.outcome.kind).toBe("interrupted");
+    expect(filesystem.readBytes("/work/notes.md")).toBeDefined();
+    expect(filesystem.readBytes("/work/renamed.md")).toBeUndefined();
   });
 
   it("versions an artifact as a snapshot revision", async () => {

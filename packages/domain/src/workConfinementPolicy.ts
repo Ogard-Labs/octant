@@ -8,17 +8,18 @@ import { trimTrailingSlashes } from "./trimTrailing";
 import { classifySourceAvailability } from "./previewPolicy";
 
 /**
- * Re-exported source-availability classifier so Work confinement authority
- * has one discoverable entry point. A Work mutation re-runs this against
+ * Work saves bind both the digest and byte count. A mutation re-runs this against
  * the artifact's known source version before committing; a stale or
  * unavailable source never silently overwrites a newer version.
  */
-export const classifyWorkSourceAvailability = classifySourceAvailability;
+export const classifyWorkSourceAvailability: typeof classifySourceAvailability = (current, known) =>
+  current && known && current.byteSize !== known.byteSize
+    ? "stale"
+    : classifySourceAvailability(current, known);
 
 /**
- * Mutation posture for a Work thread. Work is the active local
- * knowledge-work surface, so it has no read-only plan posture: mutations are
- * either `full` (the user is acting directly) or `approval-gated` (an agent
+ * The host rejects Plan before admitting a Work thread mutation. Admitted
+ * mutations are either `full` (the user is acting directly) or `approval-gated` (an agent
  * is acting and the user must approve side effects). Destructive and lossy
  * changes require explicit approval regardless of posture.
  */

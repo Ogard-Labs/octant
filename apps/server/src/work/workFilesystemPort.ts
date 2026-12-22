@@ -16,6 +16,8 @@ import {
   confinedEnumerationPath,
   openConfinedPath,
   removeConfinedEntry,
+  publishConfinedFile,
+  removeConfinedFileRevision,
   renameConfinedEntry,
   statConfinedPath,
 } from "../confinedPathOpen";
@@ -35,6 +37,10 @@ export interface WorkFileStat {
   readonly isSymbolicLink: boolean;
   readonly size: number;
   readonly changedAt?: bigint;
+  readonly links?: number;
+  readonly mode?: number;
+  readonly uid?: number;
+  readonly gid?: number;
   readonly device: string;
   readonly inode: string;
 }
@@ -81,6 +87,7 @@ export interface WorkOpenFile {
 export interface WorkOpenWriteFile {
   stat(): Promise<WorkOpenFileStat>;
   write(bytes: Uint8Array): Promise<void>;
+  sync?(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -138,6 +145,9 @@ export interface WorkOpenDirectory {
  * must not be used after a containment proof — see `writeConfinedWorkFile`.
  */
 export interface WorkFilesystemPort {
+  /** A port without guarded publication and removal cannot save Office files. */
+  readonly publishFile?: typeof publishConfinedFile;
+  readonly removeRevision?: typeof removeConfinedFileRevision;
   /** Native host facts for an already-resolved directory at a final synchronous admission fence. */
   currentDirectoryIdentity?(
     path: string,
@@ -168,11 +178,17 @@ const toStat = (info: LiveStat): WorkFileStat => ({
   isSymbolicLink: info.isSymbolicLink(),
   size: Number(info.size),
   changedAt: info.ctimeNs,
+  links: Number(info.nlink),
+  mode: Number(info.mode & 0o7777n),
+  uid: Number(info.uid),
+  gid: Number(info.gid),
   device: String(info.dev),
   inode: String(info.ino),
 });
 
 export const liveWorkFilesystem: WorkFilesystemPort = {
+  publishFile: publishConfinedFile,
+  removeRevision: removeConfinedFileRevision,
   currentDirectoryIdentity: (path) => {
     const info = lstatSync(path, { bigint: true });
     if (info.isSymbolicLink() || !info.isDirectory()) return undefined;
@@ -383,15 +399,8 @@ function writeFlags(options: WorkWriteOpenOptions): number {
 
 function liveWriteFile(handle: FileHandle): WorkOpenWriteFile {
   return {
-    stat: async () => {
-      const info = await handle.stat({ bigint: true });
-      return {
-        isFile: info.isFile(),
-        size: Number(info.size),
-        device: String(info.dev),
-        inode: String(info.ino),
-      };
-    },
+    stat: async () => toStat(await handle.stat({ bigint: true })),
+    sync: () => handle.sync(),
     write: async (bytes) => {
       await handle.truncate(0);
       const buffer = Buffer.from(bytes);

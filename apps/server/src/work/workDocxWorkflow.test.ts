@@ -109,6 +109,7 @@ describe("WorkMutationService DOCX workflow", () => {
       fullContext,
     );
     if (created.outcome.kind !== "created") throw new Error("create failed");
+    const before = await filesystem.stat("/work/report.docx");
     const reply = await service.mutate(
       {
         kind: "revise-artifact",
@@ -124,6 +125,7 @@ describe("WorkMutationService DOCX workflow", () => {
     if (reply.outcome.kind !== "revised") return;
     expect(reply.outcome.version.sequence).toBe(2);
     const updated = await filesystem.readFile("/work/report.docx");
+    expect((await filesystem.stat("/work/report.docx")).inode).not.toBe(before.inode);
     expect(getWorkFormatAdapter("docx")?.decode(updated)).toBe("# Updated\nContent");
   });
 

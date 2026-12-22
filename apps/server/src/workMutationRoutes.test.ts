@@ -2,6 +2,7 @@ import { approvedWorkingFolderChoices } from "./approvedWorkingFolders";
 import { describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  decodeBindingRevisionId,
   decodeProjectId,
   decodeProject,
   decodeWindowId,
@@ -211,6 +212,26 @@ describe("Work mutation routes", () => {
     });
     expect((await send())?.status).toBe(404);
     expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { reason: "in Plan", state: { access: "plan" } },
+    { reason: "archived", state: { lifecycle: "archived" } },
+    { reason: "marked Done", state: { completionConfirmed: true } },
+    {
+      reason: "on a superseded binding",
+      state: { bindingRevisionId: decodeBindingRevisionId("00000000-0000-4000-8000-0000000008ea") },
+    },
+  ] as const)("refuses an Office create for a thread $reason", async ({ state }) => {
+    const route = createRoute({ readThread: () => ({ projectId, ...state }) });
+    const response = await route(
+      new Request("http://127.0.0.1/api/work/mutations", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body: JSON.stringify({ ...validCreateRequest(), threadId }),
+      }),
+    );
+    expect(response?.status).toBe(404);
   });
 
   it("refuses a destructive delete until confirmation is recorded", async () => {
