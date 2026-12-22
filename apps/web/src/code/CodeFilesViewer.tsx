@@ -1,3 +1,5 @@
+import { useFileChoice } from "../shell/useFileChoice";
+import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import "../styles/files-viewer.css";
@@ -76,6 +78,7 @@ export interface CodeFilesViewerProps {
    * Absent where there is no workspace to open it in (a paired browser).
    */
   readonly onOpenInMainArea?: (path: CodeRelativePath) => void;
+  readonly onOpenDocument?: (path: CodeRelativePath, signal: AbortSignal) => Promise<void>;
   /**
    * Shows every file without edits or Save: a paired device reads the
    * thread's files, and the host keeps edits to its own windows.
@@ -115,13 +118,33 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     if (width > 0 && width < NARROW_PANE_PX) setTreeOpen(false);
   }, []);
 
+  const { beginChoice, cancelChoice } = useFileChoice(
+    props.explorer.threadId ?? props.view?.thread.id,
+    props.explorer.checkoutId ?? props.view?.checkout.id,
+  );
+  const documentOpener = useRef(props.onOpenDocument);
+  documentOpener.current =
+    props.view?.checkout.kind === "remote-root" || props.readOnly
+      ? undefined
+      : props.onOpenDocument;
+
   const open = useCallback(
     (
       path: CodeRelativePath,
       keep: boolean,
       fromTree = false,
       defaultView?: "preview" | "source",
+      choice = beginChoice(),
     ) => {
+      if (choice.signal.aborted) return;
+      if (documentOpener.current && isLocalDocumentPath(path)) {
+        setCiteNotice(undefined);
+        void documentOpener.current(path, choice.signal).catch(() => {
+          if (!choice.signal.aborted)
+            setCiteNotice("This document is unavailable. Refresh Files and try again.");
+        });
+        return;
+      }
       setFiles((current) => {
         const existing = current.find((file) => file.path === path);
         if (existing !== undefined) {
@@ -151,7 +174,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       if (!fromTree) return;
       closeTreeIfNarrow();
     },
-    [closeTreeIfNarrow],
+    [beginChoice, closeTreeIfNarrow],
   );
 
   const filesRef = useRef(files);
@@ -221,6 +244,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const requested = props.requestedFile;
   useEffect(() => {
     if (requested === undefined) return;
+    const choice = beginChoice();
     const { client, view } = citeScope.current;
     const cited = requested.file;
     if (view === undefined) return;
@@ -228,7 +252,6 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       setCiteNotice(`${cited.path} cannot be opened from here.`);
       return;
     }
-    let current = true;
     setCiteNotice(undefined);
     const at: CitedPlace | undefined =
       cited.line === undefined
@@ -237,9 +260,9 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     client
       .openCitedFile(view.thread.id, view.checkout.id, cited.path)
       .then((answer) => {
-        if (!current) return;
+        if (choice.signal.aborted) return;
         if (answer.status === "checkout") {
-          open(answer.relativePath, true, false, at === undefined ? "preview" : "source");
+          open(answer.relativePath, true, false, at === undefined ? "preview" : "source", choice);
           setRevealAt(at === undefined ? undefined : { path: answer.relativePath, at });
           return;
         }
@@ -252,12 +275,11 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         setActiveHost(answer.path);
       })
       .catch(() => {
-        if (current) setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
+        if (!choice.signal.aborted)
+          setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
       });
-    return () => {
-      current = false;
-    };
-  }, [open, requested]);
+    return () => choice.abort();
+  }, [beginChoice, open, requested]);
   const changesTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(changesTimer.current), []);
   const dirtyKeeps = useCallback(
@@ -336,9 +358,13 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             id={String(file.path)}
             key={file.path}
             label={tabLabel(file.path)}
-            onClose={() => close(file.path)}
+            onClose={() => {
+              cancelChoice();
+              close(file.path);
+            }}
             onKeep={() => keep(file.path)}
             onSelect={() => {
+              cancelChoice();
               setActive(file.path);
               setActiveHost(undefined);
               closeTreeIfNarrow();
@@ -356,8 +382,12 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               id={id}
               key={id}
               label={tabLabel(tab.answer.path)}
-              onClose={() => closeHost(tab.answer.path)}
+              onClose={() => {
+                cancelChoice();
+                closeHost(tab.answer.path);
+              }}
               onSelect={() => {
+                cancelChoice();
                 setActiveHost(tab.answer.path);
                 closeTreeIfNarrow();
               }}

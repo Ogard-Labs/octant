@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { recentThreadTestSession } from "./recentThreadViews.test-support";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import { useWorkThread, WORK_METADATA_REFRESH_INTERVAL_MS } from "./useWorkThread";
 
@@ -129,7 +130,8 @@ it("skips metadata reads during steady-state live polls but refreshes on turn tr
   act(() => root.unmount());
 });
 
-it("offers Load earlier for a Work thread longer than one window and shows the earlier turns above the newest", async () => {
+it("draws earlier Work turns on reopening before the computer answers and keeps them on refresh", async () => {
+  const recent = recentThreadTestSession();
   const guard = createSelectedThreadGuard();
   guard.select("host:work-1");
   let latest: ReturnType<typeof useWorkThread> | undefined;
@@ -139,6 +141,7 @@ it("offers Load earlier for a Work thread longer than one window and shows the e
       transport,
       target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
       guard,
+      recent,
       ui: { setBusy: () => undefined, setError: () => undefined },
       gate: { allowProductMutations: true, message: "" },
       prompt: "",
@@ -171,6 +174,19 @@ it("offers Load earlier for a Work thread longer than one window and shows the e
   expect(latest?.hasEarlier).toBe(false);
 
   act(() => root.unmount());
+  const reopened = createRoot(document.createElement("div"));
+  await act(async () => reopened.render(createElement(Harness)));
+  try {
+    expect(latest?.fromMemory).toBe(true);
+    expect(latest?.thread?.version).toBe(1);
+    expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual(["a", "b", "c", "d"]);
+    expect(latest?.hasEarlier).toBe(false);
+    await act(async () => latest?.refresh({ quiet: true }));
+    expect(latest?.fromMemory).toBe(false);
+    expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual(["a", "b", "c", "d"]);
+  } finally {
+    act(() => reopened.unmount());
+  }
 });
 
 it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {

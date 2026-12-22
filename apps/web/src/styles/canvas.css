@@ -6999,6 +6999,7 @@
 }
 
 .canvas-export__note {
+  overflow-wrap: anywhere;
   font-size: var(--oct-text-xs);
   margin: 0;
   color: var(--oct-muted);
@@ -7119,9 +7120,7 @@
 .canvas-export__folder-path {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--oct-text-xs);
 }
 

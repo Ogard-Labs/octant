@@ -312,7 +312,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
               origin,
             );
           }
-          const preview = dependencies.previewRefs.mint(projectId, located.workPath);
+          const preview = dependencies.previewRefs.mint(projectId, located.workPath, project);
           return citedAnswer(
             {
               status: "project-file",
@@ -469,6 +469,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
               );
         const result = await dependencies.service.resolvePrinted({
           projectId,
+          project,
           rootPath: project.binding.canonicalRoot,
           ...(startedIn === undefined ? {} : { startedIn }),
           homeDirectory: dependencies.homeDirectory ?? homedir(),
@@ -563,6 +564,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
       );
       const result = await dependencies.service.list({
         threadId,
+        project,
         projectId,
         rootPath: project.binding.canonicalRoot,
         extraFolders: projectExtraFolderRoots(project),

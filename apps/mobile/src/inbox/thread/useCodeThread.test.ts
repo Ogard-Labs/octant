@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { expect, it, vi } from "vitest";
+import { recentThreadTestSession } from "./recentThreadViews.test-support";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import type { RefreshOptions } from "./threadTypes";
 import { useCodeThread } from "./useCodeThread";
@@ -72,7 +73,7 @@ vi.mock("./codeConversationPage", () => ({
     if (asked.page !== undefined) {
       return {
         loaded: { ...asked.page, text: new Map([["kept", "text"]]) },
-        anchoredAt: undefined,
+        anchoredAt: asked.page.hasLater ? (focus ?? anchor) : undefined,
       };
     }
     return {
@@ -96,6 +97,7 @@ let latest: ReturnType<typeof useCodeThread> | undefined;
 
 function Harness(props: {
   readonly focus: string | undefined;
+  readonly recent?: ReturnType<typeof recentThreadTestSession>;
   readonly focusNonce?: number | undefined;
 }) {
   const code = useCodeThread(
@@ -103,6 +105,7 @@ function Harness(props: {
       transport,
       target: { identity: "host:t1", hostId: "host", threadId: "t1", mode: "code" },
       guard,
+      recent: props.recent,
       ui: { setBusy: () => undefined, setError: () => undefined },
       gate: { allowProductMutations: true, message: "" },
       prompt: "",
@@ -339,4 +342,93 @@ it("shows the earlier turns above the newest without moving the reader, and offe
   expect(latest?.turns?.[0]).toBe(before?.[0]);
   act(() => root.unmount());
   asked.page = undefined;
+});
+
+it("reopens Code with the earlier pages and asks for no text it already shows", async () => {
+  guard.select("host:t1");
+  const recent = recentThreadTestSession();
+  const done = (operationId: string) => ({
+    operationId,
+    status: "completed",
+    updatedAt: "1",
+    assistant: [operationId],
+    steps: [],
+  });
+  asked.page = { turns: [done("newest")], hasEarlier: true, hasLater: false };
+  asked.earlierPage = {
+    turns: [done("early")],
+    hasEarlier: false,
+    hasLater: true,
+    text: new Map([["old", "earlier"]]),
+  };
+  const first = createRoot(document.createElement("div"));
+  await act(async () => first.render(createElement(Harness, { focus: undefined, recent })));
+  await act(async () => refresh?.());
+  await act(async () => latest?.loadEarlier());
+  act(() => first.unmount());
+
+  const next = createRoot(document.createElement("div"));
+  await act(async () => next.render(createElement(Harness, { focus: undefined, recent })));
+  try {
+    expect(latest?.fromMemory).toBe(true);
+    expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["early", "newest"]);
+    expect(latest?.checkoutKind).toBe("plain-folder");
+    await act(async () => refresh?.({ quiet: true }));
+    expect(asked.knownText.at(-1)).toEqual(
+      new Map([
+        ["old", "earlier"],
+        ["kept", "text"],
+      ]),
+    );
+    expect(latest?.fromMemory).toBe(false);
+    expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["early", "newest"]);
+  } finally {
+    act(() => next.unmount());
+    asked.page = undefined;
+  }
+});
+
+it("keeps an anchored Code page with its earlier turns, but gives a new search hit priority", async () => {
+  guard.select("host:t1");
+  const recent = recentThreadTestSession();
+  const done = (operationId: string) => ({
+    operationId,
+    status: "completed",
+    updatedAt: "1",
+    assistant: [operationId],
+    steps: [],
+  });
+  asked.page = { turns: [done("hit")], hasEarlier: true, hasLater: true };
+  asked.earlierPage = {
+    turns: [done("early")],
+    hasEarlier: false,
+    hasLater: true,
+    text: new Map(),
+  };
+  const open = async (focus?: string) => {
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Harness, { focus, recent })));
+    await act(async () => refresh?.({ quiet: true }));
+    return root;
+  };
+  const first = await open("hit");
+  await act(async () => latest?.loadEarlier());
+  act(() => first.unmount());
+  const back = await open();
+  try {
+    expect(asked.reads.at(-1)).toEqual({ anchor: "hit", focus: undefined });
+    expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["early", "hit"]);
+    expect(latest?.conversation?.hasLater).toBe(true);
+  } finally {
+    act(() => back.unmount());
+  }
+  asked.page = { turns: [done("other")], hasEarlier: true, hasLater: true };
+  const search = await open("other");
+  try {
+    expect(asked.reads.at(-1)).toEqual({ anchor: undefined, focus: "other" });
+    expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["other"]);
+  } finally {
+    act(() => search.unmount());
+    asked.page = undefined;
+  }
 });

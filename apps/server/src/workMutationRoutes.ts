@@ -7,6 +7,7 @@ import {
   type ProjectId,
   type WindowId,
   type WorkThreadId,
+  type WorkThread,
   type WorkArtifactId,
   type ProjectWorkingFolderId,
   type Project,
@@ -48,6 +49,10 @@ export interface WorkMutationRouteDependencies {
     | {
         readonly projectId: ProjectId;
         readonly workingDirectory?: string | undefined;
+        readonly bindingRevisionId?: WorkThread["bindingRevisionId"];
+        readonly access?: WorkThread["access"];
+        readonly lifecycle?: WorkThread["lifecycle"];
+        readonly completionConfirmed?: boolean | undefined;
         readonly workingFolderId?: ProjectWorkingFolderId | undefined;
       }
     | undefined;
@@ -130,10 +135,24 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
           404,
         );
       const isCurrent = () => {
+        try {
+          if (
+            authenticateProjectRequest({
+              request,
+              body,
+              store: dependencies.windowAuthorityStore,
+              now: now(),
+            }) !== authenticatedWindowId
+          )
+            return false;
+        } catch {
+          return false;
+        }
         const current = dependencies.persistence.readProject(mutation.projectId);
         if (
           current?.type !== "work" ||
           current.lifecycle !== "active" ||
+          current.bindingHistory.at(-1)?.revisionId !== project.bindingHistory.at(-1)?.revisionId ||
           approvedWorkingFolderRoot(current, placement.workingFolderId) !== root
         )
           return false;
@@ -199,7 +218,15 @@ function mutationPlacement(
     throw new WorkMutationRouteRejected("The Project's approved main folder is unavailable.", 404);
   if (mutation.threadId === undefined) return { workingFolderId: mainId };
   const thread = dependencies.readThread?.(mutation.threadId);
-  if (thread === undefined || String(thread.projectId) !== String(project.id)) {
+  if (
+    thread === undefined ||
+    String(thread.projectId) !== String(project.id) ||
+    thread.access === "plan" ||
+    thread.completionConfirmed === true ||
+    (thread.lifecycle !== undefined && thread.lifecycle !== "active") ||
+    (thread.bindingRevisionId !== undefined &&
+      thread.bindingRevisionId !== project.bindingHistory.at(-1)?.revisionId)
+  ) {
     throw new WorkMutationRouteRejected("Work thread is unavailable for this Project.", 404);
   }
   return {

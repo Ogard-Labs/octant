@@ -6408,6 +6408,58 @@ export class CodeService {
     });
   }
 
+  /** Place an explicit Files choice through the same read authority as the editor.
+   * A document preview never falls through to a server checkout. */
+  async resolvePreviewFile(
+    windowId: WindowId,
+    input: CodeOpenFileInput & { readonly projectId: ProjectId },
+  ) {
+    const authorized = await this.#authorizeCheckoutRead(
+      windowId,
+      input.threadId,
+      input.checkoutId,
+      "Code file preview is unauthorized.",
+    ).catch(() => undefined);
+    if (
+      authorized === undefined ||
+      authorized.checkout.kind === "remote-root" ||
+      authorized.thread.projectId !== input.projectId ||
+      authorized.effectiveThread.lifecycle !== "active"
+    )
+      return undefined;
+    const root = await this.#roots.resolve(
+      windowId,
+      authorized.effectiveThread,
+      authorized.checkout,
+      input.relativePath,
+    );
+    if (root === undefined || root.folderRoot === true) return undefined;
+    const current = () => {
+      const thread = this.#persistence.readCodeThread(input.threadId);
+      return (
+        thread?.lifecycle === "active" &&
+        thread.projectId === input.projectId &&
+        thread.bindingRevisionId === authorized.thread.bindingRevisionId &&
+        this.#sessionAuthority.effectiveThread(windowId, thread).checkoutId === input.checkoutId &&
+        this.#persistence.readCodeCheckout(input.checkoutId)?.availability === "available" &&
+        root.current?.() !== false
+      );
+    };
+    if (!current()) return undefined;
+    return {
+      port: this.#fileSource,
+      folder: root.rootPath,
+      relativePath: pathInResolvedRoot(root, input.relativePath),
+      identity: JSON.stringify([
+        authorized.thread.bindingRevisionId,
+        root.rootPath,
+        root.rootIdentity.device,
+        root.rootIdentity.inode,
+      ]),
+      current,
+    };
+  }
+
   async readLineAttribution(
     windowId: WindowId,
     input: CodeLineAttributionQuery,

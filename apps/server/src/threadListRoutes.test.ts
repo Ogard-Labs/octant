@@ -38,6 +38,7 @@ interface Seed {
   readonly failed?: boolean;
   readonly coordinator?: boolean;
   readonly toolsOff?: true;
+  readonly pinned?: boolean;
 }
 
 /** Indexes 52 to 99 and 100 to 5,899 are settled. */
@@ -100,6 +101,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     updatedAt: seed.updatedAt,
     version: 4,
     providerInstanceId: "provider-1",
+    ...(seed.pinned === undefined ? {} : { pinned: seed.pinned }),
     ...(seed.toolsOff ? { toolsOff: true as const } : {}),
     ...(seed.completedAt === undefined ? {} : { completedAt: seed.completedAt }),
     ...(seed.snoozeUntil === undefined
@@ -405,6 +407,23 @@ describe("thread list", () => {
     expect(archived.rows.every((row) => row.lifecycle === "archived")).toBe(true);
     const codeOnly = await read(await handler(localRequest("?modes=code")));
     expect(codeOnly.rows.every((row) => row.mode === "code")).toBe(true);
+  });
+
+  it("carries pins for every kind to the phone, keeping equal IDs separate", async () => {
+    const handler = route(
+      MODES.map((mode) => ({
+        id: "same",
+        mode,
+        lifecycle: "active",
+        updatedAt: iso(NOW),
+        pinned: mode !== "code",
+      })),
+    );
+    const page = await read(
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), "")),
+    );
+    expect(page.rows.filter((row) => row.pinned).map((row) => row.mode)).toEqual(["chat", "work"]);
+    expect(page.rows.find((row) => row.mode === "code")).not.toHaveProperty("pinned");
   });
 
   it("carries what a pin, a rename or a snooze recorded, and leaves it out of a row that has none", async () => {

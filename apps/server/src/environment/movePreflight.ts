@@ -1,6 +1,6 @@
 import { statfs } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { MovePreflightIssue } from "@octant/contracts/thread-move-requests";
+import type { MovePreflightIssue, MoveRuleFile } from "@octant/contracts/thread-move-requests";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 
@@ -47,6 +47,7 @@ export function movePreflightMessage(
   reason: MovePreflightIssue,
   destination = false,
   upstream?: { readonly ahead: boolean; readonly behind: boolean },
+  rule?: MoveRuleFile,
 ) {
   const where = destination ? "On the destination, " : "On this computer, ";
   switch (reason) {
@@ -69,7 +70,9 @@ export function movePreflightMessage(
       return (
         where +
         (destination
-          ? "choose a clean checkout. Existing working files won’t be overwritten."
+          ? rule
+            ? `commit or stash changes to ${rule} first. Other working files stay as they are.`
+            : "commit or stash changes to .gitignore or .gitattributes first."
           : "only ordinary text edits and selected new text files can move. Review your working files and leave unsupported files here.")
       );
     case "nested":

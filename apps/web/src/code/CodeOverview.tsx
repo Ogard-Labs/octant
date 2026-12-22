@@ -53,6 +53,7 @@ export type CodeOverviewProps =
   | {
       readonly controller: CodeController;
       readonly onOpenThread: (threadId: CodeThreadId) => void;
+      readonly onPinThread?: ((threadId: string, pinned: boolean) => void) | undefined;
       readonly projectId: ProjectId;
       readonly projectName?: string;
       readonly projectRoot?: string;
@@ -402,9 +403,7 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
       onRenameThread={(threadId, title) =>
         void props.controller.renameThread(threadId as CodeThreadId, title)
       }
-      onPinThread={(threadId, pinned) =>
-        void props.controller.pinThread(threadId as CodeThreadId, pinned)
-      }
+      {...(props.onPinThread === undefined ? {} : { onPinThread: props.onPinThread })}
       onOpenThread={props.onOpenThread}
       onRetry={() => setReload((current) => current + 1)}
       {...(props.onNewThread === undefined ? {} : { onNewThread: props.onNewThread })}

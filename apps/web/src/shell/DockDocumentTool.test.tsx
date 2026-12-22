@@ -1,3 +1,4 @@
+import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import DocumentModule from "../dockModules/DocumentModule";
@@ -103,3 +104,58 @@ describe("the dock Document tool", () => {
     ).toBeInTheDocument();
   });
 });
+
+it.each(["work", "code"] as const)(
+  "shows a read-only %s document and hands the exact target to a full tab",
+  async (mode) => {
+    const manifest = buildManifest({ kind: "document", displayName: "draft.docx" });
+    const target = {
+      ...manifest.target,
+      ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),
+    };
+    const chunk = buildChunk({
+      kind: "document",
+      sequence: 0,
+      descriptor: { kind: "document", blockIndex: 0 },
+      payload: { kind: "document", text: "The chosen document" },
+      isFinal: true,
+    });
+    const open = vi
+      .fn()
+      .mockResolvedValueOnce({ kind: "limited-fidelity", manifest: { ...manifest, target } })
+      .mockResolvedValue({ kind: "unauthorized", targetId: target.targetId });
+    const previewClient = {
+      open,
+      readChunks: vi.fn().mockResolvedValue({ kind: "chunks", chunks: [chunk] }),
+      cancel: vi.fn(),
+      text: vi.fn(),
+    };
+    const onOpenPreview = vi.fn();
+    const onOpenFile = vi.fn();
+    const subject = {
+      mode,
+      threadId,
+      projectId: target.projectId,
+      ...(mode === "code" ? { checkoutId } : {}),
+    };
+    render(
+      <DocumentModule
+        subject={subject}
+        previewClient={previewClient as never}
+        localDocuments={[{ target, origin: "Reports" }]}
+        onOpenPreview={onOpenPreview}
+        onOpenFile={onOpenFile}
+      />,
+    );
+    expect(await screen.findByText("The chosen document")).toBeVisible();
+    expect(screen.getByText(/Read only/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
+    expect(onOpenPreview).toHaveBeenCalledWith(target);
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expect(previewClient.text).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+    expect(await screen.findByText(/do not have access/)).toBeVisible();
+    expect(screen.queryByText("The chosen document")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open in tab" })).toBeNull();
+  },
+);

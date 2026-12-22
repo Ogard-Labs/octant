@@ -44,7 +44,7 @@ export type WorkResolutionOutcome =
        * reading that object rather than whatever answers to the name by then.
        * Host identity, never reported to a renderer.
        */
-      readonly sourceIdentity: WorkFileIdentity;
+      readonly sourceIdentity: WorkFileIdentity & { readonly changedAt?: bigint };
     }
   | {
       readonly status: "resolved-for-create";
@@ -76,6 +76,14 @@ export type WorkResolutionOutcome =
  */
 export class WorkResolutionService {
   readonly #filesystem: WorkFilesystemPort;
+  // A live version can also pin the physical file the host just published.
+  // The journal holds the logical identity and digest only. Replay starts
+  // without an inode, which is meaningful only on the current filesystem.
+  readonly #installed = new WeakMap<PreviewSourceVersion, WorkFileIdentity>();
+
+  rememberInstalledFile(version: PreviewSourceVersion, file: WorkFileIdentity): void {
+    this.#installed.set(version, { device: file.device, inode: file.inode });
+  }
 
   constructor(filesystem: WorkFilesystemPort) {
     this.#filesystem = filesystem;
@@ -103,6 +111,12 @@ export class WorkResolutionService {
     if (!contained.isFile) return { status: "unavailable" };
     const resolvedStat = contained.stat;
     const canonicalAbsolute = contained.canonical;
+    const installed = this.#installed.get(input.knownVersion);
+    if (
+      installed &&
+      (installed.device !== resolvedStat.device || installed.inode !== resolvedStat.inode)
+    )
+      return { status: "stale", knownVersion: input.knownVersion };
     const bytes = await readConfinedWorkFile({
       filesystem: this.#filesystem,
       canonicalPath: canonicalAbsolute,
@@ -119,7 +133,11 @@ export class WorkResolutionService {
       absolutePath: canonicalAbsolute,
       relativePath,
       currentSourceVersion,
-      sourceIdentity: { device: resolvedStat.device, inode: resolvedStat.inode },
+      sourceIdentity: {
+        device: resolvedStat.device,
+        inode: resolvedStat.inode,
+        ...(resolvedStat.changedAt === undefined ? {} : { changedAt: resolvedStat.changedAt }),
+      },
     };
   }
 

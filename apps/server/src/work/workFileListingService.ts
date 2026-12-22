@@ -8,6 +8,7 @@ import {
   type WorkFileListingResult,
   type WorkFilePrintedPathResult,
   type WorkThreadId,
+  type WorkProject,
 } from "@octant/contracts";
 import type { PreviewHostId } from "@octant/contracts/previews";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -37,6 +38,7 @@ function isHiddenName(name: string): boolean {
 export interface WorkFileListingRequest {
   readonly threadId: WorkThreadId;
   readonly projectId: ProjectId;
+  readonly project?: WorkProject;
   /** Canonical host path of the folder this thread's Project is bound to. */
   readonly rootPath: string;
   /**
@@ -74,7 +76,11 @@ export interface WorkFileListingServiceOptions {
    */
   readonly previewRefs?: {
     readonly hostId: PreviewHostId;
-    mint(projectId: ProjectId, relativePath: string): WorkFilePreviewTarget;
+    mint(
+      projectId: ProjectId,
+      relativePath: string,
+      project?: WorkProject,
+    ): WorkFilePreviewTarget | undefined;
   };
   readonly clock?: () => string;
   readonly maxEntries?: number;
@@ -138,6 +144,7 @@ export class WorkFileListingService {
    */
   async resolvePrinted(request: {
     readonly projectId: ProjectId;
+    readonly project?: WorkProject;
     /** Canonical host path of the folder the Project is bound to. */
     readonly rootPath: string;
     /**
@@ -163,7 +170,8 @@ export class WorkFileListingService {
       return { status: "refused", reason: "missing" };
     }
     const path = relative(request.rootPath, contained.canonical).split(sep).join("/");
-    const preview = this.#previewRefs.mint(request.projectId, path);
+    const preview = this.#previewRefs.mint(request.projectId, path, request.project);
+    if (preview === undefined) return { status: "refused", reason: "no-preview" };
     return {
       status: "resolved",
       path,
@@ -317,7 +325,7 @@ export class WorkFileListingService {
         const childName = named(current.prefix, childRelative);
         const artifact = artifacts.get(childName);
         const authored = artifact !== undefined || writtenByTurns.has(childName);
-        const preview = this.#previewRefs?.mint(request.projectId, childName);
+        const preview = this.#previewRefs?.mint(request.projectId, childName, request.project);
         entries.push({
           kind: "file",
           path: childName,

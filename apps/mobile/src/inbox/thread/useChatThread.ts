@@ -30,6 +30,7 @@ import { runChatEventLoop } from "./chatEventLoop";
 import { modelOptionForThread } from "./pendingAttachments";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
+import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
 
 export interface ChatModelChoice {
@@ -60,19 +61,26 @@ export function useChatThread(
   >();
   // The reset effect runs after render. Another computer can have the same
   // thread ID without sharing either this history or its Tools off choice.
-  const view =
+  const liveView =
     loaded !== undefined &&
     loaded.identity === identity &&
     String(loaded.view.thread.id) === threadId
       ? loaded.view
       : undefined;
+  const [liveHasEarlier, setHasEarlierState] = useState(false);
+  const recent = useRecentThread(
+    input,
+    liveView && { mode: "chat", view: liveView, hasEarlier: liveHasEarlier },
+  );
+  const held = recent?.mode === "chat" ? recent : undefined;
+  const view = liveView ?? held?.view;
+  const hasEarlier = held?.hasEarlier ?? liveHasEarlier;
   const toolsOff = input.toolsOff === true || view?.thread.toolsOff === true;
   const viewRef = useRef(view);
   viewRef.current = view;
   // Whether the thread holds turns before the oldest one on the phone, and how
   // a Load earlier is going. A host without the window read answers the whole
   // thread, which has none.
-  const [hasEarlier, setHasEarlierState] = useState(false);
   const hasEarlierRef = useRef(hasEarlier);
   hasEarlierRef.current = hasEarlier;
   // Set at once, like the view, so a read that lands before the next render
@@ -117,14 +125,14 @@ export function useChatThread(
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("chat", {
     ...input,
-    target: toolsOff || !view ? undefined : target,
+    target: toolsOff || !liveView ? undefined : target,
   });
   const pendingAttachments = attachments.pending;
   const [modelOptionId, setModelOptionIdState] = useState<string | undefined>();
   // The person's own choice of the model's settings; absent, the thread's own apply.
   const [chosenValues, setChosenValues] = useState<ProviderModelOptionValues | undefined>();
   const [reconnecting, setReconnecting] = useState(false);
-  const hasView = view !== undefined;
+  const hasView = liveView !== undefined;
 
   const activeAttempt = view === undefined ? undefined : latestActiveChatAttempt(view);
   const retryableAttempt = view === undefined ? undefined : latestRetryableChatAttempt(view);
@@ -132,7 +140,7 @@ export function useChatThread(
 
   useEffect(() => {
     setLoaded(undefined);
-    setHasEarlier(false);
+    setHasEarlier(held?.hasEarlier ?? false);
     setEarlier("idle");
     setPendingPrompt(undefined);
     setPendingFailure(undefined);
@@ -186,7 +194,7 @@ export function useChatThread(
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
         return;
       }
-      await runLoad({
+      const result = await runLoad({
         guard,
         identity,
         quiet: options?.quiet === true,
@@ -196,6 +204,7 @@ export function useChatThread(
         onLoaded: applyTail,
         onFailed: () => undefined,
       });
+      if (result === "failed") return "failed" as const;
     },
     [applyTail, enabled, guard, identity, readTail, threadId, transport, ui],
   );
@@ -229,6 +238,7 @@ export function useChatThread(
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (
       toolsOff ||
+      held !== undefined ||
       !enabled ||
       transport === undefined ||
       view === undefined ||
@@ -253,7 +263,7 @@ export function useChatThread(
   // The model and settings the person chose that the thread does not run yet:
   // they go with the next message sent, never with one that waits in the queue.
   const chosenChange = (() => {
-    if (toolsOff || view === undefined) return undefined;
+    if (toolsOff || held || view === undefined) return undefined;
     const decoded =
       modelOptionId === undefined ? undefined : decodeMobileModelOptionId(modelOptionId);
     const needsChange =
@@ -444,7 +454,7 @@ export function useChatThread(
     undefined,
   );
   useEffect(() => {
-    if (focusTurnId === undefined || view === undefined || !hasEarlier) return;
+    if (!hasView || focusTurnId === undefined || view === undefined || !hasEarlier) return;
     if (earlier !== "idle") return;
     if (view.turns.some((turn) => String(turn.id) === focusTurnId)) {
       focusPagedAtRef.current = undefined;
@@ -455,7 +465,7 @@ export function useChatThread(
     if (pagedAt !== undefined && pagedAt.key === key && view.turns.length <= pagedAt.held) return;
     focusPagedAtRef.current = { key, held: view.turns.length };
     void loadEarlierRef.current();
-  }, [earlier, focusTurnId, hasEarlier, threadId, view]);
+  }, [earlier, focusTurnId, hasEarlier, hasView, threadId, view]);
 
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;
@@ -471,6 +481,7 @@ export function useChatThread(
 
   return {
     view,
+    fromMemory: held !== undefined,
     activeAttempt,
     retryableAttempt,
     usageLimitedAttempt,

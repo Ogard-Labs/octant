@@ -1,4 +1,5 @@
-import { memo, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
+import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
 import * as Clipboard from "expo-clipboard";
 import { Alert, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
@@ -114,6 +115,7 @@ export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyl
 function Reply(props: MessageBlocksProps) {
   const { colors } = useTheme();
   const whileHere = useWhileHere();
+  const disabled = useContext(MessageActionsDisabledContext);
   const openCitedFile = props.onOpenCitedFile;
   const citesFiles = openCitedFile !== undefined;
   const segments = useMemo(
@@ -142,7 +144,7 @@ function Reply(props: MessageBlocksProps) {
         ) : (
           <EnrichedMarkdownText
             allowFontScaling={Platform.OS !== "ios"}
-            enableBlockContextMenu
+            enableBlockContextMenu={!disabled}
             // A long press would load the page to preview it.
             enableLinkPreview={false}
             enableTaskListItemToggle={false}
@@ -150,11 +152,15 @@ function Reply(props: MessageBlocksProps) {
             key={index}
             markdown={segment.markdown}
             markdownStyle={markdownStyle}
-            onLinkLongPress={({ url }) => offerLink(url, whileHere)}
-            onLinkPress={({ url }) => pressLink(url)}
+            onLinkLongPress={({ url }) => {
+              if (!disabled) offerLink(url, whileHere);
+            }}
+            onLinkPress={({ url }) => {
+              if (!disabled) pressLink(url);
+            }}
             // The parser is given no picture; this is what it would be answered.
             resolveImageSource={() => ({ uri: "" })}
-            selectable
+            selectable={!disabled}
           />
         ),
       )}

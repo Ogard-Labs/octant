@@ -2438,12 +2438,13 @@ describe("WorkspaceView preview tab", () => {
       displayName: "report.pdf",
     } as WorkspaceTab;
     const base = propsFor(previewTab);
+    const open = vi.fn(async () => ({ kind: "unauthorized" }));
     const previewClient = {
-      open: vi.fn(async () => ({ kind: "unauthorized" })),
+      open,
       readChunks: vi.fn(async () => ({ kind: "chunks", chunks: [] })),
       cancel: vi.fn(async () => undefined),
     } as never;
-    render(<WorkspaceView {...base} previewClient={previewClient} />);
+    const { rerender } = render(<WorkspaceView {...base} previewClient={previewClient} />);
     // The preview shell renders the display name as the section heading.
     expect(await screen.findByRole("heading", { name: "report.pdf" })).toBeVisible();
     // An unauthorized outcome surfaces an honest access message, never a
@@ -2451,6 +2452,14 @@ describe("WorkspaceView preview tab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "You do not have access to this preview.",
     );
+    const project = {
+      ...codeProject("active"),
+      type: "work",
+      id: decodeProjectId("00000000-0000-4000-8000-000000000899"),
+      bindingRevisionId: "00000000-0000-4000-8000-000000000003",
+    } as ProjectSummary;
+    rerender(<WorkspaceView {...base} projects={[project]} previewClient={previewClient} />);
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
   });
 });
 

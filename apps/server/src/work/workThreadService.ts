@@ -95,6 +95,7 @@ import {
 import type { PermissionMode } from "@octant/contracts/providers";
 import {
   assertProviderAllowedByProjectPolicy,
+  defaultShellSettings,
   decideProviderAccountMove,
   decideUsageLimitHandoff,
   decideUsageLimitHandoffSetting,
@@ -209,6 +210,9 @@ export interface WorkThreadServiceDependencies {
       readonly state: string;
       readonly integrity: string;
     };
+    readonly readShellSettings: () =>
+      | { readonly settings: { readonly workEnabled: boolean } }
+      | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     readonly readProviderInstance: (
       instanceId: WorkThread["providerInstanceId"],
@@ -1732,6 +1736,19 @@ export class WorkThreadService {
       if (current.version !== command.expectedVersion) {
         throw this.#failure("stale", "Work thread changed; reload and retry.");
       }
+      if (command.kind === "pin-work-thread") {
+        // Server Projects do not pass through the local Work Project list.
+        const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
+        if (!settings.workEnabled) throw this.#failure("unavailable", "Work mode is disabled.");
+        if (current.lifecycle === "deleting")
+          throw this.#failure("invalid", "Work thread is being deleted.");
+        if (
+          this.#moveHeld?.(current.id) ||
+          (onServer && !this.#serverProjects?.holdsThread(current))
+        ) {
+          throw this.#failure("stale", "Work thread moved; reload and retry.");
+        }
+      }
       if (command.kind === "confirm-work-thread-completion") {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active Work thread can confirm completion.");
@@ -2305,8 +2322,6 @@ export class WorkThreadService {
             }
           : command.kind === "pin-work-thread"
             ? {
-                // A pin adds no refusal of its own: the thread was found, the
-                // window may use its Project and the version is the one sent.
                 ...withThreadPin(current, command.pinned),
                 ...quietUpdate(current, updatedAt),
                 version: command.expectedVersion + 1,

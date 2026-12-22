@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   readdirSync,
+  renameSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -134,43 +135,121 @@ describe("the folder export destination", () => {
       receipt: { kind: "path", path: join(folder, "Launch plan.md") },
     });
     expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe(output.body);
-    // The write is temp-plus-rename, so the folder holds the export and nothing
+    // The write is temp-plus-link, so the folder holds the export and nothing
     // else — no half-written document and no leftover temporary file.
     expect(readdirSync(folder)).toEqual(["Launch plan.md"]);
   });
 
-  it("names the file it would write and whether one is already there", async () => {
+  it.each([
+    "Google Drive",
+    "OneDrive",
+    "kDrive",
+    "Jottacloud Sync",
+    "Dropbox",
+    "Nextcloud",
+    "iCloud Drive",
+  ])(
+    "saves through a custom %s folder without requiring an account or a standard path",
+    async (label) => {
+      const folder = join(privateFolder(), "Custom mount", label, "Team", "Reports");
+      mkdirSync(folder, { recursive: true });
+      const target = folderTarget(() => ({ kind: "ready", folder }));
+      const output = document({ format: "html", body: "<h1>Team report</h1>" });
+      const delivery = await target.exportDocument(output, target.describeDestination(output));
+      const path = join(folder, "Launch plan.html");
+      expect(delivery).toEqual({ kind: "receipt", receipt: { kind: "path", path } });
+      expect(readFileSync(path, "utf8")).toBe(output.body);
+    },
+  );
+
+  it("approves a numbered copy beside existing files, placeholders and dangling links", async () => {
     const folder = privateFolder();
     const target = folderTarget(() => ({ kind: "ready", folder }));
-
-    expect(target.describeDestination?.(document({}))).toEqual({
-      path: join(folder, "Launch plan.md"),
+    writeFileSync(join(folder, "Launch plan.md"), "original");
+    writeFileSync(join(folder, ".Launch plan (2).md.icloud"), "placeholder");
+    symlinkSync(join(folder, "gone"), join(folder, "Launch plan (3).md"));
+    const output = document({});
+    const described = target.describeDestination(output);
+    expect(described).toMatchObject({
+      path: join(folder, "Launch plan (4).md"),
       replacesExisting: false,
     });
-
-    writeFileSync(join(folder, "Launch plan.md"), "older", "utf8");
-    expect(target.describeDestination?.(document({}))).toEqual({
-      path: join(folder, "Launch plan.md"),
-      replacesExisting: true,
+    expect(await target.exportDocument(output, described)).toMatchObject({
+      kind: "receipt",
+      receipt: { path: described?.path },
     });
+    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe("original");
+    expect(readFileSync(join(folder, "Launch plan (4).md"), "utf8")).toBe(output.body);
   });
 
-  it("replaces an existing file when the approved destination named it", async () => {
+  it("does not replace an existing file even with an old replacement confirmation", async () => {
     const folder = privateFolder();
     const target = folderTarget(() => ({ kind: "ready", folder }));
-    writeFileSync(join(folder, "Launch plan.md"), "older", "utf8");
-    const output = document({ body: "# Launch plan\n\nSecond cut\n" });
+    const path = join(folder, "Launch plan.md");
+    writeFileSync(path, "kept");
+    const result = await target.exportDocument(document({}), { path, replacesExisting: true });
+    expect(result.kind).toBe("refused");
+    expect(readFileSync(path, "utf8")).toBe("kept");
+  });
 
-    const described = target.describeDestination?.(output);
-    expect(described?.replacesExisting).toBe(true);
-    const delivery = await target.exportDocument(output, described);
-
-    expect(delivery).toEqual({
-      kind: "receipt",
-      receipt: { kind: "path", path: join(folder, "Launch plan.md") },
-    });
-    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe(output.body);
+  it("publishes exclusively when two approvals race for the same free name", async () => {
+    const folder = privateFolder();
+    const target = folderTarget(() => ({ kind: "ready", folder }));
+    const first = document({ body: "one" });
+    const second = document({ body: "two" });
+    const results = await Promise.all([
+      target.exportDocument(first, target.describeDestination(first)),
+      target.exportDocument(second, target.describeDestination(second)),
+    ]);
+    expect(results.map((result) => result.kind).sort()).toEqual(["receipt", "refused"]);
     expect(readdirSync(folder)).toEqual(["Launch plan.md"]);
+    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe(
+      results[0]?.kind === "receipt" ? "one" : "two",
+    );
+  });
+
+  it("leaves a substituted temporary file alone and never publishes it", async () => {
+    const folder = privateFolder();
+    const port = createCanvasExportFilePort(async () => 0);
+    let checks = 0;
+    const replaced = join(folder, ".octant-export-first.tmp");
+    const stillApproved = () => {
+      checks += 1;
+      if (checks === 2) {
+        renameSync(replaced, join(folder, "moved"));
+        writeFileSync(replaced, "someone else's file");
+      }
+      return true;
+    };
+    await expect(
+      port.writeAtomically(folder, "report.md", "approved", "first", stillApproved),
+    ).rejects.toThrow();
+    expect(readFileSync(replaced, "utf8")).toBe("someone else's file");
+    expect(readdirSync(folder)).not.toContain("report.md");
+  });
+
+  it("refuses a dataless folder before creating anything", async () => {
+    const folder = privateFolder();
+    const target = createFolderExportTarget({
+      availability: () => ({ kind: "ready", folder }),
+      files: createCanvasExportFilePort(async () => 0x40000000),
+      newTempId: randomUUID,
+    });
+    expect(await target.exportDocument(document({}))).toMatchObject({ kind: "refused" });
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("refuses a different directory mounted at the approved path", async () => {
+    const parent = privateFolder();
+    const folder = join(parent, "Delivery");
+    mkdirSync(folder);
+    const target = folderTarget(() => ({ kind: "ready", folder }));
+    const output = document({});
+    const approved = target.describeDestination(output);
+    renameSync(folder, join(parent, "Original"));
+    mkdirSync(folder);
+    expect(await target.exportDocument(output, approved)).toMatchObject({ kind: "refused" });
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("writes a numbered copy when an existing name was never confirmed", async () => {
@@ -221,67 +300,28 @@ describe("the folder export destination", () => {
     expect(statSync(join(folder, "etc passwd.md")).isFile()).toBe(true);
   });
 
-  it("writes beside a file that appeared after the card said none was there", async () => {
-    const folder = privateFolder();
-    const target = folderTarget(() => ({ kind: "ready", folder }));
-    const output = document({});
-
-    // The card named this file and said it would be written new, so approving
-    // it is not a confirmation to replace anything. A file that appears at the
-    // name before the approval is answered was never named to the person.
-    const described = target.describeDestination?.(output);
-    expect(described).toEqual({ path: join(folder, "Launch plan.md"), replacesExisting: false });
-    writeFileSync(join(folder, "Launch plan.md"), "what the person kept", "utf8");
-
-    const delivery = await target.exportDocument(output, described);
-
-    expect(delivery).toMatchObject({ kind: "receipt" });
-    expect(readFileSync(join(folder, "Launch plan.md"), "utf8")).toBe("what the person kept");
-    expect(readFileSync(join(folder, "Launch plan (2).md"), "utf8")).toBe(output.body);
-  });
-
-  it("names each existing picture file the card would replace and no other", () => {
-    const folder = privateFolder();
-    const target = folderTarget(() => ({ kind: "ready", folder }));
-    writeFileSync(join(folder, "b.png"), "old b", "utf8");
-
-    expect(target.describeDestination?.(slides(["a.png", "b.png", "c.png"]))).toEqual({
-      path: join(folder, "a.png"),
-      replacesExisting: false,
-      alsoReplaces: [join(folder, "b.png")],
-    });
-  });
-
-  it("replaces exactly the picture files the card named and copies beside any other", async () => {
+  it("numbers every occupied picture and keeps all of the originals", async () => {
     const folder = privateFolder();
     const target = folderTarget(() => ({ kind: "ready", folder }));
     const output = slides(["a.png", "b.png", "c.png"]);
-    writeFileSync(join(folder, "b.png"), "old b", "utf8");
-    const described = target.describeDestination?.(output);
-    // c.png appears after the card was built, so the card never named it.
-    writeFileSync(join(folder, "c.png"), "kept c", "utf8");
-
-    const delivery = await target.exportDocument(output, described);
-
-    expect(delivery).toMatchObject({ kind: "receipt" });
-    expect(readFileSync(join(folder, "a.png"), "utf8")).toBe("new a.png");
-    expect(readFileSync(join(folder, "b.png"), "utf8")).toBe("new b.png");
-    expect(readFileSync(join(folder, "c.png"), "utf8")).toBe("kept c");
-    expect(readFileSync(join(folder, "c (2).png"), "utf8")).toBe("new c.png");
+    writeFileSync(join(folder, "b.png"), "old b");
+    const described = target.describeDestination(output);
+    expect(described).toMatchObject({ path: join(folder, "a.png"), replacesExisting: false });
+    expect(described?.alsoReplaces).toBeUndefined();
+    expect(await target.exportDocument(output, described)).toMatchObject({ kind: "receipt" });
+    expect(readFileSync(join(folder, "b.png"), "utf8")).toBe("old b");
+    expect(readFileSync(join(folder, "b (2).png"), "utf8")).toBe("new b.png");
   });
 
-  it("does not let a card that named a new first picture replace a later file", async () => {
+  it("asks for a new review if any approved picture name is taken before saving", async () => {
     const folder = privateFolder();
     const target = folderTarget(() => ({ kind: "ready", folder }));
     const output = slides(["a.png", "b.png"]);
-    const described = target.describeDestination?.(output);
-    expect(described?.replacesExisting).toBe(false);
-    writeFileSync(join(folder, "b.png"), "kept b", "utf8");
-
-    await target.exportDocument(output, described);
-
+    const described = target.describeDestination(output);
+    writeFileSync(join(folder, "b.png"), "kept b");
+    expect(await target.exportDocument(output, described)).toMatchObject({ kind: "refused" });
+    expect(readdirSync(folder)).toEqual(["b.png"]);
     expect(readFileSync(join(folder, "b.png"), "utf8")).toBe("kept b");
-    expect(readFileSync(join(folder, "b (2).png"), "utf8")).toBe("new b.png");
   });
 
   it("refuses to write into a folder the approval card never named", async () => {

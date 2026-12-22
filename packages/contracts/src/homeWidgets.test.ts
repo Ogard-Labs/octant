@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { decodeHomeCustomWidget, decodeHomeCustomWidgets } from "./homeWidgets";
+import {
+  decodeHomeCustomWidget,
+  decodeHomeCustomWidgets,
+  HOME_WIDGET_READ_DESCRIPTIONS,
+} from "./homeWidgets";
 import { HomeCardCustomization } from "./shell";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
@@ -9,6 +13,11 @@ const CANVAS_ID = "11111111-1111-4111-8111-111111111111";
 const decodeHomeCards = Schema.decodeUnknownSync(HomeCardCustomization, STRICT_DECODE_OPTIONS);
 
 describe("Home personal widgets contract", () => {
+  it("describes Pinned threads across all thread kinds", () => {
+    expect(HOME_WIDGET_READ_DESCRIPTIONS["pinned-threads"].summary).toBe(
+      "Active threads pinned to the sidebar",
+    );
+  });
   it("decodes custom read and pinned Canvas block widgets cleanly", () => {
     const readWidget = decodeHomeCustomWidget({
       id: "custom:my-prs",

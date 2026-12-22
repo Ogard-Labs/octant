@@ -28,6 +28,7 @@ export interface WorkFilesystemFixture extends WorkFilesystemPort {
 
 interface FileNode {
   bytes: Uint8Array;
+  changedAt: bigint;
   readonly inode: string;
 }
 
@@ -36,6 +37,7 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
   const dirs = new Set<string>([root]);
   const dirInodes = new Map<string, string>();
   const symlinks = new Map<string, string>();
+  let changedAt = 0n;
   let nextInode = 0;
   const mintInode = (): string => {
     nextInode += 1;
@@ -55,10 +57,13 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
       size: node.bytes.byteLength,
       device: "1",
       inode: node.inode,
+      changedAt: node.changedAt,
     }),
     write: async (bytes) => {
       node.bytes = bytes;
+      node.changedAt = ++changedAt;
     },
+    sync: async () => {},
     close: async () => {},
   });
   const childPath = (parent: string, name: string): string => {
@@ -112,7 +117,11 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
         if (symlinks.has(child)) throw new Error(`ELOOP ${child}`);
         if (options.exclusiveCreate) {
           if (files.has(child) || dirs.has(child)) throw new Error(`EEXIST ${child}`);
-          const node: FileNode = { bytes: new Uint8Array(), inode: mintInode() };
+          const node: FileNode = {
+            bytes: new Uint8Array(),
+            inode: mintInode(),
+            changedAt: ++changedAt,
+          };
           files.set(child, node);
           return writeHandle(node);
         }
@@ -154,11 +163,59 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
         size: node.bytes.byteLength,
         device: "1",
         inode: node.inode,
+        changedAt: node.changedAt,
+        links: [...files.values()].filter((file) => file === node).length,
+        mode: 0o600,
+        uid: 1,
+        gid: 1,
       };
     }
     throw new Error(`no entry at ${path}`);
   };
+  const check = (
+    path: string,
+    revision: { readonly inode: string; readonly device: string; readonly changedAt: bigint },
+    links: number,
+  ) => {
+    const file = files.get(path);
+    if (
+      file === undefined ||
+      file.inode !== revision.inode ||
+      revision.device !== "1" ||
+      file.changedAt !== revision.changedAt ||
+      statFor(path).links !== links
+    )
+      throw new Error("File changed");
+    return file;
+  };
   return {
+    currentDirectoryIdentity: (path) =>
+      dirs.has(path) && !symlinks.has(path)
+        ? { canonicalPath: path, device: "1", inode: inodeForDir(path) }
+        : undefined,
+    publishFile: async ({ directory, root, from, to, staged, expected, current }) => {
+      if (!current() || statFor(directory).inode !== root.inode)
+        throw new Error("Directory changed");
+      const source = childPath(directory, from);
+      const target = childPath(directory, to);
+      const file = check(source, staged, 1);
+      if (expected !== undefined) {
+        check(target, expected, 1);
+        files.delete(source);
+      } else if (files.has(target) || dirs.has(target) || symlinks.has(target)) {
+        throw new Error("EEXIST");
+      }
+      file.changedAt = ++changedAt;
+      files.set(target, file);
+    },
+    removeRevision: async ({ directory, root, name, expected, links, current }) => {
+      if (!current() || statFor(directory).inode !== root.inode)
+        throw new Error("Directory changed");
+      const path = childPath(directory, name);
+      const file = check(path, expected, links);
+      files.delete(path);
+      file.changedAt = ++changedAt;
+    },
     realpath,
     lstat: async (path) => statFor(path),
     // `stat`, `readFile`, and `writeFile` follow a symlink the way the host's do;
@@ -183,6 +240,7 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
           size: opened.bytes.byteLength,
           device: "1",
           inode: opened.inode,
+          changedAt: opened.changedAt,
         }),
         read: async (maximumBytes) => opened.bytes.slice(0, Math.max(0, maximumBytes)),
         close: async () => {},
@@ -194,7 +252,11 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
       if (!dirs.has(dir)) throw new Error(`missing dir ${dir}`);
       if (options.exclusiveCreate) {
         if (files.has(path) || dirs.has(path)) throw new Error(`EEXIST ${path}`);
-        const node: FileNode = { bytes: new Uint8Array(), inode: mintInode() };
+        const node: FileNode = {
+          bytes: new Uint8Array(),
+          inode: mintInode(),
+          changedAt: ++changedAt,
+        };
         files.set(path, node);
         return writeHandle(node);
       }
@@ -219,8 +281,12 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
       const dir = target.split("/").slice(0, -1).join("/") || "/";
       if (!dirs.has(dir)) throw new Error(`missing dir ${dir}`);
       const existing = files.get(target);
-      if (existing === undefined) files.set(target, { bytes, inode: mintInode() });
-      else existing.bytes = bytes;
+      if (existing === undefined)
+        files.set(target, { bytes, inode: mintInode(), changedAt: ++changedAt });
+      else {
+        existing.bytes = bytes;
+        existing.changedAt = ++changedAt;
+      }
     },
     mkdir: async (path) => {
       dirs.add(path);
@@ -242,7 +308,7 @@ export function workFilesystemFixture(root = "/work"): WorkFilesystemFixture {
     },
     putFile: (path, bytes) => {
       symlinks.delete(path);
-      files.set(path, { bytes, inode: mintInode() });
+      files.set(path, { bytes, inode: mintInode(), changedAt: ++changedAt });
     },
   };
 }

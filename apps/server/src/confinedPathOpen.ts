@@ -1,5 +1,12 @@
 import { execFile } from "node:child_process";
-import { closeSync, openSync, readlinkSync, lstatSync, type BigIntStats } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readlinkSync,
+  lstatSync,
+  unlinkSync,
+  type BigIntStats,
+} from "node:fs";
 import { constants, link, open, readlink, rename, unlink, type FileHandle } from "node:fs/promises";
 
 const darwinNoFollowAny = 0x20000000;
@@ -272,14 +279,69 @@ function matchesEntry(stat: BigIntStats, identity: EntryIdentity): boolean {
   return String(stat.dev) === identity.device && String(stat.ino) === identity.inode;
 }
 
-function matchesRevision(path: string, revision: ConfinedFileRevision): boolean {
+function matchesRevision(path: string, revision: ConfinedFileRevision, links = 1): boolean {
   const stat = lstatSync(path, { bigint: true });
   return (
     stat.isFile() &&
-    stat.nlink === 1n &&
+    stat.nlink === BigInt(links) &&
     matchesEntry(stat, revision) &&
     stat.ctimeNs === revision.changedAt
   );
+}
+
+function revisionSignature(file: ConfinedFileRevision, links = 1): string {
+  const seconds = file.changedAt / 1_000_000_000n;
+  const nanos = String(file.changedAt % 1_000_000_000n).padStart(9, "0");
+  return `${file.device}:${file.inode}:${seconds}.${nanos}:${links}`;
+}
+
+/** Only remove the name while it still denotes the file we installed or linked. */
+export async function removeConfinedFileRevision(input: {
+  readonly directory: string;
+  readonly root: EntryIdentity;
+  readonly name: string;
+  readonly expected: ConfinedFileRevision;
+  readonly links: 1 | 2;
+  readonly current: () => boolean;
+}): Promise<void> {
+  const { directory, root, name, expected, links, current } = input;
+  if (!isEntryName(name)) throw new Error("Invalid confined entry.");
+  if (process.platform === "darwin") {
+    if (!current()) throw new Error("The confined directory is unavailable.");
+    await new Promise<void>((resolve, reject) =>
+      execFile(
+        "/bin/sh",
+        [
+          "-c",
+          '[ "$(/bin/pwd -P)" = "$1" ] && ' +
+            '[ "$(/usr/bin/stat -f "%d:%i" .)" = "$2" ] && ' +
+            '[ "$(/usr/bin/stat -f "%d:%i:%Fc:%l" -- "$3")" = "$4" ] || exit 1; ' +
+            'exec /bin/rm -- "$3"',
+          "octant-confined-remove-revision",
+          directory,
+          `${root.device}:${root.inode}`,
+          name,
+          revisionSignature(expected, links),
+        ],
+        { cwd: directory, env: {} },
+        (error) => (error === null ? resolve() : reject(error)),
+      ),
+    );
+    return;
+  }
+  const held = await openConfinedPath(directory, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    const path = `/proc/self/fd/${held.fd}/${name}`;
+    if (
+      !matchesEntry(await held.stat({ bigint: true }), root) ||
+      !current() ||
+      !matchesRevision(path, expected, links)
+    )
+      throw new Error("The file to remove changed.");
+    unlinkSync(path);
+  } finally {
+    await held.close().catch(() => undefined);
+  }
 }
 
 /**
@@ -301,11 +363,6 @@ export async function publishConfinedFile(input: {
   const { directory, root, from, to, staged, expected, current } = input;
   if (!isEntryName(from) || !isEntryName(to)) throw new Error("Invalid confined entry.");
   if (process.platform === "darwin") {
-    const signature = (file: ConfinedFileRevision) => {
-      const seconds = file.changedAt / 1_000_000_000n;
-      const nanos = String(file.changedAt % 1_000_000_000n).padStart(9, "0");
-      return `${file.device}:${file.inode}:${seconds}.${nanos}:1`;
-    };
     if (!current()) throw new Error("The confined directory is unavailable.");
     await new Promise<void>((resolve, reject) =>
       execFile(
@@ -322,9 +379,9 @@ export async function publishConfinedFile(input: {
           directory,
           `${root.device}:${root.inode}`,
           from,
-          signature(staged),
+          revisionSignature(staged),
           to,
-          expected === undefined ? "" : signature(expected),
+          expected === undefined ? "" : revisionSignature(expected),
         ],
         { cwd: directory, env: {} },
         (error) => (error === null ? resolve() : reject(error)),

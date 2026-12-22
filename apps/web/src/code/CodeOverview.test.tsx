@@ -543,9 +543,11 @@ describe("CodeOverview", () => {
         return board;
       }),
     } as never;
+    const onPinThread = vi.fn();
     render(
       <CodeOverview
         controller={value}
+        onPinThread={onPinThread}
         errorMessage="The previous Code creation attempt was refused."
         onCreateThread={onCreateThread}
         onOpenThread={onOpenThread}
@@ -595,11 +597,9 @@ describe("CodeOverview", () => {
     const message = screen.getByLabelText("First message");
     fireEvent.change(message, { target: { value: "Keep the draft" } });
     expect(message).toHaveValue("Keep the draft");
-    // Pinning is only offered by this list, so a Project the board has already
-    // projected cards for must still show the control rather than hiding the
-    // command behind an empty-board state nobody reaches twice.
+    // The Project uses the same undoable action as the sidebar.
     fireEvent.click(screen.getByRole("button", { name: "Pin Controller foundation" }));
-    expect(value.pinThread).toHaveBeenCalledWith(ids.thread, true);
+    expect(onPinThread).toHaveBeenCalledWith(ids.thread, true);
     fireEvent.click(screen.getByRole("button", { name: "Controller foundation" }));
     expect(onOpenThread).toHaveBeenCalledWith(ids.thread);
   });
@@ -1383,7 +1383,6 @@ function controller(): CodeController {
     forkThread: vi.fn(async () => undefined),
     mergeForkContext: vi.fn(async () => undefined),
     renameThread: vi.fn(async () => true),
-    pinThread: vi.fn(async () => true),
     setThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinator: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorBounds: vi.fn(async () => ({ status: "ok" as const })),

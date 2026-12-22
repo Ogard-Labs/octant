@@ -320,3 +320,25 @@ describe("PreviewClient transport", () => {
     expect((init.signal as AbortSignal).aborted).toBe(true);
   });
 });
+
+it("exchanges a Code file choice for its opaque host target", async () => {
+  const threadId = "88888888-8888-4888-8888-888888888888" as never;
+  const target = { ...makeTarget(), boundCodeThreadId: threadId, displayName: "report.pdf" };
+  const fetch = makeFetch([() => Response.json(target)]);
+  const client = createPreviewClient({
+    baseUrl: "http://localhost",
+    fetch: fetch as never,
+    windowCapability: "cap",
+  });
+  const choice = {
+    threadId,
+    checkoutId: "44444444-4444-4444-8444-444444444444" as never,
+    projectId,
+    relativePath: "docs/report.pdf" as never,
+  };
+  expect(await client.codeFile?.(choice)).toEqual(target);
+  expect(fetch).toHaveBeenCalledWith(
+    "http://localhost/api/preview/code-file",
+    expect.objectContaining({ method: "POST", body: JSON.stringify(choice) }),
+  );
+});

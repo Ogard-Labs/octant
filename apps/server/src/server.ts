@@ -2782,6 +2782,7 @@ export function startOctantServer(
       workResearchProjection,
       workResearchRoutes,
     } = wireWorkFiles({
+      codeService,
       codeSessionAuthority,
       completeRepoLesson,
       isAuthenticatedPairedDeviceSessionCurrent,

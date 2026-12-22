@@ -466,6 +466,24 @@ describe("FolderBrowseService", () => {
       expect(path).toBe(await realpath(join(home, "beta")));
     });
 
+    it("refuses an export candidate relinked to a different folder inside home", async () => {
+      const { home } = await makeTree();
+      const service = makeService({ homeDir: home });
+      const listed = await service.browse(WINDOW_ID, HOST);
+      const beta = listed.candidates.find((item) => item.displayName === "beta");
+      if (beta === undefined) throw new Error("Expected a listed folder.");
+      await rm(join(home, "beta"), { recursive: true });
+      await symlink(join(home, "alpha"), join(home, "beta"));
+      await expectRefusal(
+        service.resolveCandidate(
+          WINDOW_ID,
+          { ...HOST, candidateId: beta.candidateId },
+          { requireOriginalPath: true },
+        ),
+        "unavailable",
+      );
+    });
+
     it("refuses a stalled link out of the root once its mount recovers", async () => {
       const { home, outside } = await makeTree();
       await symlink(outside, join(home, "escape"));

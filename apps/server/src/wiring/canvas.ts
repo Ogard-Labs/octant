@@ -1348,19 +1348,17 @@ export function wireCanvas(deps: CanvasDependencies) {
           }),
         });
       }),
-    folderFor: (canvasId) => {
+    folderAvailability: (canvasId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
-      if (entry === undefined) return undefined;
+      if (entry === undefined) return { kind: "not-chosen" };
       // A Canvas owned by its thread exports to the host folder, the one
       // chosen for everything without a Project of its own.
       const projectId = entry.currentVersion.definition.provenance.projectId;
-      return canvasExportFolderService.folderFor(
+      return canvasExportFolderService.availabilityFor(
         projectId === null ? undefined : String(projectId),
       );
     },
     files: canvasExportFilePort,
-    home: homedir(),
-    standingOutsideApproval: false,
     newTempId: randomUUID,
     // The gist destination reuses the GitHub connection Octant already has:
     // the same host-managed credential `gh` resolves, and the snapshot the
@@ -1743,7 +1741,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         }),
     canvasExportFolderService,
     resolveFolderCandidate: (windowId, input) =>
-      folderBrowseService.resolveCandidate(windowId, input),
+      folderBrowseService.resolveCandidate(windowId, input, { requireOriginalPath: true }),
     canvasCommentService,
     canvasChoiceAnswerService,
     windowAuthorityStore,

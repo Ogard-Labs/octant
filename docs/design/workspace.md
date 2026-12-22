@@ -1171,8 +1171,9 @@ was. The host admits a pin as it admits that mode's Archive (the
 mode is on, the thread is one the window may use, in a Project it may use,
 at the version the client last saw) and only then journals the thread update;
 a Code Project's conversation refuses it with its other lifecycle commands. A
-pin adds no refusal of its own: a thread that runs, waits on the person, is
-marked Done or sits in the Archive can be pinned and unpinned.
+person can pin or unpin a thread that runs, waits on the person, is marked
+Done or sits in the Archive. [Agent actions](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)
+can change pins only on active Work and Code threads.
 
 For both a manual snooze and a usage-limit snooze, record the last conversation
 activity as `snooze.lastActivityAt` using the same activity time as the inactivity
@@ -1596,8 +1597,19 @@ thread had been pinned (since Settle clears the pin); any refused step stops
 there. Undoing a wake restores an indefinite snooze or a time still ahead.
 If the time has passed, the thread stays awake and the notice says so.
 A newer change replaces the notice.
-Settle on a pinned thread clears its pin, so Undo of a Settle puts the pin back
-after the reopen. Archive is undone by Restore, the same lifecycle command with
+
+Pin and Unpin take effect in one action from a row or a Project page.
+The confirmation explains that a pinned thread won’t settle from inactivity.
+Undo uses the original computer, mode and thread ID, the previous pin and
+the version the host returned. A batch takes back only pins that changed.
+Undo of a Settle reopens at the Settle version and restores a previous pin
+at the returned reopen version. Undo of Mark done or Reopen also restores a
+previous pin if the host dropped it. Each step uses the version returned by
+the preceding step. Never substitute a newer version. A refusal
+or lost access stops that thread's Undo. Refresh the list and say what
+succeeded if only the reopen went through.
+
+Archive is undone by Restore, the same lifecycle command with
 `active` (maintainer request, 2026-12-19), and Restore by Archive; an archived
 Work task that was marked Done is marked Done again after its Restore. Archive
 leaves the pin on the record, so Undo needs no pin of its own, and a Code
@@ -1784,6 +1796,25 @@ restores it. File and artifact previews are host-authorized and read-only: the
 renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
+
+In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
+`.pdf` file in Files or following a citation the host places in the same
+authorized folders opens **Document** beside the conversation. **Open in tab**
+uses the same opaque target in a workspace preview. Each view is read-only
+and uses the existing bounded viewers, fidelity notices and permitted native
+handoffs. The host checks content independently of the file extension.
+Opening a file creates no output, Canvas, conversion or external request.
+
+A Work listing or citation binds the reference to the exact approved folder
+addition and the file within it. For Code, `POST /api/preview/code-file`
+accepts a local window's choice only for its active Project, thread and
+checkout. The host uses the same checkout read checks as Files. The token
+also binds the window, checkout root identity and applicable folder addition.
+A matching visible Code preview tab can stand in for its own thread when it
+replaces the conversation. Recheck authority and confinement for each read
+and handoff. Removing and adding the same folder again, rebinding or switching
+checkout cannot silently redirect a reference. Server Projects, paired clients
+and paths outside the approved roots gain no access through this flow.
 
 **Refresh** reopens an open file preview through the host and reads each
 batch against the returned version. Only the same tab, mode, client, host,
@@ -2082,8 +2113,9 @@ already in a tab needs no repeated line.
 With no file open the editor's place holds one quiet centred line. The tree
 toggle used to stand in a row of the editor's column, and in a pane under 480px
 that column collapsed to the toggle's 40px and stood as an empty gutter left of
-the tree (measured 2026-11-15). A single click on a tree row previews
-the file in the one italic tab that the next single click replaces; a double
+the tree (measured 2026-11-15). Local Office and PDF choices open in Document
+and leave editor tabs intact. For other files a single click on a tree row
+previews the file in the one italic tab that the next single click replaces; a double
 click on the row or the tab, or an edit, keeps the tab. In a tool narrower than
 480px the tree and the editor take turns: the tree fills the pane, and choosing a file closes it. The editor draws no eyebrow and no
 rows of text buttons: Save (only while the buffer is dirty) and Open externally
@@ -2202,7 +2234,46 @@ recording a revision. This protects formatting, formulas, notes and other
 content absent from the decoded text. A rename or supported same-format
 identity transform keeps the file bytes. Converting to Markdown, CSV or a
 Markdown deck remains a separate, explicitly approved lossy operation.
-This check leaves ordinary Office files and Canvas delivery unchanged.
+A new package must pass the same round trip before creation. These checks
+apply to the legacy Work mutation route. Ordinary Office files, provider
+writes and Canvas delivery keep their own paths.
+
+The host binds these saves to the recorded host, Project, folder addition,
+relative path, journal sequence, byte count and digest. A create for a thread
+requires an active thread in that Project, outside Plan and without a Done
+mark. The host rechecks the window, placement and physical root during the
+operation. Saves to the same existing path run in order. A live version also
+pins the device and inode installed by the host. After replay, the host uses
+the recorded binding and content to identify the file and pins its physical
+identity for the operation. The journal does not record inodes, so it cannot
+distinguish an identical copy put in place before that first resolution.
+
+To protect other files and avoid partial packages even with Strict off,
+the host refuses redirected paths, multiply linked sources, stale revisions
+and replacements it cannot prove writable. It writes a sibling file
+exclusively, flushes it and verifies its bytes before publication. Creation
+and rename install a new name exclusively, even if the existing file has
+identical bytes. A rename links the original file, verifies the link and
+removes the old name. A revision checks the source again and uses a guarded
+atomic replacement inside the [proved directory](code-worktrees.md#host-reads-of-a-bound-root).
+There is no fallback to truncation. The host checks the resulting file
+before appending the journal frame. The same checks apply to a new file
+produced by a legacy Work conversion or export from an Office source, even
+when the output is plain text. Matching bytes alone cannot prove an existing
+destination belongs to a previous attempt. A same-path export leaves the
+original bytes in place.
+
+Cancellation or a failed append can undo only that installation while its
+identity, content and authority still match. If the journal reports a commit
+whose returned event fails validation, the host leaves the file in place
+without applying an unverified event. An uncertain result tells the person
+to check the file before retrying. Cleanup after a conversion or deletion
+leaves a changed Office source in place.
+
+The final filesystem comparison and rename or removal are separate system
+operations. Another program can still race in that interval. An abrupt exit
+can leave a temporary file, both names of a rename or a complete file ahead
+of the journal. The host provides no crash recovery or file history here.
 
 ### Files a reply cites
 
@@ -2219,14 +2290,16 @@ files, a cited path stays plain text rather than a web address.
 The renderer sends the path as written and the host places it, because only
 the host knows the thread's folders and its own home.
 
-- **Code**: a file inside the checkout opens in the editor at the cited line,
+- **Code**: local Office and PDF files inside the checkout open in Document.
+  Other files inside the checkout open in the editor at the cited line,
   as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
   no line number was cited, with a one-click **Preview / Source** toggle). A
   file elsewhere on the host opens read-only in a tab of its own named by its
   full path, with no Save, edits, or selection to the agent.
 - **Work**: `GET /api/work/files/cited` resolves the path against the Work
   Project's main folder and extra folders first, returning a host-minted opaque
-  preview reference that opens in Work's file preview. A path outside those
+  preview reference. Local Office and PDF files open in Document and other
+  files open in Work's file preview. A path outside those
   folders follows the same host read-only rules as Code and opens read-only in
   Work's Files tool. A server Work Project refuses with an honest notice because
   its files have no local preview.

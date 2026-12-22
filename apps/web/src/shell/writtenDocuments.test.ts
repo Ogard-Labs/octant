@@ -1,11 +1,16 @@
+import { buildTarget } from "../preview/previewViewTestModel";
+import { decodePreviewTargetId } from "@octant/contracts/previews";
 import { describe, expect, it } from "vitest";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
   isDocumentPath,
+  isLocalDocumentPath,
   noteExistingDocuments,
   noteWrittenDocument,
   showWrittenDocument,
+  selectLocalDocument,
+  updateLocalDocuments,
 } from "./writtenDocuments";
 
 describe("documents an agent turn writes", () => {
@@ -46,6 +51,55 @@ describe("documents an agent turn writes", () => {
     expect(shown.current).toEqual(drawn);
     // Asking to see it is not new writing: a later turn's offer stays quiet.
     expect(noteWrittenDocument(shown, drawn).open).toBe(false);
+  });
+
+  it("keeps choices for separate panes and clears a Markdown offer only in its own scope", () => {
+    const a = { target: buildTarget("A.pdf"), origin: "A" };
+    const b = { target: buildTarget("B.pdf"), origin: "B" };
+    const first = updateLocalDocuments(new Map(), "pane A", a);
+    let panes = updateLocalDocuments(first, "pane B", b);
+    expect(panes.get("pane A")).toEqual([a]);
+    expect(panes.get("pane B")).toEqual([b]);
+    panes = updateLocalDocuments(panes, "pane B", undefined);
+    expect(panes.get("pane A")).toEqual([a]);
+    expect(panes.has("pane B")).toBe(false);
+    for (let i = 0; i < 8; i++) panes = updateLocalDocuments(panes, String(i), b);
+    expect(panes.size).toBe(8);
+    expect(panes.has("pane A")).toBe(false);
+  });
+
+  it("keeps a bounded picker of explicit document identities without changing outputs", () => {
+    const choices = Array.from({ length: 9 }, (_, index) => ({
+      target: {
+        ...buildTarget("report.pdf"),
+        targetId: decodePreviewTargetId("10000000-0000-4000-8000-00000000000" + index),
+      },
+      origin: "Drafts",
+    }));
+    const selected = choices[4]!;
+    expect(selectLocalDocument(choices, selected)).toEqual([
+      selected,
+      ...choices.slice(0, 4),
+      ...choices.slice(5, 8),
+    ]);
+    expect(NO_WRITTEN_DOCUMENTS.documents).toEqual([]);
+  });
+
+  it("routes explicit local document choices without treating watch paths as written offers", () => {
+    for (const path of ["plans/draft.docx", "Notes.PDF", "model.xlsx", "deck.PpTx"]) {
+      expect(isLocalDocumentPath(path)).toBe(true);
+      expect(isDocumentPath(path)).toBe(false);
+    }
+    for (const path of [
+      "notes.md",
+      "src/app.ts",
+      "notes.pdf.bak",
+      "table.csv",
+      "data.tsv",
+      ".pdf",
+    ]) {
+      expect(isLocalDocumentPath(path)).toBe(false);
+    }
   });
 
   it("treats Markdown and plain text as documents and everything else as code", () => {

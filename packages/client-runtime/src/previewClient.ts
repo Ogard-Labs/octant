@@ -15,7 +15,9 @@ import {
   PreviewHandoffReply,
   PreviewOutcome,
   type PreviewSourceVersion,
-  type PreviewTarget,
+  PreviewTarget,
+  type PreviewCodeFileRequest,
+  decodePreviewCodeFileRequest,
 } from "@octant/contracts/previews";
 import { decodeHostAnswer } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -33,6 +35,7 @@ export interface PreviewClientOptions {
 }
 
 export interface PreviewClient {
+  codeFile?: (request: PreviewCodeFileRequest, signal?: AbortSignal) => Promise<PreviewTarget>;
   text?: (request: PreviewTextRequest) => Promise<typeof PreviewTextReply.Type>;
   open(target: PreviewTarget, knownVersion?: PreviewSourceVersion): Promise<PreviewOutcome>;
   refresh(target: PreviewTarget, knownVersion: PreviewSourceVersion): Promise<PreviewOutcome>;
@@ -72,6 +75,15 @@ export function createPreviewClient(options: PreviewClientOptions): PreviewClien
   validateLoopbackBaseUrl(options.baseUrl);
   const maxChunksPerPage = options.maxChunksPerPage ?? 16;
   return {
+    async codeFile(request, signal) {
+      return postJson(
+        resolved,
+        "/api/preview/code-file",
+        decodePreviewCodeFileRequest(request),
+        decodeHostAnswer(PreviewTarget),
+        signal,
+      );
+    },
     async text(request) {
       return postJson(
         resolved,

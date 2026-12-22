@@ -2,13 +2,43 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
+import { useEffect, useRef } from "react";
+import { PreviewShell } from "../preview/PreviewShell";
+import { usePreviewController } from "../preview/usePreviewController";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { noticeTouches, useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
+import type { LocalDocument } from "../shell/writtenDocuments";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  "codeClient" | "onOpenFile" | "serverUrl" | "subject" | "windowCapability" | "writtenDocumentPath"
+  | "codeClient"
+  | "onOpenFile"
+  | "serverUrl"
+  | "subject"
+  | "windowCapability"
+  | "writtenDocumentPath"
+  | "localDocuments"
+  | "previewClient"
+  | "onOpenDocument"
+  | "onOpenPreview"
 >;
 
 export default function DocumentModule(props: Props) {
+  const selected = props.localDocuments?.[0];
+  if (selected !== undefined) {
+    const { target } = selected;
+    if (
+      !props.previewClient ||
+      target.projectId !== props.subject.projectId ||
+      target.kind !== "file" ||
+      (props.subject.mode === "code"
+        ? target.boundCodeThreadId !== props.subject.threadId || !props.subject.checkoutId
+        : props.subject.mode !== "work" || target.boundCodeThreadId !== undefined)
+    ) {
+      return unavailable("Document", "Document preview is unavailable for this thread.");
+    }
+    return <LocalFileDocument key={target.targetId} {...props} selected={selected} />;
+  }
   if (props.subject.mode !== "code" || props.codeClient === undefined) {
     return unavailable("Document", "Document preview is unavailable for this thread.");
   }
@@ -31,6 +61,71 @@ export default function DocumentModule(props: Props) {
       {...(props.windowCapability === undefined
         ? {}
         : { windowCapability: props.windowCapability })}
+    />
+  );
+}
+
+function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) {
+  const { target, origin, checkoutPath } = props.selected;
+  const preview = usePreviewController({
+    client: props.previewClient,
+    target,
+    enabled: true,
+    scope: JSON.stringify([props.subject.mode, props.subject.threadId, props.subject.checkoutId]),
+  });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const ready = preview.model.status === "ready" || preview.model.status === "limited-fidelity";
+  const watching = ready || preview.model.status === "refreshing";
+  useEffect(() => () => clearTimeout(timer.current), [watching]);
+  useCodeFileChangeWatch({
+    enabled: checkoutPath !== undefined && !checkoutPath.startsWith("/") && watching,
+    threadId: target.boundCodeThreadId,
+    checkoutId: props.subject.checkoutId,
+    serverUrl: props.serverUrl,
+    windowCapability: props.windowCapability,
+    onChanged: (notice) => {
+      if (checkoutPath === undefined || !noticeTouches(notice, checkoutPath)) return;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(preview.retry, 300);
+    },
+  });
+  const choices = props.localDocuments ?? [];
+  const heading = (
+    <div className="preview-shell__document">
+      {choices.length > 1 ? (
+        <OctantSelectField
+          aria-label="Document"
+          value={target.targetId}
+          variant="bare"
+          options={choices.map((choice) => ({
+            id: choice.target.targetId,
+            label: choice.target.displayName + " · " + choice.origin,
+          }))}
+          onValueChange={(id) => {
+            const choice = choices.find((item) => item.target.targetId === id);
+            if (choice) props.onOpenDocument?.(choice);
+          }}
+        />
+      ) : (
+        <h2 title={target.displayName}>{target.displayName}</h2>
+      )}
+      <span className="oct-meta">{choices.length === 1 ? origin + " · " : ""}Read only</span>
+    </div>
+  );
+  return (
+    <PreviewShell
+      heading={heading}
+      target={target}
+      model={preview.model}
+      {...(props.onOpenPreview === undefined
+        ? {}
+        : { onOpenTab: () => props.onOpenPreview?.(target) })}
+      onRetry={preview.retry}
+      onCancel={preview.cancel}
+      onHandoff={preview.handoff}
+      handoffPending={preview.handoffPending}
+      onCancelHandoff={preview.cancelHandoff}
+      {...(preview.handoffMessage === undefined ? {} : { handoffMessage: preview.handoffMessage })}
     />
   );
 }

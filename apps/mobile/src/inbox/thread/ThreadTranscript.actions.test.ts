@@ -13,8 +13,10 @@ vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRON
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 const preferences = vi.hoisted(() => ({ threadDensity: "comfortable" }));
 vi.mock("../../appearance/AppearanceContext", () => ({ useAppearance: () => ({ preferences }) }));
-// The web accessibility shim reports a screen reader after the first mount.
-vi.mock("../../ui/useScreenReader", () => ({ useScreenReaderRunning: () => false }));
+const accessibility = vi.hoisted(() => ({ screenReader: false }));
+vi.mock("../../ui/useScreenReader", () => ({
+  useScreenReaderRunning: () => accessibility.screenReader,
+}));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
@@ -27,6 +29,7 @@ vi.mock("../../../design-system", async () => ({
 const roots: Root[] = [];
 afterEach(() => {
   preferences.threadDensity = "comfortable";
+  accessibility.screenReader = false;
   while (roots.length > 0) {
     const root = roots.pop();
     act(() => root?.unmount());
@@ -82,6 +85,70 @@ function render(
 }
 
 describe("message actions in a long thread", () => {
+  it.each(["chat", "work", "code"])(
+    "withholds %s message menus and accessible actions until the live read",
+    (mode) => {
+      accessibility.screenReader = true;
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+      roots.push(root);
+      const turnActionsFor = vi.fn(() => []);
+      const prompt = "Question";
+      const response = "Answer\n\n```js\n42\n```";
+      const view = {
+        thread: { id: "chat" },
+        turns: [],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        contents: [
+          { contentId: "q", role: "user", body: prompt },
+          { contentId: "a", role: "assistant", body: response },
+        ],
+      };
+      const draw = (awaitingLiveRead: boolean, allowProductMutations: boolean) => {
+        act(() =>
+          root.render(
+            createElement(
+              ThemeProvider,
+              null,
+              createElement(ThreadTranscript, {
+                awaitingLiveRead,
+                allowProductMutations,
+                chat: { view: mode === "chat" ? view : undefined } as never,
+                codeConversation:
+                  mode === "code"
+                    ? ({ turns: [{ ...turn(1), prompt, assistant: [response] }] } as never)
+                    : undefined,
+                workTurns:
+                  mode === "work"
+                    ? ([{ turnId: "work", prompt, response, status: "completed" }] as never)
+                    : undefined,
+                onContinueOnDesktop: awaitingLiveRead ? vi.fn() : undefined,
+                turnActionsFor,
+                replyDetail: "low",
+              }),
+            ),
+          ),
+        );
+      };
+      draw(true, false);
+      expect(host.textContent).toMatch(/Question.*Answer.*42/s);
+      expect(host.querySelector('[aria-label="Copy prompt link"]')).toBeNull();
+      expect(host.querySelector('[aria-label="Copy code"]')).toBeNull();
+      expect(host.querySelector('[data-testid$="-actions"]')).toBeNull();
+      expect(host.querySelector('[role="button"]')).toBeNull();
+      expect(turnActionsFor).not.toHaveBeenCalled();
+      // An ordinary saved page still offers its local actions, as does a live one.
+      for (const live of [false, true]) {
+        draw(false, live);
+        expect(host.querySelector('[aria-label="Copy prompt link"]')).not.toBeNull();
+        expect(host.querySelector('[aria-label="Copy code"]')).not.toBeNull();
+      }
+    },
+  );
+
   it("shows only committed Tools off text and paging without turn or retry actions", () => {
     const host = document.createElement("div");
     document.body.append(host);

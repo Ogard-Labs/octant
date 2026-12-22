@@ -1,5 +1,6 @@
 import type { ProjectWorkingFolderId } from "@octant/contracts";
 import { createHash } from "node:crypto";
+import { basename, dirname } from "node:path";
 import { Schema } from "effect";
 import {
   ActorId,
@@ -31,15 +32,23 @@ import {
   canonicalizeWorkRelativePath,
   classifyDestructiveChange,
   classifyMutationAuthority,
+  classifyWorkSourceAvailability,
   detectMovedRoot,
   detectRevokedRoot,
   type WorkMutationPosture,
 } from "@octant/domain";
 import { readConfinedWorkFile } from "./workConfinedRead";
 import { writeConfinedWorkFile } from "./workConfinedWrite";
+import { joinWorkPath } from "./workPathConfinement";
+import { officeRootCurrent, officeSave } from "./workOfficeSave";
 import type { WorkFileIdentity, WorkFileStat, WorkFilesystemPort } from "./workFilesystemPort";
-import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
-import type { WorkArtifactProjection } from "./workArtifactProjection";
+import {
+  WorkResolutionService,
+  type WorkResolutionOutcome,
+  type WorkRootBinding,
+} from "./workResolutionService";
+import type { WorkArtifactEntry, WorkArtifactProjection } from "./workArtifactProjection";
+import { WorkMutationEventStoreError } from "./workMutationEventStore";
 import { baseWorkCapabilityReport } from "./workCapabilityCatalog";
 import {
   MAX_WORK_INPUT_BYTES,
@@ -139,13 +148,14 @@ type UnauthorizedReason =
  * stale-source) before every side effect, enforces input/output budgets,
  * journals each successful mutation as a versioned event, applies it to the
  * rebuildable projection, and returns a sanitized reply (no host path, no
- * credential, no authority token). Cancellation via `AbortSignal` fails
- * closed as `interrupted` without leaving partial state. Unsupported formats
+ * credential, no authority token). Cancellation via `AbortSignal` returns
+ * `interrupted` only when the host can safely retry. Unsupported formats
  * and unsupported transform/export targets fail closed as `unsupported`.
  */
 export class WorkMutationService {
   readonly #filesystem: WorkFilesystemPort;
   readonly #resolution: WorkResolutionService;
+  readonly #officeWrites = new Map<string, Promise<void>>();
   readonly #projection: WorkArtifactProjection;
   readonly #eventStore: WorkMutationEventStorePort;
   readonly #uuid: () => string;
@@ -175,15 +185,53 @@ export class WorkMutationService {
   ): Promise<WorkMutationReply> {
     if (context.signal?.aborted) return interruptedReply(request);
     if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
-    if (request.kind !== "create-artifact") {
-      const artifact = this.#projection.lookup(request.artifactId);
-      if (
-        artifact !== undefined &&
-        (String(artifact.projectId) !== String(request.projectId) ||
-          String(artifact.workingFolderId) !== String(context.workingFolderId))
-      )
-        return unauthorizedReply(request, "revoked-root", request.artifactId);
+    const existing =
+      request.kind === "create-artifact" ? undefined : this.#projection.lookup(request.artifactId);
+    if (
+      existing !== undefined &&
+      (existing.projectId !== request.projectId ||
+        existing.workingFolderId !== context.workingFolderId)
+    )
+      return unauthorizedReply(request, "revoked-root", existing.artifactId);
+    const format = request.kind === "create-artifact" ? request.format : existing?.format;
+    if (!isOffice(format) && !namesOfficeDestination(request))
+      return this.#dispatch(request, context);
+    if (existing && existing.hostId !== this.#hostId)
+      return unauthorizedReply(request, "unknown-artifact", existing.artifactId);
+
+    const root = context.binding.canonicalRoot;
+    const physicalRootCurrent = officeRootCurrent(this.#filesystem, root);
+    const guarded = {
+      ...context,
+      isCurrent: () => context.isCurrent?.() !== false && physicalRootCurrent(),
+    };
+    if (!guarded.isCurrent()) return unauthorizedReply(request, "revoked-root");
+    if (!existing) return this.#dispatch(request, guarded);
+
+    // Include version and transform operations in the same queue. Even an
+    // identity transform consumes the expected journal sequence.
+    const key = joinWorkPath(root, existing.relativePath);
+    const previous = this.#officeWrites.get(key);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.#officeWrites.set(key, promise);
+    try {
+      if (previous) await previous;
+      const latest = this.#projection.lookup(existing.artifactId);
+      if (!latest || latest.deleted)
+        return unauthorizedReply(request, "unknown-artifact", existing.artifactId);
+      if (latest !== existing)
+        return staleReply(request, latest.currentSourceVersion, existing.artifactId);
+      return await this.#dispatch(request, guarded);
+    } finally {
+      resolve();
+      if (this.#officeWrites.get(key) === promise) this.#officeWrites.delete(key);
     }
+  }
+
+  async #dispatch(
+    request: WorkMutationRequest,
+    context: WorkMutationContext,
+  ): Promise<WorkMutationReply> {
     switch (request.kind) {
       case "create-artifact":
         return this.#createArtifact(request, context);
@@ -276,6 +324,12 @@ export class WorkMutationService {
     }
     const outputRejection = validateWorkOutputBudget(bytes.byteLength);
     if (outputRejection !== undefined) return failedReply(request, "oversize");
+    if (
+      isOffice(request.format) &&
+      (!isOfficeXmlText(request.content) || !reproducesOfficePackage(adapter, bytes))
+    ) {
+      return unsupportedReply(request, request.format);
+    }
     const sourceVersion = computeSourceVersion(bytes, occurredAt);
 
     const artifact: WorkArtifactIdentity = {
@@ -308,23 +362,48 @@ export class WorkMutationService {
       version,
       previewTarget,
     };
-    return this.#commitSuccess(request, artifactId, 0, 1, occurredAt, outcome, capability, {
-      persist: () =>
-        writeConfinedWorkFile({
-          filesystem: this.#filesystem,
-          canonicalPath: resolution.absolutePath,
-          allowCreate: true,
-          parent: {
-            absolutePath: resolution.parentAbsolute,
-            identity: resolution.parentIdentity,
-            remaining: resolution.remaining,
+    const parent = {
+      absolutePath: resolution.parentAbsolute,
+      identity: resolution.parentIdentity,
+      remaining: resolution.remaining,
+    };
+    if (
+      isOffice(request.format) &&
+      resolution.absolutePath !== joinWorkPath(context.binding.canonicalRoot, relativePath)
+    ) {
+      return unauthorizedReply(request, "symlink-escape");
+    }
+    return this.#commitSuccess(
+      request,
+      artifactId,
+      0,
+      1,
+      occurredAt,
+      outcome,
+      capability,
+      isOffice(request.format)
+        ? officeSave({
+            filesystem: this.#filesystem,
+            path: resolution.absolutePath,
+            change: { kind: "create", parent, bytes },
+            saved: (file) => this.#resolution.rememberInstalledFile(sourceVersion, file),
+            signal: context.signal,
+            isCurrent: context.isCurrent,
+          })
+        : {
+            persist: () =>
+              writeConfinedWorkFile({
+                filesystem: this.#filesystem,
+                canonicalPath: resolution.absolutePath,
+                allowCreate: true,
+                parent,
+                bytes,
+              }),
+            compensate: () => this.#filesystem.unlink(resolution.absolutePath),
+            signal: context.signal,
+            isCurrent: context.isCurrent,
           },
-          bytes,
-        }),
-      compensate: () => this.#filesystem.unlink(resolution.absolutePath),
-      signal: context.signal,
-      isCurrent: context.isCurrent,
-    });
+    );
   }
 
   async #reviseArtifact(
@@ -386,7 +465,14 @@ export class WorkMutationService {
     }
     if (context.signal?.aborted) return interruptedReply(request);
     if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
-    const office = entry.format === "docx" || entry.format === "xlsx" || entry.format === "pptx";
+    const office = isOffice(entry.format);
+    if (
+      office &&
+      (resolved.absolutePath !== joinWorkPath(context.binding.canonicalRoot, entry.relativePath) ||
+        !matchesVersion(previousBytes, entry.currentSourceVersion))
+    ) {
+      return staleReply(request, entry.currentSourceVersion);
+    }
     if (
       office &&
       (!isOfficeXmlText(request.content) || !reproducesOfficePackage(adapter, previousBytes))
@@ -450,27 +536,48 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       capability,
-      {
-        persist: () =>
-          writeConfinedWorkFile({
+      office
+        ? officeSave({
             filesystem: this.#filesystem,
-            canonicalPath: resolved.absolutePath,
-            expected: resolved.sourceIdentity,
-            allowCreate: false,
-            bytes,
-          }),
-        compensate: async () => {
-          await writeConfinedWorkFile({
-            filesystem: this.#filesystem,
-            canonicalPath: resolved.absolutePath,
-            expected: resolved.sourceIdentity,
-            allowCreate: false,
-            bytes: previousBytes,
-          });
-        },
-        signal: context.signal,
-        isCurrent: context.isCurrent,
-      },
+            path: resolved.absolutePath,
+            saved: (file) => this.#resolution.rememberInstalledFile(sourceVersion, file),
+            restored: (file) =>
+              this.#resolution.rememberInstalledFile(entry.currentSourceVersion, file),
+            change: {
+              kind: "replace",
+              source: {
+                path: resolved.absolutePath,
+                identity: resolved.sourceIdentity,
+                bytes: previousBytes,
+              },
+              bytes,
+            },
+            signal: context.signal,
+            isCurrent: () =>
+              context.isCurrent?.() !== false &&
+              this.#projection.lookup(entry.artifactId) === entry,
+          })
+        : {
+            persist: () =>
+              writeConfinedWorkFile({
+                filesystem: this.#filesystem,
+                canonicalPath: resolved.absolutePath,
+                expected: resolved.sourceIdentity,
+                allowCreate: false,
+                bytes,
+              }),
+            compensate: async () => {
+              await writeConfinedWorkFile({
+                filesystem: this.#filesystem,
+                canonicalPath: resolved.absolutePath,
+                expected: resolved.sourceIdentity,
+                allowCreate: false,
+                bytes: previousBytes,
+              });
+            },
+            signal: context.signal,
+            isCurrent: context.isCurrent,
+          },
     );
   }
 
@@ -579,6 +686,12 @@ export class WorkMutationService {
     if (context.signal?.aborted) return interruptedReply(request);
     if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
 
+    if (
+      isOffice(entry.format) &&
+      (resolved.absolutePath !== joinWorkPath(context.binding.canonicalRoot, entry.relativePath) ||
+        !matchesVersion(sourceBytes, entry.currentSourceVersion))
+    )
+      return staleReply(request, entry.currentSourceVersion);
     let targetBytes: Uint8Array | undefined;
     try {
       targetBytes = sourceAdapter.convertTo(request.targetFormat, sourceBytes);
@@ -597,6 +710,8 @@ export class WorkMutationService {
 
     const targetFormat = request.targetFormat;
     const isCrossFormat = targetFormat !== entry.format;
+    if (isOffice(entry.format) && !isCrossFormat && !bytesEqual(sourceBytes, targetBytes))
+      return unsupportedReply(request, entry.format, entry.artifactId);
     const newDisplayName = isCrossFormat
       ? displayNameForTargetFormat(decodeDisplayName(entry.displayName), targetFormat)
       : decodeDisplayName(entry.displayName);
@@ -604,7 +719,6 @@ export class WorkMutationService {
     // For a cross-format transform, resolve a new path under the target-format
     // display name. Check that the target path does not already exist so the
     // transform does not silently overwrite an unrelated file.
-    let targetAbsolutePath: string;
     // An identity transform advances the journal without truncating the file.
     let targetBytesAlreadyWritten = !isCrossFormat && bytesEqual(sourceBytes, targetBytes);
     let newResolutionForTransform:
@@ -625,12 +739,14 @@ export class WorkMutationService {
         return unauthorizedReply(request, transformResolution.status, request.artifactId);
       }
       newResolutionForTransform = transformResolution;
-      targetAbsolutePath = transformResolution.absolutePath;
+      const targetAbsolutePath = transformResolution.absolutePath;
       // If the target path is the same as the source path (e.g., markdown →
       // markdown-deck both use .md), treat it as an in-place update: skip the
       // existing-path guard and the old-file deletion.
       const samePath = targetAbsolutePath === resolved.absolutePath;
-      if (!samePath) {
+      if (samePath && isOffice(entry.format))
+        return unsupportedReply(request, targetFormat, entry.artifactId);
+      if (!samePath && !isOffice(entry.format)) {
         // Reject if the target path already exists with DIFFERENT content.
         // If it exists with the SAME content, the write already happened in a
         // previous attempt that failed during journaling — proceed to journal
@@ -655,42 +771,20 @@ export class WorkMutationService {
           // the write and proceed to journal.
           targetBytesAlreadyWritten = true;
         }
-      } else {
+      } else if (samePath) {
         // Same path: this is effectively an in-place format change (e.g.,
         // markdown → markdown-deck). Don't delete the old file afterward.
         newResolutionForTransform = undefined;
       }
-    } else {
-      targetAbsolutePath = resolved.absolutePath;
     }
     if (context.signal?.aborted) return interruptedReply(request);
     if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
 
-    const samePath = targetAbsolutePath === resolved.absolutePath;
-    const persistTransform = async (): Promise<boolean> => {
-      if (targetBytesAlreadyWritten) return true;
-      return await writeConfinedWorkFile({
-        filesystem: this.#filesystem,
-        canonicalPath: targetAbsolutePath,
-        allowCreate: !samePath,
-        bytes: targetBytes,
-        ...(samePath
-          ? { expected: resolved.sourceIdentity }
-          : newResolutionForTransform === undefined
-            ? {}
-            : {
-                parent: {
-                  absolutePath: newResolutionForTransform.parentAbsolute,
-                  identity: newResolutionForTransform.parentIdentity,
-                  remaining: newResolutionForTransform.remaining,
-                },
-              }),
-      });
-    };
-
     const sequence = entry.sequence + 1;
     const occurredAt = decodeTimestamp(this.#clock());
     const sourceVersion = computeSourceVersion(targetBytes, occurredAt);
+    if (isOffice(entry.format) && !isCrossFormat)
+      this.#resolution.rememberInstalledFile(sourceVersion, resolved.sourceIdentity);
     const versionId = decodeWorkArtifactVersionId(this.#uuid());
     const artifact: WorkArtifactIdentity = {
       artifactId: entry.artifactId,
@@ -727,25 +821,15 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       baseWorkCapabilityReport(targetFormat),
-      {
-        persist: persistTransform,
-        compensate: async () => {
-          if (targetBytesAlreadyWritten) return;
-          if (isCrossFormat && newResolutionForTransform !== undefined) {
-            await this.#filesystem.unlink(targetAbsolutePath);
-            return;
-          }
-          await writeConfinedWorkFile({
-            filesystem: this.#filesystem,
-            canonicalPath: resolved.absolutePath,
-            expected: resolved.sourceIdentity,
-            allowCreate: false,
-            bytes: sourceBytes,
-          });
-        },
-        signal: context.signal,
-        isCurrent: context.isCurrent,
-      },
+      this.#derivedFile({
+        context,
+        entry,
+        resolved,
+        sourceBytes,
+        target: newResolutionForTransform,
+        bytes: targetBytes,
+        alreadyWritten: targetBytesAlreadyWritten,
+      }),
     );
     if (reply.outcome.kind !== "revised" || context.isCurrent?.() === false) return reply;
 
@@ -754,11 +838,7 @@ export class WorkMutationService {
     // if the delete fails, the projection still points at the new path and
     // the orphaned old file is harmless.
     if (isCrossFormat && newResolutionForTransform !== undefined) {
-      try {
-        await this.#filesystem.unlink(resolved.absolutePath);
-      } catch {
-        // Best-effort cleanup; the new file and journal are committed.
-      }
+      await this.#removeCommittedSource(entry.format, resolved, context);
     }
     return reply;
   }
@@ -831,30 +911,39 @@ export class WorkMutationService {
 
     const sequence = entry.sequence + 1;
     const occurredAt = decodeTimestamp(this.#clock());
-    // A rename carries the object, so the identity this mutation resolved still
-    // describes it under its new name — and refuses anything else that arrived
-    // there while the rename was authorized and performed.
-    const persistRename = async (): Promise<boolean> => {
+    const office = isOffice(entry.format) || namesOfficeDestination(request);
+    if (
+      office &&
+      (resolved.absolutePath !== joinWorkPath(context.binding.canonicalRoot, entry.relativePath) ||
+        newResolution.absolutePath !== joinWorkPath(context.binding.canonicalRoot, newRelativePath))
+    )
+      return staleReply(request, entry.currentSourceVersion);
+
+    if (context.signal?.aborted) return interruptedReply(request);
+    if (context.isCurrent?.() === false)
+      return unauthorizedReply(request, "revoked-root", request.artifactId);
+    // Office names are installed exclusively at commit. Other formats keep
+    // the existing rename and verify the original identity under its new name.
+    if (!office) {
       try {
         await this.#filesystem.rename(resolved.absolutePath, newResolution.absolutePath);
       } catch {
-        return false;
+        return failedReply(request, "write-failed", request.artifactId);
       }
-      return true;
-    };
-    if (context.isCurrent?.() === false)
-      return unauthorizedReply(request, "revoked-root", request.artifactId);
-    const renamed = await persistRename();
-    if (!renamed) return failedReply(request, "write-failed", request.artifactId);
-    const bytes = await this.#readResolved(newResolution.absolutePath, resolved.sourceIdentity);
+    }
+    const bytes = await this.#readResolved(
+      office ? resolved.absolutePath : newResolution.absolutePath,
+      resolved.sourceIdentity,
+    );
     if (bytes === undefined) {
-      try {
-        await this.#filesystem.rename(newResolution.absolutePath, resolved.absolutePath);
-      } catch {
-        // Best-effort restore of the original name after a failed identity read.
-      }
+      if (!office)
+        await this.#filesystem
+          .rename(newResolution.absolutePath, resolved.absolutePath)
+          .catch(() => undefined);
       return failedReply(request, "read-failed", request.artifactId);
     }
+    if (office && !matchesVersion(bytes, entry.currentSourceVersion))
+      return staleReply(request, entry.currentSourceVersion);
     const sourceVersion = computeSourceVersion(bytes, occurredAt);
     const versionId = decodeWorkArtifactVersionId(this.#uuid());
     const artifact: WorkArtifactIdentity = {
@@ -892,13 +981,34 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       capability,
-      {
-        persist: async () => true,
-        compensate: () =>
-          this.#filesystem.rename(newResolution.absolutePath, resolved.absolutePath),
-        signal: context.signal,
-        isCurrent: context.isCurrent,
-      },
+      office
+        ? officeSave({
+            filesystem: this.#filesystem,
+            path: newResolution.absolutePath,
+            saved: (file) => this.#resolution.rememberInstalledFile(sourceVersion, file),
+            restored: (file) =>
+              this.#resolution.rememberInstalledFile(entry.currentSourceVersion, file),
+            change: {
+              kind: "rename",
+              parent: {
+                absolutePath: newResolution.parentAbsolute,
+                identity: newResolution.parentIdentity,
+                remaining: newResolution.remaining,
+              },
+              source: { path: resolved.absolutePath, identity: resolved.sourceIdentity, bytes },
+            },
+            signal: context.signal,
+            isCurrent: () =>
+              context.isCurrent?.() !== false &&
+              this.#projection.lookup(entry.artifactId) === entry,
+          })
+        : {
+            persist: async () => true,
+            compensate: () =>
+              this.#filesystem.rename(newResolution.absolutePath, resolved.absolutePath),
+            signal: context.signal,
+            isCurrent: context.isCurrent,
+          },
     );
   }
 
@@ -978,12 +1088,39 @@ export class WorkMutationService {
       capability,
     );
     if (reply.outcome.kind !== "deleted" || context.isCurrent?.() === false) return reply;
-    try {
-      await this.#filesystem.unlink(resolved.absolutePath);
-    } catch {
-      // The journal already records deletion; a leftover file is an orphan.
-    }
+    await this.#removeCommittedSource(entry.format, resolved, context);
     return reply;
+  }
+
+  // Conversion and deletion commit the journal first. Leave any new or
+  // changed Office file in place if removal cannot still be proved safe.
+  async #removeCommittedSource(
+    format: WorkArtifactFormat,
+    resolved: Extract<WorkResolutionOutcome, { status: "resolved" }>,
+    context: WorkMutationContext,
+  ): Promise<void> {
+    try {
+      if (!isOffice(format)) return await this.#filesystem.unlink(resolved.absolutePath);
+      const { absolutePath, sourceIdentity, relativePath } = resolved;
+      if (
+        absolutePath !== joinWorkPath(context.binding.canonicalRoot, relativePath) ||
+        sourceIdentity.changedAt === undefined
+      )
+        return;
+      const directory = dirname(absolutePath);
+      const root = this.#filesystem.currentDirectoryIdentity?.(directory);
+      if (root?.canonicalPath !== directory) return;
+      await this.#filesystem.removeRevision?.({
+        directory,
+        root,
+        name: basename(absolutePath),
+        expected: { ...sourceIdentity, changedAt: sourceIdentity.changedAt },
+        links: 1,
+        current: () => !context.signal?.aborted && context.isCurrent?.() !== false,
+      });
+    } catch {
+      // Cleanup is best effort after a successful append.
+    }
   }
 
   async #versionArtifact(
@@ -1041,7 +1178,11 @@ export class WorkMutationService {
 
     const sequence = entry.sequence + 1;
     const occurredAt = decodeTimestamp(this.#clock());
+    if (isOffice(entry.format) && !matchesVersion(bytes, entry.currentSourceVersion))
+      return staleReply(request, entry.currentSourceVersion);
     const sourceVersion = computeSourceVersion(bytes, occurredAt);
+    if (isOffice(entry.format))
+      this.#resolution.rememberInstalledFile(sourceVersion, resolved.sourceIdentity);
     const versionId = decodeWorkArtifactVersionId(this.#uuid());
     const artifact: WorkArtifactIdentity = {
       artifactId: entry.artifactId,
@@ -1139,6 +1280,12 @@ export class WorkMutationService {
     if (context.signal?.aborted) return interruptedReply(request);
     if (context.isCurrent?.() === false) return unauthorizedReply(request, "revoked-root");
 
+    if (
+      isOffice(entry.format) &&
+      (resolved.absolutePath !== joinWorkPath(context.binding.canonicalRoot, entry.relativePath) ||
+        !matchesVersion(sourceBytes, entry.currentSourceVersion))
+    )
+      return staleReply(request, entry.currentSourceVersion);
     let exportBytes: Uint8Array | undefined;
     try {
       exportBytes = sourceAdapter.convertTo(request.exportFormat, sourceBytes);
@@ -1175,7 +1322,9 @@ export class WorkMutationService {
 
     const samePath = exportResolution.absolutePath === resolved.absolutePath;
     let exportBytesAlreadyWritten = samePath && bytesEqual(sourceBytes, exportBytes);
-    if (!samePath) {
+    if (samePath && !exportBytesAlreadyWritten)
+      return failedReply(request, "write-failed", request.artifactId);
+    if (!samePath && !isOffice(entry.format)) {
       let targetPresent = true;
       try {
         await this.#filesystem.lstat(exportResolution.absolutePath);
@@ -1193,23 +1342,10 @@ export class WorkMutationService {
         exportBytesAlreadyWritten = true;
       }
     }
-    const persistExport = async (): Promise<boolean> => {
-      if (exportBytesAlreadyWritten) return true;
-      return await writeConfinedWorkFile({
-        filesystem: this.#filesystem,
-        canonicalPath: exportResolution.absolutePath,
-        allowCreate: true,
-        parent: {
-          absolutePath: exportResolution.parentAbsolute,
-          identity: exportResolution.parentIdentity,
-          remaining: exportResolution.remaining,
-        },
-        bytes: exportBytes,
-      });
-    };
-
     const sequence = entry.sequence + 1;
     const sourceVersion = computeSourceVersion(exportBytes, occurredAt);
+    if (samePath && isOffice(entry.format))
+      this.#resolution.rememberInstalledFile(sourceVersion, resolved.sourceIdentity);
     const versionId = decodeWorkArtifactVersionId(this.#uuid());
     const producedVersion: WorkArtifactVersion = {
       versionId,
@@ -1236,8 +1372,8 @@ export class WorkMutationService {
     // pdf, image) hand the exported file to the native host instead of
     // producing an in-app preview version: the export carries an opaque ref
     // the authenticated desktop bridge resolves to the confined export path
-    // for Finder reveal / Quick Look / open-external. The export overwrites
-    // the same confined relative path for these same-format exports, so the
+    // for Finder reveal / Quick Look / open-external. A byte-identical export
+    // keeps the same confined path without rewriting the source, so the
     // artifact ref still resolves to the exported bytes and the projection
     // keeps the source artifact authoritative (no parallel path is minted).
     const handoff: WorkExportHandoff = EXTERNAL_HANDOFF_EXPORT_FORMATS.has(exportFormat)
@@ -1267,32 +1403,96 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       baseWorkCapabilityReport(exportFormat),
-      {
-        persist: persistExport,
-        compensate: async () => {
-          if (exportBytesAlreadyWritten) return;
-          if (samePath) {
-            await writeConfinedWorkFile({
-              filesystem: this.#filesystem,
-              canonicalPath: resolved.absolutePath,
-              expected: resolved.sourceIdentity,
-              allowCreate: false,
-              bytes: sourceBytes,
-            });
-            return;
-          }
-          await this.#filesystem.unlink(exportResolution.absolutePath);
-        },
-        signal: context.signal,
-        isCurrent: context.isCurrent,
-      },
+      this.#derivedFile({
+        context,
+        entry,
+        resolved,
+        sourceBytes,
+        target: samePath ? undefined : exportResolution,
+        bytes: exportBytes,
+        alreadyWritten: exportBytesAlreadyWritten,
+      }),
     );
+  }
+
+  /** Office conversions and exports retain the source guard even for a text destination. */
+  #derivedFile(input: {
+    readonly context: WorkMutationContext;
+    readonly entry: WorkArtifactEntry;
+    readonly resolved: Extract<WorkResolutionOutcome, { status: "resolved" }>;
+    readonly sourceBytes: Uint8Array;
+    readonly target: Extract<WorkResolutionOutcome, { status: "resolved-for-create" }> | undefined;
+    readonly bytes: Uint8Array;
+    readonly alreadyWritten: boolean;
+  }) {
+    const { context, entry, resolved, sourceBytes, target, bytes, alreadyWritten } = input;
+    const { signal, isCurrent } = context;
+    const filesystem = this.#filesystem;
+    if (alreadyWritten)
+      return { signal, isCurrent, persist: async () => true, compensate: async () => {} };
+    if (target === undefined) {
+      // Only a non-Office transformation can rewrite a file in place.
+      const rewrite = (content: Uint8Array) =>
+        writeConfinedWorkFile({
+          filesystem,
+          canonicalPath: resolved.absolutePath,
+          expected: resolved.sourceIdentity,
+          allowCreate: false,
+          bytes: content,
+        });
+      return {
+        signal,
+        isCurrent,
+        persist: () => rewrite(bytes),
+        compensate: () => rewrite(sourceBytes),
+      };
+    }
+    const path = target.absolutePath;
+    const parent = {
+      absolutePath: target.parentAbsolute,
+      identity: target.parentIdentity,
+      remaining: target.remaining,
+    };
+    if (isOffice(entry.format)) {
+      return officeSave({
+        filesystem,
+        path,
+        change: {
+          kind: "create",
+          parent,
+          bytes,
+          source: {
+            path: resolved.absolutePath,
+            identity: resolved.sourceIdentity,
+            bytes: sourceBytes,
+          },
+        },
+        signal,
+        isCurrent: () =>
+          isCurrent?.() !== false &&
+          path === joinWorkPath(context.binding.canonicalRoot, target.relativePath) &&
+          this.#projection.lookup(entry.artifactId) === entry,
+      });
+    }
+    return {
+      signal,
+      isCurrent,
+      persist: () =>
+        writeConfinedWorkFile({
+          filesystem,
+          canonicalPath: path,
+          allowCreate: true,
+          parent,
+          bytes,
+        }),
+      compensate: () => filesystem.unlink(path),
+    };
   }
 
   /**
    * Persist confined bytes (if any), then append the journal frame. A failed
-   * append compensates the disk write so an unjournaled file is never source
-   * of truth. The live projection is applied only after a successful append.
+   * append attempts compensation. A changed Office file or revoked authority
+   * prevents rollback. Only successful appends advance the projection.
    */
   async #commitSuccess(
     request: WorkMutationRequest,
@@ -1303,8 +1503,8 @@ export class WorkMutationService {
     outcome: WorkMutationSuccessOutcome,
     capability: WorkCapabilityReport,
     disk?: {
-      readonly persist: () => Promise<boolean>;
-      readonly compensate: () => Promise<void>;
+      readonly persist: () => Promise<boolean | "stale" | "uncertain">;
+      readonly compensate: () => Promise<void | boolean>;
       readonly signal: AbortSignal | undefined;
       readonly isCurrent: (() => boolean) | undefined;
     },
@@ -1313,32 +1513,47 @@ export class WorkMutationService {
       if (disk.isCurrent?.() === false)
         return unauthorizedReply(request, "revoked-root", artifactId);
       const persisted = await disk.persist();
-      if (!persisted) return failedReply(request, "write-failed", artifactId);
+      if (persisted === "uncertain") return uncertainReply(request, artifactId);
+      if (persisted !== true) {
+        if (disk.isCurrent?.() === false)
+          return unauthorizedReply(request, "revoked-root", artifactId);
+        if (disk.signal?.aborted) return interruptedReply(request);
+        const entry = this.#projection.lookup(artifactId);
+        if (persisted === "stale" && entry)
+          return staleReply(request, entry.currentSourceVersion, artifactId);
+        return failedReply(request, "write-failed", artifactId);
+      }
       if (disk.isCurrent?.() === false) {
-        await this.#compensateDisk(disk.compensate);
+        if (!(await this.#compensateDisk(disk.compensate)))
+          return uncertainReply(request, artifactId);
         return unauthorizedReply(request, "revoked-root", artifactId);
       }
       if (disk.signal?.aborted) {
-        await this.#compensateDisk(disk.compensate);
+        if (!(await this.#compensateDisk(disk.compensate)))
+          return uncertainReply(request, artifactId);
         return interruptedReply(request);
       }
     }
     const frame = this.#buildFrame(request, request.projectId, sequence, occurredAt, outcome);
     try {
       this.#eventStore.append({ artifactId, expectedSequence, frame });
-    } catch {
-      if (disk !== undefined) await this.#compensateDisk(disk.compensate);
+    } catch (error) {
+      // The journal has already committed when its returned envelope fails validation.
+      if (error instanceof WorkMutationEventStoreError && error.category === "journal-mismatch")
+        return uncertainReply(request, artifactId);
+      if (disk !== undefined && !(await this.#compensateDisk(disk.compensate)))
+        return uncertainReply(request, artifactId);
       return failedReply(request, "write-failed", artifactId);
     }
     this.#projection.apply(frame);
     return successReply(request, outcome, capability);
   }
 
-  async #compensateDisk(compensate: () => Promise<void>): Promise<void> {
+  async #compensateDisk(compensate: () => Promise<void | boolean>): Promise<boolean> {
     try {
-      await compensate();
+      return (await compensate()) !== false;
     } catch {
-      // Compensation is best-effort; it must not mask the journal failure.
+      return false;
     }
   }
 
@@ -1491,6 +1706,21 @@ function failedReply(
   return decodeReply({ requestId: request.requestId, outcome });
 }
 
+function uncertainReply(
+  request: WorkMutationRequest,
+  artifactId: WorkArtifactId,
+): WorkMutationReply {
+  return decodeReply({
+    requestId: request.requestId,
+    outcome: {
+      kind: "failed",
+      reason: "write-failed",
+      artifactId,
+      message: "The file may have changed. Check it on disk before trying again.",
+    },
+  });
+}
+
 function interruptedReply(request: WorkMutationRequest): WorkMutationReply {
   const artifactId = (request as { artifactId?: WorkArtifactId }).artifactId;
   const outcome: WorkMutationOutcome = { kind: "interrupted", canRetry: true };
@@ -1542,6 +1772,21 @@ function displayNameForTargetFormat(
     return `${currentDisplayName.slice(0, lastDot)}${targetExt}`;
   }
   return `${currentDisplayName}${targetExt}`;
+}
+
+function isOffice(format: WorkArtifactFormat | undefined): boolean {
+  return format === "docx" || format === "xlsx" || format === "pptx";
+}
+
+function namesOfficeDestination(request: WorkMutationRequest): boolean {
+  return request.kind === "rename-artifact" && /\.(docx|xlsx|pptx)$/i.test(request.displayName);
+}
+
+function matchesVersion(bytes: Uint8Array, version: PreviewSourceVersion): boolean {
+  return (
+    classifyWorkSourceAvailability(computeSourceVersion(bytes, version.observedAt), version) ===
+    "available"
+  );
 }
 
 /** XML 1.0 characters, checked before UTF-8 encoding can replace lone surrogates. */

@@ -21,6 +21,7 @@ import {
 } from "@octant/contracts/code";
 import type {
   CodeProjectPullRequestDetailQuery,
+  PreviewTarget,
   ProjectSummary,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
@@ -84,7 +85,7 @@ import {
 import { ThreadUtilityDockContent } from "../shell/ThreadUtilityDockContent";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
 import type { describeUtilityTabs } from "../shell/utilityTabs";
-import type { WrittenDocumentOffers } from "../shell/writtenDocuments";
+import type { LocalDocument, WrittenDocumentOffers } from "../shell/writtenDocuments";
 import type { NavigatorDockContext } from "../shell/dockModuleContext";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
@@ -149,6 +150,7 @@ export interface DockContainerProps {
     | "setRequestedAgentView"
     | "setSelectedProjectPullRequest"
     | "openWrittenDocument"
+    | "openLocalDocument"
     | "updateSettings"
   >;
   readonly activeBottomSurface?: RightUtilityDockSurfaceDescriptor;
@@ -259,6 +261,8 @@ export interface DockContainerProps {
   readonly selectedProjectPullRequestKey?: string;
   readonly serverUrl: string;
   readonly windowCapability: string;
+  readonly documentScope: string;
+  readonly localDocuments?: ReadonlyArray<LocalDocument>;
   readonly writtenDocumentsByThread: ReadonlyMap<ThreadUtilityDockKey, WrittenDocumentOffers>;
 }
 
@@ -546,6 +550,26 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           chatReadCursorStore={chatReadCursorStore}
           codeClient={codeClient}
           onSelectProjectPullRequest={actions.selectProjectPullRequest}
+          {...(dockThreadOnThisComputer
+            ? {
+                previewClient: props.clients.previewClient,
+                onOpenDocument: (document: LocalDocument) =>
+                  actions.openLocalDocument(props.documentScope, document),
+                ...(props.localDocuments === undefined
+                  ? {}
+                  : { localDocuments: props.localDocuments }),
+                onOpenPreview: (target: PreviewTarget) => {
+                  const { kind, boundCodeThreadId, ...file } = target;
+                  void actions.openPreview({
+                    ...file,
+                    ...(boundCodeThreadId === undefined ? {} : { boundCodeThreadId }),
+                    mode: dockThread.mode,
+                    title: target.displayName,
+                    targetKind: kind,
+                  });
+                },
+              }
+            : {})}
           onOpenWorkFile={(request) => {
             void actions.openPreview({
               mode: "work",

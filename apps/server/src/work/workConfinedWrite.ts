@@ -70,36 +70,51 @@ async function writeCreatedUnderParent(
   request: WorkConfinedWriteRequest,
   parent: WorkConfinedCreateParent,
 ): Promise<boolean> {
-  const leaf = parent.remaining[parent.remaining.length - 1];
-  if (leaf === undefined) return false;
-  let directory: WorkOpenDirectory;
+  const directory = await openConfinedCreateParent(request.filesystem, parent, request.current);
+  if (directory === undefined) return false;
   try {
-    directory = await request.filesystem.openDirectory(parent.absolutePath);
-  } catch {
-    return false;
-  }
-  try {
-    const opened = await directory.stat();
-    if (
-      !opened.isDirectory ||
-      opened.device !== parent.identity.device ||
-      opened.inode !== parent.identity.inode
-    ) {
-      return false;
-    }
-    for (const segment of parent.remaining.slice(0, -1)) {
-      const next = await openOrCreateChildDirectory(directory, segment);
-      if (next === undefined) return false;
-      await directory.close().catch(() => undefined);
-      directory = next;
-    }
-    if (request.current?.() === false) return false;
+    const leaf = parent.remaining.at(-1);
+    if (leaf === undefined || request.current?.() === false) return false;
     const created = await directory.openWriteFile(leaf, writeOptions(request, true));
     return await writeOpened(created, request.bytes);
   } catch {
     return false;
   } finally {
     await directory.close().catch(() => undefined);
+  }
+}
+
+/** Walk a resolved create parent. The caller owns the returned directory. */
+export async function openConfinedCreateParent(
+  filesystem: WorkFilesystemPort,
+  parent: WorkConfinedCreateParent,
+  current?: () => boolean,
+): Promise<WorkOpenDirectory | undefined> {
+  if (parent.remaining.length === 0) return undefined;
+  let directory = await filesystem.openDirectory(parent.absolutePath).catch(() => undefined);
+  if (directory === undefined) return undefined;
+  try {
+    const opened = await directory.stat();
+    if (
+      !opened.isDirectory ||
+      opened.device !== parent.identity.device ||
+      opened.inode !== parent.identity.inode
+    )
+      return undefined;
+    for (const segment of parent.remaining.slice(0, -1)) {
+      if (current?.() === false) return undefined;
+      const next = await openOrCreateChildDirectory(directory, segment);
+      if (next === undefined) return undefined;
+      await directory.close().catch(() => undefined);
+      directory = next;
+    }
+    const result = directory;
+    directory = undefined;
+    return result;
+  } catch {
+    return undefined;
+  } finally {
+    await directory?.close().catch(() => undefined);
   }
 }
 

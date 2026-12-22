@@ -62,6 +62,7 @@ const harness = vi.hoisted(() => {
     sentCodeMentions: [] as Array<ReadonlyArray<string> | undefined>,
     pendingAttachments: [{ id: "att-1", displayName: "spec.pdf" }],
     threadChangedCount: 0,
+    fromMemory: false,
     codeHasLater: false,
     shownSurface: "chat" as string,
   };
@@ -328,6 +329,7 @@ vi.mock("./thread/useWorkThread", () => ({
 
 vi.mock("./thread/useCodeThread", () => ({
   useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
+    fromMemory: harness.fromMemory,
     policy: "full-access",
     thread: stableFixtures.codeThread,
     checkoutKind: harness.checkoutKind,
@@ -583,6 +585,7 @@ beforeEach(() => {
   harness.latestComposerOnSubmit = undefined;
   harness.sentWorkMentions = [];
   harness.sentCodeMentions = [];
+  harness.fromMemory = false;
   harness.codeHasLater = false;
   harness.shownSurface = "chat";
   container = document.createElement("div");
@@ -1111,3 +1114,32 @@ describe("an open thread's outside-content read", () => {
     expect(externalReads()).toBe(opened + 1);
   });
 });
+
+it.each([true, false])(
+  "restores held rows without recording stale progress or overriding explicit focus (%s)",
+  async (focused) => {
+    const host = { hostId: "h1", hostKeyFingerprint: "fp", keyId: String(harness.pairing) };
+    const thread = readingKey(host, ROWS.code);
+    const positions = createReadingPositions();
+    harness.readingPositions = positions;
+    positions.keep(thread, { rowKey: "r0", offset: 27 });
+    positions.note(thread, { key: "r1", status: "completed" });
+    const keep = vi.spyOn(positions, "keep");
+    const note = vi.spyOn(positions, "note");
+    harness.fromMemory = true;
+    const open = () => renderThread({ mode: "code", ...(focused ? { focusTurnId: "op-2" } : {}) });
+    await open();
+    expect(harness.restored).toMatchObject(focused ? [] : [{ key: "r0", viewOffset: -27 }]);
+    if (focused) expect(harness.scrollToIndexCalls).toEqual([1]);
+    harness.anchor = { key: "r1", offset: 50 };
+    await act(async () => control("mock-legend-list")?.dispatchEvent(new Event("scroll")));
+    expect(keep).not.toHaveBeenCalled();
+    expect(note).not.toHaveBeenCalled();
+    harness.fromMemory = false;
+    harness.changes = true;
+    await open();
+    expect(harness.restored).toHaveLength(focused ? 0 : 1);
+    if (!focused)
+      expect(control("mobile-thread-catch-up")?.textContent).toContain("2 files changed");
+  },
+);

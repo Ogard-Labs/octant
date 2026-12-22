@@ -4049,10 +4049,10 @@ and so is a frame the design does not hold or `frames` on any other form
 (`malformed`). The card names the same `frames` beside `drawsDesignFrames`,
 and the export's intent and record journal them, so the record says which
 frames left. A host from before chosen frames cannot decode such a record and
-skips it on replay, as it skips any frame that no longer decodes. A set is placed like a
-single file: the card names which files of the set are already there, approving
-it replaces exactly those, and any other file already taken, including one that
-appeared after the card, is numbered.
+skips it on replay, as it skips any frame that no longer decodes. For a folder
+export the card names each new file in the set, including numbered copies.
+A name taken after review needs a new approval. See
+[Canvas export destinations](#canvas-export-destinations).
 The Gist destination declares Markdown only and the sharehtml.org destination
 declares one HTML page, so neither is offered the picture forms. The sharehtml
 destination uploads the rendered HTML to sharehtml.org's anonymous API and
@@ -5825,7 +5825,8 @@ destination is called, and its outcome (`canvas.export@1`) after; both are
 rebuilt by replay. When the intent cannot be journaled, nothing is sent and the
 answer is an `unavailable` refusal. When the destination was called but the
 journal could not take the outcome, the answer is `unrecorded` and carries the
-destination's outcome; it is never reported as a failed export. At startup,
+destination's outcome. Only a receipt confirms delivery. A refusal, including
+a partial save, keeps its explanation alongside the recording warning. At startup,
 before any export is decided, the host settles every intent with no outcome as
 `unconfirmed`: a restart cut it off mid-delivery, the host cannot read an
 arbitrary destination back to learn whether it published, so it records
@@ -5843,9 +5844,8 @@ creating a share is a single journal append with nothing sent off the host
 and is idempotent on its snapshot id, so there is no window in which it can be
 half done. A target that passed activation is still reported honestly as
 `not-connected`, `ready`, or `refused`. A local target may describe the exact
-file it would write, and the card then names that path: approving a card that
-names an existing file is the confirmation to replace it, and a call without
-that confirmation writes a numbered copy beside the file instead of over it.
+file it would write. The card names that path. The built-in folder destination
+always creates a new copy and never asks for replacement.
 The rendered Markdown, HTML, and the artifact preview SVG read numbers through
 the shared Canvas formatter and draw marks to the shared chart specifications
 and the shared squarified treemap layout, so an exported reading matches the
@@ -5886,20 +5886,45 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
-The folder destination ships in-tree on that same port, so it is offered,
-approved, and journaled exactly as a plugin's contribution is. Its folder comes
-from the host folder browser — a renderer sends a candidate the host listed, and
-the host resolves the path — and is remembered per Project, with a host-wide
-folder for a thread filed nowhere, in a `canvas.export-folder-changed@1` journal
-frame rebuilt on restart. A folder must be inside the person's home unless the
-standing access-outside-project approval exists, the same rule the artifact
-mirror's global folder follows. Writes are confined to the chosen folder and are
-atomic: a temporary file is renamed into place, so a reader never sees a
-half-written export. The folder is stored by its real path, and a write whose
-folder no longer resolves to that path — because it or a folder above it was
-replaced by a link after it was chosen — is refused rather than followed. The
-user guide's exporting page (`octant-site/docs/guide/export.md`) states the same rules
-for a person.
+**Save a copy.** In the Canvas menu the person can save the selected
+committed version, including an older version opened from history. The
+window requests the folder offer for that version with `folderVersionId`
+on `GET /api/canvas/export-targets`. The host checks the same Canvas authority
+and reads that version's formats. Neither this request nor preparing a folder
+export refreshes online accounts. A new head never changes the selected copy.
+The same folder is available through **Export…**. Existing Plan, pairing,
+approval, intent and outcome rules apply to both ways in.
+
+**Choose folder…** uses the host folder browser. A local folder or a mounted
+or synced folder can have any name and location the host permits. Google
+Drive, OneDrive, kDrive, Jottacloud Sync, Dropbox, Nextcloud and iCloud Drive
+are examples in the picker. Only the person selects a folder. Octant neither
+searches for sync clients nor infers accounts or sync status from names. The
+window returns an opaque candidate. The host resolves and checks the folder
+inside home unless the standing outside approval exists. It remembers the
+choice per Project, with a host fallback for a thread filed nowhere, in the
+existing `canvas.export-folder-changed@1` record. A refusal keeps the prior
+choice.
+
+The card shows the version, format, size, destination and rendered text or
+picture file list. People with access to that folder may see the copy.
+Saving grants no access and starts neither mirroring nor replica sync. The
+receipt says **Saved locally** and gives the path and **Copy path**. A sync
+client handles any later transfer. Edits to that file stay outside the
+artifact.
+
+Each occupied name gets a numbered copy before approval, including additional
+pictures in a set. A name taken after review requires another review. The
+host checks authority, canonical path, writability and directory identity
+again before writing. It never recreates a missing mount or follows a relinked
+root. Directory identity is held in memory from selection or the first
+successful check after replay. The journal retains only the path. The host
+refuses a dataless destination and reserves names held by links or iCloud
+placeholders. It writes a temporary file in the chosen directory and publishes
+it with an exclusive hard link. A filesystem without this operation refuses
+the save to protect existing files and keep partial contents out of the final
+name. A set can fail after some files have landed. The refusal asks the person
+to check the folder before trying again.
 
 The GitHub Gist destination ships in-tree on the same port. It reuses the GitHub
 connection Octant already resolved through the `gh` command — the host-managed

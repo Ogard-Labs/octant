@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { WorkThread } from "@octant/contracts";
 import type { MobileThreads } from "./MobileThreadsContext";
 
 const phone = vi.hoisted(() => {
@@ -430,6 +431,31 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     await settled(() => expect(phone.files.has(file)).toBe(false));
     expect(phone.secure.has("octant.snippets.key.v1")).toBe(false);
     await second.quit();
+  });
+
+  it("shares the page privacy read and forgets recent views when the vault unmounts", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    const views = first.threads().recentViews;
+    const pairing = { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" };
+    const reads = () => asked.filter((path) => path === "/api/person-memory").length;
+    const before = reads();
+    const view = {
+      mode: "work",
+      thread: { id: row.threadId } as WorkThread,
+      run: { turns: [], hasEarlier: true },
+    } as const;
+    views?.keep(pairing, row.threadId, view);
+    expect(views?.read(pairing, row)).toBe(view);
+    await first.threads().keptPages?.noteThreadPage(studio, "work", row.threadId, {
+      mode: "work",
+      turns: [],
+    });
+    expect(reads()).toBe(before);
+    await first.quit();
+    views?.keep(pairing, row.threadId, view);
+    expect(views?.read(pairing, row)).toBeUndefined();
   });
 
   it("restores a sealed reading position on restart and erases it when the host rejects the phone", async () => {
@@ -958,6 +984,37 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     if (feed === undefined) throw new Error("No feed was held.");
     return feed;
   };
+
+  it("forgets recent views only for modes covered by a complete followed read", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const app = await launch();
+    await act(async () => app.threads().noteStanding(studio, standing));
+    let release = () => {};
+    await act(async () => {
+      release = app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    const views = app.threads().recentViews;
+    const pairing = { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" };
+    views?.keep(pairing, row.threadId, {
+      mode: "work",
+      thread: { id: row.threadId } as WorkThread,
+      run: { turns: [], hasEarlier: false },
+    });
+    phone.inbox.rows = [];
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: new Set(["code"]), projects: false });
+    });
+    await vi.waitFor(() => expect(phone.reads.host).toEqual([studio]));
+    expect(views?.read(pairing, row)).toBeDefined();
+    await act(async () => feed.onChange({ modes: new Set(["work"]), projects: false }));
+    // Leaving the list flushes the second notice inside the coalescing window.
+    await act(async () => release());
+    await vi.waitFor(() => expect(views?.read(pairing, row)).toBeUndefined());
+    await app.quit();
+  });
 
   it("lists a thread that starts on a computer without a pull", async () => {
     pairedWith("key-1");

@@ -30,7 +30,7 @@ export interface KeptPagesPorts {
 }
 
 /** How long one answer about Leave no trace stands for the pages saved meanwhile. */
-const UNTRACED_FRESH_MS = 60_000;
+export const UNTRACED_FRESH_MS = 60_000;
 const READ_AGAIN_MS = 5_000;
 
 const threadRef = (mode: string, threadId: string) => `${mode}:${threadId}`;

@@ -37,6 +37,7 @@ import {
   type MobileChatTranscriptAnnotations,
   type MobileTranscriptHandoffEntry,
 } from "../../ui/transcriptHandoffPresentation";
+import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import {
   chatAttemptActivity,
@@ -70,6 +71,8 @@ export interface ThreadTranscriptProps {
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;
+  /** A held transcript exposes no message actions, including local copy and speech. */
+  readonly awaitingLiveRead?: boolean;
   readonly allowProductMutations: boolean;
   /** Fork from here and Rewind to here for one message; empty where none can run. */
   readonly turnActionsFor: (
@@ -358,7 +361,8 @@ export function useThreadTranscriptRows(
       : chat.view.turns
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
-  const { allowProductMutations, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
+  const { awaitingLiveRead = false, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
+  const allowProductMutations = !awaitingLiveRead && props.allowProductMutations;
   const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
   return useMemo(() => {
     const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
@@ -407,11 +411,25 @@ export function useThreadTranscriptRows(
       appTransport === undefined || appOrigin === undefined
         ? undefined
         : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
+    const promptActions = (
+      input: Parameters<typeof buildMobilePromptDeepLink>[0],
+    ): ReadonlyArray<MessageActionItem> =>
+      awaitingLiveRead
+        ? []
+        : [
+            {
+              id: "copy-prompt-link",
+              label: "Copy prompt link",
+              icon: "link-outline",
+              onPress: () => void Clipboard.setStringAsync(buildMobilePromptDeepLink(input)),
+            },
+          ];
     const messageActions = (
       turnId: string | undefined,
       message: ContinuationMessage,
       targets?: MobileTurnTargets,
     ): ReadonlyArray<MessageActionItem> => {
+      if (awaitingLiveRead) return [];
       const actions = turnActionsFor(targets);
       if (turnId === undefined || onContinueOnDesktop === undefined) return actions;
       return [
@@ -432,7 +450,16 @@ export function useThreadTranscriptRows(
     const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
     const rows: TranscriptRow[] = [];
     const row = (key: string, node: ReactElement, focused = false, mark?: TurnMark) =>
-      rows.push({ key, focused, node, ...(mark === undefined ? {} : { mark }) });
+      rows.push({
+        key,
+        focused,
+        node: (
+          <MessageActionsDisabledContext.Provider value={awaitingLiveRead}>
+            {node}
+          </MessageActionsDisabledContext.Provider>
+        ),
+        ...(mark === undefined ? {} : { mark }),
+      });
     const rowAboveTurns = (key: string, node: ReactElement) =>
       rows.push({ key, focused: false, aboveTurns: true, node });
     if (hasEarlier) {
@@ -517,21 +544,11 @@ export function useThreadTranscriptRows(
             )}
             <MessageBubble
               at={turn.acceptedAt}
-              extraActions={[
-                {
-                  id: "copy-prompt-link",
-                  label: "Copy prompt link",
-                  icon: "link-outline",
-                  onPress: () =>
-                    void Clipboard.setStringAsync(
-                      buildMobilePromptDeepLink({
-                        mode: "work",
-                        prompt: turn.prompt,
-                        projectId: String(turn.projectId),
-                      }),
-                    ),
-                },
-              ]}
+              extraActions={promptActions({
+                mode: "work",
+                prompt: turn.prompt,
+                projectId: String(turn.projectId),
+              })}
               replyDetail={replyDetail}
               body={turn.prompt}
               role="user"
@@ -633,17 +650,7 @@ export function useThreadTranscriptRows(
             {turn.prompt.length === 0 ? null : (
               <MessageBubble
                 at={turn.startedAt}
-                extraActions={[
-                  {
-                    id: "copy-prompt-link",
-                    label: "Copy prompt link",
-                    icon: "link-outline",
-                    onPress: () =>
-                      void Clipboard.setStringAsync(
-                        buildMobilePromptDeepLink({ mode: "code", prompt: turn.prompt }),
-                      ),
-                  },
-                ]}
+                extraActions={promptActions({ mode: "code", prompt: turn.prompt })}
                 replyDetail={replyDetail}
                 body={turn.prompt}
                 role="user"
@@ -933,17 +940,7 @@ export function useThreadTranscriptRows(
               {...(content.parts === undefined ? {} : { parts: content.parts })}
               {...(content.role === "user"
                 ? {
-                    extraActions: [
-                      {
-                        id: "copy-prompt-link",
-                        label: "Copy prompt link",
-                        icon: "link-outline" as const,
-                        onPress: () =>
-                          void Clipboard.setStringAsync(
-                            buildMobilePromptDeepLink({ mode: "chat", prompt: content.body }),
-                          ),
-                      },
-                    ],
+                    extraActions: promptActions({ mode: "chat", prompt: content.body }),
                   }
                 : showRetry
                   ? {
@@ -1031,6 +1028,7 @@ export function useThreadTranscriptRows(
   }, [
     activeAttempt,
     allowProductMutations,
+    awaitingLiveRead,
     appOrigin,
     appThreadId,
     appTransport,

@@ -3602,20 +3602,134 @@ describe("thread actions for every running turn", () => {
     expect(contexts).toEqual([{ settledBy: "agent" }]);
   });
 
-  it("a Work turn is refused an action Work has no command for, by name", async () => {
-    const { port, commands } = workPort();
-    const reference = `${workSiblingId}@${String(projectId)}`;
-    for (const action of ["pin", "unpin", "mark-unread"] as const) {
+  it.each(["pin", "unpin"] as const)(
+    "lets a Work agent %s with Auto, asking once only under Strict",
+    async (action) => {
+      const reference = `${workSiblingId}@${String(projectId)}`;
+      for (const strict of [false, true]) {
+        const { port, commands, askApproval } = workPort();
+        expect(
+          await port.organize({
+            windowId,
+            callerThreadId: workCallerId,
+            strict,
+            reference,
+            action,
+          }),
+        ).toMatchObject({
+          isError: false,
+          result: { status: "organized", action, reference },
+        });
+        expect(commands).toEqual([
+          {
+            kind: "pin-work-thread",
+            threadId: workSiblingId,
+            expectedVersion: 2,
+            pinned: action === "pin",
+          },
+        ]);
+        expect(askApproval).toHaveBeenCalledTimes(strict ? 1 : 0);
+        if (strict)
+          expect(askApproval.mock.calls[0]?.[1]).toBe(
+            `Run "${action}" on thread "Sibling report"?`,
+          );
+      }
+    },
+  );
+
+  it.each(["denied", "cancelled", "unavailable", "expired"] as const)(
+    "does not write a Work pin when approval is %s",
+    async (answer) => {
+      const { port, commands } = workPort({ askApproval: async () => answer });
       expect(
         await port.organize({
           windowId,
           callerThreadId: workCallerId,
-          strict: false,
-          reference,
-          action,
+          strict: true,
+          action: "pin",
         }),
-      ).toMatchObject({ isError: true, result: { message: NOT_AVAILABLE_IN_WORK } });
-    }
+      ).toMatchObject({
+        isError: true,
+        result: { error: `action-${answer}` },
+      });
+      expect(commands).toHaveLength(0);
+    },
+  );
+
+  it("rechecks the Work caller and the target's provider rule after Strict approval", async () => {
+    let admitted = true;
+    const { port, commands, askApproval } = workPort();
+    const tools = createThreadsTools({
+      mode: "work",
+      windowId,
+      service: {} as never,
+      source: {
+        thread: (id) => ({
+          ...makeSnapshot(threadId, projectId, "Work"),
+          threadId: id,
+          mode: "work",
+          providerRuleAdmitsCaller: admitted,
+        }),
+        projectThreads: () => [],
+        readTranscript: async () => [],
+      },
+      callerThreadId: workCallerId,
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "auto-accept-edits",
+      strict: () => true,
+      lifecycle: port,
+    });
+    const run = (action: string) =>
+      tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "organize", reference: workSiblingId, action }),
+      });
+    expect((await run("pin")).isError).toBe(false);
+    askApproval.mockImplementationOnce(async () => {
+      admitted = false;
+      return "approved" as const;
+    });
+    expect((await run("unpin")).isError).toBe(true);
+    expect(askApproval).toHaveBeenCalledTimes(2);
+    expect(commands).toHaveLength(1);
+  });
+
+  it("refuses an archived Work target before asking for a pin", async () => {
+    const { port, commands, askApproval } = workPort({
+      readThread: (id) =>
+        ({
+          ...(workThread(id, "Report") as object),
+          lifecycle: String(id) === workSiblingId ? "archived" : "active",
+        }) as never,
+    });
+    expect(
+      (
+        await port.organize({
+          windowId,
+          callerThreadId: workCallerId,
+          strict: true,
+          reference: workSiblingId,
+          action: "pin",
+        })
+      ).isError,
+    ).toBe(true);
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(commands).toHaveLength(0);
+  });
+
+  it("a Work turn is refused an action Work has no command for, by name", async () => {
+    const { port, commands } = workPort();
+    const reference = `${workSiblingId}@${String(projectId)}`;
+    expect(
+      await port.organize({
+        windowId,
+        callerThreadId: workCallerId,
+        strict: false,
+        reference,
+        action: "mark-unread",
+      }),
+    ).toMatchObject({ isError: true, result: { message: NOT_AVAILABLE_IN_WORK } });
     expect(
       await port.transfer({
         windowId,
@@ -4297,6 +4411,8 @@ describe("thread actions for every running turn", () => {
       for (const input of [
         { operation: "launch", threads: [{ title: "New" }] },
         { operation: "interrupt", reference },
+        { operation: "organize", reference, action: "pin" },
+        { operation: "organize", reference, action: "unpin" },
         { operation: "organize", reference, action: "settle" },
         { operation: "update", reference, action: "rename", title: "Renamed" },
         { operation: "attach", reference, paths: ["notes.md"] },
@@ -4378,6 +4494,8 @@ describe("thread actions for every running turn", () => {
       { operation: "launch", title: "New" },
       { operation: "send", reference, message: "Hi" },
       { operation: "interrupt", reference },
+      { operation: "organize", reference, action: "pin" },
+      { operation: "organize", reference, action: "unpin" },
       { operation: "organize", reference, action: "settle" },
       { operation: "update", reference, action: "rename", title: "Renamed" },
       { operation: "attach", reference, paths: ["notes.md"] },
@@ -5098,6 +5216,25 @@ describe("thread actions across Projects", () => {
       status: "refused",
       message: "That Project's provider rule chooses its model; start the thread without one.",
     });
+  });
+
+  it("rechecks Project access after the person approves a pin", async () => {
+    const { port, commands, askApproval } = codeActions();
+    let allowed = true;
+    askApproval.mockImplementation(async () => {
+      allowed = false;
+      return "approved" as const;
+    });
+    const run = toolFor({
+      lifecycle: port,
+      strict: () => true,
+      source: { ...source(true), thread: (id) => source(allowed).thread(id) },
+    });
+    expect(
+      (await run({ operation: "organize", reference: foreignRef, action: "pin" })).isError,
+    ).toBe(true);
+    expect(askApproval).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveLength(0);
   });
 
   it("a Code turn settles, renames and archives a thread in another Project with no card at Auto", async () => {

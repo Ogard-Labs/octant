@@ -16,8 +16,12 @@ function emit(): void {
 }
 
 export const threadRestUndoStore = {
+  /** A batch or a multi-step Undo must not continue on a different computer. */
+  retired(sequence: number): boolean {
+    return sequence <= retiredThrough;
+  },
   offer(notice: ThreadRestUndoNotice): void {
-    if (notice.sequence < newest || notice.sequence <= retiredThrough) return;
+    if (notice.sequence < newest || threadRestUndoStore.retired(notice.sequence)) return;
     newest = notice.sequence;
     shown = notice;
     emit();

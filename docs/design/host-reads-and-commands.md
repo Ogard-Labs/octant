@@ -203,6 +203,12 @@ for every mode. A host that predates the Chat and Work pin commands refuses
 them as unknown commands, and its rows carry no pin; the phone then shows that
 refusal's sentence.
 
+Old journals replay with the pin absent. The reverse is unsafe. A host
+whose strict event reader predates Chat and Work pins may reject a journal
+that contains one, even after a later unpin. Keep the newer host and
+upgrade older clients that reject the added field. The event registry
+keeps strict validation and the original history.
+
 A pin, a rename and a snooze are not activity
 ([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
 The mode's pin, rename and snooze commands, the snooze until a usage reset
@@ -293,7 +299,7 @@ the Stop's own operation ID; HTTP success alone is not confirmation.
 
 ## Thread windows
 
-A thread opens on its newest turns and loads earlier ones on request. Each
+A fresh open shows the newest turns and loads earlier ones on request. Each
 window read answers one contiguous run of whole turns, oldest first, with
 `hasEarlier` and `hasLater`, as a new `version: 1` response with
 `cache-control: no-store`. A request names at most one anchor turn; a client
@@ -379,7 +385,14 @@ Review page reads a Code thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it
 walks them as before.
 
-The phone opens a Chat, Work or Code thread on its newest window and offers
+On return during the same unlocked session, the phone and iPad can draw an
+[eligible recent transcript](mobile-maturity.md#the-phone-stays-a-remote-client)
+with its earlier pages at the reading position. An explicit jump wins.
+The phone always reads the computer again, quietly, and offers actions
+only after the live read.
+When the computer is out of reach, only the saved offline page applies.
+
+On a fresh open the phone reads the newest Chat, Work or Code window and offers
 **Load earlier messages** above the oldest turn it shows, which reads the page
 `before` that turn and puts it above the turns held, so the reader stays where
 they were; a newest read that follows joins onto the earlier pages loaded by

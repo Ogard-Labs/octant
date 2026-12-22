@@ -173,7 +173,11 @@ import {
 import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
-import { restoreArchivedThread, threadRestRowActions } from "./app/threadRestRowActions";
+import {
+  restoreArchivedThread,
+  threadRestRowActions,
+  type ThreadRestOutcome,
+} from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
 import type {
   DesktopContinuation,
@@ -699,6 +703,10 @@ import {
   noteExistingDocuments,
   noteWrittenDocument,
   showWrittenDocument,
+  type LocalDocument,
+  localDocumentBinding,
+  type LocalDocumentsByScope,
+  updateLocalDocuments,
   type WrittenDocument,
   type WrittenDocumentOffers,
 } from "./shell/writtenDocuments";
@@ -792,7 +800,6 @@ import type {
 } from "./home/runningServices";
 import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
-import type { ReviewActionOutcome } from "./review/ReviewPage";
 import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
 import {
   repositoryCatalogueCardCapability,
@@ -4826,6 +4833,21 @@ function LaunchedShell(
           },
     [activeMode, dockCheckoutId, dockThreadId],
   );
+  const documentProject = projectController.projects.find(
+    (project) => project.id === activeProjectId,
+  );
+  const documentScope = JSON.stringify([
+    activePaneId,
+    dockThreadKey,
+    activeProjectId,
+    dockCheckoutId,
+    activePaneSurface && "hostId" in activePaneSurface ? activePaneSurface.hostId : undefined,
+    localDocumentBinding(documentProject),
+  ]);
+  const [selectedDocuments, setSelectedDocuments] = useState<LocalDocumentsByScope>(
+    () => new Map(),
+  );
+  const localDocuments = selectedDocuments.get(documentScope);
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
@@ -4835,7 +4857,8 @@ function LaunchedShell(
       appleProjects[0]?.projectPath !== undefined && appleToolchainClient !== undefined,
     hasWrittenDocument:
       dockThreadKey !== undefined &&
-      writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file",
+      (localDocuments !== undefined ||
+        writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file"),
     mode: activeMode,
     planClient,
     ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
@@ -4942,11 +4965,13 @@ function LaunchedShell(
     if (next === offers) return;
     setWrittenDocumentsByThread((current) => new Map(current).set(key, next));
     if (!open) return;
+    setSelectedDocuments((current) => updateLocalDocuments(current, documentScope, undefined));
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
     activeCodeThreadId,
     activeCodeWrittenDocumentPaths,
+    documentScope,
     setDockStatesByThread,
     setDockVisible,
     writtenDocumentsByThread,
@@ -5141,9 +5166,29 @@ function LaunchedShell(
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "artifacts"));
     setDockVisible(true);
   }
+  function openLocalDocument(scope: string, document: LocalDocument) {
+    if (
+      scope !== documentScope ||
+      dockThreadKey === undefined ||
+      document.target.projectId !== activeProjectId ||
+      (activeMode === "code"
+        ? document.target.boundCodeThreadId !== activeCodeThreadId || dockServerCheckout
+        : activeMode !== "work" ||
+          document.target.boundCodeThreadId !== undefined ||
+          dockServerWork)
+    )
+      return;
+    setSelectedDocuments((current) => updateLocalDocuments(current, scope, document));
+    setRequestedCitedFile((request) =>
+      request?.threadKey === dockThreadKey ? undefined : request,
+    );
+    openDockTab("document");
+  }
   /** The person picked one of the dock thread's outputs: its tool opens on it. */
   function openWrittenDocument(document: WrittenDocument): void {
     if (dockThreadKey === undefined) return;
+    if (document.kind === "file")
+      setSelectedDocuments((current) => updateLocalDocuments(current, documentScope, undefined));
     const key = dockThreadKey;
     setWrittenDocumentsByThread((current) =>
       new Map(current).set(
@@ -8363,9 +8408,11 @@ function LaunchedShell(
       openThreadBrowserPage,
       openWorkThread: controller.openWorkThread,
       openWrittenDocument,
+      openLocalDocument,
       persistBottomPanelPresentation,
       pinChatThreadInPane,
-      pinCodeThread: codeController.pinThread,
+      pinCodeThread: (threadId, pinned) =>
+        threadRestRowActions(actions).code.onPinThread?.(threadId, pinned),
       setCodeThreadPin: codeController.setThreadPin,
       setChatThreadPin: chatController.setThreadPin,
       pinCodeThreadInPane,
@@ -9629,7 +9676,7 @@ function LaunchedShell(
   async function tryWorkRestCommand(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
-  ): Promise<ReviewActionOutcome> {
+  ): Promise<ThreadRestOutcome> {
     // The thread as the list or this window's last answer holds it, whichever
     // is newer: a second command of one chain is sent before the first one's
     // answer has rendered. An archived thread is in neither; the host has it.
@@ -9641,11 +9688,18 @@ function LaunchedShell(
     }
     try {
       const result = await workThreadClient.execute(command(thread.version, thread));
-      if (
-        "kind" in result &&
-        (result.kind === "thread-updated" || result.kind === "thread-completion-confirmed")
-      ) {
+      if (!("kind" in result)) {
+        void workNavigation.refresh();
+        return { status: "refused", message: result.message };
+      }
+      if (result.kind === "thread-updated" || result.kind === "thread-completion-confirmed") {
         workNavigation.applyThread(result.thread);
+        return {
+          status: "ok",
+          version: result.thread.version,
+          ...(result.thread.pinned ? { pinned: true as const } : {}),
+          wasPinned: thread.pinned === true,
+        };
       }
       return { status: "ok" };
     } catch (error) {
@@ -13383,6 +13437,8 @@ function LaunchedShell(
                     serverUrl={props.launch.serverUrl}
                     windowCapability={props.projectWindowCapability}
                     writtenDocumentsByThread={writtenDocumentsByThread}
+                    documentScope={documentScope}
+                    {...(localDocuments === undefined ? {} : { localDocuments })}
                   />
                 </TabActivationProvider>
               </ThreadNotesProvider>

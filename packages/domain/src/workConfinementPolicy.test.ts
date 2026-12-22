@@ -585,6 +585,13 @@ describe("classifyWorkSourceAvailability", () => {
     expect(classifyWorkSourceAvailability(version, version)).toBe("available");
   });
 
+  it("requires both the recorded size and hash to match", () => {
+    expect(classifyWorkSourceAvailability({ ...version, byteSize: 1025 }, version)).toBe("stale");
+    expect(
+      classifyWorkSourceAvailability({ ...version, contentSha256: changed.contentSha256 }, version),
+    ).toBe("stale");
+  });
+
   it("reports stale when current differs from the known version", () => {
     expect(classifyWorkSourceAvailability(changed, version)).toBe("stale");
   });

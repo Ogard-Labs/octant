@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
-import { CodeThreadId } from "./code";
+import { CodeCheckoutId, CodeProjectFilePath, CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -62,6 +62,19 @@ export const PreviewTarget = Schema.Struct({
   boundCodeThreadId: Schema.optional(CodeThreadId),
 });
 export type PreviewTarget = typeof PreviewTarget.Type;
+
+/** A local Files choice. Only its host-minted target can be opened or kept. */
+export const PreviewCodeFileRequest = Schema.Struct({
+  threadId: CodeThreadId,
+  checkoutId: CodeCheckoutId,
+  projectId: ProjectId,
+  relativePath: CodeProjectFilePath,
+});
+export type PreviewCodeFileRequest = typeof PreviewCodeFileRequest.Type;
+export const decodePreviewCodeFileRequest = Schema.decodeUnknownSync(
+  PreviewCodeFileRequest,
+  STRICT_DECODE_OPTIONS,
+);
 
 /** Complete source text only; preview chunks may be truncated or normalized. */
 export const MAX_PREVIEW_EDITOR_BYTES = 5 * 1024 * 1024;

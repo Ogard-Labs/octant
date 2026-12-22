@@ -2,7 +2,7 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileThreadDetail } from "@octant/contracts";
-import type { MobileInboxRow } from "@octant/client-runtime";
+import type { MobileInboxRow, MobileThreadRestResult } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadRow } from "./ThreadRow";
@@ -21,13 +21,16 @@ const session = vi.hoisted(() => ({
   select: vi.fn(),
   read: vi.fn(),
   undo: vi.fn(),
-  command: vi.fn(async () => ({ status: "done" })),
+  alert: vi.fn(),
+  command: vi.fn(async (): Promise<MobileThreadRestResult> => ({ status: "done", version: 8 })),
+  refresh: vi.fn(async () => undefined),
   menu: vi.fn((props: ThreadRowMenuProps) => props.children({ onOffer: () => undefined })),
   tray: vi.fn((props: ThreadRowSwipeProps) => props.children),
 }));
 
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+  Alert: { alert: session.alert },
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("@react-navigation/native", () => ({
@@ -62,7 +65,7 @@ vi.mock("./MobileThreadsContext", () => ({
     hostLabel: () => "Studio Mac",
     projectName: () => "Octant",
     provider: () => undefined,
-    refresh: async () => undefined,
+    refresh: session.refresh,
     setRead: session.read,
     showThreadNotice: session.undo,
   }),
@@ -317,6 +320,57 @@ it("opens only snooze times and waits for a choice before changing the thread", 
     }),
   );
 });
+
+it.each(["work", "chat", "code"] as const)(
+  "offers Undo for a %s pin and unpin at the host's returned version",
+  async (mode) => {
+    const shown = row({ version: 5, mode });
+    await draw(shown);
+    for (const pinned of [true, false]) {
+      if (!pinned) await renderRow({ ...shown, pinned: true });
+      await act(async () => tray()?.leading[0]?.onPress());
+      expect(session.command).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: { kind: "pin", pinned } }),
+      );
+      expect(session.undo).toHaveBeenLastCalledWith({
+        text: pinned ? "Pinned. This thread won’t settle from inactivity." : "Unpinned.",
+        undo: {
+          verb: pinned ? "pinned" : "unpinned",
+          rows: [
+            expect.objectContaining({
+              threadId: shown.threadId,
+              hostId: shown.hostId,
+              mode,
+              version: 8,
+              ...(!pinned ? { pinned: true } : {}),
+            }),
+          ],
+        },
+      });
+    }
+  },
+);
+
+it.each(["refused", "lost"] as const)(
+  "refreshes without offering Undo when a pin reply is %s",
+  async (reply) => {
+    await draw(row({ version: 5, mode: "work" }));
+    if (reply === "refused") {
+      session.command.mockResolvedValueOnce({ status: "refused", message: "Access changed." });
+    } else {
+      session.command.mockRejectedValueOnce(new Error("Disconnected"));
+    }
+    await act(async () => tray()?.leading[0]?.onPress());
+    expect(session.alert).toHaveBeenCalledWith(
+      expect.any(String),
+      reply === "refused" ? "Access changed." : expect.stringContaining("didn’t confirm"),
+    );
+    expect(session.refresh).toHaveBeenCalledOnce();
+    expect(session.command).toHaveBeenCalledOnce();
+    expect(session.undo).not.toHaveBeenCalled();
+    expect(swipes().leading?.[0]).toBe("Pin");
+  },
+);
 
 it("keeps the way back after settling from the swipe tray", async () => {
   const shown = row({

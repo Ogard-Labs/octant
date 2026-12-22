@@ -1,3 +1,6 @@
+import type { LocalDocument } from "./writtenDocuments";
+import type { PreviewClient } from "@octant/client-runtime/preview-client";
+import type { PreviewTarget } from "@octant/contracts/previews";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { WorkFileOpenRequest } from "../work/WorkFilesPanel";
@@ -151,6 +154,10 @@ export interface ThreadUtilityDockContentProps {
   readonly windowCapability?: string;
   /** Checkout-relative path of the document the thread most recently wrote. */
   readonly writtenDocumentPath?: string;
+  readonly previewClient?: PreviewClient;
+  readonly onOpenDocument?: (document: LocalDocument) => void;
+  readonly onOpenPreview?: (target: PreviewTarget) => void;
+  readonly localDocuments?: ReadonlyArray<LocalDocument>;
   /** The Canvas the thread most recently wrote or handed off. */
   readonly writtenCanvasId?: string;
   /** Changes whenever a Canvas the thread references gains a new version. */
