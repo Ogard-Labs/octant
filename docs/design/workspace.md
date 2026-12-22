@@ -2291,11 +2291,16 @@ existing positions and patches only the corresponding XML in memory.
   here. Manual calculation with formulas, array formulas and other unsupported
   dependencies block the edit. Charts and pivot data are preserved without
   refreshing their own caches.
-- **PowerPoint** follows presentation order. Each edit must fit one unambiguous
-  run in a title or body placeholder paragraph. The slide count, masters,
-  notes, groups, tables, size and placement stay intact. On an edited slide
-  the host corrects the old Work shape transforms inside `p:spPr` to
-  `a:xfrm`, keeping the coordinates. Graphic frames keep `p:xfrm`.
+- **PowerPoint** follows presentation order. Each changed paragraph in a
+  title, centered title or body placeholder must have one unambiguous stretch
+  of text that can account for the edit. Adjacent plain runs count as one
+  stretch when their `a:rPr` properties are byte-for-byte identical or all
+  absent. The host keeps each run and its formatting. It refuses changes to
+  text-locked shapes, paragraphs with fields or line breaks, and edits that
+  cross styles, hyperlinks or extensions. The slide count, masters, notes,
+  groups, tables, size and placement stay intact. On an edited slide the host
+  corrects the old Work shape transforms inside `p:spPr` to `a:xfrm`, keeping
+  the coordinates. Graphic frames keep `p:xfrm`.
 
 The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
 part types, internal relationship targets and scoped identifiers. It rejects

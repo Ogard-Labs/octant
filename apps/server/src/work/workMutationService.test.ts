@@ -1036,14 +1036,130 @@ describe("WorkMutationService", () => {
       expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
     });
 
-    it("keeps presentation revisions inside one run even when neighboring styles match", async () => {
+    const slidePath = "ppt/slides/slide2.xml";
+    function slideRun(text: string, properties = "") {
+      return `<a:r>${properties}<a:t>${text}</a:t></a:r>`;
+    }
+    function splitBody(properties = "", between = "") {
+      return slideRun("Rev", properties) + between + slideRun("enue", properties);
+    }
+    const defaultStyle = '<a:rPr lang="en-US" dirty="0"/>';
+    const originalTitle = slideRun("First", defaultStyle);
+    const originalBody = slideRun("Rev", defaultStyle) + slideRun("enue", '<a:rPr b="1"/>');
+
+    it("revises split text in a centered title and body while preserving the rest of the deck", async () => {
       const parts = presentationParts();
-      substitute(parts, "ppt/slides/slide2.xml", '<a:rPr b="1"/>', "");
+      const style =
+        '<a:rPr lang="en-US" b="1"><a:solidFill><a:srgbClr val="276A89"/></a:solidFill></a:rPr>';
+      substitute(parts, slidePath, 'type="title"', 'type="ctrTitle"');
+      substitute(
+        parts,
+        slidePath,
+        originalTitle,
+        '<a:pPr algn="ctr"/>' +
+          slideRun("20&#50;6 ") +
+          slideRun("Q1 Dr", style) +
+          slideRun("a", style) +
+          slideRun("ft copy", style) +
+          slideRun("&#33;", style) +
+          '<a:endParaRPr lang="en-US"/>',
+      );
+      substitute(parts, slidePath, originalBody, "<a:r><a:t/></a:r>" + splitBody());
       const file = await open("pptx", parts);
-      expect(await file.revise("# First\n- Sales\n---\n# Last\n- Fixed")).toBe("unsupported");
+      const text = "# 2026 Q1 Plan & <scope> copy!\n- Sales\n---\n# Last\n- Fixed";
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("pptx")?.decode(saved)).toBe(text);
+      substitute(parts, slidePath, ">Q1 Dr<", ">Q1 Plan &amp; &lt;scope&gt;<");
+      substitute(parts, slidePath, ">a<", "><");
+      substitute(parts, slidePath, ">ft copy<", "> copy<");
+      substitute(parts, slidePath, ">Rev<", ">Sales<");
+      substitute(parts, slidePath, ">enue<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const second = "# 2026 Q1 Final!\n- Net Sales\n---\n# Last\n- Fixed";
+      expect(await file.revise(second, 2)).toBe("revised");
+      expect(getWorkFormatAdapter("pptx")?.decode(await file.bytes())).toBe(second);
+      expect(file.sequence()).toBe(3);
+    });
+
+    it("inserts at a split in an identically formatted title and keeps both runs", async () => {
+      const parts = presentationParts();
+      substitute(
+        parts,
+        slidePath,
+        originalTitle,
+        slideRun("Fi", defaultStyle) + slideRun("rst", defaultStyle),
+      );
+      const file = await open("pptx", parts);
+      const text = "# Fi🔹rst\n- Revenue\n---\n# Last\n- Fixed";
+      expect(await file.revise(text)).toBe("revised");
+      substitute(parts, slidePath, ">Fi<", ">Fi🔹<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it("keeps a locked title intact while allowing a split body revision", async () => {
+      const parts = presentationParts();
+      substitute(
+        parts,
+        slidePath,
+        '<a:spLocks noGrp="1"/>',
+        '<a:spLocks noGrp="1" noTextEdit="1"/>',
+      );
+      substitute(parts, slidePath, originalTitle, slideRun("Fi") + slideRun("rst"));
+      substitute(parts, slidePath, originalBody, splitBody());
+      const file = await open("pptx", parts);
+      expect(await file.revise("# Plan\n- Sales\n---\n# Last\n- Fixed")).toBe("unsupported");
       expect(await file.bytes()).toEqual(file.original);
       expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("# First\n- Sales\n---\n# Last\n- Fixed")).toBe("revised");
+      substitute(parts, slidePath, ">Rev<", ">Sales<");
+      substitute(parts, slidePath, ">enue<", "><");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
     });
+
+    const linked =
+      '<a:rPr><a:hlinkClick action="ppaction://hlinkshowjump?jump=nextslide"/></a:rPr>';
+    it.each([
+      ["different styles", originalBody, "Sales"],
+      [
+        "different fonts",
+        slideRun("Rev", '<a:rPr><a:latin typeface="Arial"/></a:rPr>') +
+          slideRun("enue", '<a:rPr><a:latin typeface="Georgia"/></a:rPr>'),
+        "Sales",
+      ],
+      ["one missing style", slideRun("Rev", defaultStyle) + slideRun("enue"), "Sales"],
+      ["an insertion between styles", originalBody, "Rev-enue"],
+      ["an ambiguous deletion", originalBody.replace("enue", "Rev"), "Rev"],
+      ["a break", splitBody("", "<a:br/>"), "Sales"],
+      [
+        "a field",
+        splitBody(
+          "",
+          '<a:fld id="{2E33A96D-7F74-4CFA-B951-36029F6DFE13}" type="slidenum"><a:t>1</a:t></a:fld>',
+        ),
+        "Sales",
+      ],
+      ["misplaced paragraph properties", splitBody("", "<a:pPr/>"), "Sales"],
+      ["duplicate run properties", splitBody("<a:rPr/><a:rPr/>"), "Sales"],
+      ["a hyperlink", splitBody(linked), "Sales"],
+      ["an extension", splitBody("<a:rPr><a:extLst/></a:rPr>"), "Sales"],
+      ["extra run metadata", splitBody().replaceAll("<a:r>", '<a:r custom="1">'), "Sales"],
+      ["extra text metadata", splitBody().replaceAll("<a:t>", '<a:t custom="1">'), "Sales"],
+    ])(
+      "leaves the whole presentation and journal intact when a body edit crosses %s",
+      async (_label, runs, bullet) => {
+        const parts = presentationParts();
+        substitute(parts, slidePath, originalBody, runs);
+        const file = await open("pptx", parts);
+        expect(await file.revise(`# Edited\n- ${bullet}\n---\n# Last\n- Fixed`)).toBe(
+          "unsupported",
+        );
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+        expect(file.sequence()).toBe(1);
+      },
+    );
 
     it.each([
       ["docx", "editing across styles", wordParts, "New\nTotal\nReview"],
@@ -1057,6 +1173,13 @@ describe("WorkMutationService", () => {
       ["xlsx", "replacing a formula result", workbookParts, "Label,22,TRUE,45000,44"],
       ["xlsx", "changing a number to a formula", workbookParts, "Label,=1+1,TRUE,45000,38"],
       ["pptx", "removing a slide", presentationParts, "# First\n- Review"],
+      ["pptx", "removing a title", presentationParts, "- Revenue\n---\n# Last\n- Fixed"],
+      [
+        "pptx",
+        "adding a bullet",
+        presentationParts,
+        "# First\n- Review\n- Sales\n---\n# Last\n- Fixed",
+      ],
     ] as const)(
       "refuses a %s revision that would lose structure by %s",
       async (format, _change, source, text) => {
