@@ -1,3 +1,8 @@
+import {
+  ooxmlEachElement,
+  ooxmlFirstElement,
+  ooxmlTexts,
+} from "@octant/domain/canvas-ooxml-archive";
 import type { WorkArtifactFormat } from "@octant/contracts/work-artifacts";
 import {
   WorkAdapterBudgetError,
@@ -54,36 +59,13 @@ function buildDocumentXml(content: string): string {
 }
 
 function decodeDocumentXml(xml: string): string | undefined {
-  const bodyMatch = /<w:body[^>]*>([\s\S]*?)<\/w:body>/.exec(xml);
-  const bodyContent = bodyMatch !== null ? bodyMatch[1] : xml;
-  if (bodyContent === undefined) return undefined;
-  const paragraphs = bodyContent.split(/<w:p[\s>]/);
+  const body = ooxmlFirstElement(xml, "w:body");
+  if (!body) return undefined;
   const lines: string[] = [];
-  for (const paragraph of paragraphs) {
-    if (paragraph === undefined || paragraph.length === 0) continue;
-    const runTexts: string[] = [];
-    const runRegex = /<w:t[^>]*>([\s\S]*?)<\/w:t>/g;
-    let match = runRegex.exec(paragraph);
-    while (match !== null) {
-      const text = match[1];
-      if (text !== undefined) runTexts.push(unescapeXml(text));
-      match = runRegex.exec(paragraph);
-    }
-    // Emit an empty string for paragraphs with no text run so blank paragraphs
-    // authored on encode are preserved through the round trip.
-    lines.push(runTexts.join(""));
+  for (const paragraph of ooxmlEachElement(body.inner, "w:p")) {
+    lines.push(ooxmlTexts(paragraph.inner, "w:t").join(""));
   }
   return lines.join("\n");
-}
-
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
 }
 
 const docxAdapter: WorkFormatAdapter = {

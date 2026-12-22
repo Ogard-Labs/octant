@@ -23,12 +23,25 @@ import { decodeProjectId, decodeProjectWorkingFolderId } from "@octant/contracts
 import { decodeContentSha256, decodePreviewHostId } from "@octant/contracts/previews";
 import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
 import { WorkArtifactProjection } from "./workArtifactProjection";
-import { WorkMutationService, type WorkMutationEventStorePort } from "./workMutationService";
+import {
+  WorkMutationService,
+  type WorkMutationContext,
+  type WorkMutationEventStorePort,
+} from "./workMutationService";
 import { WorkMutationEventStoreError } from "./workMutationEventStore";
 import { liveWorkFilesystem, type WorkFilesystemPort } from "./workFilesystemPort";
 import { workFilesystemFixture, type WorkFilesystemFixture } from "./workFilesystemFixture";
 import { MAX_WORK_INPUT_BYTES } from "./workBudget";
 import { getWorkFormatAdapter } from "./workFormatAdapter";
+import {
+  type OfficeFormat,
+  wordParts,
+  workbookParts,
+  tableParts,
+  presentationParts,
+  packageBytes,
+  substitute,
+} from "./workOfficeRevisionFixtures";
 import { readWorkZip, writeWorkZip } from "./workZipPort";
 
 const ids = {
@@ -583,6 +596,262 @@ describe("WorkMutationService", () => {
       ).toBe("unsupported");
       expect(fs.readBytes(path)).toBeUndefined();
     });
+  });
+
+  describe("revising Office files with existing structure", () => {
+    async function open(format: OfficeFormat, parts: Map<string, Uint8Array>) {
+      const fs = workFilesystemFixture();
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const { service, projection } = createService(fs, { append });
+      const displayName = `report.${format}`;
+      const request = { requestId: ids.request, projectId: ids.project };
+      const { outcome } = await service.mutate(
+        { ...request, kind: "create-artifact", displayName, format, content: "Draft" },
+        fullContext,
+      );
+      if (outcome.kind !== "created") throw new Error("create failed");
+      const path = `/work/${displayName}`;
+      const original = packageBytes(parts);
+      fs.putFile(path, original);
+      const { observedAt } = outcome.version.sourceVersion;
+      const sourceVersion = {
+        observedAt,
+        byteSize: original.byteLength,
+        contentSha256: decodeContentSha256(createHash("sha256").update(original).digest("hex")),
+      };
+      // Replay the known rich source, so the edit is bound to its real byte count and digest.
+      projection.apply({
+        ...request,
+        sequence: 1,
+        occurredAt: observedAt,
+        outcome: { ...outcome, version: { ...outcome.version, sourceVersion } },
+      });
+      append.mockClear();
+      const { artifactId } = outcome.artifact;
+      return {
+        append,
+        original,
+        bytes: () => fs.readFile(path),
+        sequence: () => projection.lookup(artifactId)?.sequence,
+        async revise(
+          content: string,
+          expectedArtifactVersion = 1,
+          context: WorkMutationContext = fullContext,
+        ) {
+          return (
+            await service.mutate(
+              {
+                ...request,
+                kind: "revise-artifact",
+                artifactId,
+                content,
+                expectedArtifactVersion,
+              },
+              context,
+            )
+          ).outcome.kind;
+        },
+      };
+    }
+
+    it("edits a styled run and table independently, preserving redlines, header, comments, media and links", async () => {
+      const parts = wordParts();
+      const file = await open("docx", parts);
+      const text = "Annual Report & <outlook>\nTotal\nReview";
+      expect(
+        await file.revise(text, 1, { ...fullContext, posture: "approval-gated", approved: false }),
+      ).toBe("unauthorized");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("docx")?.decode(saved)).toBe(text);
+      substitute(parts, "word/document.xml", ">Draft</w:t>", ">Report &amp; &lt;outlook&gt;</w:t>");
+      substitute(parts, "word/document.xml", ">Draft</w:t>", ">Total</w:t>");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(await file.revise(text, 1)).toBe("stale");
+      file.append.mockImplementationOnce(() => {
+        throw new Error("journal unavailable");
+      });
+      expect(await file.revise(text.replace("Total", "Net"), 2)).toBe("failed");
+      expect(await file.bytes()).toEqual(saved);
+      expect(file.sequence()).toBe(2);
+    });
+
+    it("keeps the value types, styles and formulas, drops cached results on every sheet and requests recalculation", async () => {
+      const parts = workbookParts();
+      const file = await open("xlsx", parts);
+      expect(await file.revise('"Q1, sales",21,FALSE,45000,38')).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe('"Q1, sales",21,FALSE,45000,');
+      const path = "xl/worksheets/sheet1.xml";
+      substitute(parts, path, ">Label<", ">Q1, sales<");
+      substitute(parts, path, ">19<", ">21<");
+      substitute(parts, path, "<v>1</v>", "<v>0</v>");
+      substitute(parts, path, "<v>38</v>", "");
+      substitute(parts, "xl/worksheets/totals.xml", "<v>42</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
+    });
+
+    it("keeps a final formula-only row addressable through consecutive edits after clearing the cache", async () => {
+      const parts = workbookParts();
+      substitute(
+        parts,
+        "xl/worksheets/sheet1.xml",
+        "</sheetData>",
+        '<row r="2"><c r="A2"><f>SUM(B1:E1)</f><v>45057</v></c></row></sheetData>',
+      );
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Label,22,TRUE,45000,38\n45057")).toBe("revised");
+      expect(await file.revise("Label,23,TRUE,45000,\n", 2)).toBe("revised");
+      expect(getWorkFormatAdapter("xlsx")?.decode(await file.bytes())).toBe(
+        "Label,23,TRUE,45000,\n",
+      );
+    });
+
+    it.each(["9007199254740993", "1e-900", "2e-308", "1e309", "0.1234567890123456"])(
+      "refuses a numeric revision that Excel cannot retain (%s)",
+      async (value) => {
+        const file = await open("xlsx", workbookParts());
+        expect(await file.revise(`Label,${value},TRUE,45000,38`)).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+      },
+    );
+
+    it("repairs an older Work shape transform on edit and keeps the original 4:3 frame", async () => {
+      const adapter = getWorkFormatAdapter("pptx");
+      if (!adapter) throw new Error("missing adapter");
+      const parts = readWorkZip(adapter.encode("# Original\n- Body"));
+      substitute(
+        parts,
+        "ppt/presentation.xml",
+        'cx="12192000" cy="6858000" type="screen16x9"',
+        'cx="9144000" cy="6858000" type="screen4x3"',
+      );
+      const path = "ppt/slides/slide1.xml";
+      const originalSlide = new TextDecoder()
+        .decode(parts.get(path))
+        .replaceAll("11277600", "8229600");
+      parts.set(
+        path,
+        new TextEncoder().encode(
+          originalSlide
+            .replaceAll("<p:spPr><a:xfrm>", "<p:spPr><p:xfrm>")
+            .replaceAll("</a:xfrm><a:prstGeom ", "</p:xfrm><a:prstGeom "),
+        ),
+      );
+      const file = await open("pptx", parts);
+      expect(await file.revise("# Edited\n- Body")).toBe("revised");
+      parts.set(path, new TextEncoder().encode(originalSlide.replace(">Original<", ">Edited<")));
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it("edits slide text in presentation order without changing the template, size, group, notes or other slides", async () => {
+      const parts = presentationParts();
+      const file = await open("pptx", parts);
+      const text = "# Report & results\n- Review\n---\n# Last\n- Fixed";
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("pptx")?.decode(saved)).toBe(text);
+      substitute(parts, "ppt/slides/slide2.xml", ">First<", ">Report &amp; results<");
+      substitute(parts, "ppt/slides/slide2.xml", ">enue<", ">iew<");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each([
+      ["docx", "editing across styles", wordParts, "New\nTotal\nReview"],
+      ["docx", "overwriting a tracked change", wordParts, "Annual Draft\nTotal\nChanged"],
+      [
+        "xlsx",
+        "renaming a table column without its table definition",
+        tableParts,
+        "Month,19,TRUE,45000,38",
+      ],
+      ["xlsx", "replacing a formula result", workbookParts, "Label,22,TRUE,45000,44"],
+      ["xlsx", "changing a number to a formula", workbookParts, "Label,=1+1,TRUE,45000,38"],
+      ["pptx", "removing a slide", presentationParts, "# First\n- Review"],
+    ] as const)(
+      "refuses a %s revision that would lose structure by %s",
+      async (format, _change, source, text) => {
+        const file = await open(format, source());
+        expect(await file.revise(text)).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+        expect(file.sequence()).toBe(1);
+      },
+    );
+
+    it.each([
+      ["xl/worksheets/sheet1.xml", "<sheetData>", "<sheetProtection/><sheetData>"],
+      ["xl/worksheets/sheet1.xml", 'r="C1"', 'r="B1"'],
+      ["xl/worksheets/totals.xml", "<f>", '<f t="array" ref="A1:B1">'],
+      ["xl/worksheets/totals.xml", "<v>0</v>", "<v>1</v>"],
+      ["xl/workbook.xml", 'sheetId="2"', 'sheetId="1"'],
+      ["xl/workbook.xml", 'calcId="42"', 'calcId="42" calcMode="manual"'],
+    ])(
+      "refuses ambiguous or protected workbook structure at %s (%s to %s)",
+      async (path, from, to) => {
+        const parts = workbookParts();
+        substitute(parts, path, from, to);
+        const file = await open("xlsx", parts);
+        expect(await file.revise("Label,22,TRUE,45000,38")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["ppt/presentation.xml", 'id="257"', 'id="256"'],
+      ["ppt/slides/slide2.xml", 'id="4"', 'id="2"'],
+      ["ppt/_rels/presentation.xml.rels", "slide2.xml", "slide1.xml"],
+      ["[Content_Types].xml", "presentationml.slide+xml", "presentationml.notesSlide+xml"],
+    ])(
+      "rejects conflicting presentation ids, targets and types at %s (%s to %s)",
+      async (path, from, to) => {
+        const parts = presentationParts();
+        substitute(parts, path, from, to);
+        const file = await open("pptx", parts);
+        expect(await file.revise("# Result\n- Review\n---\n# Last\n- Fixed")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["word/_rels/document.xml.rels", "header1.xml", "unknown.xml"],
+      ["word/_rels/document.xml.rels", "rId2", "rId1"],
+      ["word/_rels/document.xml.rels", "header1.xml", "../../word/header1.xml"],
+      ["word/_rels/document.xml.rels", "header1.xml", 'header1.xml" TargetMode="External'],
+      [
+        "[Content_Types].xml",
+        "wordprocessingml.document.main",
+        "ms-word.document.macroEnabled.main",
+      ],
+      ["[Content_Types].xml", "wordprocessingml.header", "ms-office.vbaProject"],
+      ["[Content_Types].xml", "wordprocessingml.header", "digital-signature-xmlsignature"],
+      ["word/document.xml", "</w:tbl>", "</w:tc>"],
+      ["word/document.xml", "<w:body>", "<w:body><w:fldChar/>"],
+      ["word/document.xml", "Annual ", "Annual &undefined;"],
+      ["word/document.xml", "Annual ", "Annual &#x0;"],
+      ["word/document.xml", "w:body", "w:body xmlns:w='urn:unrelated'"],
+      ["word/document.xml", "<w:body>", "<w:body><!DOCTYPE broken>"],
+      ["word/document.xml", 'r:id="rId1"', 'r:id="missing"'],
+      ["word/document.xml", 'r:id="rId1"', 'r:id="rId2"'],
+      ["word/_rels/document.xml.rels", "header1.xml", "comments.xml"],
+    ])(
+      "leaves the original and journal alone for an unsupported package with %s changed from %s to %s",
+      async (path, from, to) => {
+        const parts = wordParts();
+        substitute(parts, path, from, to);
+        const file = await open("docx", parts);
+        expect(await file.revise("Annual Report\nTotal\nReview")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it.each([

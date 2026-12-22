@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { writeWorkZip, readWorkZip } from "./workZipPort";
+import { openWorkZipRevision, writeWorkZip, readWorkZip } from "./workZipPort";
 
 const textEncoder = new TextEncoder();
 
@@ -72,4 +72,51 @@ describe("workZipPort", () => {
     ]);
     expect(() => readWorkZip(bytes)).toThrow(/duplicate entry name/);
   });
+});
+
+describe("Work ZIP revisions", () => {
+  const source = () =>
+    writeWorkZip([
+      { name: "part.xml", data: textEncoder.encode("Text") },
+      { name: "media/photo.png", data: textEncoder.encode("Original compressed image data") },
+    ]);
+
+  it("keeps untouched local records and metadata even when an earlier entry grows", () => {
+    const bytes = source();
+    const next = 30 + "part.xml".length + 4;
+    const view = new DataView(bytes.buffer);
+    const directory = view.getUint32(bytes.length - 6, true);
+    // A writer outside Work supplied DOS timestamps on the second record.
+    view.setUint32(next + 10, 0x5cd61360, true);
+    view.setUint32(directory + 46 + "part.xml".length + 12, 0x5cd61360, true);
+    const change = textEncoder.encode("New and longer text");
+    const patched = openWorkZipRevision(bytes).replace(new Map([["part.xml", change]]));
+    const shifted = next + change.length - 4;
+    expect(
+      Buffer.from(patched.subarray(shifted, shifted + directory - next)).equals(
+        bytes.subarray(next, directory),
+      ),
+    ).toBe(true);
+    expect(readWorkZip(patched).get("part.xml")).toEqual(Buffer.from(change));
+    expect(readWorkZip(bytes).get("part.xml")).toEqual(textEncoder.encode("Text"));
+  });
+
+  it.each(["encrypted", "checksum", "name", "offset"])(
+    "refuses a package with an invalid %s record",
+    (problem) => {
+      const bytes = source();
+      const view = new DataView(bytes.buffer);
+      const central = view.getUint32(bytes.length - 6, true);
+      if (problem === "encrypted") {
+        view.setUint16(6, 1, true);
+        view.setUint16(central + 8, 1, true);
+      } else if (problem === "checksum") {
+        view.setUint32(14, 0, true);
+        view.setUint32(central + 16, 0, true);
+      } else if (problem === "name") {
+        bytes[30] = 65;
+      } else view.setUint32(central + 42, 1, true);
+      expect(() => openWorkZipRevision(bytes)).toThrow();
+    },
+  );
 });

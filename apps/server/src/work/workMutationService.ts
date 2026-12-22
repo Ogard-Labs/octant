@@ -40,6 +40,10 @@ import {
 import { readConfinedWorkFile } from "./workConfinedRead";
 import { writeConfinedWorkFile } from "./workConfinedWrite";
 import { joinWorkPath } from "./workPathConfinement";
+import { OfficePackage } from "./workOfficePackage";
+import { reviseWord, reviseSlides } from "./workOfficeTextRevision";
+import { reviseWorkbook } from "./workOfficeWorkbookRevision";
+import { isOfficeXmlText, requireOffice } from "./workOfficeXml";
 import { officeRootCurrent, officeSave } from "./workOfficeSave";
 import type { WorkFileIdentity, WorkFileStat, WorkFilesystemPort } from "./workFilesystemPort";
 import {
@@ -473,16 +477,15 @@ export class WorkMutationService {
     ) {
       return staleReply(request, entry.currentSourceVersion);
     }
-    if (
-      office &&
-      (!isOfficeXmlText(request.content) || !reproducesOfficePackage(adapter, previousBytes))
-    ) {
+    if (office && !isOfficeXmlText(request.content))
       return unsupportedReply(request, entry.format, request.artifactId);
-    }
 
     let bytes: Uint8Array;
+    const patch = office && !reproducesOfficePackage(adapter, previousBytes);
     try {
-      bytes = adapter.encode(request.content);
+      bytes = patch
+        ? reviseOfficeStructure(adapter, previousBytes, request.content)
+        : adapter.encode(request.content);
     } catch (error) {
       if (error instanceof WorkAdapterBudgetError)
         return failedReply(request, "oversize", request.artifactId);
@@ -493,7 +496,7 @@ export class WorkMutationService {
     }
     const outputRejection = validateWorkOutputBudget(bytes.byteLength);
     if (outputRejection !== undefined) return failedReply(request, "oversize");
-    if (office && !reproducesOfficePackage(adapter, bytes)) {
+    if (office && !patch && !reproducesOfficePackage(adapter, bytes)) {
       return unsupportedReply(request, entry.format, request.artifactId);
     }
 
@@ -1789,17 +1792,7 @@ function matchesVersion(bytes: Uint8Array, version: PreviewSourceVersion): boole
   );
 }
 
-/** XML 1.0 characters, checked before UTF-8 encoding can replace lone surrogates. */
-function isOfficeXmlText(content: string): boolean {
-  return !/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(content);
-}
-
-/**
- * Legacy revisions replace a whole package from text. The Office encoders
- * are deterministic, so require an exact reconstruction of both the source
- * and the proposed file. Comparing decoded text alone misses formatting,
- * formulas with cached values, relationships and entire unhandled parts.
- */
+/** Only whole-file replacements require exact reconstruction by a deterministic writer. */
 function reproducesOfficePackage(adapter: WorkFormatAdapter, bytes: Uint8Array): boolean {
   try {
     const text = adapter.decode(bytes);
@@ -1811,6 +1804,39 @@ function reproducesOfficePackage(adapter: WorkFormatAdapter, bytes: Uint8Array):
     );
   } catch {
     return false;
+  }
+}
+
+/** A rich file can only be patched in place in memory. Never fall back to rebuilding it. */
+function reviseOfficeStructure(
+  adapter: WorkFormatAdapter,
+  source: Uint8Array,
+  content: string,
+): Uint8Array {
+  try {
+    const file = new OfficePackage(source);
+    let expected = content;
+    switch (adapter.format) {
+      case "docx":
+        reviseWord(file, content);
+        break;
+      case "pptx":
+        reviseSlides(file, content);
+        break;
+      case "xlsx": {
+        const previous = adapter.decode(source);
+        requireOffice(previous !== undefined && !validateWorkInputBudget(previous));
+        expected = reviseWorkbook(file, previous, content);
+        break;
+      }
+      default:
+        throw new WorkAdapterUnsupportedInputError("Unknown Office format");
+    }
+    const bytes = file.save();
+    requireOffice(adapter.decode(bytes) === expected);
+    return bytes;
+  } catch {
+    throw new WorkAdapterUnsupportedInputError("Cannot preserve Office structure");
   }
 }
 

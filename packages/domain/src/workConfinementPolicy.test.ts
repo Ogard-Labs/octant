@@ -273,7 +273,13 @@ describe("classifyWorkFidelity", () => {
   it.each(["docx", "xlsx", "pptx"] as const)("explains how to edit a richer %s file", (format) => {
     const fidelity = classifyWorkFidelity(format, false);
     expect(fidelity.level).toBe("limited");
-    expect(fidelity.notice).toContain("revise only");
+    expect(fidelity.notice).toContain(
+      {
+        docx: "one run per paragraph",
+        xlsx: "recalculate formulas",
+        pptx: "title and body text",
+      }[format],
+    );
     expect(fidelity.notice).toContain("externally");
   });
 });

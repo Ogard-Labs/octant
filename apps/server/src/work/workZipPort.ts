@@ -208,6 +208,18 @@ export function writeWorkZip(entries: ReadonlyArray<WorkZipEntry>): Uint8Array {
  * directory, or inflate failure) so the adapter can surface a parse failure.
  */
 export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
+  return readEntries(bytes);
+}
+
+interface ZipRecord {
+  readonly name: string;
+  readonly localHeader: Uint8Array;
+  readonly payload: Uint8Array;
+  readonly centralHeader: Uint8Array;
+  readonly method: number;
+}
+
+function readEntries(bytes: Uint8Array, records?: ZipRecord[]): Map<string, Uint8Array> {
   if (bytes.byteLength < 22) {
     throw new Error("ZIP container is too small to contain an end-of-central-directory record");
   }
@@ -227,6 +239,16 @@ export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
     throw new Error(`ZIP entry count ${entryCount} exceeds maximum ${MAX_WORK_ZIP_ENTRY_COUNT}`);
   }
   const centralOffset = view.getUint32(endOffset + 16, true);
+  if (
+    records !== undefined &&
+    (endOffset + 22 !== bytes.length ||
+      view.getUint32(endOffset + 4, true) !== 0 ||
+      view.getUint16(endOffset + 8, true) !== entryCount ||
+      view.getUint32(endOffset + 12, true) + centralOffset !== endOffset ||
+      view.getUint16(endOffset + 20, true) !== 0)
+  )
+    throw new Error("Unsupported ZIP directory");
+  let nextHeader = 0;
   const entries = new Map<string, Uint8Array>();
   let cursor = centralOffset;
   let totalUncompressed = 0;
@@ -234,6 +256,9 @@ export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
     if (view.getUint32(cursor, true) !== 0x02014b50) {
       throw new Error("ZIP central directory entry has bad magic");
     }
+    const centralStart = cursor;
+    const flags = view.getUint16(cursor + 8, true);
+    const crc = view.getUint32(cursor + 16, true);
     const method = view.getUint16(cursor + 10, true);
     const compressedSize = view.getUint32(cursor + 20, true);
     const uncompressedSize = view.getUint32(cursor + 24, true);
@@ -241,7 +266,8 @@ export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const extraLength = view.getUint16(cursor + 30, true);
     const commentLength = view.getUint16(cursor + 32, true);
     const localHeaderOffset = view.getUint32(cursor + 42, true);
-    const name = new TextDecoder().decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    const nameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength);
+    const name = new TextDecoder("utf-8", { fatal: records !== undefined }).decode(nameBytes);
     cursor += 46 + nameLength + extraLength + commentLength;
 
     if (!isSafeZipEntryName(name)) {
@@ -266,6 +292,25 @@ export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const localNameLength = view.getUint16(localHeaderOffset + 26, true);
     const localExtraLength = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + localNameLength + localExtraLength;
+    // A revision repacks entries. Require one unambiguous local record for
+    // every central record. No encryption, descriptors or hidden payloads.
+    if (
+      records !== undefined &&
+      ((flags & ~0x0806) !== 0 ||
+        localHeaderOffset !== nextHeader ||
+        view.getUint16(localHeaderOffset + 6, true) !== flags ||
+        view.getUint16(localHeaderOffset + 8, true) !== method ||
+        view.getUint32(localHeaderOffset + 14, true) !== crc ||
+        view.getUint32(localHeaderOffset + 18, true) !== compressedSize ||
+        view.getUint32(localHeaderOffset + 22, true) !== uncompressedSize ||
+        localNameLength !== nameLength ||
+        !nameBytes.every((byte, index) => byte === bytes[localHeaderOffset + 30 + index]) ||
+        dataStart + compressedSize > centralOffset ||
+        cursor > endOffset ||
+        view.getUint16(centralStart + 34, true) !== 0)
+    )
+      throw new Error("Unsupported ZIP entry");
+    nextHeader = dataStart + compressedSize;
     const compressed = bytes.subarray(dataStart, dataStart + compressedSize);
     let data: Uint8Array;
     if (method === 0) {
@@ -280,7 +325,72 @@ export function readWorkZip(bytes: Uint8Array): Map<string, Uint8Array> {
     if (data.byteLength !== uncompressedSize) {
       throw new Error(`ZIP entry ${name} uncompressed size mismatch`);
     }
+    if (records !== undefined && crc32(data) !== crc) throw new Error("ZIP checksum mismatch");
+    records?.push({
+      name,
+      method,
+      localHeader: bytes.subarray(localHeaderOffset, dataStart),
+      payload: compressed,
+      centralHeader: bytes.subarray(centralStart, cursor),
+    });
     entries.set(name, data);
   }
+  if (records !== undefined && (nextHeader !== centralOffset || cursor !== endOffset))
+    throw new Error("Inconsistent ZIP directory");
   return entries;
+}
+
+export interface WorkZipRevision {
+  readonly entries: ReadonlyMap<string, Uint8Array>;
+  readonly replace: (changes: ReadonlyMap<string, Uint8Array>) => Uint8Array;
+}
+
+/**
+ * Copy original records, including their metadata and compressed payloads.
+ * Only changed parts need compression. Central offsets can move for any part.
+ */
+export function openWorkZipRevision(bytes: Uint8Array): WorkZipRevision {
+  const records: ZipRecord[] = [];
+  const entries = readEntries(bytes, records);
+  return {
+    entries,
+    replace(changes) {
+      for (const name of changes.keys()) {
+        if (!entries.has(name)) throw new Error("Cannot add a ZIP entry during revision");
+      }
+      const locals: Uint8Array[] = [];
+      const directory: Uint8Array[] = [];
+      let offset = 0;
+      for (const record of records) {
+        const central = Buffer.from(record.centralHeader);
+        central.writeUInt32LE(offset, 42);
+        directory.push(central);
+        const data = changes.get(record.name);
+        let header = record.localHeader;
+        let payload = record.payload;
+        if (data) {
+          const local = Buffer.from(header);
+          payload = record.method === 8 ? deflateRawSync(data) : data;
+          local.writeUInt32LE(crc32(data), 14);
+          local.writeUInt32LE(payload.length, 18);
+          local.writeUInt32LE(data.length, 22);
+          central.set(local.subarray(14, 26), 16);
+          header = local;
+        }
+        locals.push(header, payload);
+        offset += header.length + payload.length;
+      }
+      const end = Buffer.from(bytes.subarray(-22));
+      end.writeUInt32LE(offset, 16);
+      const result = Buffer.concat([...locals, ...directory, end]);
+      const reopened = readEntries(result, []);
+      if (entries.size !== reopened.size) throw new Error("Changed ZIP entry count");
+      for (const [name, original] of entries) {
+        const saved = reopened.get(name);
+        if (!saved || Buffer.compare(saved, changes.get(name) ?? original) !== 0)
+          throw new Error("Unexpected ZIP entry change");
+      }
+      return result;
+    },
+  };
 }
