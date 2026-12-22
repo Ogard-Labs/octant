@@ -9,7 +9,7 @@ import {
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { bindFetchPort } from "./bindFetchPort";
-import { productFetchSession, renewProductSessionIfSpent } from "./remoteProductFetch";
+import { productFetchSession, renewProductSessionIfSpent } from "./productFetchSession";
 
 /**
  * Dedicated client for `/api/host-control/update`. Kept on its own subpath
