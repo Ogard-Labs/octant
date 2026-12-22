@@ -257,8 +257,10 @@ card.
   proof is refused, since it carries no pass.
 - The owner proof still controls updating and revoking, so a link can be revoked
   after signing out.
-- Whoever has a link can open it, as today. Naming who may view, live viewing
-  and contributions are not part of Connect.
+- Anyone with the link and any required password can open it. Naming who may
+  view, live viewing and contributions are not part of Connect. The
+  [sharing walkthrough](#sharing-across-instances) explores those choices with
+  synthetic data.
 - A share service run on its own works as before.
 
 ## Signing out, losing a device and starting over
@@ -358,3 +360,155 @@ forgets its key at once and says that the service may still list it.
 - Live: a phone on mobile data and a laptop on another network each reach two
   computers behind separate routers, with a stream, a file transfer and a
   terminal, across a change of network and a restart of Connect.
+
+## Sharing across instances
+
+**Discovery only.** A wants to tell B which gate to use and later ask B to
+improve one Canvas document. They have independent Octant instances, accounts
+and model plans. C receives a forwarded link. All three are fictional. No
+one joins another person's device list.
+
+### What works today
+
+- The self-hosted [relay](../../apps/connect/src/relay.ts) looks up the target
+  computer on the requesting device's account. The [computer](../../apps/server/src/connect/connectContact.ts)
+  checks the selected pairing key itself. Signing B in cannot give B a view
+  on A's computer.
+- A [visitor link](hub-and-spokes.md#visitor-links) gives a live, redacted
+  thread view. The [owner](../../apps/server/src/hub/spokeVisitorService.ts)
+  binds it to the first browser key and checks each fetch. This identifies
+  a browser, which could be C's if C opens the link first.
+- A [thread snapshot](canvas-public-links.md#thread-snapshots) starts as a
+  private Canvas draft. A separate publication sends a readable copy to
+  the self-hosted share service. As long as that service stays online, it
+  can serve the copy while A's computer is off. An approved update can
+  replace the copy under the same URL.
+  A signed-in computer has five minutes to use a [pass from Connect](../../apps/connect/src/api.ts)
+  to [create one particular link](../../apps/share/src/api.ts). Viewing needs
+  no pass. The [link itself](canvas-public-links.md#link-terms) defaults to
+  30 days.
+
+### Reproduce the comparison
+
+With repository dependencies installed, run
+`bun --no-install docs/design/fixtures/connect-sharing.ts` from the root.
+The [offline fixture](fixtures/connect-sharing.ts) first runs the existing
+[snapshot builder](../../apps/server/src/threadShareSnapshot.ts). Given three
+messages and a Code change, the draft kept the title “Staff only”, the earlier
+“Budget 40.”, both gate messages and a Changes block with `+staff only`.
+Publishing that draft unchanged would include context A meant to leave out.
+
+Everything below is a proposal. The remaining assertions compare simulated
+views and edits in memory. They exercise no real sign-in, transport, clock,
+provider, billing or storage. They cannot prove isolation or stream teardown
+in a running service.
+
+### What leaves A and what B sees
+
+A previews each item locally. In this example the preview flags “Pine” in
+“Which gate for Pine?” and A replaces it with “[group]”. Cancelling sends
+nothing. **Share** uses the reviewed content. The private title, budget,
+Code change, tool result “12 staff” and attachment `roster.csv` stay with A.
+Adding any surrounding conversation, files or tool records would require
+explicit selection and a new preview.
+
+In **Shared by me**, A sees each item, its audience and expiry beside
+**Revoke**. Named access defaults to seven days. The separate guest option
+defaults to 24 hours and warns that anyone can forward the link. A can
+change expiry before sending. B signs in to see named items in **Shared
+with me**. Each row below is a separate choice. A sends all four at hour
+zero for comparison.
+
+| A's choice                     | B opens it                                                                       | C opens the forwarded link                   |
+| ------------------------------ | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| Frozen snapshot for B          | “Which gate for [group]?” and “Use the east gate.”                               | No content                                   |
+| Follow live for B              | The same two messages, with future messages enabled                              | No content                                   |
+| Gate card for B, revision 7    | “Use the east gate.” and “Bring a badge.” Only that revision, without the thread | No content                                   |
+| Anyone with the link, 24 hours | The frozen pair in a browser without installation or sign-in                     | The same pair. A cannot identify the readers |
+
+A must enable live separately and acknowledge that future messages can
+reveal new information without another preview. Keep omissions and redaction
+in force. No live guest link. A signed-out reader gets no named content.
+Viewing permits no replies, approvals, turns, edits or Project access.
+
+Try “Is the gate accessible?” as B. With read-only access there is nowhere
+to post it. With separate, opt-in feedback it would appear only in a
+discussion attached to the share. Neither path appends a thread message
+or starts a turn. Defer discussion until identity, moderation, retention
+and revocation have been reviewed.
+
+| Event                                                                           | What changes for recipients                                                                                                                                     |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hour 1, A adds “Use the west gate instead.” and changes Gate card to revision 8 | Only B's live view gains the third message. Both frozen copies still say east. The artifact link still shows revision 7.                                        |
+| Hour 2, A revokes one link at a time in independent trials                      | That link ends for every holder. Revoking live closes the open stream and blocks the next read. Each of the other three keeps its hour 1 content.               |
+| No revocation, hours 23 and 24                                                  | Both guest browsers can still read at hour 23. At 24 the link expires for both. B's three named views remain.                                                   |
+| Hours 167 and 168                                                               | B still sees the three named views at 167. At 168 all expire, including the open live stream.                                                                   |
+| A disconnects while all four are valid                                          | All four lose fresh reads, including the frozen ones. Live stops. On return, recheck each grant before sending anything. No expired or revoked view comes back. |
+
+Check access on every fetch and before sending an update. Stop delivery at
+expiry or revocation, including queued updates. Label a retained view as
+stale. Even a read-only viewer can save text or take a screenshot. Ending
+access cannot recall those copies.
+
+### One contribution from B's own instance
+
+Start again at revision 7. A invites B by name to contribute to **Gate card**
+(`A/gate`) for seven days. B needs this separate invitation even with all
+four views open. Revision numbers stand for exact versions of this document
+on A. A's history is authoritative. B receives only the invited version and
+the outcome of B's own submissions.
+
+| Step                                  | A's instance                                                                                                                            | B's instance and model use                                                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invite and edit                       | A sees an invitation against 7. The document is unchanged.                                                                              | B opens 7 in Shared with me and tries “Carry a badge.” offline. That draft stays private. No model use.                                                              |
+| Request assistance after reconnecting | A permits B to send only the badge sentence of 7 to Blue. A sees no private prompt or draft.                                            | B previews “Bring a badge.” plus “Use a verb for presenting it.”, provider Blue and payer B. B confirms one simulated call on B's plan. Blue returns “Show a badge.” |
+| Submit                                | A sees B's attributed diff against 7, changing “Bring a badge.” to “Show a badge.” with Blue assistance. The gate line stays untouched. | B sees a pending suggestion. Only the diff, document ID and base, author and assistance credit cross back. No further call.                                          |
+| Review with 7 current                 | A accepts explicitly, creating 8 with the east gate and “Show a badge.” History credits B and records A's acceptance.                   | B sees acceptance. Rejecting or requesting changes instead leaves 7 current and returns that decision. No model use.                                                 |
+
+Blue and Green are fictional providers. Keep permission tied to the reviewed
+provider, revision and selection. Switching to Green, using revision 8 or
+including the gate line requires a new owner decision and B's confirmation
+before any transmission. A manual suggestion needs no provider and carries
+manual credit. Neither instance shares credentials,
+private prompts, tools or Project authority with the other. If A independently
+asks a model to review, A would need to preview that input and pay on A's
+own plan. No such call occurs here.
+
+Repeat submission and acceptance independently with these changes.
+
+- **Concurrent edit.** A changes east to west in 8. If B learns this in
+  the check before sending, B keeps the draft privately. If A changes it
+  after submission, A has the diff but cannot accept it against 8. Check
+  the base and current rights together with the write. Preserve both versions
+  even though the lines differ. Show the conflict without disclosing 8 to B.
+  A explicitly shares 8 with B. B resubmits the same badge change against
+  8 without another call. A reviews and accepts it as 9, now west with
+  “Show a badge.” Restoring 8 creates 10, west with
+  “Bring a badge.” Revision 9 and its credits survive.
+- **Lost access.** An expired invitation opens nothing. Check B's current
+  authority both when submitting and when applying. Expiry or revocation
+  at either point blocks the change. If B withdraws a pending suggestion,
+  A cannot apply it from an old review screen. No new revision appears.
+  A may already have read the diff. Withdrawal cannot undo that disclosure.
+- **Offline.** With either side disconnected, keep edits on B. No silent
+  upload or model call on reconnect. B can retry after a fresh check.
+  A revocation while B was away leaves B's local copy and blocks submission.
+
+### What the comparison leaves open
+
+Prefer a reachable direct path. For isolated networks, evaluate an explicitly
+chosen, end-to-end encrypted outbound relay with independently verified
+endpoint keys. It would see routing identifiers, network addresses, timing
+and byte counts. Verify that only endpoints hold content keys and assess
+who supplies the code in a guest's browser. Neither route provides fresh reads while
+A's computer is offline. Do not silently switch routes or fall back to a
+stored public link. Defer hosted copies, simultaneous editing, collections,
+inline comments, private continuation and remix.
+
+The [release boundary](../architecture.md#current-release-boundary) stays
+in place. Before an implementation decision, establish recipient identity
+and recovery, test cancellation and races on independent instances, and
+review who handles content and metadata, including B's chosen provider.
+Operator costs, retention, deletion and backups, privacy review and any
+required agreements remain open. These examples authorize no service or
+change to [the distribution model](../legal/README.md).
