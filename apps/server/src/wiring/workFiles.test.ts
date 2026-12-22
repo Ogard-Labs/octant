@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { decodePreviewHostId } from "@octant/contracts/previews";
+import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
 import { expect, it } from "vitest";
 import {
   decodeProject,
@@ -121,4 +124,36 @@ it("replays an artifact's folder identity and refuses previews after its folder 
     ok: false,
     code: "not-found",
   });
+});
+
+it("binds ordinary Work files to the listed folder addition and the complete target", () => {
+  const current = project();
+  const refs = new WorkFilePreviewRefs({
+    hostId: decodePreviewHostId(actor.actorId),
+    uuid: randomUUID,
+  });
+  const mint = (p: WorkProject, path: string) => ({
+    ...refs.mint(p.id, path, p),
+    kind: "file" as const,
+    projectId: p.id,
+    hostId: refs.hostId,
+    displayName: "brief.docx",
+  });
+  const main = mint(current, "brief.docx");
+  const extra = mint(current, "/approved/notes/brief.docx");
+  expect(extra.targetId).not.toBe(main.targetId);
+  expect(refs.resolveFile(current, main)).toMatchObject({
+    folder: "/work",
+    relativePath: "brief.docx",
+  });
+  expect(refs.resolveFile(current, extra)).toMatchObject({
+    folder: "/approved/notes",
+    relativePath: "brief.docx",
+  });
+  expect(refs.resolveFile(project(null), extra)).toBeUndefined();
+  expect(refs.resolveFile(project(2), extra)).toBeUndefined();
+  expect(refs.resolveFile(project(2), main)).toBeDefined();
+  expect(refs.resolveFile(project(1, 2), main)).toBeUndefined();
+  expect(refs.resolveFile(current, { ...extra, targetId: main.targetId })).toBeUndefined();
+  expect(mint(project(2), "/approved/notes/brief.docx").opaqueRef).not.toBe(extra.opaqueRef);
 });

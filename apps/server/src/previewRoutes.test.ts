@@ -15,7 +15,11 @@ import {
   decodeShellBootstrap,
   decodeWindowId,
 } from "@octant/contracts";
-import { decodePreviewHostId, decodePreviewTargetId } from "@octant/contracts/previews";
+import {
+  decodePreviewOpaqueRef,
+  decodePreviewHostId,
+  decodePreviewTargetId,
+} from "@octant/contracts/previews";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -70,13 +74,14 @@ function makeService(
 function createRoute(
   service: PreviewService,
   options: {
+    readonly store?: WindowAuthorityStore;
     readonly accessible?: boolean;
     readonly projectType?: "chat" | "work" | "code";
     readonly activeThreadId?: typeof codeThreadId;
     readonly posture?: "plan" | "approval-gated" | "full";
   } = {},
 ) {
-  const store = new WindowAuthorityStore();
+  const store = options.store ?? new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   return createPreviewRouteHandler({
     service,
@@ -359,6 +364,65 @@ describe("Preview routes", () => {
     expect(await response?.json()).toEqual({ kind: "unauthorized", targetId });
   });
 
+  it("withholds an in-flight preview when the local window loses authority", async () => {
+    const store = new WindowAuthorityStore();
+    const handle = createRoute(service, { store });
+    const open = service.open.bind(service);
+    vi.spyOn(service, "open").mockImplementationOnce(async (request) => {
+      const outcome = await open(request);
+      store.revoke(windowId);
+      return outcome;
+    });
+    const response = await handle(
+      new Request("http://127.0.0.1/api/preview/open", {
+        method: "POST",
+        headers: { "x-octant-window-capability": capability },
+        body: JSON.stringify({ target: makeTarget() }),
+      }),
+    );
+    expect(await response?.json()).toEqual({ kind: "unauthorized", targetId });
+  });
+
+  it("resolves a local Code file choice only for the matching visible thread and Project", async () => {
+    const codeFile = vi.fn(async () =>
+      makeTarget({ boundCodeThreadId: codeThreadId, displayName: "notes.pdf" }),
+    );
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const handle = createPreviewRouteHandler({
+      service,
+      windowAuthorityStore: store,
+      hostId,
+      now: () => 1,
+      projects: {
+        bootstrap: async () => ({ active: [{ id: projectId, type: "code", lifecycle: "active" }] }),
+      } as never,
+      activeContextResolver: () => ({ mode: "code", projectId, activeThreadId: codeThreadId }),
+      codeFile: codeFile as never,
+    });
+    const choice = {
+      threadId: codeThreadId,
+      checkoutId: otherHostId,
+      projectId,
+      relativePath: "notes.pdf",
+    };
+    const send = (body: unknown) =>
+      handle(
+        new Request("http://127.0.0.1/api/preview/code-file", {
+          method: "POST",
+          headers: { "x-octant-window-capability": capability },
+          body: JSON.stringify(body),
+        }),
+      );
+    expect(await (await send(choice))?.json()).toMatchObject({
+      kind: "file",
+      boundCodeThreadId: codeThreadId,
+    });
+    expect((await send({ ...choice, threadId: otherHostId }))?.status).toBe(403);
+    expect((await send({ ...choice, relativePath: "../notes.pdf" }))?.status).toBe(400);
+    expect(codeFile).toHaveBeenCalledTimes(1);
+  });
+
   it("authorizes a thread-bound Code target only for the active Code thread", async () => {
     const codeRoot = realpathSync(mkdtempSync(join(tmpdir(), "preview-code-routes-")));
     writeFileSync(join(codeRoot, "notes.md"), "# Code\n");
@@ -382,7 +446,10 @@ describe("Preview routes", () => {
         }),
       );
       const allowedBody = await allowed?.json();
-      expect(allowedBody).toMatchObject({ kind: "ready" });
+      expect(allowedBody).toMatchObject({
+        kind: "ready",
+        manifest: { target: { boundCodeThreadId: codeThreadId } },
+      });
 
       const deniedRoute = createRoute(codeService, { projectType: "code" });
       const denied = await deniedRoute(
@@ -662,6 +729,15 @@ describe("Preview routes", () => {
       return remoteRoute(request);
     };
 
+    expect(
+      (
+        await sendAs(
+          "code-file",
+          { threadId: codeThreadId, checkoutId: otherHostId, projectId, relativePath: "notes.pdf" },
+          "host-person",
+        )
+      )?.status,
+    ).toBe(403);
     // Person-paired device reads and edits a Work file without any desktop workspace.
     const opened = await (await sendAs("open", { target: makeTarget() }, "host-person"))?.json();
     expect(opened).toMatchObject({ kind: "ready" });
@@ -826,6 +902,45 @@ describe("resolvePreviewActiveContext", () => {
       projectId,
       activeThreadId: codeThreadId,
     });
+    const tab = decodeShellBootstrap({
+      ...bootstrap,
+      workspace: {
+        ...bootstrap.workspace,
+        layouts: {
+          ...bootstrap.workspace.layouts,
+          code: {
+            ...bootstrap.workspace.layouts.code,
+            surface: {
+              kind: "preview",
+              id: "00000000-0000-4000-8000-000000000909",
+              mode: "code",
+              title: "report.pdf",
+              targetKind: "file",
+              targetId,
+              projectId,
+              hostId,
+              opaqueRef: "token",
+              displayName: "report.pdf",
+              boundCodeThreadId: codeThreadId,
+            },
+          },
+        },
+      },
+    });
+    const target = {
+      projectId,
+      boundCodeThreadId: codeThreadId,
+      targetId,
+      hostId,
+      opaqueRef: decodePreviewOpaqueRef("token"),
+      kind: "file",
+    } as const;
+    expect(resolvePreviewActiveContext(tab, target)).toMatchObject({
+      activeThreadId: codeThreadId,
+    });
+    expect(
+      resolvePreviewActiveContext(tab, { ...target, opaqueRef: decodePreviewOpaqueRef("other") }),
+    ).not.toHaveProperty("activeThreadId");
   });
 
   it("uses the active split pane's own Project and admits split-pane Projects without cross-project thread mismatch", () => {

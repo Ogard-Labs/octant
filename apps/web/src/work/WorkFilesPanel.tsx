@@ -1,4 +1,7 @@
 import "../styles/files-viewer.css";
+import type { PreviewTarget } from "@octant/contracts/previews";
+import { useFileChoice } from "../shell/useFileChoice";
+import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { useDockBarControls, useDockBarLead } from "../shell/dockBarControls";
 import type {
   PreviewHostId,
@@ -58,6 +61,7 @@ export interface WorkFilesPanelProps {
   readonly windowCapability?: string | undefined;
   /** Absent on a surface that cannot open a preview; rows then stay read-only. */
   readonly onOpenFile?: (request: WorkFileOpenRequest) => void;
+  readonly onOpenDocument?: (target: PreviewTarget, origin: string) => void;
   /** A file a reply cited; a new object asks the host to open it again. */
   readonly requestedFile?: { readonly file: CitedFile };
 }
@@ -149,7 +153,19 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
   const refresh = useCallback(() => setReloadKey((current) => current + 1), []);
 
-  const onOpenFile = props.onOpenFile;
+  const { beginChoice, cancelChoice } = useFileChoice(props.threadId, projectId);
+  const { onOpenFile, onOpenDocument } = props;
+  const openChoice = useCallback(
+    (request: WorkFileOpenRequest, path: string) => {
+      if (onOpenDocument !== undefined && isLocalDocumentPath(path)) {
+        onOpenDocument(
+          { ...request, kind: "file" },
+          pathBasename(pathParent(path)) || "Main folder",
+        );
+      } else onOpenFile?.(request);
+    },
+    [onOpenDocument, onOpenFile],
+  );
   const hostFilesRef = useRef(hostFiles);
   hostFilesRef.current = hostFiles;
   const activeHostRef = useRef(activeHost);
@@ -166,14 +182,14 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
   const citeScope = useRef({
     client,
-    onOpenFile,
+    onOpenFile: onOpenFile === undefined ? undefined : openChoice,
     projectId,
     serverLocation: props.serverLocation,
     threadId: props.threadId,
   });
   citeScope.current = {
     client,
-    onOpenFile,
+    onOpenFile: onOpenFile === undefined ? undefined : openChoice,
     projectId,
     serverLocation: props.serverLocation,
     threadId: props.threadId,
@@ -206,7 +222,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
       setCiteNotice(`${cited.path} cannot be opened from here.`);
       return;
     }
-    let current = true;
+    const choice = beginChoice();
     setCiteNotice(undefined);
     const at: CitedPlace | undefined =
       cited.line === undefined
@@ -215,7 +231,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
     activeClient
       .openCitedFile(activeProjectId, threadId, cited.path)
       .then((answer) => {
-        if (!current) return;
+        if (choice.signal.aborted) return;
         if (answer.status === "project-file") {
           if (serverLocation !== undefined || openProjectFile === undefined) {
             setCiteNotice(
@@ -226,13 +242,16 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
             return;
           }
           setActiveHost(undefined);
-          openProjectFile({
-            targetId: answer.preview.targetId,
-            opaqueRef: answer.preview.opaqueRef,
-            hostId: answer.previewHostId,
-            projectId: activeProjectId,
-            displayName: pathBasename(answer.path),
-          });
+          openProjectFile(
+            {
+              targetId: answer.preview.targetId,
+              opaqueRef: answer.preview.opaqueRef,
+              hostId: answer.previewHostId,
+              projectId: activeProjectId,
+              displayName: pathBasename(answer.path),
+            },
+            answer.path,
+          );
           return;
         }
         if (answer.status === "refused") {
@@ -244,12 +263,11 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         setActiveHost(answer.path);
       })
       .catch(() => {
-        if (current) setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
+        if (!choice.signal.aborted)
+          setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
       });
-    return () => {
-      current = false;
-    };
-  }, [requested]);
+    return () => choice.abort();
+  }, [beginChoice, requested]);
 
   // Opening needs the host's own target and the host it belongs to. A listing
   // that carries neither leaves the rows readable and inert rather than letting
@@ -265,15 +283,19 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
     }
     return (entry: FileEntry) => {
       if (entry.preview === undefined) return;
-      onOpenFile({
-        targetId: entry.preview.targetId,
-        opaqueRef: entry.preview.opaqueRef,
-        hostId: previewHostId,
-        projectId,
-        displayName: pathBasename(entry.path),
-      });
+      cancelChoice();
+      openChoice(
+        {
+          targetId: entry.preview.targetId,
+          opaqueRef: entry.preview.opaqueRef,
+          hostId: previewHostId,
+          projectId,
+          displayName: pathBasename(entry.path),
+        },
+        entry.path,
+      );
     };
-  }, [onOpenFile, previewHostId, projectId, props.serverLocation]);
+  }, [cancelChoice, onOpenFile, openChoice, previewHostId, projectId, props.serverLocation]);
 
   const authored = entries.filter(
     (entry): entry is FileEntry => entry.kind === "file" && entry.origin === "authored",
@@ -425,7 +447,10 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
       <PanelTab
         id={FOLDER_TAB_ID}
         label="Folder"
-        onSelect={() => setActiveHost(undefined)}
+        onSelect={() => {
+          cancelChoice();
+          setActiveHost(undefined);
+        }}
         roving={selectedTab === FOLDER_TAB_ID}
         selected={selectedTab === FOLDER_TAB_ID}
       />
@@ -436,8 +461,14 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
             id={id}
             key={id}
             label={pathBasename(tab.answer.path)}
-            onClose={() => closeHost(tab.answer.path)}
-            onSelect={() => setActiveHost(tab.answer.path)}
+            onClose={() => {
+              cancelChoice();
+              closeHost(tab.answer.path);
+            }}
+            onSelect={() => {
+              cancelChoice();
+              setActiveHost(tab.answer.path);
+            }}
             roving={id === selectedTab}
             selected={id === selectedTab}
             title={tab.answer.path}

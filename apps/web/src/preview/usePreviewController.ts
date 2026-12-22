@@ -138,6 +138,12 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         return;
       }
 
+      const { client, target, scope } = options;
+      const clearSource = (status: "unauthorized" | "unavailable") => {
+        cancelRef.current?.abort();
+        setView({ client, scope, model: { ...INITIAL_MODEL, target, status, canRetry: true } });
+        setHandoffMessage(HANDOFF_FAILURE_MESSAGE);
+      };
       const previous = handoffAbortRef.current;
       if (previous !== undefined) previous.abort();
       const controller = new AbortController();
@@ -155,8 +161,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
             break;
           case "unauthorized":
           case "unavailable":
-            // Fail closed without disclosing paths or target metadata.
-            setHandoffMessage(HANDOFF_FAILURE_MESSAGE);
+            clearSource(reply.kind);
             break;
           case "failed":
             setHandoffMessage(
@@ -172,8 +177,11 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
           setHandoffMessage("Handoff cancelled.");
           return;
         }
-        if (error instanceof PreviewClientFailure && error.status === 401) {
-          setHandoffMessage(HANDOFF_FAILURE_MESSAGE);
+        if (
+          error instanceof PreviewClientFailure &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          clearSource("unauthorized");
           return;
         }
         setHandoffMessage(HANDOFF_FAILURE_MESSAGE);
@@ -182,7 +190,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         if (handoffGeneration.current === operation) setHandoffPending(false);
       }
     },
-    [options.client, options.target],
+    [options.client, options.scope, options.target],
   );
 
   useEffect(() => {

@@ -1,4 +1,6 @@
-import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import { CodeFilePreviews } from "../preview/codeFilePreviews";
+import { CodeService } from "../code/codeService";
+import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { ProjectTerminalService } from "../code/projectTerminalService";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
@@ -49,10 +51,8 @@ import { PreviewService } from "../preview/previewService";
 import { derivePreviewHostId } from "../preview/previewHostIdentity";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  classifyFileMentionExtraFolderPath,
   defaultShellSettings,
   listEligibleImageProfiles,
-  projectExtraFolderRoots,
   type PreviewPosture,
 } from "@octant/domain";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
@@ -88,7 +88,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
     "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
-  Pick<CodeRuntimeWiring, "routeCodeService"> &
+  Pick<CodeRuntimeWiring, "routeCodeService" | "codeService"> &
   Pick<CodeWiring, "roots"> &
   Pick<WorkWiring, "workThreadService"> &
   Readonly<{
@@ -171,7 +171,11 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
   // both list a Project folder with the same confinement and ordering.
   const workFileListingService = new WorkFileListingService({
     filesystem: liveWorkFilesystem,
-    previewRefs: workFilePreviewRefs,
+    previewRefs: {
+      hostId: previewHostId,
+      mint: (id, path, project) =>
+        project === undefined ? undefined : workFilePreviewRefs.mint(id, path, project),
+    },
     // The same projection the mutation service writes to, so a file the
     // panel calls Work's own is one this host recorded writing.
     artifactsForProject: (projectId) => {
@@ -380,21 +384,36 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
-  // A path that starts with a slash names a file in one of the Project's extra
-  // folders as they stand now; a relative one is the main folder's. A slash
-  // path outside every extra folder resolves to nothing.
-  const placeWorkPath = (
-    projectId: ProjectId,
-    path: string,
-  ): { readonly relativePath: string; readonly folder?: string } | undefined => {
-    if (!path.startsWith("/")) return { relativePath: path };
-    const project = persistence.readProject(projectId);
-    if (project === undefined || project.type !== "work") return undefined;
-    const placed = classifyFileMentionExtraFolderPath(path, projectExtraFolderRoots(project));
-    return placed.kind === "in-folder"
-      ? { relativePath: placed.path, folder: placed.folder }
-      : undefined;
-  };
+  const codeFiles = new CodeFilePreviews({
+    hostId: previewHostId,
+    uuid: randomUUID,
+    async resolve(windowId, request) {
+      const project = persistence.readProject(request.projectId);
+      if (
+        !(deps.codeService instanceof CodeService) ||
+        project?.type !== "code" ||
+        project.lifecycle !== "active"
+      )
+        return undefined;
+      const source = await deps.codeService.resolvePreviewFile(windowId, request);
+      if (source === undefined) return undefined;
+      const binding = (current: Project | undefined) => {
+        if (current?.type !== "code" || current.lifecycle !== "active") return undefined;
+        return approvedWorkingFolderId(
+          current,
+          request.relativePath.startsWith("/") ? source.folder : current.binding.canonicalRoot,
+        );
+      };
+      const folder = binding(project);
+      if (folder === undefined) return undefined;
+      return {
+        ...source,
+        identity: JSON.stringify([source.identity, folder]),
+        current: () =>
+          source.current() && binding(persistence.readProject(request.projectId)) === folder,
+      };
+    },
+  });
   const previewService = new PreviewService({
     hostId: previewHostId,
     budget: {
@@ -404,17 +423,21 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     },
     textBudget: { maxLinesPerChunk: 200, maxBytesPerChunk: 64 * 1024 },
     targetResolver: {
-      async resolve({ projectId, opaqueRef, kind }) {
-        // An ordinary file in a Work Project's bound folder, opened from the
-        // Files tool. The token was minted by the listing that showed it, so
-        // the renderer never names a path; a token this host does not know
-        // resolves to nothing rather than to a guess.
+      async resolve(target, windowId, limit) {
+        const { projectId, opaqueRef, kind } = target;
         if (kind === "file") {
-          const relativePath = workFilePreviewRefs.resolve(projectId, opaqueRef);
-          if (relativePath === undefined) return { ok: false, code: "not-found" };
-          const placed = placeWorkPath(projectId, relativePath);
-          if (placed === undefined) return { ok: false, code: "not-found" };
-          return { ok: true, displayName: relativePath, ...placed };
+          if (target.boundCodeThreadId !== undefined) {
+            const source = await codeFiles.resolveFile(windowId, target, limit);
+            return source === undefined
+              ? { ok: false, code: "not-found" }
+              : { ok: true, ...source };
+          }
+          const resolve = () =>
+            workFilePreviewRefs.resolveFile(persistence.readProject(projectId), target);
+          const source = resolve();
+          return source === undefined
+            ? { ok: false, code: "not-found" }
+            : { ok: true, ...source, current: () => resolve() !== undefined };
         }
         if (kind !== "artifact-version") return { ok: false, code: "not-found" };
         for (const entry of workArtifactProjection.snapshot().values()) {
@@ -437,12 +460,11 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
   });
   const previewRouteDependencies = {
     service: previewService,
+    codeFile: codeFiles.mint.bind(codeFiles),
     windowAuthorityStore,
     projects: projectService,
-    activeContextResolver: (
-      windowId: WindowId,
-      target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId">,
-    ) => resolvePreviewActiveContext(shellService.bootstrap(windowId), target),
+    activeContextResolver: (windowId: WindowId, target?: PreviewTarget) =>
+      resolvePreviewActiveContext(shellService.bootstrap(windowId), target),
     // Plan mode is a Code-thread execution policy: hide and server-enforce
     // every host handoff flag for plan-mode threads so Finder reveal,
     // Quick Look, and open-external can never be commanded from a read-only

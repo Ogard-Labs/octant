@@ -1,3 +1,4 @@
+import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { PreviewTextEditor } from "./PreviewTextEditor";
 import { useMemo, type ReactNode } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
@@ -69,6 +70,7 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
   );
   return props.client?.text !== undefined &&
     target.kind === "file" &&
+    !isLocalDocumentPath(target.displayName) &&
     controller.model.manifest?.capabilities.canEditInMonaco === true ? (
     <PreviewTextEditor
       key={`${target.hostId}:${target.projectId}:${target.opaqueRef}`}

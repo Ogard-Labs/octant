@@ -1,3 +1,5 @@
+import { decodePreviewTarget } from "@octant/contracts/previews";
+import { buildTarget } from "../preview/previewViewTestModel";
 import { act, configure, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
@@ -52,6 +54,38 @@ function props() {
 }
 
 describe("thread utility dock content", () => {
+  it("switches between same-named files by target in the local Document tool", async () => {
+    const user = userEvent.setup();
+    const first = buildTarget("Report.pdf");
+    const second = decodePreviewTarget({
+      ...first,
+      targetId: "12345678-1234-4111-8111-111111111111",
+      opaqueRef: "other",
+    });
+    const recent = [
+      { target: first, origin: "Reports" },
+      { target: second, origin: "Plans" },
+    ];
+    const onOpenDocument = vi.fn();
+    const open = vi.fn().mockResolvedValue({ kind: "unavailable", target: first });
+    render(
+      <ThreadUtilityDockContent
+        {...props()}
+        surface="document"
+        subject={{ mode: "work", threadId, projectId: first.projectId }}
+        localDocuments={recent}
+        previewClient={{ open, cancel: vi.fn() } as never}
+        onOpenDocument={onOpenDocument}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByRole("combobox", { name: "Document" }));
+    await user.click(await screen.findByRole("option", { name: /Report.pdf.*Plans/ }));
+    expect(onOpenDocument).toHaveBeenCalledWith(recent[1]);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0]?.[0]).toEqual(first);
+  });
+
   it("opens server Work Files with its server location and read-only rows", async () => {
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000002");
     render(

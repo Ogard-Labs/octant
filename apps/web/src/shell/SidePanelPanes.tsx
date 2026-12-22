@@ -1,4 +1,5 @@
 import {
+  Activity,
   useContext,
   useEffect,
   useId,
@@ -109,6 +110,24 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
     start: index === 0 ? 0 : share,
     size: index === 0 ? share : 1 - share,
   }));
+  // A document takes the place of Files in an unsplit dock. Suspend the
+  // existing Files pane so its effects stop while its editor tabs survive.
+  // A closed Files tab or a different tool ends this temporary suspension.
+  const panes = boxes.map((box) => ({ ...box, content: props.renderPane(box.tabId) }));
+  const shownFiles = panes.find((pane) => pane.content?.surface === "files")?.tabId;
+  const [lastFiles, setLastFiles] = useState<string>();
+  const behindDocument =
+    shownFiles === undefined &&
+    lastFiles !== undefined &&
+    panes.some((pane) => pane.content?.surface === "document")
+      ? props.renderPane(lastFiles)
+      : undefined;
+  const paused =
+    behindDocument?.surface === "files" && !behindDocument.state ? lastFiles : undefined;
+  useLayoutEffect(() => setLastFiles(shownFiles ?? paused), [shownFiles, paused]);
+  if (paused !== undefined)
+    panes.push({ tabId: paused, start: 0, size: 1, content: behindDocument });
+
   const labelOf = (tabId: string | undefined) =>
     (tabId === undefined ? undefined : props.renderPane(tabId)?.label) ?? "tool";
 
@@ -122,10 +141,9 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
   return (
     <div className="dock-tiles" data-stacked={stacked ? "true" : undefined} ref={area}>
       <div className="dock-tiles__surface">
-        {boxes.map(({ tabId, start, size: span }) => {
-          const content = props.renderPane(tabId);
+        {panes.map(({ tabId, start, size: span, content }) => {
           if (content === undefined) return null;
-          return (
+          const pane = (
             <SidePanelPane
               content={content}
               split={split}
@@ -143,6 +161,13 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
                   : { top: 0, height: "100%", left: percent(start), width: percent(span) }
               }
             />
+          );
+          return content.surface === "files" ? (
+            <Activity key={content.key} mode={paused === tabId ? "hidden" : "visible"}>
+              {pane}
+            </Activity>
+          ) : (
+            pane
           );
         })}
         {split ? (

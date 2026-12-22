@@ -400,7 +400,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
   {
     id: "document",
     label: "Document",
-    modes: ["code"],
+    modes: ["work", "code"],
     scope: "thread",
   },
   {

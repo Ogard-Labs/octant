@@ -1,0 +1,103 @@
+import { basename } from "node:path";
+import type {
+  CodeRelativePath,
+  PreviewCodeFileRequest,
+  PreviewTarget,
+  WindowId,
+} from "@octant/contracts";
+import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
+import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
+import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
+import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
+
+type ResolveFile = (
+  windowId: WindowId,
+  choice: PreviewCodeFileRequest,
+) => Promise<
+  | {
+      readonly port: CodeTestSourcePort;
+      readonly folder: string;
+      readonly relativePath: CodeRelativePath;
+      readonly identity: string;
+      readonly current: () => boolean;
+    }
+  | undefined
+>;
+
+/** Only the local window that chose this file can use the opaque reference.
+ * Keep just its identity. Each delivery gets fresh bytes through Code's confined reader. */
+export class CodeFilePreviews {
+  readonly #resolve: ResolveFile;
+  readonly #refs: FilePreviewRefs<{
+    readonly windowId: WindowId;
+    readonly choice: PreviewCodeFileRequest;
+    readonly identity: string;
+  }>;
+
+  constructor(options: FilePreviewRefsOptions & { readonly resolve: ResolveFile }) {
+    this.#refs = new FilePreviewRefs(options);
+    this.#resolve = options.resolve;
+  }
+
+  async mint(
+    windowId: WindowId,
+    choice: PreviewCodeFileRequest,
+  ): Promise<PreviewTarget | undefined> {
+    if (!/\.(docx|xlsx|pptx|pdf)$/i.test(choice.relativePath)) return undefined;
+    const placed = await this.#resolve(windowId, choice);
+    if (placed === undefined) return undefined;
+    const file = await resolveContainedPath(
+      placed.port,
+      placed.folder,
+      joinCodePath(placed.folder, placed.relativePath),
+    );
+    if (!file?.stat.isFile || !placed.current()) return undefined;
+    return {
+      ...this.#refs.remember(choice.projectId, { windowId, choice, identity: placed.identity }),
+      hostId: this.#refs.hostId,
+      projectId: choice.projectId,
+      kind: "file",
+      displayName: basename(placed.relativePath),
+      boundCodeThreadId: choice.threadId,
+    };
+  }
+
+  async resolveFile(windowId: WindowId | undefined, target: PreviewTarget, maximumBytes: number) {
+    const record = this.#refs.lookup(target);
+    if (
+      windowId === undefined ||
+      record?.windowId !== windowId ||
+      target.kind !== "file" ||
+      target.boundCodeThreadId !== record.choice.threadId ||
+      target.displayName !== basename(record.choice.relativePath)
+    )
+      return undefined;
+    const placed = await this.#resolve(windowId, record.choice);
+    if (placed === undefined || placed.identity !== record.identity || !placed.current())
+      return undefined;
+    const result = await readConfinedCodeFile({
+      port: placed.port,
+      canonicalRoot: placed.folder,
+      relativePath: placed.relativePath,
+      maximumBytes,
+    });
+    if (!placed.current()) return undefined;
+    const source = {
+      folder: placed.folder,
+      relativePath: placed.relativePath,
+      displayName: target.displayName,
+      current: placed.current,
+    };
+    if (result.status === "read") return { ...source, confinedRead: Buffer.from(result.bytes) };
+    if (result.reason !== "too-large") return undefined;
+    // The confined reader refuses oversized files without reading any bytes.
+    // Measure the same choice again for the limit notice, never an unbounded read.
+    const file = await resolveContainedPath(
+      placed.port,
+      placed.folder,
+      joinCodePath(placed.folder, placed.relativePath),
+    );
+    if (!file?.stat.isFile || file.stat.size <= maximumBytes || !placed.current()) return undefined;
+    return { ...source, confinedRead: { oversized: file.stat.size } };
+  }
+}

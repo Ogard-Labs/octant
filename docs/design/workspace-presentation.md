@@ -1316,7 +1316,7 @@ minimum leaves (560px from 1100px up and 360px below, the same minimum one colum
 viewport height while preserving 320px for the primary workspace, and it hosts
 exactly Review, Terminal, Browser, Files and Side chat. The dock can host
 Review, Pull requests (open rows for a Code thread's Project), Files, Document
-(only once a turn has written one), Browser, Terminal, Canvas, Plan (only for a
+(after a file choice or a turn writes a document), Browser, Terminal, Canvas, Plan (only for a
 real plan artifact), Decisions (for an existing thread), Delivery (only for a configured target), Agents (when
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
@@ -1334,7 +1334,22 @@ authors, open in the dock beside the transcript once, the first time they appear
 offer never moves focus from the composer, a rewrite never reopens a tab, and a
 tab the person closed stays closed. Document
 reads the file through the same host-authorized open the editor uses and
-renders Markdown with the preview's own viewer. With no open tab, the dock
+renders Markdown with the preview's own viewer.
+
+In a local Work or Code thread, choosing an existing Office or PDF file in
+Files opens Document beside the conversation. Show its name, folder and
+read-only status. A compact picker switches among the last eight explicit
+choices in this pane and thread. Keep those choices for up to eight pane and
+thread combinations in this window. A later choice supersedes a pending
+citation or file lookup. While Document replaces Files in an unsplit dock,
+suspend Files and preserve its editor tabs and drafts until the person
+returns. Keep these choices separate from Outputs and from the Canvas in
+Artifacts. **Open in tab** opens the loaded file in the workspace. **Refresh** keeps the reader's place following the
+[preview rules](workspace.md#panes-and-content-navigation). An existing Code
+checkout change notice can refresh the selected document when its path is
+affected. It never picks a file or opens a closed tool.
+
+With no open tab, the dock
 opens on a stack of cards, one fact group each and each omitted when the window
 has nothing true to put in it. A card is the overview's own recipe: the surface
 fill, a hairline, a medium-weight title, and rows at the 28px step, with a

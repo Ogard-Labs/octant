@@ -1,6 +1,9 @@
 import { decodePreviewTextRequest, decodePreviewTextReply } from "@octant/contracts/previews";
 import {
   decodePreviewCancelReply,
+  type PreviewCodeFileRequest,
+  decodePreviewCodeFileRequest,
+  decodePreviewTarget,
   decodePreviewChunksReply,
   decodePreviewChunksRequest,
   decodePreviewCancelRequest,
@@ -26,7 +29,12 @@ import type {
 import type { PreviewPosture } from "@octant/domain";
 import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincipal";
-import { authenticateRouteWindowId, readPrincipalRouteContext } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  authenticateRouteWindowId,
+  readPrincipalRouteContext,
+  retainRouteAdmissionCurrent,
+} from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { ProjectService } from "./projectService";
@@ -38,6 +46,10 @@ const HEADERS = "content-type, x-octant-window-capability";
 
 export interface PreviewRouteDependencies {
   readonly service: PreviewService;
+  readonly codeFile?: (
+    windowId: WindowId,
+    request: PreviewCodeFileRequest,
+  ) => Promise<PreviewTarget | undefined>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly activeContextResolver: (
@@ -85,7 +97,7 @@ export interface PreviewActiveContext {
  */
 export function resolvePreviewActiveContext(
   bootstrap: ShellBootstrap,
-  target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId">,
+  target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId"> & Partial<PreviewTarget>,
 ): PreviewActiveContext {
   const { workspace } = bootstrap;
   const mode = workspace.activeMode;
@@ -102,11 +114,7 @@ export function resolvePreviewActiveContext(
       active.projectId !== null && String(active.projectId) === String(target.projectId);
     let resolvedThreadId: CodeThreadId | undefined;
     if (target.boundCodeThreadId !== undefined) {
-      resolvedThreadId = findVisibleCodeThreadInProject(
-        workspace,
-        target.projectId,
-        target.boundCodeThreadId,
-      );
+      resolvedThreadId = findVisibleCodeThreadInProject(workspace, target.projectId, target);
     } else if (activeMatchesTarget && activePaneThreadId !== undefined) {
       resolvedThreadId = activePaneThreadId;
     } else {
@@ -128,13 +136,26 @@ export function resolvePreviewActiveContext(
 function findVisibleCodeThreadInProject(
   workspace: ShellBootstrap["workspace"],
   targetProjectId: ProjectId,
-  requiredThreadId?: CodeThreadId,
+  target?: Partial<PreviewTarget>,
 ): CodeThreadId | undefined {
   const visit = (layout: WorkspaceLayoutNode): CodeThreadId | undefined => {
     if (layout.kind === "split") {
       return visit(layout.first) ?? visit(layout.second);
     }
     const surface = layout.surface;
+    // Opening a full tab replaces the conversation in this pane. Only that
+    // exact preview may stand in for the thread that authorized it.
+    if (surface.kind === "preview") {
+      return surface.mode === "code" &&
+        surface.projectId === targetProjectId &&
+        surface.boundCodeThreadId === target?.boundCodeThreadId &&
+        surface.targetKind === target?.kind &&
+        surface.targetId === target?.targetId &&
+        surface.hostId === target?.hostId &&
+        surface.opaqueRef === target?.opaqueRef
+        ? surface.boundCodeThreadId
+        : undefined;
+    }
     if (surface.kind === "browser" || !("threadId" in surface) || surface.mode !== "code") {
       return undefined;
     }
@@ -151,7 +172,7 @@ function findVisibleCodeThreadInProject(
     ) {
       return undefined;
     }
-    if (requiredThreadId !== undefined && String(surface.threadId) !== String(requiredThreadId)) {
+    if (target?.boundCodeThreadId !== undefined && surface.threadId !== target.boundCodeThreadId) {
       return undefined;
     }
     return surface.threadId;
@@ -185,6 +206,7 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
     if (!url.pathname.startsWith("/api/preview/")) return undefined;
     const route = url.pathname.slice("/api/preview/".length);
     if (
+      route !== "code-file" &&
       route !== "open" &&
       route !== "refresh" &&
       route !== "chunks" &&
@@ -209,12 +231,23 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
     }
 
     let authenticatedWindowId: WindowId;
+    let currentWindow: () => boolean;
     try {
-      authenticatedWindowId = authenticateRouteWindowId({
+      const context = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      authenticatedWindowId = context.scopeId;
+      currentWindow =
+        context.principal.kind === "local-window"
+          ? retainRouteAdmissionCurrent({
+              request,
+              context,
+              store: dependencies.windowAuthorityStore,
+              now,
+            })
+          : () => !request.signal.aborted && context.abortSignal?.aborted !== true;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse("Preview request is unauthorized.", 401, origin);
@@ -234,6 +267,27 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
     }
 
     try {
+      if (route === "code-file") {
+        const principal = readPrincipalRouteContext(request)?.principal;
+        if (principal !== undefined && principal.kind !== "local-window") {
+          return failureResponse("Code document previews require a local window.", 403, origin);
+        }
+        const body = decodePreviewCodeFileRequest(decoded.value);
+        const active = await dependencies.activeContextResolver(authenticatedWindowId);
+        if (
+          active?.mode !== "code" ||
+          active.projectId !== body.projectId ||
+          active.activeThreadId !== body.threadId
+        ) {
+          return failureResponse("This thread is unavailable.", 403, origin);
+        }
+        const target = await dependencies.codeFile?.(authenticatedWindowId, body);
+        if (!currentWindow())
+          return failureResponse("Preview request is unauthorized.", 401, origin);
+        if (target === undefined)
+          return failureResponse("The document is unavailable.", 404, origin);
+        return jsonResponse(decodePreviewTarget(target), 200, origin);
+      }
       if (route === "text") {
         const body = decodePreviewTextRequest(decoded.value);
         const boundPrincipal = readPrincipalRouteContext(request)?.principal;
@@ -294,6 +348,12 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
           target: body.target,
           ...(body.knownVersion === undefined ? {} : { knownVersion: body.knownVersion }),
         });
+        if (!currentWindow())
+          return jsonResponse(
+            { kind: "unauthorized", targetId: body.target.targetId },
+            200,
+            origin,
+          );
         return jsonResponse(decodePreviewOutcome(outcome), 200, origin);
       }
       if (route === "refresh") {
@@ -316,6 +376,12 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
           target: body.target,
           knownVersion: body.knownVersion,
         });
+        if (!currentWindow())
+          return jsonResponse(
+            { kind: "unauthorized", targetId: body.target.targetId },
+            200,
+            origin,
+          );
         return jsonResponse(decodePreviewOutcome(outcome), 200, origin);
       }
       if (route === "chunks") {
@@ -341,6 +407,12 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
           ...(body.maxChunks === undefined ? {} : { maxChunks: body.maxChunks }),
           signal: request.signal,
         });
+        if (!currentWindow())
+          return jsonResponse(
+            { kind: "unauthorized", targetId: body.target.targetId },
+            200,
+            origin,
+          );
         return jsonResponse(decodePreviewChunksReply(reply), 200, origin);
       }
       if (route === "cancel") {
@@ -395,6 +467,8 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
         kind: body.kind,
         signal: request.signal,
       });
+      if (resolution.kind === "resolved" && !currentWindow())
+        return jsonResponse({ kind: "unauthorized", targetId: body.target.targetId }, 200, origin);
       const handoffReply: PreviewHandoffReply =
         resolution.kind === "resolved"
           ? decodePreviewHandoffReply({
@@ -464,6 +538,7 @@ export async function resolvePreviewAuthority(
       mode: project.type,
       projectType: project.type,
       activeProjectId: activeContext.projectId,
+      localWindowId: windowId,
       activeHostId: dependencies.hostId,
       ...(activeContext.activeThreadId === undefined
         ? {}

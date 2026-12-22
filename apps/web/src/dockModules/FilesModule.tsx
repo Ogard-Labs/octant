@@ -1,3 +1,5 @@
+import { pathParent, pathBasename } from "../lib/fileName";
+import type { CodeRelativePath, PreviewTarget } from "@octant/contracts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
@@ -18,6 +20,8 @@ type Props = Pick<
   | "hostBridge"
   | "onOpenFile"
   | "onOpenWorkFile"
+  | "onOpenDocument"
+  | "previewClient"
   | "projectExtraFolders"
   | "requestedCitedFile"
   | "serverUrl"
@@ -49,6 +53,12 @@ export default function FilesModule(props: Props) {
         {...(props.workFileListingClient === undefined
           ? {}
           : { client: props.workFileListingClient })}
+        {...(props.onOpenDocument === undefined
+          ? {}
+          : {
+              onOpenDocument: (target: PreviewTarget, origin: string) =>
+                props.onOpenDocument?.({ target, origin }),
+            })}
         {...(props.onOpenWorkFile === undefined ? {} : { onOpenFile: props.onOpenWorkFile })}
         {...(props.subject.projectId === undefined ? {} : { projectId: props.subject.projectId })}
         {...(props.requestedCitedFile === undefined
@@ -75,10 +85,37 @@ export default function FilesModule(props: Props) {
   // A file opens in this tool, beside the thread. Without the thread's
   // controller (a surface that has none) the tree can only hand the path on.
   if (props.codeController !== undefined) {
+    const { checkoutId, projectId } = props.subject;
+    const resolve = props.previewClient?.codeFile;
+    const openDocument = props.onOpenDocument;
+    const onOpenDocument =
+      checkoutId === undefined || projectId === undefined || !resolve || !openDocument
+        ? undefined
+        : async (relativePath: CodeRelativePath, signal: AbortSignal) => {
+            const target = await resolve(
+              { threadId: explorer.threadId, checkoutId, projectId, relativePath },
+              signal,
+            );
+            if (signal.aborted) return;
+            if (
+              target.kind !== "file" ||
+              target.projectId !== projectId ||
+              target.boundCodeThreadId !== explorer.threadId ||
+              target.displayName !== pathBasename(relativePath)
+            ) {
+              throw new Error("The preview did not match the selected file.");
+            }
+            openDocument({
+              target,
+              origin: pathBasename(pathParent(relativePath)) || "Checkout",
+              checkoutPath: relativePath,
+            });
+          };
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading files" />}>
         <CodeFilesViewer
           controller={props.codeController}
+          {...(onOpenDocument === undefined ? {} : { onOpenDocument })}
           explorer={explorer}
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
           hostBridge={props.hostBridge}

@@ -10,6 +10,8 @@ export interface PreviewShellProps {
   readonly target: PreviewTarget | undefined;
   readonly model: PreviewControllerModel;
   readonly onRetry?: () => void;
+  readonly heading?: ReactNode;
+  readonly onOpenTab?: () => void;
   readonly onCancel?: () => void;
   readonly onHandoff?: (kind: PreviewHandoffKind) => Promise<void>;
   readonly handoffPending?: boolean;
@@ -36,8 +38,13 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
   return (
     <section aria-label="Preview" className="preview-shell">
       <header className="preview-shell__header">
-        <h2>{props.target?.displayName ?? "Preview"}</h2>
+        {props.heading ?? <h2>{props.target?.displayName ?? "Preview"}</h2>}
         <div className="preview-shell__actions">
+          {props.onOpenTab && showRefresh && !refreshing ? (
+            <OctantButton type="button" variant="secondary" onClick={props.onOpenTab}>
+              Open in tab
+            </OctantButton>
+          ) : null}
           {showRefresh ? (
             <OctantButton
               aria-label={refreshing ? "Refreshing preview" : "Refresh preview"}

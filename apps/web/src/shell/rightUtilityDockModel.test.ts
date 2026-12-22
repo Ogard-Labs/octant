@@ -237,7 +237,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "document",
         label: "Document",
-        modes: ["code"],
+        modes: ["work", "code"],
         scope: "thread",
       },
       {
