@@ -210,12 +210,18 @@ it("keeps transfer commands on an authenticated window and rejects unreviewed ex
     review: "a".repeat(64),
     summarize: true,
   };
-  const remote = new Request("http://127.0.0.1" + PERSONAL_MOVE_COMMAND_PATH, {
-    method: "POST",
-    body: JSON.stringify({ ...confirm, threadId }),
-  });
-  bindRemoteOwner(remote, decodeWindowId(randomUUID()));
-  expect((await route(remote))?.status).toBe(403);
+  for (const input of [
+    { ...confirm, threadId },
+    { kind: "list-checkpoints" },
+    { kind: "continue-checkpoint", moveId: randomUUID() },
+  ]) {
+    const remote = new Request("http://127.0.0.1" + PERSONAL_MOVE_COMMAND_PATH, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    bindRemoteOwner(remote, decodeWindowId(randomUUID()));
+    expect((await route(remote))?.status).toBe(403);
+  }
   expect((await send("", confirm))?.status).toBe(401);
   expect((await send(capability, { ...selection, summarize: true }))?.status).toBe(400);
   expect((await send(capability, { ...confirm, summaryModel: "other" }))?.status).toBe(400);

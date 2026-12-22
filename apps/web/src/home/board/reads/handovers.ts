@@ -5,6 +5,7 @@ import { threadListId } from "../../homeListRows";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
 
+const ContinueCheckpoint = lazy(() => import("./ContinueCheckpoint"));
 const ContinueHandover = lazy(() => import("./ContinueHandover"));
 type Notices = Extract<PersonalMoveResult, { status: "handovers" }>["items"];
 
@@ -17,18 +18,21 @@ export function useHandoversReading(
     readonly source: typeof read;
     readonly items: ReceivedMoves | undefined;
     readonly notices: Notices;
+    readonly checkpoints: Extract<PersonalMoveResult, { status: "checkpoints" }>["items"];
   }>();
   const refresh = useCallback(
     async (signal: AbortSignal) => {
       if (!read) return;
-      const [items, incoming] = await Promise.all([
+      const [items, incoming, checkpoints] = await Promise.all([
         read(signal).catch(() => undefined),
         gitHandovers?.send({ kind: "list-handovers" }, signal).catch(() => undefined),
+        gitHandovers?.send({ kind: "list-checkpoints" }, signal).catch(() => undefined),
       ]);
       if (!signal.aborted)
         setLoaded({
           source: read,
           items,
+          checkpoints: checkpoints?.status === "checkpoints" ? checkpoints.items : [],
           notices: incoming?.status === "handovers" ? incoming.items : [],
         });
     },
@@ -46,6 +50,36 @@ export function useHandoversReading(
       recentWork.threads.map((entry) => [threadListId(entry.thread.threadId, entry.mode), entry]),
     );
     const rows: HomeBoardRow[] = [];
+    if (gitHandovers)
+      for (const item of loaded.checkpoints) {
+        rows.push({
+          id: "move-checkpoint:" + item.moveId,
+          glyph: "handover",
+          tone: "neutral",
+          label: item.mode === "code" ? "Code checkpoint" : "Work checkpoint",
+          title: item.title,
+          meta: ["From " + item.from],
+          controls: createElement(
+            Suspense,
+            { fallback: null },
+            createElement(ContinueCheckpoint, {
+              item,
+              source: gitHandovers,
+              done: () =>
+                setLoaded((previous) =>
+                  previous?.source === read
+                    ? {
+                        ...previous,
+                        checkpoints: previous.checkpoints.filter(
+                          (row) => row.moveId !== item.moveId,
+                        ),
+                      }
+                    : previous,
+                ),
+            }),
+          ),
+        });
+      }
     if (gitHandovers)
       for (const notice of loaded.notices) {
         rows.push({

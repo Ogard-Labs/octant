@@ -386,6 +386,9 @@ it("accepts only fixed Git rule names from a destination and supports older refu
 });
 
 it.each([
+  "checkpoint",
+  "checkpoint with divergent files",
+  "checkpoint with an edited new file",
   "handover",
   "clean",
   "edited",
@@ -398,6 +401,7 @@ it.each([
 ])(
   "moves the %s Code checkout once and only offers a first message on fresh confirmation",
   async (state) => {
+    const checkpoint = state.startsWith("checkpoint");
     const withFiles = state === "continued with selected files";
     const withCommits = state === "committed" || state === "committed only";
     const continued = state === "continued" || withFiles || state === "committed";
@@ -483,8 +487,13 @@ it.each([
                   expectedVersion: 0,
                   peer: endpoint,
                   access: {
-                    incoming: "off",
-                    outgoing,
+                    incoming: checkpoint && outgoing ? "view" : "off",
+                    outgoing: checkpoint || outgoing,
+                    ...(checkpoint
+                      ? outgoing
+                        ? { sendCheckpoints: true as const }
+                        : { receiveCheckpoints: true as const }
+                      : {}),
                     sendMoves: outgoing,
                     receiveMoves: !outgoing,
                     projects: "all",
@@ -511,6 +520,7 @@ it.each([
           const receiver: PersonalThreadMoves = new PersonalThreadMoves({
             ...target.options,
             ...right.moves,
+            admitsCheckpoint: (id) => id === target.windowId,
             threadHandOffProvider: { readiness: () => "ready", complete: returnSummary },
             sourceName: right.direct.moveSourceName,
             permissionVersion: (id: string) =>
@@ -550,7 +560,7 @@ it.each([
           const send = async (peer: string, request: PersonalMoveRequest) => {
             if (peer !== target.id) throw new Error("Wrong destination.");
             if (request.kind === "activate") moveId = request.move.moveId;
-            if (state === "untracked") {
+            if (state === "untracked" || checkpoint) {
               expect(JSON.stringify(request)).not.toMatch(
                 /keep-local|local-cache|[.]env|unselected text|projectTerminal|sourceTerminal/i,
               );
@@ -637,6 +647,90 @@ it.each([
           const beforeMove = state === "edited" ? await destinationWork() : undefined;
           const checkoutRoot = source.folder(created.thread);
           const notes = join(checkoutRoot, "notes draft.md");
+          if (checkpoint) {
+            const origin = sender();
+            returnReceiver = origin;
+            await writeFile(notes, "Tracked edit.");
+            const privatePath = join(checkoutRoot, "keep-local.md");
+            await writeFile(privatePath, "unselected text");
+            blocking = "provider";
+            expect(await origin.checkpointFingerprint(threadId)).toBeUndefined();
+            blocking = undefined;
+            expect(await origin.checkpointFingerprint(threadId)).toBeTruthy();
+            const sent = await origin.sendCheckpoint(threadId, target.id, undefined, () => true);
+            expect(sent).toHaveProperty("digest");
+            expect(complete).not.toHaveBeenCalled();
+            expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
+            const list = () =>
+              receiver.command({ kind: "list-checkpoints" }, actor, () => true, target.windowId);
+            expect(await list()).toEqual({ status: "checkpoints", items: [] });
+            network.stop(left.address);
+            const offline = new PersonalThreadMoves({
+              ...target.options,
+              ...right.moves,
+              admitsCheckpoint: (id) => id === target.windowId,
+              sourceName: right.direct.moveSourceName,
+              permissionVersion: right.direct.permissionVersion,
+            });
+            const waiting = await offline.command(
+              { kind: "list-checkpoints" },
+              actor,
+              () => true,
+              target.windowId,
+            );
+            expect(waiting).toMatchObject({
+              status: "checkpoints",
+              items: [{ from: "Laptop", mode: "code", title: "Write release notes" }],
+            });
+            if (waiting.status !== "checkpoints" || !waiting.items[0])
+              throw Error("Expected a kept checkpoint");
+            const resume = {
+              kind: "continue-checkpoint",
+              moveId: waiting.items[0].moveId,
+            } as const;
+            network.start(left.address);
+            expect(await offline.command(resume, actor, () => true, target.windowId)).toMatchObject(
+              { status: "refused", message: "Laptop is awake. Move the thread from there." },
+            );
+            network.stop(left.address);
+            const result = await offline.command(resume, actor, () => true, target.windowId);
+            expect(result).toMatchObject({ status: "checkpoint-started", mode: "code" });
+            if (result.status !== "checkpoint-started") throw Error("Missing destination");
+            const id = decodeCodeThreadId(result.threadId);
+            const restored = target.folder((await target.service.read(target.windowId, id)).thread);
+            expect(await readFile(join(restored, "notes draft.md"), "utf8")).toBe("Tracked edit.");
+            await expect(stat(join(restored, "keep-local.md"))).rejects.toMatchObject({
+              code: "ENOENT",
+            });
+            expect(personalMoveHistory(targetDb).note(id)).toContain("1 new file");
+            expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
+            const diverged = state !== "checkpoint";
+            if (state.endsWith("files")) {
+              await rm(privatePath);
+              await writeFile(join(checkoutRoot, "another.md"), "also private");
+            } else if (diverged) await writeFile(privatePath, "updated private draft");
+            network.start(left.address);
+            await receiver.reportCheckpoints();
+            expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(!diverged);
+            expect(await run({ kind: "inspect", threadId })).toMatchObject(
+              diverged
+                ? { status: "available", alsoContinuesOn: "Devbox" }
+                : { status: "complete", continuedOn: "Devbox", destinationThreadId: id },
+            );
+            expect(
+              await receiver.command(
+                { kind: "inspect", threadId: id },
+                actor,
+                () => true,
+                target.windowId,
+              ),
+            ).toMatchObject({
+              status: "available",
+              ...(diverged ? { alsoContinuesOn: "Laptop" } : {}),
+            });
+            expect(threadMoveHeld(targetDb.journal, id)).toBe(false);
+            return id;
+          }
           if (state === "handover") {
             const remote = join(root, "origin.git");
             await git("clone", "--bare", devbox, remote);

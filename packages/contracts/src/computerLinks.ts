@@ -93,6 +93,8 @@ export const ComputerLinkAccess = Schema.Struct({
   sendMoves: Schema.Boolean,
   receiveMoves: Schema.Boolean,
   movePhone: Schema.optional(GuidString),
+  sendCheckpoints: Schema.optional(Schema.Literal(true)),
+  receiveCheckpoints: Schema.optional(Schema.Literal(true)),
   /** Omission keeps access off independently at either end of the link. */
   offerUsage: Schema.optional(Schema.Boolean),
   useUsage: Schema.optional(Schema.Boolean),

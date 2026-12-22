@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunCenterSummary, CodeBoardCard } from "@octant/contracts";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
@@ -628,6 +629,41 @@ describe("Pinned threads on Home", () => {
 });
 
 describe("Handovers on Home", () => {
+  it("shows the checkpoint time and opens the paused Work thread only after confirmation", async () => {
+    const open = vi.fn();
+    const item = {
+      moveId: "checkpoint",
+      title: "Draft an agenda",
+      mode: "work" as const,
+      from: "Laptop",
+      takenAt: decodeUtcTimestamp("2026-12-15T08:09:00.000Z"),
+    };
+    const send = vi.fn(async (command: { kind: string }) =>
+      command.kind === "list-checkpoints"
+        ? { status: "checkpoints" as const, items: [item] }
+        : command.kind === "continue-checkpoint"
+          ? { status: "checkpoint-started" as const, mode: "work" as const, threadId: "paused" }
+          : undefined,
+    );
+    renderWidget("handovers", "wide", {
+      ...boardSources(),
+      handovers: async () => [],
+      gitHandovers: { send, open },
+    });
+    const tile = await findWidget("Handovers");
+    const button = await within(tile).findByRole("button", {
+      name: /Continue from checkpoint \(\d\d:09\)/,
+    });
+    expect(within(tile).getByText(item.title)).toBeVisible();
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith("paused", "work"));
+    expect(send.mock.calls.at(-1)?.[0]).toEqual({
+      kind: "continue-checkpoint",
+      moveId: item.moveId,
+    });
+    expect(await within(tile).findByText("No handovers waiting.")).toBeVisible();
+  });
   it("opens a paused handover once in the chosen matching Project", async () => {
     const user = userEvent.setup();
     const open = vi.fn();
@@ -657,7 +693,7 @@ describe("Handovers on Home", () => {
     expect(screen.getByRole("button", { name: "Fetch and continue" })).toBeDisabled();
     await user.click(screen.getByRole("combobox", { name: "Matching Project" }));
     await user.click(await screen.findByRole("option", { name: /App.*22222222/ }));
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", { name: "Fetch and continue" }));
     await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith("paused"));
     expect(send.mock.calls.at(-1)?.[0]).toEqual({

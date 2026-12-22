@@ -526,7 +526,7 @@ function buildHomeBoardSources(
     ...(handovers && input.windowCapability
       ? {
           gitHandovers: {
-            open: (threadId: string) => openThread("code", threadId),
+            open: (threadId: string, mode: "work" | "code" = "code") => openThread(mode, threadId),
             send: async (command, signal) => {
               if (!input.windowCapability) return;
               const { requestPersonalMove } =

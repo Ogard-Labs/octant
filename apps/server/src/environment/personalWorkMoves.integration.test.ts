@@ -10,6 +10,7 @@ import {
   decodeWindowId,
   decodeWorkSettingsUpdated,
   decodeWorkThreadId,
+  decodeUtcTimestamp,
   decodeWorkTurnState,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -28,7 +29,12 @@ import {
   makePersistenceLive,
   type PersistenceService,
 } from "../persistence/persistenceService";
-import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
+import {
+  INCOMING_MOVE,
+  moveHead,
+  OUTGOING_MOVE,
+  threadMoveHeld,
+} from "../persistence/threadMoveOwnership";
 import { JournalPlanStore } from "../plan/journalPlanStore";
 import { PlanService } from "../plan/planService";
 import { ProjectService } from "../projectService";
@@ -227,6 +233,10 @@ async function host(db: PersistenceService, root: string, scratch = false) {
   };
 }
 
+it("keeps only the latest 32 Work checkpoints and removes staged text and notes after seven days", () =>
+  moveWork(false, "retention"));
+it("reconciles an offline Work continuation while the source is busy without waiting or holding either copy", () =>
+  moveWork(false, "busy"));
 it("moves text-only Work once, refusing file edits and a Git destination before locking the source", () =>
   moveWork(true));
 it("offers one first Work message on activation and can summarize inherited turns on the return move", () =>
@@ -256,7 +266,17 @@ it.each(["added", "failed", "timed-out", "unavailable", "changed", "revoked"] as
 );
 async function moveWork(
   loseReceipt: boolean,
-  scenario?: "choose" | "phone" | "scratch" | "long" | "legacy" | "tampered" | "recover" | "cancel",
+  scenario?:
+    | "retention"
+    | "busy"
+    | "choose"
+    | "phone"
+    | "scratch"
+    | "long"
+    | "legacy"
+    | "tampered"
+    | "recover"
+    | "cancel",
   summary?: "added" | "failed" | "timed-out" | "unavailable" | "changed" | "revoked",
 ) {
   const choose = scenario === "choose";
@@ -351,6 +371,164 @@ async function moveWork(
           now: () => phoneNow,
           version: () => receiveVersion,
         });
+        if (scenario === "retention" || scenario === "busy") {
+          source.turns[0] = turn;
+          let receive = false;
+          let busy = false;
+          let phone = false;
+          let allowed = true;
+          let offline = true;
+          const messages: Extract<PersonalMoveRequest, { kind: "prepare" }>[] = [];
+          const complete = vi.fn(async () => "Summary");
+          const origin: PersonalThreadMoves = new PersonalThreadMoves({
+            ...source.options,
+            threadHandOffProvider: { readiness: () => "ready", complete },
+            canCheckpoint: (id, direction) => id === target.id && direction === "send",
+            targets: () => [{ memberId: target.id, name: "Desktop" }],
+            permissionVersion: () => 1,
+            permitted: (id, dir) => id === target.id && dir === "send",
+            childWorkGoing: () => busy,
+            send: async (_id, request) => {
+              if (request.kind === "prepare") messages.push(request);
+              return destination.receive(source.id, request);
+            },
+          });
+          const probe = vi.fn(async (_id: string, request: PersonalMoveRequest) =>
+            offline ? undefined : origin.receive(target.id, request),
+          );
+          const destination: PersonalThreadMoves = new PersonalThreadMoves({
+            ...target.options,
+            targets: () => [],
+            permissionVersion: () => 1,
+            sourceName: () => "Laptop",
+            phones: new MovePhoneApprovals({
+              selected: () => (phone ? phoneId : undefined),
+              registration: () => undefined,
+              sourceName: () => "Laptop",
+              destinationName: () => "Desktop",
+              now: Date.now,
+              version: () => 1,
+            }),
+            canCheckpoint: (id, dir) => receive && id === source.id && dir === "receive",
+            permitted: (id, dir) => id === source.id && dir === "receive",
+            admitsCheckpoint: () => allowed,
+            send: async () => undefined,
+            sendCheckpointRequest: probe,
+          });
+          const checkpoint = () =>
+            origin.sendCheckpoint(threadId, target.id, undefined, () => true);
+          const list = () =>
+            destination.command({ kind: "list-checkpoints" }, actor, () => true, target.windowId);
+          await checkpoint();
+          expect(messages).toHaveLength(0);
+          receive = true;
+          phone = true;
+          await checkpoint();
+          expect(messages).toHaveLength(0);
+          phone = false;
+          await checkpoint();
+          expect(complete).not.toHaveBeenCalled();
+          expect(messages).toHaveLength(1);
+          const first = messages[0];
+          if (!first) throw Error("Expected Work checkpoint.");
+          expect(JSON.stringify(first)).not.toContain(providerSessionId);
+          const { move } = first;
+          expect(moveHead(a.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
+          const staged = moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record;
+          expect(staged).toMatchObject({ phase: "kept" });
+          if (!staged?.destinationThreadId) throw Error("Missing stage.");
+          expect(
+            await destination.receive(source.id, {
+              kind: "activate",
+              move,
+              destinationThreadId: staged.destinationThreadId,
+            }),
+          ).toEqual({ status: "refused" });
+          expect(await destination.receive(source.id, { kind: "cancel", move })).toEqual({
+            status: "refused",
+          });
+          const { checkpoint: _checkpoint, ...plain } = move;
+          expect(
+            await destination.receive(source.id, {
+              kind: "activate",
+              move: plain,
+              destinationThreadId: staged.destinationThreadId,
+            }),
+          ).toEqual({ status: "refused" });
+          allowed = false;
+          expect(await list()).toEqual({ status: "checkpoints", items: [] });
+          allowed = true;
+          expect(await list()).toMatchObject({
+            status: "checkpoints",
+            items: [{ moveId: move.moveId, mode: "work" }],
+          });
+          const resume = { kind: "continue-checkpoint", moveId: move.moveId } as const;
+          if (scenario === "busy") {
+            const resumed = await destination.command(resume, actor, () => true, target.windowId);
+            expect(resumed).toEqual({
+              status: "checkpoint-started",
+              mode: "work",
+              threadId: staged.destinationThreadId,
+            });
+            expect(await destination.command(resume, actor, () => true, target.windowId)).toEqual(
+              resumed,
+            );
+            expect(target.options.work.history.peek(staged.destinationThreadId)?.text).toMatch(
+              /Launch checklist.*Which day.*Wednesday/s,
+            );
+            busy = true;
+            offline = false;
+            await destination.reportCheckpoints();
+            expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.checkpointOutcome).toBe(
+              "both-continue",
+            );
+            busy = false;
+            expect(await origin.receive(target.id, { kind: "checkpoint-continued", move })).toEqual(
+              { status: "checkpoint-settled", outcome: "both-continue" },
+            );
+            expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+            expect(threadMoveHeld(b.journal, staged.destinationThreadId)).toBe(false);
+            return;
+          }
+          const count = () =>
+            b.connection.prepare("SELECT count(*) AS n FROM chat_content_store").get();
+          const start = Date.now();
+          const keep = async (id: string, index: number) =>
+            destination.receive(source.id, {
+              ...first,
+              move: {
+                ...move,
+                moveId: randomUUID(),
+                threadId: id,
+                checkpoint: { takenAt: decodeUtcTimestamp(new Date(start + index).toISOString()) },
+              },
+            });
+          expect(await keep(threadId, 1)).toMatchObject({ status: "prepared" });
+          expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.phase).toBe("cancelled");
+          expect(await keep(threadId, 0)).toEqual({ status: "refused" });
+          expect(
+            await destination.command(resume, actor, () => true, target.windowId),
+          ).toMatchObject({ status: "refused" });
+          expect(count()).toEqual({ n: 2 });
+          for (let index = 2; index <= 34; index++)
+            expect(await keep(randomUUID(), index)).toMatchObject({ status: "prepared" });
+          const kept = await list();
+          expect(kept.status === "checkpoints" && kept.items.length).toBe(32);
+          expect(count()).toEqual({ n: 64 });
+          expect(probe).toHaveBeenCalledOnce();
+          const time = vi.spyOn(Date, "now").mockReturnValue(start + 7 * 86_400_000 + 100);
+          try {
+            expect(await list()).toEqual({ status: "checkpoints", items: [] });
+            expect(count()).toEqual({ n: 0 });
+          } finally {
+            time.mockRestore();
+          }
+          expect(await keep(threadId, 35)).toMatchObject({ status: "prepared" });
+          phone = true;
+          destination.sweepCheckpoints();
+          expect(count()).toEqual({ n: 0 });
+          return;
+        }
         const receiver = () =>
           new PersonalThreadMoves({
             ...target.options,

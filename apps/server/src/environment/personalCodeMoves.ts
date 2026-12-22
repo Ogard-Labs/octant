@@ -44,6 +44,7 @@ import {
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
+import { moveCheckpointFiles } from "./moveCheckpoints";
 import { gitHandovers } from "./gitHandovers";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
@@ -363,6 +364,13 @@ export function personalCodeMoves(options: {
       return !commits && !!files && !!(await moveFileModes(root, checkout.head, files));
     },
     owns: (id: string) => thread(id) !== undefined,
+    async checkpointFingerprint(id: string) {
+      const source = thread(id);
+      if (!source || !idle(id, source.version) || source.markedDoneAt) return;
+      const root = await service.moveRoot(ROUTINE_HOST_SCOPE_ID, source);
+      const files = root && (await moveCheckpointFiles(root));
+      return files ? source.version + ":" + files : undefined;
+    },
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
     },

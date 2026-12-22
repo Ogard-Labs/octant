@@ -611,8 +611,17 @@ describe("MachineConnectionsMap", () => {
     writes.length = 0;
     await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
     await user.click(await screen.findByLabelText("Allow thread moves to Laptop"));
+    expect(screen.queryByLabelText("Send checkpoints to Laptop")).toBeNull();
+    expect(screen.getByLabelText("Send checkpoints to Studio")).not.toBeChecked();
+    const keep = screen.getByLabelText("Keep checkpoints from Studio");
+    expect(keep).not.toBeChecked();
+    await user.click(keep);
+    expect(keep).toBeChecked();
     const phone = screen.getByRole("combobox", { name: "Confirm incoming moves on Laptop" });
     await chooseSelectFieldOption(user, phone, "My phone");
+    expect(keep).toBeDisabled();
+    expect(keep).not.toBeChecked();
+    expect(screen.getByText("Checkpoints are off while phone confirmation is on.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Approve link" }));
     expect(await screen.findByText(/Access changed/)).toBeVisible();
     expect(writes).toMatchObject([

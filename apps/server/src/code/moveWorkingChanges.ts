@@ -78,7 +78,7 @@ async function eligible(root: string, path: string, read: ReadGit) {
 }
 
 export type NewFileSelection =
-  | { readonly paths: readonly string[] }
+  | { readonly paths: readonly string[]; readonly checkpoint?: true }
   | { readonly restored: string }
   | NonNullable<PersonalMoveRecord["newFiles"]>;
 
@@ -104,10 +104,14 @@ export async function selectNewFiles(
   choice: NewFileSelection,
 ) {
   const untracked: string[] = [];
+  // Bind a checkpoint to edits under an unchanged name without reading
+  // an unselected file. Planned moves keep their existing retry inventory.
+  const metadata = "paths" in choice && choice.checkpoint ? createHash("sha256") : undefined;
   for (const path of paths) {
     if (!eligiblePath(root, path)) continue;
     const name = join(root, path);
     const info = await lstat(name);
+    metadata?.update([info.size, info.ctimeMs, info.mtimeMs, info.ino].join(":") + "\n");
     if (
       info.isFile() &&
       info.nlink === 1 &&
@@ -117,7 +121,8 @@ export async function selectNewFiles(
       untracked.push(path);
   }
   const excludedUntracked = paths.length - untracked.length;
-  const inventory = inventoryDigest(paths, untracked);
+  const names = inventoryDigest(paths, untracked);
+  const inventory = metadata ? metadata.update(names).digest("hex") : names;
   let selected: number[];
   if ("restored" in choice) {
     if (excludedUntracked || choice.restored !== inventory) return;

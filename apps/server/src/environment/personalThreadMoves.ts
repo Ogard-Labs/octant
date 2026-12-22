@@ -4,6 +4,7 @@ import {
   MAX_CHAT_TURN_ATTACHMENTS,
   decodeChatAttachmentId,
   decodeEventActor,
+  decodeUtcTimestamp,
   decodeChatThreadId,
   decodeProjectId,
   decodeContextManifestId,
@@ -54,6 +55,9 @@ import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { latestJournalPlan } from "../plan/journalPlanStore";
 import { summarizeMove, type MoveSummary } from "./moveSummary";
 import { buildMoveNote, checkedMoveNote, readMoveNote, storeMoveNote } from "./moveNote";
+import { deterministicUuid } from "../deterministicUuid";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { MOVE_CHECKPOINT_AGE } from "./moveCheckpoints";
 import { MoveParts, sendMovePreparation } from "./moveParts";
 
 export type PersonalMoveActivity = (threadId: string) => {
@@ -63,6 +67,13 @@ export type PersonalMoveActivity = (threadId: string) => {
 };
 
 interface MoveOptions {
+  readonly canCheckpoint?: (memberId: string, direction: "send" | "receive") => boolean;
+  readonly sendCheckpointRequest?: (
+    memberId: string,
+    request: Extract<PersonalMoveRequest, { kind: "checkpoint-probe" | "checkpoint-continued" }>,
+    timeoutMs: number,
+  ) => Promise<PersonalMoveReply | undefined>;
+  readonly admitsCheckpoint?: (windowId: WindowId, move: PersonalMove) => boolean;
   readonly threadHandOffProvider?: ThreadHandOffProviderPort;
   readonly summaryTimeoutMs?: number;
   readonly localName?: () => string;
@@ -111,6 +122,8 @@ const sameWorkSource = (left: MoveWorkSource | undefined, right: MoveWorkSource 
   left?.plan === right?.plan;
 
 type Head = NonNullable<ReturnType<typeof moveHead>>;
+const checkpointThread = (move: PersonalMove) =>
+  deterministicUuid("move-checkpoint-thread:" + move.moveId);
 const denied = { status: "refused" } as const;
 const refuse = (message: string): PersonalMoveResult => ({ status: "refused", message });
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -617,7 +630,7 @@ export class PersonalThreadMoves {
   #out(threadId: string) {
     return moveHead(this.#options.persistence.journal, OUTGOING_MOVE, threadId);
   }
-  #previousComputer(threadId: string) {
+  #previousMove(threadId: string) {
     const { connection, journal } = this.#options.persistence;
     // Provenance survives replay and identifies a candidate only. The active
     // receipt must name this exact destination thread, never a fork of it.
@@ -633,8 +646,7 @@ export class PersonalThreadMoves {
     const prefix = "moved-thread-";
     if (typeof reference !== "string" || !reference.startsWith(prefix)) return;
     const receipt = moveHead(journal, INCOMING_MOVE, reference.slice(prefix.length))?.record;
-    if (receipt?.phase === "active" && receipt.destinationThreadId === threadId)
-      return receipt.move.source;
+    if (receipt?.phase === "active" && receipt.destinationThreadId === threadId) return receipt;
   }
   #terminalChanged(record: PersonalMoveRecord) {
     return (
@@ -646,12 +658,21 @@ export class PersonalThreadMoves {
     if (!head || head.record.phase === "cancelled")
       return {
         status: "available",
+        ...(head?.record.checkpointOutcome === "both-continue"
+          ? { alsoContinuesOn: this.#name(head.record.move.destination) }
+          : {}),
         computers: this.#options.targets().filter((t) => this.#canSend(t.memberId)),
       };
     const { move, phase, destinationThreadId } = head.record;
     const name = this.#name(move.destination);
     if (phase === "complete" && destinationThreadId)
-      return { status: "complete", name, destination: move.destination, destinationThreadId };
+      return {
+        status: "complete",
+        name,
+        destination: move.destination,
+        destinationThreadId,
+        ...(head.record.checkpointOutcome === "source-read-only" ? { continuedOn: name } : {}),
+      };
     return {
       status: "pending",
       name,
@@ -673,6 +694,666 @@ export class PersonalThreadMoves {
     return id !== this.#options.self() && this.#options.permitted(id, "send");
   }
 
+  async #ready(
+    command: Extract<PersonalMoveCommand, { kind: "preview" | "confirm" }>,
+    windowId: WindowId | undefined,
+    current: () => boolean,
+    checkpoint = false,
+  ) {
+    const { self, send } = this.#options;
+    const { threadId } = command;
+    const unavailable = refuse(
+      "Check the connection, move permissions and the other computer’s provider, then try again.",
+    );
+    const { destination, projectChoice } = command;
+    const chosen = projectChoice ? { projectChoice } : {};
+    if (!this.#canSend(destination)) return unavailable;
+    const sendVersion = this.#options.permissionVersion(destination);
+    const pathSelection = checkpoint
+      ? { paths: [], checkpoint: true as const }
+      : { paths: command.selectedUntracked ?? [] };
+    const initial = await this.#snapshot(threadId, windowId, pathSelection);
+    if ("error" in initial) return refuse(initial.error);
+    if (
+      checkpoint &&
+      ((!initial.work && !initial.checkout) ||
+        initial.work?.scratch ||
+        initial.conversation.files?.some((file) => file.untracked))
+    )
+      return unavailable;
+    let snapshot = initial;
+    if (command.selectedUntracked && !snapshot.checkout) return unavailable;
+    if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
+    const authorized = () =>
+      current() &&
+      this.#canSend(destination) &&
+      this.#options.permissionVersion(destination) === sendVersion;
+    const attachmentReview = initial.conversation.turns.flatMap(
+      (turn, index) =>
+        turn.attachmentIndexes?.map((fileIndex) => {
+          const file = initial.conversation.attachments?.[fileIndex];
+          if (!file) throw Error("Missing reviewed attachment.");
+          return {
+            turn: index + 1,
+            name: file.name,
+            ...("text" in file
+              ? { bytes: Buffer.byteLength(file.text) }
+              : { bytes: Buffer.byteLength(file.imageBase64, "base64"), image: true as const }),
+          };
+        }) ?? [],
+    );
+    const researchReview = researchSummary(initial.conversation);
+    const canvasReview = initial.conversation.canvases?.map((versions) => {
+      const latest = versions.at(-1);
+      if (!latest) throw Error("Missing artifact version");
+      return { title: latest.definition.title, versions: versions.length };
+    });
+    const withImages = attachmentReview.some((file) => "image" in file);
+    const check = (findBase = false) =>
+      send(destination, {
+        kind: "check",
+        ...(checkpoint ? { withCheckpoint: true as const } : {}),
+        ...(snapshot.work || snapshot.checkout ? { withNote: true as const } : {}),
+        ...(canvasReview ? { withCanvases: true as const } : {}),
+        ...(researchReview ? { withResearch: true as const } : {}),
+        ...(attachmentReview.length ? { withAttachments: true as const } : {}),
+        ...(withImages ? { withImages: true as const } : {}),
+        ...chosen,
+        ...(findBase ? { findBase: true as const } : {}),
+        bytes: snapshot.bytes,
+        ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
+        ...(snapshot.newFiles?.review.selectedUntracked.length
+          ? { withUntracked: true as const }
+          : {}),
+        ...(snapshot.checkout
+          ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
+          : {}),
+        ...(snapshot.work ? { work: snapshot.work } : {}),
+      });
+    if (!authorized()) return unavailable;
+    let peer = await check();
+    if (checkpoint && !peer) return { status: "failed" as const };
+    // Keep the exact-match check compatible with existing computers.
+    // Only ask for a base when a clean Project is at a different revision.
+    if (
+      snapshot.checkout &&
+      peer?.status === "refused" &&
+      peer.reason === "revision" &&
+      authorized()
+    ) {
+      const candidate = await check(true);
+      if (checkpoint && !candidate) return { status: "failed" as const };
+      if (!authorized()) return unavailable;
+      if (candidate?.status === "projects") peer = candidate;
+      if (candidate?.status === "base") {
+        const updated = await this.#snapshot(threadId, windowId, pathSelection, candidate.base);
+        if ("error" in updated) return refuse(updated.error);
+        if (
+          !authorized() ||
+          updated.revision !== snapshot.revision ||
+          updated.checkout?.head !== snapshot.checkout.head ||
+          JSON.stringify(updated.conversation.canvases) !==
+            JSON.stringify(initial.conversation.canvases) ||
+          JSON.stringify(updated.conversation.attachments) !==
+            JSON.stringify(initial.conversation.attachments) ||
+          JSON.stringify(updated.conversation.turns) !==
+            JSON.stringify(initial.conversation.turns) ||
+          !updated.checkout.commits
+        )
+          return unavailable;
+        snapshot = updated;
+        peer = await check();
+        if (checkpoint && !peer) return { status: "failed" as const };
+      }
+    }
+    if (!authorized()) return unavailable;
+    if (snapshot.work?.scratch && !projectChoice)
+      return command.kind === "preview" && peer?.status === "scratch"
+        ? { status: "scratch" as const, destination, name: this.#name(destination) }
+        : refuse("Check that the other computer can receive a thread with its own scratch folder.");
+    const { newFiles } = snapshot;
+    if (command.kind === "confirm" && newFiles && !command.selectedUntracked)
+      return refuse("Review the working files and choose which new files to take.");
+    const withUntracked = !!newFiles?.review.selectedUntracked.length;
+    if (
+      peer?.status === "projects" &&
+      command.kind === "preview" &&
+      !projectChoice &&
+      ((snapshot.work && !snapshot.work.scratch) || snapshot.checkout)
+    )
+      return {
+        status: "projects" as const,
+        destination,
+        name: this.#name(destination),
+        projects: peer.projects,
+      };
+    if (
+      command.kind === "preview" &&
+      !projectChoice &&
+      !command.selectedUntracked &&
+      snapshot.sourceCodeProject &&
+      peer?.status === "refused" &&
+      peer.reason === "origin"
+    ) {
+      const name = this.#name(destination);
+      return {
+        status: "refused" as const,
+        message:
+          name +
+          " needs an eligible Code Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
+        setup: { destination, projectId: snapshot.sourceCodeProject, name },
+      };
+    }
+    if (
+      peer?.status === "refused" &&
+      peer.reason &&
+      (snapshot.checkout || peer.reason === "storage")
+    )
+      return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream, peer.rule));
+    if (canvasReview && (peer?.status !== "ready" || !peer.canReceiveCanvases))
+      return refuse(
+        "The destination couldn’t confirm support for artifact history. Nothing moved.",
+      );
+    if (researchReview && (peer?.status !== "ready" || !peer.canReceiveResearch))
+      return refuse(
+        "The destination couldn’t confirm support for research history. This thread stays here.",
+      );
+    if (withImages && (peer?.status !== "ready" || !peer.canReceiveImages))
+      return refuse(
+        "The destination couldn’t confirm support for images. Check its connection and version. This thread stays here.",
+      );
+    if (attachmentReview.length && (peer?.status !== "ready" || !peer.canReceiveAttachments))
+      return refuse(
+        "The destination couldn’t confirm attachment support. Check its connection and version. This thread stays here.",
+      );
+    if (withUntracked && (peer?.status !== "ready" || !peer.canReceiveUntracked))
+      return refuse(
+        "The destination could not confirm support for new files. Check its connection and version or review the move without those files.",
+      );
+    if (projectChoice) {
+      const match = peer?.status === "ready" ? (peer.project ?? peer.workProject) : undefined;
+      if (
+        !match ||
+        match.projectId !== projectChoice.projectId ||
+        match.bindingRevisionId !== projectChoice.bindingRevisionId ||
+        (snapshot.checkout && !("versions" in match && match.versions))
+      )
+        return refuse(
+          snapshot.work?.scratch
+            ? "The chosen scratch folder changed or is unavailable. Review the move again."
+            : "The chosen Project is unavailable or changed. Review the move again.",
+        );
+    }
+    if (
+      peer?.status !== "ready" ||
+      ((snapshot.conversation.files || snapshot.conversation.commits) &&
+        (snapshot.work?.scratch ? !peer.canReceiveDocuments : !peer.project?.versions)) ||
+      Boolean(peer.project) !== Boolean(snapshot.checkout) ||
+      Boolean(peer.workProject) !== Boolean(snapshot.work)
+    )
+      return snapshot.work
+        ? refuse(
+            "The destination needs a Work Project with the same name, a local folder outside Git and a ready provider.",
+          )
+        : snapshot.checkout
+          ? refuse(
+              "The destination needs a matching Code Project at this commit and an enabled provider.",
+            )
+          : unavailable;
+    const target =
+      snapshot.work && peer.workProject
+        ? { work: { source: snapshot.work, project: peer.workProject } }
+        : snapshot.checkout && peer.project
+          ? { code: { checkout: snapshot.checkout, project: peer.project } }
+          : {};
+    const { revision, digest: sum } = snapshot;
+    const { provider, model } = peer;
+    const selection = {
+      ...target,
+      source: self(),
+      destination,
+      sendVersion,
+      receiveVersion: peer.receiveVersion,
+      threadId,
+      revision,
+      digest: sum,
+      provider,
+      model,
+    };
+
+    return {
+      status: "ready" as const,
+      snapshot,
+      peer,
+      selection,
+      chosen,
+      authorized,
+      attachmentReview,
+      canvasReview,
+      researchReview,
+      target,
+    };
+  }
+
+  checkpointDestination() {
+    return this.#options.targets().find((t) => this.#options.canCheckpoint?.(t.memberId, "send"))
+      ?.memberId;
+  }
+
+  async checkpointFingerprint(threadId: string) {
+    if (
+      this.#held(threadId) ||
+      this.#pendingWork(threadId) ||
+      this.#options.activity?.(threadId).blocking
+    )
+      return;
+    const { code, work } = this.#options;
+    if (code?.owns(threadId)) return code.checkpointFingerprint(threadId);
+    return work?.checkpointFingerprint(threadId);
+  }
+  #held(threadId: string) {
+    const head = this.#out(threadId);
+    return !!head && head.record.phase !== "cancelled";
+  }
+  // Bind the report to this thread's local journal head and the complete
+  // inventory. Neither the unselected names nor a source hold need to travel.
+  #checkpointId(move: Omit<PersonalMove, "moveId">, inventory: string | undefined) {
+    const event = this.#options.persistence.journal.latestAggregateEvent({
+      aggregateType: move.code ? "code-thread" : "work-thread",
+      aggregateId: move.threadId,
+    });
+    if (!event) throw Error("Missing checkpoint thread.");
+    return deterministicUuid(
+      JSON.stringify([
+        "move-checkpoint",
+        event.eventId,
+        reviewOf(move),
+        move.noteDigest,
+        move.checkpoint?.takenAt,
+        move.checkpoint?.newFiles,
+        inventory,
+      ]),
+    );
+  }
+
+  async sendCheckpoint(
+    threadId: string,
+    destination: string,
+    previous: string | undefined,
+    current: () => boolean,
+  ) {
+    const { code, work, canCheckpoint, persistence, send } = this.#options;
+    const projectMode = code?.owns(threadId) ? code : work?.owns(threadId) ? work : undefined;
+    const allowed = () =>
+      current() && !!canCheckpoint?.(destination, "send") && !this.#held(threadId);
+    if (!projectMode || !allowed()) return "skip" as const;
+    const scope = ROUTINE_HOST_SCOPE_ID;
+    await projectMode.authorized(threadId, scope);
+    const ready = await this.#ready(
+      { kind: "preview", threadId, destination },
+      scope,
+      allowed,
+      true,
+    );
+    if (ready.status === "failed") return;
+    if (ready.status !== "ready") return "skip" as const;
+    const { peer, snapshot, selection, authorized } = ready;
+    if (!peer.canReceiveCheckpoint || !peer.canReceiveNote || peer.phoneRequired)
+      return "skip" as const;
+    const { conversation, revision, newFiles } = snapshot;
+    const inventory = newFiles?.resume.inventory;
+    const sum = digest(JSON.stringify([reviewOf(selection), inventory]));
+    if (sum === previous) return { digest: sum };
+    const schedules = this.#sourceSchedules(threadId)?.counts;
+    const count = newFiles
+      ? newFiles.review.untracked.length + (newFiles.review.excludedUntracked ?? 0)
+      : 0;
+    const note = buildMoveNote({
+      conversation,
+      sourceName: this.#options.localName?.() ?? "the source computer",
+      mode: snapshot.checkout ? "code" : "work",
+      deliveryTarget: snapshot.deliveryTarget,
+      plan: latestJournalPlan(persistence.journal, threadId),
+      testVerdict: snapshot.checkout ? await code?.testVerdict(threadId, scope) : undefined,
+      newFiles: count,
+      schedules: schedules ? schedules.routines + schedules.followUps : 0,
+      projectTerminals: this.#options.activity?.(threadId).projectTerminalCount ?? 0,
+    });
+    await projectMode.authorized(threadId, scope);
+    const idle = () => authorized() && this.#stillIdle(threadId, revision);
+    if (!note || !idle()) return "skip" as const;
+    const outgoing = {
+      ...selection,
+      noteDigest: digest(note),
+      checkpoint: {
+        takenAt: decodeUtcTimestamp(new Date().toISOString()),
+        ...(count ? { newFiles: count } : {}),
+      },
+    };
+    const move = { ...outgoing, moveId: this.#checkpointId(outgoing, inventory) };
+    const reply = await sendMovePreparation(move, snapshot, idle, send, note);
+    if (
+      reply?.status === "prepared" &&
+      reply.moveId === move.moveId &&
+      reply.digest === move.digest &&
+      authorized()
+    )
+      return { digest: sum };
+  }
+
+  async #settleCheckpoint(sender: string, move: PersonalMove): Promise<PersonalMoveReply> {
+    const { threadId } = move;
+    const { canCheckpoint, permissionVersion, code, work, self } = this.#options;
+    const current = () =>
+      move.source === self() &&
+      move.destination === sender &&
+      canCheckpoint?.(sender, "send") &&
+      permissionVersion(sender) === move.sendVersion;
+    if (
+      !move.checkpoint ||
+      !current() ||
+      move.continueCode ||
+      Boolean(move.code) === Boolean(move.work) ||
+      !(move.code ? code?.owns(threadId) : work?.owns(threadId))
+    )
+      return denied;
+    const head = this.#out(threadId);
+    if (head?.record.move.moveId === move.moveId && head.record.checkpointOutcome)
+      return { status: "checkpoint-settled", outcome: head.record.checkpointOutcome };
+    // Never replace a planned move or resurrect an older checkpoint.
+    if (
+      head &&
+      (head.record.phase !== "cancelled" ||
+        (head.record.move.checkpoint &&
+          head.record.move.checkpoint.takenAt >= move.checkpoint.takenAt))
+    )
+      return { status: "checkpoint-settled", outcome: "both-continue" };
+    const snapshot = this.#stillIdle(threadId, move.revision)
+      ? await this.#snapshot(
+          threadId,
+          ROUTINE_HOST_SCOPE_ID,
+          { paths: [], checkpoint: true },
+          move.code?.checkout.commits?.base,
+        ).catch(() => undefined)
+      : undefined;
+    if (!current() || this.#out(threadId)?.version !== head?.version) return denied;
+    const same =
+      snapshot &&
+      !("error" in snapshot) &&
+      snapshot.digest === move.digest &&
+      snapshot.revision === move.revision &&
+      sameCheckout(snapshot.checkout, move.code?.checkout) &&
+      sameWorkSource(snapshot.work, move.work?.source) &&
+      this.#checkpointId(move, snapshot.newFiles?.resume.inventory) === move.moveId &&
+      this.#stillIdle(threadId, move.revision);
+    const outcome = same ? "source-read-only" : "both-continue";
+    this.#durable(() =>
+      this.#record(
+        true,
+        head,
+        {
+          phase: same ? "complete" : "cancelled",
+          move,
+          checkpointOutcome: outcome,
+          destinationThreadId: checkpointThread(move),
+        },
+        remoteActor,
+      ),
+    );
+    return { status: "checkpoint-settled", outcome };
+  }
+
+  #canKeep(move: PersonalMove) {
+    const { source } = move;
+    return (
+      move.destination === this.#options.self() &&
+      this.#options.canCheckpoint?.(source, "receive") === true &&
+      !this.#options.phones?.required(source) &&
+      this.#options.permissionVersion(source) === move.receiveVersion
+    );
+  }
+
+  // Read the latest journal heads only. Staging is bounded independently
+  // for each sender and never includes a runnable destination thread.
+  #checkpointHeads(reports = false) {
+    const { connection, journal } = this.#options.persistence;
+    const rows = connection
+      .prepare(`
+      SELECT aggregate_id FROM event_journal e WHERE aggregate_type=?
+        AND NOT EXISTS (SELECT 1 FROM event_journal later WHERE
+          later.aggregate_type=e.aggregate_type AND later.aggregate_id=e.aggregate_id
+          AND later.aggregate_version>e.aggregate_version)
+        AND json_type(payload_json,'$.move.checkpoint')='object'
+        AND json_extract(payload_json,'$.checkpointOutcome') IS NULL
+        AND json_extract(payload_json,'$.phase') IN (?,?)
+      ORDER BY json_extract(payload_json,'$.move.checkpoint.takenAt') DESC, global_sequence DESC
+    `)
+      .all(
+        INCOMING_MOVE,
+        reports ? "active" : "kept",
+        reports ? "active" : "prepared",
+      ) as readonly { readonly aggregate_id: string }[];
+    return rows.flatMap((row) => moveHead(journal, INCOMING_MOVE, row.aggregate_id) ?? []);
+  }
+
+  #dropCheckpoint(head: Head) {
+    const { contentId, noteContentId, destinationThreadId, move } = head.record;
+    this.#options.persistence.connection
+      .prepare("DELETE FROM chat_content_store WHERE thread_id=? AND content_id IN (?,?)")
+      .run(destinationThreadId, contentId, noteContentId ?? null);
+    this.#record(false, head, { phase: "cancelled", move }, remoteActor);
+  }
+
+  #validCheckpoint(record: PersonalMoveRecord) {
+    return (
+      !!record.move.checkpoint &&
+      !!record.keptUntil &&
+      Date.parse(record.keptUntil) > Date.now() &&
+      this.#canKeep(record.move)
+    );
+  }
+
+  sweepCheckpoints() {
+    const expired = this.#checkpointHeads().filter((head) => !this.#validCheckpoint(head.record));
+    if (expired.length)
+      this.#durable(() => {
+        for (const head of expired) this.#dropCheckpoint(head);
+      });
+  }
+
+  #keepCheckpoint(move: PersonalMove) {
+    const checkpoint = move.checkpoint;
+    if (!checkpoint || !this.#canKeep(move)) throw Error("Checkpoint grant changed.");
+    const taken = Date.parse(checkpoint.takenAt);
+    if (taken > Date.now() + 120_000 || taken + MOVE_CHECKPOINT_AGE <= Date.now())
+      throw Error("Invalid checkpoint time.");
+    const heads = this.#checkpointHeads().filter((row) => row.record.move.source === move.source);
+    let newer = 0;
+    for (const head of heads) {
+      const previous = head.record.move;
+      if (!this.#validCheckpoint(head.record)) this.#dropCheckpoint(head);
+      else if (previous.threadId === move.threadId) {
+        if (previous.checkpoint && previous.checkpoint.takenAt >= checkpoint.takenAt)
+          throw Error("Older checkpoint.");
+        this.#dropCheckpoint(head);
+      } else if (++newer >= 32) {
+        if (previous.checkpoint && previous.checkpoint.takenAt > checkpoint.takenAt)
+          throw Error("Older checkpoint.");
+        this.#dropCheckpoint(head);
+      }
+    }
+    return decodeUtcTimestamp(
+      new Date(Math.min(taken, Date.now()) + MOVE_CHECKPOINT_AGE).toISOString(),
+    );
+  }
+
+  readonly #probes = new Map<
+    string,
+    { readonly expires: number; readonly version: number; readonly awake: Promise<boolean> }
+  >();
+  #awake(move: PersonalMove, fresh = false) {
+    const { source, receiveVersion } = move;
+    const cached = this.#probes.get(source);
+    if (!fresh && cached && cached.version === receiveVersion && cached.expires > Date.now())
+      return cached.awake;
+    const send = this.#options.sendCheckpointRequest;
+    if (!send || !this.#canKeep(move)) return true;
+    const awake = send(source, { kind: "checkpoint-probe" }, 10_000).then(
+      (reply) => reply !== undefined,
+      () => true,
+    );
+    this.#probes.set(source, { expires: Date.now() + 60_000, version: receiveVersion, awake });
+    return awake;
+  }
+
+  readonly #reporting = new Set<string>();
+  async reportCheckpoints() {
+    const { sendCheckpointRequest, canCheckpoint, persistence } = this.#options;
+    if (!sendCheckpointRequest) return;
+    for (const head of this.#checkpointHeads(true)) {
+      const { move } = head.record;
+      if (this.#reporting.has(move.moveId) || !canCheckpoint?.(move.source, "receive")) continue;
+      this.#reporting.add(move.moveId);
+      try {
+        const result = await sendCheckpointRequest(
+          move.source,
+          { kind: "checkpoint-continued", move },
+          30_000,
+        );
+        if (
+          result?.status === "checkpoint-settled" &&
+          canCheckpoint(move.source, "receive") &&
+          moveHead(persistence.journal, INCOMING_MOVE, move.moveId)?.version === head.version
+        )
+          this.#durable(() =>
+            this.#record(
+              false,
+              head,
+              { ...head.record, checkpointOutcome: result.outcome },
+              remoteActor,
+            ),
+          );
+      } finally {
+        this.#reporting.delete(move.moveId);
+      }
+    }
+  }
+
+  readonly #continuing = new Set<string>();
+  async #checkpointHome(
+    command: Extract<PersonalMoveCommand, { kind: "list-checkpoints" | "continue-checkpoint" }>,
+    actor: EventActor,
+    current: () => boolean,
+    windowId: WindowId,
+  ): Promise<PersonalMoveResult> {
+    this.sweepCheckpoints();
+    const {
+      sourceName,
+      persistence: { journal, connection },
+      code,
+      work,
+      admitsCheckpoint,
+    } = this.#options;
+    const unavailable = refuse(
+      "Check the checkpoint, permissions and destination Project, then try again.",
+    );
+    const allowed = (record: PersonalMoveRecord) =>
+      current() &&
+      this.#validCheckpoint(record) &&
+      admitsCheckpoint?.(windowId, record.move) === true;
+    if (command.kind === "list-checkpoints") {
+      const heads = this.#checkpointHeads().filter(({ record }) => allowed(record));
+      const offline = new Set<string>();
+      const sources = new Map(heads.map(({ record }) => [record.move.source, record.move]));
+      await Promise.all(
+        [...sources.values()].map(async (move) => {
+          if (!(await this.#awake(move))) offline.add(move.source);
+        }),
+      );
+      const items = [];
+      const readTitle = connection.prepare(
+        "SELECT json_extract(body_text,'$.title') AS title FROM chat_content_store WHERE thread_id=? AND content_id=?",
+      );
+      for (const { record, version } of heads) {
+        const { move } = record;
+        const from = sourceName?.(move.source);
+        if (
+          !from ||
+          !move.checkpoint ||
+          !offline.has(move.source) ||
+          !allowed(record) ||
+          moveHead(journal, INCOMING_MOVE, move.moveId)?.version !== version
+        )
+          continue;
+        const row = readTitle.get(record.destinationThreadId, record.contentId);
+        if (row && typeof row === "object" && "title" in row && typeof row.title === "string")
+          items.push({
+            from,
+            moveId: move.moveId,
+            mode: move.code ? ("code" as const) : ("work" as const),
+            title: row.title,
+            takenAt: move.checkpoint.takenAt,
+          });
+      }
+      return current() ? { status: "checkpoints", items } : unavailable;
+    }
+    const { moveId } = command;
+    const head = moveHead(journal, INCOMING_MOVE, moveId);
+    if (!head || this.#continuing.has(moveId)) return unavailable;
+    const { move, destinationThreadId } = head.record;
+    if (
+      !destinationThreadId ||
+      !move.checkpoint ||
+      !current() ||
+      !admitsCheckpoint?.(windowId, move)
+    )
+      return unavailable;
+    const started = {
+      status: "checkpoint-started",
+      threadId: destinationThreadId,
+      mode: move.code ? "code" : "work",
+    } as const;
+    if (head.record.phase === "active") return started;
+    if (!allowed(head.record) || (head.record.phase !== "kept" && head.record.phase !== "prepared"))
+      return unavailable;
+    this.#continuing.add(moveId);
+    try {
+      const ready = () =>
+        allowed(head.record) &&
+        (move.code ? code?.current(move) : work?.current(move, destinationThreadId)) === true;
+      const from = sourceName?.(move.source);
+      if (!from || !ready()) return unavailable;
+      if (await this.#awake(move, true))
+        return refuse(from + " is awake. Move the thread from there.");
+      if (!(await moveSpaceAvailable(this.#options.persistence.dataDirectory, journalEstimate(0))))
+        return refuse(movePreflightMessage("storage", true));
+      if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head.version)
+        return unavailable;
+      if (move.code) {
+        const target = await code?.target(move.code.checkout, 0, move.code.project);
+        if (target && "reason" in target && target.reason)
+          return refuse(movePreflightMessage(target.reason, true));
+        if (!target || !("project" in target) || !target.project) return unavailable;
+      } else if (move.work) {
+        const target = await work?.target(move.work.source, move.work.project);
+        if (!target || !("workProject" in target) || !target.workProject) return unavailable;
+      } else return unavailable;
+      if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head.version)
+        return unavailable;
+      if (head.record.phase === "kept")
+        this.#durable(() =>
+          this.#record(false, head, { ...head.record, phase: "prepared" }, actor),
+        );
+      const prepared = moveHead(journal, INCOMING_MOVE, moveId);
+      if (!prepared || (await this.#activate(prepared, ready)).status !== "active")
+        return unavailable;
+      void this.reportCheckpoints().catch(() => undefined);
+      return current() ? started : unavailable;
+    } finally {
+      this.#continuing.delete(moveId);
+    }
+  }
+
   async command(
     command: PersonalMoveCommand,
     actor: EventActor,
@@ -684,6 +1365,10 @@ export class PersonalThreadMoves {
       "Check the connection, move permissions and the other computer’s provider, then try again.",
     );
     if (!current() || actor.kind !== "local-user") return unavailable;
+    if (command.kind === "list-checkpoints" || command.kind === "continue-checkpoint")
+      return windowId
+        ? this.#checkpointHome(command, actor, current, windowId).catch(() => unavailable)
+        : unavailable;
     if (command.kind === "list-handovers" || command.kind === "continue-handover") {
       const { code, permitted, sourceName } = this.#options;
       if (!windowId || !code || !sourceName) return unavailable;
@@ -728,10 +1413,18 @@ export class PersonalThreadMoves {
       let head = this.#out(threadId);
       if (command.kind === "inspect" || head?.record.phase === "complete") {
         const status = this.#status(head);
-        const previous =
-          status.status === "available" && status.computers.length
-            ? this.#previousComputer(threadId)
-            : undefined;
+        const receipt = status.status === "available" ? this.#previousMove(threadId) : undefined;
+        const previous = receipt?.move.source;
+        const watchCheckpoint =
+          status.status === "available" &&
+          ((receipt?.move.checkpoint && !receipt.checkpointOutcome) ||
+            (projectMode && this.checkpointDestination()))
+            ? { watchCheckpoint: true as const }
+            : {};
+        const fork =
+          receipt?.checkpointOutcome === "both-continue" && previous
+            ? { alsoContinuesOn: this.#options.sourceName?.(previous) ?? "the other computer" }
+            : {};
         const origin =
           previous &&
           status.status === "available" &&
@@ -744,8 +1437,15 @@ export class PersonalThreadMoves {
           status.status === "pending" ||
           status.status === "complete") &&
           history
-          ? { ...status, ...origin, history, ...(note ? { note } : {}) }
-          : { ...status, ...origin };
+          ? {
+              ...watchCheckpoint,
+              ...fork,
+              ...status,
+              ...origin,
+              history,
+              ...(note ? { note } : {}),
+            }
+          : { ...watchCheckpoint, ...fork, ...status, ...origin };
       }
       if (command.kind === "preview-handover" || command.kind === "publish-handover") {
         const { code, permissionVersion } = this.#options;
@@ -773,210 +1473,23 @@ export class PersonalThreadMoves {
       }
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
-        const { destination, projectChoice } = command;
-        const chosen = projectChoice ? { projectChoice } : {};
-        if (!this.#canSend(destination)) return unavailable;
-        const sendVersion = this.#options.permissionVersion(destination);
-        const pathSelection = { paths: command.selectedUntracked ?? [] };
-        const initial = await this.#snapshot(threadId, windowId, pathSelection);
-        if ("error" in initial) return refuse(initial.error);
-        let snapshot = initial;
-        if (command.selectedUntracked && !snapshot.checkout) return unavailable;
-        if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
-        const authorized = () =>
-          current() &&
-          this.#canSend(destination) &&
-          this.#options.permissionVersion(destination) === sendVersion;
-        const attachmentReview = initial.conversation.turns.flatMap(
-          (turn, index) =>
-            turn.attachmentIndexes?.map((fileIndex) => {
-              const file = initial.conversation.attachments?.[fileIndex];
-              if (!file) throw Error("Missing reviewed attachment.");
-              return {
-                turn: index + 1,
-                name: file.name,
-                ...("text" in file
-                  ? { bytes: Buffer.byteLength(file.text) }
-                  : { bytes: Buffer.byteLength(file.imageBase64, "base64"), image: true as const }),
-              };
-            }) ?? [],
-        );
-        const researchReview = researchSummary(initial.conversation);
-        const canvasReview = initial.conversation.canvases?.map((versions) => {
-          const latest = versions.at(-1);
-          if (!latest) throw Error("Missing artifact version");
-          return { title: latest.definition.title, versions: versions.length };
-        });
-        const withImages = attachmentReview.some((file) => "image" in file);
-        const check = (findBase = false) =>
-          send(destination, {
-            kind: "check",
-            ...(snapshot.work || snapshot.checkout ? { withNote: true as const } : {}),
-            ...(canvasReview ? { withCanvases: true as const } : {}),
-            ...(researchReview ? { withResearch: true as const } : {}),
-            ...(attachmentReview.length ? { withAttachments: true as const } : {}),
-            ...(withImages ? { withImages: true as const } : {}),
-            ...chosen,
-            ...(findBase ? { findBase: true as const } : {}),
-            bytes: snapshot.bytes,
-            ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
-            ...(snapshot.newFiles?.review.selectedUntracked.length
-              ? { withUntracked: true as const }
-              : {}),
-            ...(snapshot.checkout
-              ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
-              : {}),
-            ...(snapshot.work ? { work: snapshot.work } : {}),
-          });
-        if (!authorized()) return unavailable;
-        let peer = await check();
-        // Keep the exact-match check compatible with existing computers.
-        // Only ask for a base when a clean Project is at a different revision.
-        if (
-          snapshot.checkout &&
-          peer?.status === "refused" &&
-          peer.reason === "revision" &&
-          authorized()
-        ) {
-          const candidate = await check(true);
-          if (!authorized()) return unavailable;
-          if (candidate?.status === "projects") peer = candidate;
-          if (candidate?.status === "base") {
-            const updated = await this.#snapshot(threadId, windowId, pathSelection, candidate.base);
-            if ("error" in updated) return refuse(updated.error);
-            if (
-              !authorized() ||
-              updated.revision !== snapshot.revision ||
-              updated.checkout?.head !== snapshot.checkout.head ||
-              JSON.stringify(updated.conversation.canvases) !==
-                JSON.stringify(initial.conversation.canvases) ||
-              JSON.stringify(updated.conversation.attachments) !==
-                JSON.stringify(initial.conversation.attachments) ||
-              JSON.stringify(updated.conversation.turns) !==
-                JSON.stringify(initial.conversation.turns) ||
-              !updated.checkout.commits
-            )
-              return unavailable;
-            snapshot = updated;
-            peer = await check();
-          }
-        }
-        if (!authorized()) return unavailable;
-        if (snapshot.work?.scratch && !projectChoice)
-          return command.kind === "preview" && peer?.status === "scratch"
-            ? { status: "scratch", destination, name: this.#name(destination) }
-            : refuse(
-                "Check that the other computer can receive a thread with its own scratch folder.",
-              );
-        const { newFiles } = snapshot;
-        if (command.kind === "confirm" && newFiles && !command.selectedUntracked)
-          return refuse("Review the working files and choose which new files to take.");
-        const withUntracked = !!newFiles?.review.selectedUntracked.length;
-        if (
-          peer?.status === "projects" &&
-          command.kind === "preview" &&
-          !projectChoice &&
-          ((snapshot.work && !snapshot.work.scratch) || snapshot.checkout)
-        )
-          return {
-            status: "projects",
-            destination,
-            name: this.#name(destination),
-            projects: peer.projects,
-          };
-        if (
-          command.kind === "preview" &&
-          !projectChoice &&
-          !command.selectedUntracked &&
-          snapshot.sourceCodeProject &&
-          peer?.status === "refused" &&
-          peer.reason === "origin"
-        ) {
-          const name = this.#name(destination);
-          return {
-            status: "refused",
-            message:
-              name +
-              " needs an eligible Code Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
-            setup: { destination, projectId: snapshot.sourceCodeProject, name },
-          };
-        }
-        if (
-          peer?.status === "refused" &&
-          peer.reason &&
-          (snapshot.checkout || peer.reason === "storage")
-        )
-          return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream, peer.rule));
-        if (canvasReview && (peer?.status !== "ready" || !peer.canReceiveCanvases))
-          return refuse(
-            "The destination couldn’t confirm support for artifact history. Nothing moved.",
-          );
-        if (researchReview && (peer?.status !== "ready" || !peer.canReceiveResearch))
-          return refuse(
-            "The destination couldn’t confirm support for research history. This thread stays here.",
-          );
-        if (withImages && (peer?.status !== "ready" || !peer.canReceiveImages))
-          return refuse(
-            "The destination couldn’t confirm support for images. Check its connection and version. This thread stays here.",
-          );
-        if (attachmentReview.length && (peer?.status !== "ready" || !peer.canReceiveAttachments))
-          return refuse(
-            "The destination couldn’t confirm attachment support. Check its connection and version. This thread stays here.",
-          );
-        if (withUntracked && (peer?.status !== "ready" || !peer.canReceiveUntracked))
-          return refuse(
-            "The destination could not confirm support for new files. Check its connection and version or review the move without those files.",
-          );
-        if (projectChoice) {
-          const match = peer?.status === "ready" ? (peer.project ?? peer.workProject) : undefined;
-          if (
-            !match ||
-            match.projectId !== projectChoice.projectId ||
-            match.bindingRevisionId !== projectChoice.bindingRevisionId ||
-            (snapshot.checkout && !("versions" in match && match.versions))
-          )
-            return refuse(
-              snapshot.work?.scratch
-                ? "The chosen scratch folder changed or is unavailable. Review the move again."
-                : "The chosen Project is unavailable or changed. Review the move again.",
-            );
-        }
-        if (
-          peer?.status !== "ready" ||
-          ((snapshot.conversation.files || snapshot.conversation.commits) &&
-            (snapshot.work?.scratch ? !peer.canReceiveDocuments : !peer.project?.versions)) ||
-          Boolean(peer.project) !== Boolean(snapshot.checkout) ||
-          Boolean(peer.workProject) !== Boolean(snapshot.work)
-        )
-          return snapshot.work
-            ? refuse(
-                "The destination needs a Work Project with the same name, a local folder outside Git and a ready provider.",
-              )
-            : snapshot.checkout
-              ? refuse(
-                  "The destination needs a matching Code Project at this commit and an enabled provider.",
-                )
-              : unavailable;
-        const target =
-          snapshot.work && peer.workProject
-            ? { work: { source: snapshot.work, project: peer.workProject } }
-            : snapshot.checkout && peer.project
-              ? { code: { checkout: snapshot.checkout, project: peer.project } }
-              : {};
-        const { revision, digest: sum, conversation, bytes } = snapshot;
+        const { destination } = command;
+        const ready = await this.#ready(command, windowId, current);
+        if (ready.status !== "ready") return ready.status === "failed" ? unavailable : ready;
+        const {
+          snapshot,
+          peer,
+          selection,
+          chosen,
+          authorized,
+          attachmentReview,
+          canvasReview,
+          researchReview,
+          target,
+        } = ready;
+        const { newFiles, revision, digest: sum, conversation, bytes } = snapshot;
         const { provider, model } = peer;
-        const selection = {
-          ...target,
-          source: self(),
-          destination,
-          sendVersion,
-          receiveVersion: peer.receiveVersion,
-          threadId,
-          revision,
-          digest: sum,
-          provider,
-          model,
-        };
+        const pathSelection = { paths: command.selectedUntracked ?? [] };
         const schedules = this.#sourceSchedules(threadId);
         const terminal = this.#options.activity?.(threadId).projectTerminal === true;
         const localActivity = terminal ? { sourceProjectTerminal: true as const } : {};
@@ -1420,7 +1933,14 @@ export class PersonalThreadMoves {
       self,
     } = this.#options;
     try {
-      if (sender === self() || !permitted(sender, "receive")) return denied;
+      if (sender === self()) return denied;
+      if (request.kind === "checkpoint-probe" || request.kind === "checkpoint-continued") {
+        if (!this.#options.canCheckpoint?.(sender, "send")) return denied;
+        return request.kind === "checkpoint-probe"
+          ? { status: "awake" }
+          : await this.#settleCheckpoint(sender, request.move);
+      }
+      if (!permitted(sender, "receive")) return denied;
       const { code, work, phones } = this.#options;
       const phoneRequired = phones?.required(sender) === true;
       if (request.kind === "handover") {
@@ -1438,6 +1958,16 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (
+          request.withCheckpoint &&
+          (phoneRequired ||
+            !this.#options.canCheckpoint?.(sender, "receive") ||
+            request.withUntracked ||
+            !request.withNote ||
+            (!request.work && !request.checkout) ||
+            request.work?.scratch)
+        )
+          return denied;
         if (request.withCanvases && !this.#options.canvases) return denied;
         if (request.withResearch && (request.work || request.checkout)) return denied;
         if (request.withImages && !request.withAttachments) return denied;
@@ -1503,6 +2033,7 @@ export class PersonalThreadMoves {
           ...(phoneRequired ? { phoneRequired: true as const } : {}),
           receiveVersion,
           ...target,
+          ...(request.withCheckpoint ? { canReceiveCheckpoint: true as const } : {}),
           ...(request.withNote ? { canReceiveNote: true as const } : {}),
           ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
           ...(request.withCanvases ? { canReceiveCanvases: true as const } : {}),
@@ -1525,6 +2056,23 @@ export class PersonalThreadMoves {
         return denied;
       const head = moveHead(journal, INCOMING_MOVE, moveId);
       const prior = head?.record;
+      if (prior && JSON.stringify(prior.move.checkpoint) !== JSON.stringify(move.checkpoint))
+        return denied;
+      if (
+        move.checkpoint &&
+        ((request.kind !== "prepare" && request.kind !== "prepare-part") ||
+          !this.#canKeep(move) ||
+          phoneRequired ||
+          move.continueCode ||
+          move.work?.source.scratch ||
+          (!move.work && !move.code?.project.versions) ||
+          (request.kind === "prepare" &&
+            (request.conversation.files?.some((file) => file.untracked) ||
+              request.conversation.commits?.some((commit) =>
+                commit.files.some((file) => file.untracked),
+              ))))
+      )
+        return denied;
       if (request.kind === "phone") {
         if (
           !phones ||
@@ -1547,7 +2095,8 @@ export class PersonalThreadMoves {
         ":" +
         reviewOf(move) +
         (move.continueCode ? ":continue" : "") +
-        (move.noteDigest ?? "");
+        (move.noteDigest ?? "") +
+        JSON.stringify(move.checkpoint ?? null);
       const discard = () => {
         if (prior?.contentId)
           connection
@@ -1572,19 +2121,22 @@ export class PersonalThreadMoves {
         return { status: "cancelled", moveId };
       }
       if (prior?.phase === "cancelled") return denied;
-      const destinationThreadId = prior?.destinationThreadId ?? randomUUID();
+      const destinationThreadId =
+        prior?.destinationThreadId ?? (move.checkpoint ? checkpointThread(move) : randomUUID());
       const receipt = { destinationThreadId, moveId, digest: move.digest };
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
       const approved = () =>
-        !phoneRequired ||
-        !!prior ||
-        phones?.approved(
-          move,
-          reviewOf(move),
-          request.kind === "prepare" ? request.conversation.title : undefined,
-        ) === true;
+        move.checkpoint
+          ? this.#canKeep(move)
+          : !phoneRequired ||
+            !!prior ||
+            phones?.approved(
+              move,
+              reviewOf(move),
+              request.kind === "prepare" ? request.conversation.title : undefined,
+            ) === true;
       if (!approved()) return denied;
       if (request.kind === "prepare-part") {
         const current = () =>
@@ -1691,7 +2243,9 @@ export class PersonalThreadMoves {
         if (!prior) {
           const contentId = randomUUID();
           const note = checkedMoveNote(request.note, move.noteDigest);
+          if (move.checkpoint && !note) return denied;
           this.#durable(() => {
+            const keptUntil = move.checkpoint ? this.#keepCheckpoint(move) : undefined;
             const stored = note && storeMoveNote(connection, destinationThreadId, note);
             writeChatContent(connection, {
               contentId,
@@ -1705,7 +2259,8 @@ export class PersonalThreadMoves {
               false,
               head,
               {
-                phase: "prepared",
+                phase: keptUntil ? "kept" : "prepared",
+                ...(keptUntil ? { keptUntil } : {}),
                 move,
                 destinationThreadId,
                 contentId,
@@ -1722,164 +2277,184 @@ export class PersonalThreadMoves {
         phones?.finish(move);
         return { status: "prepared", ...receipt };
       }
-      if (prior?.phase !== "prepared" || !prior.contentId) return denied;
-      const content = readChatContent(connection, prior.contentId);
-      if (
-        !content ||
-        content.threadId !== destinationThreadId ||
-        digest(content.body) !== move.digest
-      )
-        return denied;
-      const conversation = decodeMovedConversation(JSON.parse(content.body));
-      const carried = conversation.canvases
-        ? bindMoveCanvases(conversation.canvases, move, destinationThreadId)
-        : [];
-      const commit = (write: () => void) => {
-        const announcements: Array<() => void> = [];
-        this.#durable(() => {
-          if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
-            throw new Error("Move admission changed.");
-          write();
-          for (const canvas of carried) {
-            if (!this.#options.canvases) throw Error("Canvas service unavailable.");
-            this.#options.canvases.carryMovedCanvas({
-              ...canvas,
-              afterCommit: (publish) => announcements.push(publish),
-            });
-          }
-          const projectMode = move.code ? code : move.work ? work : undefined;
-          const note =
-            prior.noteContentId && move.noteDigest
-              ? { contentId: prior.noteContentId, digest: move.noteDigest }
-              : undefined;
-          if (
-            projectMode &&
-            (conversation.files || conversation.commits || conversation.canvases)
-          ) {
-            // Files and Canvas versions now have their own stores. Keep them
-            // out of transcript history and the next provider’s context.
-            const body = JSON.stringify({
-              attachments: conversation.attachments,
-              title: conversation.title,
-              turns: conversation.turns,
-            });
-            const contentId = randomUUID();
-            const sum = digest(body);
-            writeChatContent(connection, {
-              contentId,
-              threadId: destinationThreadId,
-              role: "user",
-              body,
-              digest: sum,
-              byteLength: Buffer.byteLength(body),
-            });
-            projectMode.history.record(destinationThreadId, contentId, sum, note);
-            discard();
-          } else if (projectMode && prior.contentId)
-            projectMode.history.record(destinationThreadId, prior.contentId, move.digest, note);
-          else discard();
-          const codeStart =
-            request.claimCodeStart &&
-            move.continueCode &&
-            this.#options.permissionVersion(sender) === move.receiveVersion
-              ? code?.firstTurn(destinationThreadId)
-              : undefined;
-          const restored = codeStart && restoredInventory(conversation.files);
-          this.#record(
-            false,
-            head,
-            {
-              phase: "active",
-              move,
-              destinationThreadId,
-              ...(codeStart ? { codeStart } : {}),
-              ...(restored ? { restoredInventory: restored } : {}),
-            },
-            remoteActor,
-          );
-        });
-        for (const publish of announcements) publish();
-      };
-      let newChatVersion: number | undefined;
-      let newWorkVersion: number | undefined;
-      if (move.code || move.work) {
-        const projectMode = move.code ? code : work;
-        if (!projectMode) return denied;
-        const created = await projectMode.activate(
-          move,
-          destinationThreadId,
-          conversation,
-          ready,
-          commit,
-        );
-        if (
-          move.work &&
-          typeof created === "number" &&
-          this.#options.permissionVersion(sender) === move.receiveVersion
-        )
-          newWorkVersion = created;
-      } else {
-        // A remote attempt is history only. Even if the computers use identical
-        // provider IDs, no destination driver can resume a source session.
-        const origin = decodeProviderInstanceId(randomUUID());
-        const attachments = conversation.attachments?.map((file) => ({
-          attachmentId: decodeChatAttachmentId(randomUUID()),
-          displayName: file.name,
-          mediaType: file.mediaType,
-          bytes: attachmentBytes(file),
-        }));
-        const created = await chat.importMovedThread(
-          {
-            moveId,
-            threadId: decodeChatThreadId(destinationThreadId),
-            title: conversation.title,
-            externalContentIngested: true,
-            turns: conversation.turns.map((t) => ({
-              ...(t.attachmentIndexes
-                ? {
-                    attachments: t.attachmentIndexes.map((index) => {
-                      const file = attachments?.[index];
-                      if (!file) throw Error("Missing prepared attachment.");
-                      return file;
-                    }),
-                  }
-                : {}),
-              userText: t.userText,
-              createdAt: t.createdAt,
-              attempts: t.attempts.map((a) => ({
-                ...a,
-                modelId: decodeProviderModelId(a.modelId),
-                providerInstanceId: origin,
-                providerSessionId: decodeProviderSessionId(randomUUID()),
-                contextManifestId: decodeContextManifestId(randomUUID()),
-              })),
-            })),
-          },
-          commit,
-        );
-        if (
-          !conversation.attachments &&
-          created.providerInstanceId === move.provider &&
-          created.modelId === move.model &&
-          this.#options.permissionVersion(sender) === move.receiveVersion
-        )
-          newChatVersion = created.version;
-      }
-      const active = moveHead(journal, INCOMING_MOVE, moveId)?.record;
-      if (active?.phase !== "active") return denied;
-      const newCode =
-        this.#options.permissionVersion(sender) === move.receiveVersion
-          ? active.codeStart
-          : undefined;
-      return {
-        status: "active",
-        ...receipt,
-        ...(newChatVersion ? { newChatVersion } : {}),
-        ...(newWorkVersion ? { newWorkVersion } : {}),
-        ...(newCode ? { newCode } : {}),
-      };
+      if (!head) return denied;
+      return await this.#activate(head, ready, request.claimCodeStart);
     } catch {
       return denied;
     }
+  }
+  async #activate(
+    head: Head,
+    ready: () => boolean,
+    claimCodeStart = false,
+  ): Promise<PersonalMoveReply> {
+    const {
+      persistence: { connection, journal },
+      chat,
+      work,
+      code,
+    } = this.#options;
+    const prior = head.record;
+    const { move, destinationThreadId } = prior;
+    if (prior.phase !== "prepared" || !prior.contentId || !destinationThreadId || !ready())
+      return denied;
+    const { moveId, source: sender } = move;
+    const receipt = { destinationThreadId, moveId, digest: move.digest };
+    const discard = () =>
+      connection
+        .prepare("DELETE FROM chat_content_store WHERE content_id=? AND thread_id=?")
+        .run(prior.contentId, destinationThreadId);
+    const content = readChatContent(connection, prior.contentId);
+    if (
+      !content ||
+      content.threadId !== destinationThreadId ||
+      digest(content.body) !== move.digest
+    )
+      return denied;
+    const conversation = decodeMovedConversation(JSON.parse(content.body));
+    const carried = conversation.canvases
+      ? bindMoveCanvases(conversation.canvases, move, destinationThreadId)
+      : [];
+    const commit = (write: () => void) => {
+      const announcements: Array<() => void> = [];
+      this.#durable(() => {
+        if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
+          throw new Error("Move admission changed.");
+        write();
+        for (const canvas of carried) {
+          if (!this.#options.canvases) throw Error("Canvas service unavailable.");
+          this.#options.canvases.carryMovedCanvas({
+            ...canvas,
+            afterCommit: (publish) => announcements.push(publish),
+          });
+        }
+        const projectMode = move.code ? code : move.work ? work : undefined;
+        const note =
+          prior.noteContentId && move.noteDigest
+            ? { contentId: prior.noteContentId, digest: move.noteDigest }
+            : undefined;
+        if (projectMode && (conversation.files || conversation.commits || conversation.canvases)) {
+          // Files and Canvas versions now have their own stores. Keep them
+          // out of transcript history and the next provider’s context.
+          const body = JSON.stringify({
+            attachments: conversation.attachments,
+            title: conversation.title,
+            turns: conversation.turns,
+          });
+          const contentId = randomUUID();
+          const sum = digest(body);
+          writeChatContent(connection, {
+            contentId,
+            threadId: destinationThreadId,
+            role: "user",
+            body,
+            digest: sum,
+            byteLength: Buffer.byteLength(body),
+          });
+          projectMode.history.record(destinationThreadId, contentId, sum, note);
+          discard();
+        } else if (projectMode && prior.contentId)
+          projectMode.history.record(destinationThreadId, prior.contentId, move.digest, note);
+        else discard();
+        const codeStart =
+          claimCodeStart &&
+          move.continueCode &&
+          this.#options.permissionVersion(sender) === move.receiveVersion
+            ? code?.firstTurn(destinationThreadId)
+            : undefined;
+        const restored = codeStart && restoredInventory(conversation.files);
+        this.#record(
+          false,
+          head,
+          {
+            phase: "active",
+            move,
+            destinationThreadId,
+            ...(codeStart ? { codeStart } : {}),
+            ...(restored ? { restoredInventory: restored } : {}),
+          },
+          remoteActor,
+        );
+      });
+      for (const publish of announcements) publish();
+    };
+    let newChatVersion: number | undefined;
+    let newWorkVersion: number | undefined;
+    if (move.code || move.work) {
+      const projectMode = move.code ? code : work;
+      if (!projectMode) return denied;
+      const created = await projectMode.activate(
+        move,
+        destinationThreadId,
+        conversation,
+        ready,
+        commit,
+      );
+      if (
+        move.work &&
+        typeof created === "number" &&
+        this.#options.permissionVersion(sender) === move.receiveVersion
+      )
+        newWorkVersion = created;
+    } else {
+      // A remote attempt is history only. Even if the computers use identical
+      // provider IDs, no destination driver can resume a source session.
+      const origin = decodeProviderInstanceId(randomUUID());
+      const attachments = conversation.attachments?.map((file) => ({
+        attachmentId: decodeChatAttachmentId(randomUUID()),
+        displayName: file.name,
+        mediaType: file.mediaType,
+        bytes: attachmentBytes(file),
+      }));
+      const created = await chat.importMovedThread(
+        {
+          moveId,
+          threadId: decodeChatThreadId(destinationThreadId),
+          title: conversation.title,
+          externalContentIngested: true,
+          turns: conversation.turns.map((t) => ({
+            ...(t.attachmentIndexes
+              ? {
+                  attachments: t.attachmentIndexes.map((index) => {
+                    const file = attachments?.[index];
+                    if (!file) throw Error("Missing prepared attachment.");
+                    return file;
+                  }),
+                }
+              : {}),
+            userText: t.userText,
+            createdAt: t.createdAt,
+            attempts: t.attempts.map((a) => ({
+              ...a,
+              modelId: decodeProviderModelId(a.modelId),
+              providerInstanceId: origin,
+              providerSessionId: decodeProviderSessionId(randomUUID()),
+              contextManifestId: decodeContextManifestId(randomUUID()),
+            })),
+          })),
+        },
+        commit,
+      );
+      if (
+        !conversation.attachments &&
+        created.providerInstanceId === move.provider &&
+        created.modelId === move.model &&
+        this.#options.permissionVersion(sender) === move.receiveVersion
+      )
+        newChatVersion = created.version;
+    }
+    const active = moveHead(journal, INCOMING_MOVE, moveId)?.record;
+    if (active?.phase !== "active") return denied;
+    const newCode =
+      this.#options.permissionVersion(sender) === move.receiveVersion
+        ? active.codeStart
+        : undefined;
+    return {
+      status: "active",
+      ...receipt,
+      ...(newChatVersion ? { newChatVersion } : {}),
+      ...(newWorkVersion ? { newWorkVersion } : {}),
+      ...(newCode ? { newCode } : {}),
+    };
   }
 }

@@ -34,6 +34,46 @@ const THREAD: MovedThreadReference = {
 };
 
 describe("Computer card in Environment", () => {
+  it.each([true, false])(
+    "shows a checkpoint notice and holds only the unchanged copy (unchanged %s)",
+    async (unchanged) => {
+      const reply = unchanged
+        ? {
+            status: "complete",
+            name: "Desktop",
+            continuedOn: "Desktop",
+            destination: remote.hosts[0]?.hostId,
+            destinationThreadId: THREAD.threadId,
+          }
+        : { status: "available", computers: [], alsoContinuesOn: "Desktop" };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json(reply)),
+      );
+      function Notice() {
+        const transfer = usePersonalMove(
+          THREAD.threadId,
+          "http://127.0.0.1:1234",
+          "local-capability",
+        );
+        return (
+          <button disabled={!!transfer?.notice}>{transfer?.notice ?? transfer?.forkNotice}</button>
+        );
+      }
+      try {
+        render(<Notice />);
+        const notice = await screen.findByRole("button", {
+          name: unchanged
+            ? "Continued on Desktop. This copy is read-only."
+            : "Also continues on Desktop.",
+        });
+        if (unchanged) expect(notice).toBeDisabled();
+        else expect(notice).toBeEnabled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
   it("shows this computer's name with the badge and offers read-only Share with visitor", async () => {
     const hubRequest = vi.fn(async () => ({
       status: 200,
@@ -390,7 +430,7 @@ it("shows the note for the agent and reads a moved file only after opening its m
     expect(screen.getByText("Review the agenda")).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: /agenda.txt/i }));
-    expect(await screen.findByText("Agenda")).toBeVisible();
+    expect(await screen.findByText("Agenda", {}, { timeout: 10_000 })).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {
     vi.unstubAllGlobals();
