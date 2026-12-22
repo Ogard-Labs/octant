@@ -90,6 +90,22 @@ export class MoveCheckpoints {
     this.#candidates.set(threadId, entry);
   }
 
+  /** A link edit invalidates stored copies at the peer. Keep candidates
+   * only during uninterrupted consent to the same destination. */
+  linkChanged(memberId: string) {
+    const target = this.#options.target();
+    for (const [id, entry] of this.#candidates) {
+      if (entry.destination !== memberId) continue;
+      if (target !== memberId) {
+        clearTimeout(entry.timer);
+        this.#candidates.delete(id);
+      } else if (!entry.timer) {
+        // Replacing the entry also invalidates any in-flight send.
+        this.#candidates.set(id, { destination: memberId, endedAt: entry.endedAt });
+      }
+    }
+  }
+
   #enqueue(batch: readonly [string, Candidate][]) {
     this.#running = this.#running
       .then(async () => {

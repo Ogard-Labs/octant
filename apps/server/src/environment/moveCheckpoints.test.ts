@@ -54,3 +54,28 @@ it("skips busy threads, retries a failed send on the next tick and stops after s
   expect(fingerprint).toHaveBeenCalledTimes(3);
   scheduler.close();
 });
+
+it("resends after a link edit and forgets candidates across a revocation", async () => {
+  vi.useFakeTimers();
+  let enabled = true;
+  const send = vi.fn(async () => ({ digest: "unchanged" }));
+  const scheduler = new MoveCheckpoints({
+    target: () => (enabled ? "desktop" : undefined),
+    fingerprint: async () => "same",
+    send,
+  });
+  scheduler.ended({ mode: "work", threadId: "one" });
+  await vi.advanceTimersByTimeAsync(10_000);
+  scheduler.linkChanged("desktop");
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith("one", "desktop", undefined, expect.any(Function));
+  scheduler.ended({ mode: "work", threadId: "two" });
+  enabled = false;
+  scheduler.linkChanged("desktop");
+  enabled = true;
+  scheduler.linkChanged("desktop");
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(send).toHaveBeenCalledTimes(2);
+  scheduler.close();
+});

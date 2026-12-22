@@ -354,6 +354,7 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("checkpoint-started"),
+    projectId: GuidString,
     threadId: GuidString,
     mode: checkpointMode,
   }),

@@ -2077,6 +2077,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
     hold: async (memberId) => {
+      moveCheckpoints.linkChanged(memberId);
       personalMoves.sweepCheckpoints();
       await holdMemberThreadsToGrant?.(memberId);
     },

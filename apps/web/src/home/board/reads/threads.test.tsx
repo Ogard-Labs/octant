@@ -642,7 +642,12 @@ describe("Handovers on Home", () => {
       command.kind === "list-checkpoints"
         ? { status: "checkpoints" as const, items: [item] }
         : command.kind === "continue-checkpoint"
-          ? { status: "checkpoint-started" as const, mode: "work" as const, threadId: "paused" }
+          ? {
+              status: "checkpoint-started" as const,
+              mode: "work" as const,
+              threadId: "paused",
+              projectId: "destination",
+            }
           : undefined,
     );
     renderWidget("handovers", "wide", {
@@ -655,9 +660,16 @@ describe("Handovers on Home", () => {
       name: /Continue from checkpoint \(\d\d:09\)/,
     });
     expect(within(tile).getByText(item.title)).toBeVisible();
+    expect(tile).toHaveTextContent(new Date(item.takenAt).toLocaleDateString());
     expect(open).not.toHaveBeenCalled();
     await userEvent.click(button);
-    await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith("paused", "work"));
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledExactlyOnceWith("paused", {
+        mode: "work",
+        projectId: "destination",
+        title: item.title,
+      }),
+    );
     expect(send.mock.calls.at(-1)?.[0]).toEqual({
       kind: "continue-checkpoint",
       moveId: item.moveId,

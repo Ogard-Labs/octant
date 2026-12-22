@@ -58,7 +58,7 @@ export function useHandoversReading(
           tone: "neutral",
           label: item.mode === "code" ? "Code checkpoint" : "Work checkpoint",
           title: item.title,
-          meta: ["From " + item.from],
+          meta: ["From " + item.from, new Date(item.takenAt).toLocaleDateString()],
           controls: createElement(
             Suspense,
             { fallback: null },

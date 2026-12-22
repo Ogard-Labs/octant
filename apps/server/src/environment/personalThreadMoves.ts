@@ -1045,10 +1045,7 @@ export class PersonalThreadMoves {
     const { threadId } = move;
     const { canCheckpoint, permissionVersion, code, work, self } = this.#options;
     const current = () =>
-      move.source === self() &&
-      move.destination === sender &&
-      canCheckpoint?.(sender, "send") &&
-      permissionVersion(sender) === move.sendVersion;
+      move.source === self() && move.destination === sender && canCheckpoint?.(sender, "send");
     if (
       !move.checkpoint ||
       !current() ||
@@ -1060,6 +1057,10 @@ export class PersonalThreadMoves {
     const head = this.#out(threadId);
     if (head?.record.move.moveId === move.moveId && head.record.checkpointOutcome)
       return { status: "checkpoint-settled", outcome: head.record.checkpointOutcome };
+    // The link still admits reports but its original grant is gone. Acknowledge
+    // the separate copy without giving an old report authority to lock this one.
+    if (permissionVersion(sender) !== move.sendVersion)
+      return { status: "checkpoint-settled", outcome: "both-continue" };
     // Never replace a planned move or resurrect an older checkpoint.
     if (
       head &&
@@ -1076,7 +1077,12 @@ export class PersonalThreadMoves {
           move.code?.checkout.commits?.base,
         ).catch(() => undefined)
       : undefined;
-    if (!current() || this.#out(threadId)?.version !== head?.version) return denied;
+    if (
+      !current() ||
+      permissionVersion(sender) !== move.sendVersion ||
+      this.#out(threadId)?.version !== head?.version
+    )
+      return denied;
     const same =
       snapshot &&
       !("error" in snapshot) &&
@@ -1308,8 +1314,11 @@ export class PersonalThreadMoves {
       !admitsCheckpoint?.(windowId, move)
     )
       return unavailable;
+    const projectId = move.code?.project.projectId ?? move.work?.project.projectId;
+    if (!projectId) return unavailable;
     const started = {
       status: "checkpoint-started",
+      projectId,
       threadId: destinationThreadId,
       mode: move.code ? "code" : "work",
     } as const;
@@ -2321,6 +2330,15 @@ export class PersonalThreadMoves {
         if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
           throw new Error("Move admission changed.");
         write();
+        // A planned takeover supersedes an idle copy only when it commits.
+        // Cancelling or retrying preparation must leave the fallback intact.
+        if (!move.checkpoint && (move.work || move.code)) {
+          for (const kept of this.#checkpointHeads()) {
+            const earlier = kept.record.move;
+            if (earlier.source === sender && earlier.threadId === move.threadId)
+              this.#dropCheckpoint(kept);
+          }
+        }
         for (const canvas of carried) {
           if (!this.#options.canvases) throw Error("Canvas service unavailable.");
           this.#options.canvases.carryMovedCanvas({

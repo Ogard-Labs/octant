@@ -233,8 +233,12 @@ async function host(db: PersistenceService, root: string, scratch = false) {
   };
 }
 
+it("retires a stored Work checkpoint when a planned move activates the same thread", () =>
+  moveWork(false, "planned"));
 it("keeps only the latest 32 Work checkpoints and removes staged text and notes after seven days", () =>
   moveWork(false, "retention"));
+it("settles a report under a renewed grant without locking the original", () =>
+  moveWork(false, "renewed"));
 it("reconciles an offline Work continuation while the source is busy without waiting or holding either copy", () =>
   moveWork(false, "busy"));
 it("moves text-only Work once, refusing file edits and a Git destination before locking the source", () =>
@@ -267,6 +271,8 @@ it.each(["added", "failed", "timed-out", "unavailable", "changed", "revoked"] as
 async function moveWork(
   loseReceipt: boolean,
   scenario?:
+    | "renewed"
+    | "planned"
     | "retention"
     | "busy"
     | "choose"
@@ -371,9 +377,15 @@ async function moveWork(
           now: () => phoneNow,
           version: () => receiveVersion,
         });
-        if (scenario === "retention" || scenario === "busy") {
+        if (
+          scenario === "retention" ||
+          scenario === "busy" ||
+          scenario === "planned" ||
+          scenario === "renewed"
+        ) {
           source.turns[0] = turn;
           let receive = false;
+          let sendVersion = 1;
           let busy = false;
           let phone = false;
           let allowed = true;
@@ -385,7 +397,7 @@ async function moveWork(
             threadHandOffProvider: { readiness: () => "ready", complete },
             canCheckpoint: (id, direction) => id === target.id && direction === "send",
             targets: () => [{ memberId: target.id, name: "Desktop" }],
-            permissionVersion: () => 1,
+            permissionVersion: () => sendVersion,
             permitted: (id, dir) => id === target.id && dir === "send",
             childWorkGoing: () => busy,
             send: async (_id, request) => {
@@ -463,10 +475,35 @@ async function moveWork(
             items: [{ moveId: move.moveId, mode: "work" }],
           });
           const resume = { kind: "continue-checkpoint", moveId: move.moveId } as const;
-          if (scenario === "busy") {
+          if (scenario === "planned") {
+            const planned = { ...plain, moveId: randomUUID() };
+            const prepared = await destination.receive(source.id, { ...first, move: planned });
+            if (prepared.status !== "prepared") throw Error("Expected a planned move.");
+            expect(await list()).toMatchObject({ items: [{ moveId: move.moveId }] });
+            expect(
+              await destination.receive(source.id, {
+                kind: "activate",
+                move: planned,
+                destinationThreadId: prepared.destinationThreadId,
+              }),
+            ).toMatchObject({ status: "active" });
+            expect(await list()).toEqual({ status: "checkpoints", items: [] });
+            expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.phase).toBe("cancelled");
+            expect(
+              b.connection
+                .prepare("SELECT count(*) AS n FROM chat_content_store WHERE thread_id=?")
+                .get(staged.destinationThreadId),
+            ).toEqual({ n: 0 });
+            expect(
+              await destination.command(resume, actor, () => true, target.windowId),
+            ).toMatchObject({ status: "refused" });
+            return;
+          }
+          if (scenario === "busy" || scenario === "renewed") {
             const resumed = await destination.command(resume, actor, () => true, target.windowId);
             expect(resumed).toEqual({
               status: "checkpoint-started",
+              projectId: target.projectId,
               mode: "work",
               threadId: staged.destinationThreadId,
             });
@@ -476,7 +513,8 @@ async function moveWork(
             expect(target.options.work.history.peek(staged.destinationThreadId)?.text).toMatch(
               /Launch checklist.*Which day.*Wednesday/s,
             );
-            busy = true;
+            if (scenario === "renewed") sendVersion++;
+            else busy = true;
             offline = false;
             await destination.reportCheckpoints();
             expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.checkpointOutcome).toBe(

@@ -32,7 +32,11 @@ export default function ContinueCheckpoint({
     setPending(false);
     if (result?.status === "checkpoint-started" && result.mode === item.mode) {
       done();
-      source.open(result.threadId, result.mode);
+      source.open(result.threadId, {
+        mode: result.mode,
+        title: item.title,
+        projectId: result.projectId,
+      });
     } else
       setError(
         result?.status === "refused"
