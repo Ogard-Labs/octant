@@ -740,6 +740,10 @@ export const CanvasHtmlFileCsv = Schema.Struct({
 });
 export type CanvasHtmlFileCsv = typeof CanvasHtmlFileCsv.Type;
 
+/** An Excel file carries one whole workbook, never a particular sheet. */
+export const CanvasHtmlFileXlsx = Schema.Struct({ blockId: CanvasBlockId });
+export type CanvasHtmlFileXlsx = typeof CanvasHtmlFileXlsx.Type;
+
 export const CanvasHtmlFileRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-html-file"),
@@ -755,7 +759,12 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   slide: Schema.optional(CanvasHtmlFileSlide),
   /** Older CSV clients omit this and receive the first sheet of the first active workbook. */
   csv: Schema.optional(CanvasHtmlFileCsv),
+  /** Older Excel clients omit this and receive the first active workbook. */
+  xlsx: Schema.optional(CanvasHtmlFileXlsx),
 }).check(
+  Schema.makeFilter((request) => request.xlsx === undefined || request.form === "xlsx", {
+    message: "Only an Excel download can select a whole workbook.",
+  }),
   Schema.makeFilter((request) => request.csv === undefined || request.form === "csv", {
     message: "Only a CSV download can select a worksheet.",
   }),

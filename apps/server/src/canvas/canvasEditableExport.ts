@@ -2,7 +2,7 @@ import type { CanvasVersion } from "@octant/contracts/canvas";
 import {
   CANVAS_HTML_FILE_MAX_BYTES,
   type CanvasExportRefusal,
-  type CanvasHtmlFileCsv,
+  type CanvasHtmlFileRequest,
   type CanvasHtmlFileForm,
 } from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
@@ -27,7 +27,7 @@ const mimeTypes = {
 export function renderCanvasEditableExport(
   version: CanvasVersion,
   format: EditableFormat,
-  csv?: CanvasHtmlFileCsv,
+  choice: Pick<CanvasHtmlFileRequest, "xlsx" | "csv">,
 ):
   | {
       readonly kind: "rendered";
@@ -46,14 +46,19 @@ export function renderCanvasEditableExport(
     bytes = buildCanvasDocx({ ...definition, blocks }, modifiedAt, look);
   } else {
     const workbooks = blocks.filter((block) => block.kind === "spreadsheet");
-    const spreadsheet =
-      csv === undefined ? workbooks[0] : workbooks.find((block) => block.blockId === csv.blockId);
+    const blockId = format === "xlsx" ? choice.xlsx?.blockId : choice.csv?.blockId;
+    // Only a legacy request with no selection may take the first workbook.
+    const matches =
+      blockId === undefined
+        ? [workbooks[0]]
+        : workbooks.filter((block) => block.blockId === blockId);
+    const spreadsheet = matches.length === 1 ? matches[0] : undefined;
     if (spreadsheet === undefined) {
       return {
         kind: "refused",
         code: "unavailable",
         message:
-          csv === undefined
+          blockId === undefined
             ? "This Canvas holds no spreadsheet to export."
             : "The selected workbook is unavailable in this version.",
       };
@@ -61,7 +66,7 @@ export function renderCanvasEditableExport(
     if (format === "xlsx") {
       bytes = buildCanvasSpreadsheetXlsx(spreadsheet, modifiedAt, look);
     } else {
-      const text = serializeCanvasSpreadsheetCsv(spreadsheet, csv?.sheetId);
+      const text = serializeCanvasSpreadsheetCsv(spreadsheet, choice.csv?.sheetId);
       if (text === undefined) {
         return {
           kind: "refused",
