@@ -161,11 +161,11 @@ handoffs. The viewer and its fidelity notice stay visible. The document or
 grid scrolls within the available pane below its controls. See
 [Panes and content navigation](workspace.md#panes-and-content-navigation).
 
-In Document and its full tab, Word headings retain their levels. Group list
-items under their parent item and show simple tables in reading order, with
-column headers only where the file marks them. Wrap cell text and let keyboard
-users scroll a wide table within the pane. Keep the paragraph count and the
-limited-fidelity notice visible above the reading area.
+In Document and its full tab, Word headings retain their levels. Show numbers
+or bullets and nest list items under their parents. Show simple tables in
+reading order, with column headers only where the file marks them. Wrap cell
+text and let keyboard users scroll a wide table within the pane. Keep the
+paragraph count and the limited-fidelity notice visible above the reading area.
 
 In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
