@@ -109,7 +109,13 @@ describe("a phone signing in to Octant Connect", () => {
     });
     expect(await reopened.enterCode("1234 5678")).toBeUndefined();
     expect(await reopened.status()).toEqual({
-      signedIn: { address: ADDRESS, email: EMAIL, entryId: ENTRY, ended: false },
+      signedIn: {
+        address: ADDRESS,
+        email: EMAIL,
+        entryId: ENTRY,
+        ended: false,
+        standing: { kind: "unknown" },
+      },
     });
   });
 

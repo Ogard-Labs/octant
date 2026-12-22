@@ -566,8 +566,9 @@ export class PairingDeviceLifecycleService {
 
   /**
    * Registers a device the host's own person did not approve one by one: a
-   * guest the hub vouched for and this host's Introduce item accepted. The
-   * caller has already checked the roster and the key's proof of possession.
+   * guest the hub vouched for and this host's Introduce item accepted, or a
+   * device the person accepted on another of their own computers. The caller
+   * has already checked the roster or the circle, and what the device signed.
    * The device is an ordinary paired device from here on, with the same
    * credential lifecycle, expiry, and revocation.
    */
@@ -576,6 +577,8 @@ export class PairingDeviceLifecycleService {
     readonly deviceLabel: string;
     readonly origin: string;
     readonly sourceClass: Exclude<SourceClass, "unknown">;
+    /** Whose word let it in, which decides whether it acts as the person. */
+    readonly by?: "hub-introduced" | "connect-accepted";
   }): DeviceRegistrationV1 {
     const label = normalizeDeviceLabel(input.deviceLabel);
     const keyFacts = canonicalDeviceKeyFacts(input.devicePublicKey);
@@ -630,7 +633,7 @@ export class PairingDeviceLifecycleService {
               credentialGeneration: 1,
               sourceClass: input.sourceClass,
               resultCategory: "approved",
-              reasonCode: "hub-introduced",
+              reasonCode: input.by ?? "hub-introduced",
               correlationId,
               occurredAt: new Date(now).toISOString(),
             },

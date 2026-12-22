@@ -558,6 +558,16 @@ export const ConnectDeviceRecord = Schema.Struct({
       key: ConnectDeviceKey,
       /** Connect said this key is no longer signed in. */
       ended: Schema.optional(Schema.Literal(true)),
+      /** The circle this phone was accepted into, as far as it has seen it. */
+      circle: Schema.optional(Schema.Struct({ id: digest, length: PositiveInt, head: digest })),
+      /** Its request to be accepted, and what its code was made from once answered. */
+      joining: Schema.optional(
+        Schema.Struct({
+          joinId: ConnectJoinId,
+          nonce: base64Url(43, 43),
+          answered: Schema.optional(Schema.Struct({ circleId: digest, random: base64Url(43, 43) })),
+        }),
+      ),
     }),
   ),
 });

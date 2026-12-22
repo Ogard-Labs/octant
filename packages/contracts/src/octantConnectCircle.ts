@@ -183,6 +183,8 @@ export const ConnectIntroductionRefusal = Schema.Literals([
   "clock-differs",
   /** Remote access is off or paused there. */
   "not-reachable",
+  /** Its listener serves a certificate of the person's own, which a device can only learn by pairing with it. */
+  "own-certificate",
   "invalid",
 ]);
 export type ConnectIntroductionRefusal = typeof ConnectIntroductionRefusal.Type;

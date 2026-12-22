@@ -313,12 +313,19 @@ export function readDeviceRegistrations(
     .all() as ReadonlyArray<DeviceRegistrationProjectionRow>;
 }
 
+/** The person's own word for a device: at this host, or on another of their computers through Octant Connect. */
+const PERSON_APPROVALS: ReadonlySet<string> = new Set(["user-approved", "connect-accepted"]);
+
+export const isPersonApproval = (reasonCode: unknown): boolean =>
+  typeof reasonCode === "string" && PERSON_APPROVALS.has(reasonCode);
+
 /**
  * Whether the host's own person approved this device's pairing. The proof is
  * the approval's audit record, written in the same journal append as the
- * registration: a pairing the person approved records `user-approved`, and a
- * device the hub's roster introduced records `hub-introduced`. A device with
- * no approval record is not proved and reads as not approved by the person.
+ * registration: a pairing the person approved records `user-approved`, a
+ * device they accepted on another of their computers `connect-accepted`, and
+ * a device the hub's roster introduced `hub-introduced`. A device with no
+ * approval record is not proved and reads as not approved by the person.
  */
 export function readDeviceApprovedByPerson(
   connection: SqliteConnection,
@@ -330,7 +337,7 @@ export function readDeviceApprovedByPerson(
        WHERE device_id = ? AND event_kind = 'device-approved'`,
     )
     .all(deviceId) as ReadonlyArray<{ readonly reasonCode: string }>;
-  return rows.length > 0 && rows.every((row) => row.reasonCode === "user-approved");
+  return rows.length > 0 && rows.every((row) => isPersonApproval(row.reasonCode));
 }
 
 /** A phone choosing a move or opening a location must be the person's own direct pairing. */

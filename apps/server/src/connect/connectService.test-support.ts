@@ -24,6 +24,8 @@ export interface ConnectServiceProcess {
   readonly code: (email: string) => string;
   readonly stop: () => Promise<void>;
   readonly start: () => Promise<void>;
+  /** Empties every circle, as a data folder restored from before there was one. */
+  readonly forgetCircles: () => void;
 }
 
 async function freePort(): Promise<number> {
@@ -99,6 +101,11 @@ export async function startConnectService(
     code: (email) => admin("code", email).split("\n")[0] ?? "",
     stop,
     start,
+    forgetCircles: () => {
+      const database = JSON.stringify(join(dataDir, "connect.sqlite"));
+      const script = `import { Database } from "bun:sqlite"; new Database(${database}).run("DELETE FROM circles");`;
+      execFileSync("bun", ["-e", script]);
+    },
   };
 }
 

@@ -73,16 +73,46 @@ async function setUp() {
       set: async (ref, secret) => void keys.set(ref, secret),
       delete: async (ref) => void keys.delete(ref),
     },
-    computer: () => identity as never,
+    computer: () =>
+      ({
+        ...identity,
+        publicKey: host.hostPublicKey,
+        sign: (payload: string) => host.signHostPayload(payload),
+      }) as never,
     displayName: () => "Studio",
     platform: "macos",
-    devices: () =>
-      host.administration.listDevices().map((each) => ({
-        deviceId: String(each.deviceId),
-        label: each.deviceLabel,
-        fingerprint: changing.fingerprint ?? each.deviceKeyFingerprint,
-        active: each.state === "active",
-      })),
+    devices: {
+      list: () =>
+        host.administration.listDevices().map((each) => ({
+          deviceId: String(each.deviceId),
+          fingerprint: changing.fingerprint ?? each.deviceKeyFingerprint,
+          origin: each.origin,
+          state: each.state,
+        })),
+      admit: ({ label, publicKeyPem }) =>
+        String(
+          host.gateway.admitIntroducedDevice({
+            devicePublicKey: publicKeyPem,
+            deviceLabel: label,
+            origin: host.origin,
+            sourceClass: "lan-private",
+            by: "connect-accepted",
+          }).deviceId,
+        ),
+      revoke: (id) => void host.administration.revokeDevice({ deviceId: id }),
+    },
+    listener: {
+      ensureOn: async () => undefined,
+      facts: () => {
+        const { tlsPin } = host.listener;
+        return {
+          name: "Studio",
+          origin: host.origin,
+          routes: [],
+          ...(tlsPin === null ? {} : { pin: tlsPin }),
+        };
+      },
+    },
     remoteAccess: () => (host.administration.remoteAccessPaused() ? "paused" : "on"),
     serve: (socket, facts) => host.gateway.listener()?.serveRelayed(socket, facts) ?? false,
     profile: {
@@ -96,8 +126,6 @@ async function setUp() {
   for (const command of [
     { kind: "ask-email-code", address: at.address as never, email: ME },
     { kind: "enter-code", code: at.code(ME) },
-    { kind: "reach", reachable: true },
-    { kind: "allow-device", deviceId, allowed: true },
   ] as const) {
     const answer = await connect.command(command);
     expect(answer.status, command.kind).toBe("ok");
@@ -220,7 +248,6 @@ describe("a real host through Octant Connect", () => {
     host.administration.revokeDevice({ deviceId });
     connect.devicesChanged();
     await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
-    expect(connect.status().devices).toEqual([]);
   }, 30_000);
 
   it("keeps a connection joined until the answer that changes its key is out", async () => {

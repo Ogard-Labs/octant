@@ -1,0 +1,321 @@
+// A phone's part in "Accept once": asking to be let in, showing the code,
+// following who is in, and asking a computer to add it. It holds a key and no
+// authority: only computers sign who is in. The sealing matches
+// apps/server/src/connect/connectSeal.ts. Rules: docs/design/octant-connect.md.
+
+import type {
+  ConnectDeviceKey,
+  ConnectDeviceRecord,
+  ConnectEntryId,
+  ConnectHostRefusalKind,
+  ConnectJoinId,
+  ConnectName,
+  ConnectPlatform,
+} from "@octant/contracts/octant-connect";
+import {
+  CONNECT_CIRCLE_ROUTES,
+  decodeConnectAddedComputer,
+  decodeConnectCircleState,
+  decodeConnectIntroductionAnswer,
+  type ConnectCircleMember,
+  type ConnectCircleState,
+  type ConnectHostAddAnswer,
+  type ConnectHostAddRequest,
+  type ConnectJoinStep,
+} from "@octant/contracts/octant-connect-circle";
+import {
+  connectCircleComputers,
+  connectCircleIsLive,
+  connectIntroductionText,
+  connectJoinCode,
+  connectJoinCommitmentText,
+  connectSealContext,
+  connectSealedText,
+  readConnectCircle,
+  type ConnectCircle,
+  type ConnectCircleCrypto,
+} from "@octant/domain/octant-connect-circle";
+import type { ConnectReply } from "@octant/domain/octant-connect-policy";
+import { base64UrlDecode, base64UrlEncode, hex, sha256 } from "./hubLinkSigning";
+
+const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const;
+const ECDH = { name: "ECDH", namedCurve: "P-256" } as const;
+const NONCE_BYTES = 12;
+
+export type ConnectDeviceStanding =
+  | { readonly kind: "unknown" }
+  /** No computer is signed in yet, so nobody can accept this phone. */
+  | { readonly kind: "no-computer" }
+  | { readonly kind: "waiting"; readonly code?: string }
+  | { readonly kind: "in" }
+  | { readonly kind: "service-older" };
+
+type SignedIn = NonNullable<ConnectDeviceRecord["signedIn"]>;
+type Kept = Pick<SignedIn, "circle" | "joining">;
+
+export interface ConnectDeviceCirclePort {
+  readonly signedIn: SignedIn;
+  readonly keep: (change: Kept) => Promise<void>;
+  readonly ask: <A>(request: {
+    readonly method: "GET" | "POST";
+    readonly path: string;
+    readonly body?: unknown;
+    readonly timeoutMs?: number;
+    readonly decode: (value: unknown) => A;
+  }) => Promise<ConnectReply<A>>;
+}
+
+export interface ConnectDeviceCircleReading {
+  readonly standing: ConnectDeviceStanding;
+  /** Present once this phone is in. */
+  readonly circle?: ConnectCircle;
+  readonly refusal?: ConnectHostRefusalKind;
+}
+
+export const connectWebCrypto: ConnectCircleCrypto = {
+  digest: async (input) =>
+    hex(await sha256("text" in input ? input.text : base64UrlDecode(input.key))),
+  holds: async ({ payload, publicKey, signature }) => {
+    try {
+      const key = await crypto.subtle.importKey("spki", base64UrlDecode(publicKey), ECDSA, false, [
+        "verify",
+      ]);
+      return await crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        key,
+        base64UrlDecode(signature),
+        new TextEncoder().encode(payload),
+      );
+    } catch {
+      return false;
+    }
+  },
+};
+
+export async function signWithConnectKey(key: ConnectDeviceKey, payload: string): Promise<string> {
+  const privateKey = await crypto.subtle.importKey(
+    "pkcs8",
+    base64UrlDecode(key.privateKey),
+    ECDSA,
+    false,
+    ["sign"],
+  );
+  return base64UrlEncode(
+    await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      privateKey,
+      new TextEncoder().encode(payload),
+    ),
+  );
+}
+
+/** Reads the circle and does this phone's next step in it. */
+export async function followConnectCircle(
+  port: ConnectDeviceCirclePort,
+): Promise<ConnectDeviceCircleReading> {
+  const { signedIn } = port;
+  const reply = await port.ask({
+    method: "GET",
+    path: CONNECT_CIRCLE_ROUTES.circle,
+    decode: decodeConnectCircleState,
+  });
+  if (reply.status === "refused") {
+    if (reply.kind === "not-found") return { standing: { kind: "service-older" } };
+    return { standing: standingOf(signedIn), refusal: reply.kind };
+  }
+  const { entries, joins } = reply.value;
+  const circle = await readConnectCircle(entries, connectWebCrypto);
+  if (circle === undefined && entries.length > 0) {
+    return { standing: standingOf(signedIn), refusal: "not-connect" };
+  }
+  const held = signedIn.circle;
+  // A service restored from a backup lacks its end until a computer puts it
+  // back. Meanwhile nothing in it is used: it may still name what was removed.
+  const isHeld = circle === undefined || circle.id === held?.id;
+  if (held !== undefined && isHeld && (circle?.digests.length ?? 0) < held.length) {
+    return { standing: { kind: "in" } };
+  }
+  if (!connectCircleIsLive(circle)) {
+    if (held !== undefined) await port.keep({});
+    return { standing: { kind: "no-computer" } };
+  }
+  const own = await connectWebCrypto.digest({ key: signedIn.key.publicKey });
+  if (
+    held !== undefined &&
+    circle.digests[held.length - 1] === held.head &&
+    circle.members.has(own)
+  ) {
+    if (circle.digests.length > held.length) await keepCircle(port, circle);
+    return { standing: { kind: "in" }, circle };
+  }
+  return await join(port, circle, joins, own);
+}
+
+const standingOf = ({ circle, joining }: SignedIn): ConnectDeviceStanding =>
+  circle !== undefined ? { kind: "in" } : { kind: joining === undefined ? "unknown" : "waiting" };
+
+async function keepCircle(port: ConnectDeviceCirclePort, circle: ConnectCircle): Promise<void> {
+  const head = circle.digests.at(-1);
+  if (head === undefined) return;
+  await port.keep({ circle: { id: circle.id, length: circle.digests.length, head } });
+}
+
+async function join(
+  port: ConnectDeviceCirclePort,
+  circle: ConnectCircle,
+  joins: ConnectCircleState["joins"],
+  own: string,
+): Promise<ConnectDeviceCircleReading> {
+  const { entryId, joining, key } = port.signedIn;
+  const member: ConnectCircleMember = { role: "device", publicKey: key.publicKey };
+  const answered = joining?.answered?.circleId === circle.id ? joining.answered : undefined;
+  if (joining !== undefined && answered !== undefined) {
+    if (circle.members.has(own)) {
+      await keepCircle(port, circle);
+      return { standing: { kind: "in" }, circle };
+    }
+  }
+  const open = joins.find((each) => each.entryId === entryId);
+  const starts =
+    joining === undefined ||
+    open?.joinId !== joining.joinId ||
+    // The circle was started over after its answer.
+    (joining.answered !== undefined && answered === undefined);
+  if (starts || open === undefined) return await askToJoin(port, member, entryId);
+  if (open.answer === undefined) return { standing: { kind: "waiting" } };
+  const random = answered?.random ?? open.answer.random;
+  const { nonce } = joining;
+  const code = await connectJoinCode(
+    { circleId: circle.id, member, nonce, random },
+    connectWebCrypto,
+  );
+  const standing = { kind: "waiting", code } as const;
+  if (open.nonce !== undefined) return { standing };
+  if (answered === undefined) {
+    // Kept before this half is shown: a service that could change the other
+    // half afterwards could choose the code.
+    await port.keep({ joining: { ...joining, answered: { circleId: circle.id, random } } });
+  }
+  const shown = await step(port, { kind: "reveal", joinId: open.joinId, nonce });
+  return shown.status === "ok" ? { standing } : { standing, refusal: shown.kind };
+}
+
+async function askToJoin(
+  port: ConnectDeviceCirclePort,
+  member: ConnectCircleMember,
+  entryId: ConnectEntryId,
+): Promise<ConnectDeviceCircleReading> {
+  const standing = { kind: "waiting" } as const;
+  const nonce = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+  const commitment = await connectWebCrypto.digest({
+    text: connectJoinCommitmentText({ member, nonce }),
+  });
+  const asked = await step(port, { kind: "ask", member, commitment });
+  if (asked.status === "refused") return { standing, refusal: asked.kind };
+  const joinId: ConnectJoinId | undefined = asked.value.joins.find(
+    (each) => each.entryId === entryId,
+  )?.joinId;
+  if (joinId === undefined) return { standing, refusal: "not-connect" };
+  await port.keep({ joining: { joinId, nonce } });
+  return { standing };
+}
+
+const step = (port: ConnectDeviceCirclePort, body: ConnectJoinStep) =>
+  port.ask({
+    method: "POST",
+    path: CONNECT_CIRCLE_ROUTES.join,
+    body,
+    decode: decodeConnectCircleState,
+  });
+
+/** Connect waits fifteen seconds for the computer. */
+const INTRODUCTION_WAIT_MS = 20_000;
+
+/** Asks one of the person's computers to add this phone under a key made for that computer. */
+export async function introduceConnectDevice(
+  port: ConnectDeviceCirclePort,
+  input: {
+    readonly circle: ConnectCircle;
+    readonly request: ConnectHostAddRequest;
+    readonly name: ConnectName;
+    readonly platform: ConnectPlatform;
+    readonly now: number;
+  },
+): Promise<ConnectHostAddAnswer> {
+  const { circle, name, now, platform, request } = input;
+  const refused = (kind: ConnectHostRefusalKind) => ({ status: "refused", kind }) as const;
+  const target = connectCircleComputers(circle).find(({ hostId }) => hostId === request.hostId);
+  if (target === undefined) return refused("not-found");
+  const { key } = port.signedIn;
+  const seal = await crypto.subtle.generateKey(ECDH, true, ["deriveBits"]);
+  const unsigned = {
+    hostId: request.hostId,
+    circleId: circle.id,
+    by: await connectWebCrypto.digest({ key: key.publicKey }),
+    devicePublicKey: request.devicePublicKey,
+    platform,
+    name,
+    sealTo: base64UrlEncode(await crypto.subtle.exportKey("spki", seal.publicKey)),
+    at: now,
+  };
+  const payload = connectIntroductionText(unsigned);
+  const reply = await port.ask({
+    method: "POST",
+    path: CONNECT_CIRCLE_ROUTES.introduction,
+    body: {
+      identityFingerprint: target.fingerprint,
+      introduction: { ...unsigned, signature: await signWithConnectKey(key, payload) },
+    },
+    timeoutMs: INTRODUCTION_WAIT_MS,
+    decode: decodeConnectIntroductionAnswer,
+  });
+  if (reply.status === "refused") return reply;
+  if (reply.value.status === "refused") return reply.value;
+  const { sealed, sealedBy, signature } = reply.value;
+  const requestDigest = await connectWebCrypto.digest({ text: payload });
+  const signed = await connectWebCrypto.holds({
+    payload: connectSealedText({ requestDigest, sealedBy, sealed }),
+    signature,
+    publicKey: target.key,
+  });
+  if (!signed) return refused("not-connect");
+  try {
+    const computer = decodeConnectAddedComputer(
+      await openSealed(seal.privateKey, sealedBy, connectSealContext(requestDigest), sealed),
+    );
+    return computer.hostId === target.hostId && computer.identityFingerprint === target.fingerprint
+      ? { status: "added", computer }
+      : refused("not-connect");
+  } catch {
+    return refused("not-connect");
+  }
+}
+
+async function openSealed(
+  mine: CryptoKey,
+  sealedBy: string,
+  context: string,
+  sealed: string,
+): Promise<string> {
+  const theirs = await crypto.subtle.importKey("spki", base64UrlDecode(sealedBy), ECDH, false, []);
+  const secret = await crypto.subtle.deriveBits({ name: "ECDH", public: theirs }, mine, 256);
+  const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new Uint8Array(0),
+      info: new TextEncoder().encode(context),
+    },
+    material,
+    256,
+  );
+  const key = await crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
+  const bytes = base64UrlDecode(sealed);
+  const opened = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: bytes.slice(0, NONCE_BYTES), tagLength: 128 },
+    key,
+    bytes.slice(NONCE_BYTES),
+  );
+  return new TextDecoder().decode(opened);
+}
