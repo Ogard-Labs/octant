@@ -272,6 +272,68 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     automatic linking, unlocking, fallback or retry. Item references resolve at
     use, including rotated values, under the existing linked-store rules.
 
+## Cloud document grants (proposal)
+
+This is the proposed broker boundary for [cloud documents](connectors.md#cloud-document-access-proposal).
+It grants no access today. The one-use credential card above returns status
+only. Directory sign-in binds a model endpoint. Neither supplies a document
+credential. [MCP sign-in](../../apps/server/src/extensions/mcpServerSignIn.ts)
+currently keys a sign-in by extension and component. That pair alone cannot
+distinguish two accounts or authorize an operation on a chosen file.
+
+**Connect.** Only the person starts account setup. Show custody, client,
+service, account when known, actual requested scopes and whether access
+survives restart. For direct desktop sign-in use the system browser,
+authorization code with PKCE S256 and a single-use, expiring attempt bound
+to its initiating host window, service, client, state and exact registered
+loopback callback (host, port and path). Reject unexpected parameters that
+change that binding, repeated responses, cancellation and issuer mismatch.
+Keep codes, verifiers and tokens in the host broker. Refuse redirects on
+metadata, key and token fetches. No embedded sign-in, client secret, account
+creation, ambient login or Octant relay.
+
+- **Google.** Keep the [closed Google endpoints](../../packages/host-runtime/src/googleWorkspaceMcpOAuth.ts)
+  and exact protected-resource match. Require the selected scopes in resource
+  metadata and the exact set at consent. Keep grants separate, including at
+  refresh. If a refresh omits scope, retain the original set. Reject a
+  missing initial scope or any returned set with missing or extra scopes.
+  Require a stable account identifier from a verified provider response under
+  the chosen access before binding a document. A picker ID, email label or
+  successful exchange alone cannot prove it. If identity cannot be verified
+  within that grant, leave the operation unavailable.
+- **Microsoft.** Propose a dedicated delegated Graph binding for a compatible
+  personal or work/school public desktop registration supplied by the person
+  or organization. Use the public-cloud v2 authority at
+  `login.microsoftonline.com`, selecting the consumer audience or an allowed
+  tenant. Verify the ID token's signature against that authority's keys,
+  tenant-specific issuer, tenant, client audience, nonce, subject and lifetime.
+  Request `openid` for identity, `offline_access` with explicit refresh consent
+  and only the [selected service permission](connectors.md#onedrive-and-outlook).
+  Require matching delegated permissions on grant and renewal. Never
+  request application permissions or pool Files and Mail refresh grants.
+
+**Reuse.** Store each grant in the existing host credential store under its
+own opaque connection. Bind it to route, installation, client, issuer,
+tenant where applicable, immutable account, service/resource and exact
+access. Keep the host's file or location selection separately. Reopen and
+refresh an unchanged binding without asking again. Serialize refresh per
+grant and reject late results for a retired generation. Never migrate an
+existing grant into a new scope, client or inferred account. Ask again only
+for missing or wider access or when the service requires it. A declined
+upgrade leaves the existing valid grant intact.
+
+**Withdraw.** Offer narrowing, switching, reconnecting and disconnecting per
+service. Before a binding changes, retire the old generation locally.
+Invalidate its references, cursors, sessions, pending choices and standing
+agent access. Cancel in-flight work and discard late content. Apply the
+same rule on permission loss, identity change, invalid refresh or route
+disablement. Block use while verification is unavailable. Disconnect
+forgets the local grant. Explain how to revoke access at the provider,
+including at Composio, and warn before an action could affect sibling
+grants. Never claim remote revocation from local removal. Recheck affected
+grants independently. Removing a file from Octant's selection alone cannot
+narrow the provider's OAuth permission.
+
 ## Thread secret grants
 
 <a id="thread-secrets"></a>
