@@ -7,6 +7,15 @@ describe("turn decision instructions", () => {
     expect(turnDecisionInstructions("work")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("code")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("chat")).toEqual([]);
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain(
+      "1 to 4 distinct options. Prefer 4 if useful.",
+    );
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain("why you recommend that option");
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain("concrete next step and its effect");
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain(
+      "which steps you own and which require the user",
+    );
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain("supersedes with that decision's exact ask");
   });
 
   it("shows a block the host's own parser reads", () => {

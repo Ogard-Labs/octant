@@ -278,10 +278,12 @@ decisions, 2026-12-07 and 2026-12-08).
 
 **Palette roles.** Eight categorical hues (`--octant-palette-red`, `-orange`,
 `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`; read through
-`--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, chart
-marks, provider status and file kinds in the Files tree (each kind's hue beside
-its own glyph, under Colour alone; maintainer decision, 2026-12-10). Every mark pairs its hue with a label, icon,
-pattern or border style.
+`--oct-colour-*` in `styles/colour.css`) name Projects, Canvas kinds, provider
+status and file kinds in the Files tree (each kind's hue beside its own glyph,
+under Colour alone; maintainer decision, 2026-12-10). Chart series keep six
+hues of their own, with no amber
+([Canvas visuals](docs/design/canvas-visuals.md)). Every mark pairs its hue with
+a label, icon, pattern or border style.
 
 **Mono and custom themes.** Settings › Appearance › Style chooses Colour (the
 default) or Mono; the root carries `data-octant-style`. Mono swaps in the ink

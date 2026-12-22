@@ -13,7 +13,7 @@ import {
   effectiveCanvasPresentation,
   referencedBundledDesignFonts,
 } from "@octant/domain";
-import { getDefaultToken } from "@octant/theme";
+import { chartSeriesColors, getDefaultToken } from "@octant/theme";
 import type {
   CanvasAuthorizationContext,
   CanvasProjectRecord,
@@ -142,19 +142,6 @@ const MAX_WIDTH = 1_200;
 const PREVIEWS_PER_WINDOW = 6;
 const PREVIEW_WINDOW_MS = 60_000;
 
-/**
- * The series hues in the fixed categorical order the design pins them to:
- * brass, teal, rose, violet, green, blue.
- */
-const SERIES_TOKEN_IDS: ReadonlyArray<string> = [
-  "palette-orange",
-  "palette-teal",
-  "palette-pink",
-  "palette-purple",
-  "palette-green",
-  "palette-blue",
-];
-
 /** The palette a preview is read against, from the chosen theme's own tokens. */
 export function canvasPreviewPalette(theme: "light" | "dark"): CanvasPreviewPalette {
   const token = (id: string): string => getDefaultToken(id, theme);
@@ -163,7 +150,7 @@ export function canvasPreviewPalette(theme: "light" | "dark"): CanvasPreviewPale
     ink: token("text-primary"),
     muted: token("text-secondary"),
     accent: token("accent"),
-    series: SERIES_TOKEN_IDS.map(token),
+    series: chartSeriesColors(theme),
   };
 }
 

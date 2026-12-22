@@ -5,6 +5,8 @@ import type { PrincipalKind } from "@octant/domain/remote-access-policy";
 import type { EventActor } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_DECISIONS_MEDIA_TYPE,
+  ResolveDecision,
   PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
   PendingQuestionDeferral,
@@ -29,9 +31,10 @@ export interface PendingRequestRouteDependencies {
   readonly service: {
     readonly defer?: (
       windowId: WindowId,
-      change: PendingQuestionDeferral,
+      change: PendingQuestionDeferral | ResolveDecision,
       current: () => boolean,
       actor?: EventActor,
+      principal?: ClientPrincipal,
     ) => Promise<boolean>;
     readonly list: (
       windowId: WindowId,
@@ -40,6 +43,7 @@ export interface PendingRequestRouteDependencies {
       imageOffersOnly?: boolean,
       threadId?: string,
       readsWorkflowQuestions?: boolean,
+      readsDecisions?: boolean,
     ) => Promise<PendingRequestList>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -100,7 +104,12 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const agent = boundPrincipalIsAgent(request);
       const accept = request.headers.get("accept");
       const readsFiles = accept === PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE;
-      const subjects = readsFiles || accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
+      const decisions =
+        accept === PENDING_REQUEST_DECISIONS_MEDIA_TYPE &&
+        !agent &&
+        principalActsAsHostPerson(principal);
+      const subjects =
+        decisions || readsFiles || accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
       const shared = subjects || accept === PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE;
       const all = await dependencies.service.list(
         windowId,
@@ -109,6 +118,7 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
         !shared,
         words === undefined ? undefined : threadFilterOf(words.rest),
         words?.workflowQuestions === true && !agent,
+        decisions,
       );
       const listed =
         readsFiles && principalActsAsHostPerson(principal)
@@ -182,11 +192,14 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       });
     let windowId: WindowId;
     let actor: EventActor;
+    let principal: ClientPrincipal;
     try {
       const context = authenticate();
-      if (!principalActsAsHostPerson(context.principal)) return reply(403);
+      if (boundPrincipalIsAgent(request) || !principalActsAsHostPerson(context.principal))
+        return reply(403);
       windowId = context.scopeId;
       actor = eventActorForPrincipal(context.principal);
+      principal = context.principal;
     } catch {
       return reply(401);
     }
@@ -202,9 +215,12 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
         if (size > 1024) return reply(413);
         chunks.push(part.value);
       }
-      const change = Schema.decodeUnknownSync(PendingQuestionDeferral, {
-        onExcessProperty: "error",
-      })(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      const change = Schema.decodeUnknownSync(
+        Schema.Union([PendingQuestionDeferral, ResolveDecision]),
+        {
+          onExcessProperty: "error",
+        },
+      )(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       const current = () => {
         try {
           const context = authenticate();
@@ -218,7 +234,9 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       };
       if (!current()) return reply(401);
       return reply(
-        (await dependencies.service.defer?.(windowId, change, current, actor)) ? 200 : 409,
+        (await dependencies.service.defer?.(windowId, change, current, actor, principal))
+          ? 200
+          : 409,
       );
     } catch {
       return reply(400);

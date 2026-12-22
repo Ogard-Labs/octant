@@ -144,5 +144,6 @@ export function PendingRequestSlot(props: {
 export function answeredHereWords(response: PendingRequestResponse): string {
   if (response.kind === "approve") return "Approved here";
   if (response.kind === "deny") return "Denied here";
+  if (response.kind === "custom") return "Answered here";
   return `Answered here: ${response.label}`;
 }

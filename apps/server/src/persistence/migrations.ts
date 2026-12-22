@@ -3416,6 +3416,12 @@ CREATE INDEX validation_evidence_authority_idx
     // Older readers reject the host switch and cannot replay bot records.
     sql: "SELECT 1;",
   },
+  {
+    version: 145,
+    name: "accept_decision_resolutions",
+    // Older readers cannot replay decision.resolved@1.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -37,7 +37,7 @@ const COLOR_ROLE_GUIDE = [
   "text-faint (placeholders and disabled text)",
   "accent (primary action / ring color)",
   "border (hairline borders)",
-  "palette-orange / palette-teal / palette-pink / palette-purple / palette-green / palette-blue (chart & tag series)",
+  "palette-orange / palette-teal / palette-pink / palette-purple / palette-green / palette-blue (Project and tag colours; charts keep their own series)",
 ];
 
 export interface ThemeAgentToolDeps {

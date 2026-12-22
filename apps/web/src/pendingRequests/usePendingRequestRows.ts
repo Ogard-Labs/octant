@@ -141,14 +141,21 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
         next.delete(key);
         return next;
       });
-      const result = await answerPendingRequest(answerClients, request, response);
+      const result = await answerPendingRequest(
+        {
+          ...answerClients,
+          pendingRequestClient: source?.pendingRequestClient ?? answerClients.pendingRequestClient,
+        },
+        request,
+        response,
+      );
       if (result.status === "refused") {
         setRefused((current) => new Map(current).set(key, { request, unlisted: false }));
       }
       refresh();
       return result;
     },
-    [answerClients, refresh],
+    [answerClients, refresh, source?.pendingRequestClient],
   );
 
   const rows = useMemo(() => {
@@ -178,6 +185,9 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
       try {
         return await source.pendingRequestClient.defer({
           key: request.deferralKey,
+          ...(request.kind === "decision" && request.historical
+            ? { threadId: request.threadId }
+            : {}),
           until: until === null ? null : decodeUtcTimestamp(until),
         });
       } finally {

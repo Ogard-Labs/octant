@@ -1,6 +1,11 @@
 import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { personDecides } from "./hostAnswer";
-import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import {
+  GuidString,
+  NonEmptyTrimmedString,
+  NonNegativeInt,
+  STRICT_DECODE_OPTIONS,
+} from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunId, AgentRunParentThreadId, AgentRunRole } from "./agentRun";
 import { AnswerChatTurnQuestionCommand, ChatAttemptQuestion, ChatThreadId } from "./chat";
@@ -465,6 +470,7 @@ export const PendingRequest = Schema.Union([
     ...PendingRequestFields,
     mode: Schema.Literal("work"),
     kind: Schema.Literal("decision"),
+    historical: Schema.optional(Schema.Boolean),
     projectId: ProjectId,
     threadId: WorkThreadId,
     text: TurnDecisionAskText,
@@ -480,6 +486,7 @@ export const PendingRequest = Schema.Union([
   Schema.Struct({
     ...CodePendingRequestFields,
     kind: Schema.Literal("decision"),
+    historical: Schema.optional(Schema.Boolean),
     text: TurnDecisionAskText,
     why: Schema.optional(TurnDecisionWhyText),
     urgent: Schema.optional(Schema.Boolean),
@@ -591,6 +598,9 @@ export const PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE =
 export const PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE =
   "application/vnd.octant.pending-question-files+json";
 
+/** Includes earlier unanswered decisions and proposed questions inferred from finished replies. */
+export const PENDING_REQUEST_DECISIONS_MEDIA_TYPE = "application/vnd.octant.decisions+json";
+
 /**
  * An ask a thread's agent raised outside its provider's own approvals and
  * questions, waiting on the person with no expiry. The row finds it and names
@@ -623,6 +633,31 @@ export const WaitingAsk = Schema.Struct({
   .annotate(personDecides);
 export type WaitingAsk = typeof WaitingAsk.Type;
 
+const DecisionKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+
+/** A possible question in prose. No grant, answer handle, or agent recommendation. */
+export const DecisionSuggestion = Schema.Struct({
+  ...PendingRequestFields,
+  deferralKey: DecisionKey,
+  mode: Schema.Literals(["chat", "work", "code"]),
+  projectId: Schema.optional(ProjectId),
+  threadId: GuidString,
+  sourceTurnId: GuidString,
+  sourceOffset: NonNegativeInt,
+  text: TurnDecisionAskText,
+  excerpt: TurnDecisionWhyText,
+});
+export type DecisionSuggestion = typeof DecisionSuggestion.Type;
+
+/** Records only the stable identity and how the person closed the card. */
+export const DecisionResolved = Schema.Struct({
+  key: DecisionKey,
+  outcome: Schema.Literals(["answered", "dismissed", "superseded"]),
+});
+export type DecisionResolved = typeof DecisionResolved.Type;
+export const ResolveDecision = Schema.Struct({ ...DecisionResolved.fields, threadId: GuidString });
+export type ResolveDecision = typeof ResolveDecision.Type;
+
 /**
  * Every pending request the window can answer, oldest waiting first. A
  * decision waits from the moment its turn ended. A host
@@ -638,6 +673,9 @@ export const PendingRequestList = Schema.Struct({
   requests: Schema.Array(PendingRequest).check(Schema.isMaxLength(MAX_PENDING_REQUESTS)),
   truncated: Schema.Boolean,
   asks: Schema.optional(Schema.Array(WaitingAsk).check(Schema.isMaxLength(MAX_PENDING_REQUESTS))),
+  suggestions: Schema.optional(
+    Schema.Array(DecisionSuggestion).check(Schema.isMaxLength(MAX_PENDING_REQUESTS)),
+  ),
   offerHostRun: Schema.optional(GuidString),
 });
 export type PendingRequestList = typeof PendingRequestList.Type;
@@ -667,7 +705,9 @@ export const decodePendingRequestFailure = Schema.decodeUnknownSync(
 
 /** Attention only. No answer, authority or question text is journaled here. */
 export const PendingQuestionDeferral = Schema.Struct({
-  key: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  key: DecisionKey,
+  /** Narrows the authorization read before its cap. The journal keeps only key and until. */
+  threadId: Schema.optional(GuidString),
   until: Schema.NullOr(UtcTimestamp),
 });
 export type PendingQuestionDeferral = typeof PendingQuestionDeferral.Type;

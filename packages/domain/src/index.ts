@@ -39,6 +39,7 @@ export * from "./shieldJudgePolicy";
 export * from "./shieldServerPolicy";
 export * from "./threadBoardPolicy";
 export * from "./turnDecisionPolicy";
+export * from "./decisionSuggestions";
 export * from "./keybindings";
 export * from "./codeProjectWorkspacePolicy";
 export * from "./localServerPolicy";

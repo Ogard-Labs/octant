@@ -3698,6 +3698,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       threads: async (windowId) => (await baseRouteCodeService.navigation(windowId)).threads,
       admitsTurn: async (windowId, thread) =>
         (await codeOperationRuntime?.admitsTurn?.(windowId, thread)) === true,
+      rewoundTurnIds: (threadId) => codeBoardEventStore.rewoundTurnIds(threadId),
       runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
       replay: (input) => {
         try {

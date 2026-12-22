@@ -43,6 +43,7 @@ export interface RightUtilityDockProps {
   readonly vitals?: ReactNode;
   readonly artifacts?: ReactNode;
   readonly tasks?: ReactNode;
+  readonly decisions?: ReactNode;
   readonly isNarrow: boolean;
   /** What the thread panes of a split keep between them, which the side panel leaves alone. */
   readonly primaryMinimum?: number | undefined;
@@ -255,6 +256,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.debug === undefined ? {} : { debug: props.debug })}
       {...(props.vitals === undefined ? {} : { vitals: props.vitals })}
       {...(props.artifacts === undefined ? {} : { artifacts: props.artifacts })}
+      {...(props.decisions === undefined ? {} : { decisions: props.decisions })}
       {...(props.tasks === undefined ? {} : { tasks: props.tasks })}
       onCloseTab={props.onCloseTab}
       {...(props.pageIcon === undefined ? {} : { pageIcon: props.pageIcon })}

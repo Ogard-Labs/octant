@@ -35,6 +35,7 @@ export type SidebarNavigationDescriptorId =
   | "image-library"
   | "plugins"
   | "inbox"
+  | "decisions"
   | "todos"
   | "thread-board"
   | "pull-requests"
@@ -64,6 +65,7 @@ export interface SidebarNavigationInput {
    * still needs the user who is working in another.
    */
   readonly inbox: NavigationAvailability;
+  readonly decisions?: NavigationAvailability;
   /** The person's own to-do list, read from this host; every mode shows it. Absent is unavailable. */
   readonly todos?: NavigationAvailability;
   readonly projects: NavigationAvailability;
@@ -448,6 +450,7 @@ const descriptors = {
   "new-work-thread": { id: "new-work-thread", label: "New thread" },
   "new-code-thread": { id: "new-code-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
+  decisions: { id: "decisions", label: "Decisions" },
   todos: { id: "todos", label: "To-dos" },
   automations: { id: "automations", label: "Automations" },
   agents: { id: "agents", label: "Agents" },
@@ -469,6 +472,7 @@ export function buildSidebarNavigation(
       return [
         ...(input.createThread === "available" ? [descriptors["new-chat"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
+        ...(input.decisions === "available" ? [descriptors.decisions] : []),
         ...(input.todos === "available" ? [descriptors.todos] : []),
         ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
@@ -477,6 +481,7 @@ export function buildSidebarNavigation(
       return [
         ...(input.createThread === "available" ? [descriptors["new-work-thread"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
+        ...(input.decisions === "available" ? [descriptors.decisions] : []),
         ...(input.todos === "available" ? [descriptors.todos] : []),
         ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
@@ -485,6 +490,7 @@ export function buildSidebarNavigation(
       return [
         ...(input.createThread === "available" ? [descriptors["new-code-thread"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
+        ...(input.decisions === "available" ? [descriptors.decisions] : []),
         ...(input.todos === "available" ? [descriptors.todos] : []),
         ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
@@ -539,6 +545,7 @@ export interface SidebarDestination {
 export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "new-thread", label: "New thread", placement: "primary" },
   { id: "inbox", label: "Inbox", placement: "primary" },
+  { id: "decisions", label: "Decisions", placement: "primary" },
   { id: "todos", label: "To-dos", placement: "primary" },
   { id: "board", label: "Board", placement: "primary" },
   { id: "github-issues", label: "Issues", placement: "primary" },
@@ -707,6 +714,8 @@ function destinationRowId(
           : "new-code-thread";
     case "inbox":
       return "inbox";
+    case "decisions":
+      return "decisions";
     case "todos":
       return "todos";
     case "board":

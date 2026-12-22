@@ -45,6 +45,7 @@ export {
 } from "@octant/domain/octant-connect-policy";
 export {
   DESIGN_FRAME_KIT,
+  defaultWorkspaceFrameTheme,
   designBrandDeclarations,
   designBrandScheme,
   designBrandStyleTags,

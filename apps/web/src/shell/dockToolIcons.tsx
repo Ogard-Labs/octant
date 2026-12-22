@@ -4,6 +4,7 @@ import {
   Bug,
   Bot,
   CircleDashed,
+  CircleHelp,
   BotSparkle,
   FileText,
   Files,
@@ -46,6 +47,7 @@ const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
   vitals: Activity,
   artifacts: Layers,
   tasks: ListTodo,
+  decisions: CircleHelp,
 };
 
 export function dockToolIcon(surface: RightUtilityDockSurfaceId): IconComponent {

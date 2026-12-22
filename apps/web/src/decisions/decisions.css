@@ -1,0 +1,255 @@
+.decisions-view__dock {
+  min-height: 0;
+  height: 100%;
+  padding: var(--oct-space-3);
+  overflow: auto;
+}
+
+.decisions-view,
+.decisions-view__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+}
+
+.decisions-view {
+  container: inbox-cards / inline-size;
+  gap: var(--oct-space-4);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
+.decisions-view__group :is(h2, h3, p) {
+  margin: 0;
+}
+
+.decisions-view__card {
+  /* Let the thread title truncate instead of widening the entire Inbox grid. */
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  gap: var(--oct-space-1);
+}
+
+.decisions-view__card :is(p, h3, .pending-request__text) {
+  overflow-wrap: anywhere;
+}
+
+.decision-thread {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-meta);
+}
+
+.decision-thread__name {
+  min-width: 0;
+  height: auto;
+  flex-shrink: 1;
+  gap: var(--oct-space-1);
+  /* Keep the inset focus ring clear of the icon and text without shifting the row. */
+  margin: -2px calc(-1 * var(--oct-space-1));
+  padding: 2px var(--oct-space-1);
+  font: inherit;
+}
+
+.decision-thread svg {
+  flex: none;
+  color: var(--oct-fg-2);
+}
+
+.decision-thread > span,
+.decision-thread__name > span,
+.decisions-view__context {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-view__card .pending-request__head > .decision-thread {
+  flex: 1 1 10rem;
+}
+
+.decision-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--oct-space-2);
+}
+
+.decisions-view__card .inbox-view__row .pending-request__head {
+  margin-bottom: var(--oct-space-1);
+}
+
+.decision-question {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.decisions-view__card .pending-request,
+.decisions-view__card .pending-request[data-confirm-choice] {
+  padding: 0;
+  gap: var(--oct-space-1);
+}
+
+/* The full action, including the end of a long command, matters before replying. */
+.decisions-view__card .pending-request__text {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.decisions-view__card [data-confirm-choice] .pending-request__text,
+.decisions-view__card h3.oct-row-label {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-meta);
+  color: var(--oct-fg-strong);
+}
+
+.decisions-view__card [data-confirm-choice] .pending-request__actions {
+  padding: 0;
+  gap: 2px;
+}
+
+/* The keycap doubles as the selection mark. Workflow confirmations keep
+   their own radio buttons, command preview and permission handling. */
+.decisions-view__card
+  .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]
+  .pending-request__choice {
+  grid-template-columns: 20px minmax(0, 1fr);
+  padding: var(--oct-space-1);
+  min-height: var(--decision-choice-height, 32px);
+}
+
+.decisions-view__card :is([data-kind="decision"], [data-kind="question"]) .pending-request__number {
+  --oct-border: var(--oct-hairline-strong);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-height: 20px;
+}
+
+.decisions-view__card [aria-pressed="true"] .pending-request__number {
+  color: var(--oct-fg-strong);
+}
+
+.decisions-view__card .pending-request__rule {
+  margin-block: var(--oct-space-1);
+}
+
+.decision-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  margin: 0;
+  padding-block: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
+}
+
+.decision-summary dt {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.decision-summary dd {
+  margin: 0;
+}
+
+.decision-reply {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--oct-space-2);
+  margin-block: var(--oct-space-1);
+}
+
+.decision-reply textarea {
+  min-width: 0;
+  min-height: 32px;
+  max-height: 8lh;
+  padding-block: var(--oct-space-1);
+  font-size: var(--oct-text-detail);
+}
+
+.decision-clear,
+.decision-source {
+  margin-inline-start: auto;
+}
+
+/* Keep the keyboard order across each row, including when a label wraps. */
+@container inbox-cards (min-width: 560px) {
+  .decisions-view__card [data-four-choices] .pending-request__choice {
+    flex-basis: calc(50% - 1px);
+    align-self: flex-start;
+  }
+}
+
+/* Keep the primary action and summary named even in a narrow thread panel. */
+@container inbox-cards (max-width: 560px) {
+  .decisions-view__card .decision-tool {
+    min-width: 28px;
+    padding-inline: var(--oct-space-1);
+  }
+
+  .decisions-view__card .decision-tool > span {
+    display: none;
+  }
+}
+
+@container inbox-cards (max-width: 390px) {
+  .decisions-view__card :is(.decision-snooze, .decision-discard) {
+    padding-inline: var(--oct-space-1);
+  }
+
+  .decisions-view__card :is(.decision-snooze, .decision-discard) > svg {
+    display: none;
+  }
+}
+
+/* The action inverts the surrounding surface's ink. */
+.decisions-view__card .pending-request__reply {
+  --oct-meta: currentColor;
+}
+
+@media (pointer: coarse) {
+  .decisions-view__card {
+    --decision-choice-height: 44px;
+  }
+
+  .decisions-view__card .pending-request__actions button,
+  .decisions-view__card .decisions-view__actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.decisions-view__origin,
+.decisions-view__actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.decisions-view__origin > .decision-thread {
+  flex: 1;
+}
+
+.decisions-view__context {
+  max-width: 36%;
+  margin-inline-end: var(--oct-space-1);
+}
+
+.decisions-view__actions {
+  flex-wrap: wrap;
+}

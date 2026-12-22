@@ -1,6 +1,7 @@
 import { isThreadPendingRequest } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type {
+  DecisionSuggestion,
   ThreadPendingRequest,
   PendingRequestList,
   WaitingAsk,
@@ -44,6 +45,9 @@ export type PendingRequestRead =
   | { readonly status: "loading" }
   | {
       readonly status: "ready";
+      readonly suggestions?: readonly DecisionSuggestion[];
+      readonly truncated?: boolean;
+      readonly unavailable?: boolean;
       readonly requests: ReadonlyArray<ThreadPendingRequest>;
       /** The scripted workflow questions waiting on the person; empty from a host that lists none. */
       readonly workflowQuestions: ReadonlyArray<WorkflowQuestionPendingRequest>;
@@ -53,6 +57,17 @@ export type PendingRequestRead =
       /** Counts completed reads, so a caller can tell a fresh answer from the last one. */
       readonly read: number;
     };
+
+// Repeated failed reads must not wake the sidebar on every navigation notice.
+const UNAVAILABLE_DECISIONS: PendingRequestRead = {
+  status: "ready",
+  requests: [],
+  workflowQuestions: [],
+  asks: [],
+  lostOfferModes: EMPTY_LOST_OFFER_MODES,
+  read: 0,
+  unavailable: true,
+};
 
 /** A read one surface owns and lends to another, so both show one fetch. */
 export interface SharedPendingRequestRead {
@@ -64,9 +79,9 @@ export interface SharedPendingRequestRead {
 /**
  * Every approval and question this window can answer, read when the card
  * mounts and again when the feed or the shell says something changed: never on
- * a timer. A refused read keeps the last answer, so the card keeps showing
- * what the host last said. `refresh` re-reads, which is how a row leaves after
- * it is answered.
+ * a timer. A refused ordinary read keeps its last answer. Decisions clears
+ * its cards on a failed read or a change to the window’s permission scope.
+ * After a reply, refresh reads again to remove the answered row.
  *
  * Signals are coalesced: at most one read is in flight, and any number of
  * signals that arrive meanwhile become one more read once it lands. A
@@ -78,6 +93,8 @@ export interface SharedPendingRequestRead {
 export function usePendingRequests(
   client: PendingRequestClient | undefined,
   freshness: PendingRequestFreshness,
+  /** Omit for the current turn only. Use "window" or a thread ID to include history. */
+  decisionScope?: string,
 ): { readonly read: PendingRequestRead; readonly refresh: () => void } {
   const [read, setRead] = useState<PendingRequestRead>({ status: "loading" });
   const [nudge, setNudge] = useState(0);
@@ -85,16 +102,31 @@ export function usePendingRequests(
   const queue = useRef<ReadQueue | undefined>(undefined);
   const observed = useRef<{ run: string; modes: Set<WaitingAsk["mode"]> } | undefined>(undefined);
   const { feedRevision, settings, workspace } = freshness;
+  const scopeSettings = decisionScope === undefined ? undefined : settings;
+  const scopeWorkspace = decisionScope === undefined ? undefined : workspace;
   useEffect(() => {
-    if (client === undefined) {
+    if (decisionScope !== undefined || client === undefined) {
       observed.current = undefined;
+      setRead({ status: "loading" });
+    }
+    if (client === undefined) {
       queue.current = undefined;
       explicitRefreshRef.current = false;
-      setRead({ status: "loading" });
       return;
     }
     const controller = new AbortController();
-    queue.current = createReadQueue(client, controller.signal, (list) => {
+    const fetchList = () =>
+      decisionScope !== undefined && client.listDecisions !== undefined
+        ? client.listDecisions(
+            decisionScope === "window" ? undefined : decisionScope,
+            controller.signal,
+          )
+        : client.list(controller.signal);
+    queue.current = createReadQueue(fetchList, controller.signal, (list) => {
+      if (list === undefined) {
+        if (decisionScope !== undefined) setRead(UNAVAILABLE_DECISIONS);
+        return;
+      }
       const explicitRefresh = explicitRefreshRef.current;
       explicitRefreshRef.current = false;
       const previous = observed.current;
@@ -127,6 +159,9 @@ export function usePendingRequests(
         if (
           !explicitRefresh &&
           current.status === "ready" &&
+          !current.unavailable &&
+          current.truncated === list.truncated &&
+          samePollingData(current.suggestions, list.suggestions) &&
           samePollingData(current.requests, requests) &&
           samePollingData(current.workflowQuestions, workflowQuestions) &&
           samePollingData(current.asks, nextAsks) &&
@@ -137,6 +172,8 @@ export function usePendingRequests(
         return {
           status: "ready",
           requests,
+          truncated: list.truncated,
+          ...(list.suggestions === undefined ? {} : { suggestions: list.suggestions }),
           workflowQuestions,
           asks: nextAsks,
           lostOfferModes: nextLost,
@@ -148,10 +185,10 @@ export function usePendingRequests(
       controller.abort();
       queue.current = undefined;
     };
-  }, [client]);
+  }, [client, decisionScope, scopeSettings, scopeWorkspace]);
   useEffect(() => {
     queue.current?.request();
-  }, [client, feedRevision, nudge, settings, workspace]);
+  }, [client, decisionScope, feedRevision, nudge, settings, workspace]);
   const refresh = useCallback(() => {
     explicitRefreshRef.current = true;
     setNudge((current) => current + 1);
@@ -167,23 +204,22 @@ interface ReadQueue {
 }
 
 function createReadQueue(
-  client: PendingRequestClient,
+  fetchList: () => Promise<PendingRequestList>,
   signal: AbortSignal,
-  landed: (list: PendingRequestList) => void,
+  landed: (list: PendingRequestList | undefined) => void,
 ): ReadQueue {
   let inFlight = false;
   let pending = false;
   const run = () => {
     inFlight = true;
     pending = false;
-    client
-      .list(signal)
+    fetchList()
       .then(
         (list) => {
           if (!signal.aborted) landed(list);
         },
         () => {
-          // A read the host refuses says nothing new; keep what is on screen.
+          if (!signal.aborted) landed(undefined);
         },
       )
       .finally(() => {

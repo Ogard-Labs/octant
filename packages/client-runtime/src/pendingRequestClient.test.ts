@@ -1,6 +1,7 @@
 import type { PendingRequestList } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_DECISIONS_MEDIA_TYPE,
   WORKFLOW_QUESTIONS_READ,
 } from "@octant/contracts/pending-requests";
 import { describe, expect, it, vi } from "vitest";
@@ -41,6 +42,44 @@ describe("createPendingRequestClient", () => {
         headers,
       },
     );
+  });
+
+  it("opts in to historical decisions in one thread and records an outcome without submitting an answer", async () => {
+    const fetch = vi.fn(async () => Response.json(list));
+    const client = createPendingRequestClient({ baseUrl, fetch, windowCapability: capability });
+    const threadId = "00000000-0000-4000-8000-000000000902";
+    const change = { key: "a".repeat(64), threadId, outcome: "dismissed" as const };
+    await expect(client.listDecisions?.(threadId)).resolves.toEqual(list);
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/pending-requests?threadId=${threadId}&reads=${WORKFLOW_QUESTIONS_READ}`,
+      { method: "GET", headers: { ...headers, accept: PENDING_REQUEST_DECISIONS_MEDIA_TYPE } },
+    );
+    await expect(client.resolveDecision?.(change)).resolves.toBe(true);
+    expect(fetch).toHaveBeenLastCalledWith(`${baseUrl}/api/pending-requests/defer`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body: JSON.stringify(change),
+    });
+  });
+
+  it("falls back to the legacy list when an older remote listener refuses the query", async () => {
+    const fetch = vi.fn(async (input: string | URL | Request) =>
+      String(input).includes("?")
+        ? new Response("not found", { status: 404 })
+        : Response.json(list),
+    );
+    const client = createPendingRequestClient({
+      baseUrl: "https://octant.example",
+      fetch,
+      windowCapability: capability,
+    });
+    await expect(client.listDecisions?.()).resolves.toEqual(list);
+    await expect(client.list()).resolves.toEqual(list);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `https://octant.example/api/pending-requests?reads=${WORKFLOW_QUESTIONS_READ}`,
+      "https://octant.example/api/pending-requests",
+      "https://octant.example/api/pending-requests",
+    ]);
   });
 
   it("a newer client of an older host reads again without the word, and keeps doing so", async () => {

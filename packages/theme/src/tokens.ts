@@ -348,11 +348,11 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     defaultLight: "#a8102f",
     defaultDark: "#e17d96",
   },
-  // The picker palette follows the design system's chart-series hues
-  // (yellow IS the brass, teal/green/blue/purple/pink are series 2-6) so
-  // project labels and terminal-adjacent colour read as one family with
-  // the rest of the theme. Red and orange, which the series set lacks,
-  // are derived from the danger and warning hues.
+  // The picker palette shares its teal, green, blue and purple with the
+  // chart series (chartSeries.ts), so project labels and terminal-adjacent
+  // colour read as one family with the rest of the theme. Red and orange
+  // are derived from the danger and warning hues; yellow is the warning
+  // family's brass, which the chart series leave out.
   {
     id: "palette-red",
     displayName: "Palette red",

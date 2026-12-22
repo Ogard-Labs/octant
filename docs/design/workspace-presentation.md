@@ -717,12 +717,13 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-The Inbox and the Board are places like any other: rows under the head, or
-faces on the rail when the rail stands beside the list. The Inbox counts what
-the Inbox marks new: the threads that need the person, that is an approval, a
-question, a follow-up that is due, or a subagent request waiting on them, plus
-the GitHub and Linear rows that still carry the unseen dot; a finished turn is
-not one. The dock badge counts the threads alone. The window reads the assigned
+Inbox and the Board have rows under the head, or faces on the rail when it
+stands beside the list. With an active thread, [Decisions](decision-inbox.md)
+opens that thread's side panel. Inbox gathers all open decisions and threads
+that need the person across Projects and modes. It counts each waiting thread
+once, including due suggestions, follow-ups, approvals, questions and subagent
+requests, plus workflow questions and unseen GitHub and Linear rows. Finished
+turns alone do not count. The dock badge counts the threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
@@ -997,7 +998,7 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, the Inbox as an icon with its neutral count, the Board
+The places are Home, Inbox, the active thread’s Decisions shortcut, the Board
 (three look-alike count icons for Running, To review and Done today made the
 rail the busiest column in the window, maintainer request, 2026-11-17), and the
 destination
@@ -1030,7 +1031,7 @@ which has a label beside it. The button is its face, and faces sit 4px apart,
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Where the rail folds into the list, the Inbox row ends with the same dot, never the number (a "125" there was far louder than the dot on the rail for the same fact), and Home in the head takes the selected face while Home shows. The rail marks the place that is showing on every page: To review is one of the Board's views, so the Board is marked there, and Home in Chat, which has no Board. Destinations
-have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
+have their own marks: Inbox a tray, Decisions a circled question mark, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, and Artifacts layers. The Image generator
 has no place on the rail, in More or in the account menu: it opens from the
@@ -1105,6 +1106,11 @@ The history belongs to the window and is never stored; it holds
 the last 50 steps, a new place drops the steps ahead of the current one, and
 a step whose tab was closed since is skipped. Each button stays in place,
 disabled, at its end of the history.
+
+Opening a thread from Inbox takes one history step, even across Projects or
+modes. **Back to Inbox** leads the focused thread header and uses that same
+step. When space is tight, the arrow keeps its accessible name and tooltip.
+Returning restores the [Inbox position](decision-inbox.md) for this window.
 
 **Hiding the sidebar.** Hide sidebar, or Mod+\ (rebindable, "Show or hide
 the sidebar", answered in text fields too and leaving focus where it was),
@@ -1227,7 +1233,7 @@ thread leaves Environment open. Its button can also close it. Environment
 never occupies a tool tab or one side of a tool split.
 
 Every tool has one of two size classes (`rightUtilityDockModel.ts`). **Fixed**
-tools are the panel tools (Vitals, Plan, Tasks, Agents,
+tools are the panel tools (Vitals, Plan, Tasks, Decisions, Agents,
 Delivery, Side Chat, Artifacts, Pull requests, Tests and Debug) at 360px
 (`COMPACT_DOCK_WIDTH`): they never change width whatever opens or closes beside
 them and have no resize handle. **Flexible** tools (Browser, Terminal, Review,
@@ -1305,7 +1311,7 @@ viewport height while preserving 320px for the primary workspace, and it hosts
 exactly Review, Terminal, Browser, Files and Side chat. The dock can host
 Review, Pull requests (open rows for a Code thread's Project), Files, Document
 (only once a turn has written one), Browser, Terminal, Canvas, Plan (only for a
-real plan artifact), Delivery (only for a configured target), Agents (when
+real plan artifact), Decisions (for an existing thread), Delivery (only for a configured target), Agents (when
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
@@ -2840,7 +2846,8 @@ and records nothing else.
 
 ## Mode-specific utility chrome
 
-Chat admits only the Agents dock when helpers exist, it was explicitly requested,
+An existing Chat thread offers [Decisions](decision-inbox.md) from the tool menu.
+Chat admits the Agents dock when helpers exist, it was explicitly requested,
 or its tab is retained; see the [workspace rule](workspace-tool-lifecycles.md#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person

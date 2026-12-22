@@ -382,13 +382,17 @@
 
      Colour is never the only difference: lines carry --oct-dash-1..6 as
      well, so the chart still separates in greyscale or for a viewer who
-     cannot tell two hues apart. */
-  --oct-series-1: light-dark(#8a6218, #d9a441);
-  --oct-series-2: light-dark(#0f6f68, #45c8bc);
-  --oct-series-3: light-dark(#a8324a, #f4809a);
-  --oct-series-4: light-dark(#5b4bb0, #ab98f2);
-  --oct-series-5: light-dark(#41761c, #93cb58);
-  --oct-series-6: light-dark(#1e5fae, #74b0f3);
+     cannot tell two hues apart.
+
+     Blue, orange, teal, rose, violet, green: the same values as
+     CHART_SERIES_HUES in @octant/theme, which the export and the agent's
+     preview read. No series is amber, which the warning tone keeps. */
+  --oct-series-1: light-dark(#1e5fae, #74b0f3);
+  --oct-series-2: light-dark(#b2511e, #ee8f63);
+  --oct-series-3: light-dark(#0f6f68, #45c8bc);
+  --oct-series-4: light-dark(#a8324a, #f4809a);
+  --oct-series-5: light-dark(#5b4bb0, #ab98f2);
+  --oct-series-6: light-dark(#41761c, #93cb58);
 
   --oct-dash-1: none;
   --oct-dash-2: 6 3;

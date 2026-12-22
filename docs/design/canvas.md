@@ -4088,7 +4088,7 @@ inline stylesheet (callouts as the frame kit draws them, an even hairline and
 a dot in the tone's ink before the first line, metric tiles in a row, a
 progress bar, a status badge, tables that scroll in their own box), and every
 picture inline as SVG from the layout the board draws: each chart type with its
-axis, gridlines, series hues (the theme's palette roles) and legend; the
+axis, gridlines, series hues (the chart series, `packages/theme/src/chartSeries.ts`) and legend; the
 sequence, state, entity-relationship, swimlane, mind-map, and node-edge
 diagrams; the treemap, heatmap, and bar list. The reading the Markdown form
 writes follows each picture under a **Data** disclosure, so no value is only in

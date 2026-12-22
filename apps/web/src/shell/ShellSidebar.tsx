@@ -127,6 +127,7 @@ export interface ShellSidebarProps {
   readonly githubIssuesReadAvailable?: boolean;
   /** Threads waiting on the user right now; mirrors the dock badge count. */
   readonly inboxCount?: number;
+  readonly decisionCount?: number;
   /** Open to-dos not yet started, for the To-dos row's badge. */
   readonly todosCount?: number;
   /**
@@ -253,6 +254,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const navigationInput: SidebarNavigationInput = {
     activeMode,
     inbox: navigationActions.inbox === undefined ? "unavailable" : "available",
+    decisions: navigationActions.decisions === undefined ? "unavailable" : "available",
     todos: navigationActions.todos === undefined ? "unavailable" : "available",
     artifactLibrary: props.artifactLibraryAvailable === false ? "unavailable" : "available",
     imageLibrary: props.imageLibraryAvailable === true ? "available" : "unavailable",
@@ -286,12 +288,15 @@ export function ShellSidebar(props: ShellSidebarProps) {
         : "unavailable",
   };
   const navigationCounts: Partial<Record<SidebarNavigationDescriptorId, number>> | undefined =
-    (props.inboxCount ?? 0) === 0 && (props.todosCount ?? 0) === 0
+    (props.inboxCount ?? 0) === 0 &&
+    (props.decisionCount ?? 0) === 0 &&
+    (props.todosCount ?? 0) === 0
       ? undefined
       : {
           ...(props.inboxCount === undefined || props.inboxCount === 0
             ? {}
             : { inbox: props.inboxCount }),
+          ...(props.decisionCount ? { decisions: props.decisionCount } : {}),
           ...(props.todosCount === undefined || props.todosCount === 0
             ? {}
             : { todos: props.todosCount }),

@@ -248,6 +248,7 @@ export type ShellActions = {
   /** Opens Home's page over the workspace, the same board in every mode. */
   readonly openHome: () => void;
   readonly openInbox: () => void;
+  readonly openDecisions: () => void;
   readonly openTodos: () => void;
   readonly openLinearIssues: () => void;
   readonly openLinkInApp: (

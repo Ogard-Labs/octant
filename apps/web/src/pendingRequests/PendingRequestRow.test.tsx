@@ -1,4 +1,5 @@
 import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import {
   codeQuestion,
   codeDecision,
   workApproval,
+  workDecision,
   workChildApproval,
   workLeadApproval,
   workLeadQuestion,
@@ -19,7 +21,11 @@ import {
 import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { PendingRequestRow } from "./PendingRequestRow";
 import { WorkflowQuestionRow } from "./WorkflowQuestionRow";
-import { answerPendingRequest } from "./pendingRequests";
+import {
+  answerPendingRequest,
+  MAX_DECISION_NOTE_LENGTH,
+  type PendingRequestAnswerClients,
+} from "./pendingRequests";
 
 const NOW = Date.parse("2026-10-06T08:10:00.000Z");
 
@@ -304,6 +310,113 @@ describe("answering a decision", () => {
     expect(await send({ kind: "choice", label: "Not an option", note: "x" })).toMatchObject({
       status: "refused",
     });
+  });
+
+  function customReply(request: ThreadPendingRequest) {
+    const clients = answerClients();
+    const listDecisions = vi.fn(async () => ({ requests: [request], truncated: false }));
+    const resolveDecision = vi.fn(async () => true);
+    const attention = { list: vi.fn(), listDecisions, resolveDecision };
+    const send = (
+      text: string,
+      pendingRequestClient: PendingRequestAnswerClients["pendingRequestClient"] = attention,
+    ) =>
+      answerPendingRequest(
+        { ...clients, pendingRequestClient } as unknown as PendingRequestAnswerClients,
+        request,
+        { kind: "custom", text },
+      );
+    return { ...clients, send, listDecisions, resolveDecision };
+  }
+
+  it("sends a custom Code reply as written and closes just that decision", async () => {
+    const request = richDecision({ deferralKey: "a".repeat(64) });
+    const { send, listDecisions, codeClient, resolveDecision } = customReply(request);
+    const text = "Ask Alex first.\n\nKeep the change local.";
+    expect(await send(`  ${text}  `)).toEqual({ status: "answered" });
+    expect(listDecisions).toHaveBeenCalledExactlyOnceWith(request.threadId);
+    expect(codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(request.threadId, text);
+    expect(resolveDecision).toHaveBeenCalledExactlyOnceWith({
+      key: request.deferralKey,
+      threadId: request.threadId,
+      outcome: "answered",
+    });
+  });
+
+  it("quotes the earlier Work decision and preserves the thread's authority", async () => {
+    const request = decodeThreadPendingRequest({
+      ...workDecision(),
+      historical: true,
+      deferralKey: "b".repeat(64),
+    });
+    if (request.kind !== "decision" || request.mode !== "work") throw new Error("Expected Work");
+    const { send, workTurnClient, resolveDecision } = customReply(request);
+    expect(await send("Show both charts.")).toEqual({ status: "answered" });
+    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: request.threadId,
+        authority: request.answer.authority,
+        prompt: `Regarding “${request.text}”\n\nShow both charts.`,
+      }),
+    );
+    expect(resolveDecision).toHaveBeenCalledExactlyOnceWith({
+      key: request.deferralKey,
+      threadId: request.threadId,
+      outcome: "answered",
+    });
+  });
+
+  it("scopes a pasted historical reply to the current decision on replay", async () => {
+    const request = richDecision({ deferralKey: "a".repeat(64) });
+    const { send, codeClient } = customReply(request);
+    const text = "Regarding “Another question?”\n\nYes";
+    await send(text);
+    expect(codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+      request.threadId,
+      `Regarding “${request.text}”\n\n${text}`,
+    );
+  });
+
+  it("refuses invalid text, missing capabilities and stale custom answers before sending", async () => {
+    const request = richDecision({ deferralKey: "a".repeat(64) });
+    const { send, listDecisions, resolveDecision, codeClient } = customReply(request);
+    expect((await send("  \n ")).status).toBe("refused");
+    expect((await send("x".repeat(MAX_DECISION_NOTE_LENGTH + 1))).status).toBe("refused");
+    expect((await send("Later", { list: vi.fn(), listDecisions })).status).toBe("refused");
+    expect((await send("Later", { list: vi.fn(), resolveDecision })).status).toBe("refused");
+    expect(listDecisions).not.toHaveBeenCalled();
+    listDecisions.mockResolvedValueOnce({ requests: [], truncated: false });
+    expect((await send("Later")).status).toBe("refused");
+    expect(codeClient.putEvidence).not.toHaveBeenCalled();
+    expect(codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(resolveDecision).not.toHaveBeenCalled();
+  });
+
+  it("never treats a custom reply as a live answer, approval or unkeyed choice", async () => {
+    for (const request of [codeQuestion(), chatQuestion(), workApproval(), codeDecision()]) {
+      const clients = customReply(request);
+      expect((await clients.send("Yes")).status).toBe("refused");
+      expect(clients.chatClient.execute).not.toHaveBeenCalled();
+      expect(clients.workRequestClient.execute).not.toHaveBeenCalled();
+      expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
+      expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+      expect(clients.resolveDecision).not.toHaveBeenCalled();
+    }
+  });
+
+  it("keeps a refused turn open and reports a lost acknowledgment without inviting a resend", async () => {
+    const { send, codeClient, resolveDecision } = customReply(
+      richDecision({ deferralKey: "a".repeat(64) }),
+    );
+    codeClient.executeOperation.mockRejectedValueOnce(new Error("refused"));
+    expect((await send("Later")).status).toBe("refused");
+    expect(resolveDecision).not.toHaveBeenCalled();
+    resolveDecision.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("offline"));
+    const pending = { status: "answered", resolutionPending: true };
+    expect(await send("Later")).toEqual(pending);
+    expect(await send("Later")).toEqual(pending);
+    expect(codeClient.executeOperation).toHaveBeenCalledTimes(3);
+    expect(resolveDecision).toHaveBeenCalledTimes(2);
   });
 });
 
