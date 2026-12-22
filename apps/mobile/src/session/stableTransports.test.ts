@@ -53,7 +53,7 @@ describe("stable transports", () => {
     const next = { hostId: "a" };
     live.session = () => next;
     const request = { method: "POST", path: "/api/host-control/update" };
-    expect((await old?.authenticatedFetch(request))?.status).toBe(403);
+    expect((await old?.authenticatedFetch(request))?.status).toBe(401);
     expect(live.authenticatedFetch).not.toHaveBeenCalled();
     const [current] = build([a]);
     expect((await current?.authenticatedFetch(request))?.status).toBe(200);

@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime/host-update-client";
 import { decodeHostUpdateManagementSnapshot } from "@octant/contracts/host-update";
 import { ThemeProvider } from "../../design-system/theme";
+import { createStableTransports } from "../session/stableTransports";
 import { HostUpdatesPanel, type HostUpdatesPanelProps } from "./HostUpdatesPanel";
 import { createHostUpdateRequestStore } from "./hostUpdateRequestStore";
 
@@ -111,7 +112,7 @@ describe("paired computer updates on a phone", () => {
     };
     const show = async (
       hostId: string,
-      clientOverride: HostUpdateClient,
+      clientOverride: HostUpdateClient | undefined,
       props: Partial<HostUpdatesPanelProps> = {},
     ) => {
       await act(async () =>
@@ -123,7 +124,7 @@ describe("paired computer updates on a phone", () => {
               hostId,
               hostLabel: "Linux",
               connectionState: "ready",
-              clientOverride,
+              ...(clientOverride === undefined ? {} : { clientOverride }),
               requestStore,
               ...props,
             }),
@@ -220,6 +221,47 @@ describe("paired computer updates on a phone", () => {
     expect(container.textContent).toContain("Update refused.");
     expect(container.textContent).not.toContain("Update to");
     expect(client.update).not.toHaveBeenCalled();
+  });
+
+  it("inspects a renewed session without a hub tick and never confirms an earlier session's offer", async () => {
+    const { container, show } = phone();
+    const state = { kind: "ready", hostId: "paired", displayName: "Linux" } as const;
+    let session = { hostId: "paired" };
+    const requests: string[] = [];
+    const connection = {
+      session: () => session,
+      renewIfSpent: async () => undefined,
+      authenticatedFetch: async (input: { readonly body?: string | Uint8Array }) => {
+        requests.push(String(input.body));
+        return Response.json(snapshot);
+      },
+    };
+    const [transport] = createStableTransports()([
+      {
+        registration: state,
+        bridge: { connection: () => connection, getState: () => state },
+        state,
+      },
+    ]);
+    if (!transport) throw new Error("Expected a paired transport");
+    const readStanding = vi.fn(async () => ({
+      actsAsHostPerson: true,
+      accessLevel: "full" as const,
+    }));
+    session = { hostId: "paired" };
+    await show("paired", undefined, { transport, readStanding });
+    const update = container.querySelector<HTMLElement>('[aria-label="Update to 0.3.0"]');
+    expect(update).not.toBeNull();
+    session = { hostId: "paired" };
+    await act(async () => update?.click());
+    expect(container.textContent).not.toContain("Update to 0.3.0");
+    expect(requests).toEqual([JSON.stringify({ action: "inspect" })]);
+    await act(async () =>
+      container.querySelector<HTMLElement>('[aria-label="Check for updates"]')?.click(),
+    );
+    expect(readStanding).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Update to 0.3.0");
+    expect(requests).toEqual(Array(2).fill(JSON.stringify({ action: "inspect" })));
   });
 
   it("does not start a phone update when management support changes after review", async () => {

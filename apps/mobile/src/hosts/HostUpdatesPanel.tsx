@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import type { SessionTransport } from "../session/stableTransports";
 import { Text } from "../ui/Text";
 import { createExpoSecureStringStorage } from "./expoSecureStorage";
 import {
@@ -63,7 +64,7 @@ export interface HostUpdatesPanelProps {
     | "unavailable"
     | "connecting"
     | "idle";
-  readonly transport?: MobileRemoteTransport;
+  readonly transport?: SessionTransport;
   readonly clientOverride?: HostUpdateClient;
   readonly requestStore?: HostUpdateRequestStore;
   readonly readStanding?: (transport: MobileRemoteTransport) => Promise<RemoteSessionStanding>;
@@ -92,18 +93,10 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   const generation = useRef(0);
   const activeRequestIdRef = useRef<AggregateId | undefined>(undefined);
 
-  const client = useMemo(() => {
-    if (clientOverride !== undefined) return clientOverride;
-    if (transport === undefined) return undefined;
-    return createHostUpdateClient({
-      baseUrl: MOBILE_PRODUCT_BASE_URL,
-      fetch: createMobileProductFetch(transport),
-      windowCapability: "",
-    });
-  }, [clientOverride, transport]);
-
+  const [client, setClient] = useState<HostUpdateClient>();
   const canConnect =
-    (connectionState === "ready" || connectionState === "incompatible") && client !== undefined;
+    (connectionState === "ready" || connectionState === "incompatible") &&
+    (clientOverride !== undefined || transport !== undefined);
 
   const inspectHost = useCallback(() => {
     generation.current += 1;
@@ -115,16 +108,20 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     setError(undefined);
     setMessage(undefined);
     activeRequestIdRef.current = undefined;
-    if (!canConnect || client === undefined) return;
+    setClient(undefined);
+    if (!canConnect) return;
     const attempt = generation.current;
     const refresh = async () => {
+      let inspectedClient = clientOverride;
       if (transport !== undefined) {
         if (transport.hostId !== hostId) {
           setError("Octant could not verify the paired computer.");
           return;
         }
+        const bound = (await transport.forInspection?.()) ?? transport;
+        if (attempt !== generation.current) return;
         const read = props.readStanding ?? readRemoteSessionStanding;
-        const standing = await read(transport).catch(() => undefined);
+        const standing = await read(bound).catch(() => undefined);
         if (attempt !== generation.current) return;
         if (
           !standing?.actsAsHostPerson ||
@@ -133,8 +130,14 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
           setError("Full access on this computer is required to manage updates.");
           return;
         }
+        inspectedClient ??= createHostUpdateClient({
+          baseUrl: MOBILE_PRODUCT_BASE_URL,
+          fetch: createMobileProductFetch(bound),
+          windowCapability: "",
+        });
       }
-      const next = await client.inspect();
+      if (inspectedClient === undefined) return;
+      const next = await inspectedClient.inspect();
       if (attempt !== generation.current) return;
       const compatibility = classifyAuthenticatedHostUpdate(
         next.capabilities,
@@ -147,6 +150,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         setError(compatibility.message);
         return;
       }
+      setClient(inspectedClient);
       if (next.status.state === "refused" || next.status.state === "failed") {
         setSnapshot(next);
         setStatus(next.status);
@@ -158,7 +162,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       let current = next.status;
       if (saved !== undefined) {
         const requestId = saved.requestId as AggregateId;
-        current = await client.update({ action: "status", requestId });
+        current = await inspectedClient.update({ action: "status", requestId });
         if (attempt !== generation.current) return;
         if (current.state === "idle" || TERMINAL_STATES.has(current.state)) {
           await requestStore?.clear(hostId).catch(() => undefined);
@@ -178,7 +182,12 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         caught instanceof HostUpdateClientError &&
         (caught.statusCode === 401 || caught.statusCode === 403)
       ) {
-        setError("This device does not have permission to manage updates on this computer.");
+        setCanRetryInspection(caught.statusCode === 401);
+        setError(
+          caught.statusCode === 401
+            ? caught.message
+            : "This device does not have permission to manage updates on this computer.",
+        );
       } else if (
         caught instanceof HostUpdateClientError &&
         (caught.statusCode === 400 ||
@@ -192,7 +201,15 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         setError(caught instanceof Error ? caught.message : "Could not load update status.");
       }
     });
-  }, [canConnect, client, connectionState, hostId, props.readStanding, requestStore, transport]);
+  }, [
+    canConnect,
+    clientOverride,
+    connectionState,
+    hostId,
+    props.readStanding,
+    requestStore,
+    transport,
+  ]);
 
   useEffect(() => {
     inspectHost();
@@ -209,6 +226,7 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       setSnapshot(undefined);
       setStatus(undefined);
       activeRequestIdRef.current = undefined;
+      setCanRetryInspection(caught.statusCode === 401);
     }
     setError(caught instanceof Error ? caught.message : fallback);
   };

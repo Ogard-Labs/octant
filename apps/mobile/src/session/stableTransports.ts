@@ -8,6 +8,11 @@ type SlotConnection = Pick<RemoteConnection, "authenticatedFetch" | "renewIfSpen
   readonly session: () => { readonly hostId: string } | undefined;
 };
 
+export interface SessionTransport extends MobileRemoteTransport {
+  /** A fresh inspection may bind to a renewed session. A confirmation must keep its original one. */
+  readonly forInspection?: () => Promise<MobileRemoteTransport>;
+}
+
 export interface TransportSlot {
   readonly registration: { readonly hostId: string };
   readonly bridge: {
@@ -26,20 +31,20 @@ export interface TransportSlot {
  */
 export function createStableTransports(): (
   slots: ReadonlyArray<TransportSlot>,
-) => ReadonlyArray<MobileRemoteTransport> {
+) => ReadonlyArray<SessionTransport> {
   const byHost = new Map<
     string,
     {
       readonly connection: SlotConnection;
       readonly kind: "ready" | "stale";
-      readonly transport: MobileRemoteTransport;
+      readonly transport: SessionTransport;
       readonly sessions: WeakSet<object>;
     }
   >();
-  let previous: ReadonlyArray<MobileRemoteTransport> = [];
+  let previous: ReadonlyArray<SessionTransport> = [];
 
   return (slots) => {
-    const next: MobileRemoteTransport[] = [];
+    const next: SessionTransport[] = [];
     const seen = new Set<string>();
     for (const slot of slots) {
       if (slot.state.kind !== "ready" && slot.state.kind !== "stale") continue;
@@ -74,19 +79,35 @@ export function createStableTransports(): (
       }
       // A background renewal can replace the session without changing the
       // connection or emitting a tick. Do not retain the session's credentials.
-      const sessions = new WeakSet<object>(session ? [session] : []);
-      const transport: MobileRemoteTransport = {
-        hostId,
-        authenticatedFetch: async (request) => {
-          if (request.path === "/api/host-control/update" && matches())
-            await connection.renewIfSpent();
-          const current = connection.session();
-          const changed =
-            request.path === "/api/host-control/update" &&
-            (current === undefined || !sessions.has(current));
-          return matches() && !changed
-            ? connection.authenticatedFetch(request)
-            : Promise.resolve(new Response(null, { status: 403 }));
+      const bindSession = () => {
+        const current = connection.session();
+        const sessions = new WeakSet<object>(current ? [current] : []);
+        const transport: MobileRemoteTransport = {
+          hostId,
+          authenticatedFetch: async (request) => {
+            if (!matches()) return new Response(null, { status: 403 });
+            if (request.path === "/api/host-control/update") {
+              await connection.renewIfSpent();
+              if (!matches()) return new Response(null, { status: 403 });
+              const live = connection.session();
+              if (live === undefined || !sessions.has(live)) {
+                return new Response(
+                  JSON.stringify({ error: "The paired session changed. Check for updates again." }),
+                  { status: 401 },
+                );
+              }
+            }
+            return connection.authenticatedFetch(request);
+          },
+        };
+        return { transport, sessions };
+      };
+      const { transport: bound, sessions } = bindSession();
+      const transport: SessionTransport = {
+        ...bound,
+        forInspection: async () => {
+          if (matches()) await connection.renewIfSpent();
+          return bindSession().transport;
         },
       };
       byHost.set(hostId, { connection, kind, transport, sessions });
