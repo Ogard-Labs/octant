@@ -3,7 +3,11 @@ import {
   composerTextReplaced,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import type { MobileMentionFileScope, MobileRemoteTransport } from "@octant/client-runtime";
+import type {
+  MobileMentionFileScope,
+  MobileProviderDirectoryEntry,
+  MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
@@ -26,7 +30,14 @@ import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { ComposerInsertSheet } from "./ComposerInsertSheet";
 import { insertAtSelection, type ComposerInserts, type DraftSelection } from "./composerInserts";
 import { MOBILE_COPY } from "../copy";
-import { FileMentionSuggestions } from "./FileMentionSuggestions";
+import { agentMentionDraft } from "./agentMentionDraft";
+import {
+  AtMentionSuggestions,
+  CopyAgentReference,
+  type MentionKeyboard,
+} from "./AtMentionSuggestions";
+import { activeFileMentionQuery } from "./fileMentions";
+import type { AgentMentionScope } from "./useAtMentionResults";
 import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMentionSuggestions";
 import { hapticSend } from "./haptics";
 import { IconButton, type MobileIconName } from "./IconButton";
@@ -103,6 +114,9 @@ export interface FloatingComposerProps {
   readonly slashCommands?: ReadonlyArray<ProviderSlashCommand> | undefined;
   /** The provider account's name, shown on each command. */
   readonly slashProviderLabel?: string | undefined;
+  /** Source of an agent reference. The paired host owns its available choices. */
+  readonly agentMentionScope?: AgentMentionScope | undefined;
+  readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry> | undefined;
   /** Authenticated transport for `@` file mention suggestions in Work and Code threads. */
   readonly fileMentionTransport?: MobileRemoteTransport | undefined;
   /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
@@ -237,6 +251,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
   );
 
   const inputRef = useRef<TextInputRef>(null);
+  const mentionKeyboard = useRef<MentionKeyboard>(null);
   useEffect(() => {
     if (props.focusRequest !== undefined && props.focusRequest > 0) inputRef.current?.focus();
   }, [props.focusRequest]);
@@ -277,14 +292,46 @@ export function FloatingComposer(props: FloatingComposerProps) {
     inserts?.demo,
     inserts?.pairingKey,
     inserts?.thread?.id,
+    props.agentMentionScope,
     props.fileMentionScope,
     props.typedScope,
   ]);
+  // The same pairing and access check that gates the insert sheet also gates
+  // model and computer discovery. File suggestions keep their own permissions.
+  const agentTransport =
+    props.agentMentionScope && inserts && !inserts.demo ? inserts.transport : undefined;
+  const [names, setNames] = useState<{
+    readonly scope: string;
+    readonly labels: ReadonlyMap<string, string>;
+  }>();
+  useEffect(() => {
+    setSelection(undefined);
+    setPlaced(undefined);
+    setNames(undefined);
+  }, [insertScope]);
+  useEffect(() => {
+    if (!drafted) setNames(undefined);
+  }, [drafted]);
+  const labels = names?.scope === insertScope ? names.labels : undefined;
+  const projection = useMemo(
+    () => agentMentionDraft(drafted, labels, props.providerDirectory),
+    [drafted, labels, props.providerDirectory],
+  );
   const picking =
     picker !== undefined &&
     picker.scope === insertScope &&
     picker.transport === inserts?.transport &&
     picker.draft === drafted;
+  const mention =
+    !picking &&
+    !props.sending &&
+    (agentTransport || (props.fileMentionScope && props.fileMentionTransport)) &&
+    selection?.start === selection?.end &&
+    !projection.touchesTag(selection?.end ?? drafted.length)
+      ? activeFileMentionQuery(drafted, selection?.end)
+      : undefined;
+  const copyReference =
+    selection && !picking && !props.sending ? projection.copySelection(selection) : undefined;
   useEffect(() => {
     if (!picking) setPicker(undefined);
   }, [picking]);
@@ -374,6 +421,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
       readonly ctrlKey?: boolean;
       readonly altKey?: boolean;
     };
+    if (
+      !native.shiftKey &&
+      !native.metaKey &&
+      !native.ctrlKey &&
+      !native.altKey &&
+      (Platform.OS === "web" || native.key !== "Enter") &&
+      mentionKeyboard.current?.handleKey(native.key)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (suggestion && native.key === "Escape") {
       event.preventDefault();
       hideSuggestion();
@@ -600,19 +658,40 @@ export function FloatingComposer(props: FloatingComposerProps) {
             onChoose={props.onChangeText}
             providerLabel={props.slashProviderLabel ?? ""}
           />
-          <FileMentionSuggestions
-            maxHeight={suggestionHeight}
-            draft={props.value}
-            onChoose={(nextDraft, chosenPath) => {
-              noteTypedComposerText(props.typedScope, nextDraft);
-              props.onChooseFileMention?.(chosenPath);
-              props.onChangeText?.(nextDraft);
-              setSelection(undefined);
-            }}
-            scope={props.fileMentionScope}
-            selectionEnd={selection?.end}
-            transport={props.fileMentionTransport}
-          />
+          {mention && (
+            <AtMentionSuggestions
+              ref={mentionKeyboard}
+              key={insertScope + mention.start}
+              active={mention}
+              maxHeight={suggestionHeight}
+              draft={props.value}
+              agentScope={props.agentMentionScope}
+              agentTransport={agentTransport}
+              fileScope={props.fileMentionScope}
+              fileTransport={props.fileMentionTransport}
+              onChoose={({ draft, caret, label, path }) => {
+                if (label)
+                  setNames({
+                    scope: insertScope,
+                    labels: new Map(labels).set(label.text, label.shown),
+                  });
+                if (path) props.onChooseFileMention?.(path);
+                noteTypedComposerText(props.typedScope, draft);
+                props.onChangeText?.(draft);
+                const position = { start: caret, end: caret };
+                setSelection(position);
+                setPlaced({ value: draft, selection: position });
+                inputRef.current?.focus();
+              }}
+            />
+          )}
+          {copyReference && (
+            <CopyAgentReference
+              key={copyReference}
+              text={copyReference}
+              selection={selection?.start !== selection?.end}
+            />
+          )}
           <TrackerMentionSuggestions
             maxHeight={suggestionHeight}
             draft={props.value}
@@ -640,6 +719,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
             <NativeKeyboardScope
               key="message"
               onShortcut={(id) => {
+                if (id === "return" && mentionKeyboard.current?.handleKey("Enter")) return;
                 if (id === "return" || id === "send") submitNow();
               }}
               returnToSend={canSend}
@@ -669,13 +749,19 @@ export function FloatingComposer(props: FloatingComposerProps) {
                 editable={editable}
                 multiline
                 onChangeText={(value) => {
-                  setPlaced(undefined);
                   if (suggestion && value === " ") {
                     acceptSuggestion();
                     return;
                   }
-                  noteTypedComposerText(props.typedScope, value);
-                  props.onChangeText?.(value);
+                  const next = projection.input(value, selection);
+                  if (next.caret === undefined) setPlaced(undefined);
+                  else {
+                    const position = { start: next.caret, end: next.caret };
+                    setSelection(position);
+                    setPlaced({ value: next.value, selection: position });
+                  }
+                  noteTypedComposerText(props.typedScope, next.value);
+                  props.onChangeText?.(next.value);
                 }}
                 onFocus={() => {
                   setFocused(true);
@@ -692,10 +778,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
                 }}
                 onSelectionChange={(event) => {
                   if (picking) return;
-                  setSelection(event.nativeEvent.selection);
+                  setSelection(projection.fromShown(event.nativeEvent.selection));
                   setPlaced(undefined);
                 }}
-                {...(placed && placed.value === drafted ? { selection: placed.selection } : {})}
+                {...(placed && placed.value === drafted
+                  ? { selection: projection.toShown(placed.selection) }
+                  : {})}
                 placeholder={suggestion ? "" : props.placeholder}
                 placeholderTextColor={colors.textTertiary}
                 {...(Platform.OS === "android"
@@ -703,7 +791,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
                   : { selectionColor: colors.accent })}
                 style={[styles.input, suggestion ? StyleSheet.absoluteFill : null]}
                 testID="mobile-composer-input"
-                value={props.value}
+                value={projection.shown}
               />
             </NativeKeyboardScope>
           ) : (

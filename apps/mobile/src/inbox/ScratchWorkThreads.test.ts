@@ -343,9 +343,11 @@ describe("phone No project scratch folder start and Turn into project", () => {
       }),
     );
     expect(page?.selectedProjectId).toBe(NO_PROJECT_OPTION_ID);
+    expect(page?.agentMentionScope).toEqual({ mode: "code" });
     await act(async () => page?.onChangePrompt("Plan trip"));
     await act(async () => page?.onSelectProject(regularProjectId));
     expect(page?.projectLabel).toBe("Atlas");
+    expect(page?.agentMentionScope).toEqual({ mode: "work", projectId: regularProjectId });
     await act(async () => page?.onSelectProject(NO_PROJECT_OPTION_ID));
     expect(page?.modelLabel).toBe("GPT-5");
     expect(page?.delivery).toBeUndefined();

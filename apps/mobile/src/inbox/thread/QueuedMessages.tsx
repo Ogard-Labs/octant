@@ -1,5 +1,6 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { useMemo, useState } from "react";
+import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
 import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
@@ -7,6 +8,8 @@ import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { useKeyboardHeight } from "../../ui/KeyboardRoom";
 import { IconButton } from "../../ui/IconButton";
+import { agentMentionDraft } from "../../ui/agentMentionDraft";
+import type { DraftSelection } from "../../ui/composerInserts";
 import { queuedMessageRows } from "./queuedMessageRows";
 
 function editScope(messageId: string): string {
@@ -20,6 +23,7 @@ function editScope(messageId: string): string {
  */
 export function QueuedMessages(props: {
   readonly queue: ThreadMessageQueueSnapshot;
+  readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   /** A change is on its way, so no second one starts. */
   readonly changing: boolean;
   /** The composer shows a shortcut to the queue while it holds the keyboard. */
@@ -45,6 +49,7 @@ export function QueuedMessages(props: {
       ? Math.max(40, Math.min(80, Math.floor((height - keyboard) / 200) * 40))
       : Math.round(height / 4);
   const [editing, setEditing] = useState<{ readonly messageId: string; readonly text: string }>();
+  const selection = useRef<DraftSelection>(undefined);
   const { items, holdReason, paused } = props.queue;
   const styles = useMemo(
     () =>
@@ -111,21 +116,26 @@ export function QueuedMessages(props: {
           const messageId = String(item.messageId);
           const sending = item.steering === true || item.status !== "queued";
           const { actions } = props;
-          if (editing?.messageId === messageId && actions !== undefined)
+          if (editing?.messageId === messageId && actions !== undefined) {
+            const draft = agentMentionDraft(editing.text, undefined, props.providerDirectory);
             return (
               <View key={messageId} style={styles.row}>
                 <TextInput
                   accessibilityLabel={MOBILE_COPY.queueEditLabel}
                   autoFocus
                   multiline
-                  onChangeText={(text) => {
+                  onSelectionChange={({ nativeEvent }) => {
+                    selection.current = draft.fromShown(nativeEvent.selection);
+                  }}
+                  onChangeText={(shown) => {
+                    const { value: text } = draft.input(shown, selection.current);
                     // The person's own typing in the edit field, as the composer notes it.
                     noteTypedComposerText(editScope(messageId), text);
                     setEditing({ messageId, text });
                   }}
                   style={styles.input}
                   testID="mobile-thread-queue-input"
-                  value={editing.text}
+                  value={draft.shown}
                 />
                 {textAction(
                   MOBILE_COPY.queueSave,
@@ -150,20 +160,30 @@ export function QueuedMessages(props: {
                 )}
               </View>
             );
+          }
           return (
             <View key={messageId} style={styles.row}>
               <Text style={styles.state}>
                 {sending ? MOBILE_COPY.queueSending : MOBILE_COPY.queueWaiting}
               </Text>
               <Text numberOfLines={1} style={styles.text}>
-                {item.payload?.prompt ?? MOBILE_COPY.queueUnreadable}
+                {
+                  agentMentionDraft(
+                    item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
+                    undefined,
+                    props.providerDirectory,
+                  ).shown
+                }
               </Text>
               {actions === undefined || row === undefined || row.actions.length === 0 ? null : (
                 <>
                   {row.actions.includes("edit")
                     ? textAction(
                         MOBILE_COPY.queueEdit,
-                        () => setEditing({ messageId, text: row.text }),
+                        () => {
+                          selection.current = undefined;
+                          setEditing({ messageId, text: row.text });
+                        },
                         props.changing,
                         `mobile-thread-queue-edit-${messageId}`,
                       )

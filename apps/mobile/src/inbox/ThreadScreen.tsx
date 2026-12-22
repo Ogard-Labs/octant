@@ -2050,6 +2050,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
           focus,
         )
       : undefined;
+  const agentMentionScope =
+    inserts && selected && !offlineDemo && !threadProject?.onServer
+      ? { mode: selected.mode, threadId: selected.threadId }
+      : undefined;
   useThreadKeyboardShortcuts(
     {
       nextWaitingThread:
@@ -3408,6 +3412,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {turnControl.queue === undefined ? null : (
               <QueuedMessages
                 collapsed={typing}
+                providerDirectory={models.providerDirectory}
                 actions={threadQueueActions(
                   {
                     offlineDemo,
@@ -3612,6 +3617,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   prediction={prediction}
                   onKeyboardChange={setTyping}
                   inserts={inserts}
+                  agentMentionScope={agentMentionScope}
+                  providerDirectory={models.providerDirectory}
                   onInsertsChange={setInserting}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={
@@ -3679,6 +3686,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 prediction={prediction}
                 onKeyboardChange={setTyping}
                 inserts={inserts}
+                agentMentionScope={agentMentionScope}
+                providerDirectory={models.providerDirectory}
                 onInsertsChange={setInserting}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 threadModel={threadModel}

@@ -492,6 +492,7 @@ export function useThreadTranscriptRows(
           <View style={styles.transcript} {...focusMark(focused, "mobile-thread-focused-message")}>
             <MessageBubble
               role="user"
+              providerDirectory={providerDirectory}
               body={textFor(prompt, "user") ?? "Message content is unavailable."}
               at={turn.createdAt}
               testID={`mobile-message-${prompt.contentId}`}
@@ -551,6 +552,7 @@ export function useThreadTranscriptRows(
               })}
               replyDetail={replyDetail}
               body={turn.prompt}
+              providerDirectory={providerDirectory}
               role="user"
               testID={`mobile-work-prompt-${String(turn.turnId)}`}
               turnActions={messageActions(
@@ -654,6 +656,7 @@ export function useThreadTranscriptRows(
                 replyDetail={replyDetail}
                 body={turn.prompt}
                 role="user"
+                providerDirectory={providerDirectory}
                 testID={`mobile-code-prompt-${turn.operationId}`}
                 turnActions={messageActions(
                   turn.operationId,
@@ -924,6 +927,7 @@ export function useThreadTranscriptRows(
               replyDetail={replyDetail}
               body={content.body}
               role={content.role}
+              providerDirectory={providerDirectory}
               actionRow={isLastAssistant}
               {...(content.role === "assistant" && stableOpenCitedFile !== undefined
                 ? { onOpenCitedFile: stableOpenCitedFile }
@@ -1049,6 +1053,7 @@ export function useThreadTranscriptRows(
     messages,
     pendingFailure,
     pendingPrompt,
+    providerDirectory,
     replyDetail,
     retryableAttempt,
     sentAt,

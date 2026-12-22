@@ -20,7 +20,8 @@ vi.mock("../../ui/useScreenReader", () => ({
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
-vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+const copyText = vi.hoisted(() => vi.fn(async (_value: string) => true));
+vi.mock("expo-clipboard", () => ({ setStringAsync: copyText }));
 vi.mock("../../../design-system", async () => ({
   ...(await import("../../../design-system/theme")),
   ...(await import("../../../design-system/tokens")),
@@ -85,6 +86,17 @@ function render(
 }
 
 describe("message actions in a long thread", () => {
+  it("shows short references while Copy keeps the original prompt", async () => {
+    accessibility.screenReader = true;
+    const provider = "ff000000-0000-4000-8000-000000000456";
+    const prompt = "Review @model(" + provider + "/swift)";
+    const host = render([{ ...turn(1), prompt }]);
+    expect(host.textContent).toContain("swift");
+    expect(host.textContent).not.toContain(provider);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Copy"]')?.click());
+    expect(copyText).toHaveBeenCalledWith(prompt);
+  });
+
   it.each(["chat", "work", "code"])(
     "withholds %s message menus and accessible actions until the live read",
     (mode) => {

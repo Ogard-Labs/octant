@@ -54,7 +54,11 @@ const queueSnapshot = decodeThreadMessageQueueSnapshot({
   ],
 });
 
-function renderQueue(session: RemoteSessionStanding) {
+function renderQueue(
+  session: RemoteSessionStanding,
+  queue = queueSnapshot,
+  onEdit = vi.fn(async () => true),
+) {
   const surfaces = listMobileThreadSurfaces({ mode: "work", session });
   const composerAccess = conversationComposerAccess(surfaces);
   const actions = threadQueueActions(
@@ -64,7 +68,7 @@ function renderQueue(session: RemoteSessionStanding) {
       allowProductMutations: true,
     },
     {
-      onEdit: vi.fn(async () => true),
+      onEdit,
       onSendNow: vi.fn(),
       onRemove: vi.fn(),
     },
@@ -80,7 +84,7 @@ function renderQueue(session: RemoteSessionStanding) {
         children: createElement(QueuedMessages, {
           actions,
           changing: false,
-          queue: queueSnapshot,
+          queue,
         }),
       }),
     ),
@@ -89,6 +93,37 @@ function renderQueue(session: RemoteSessionStanding) {
 }
 
 describe("QueuedMessages", () => {
+  it("keeps a waiting reference readable during edits and sends its original address", async () => {
+    const id = "00000000-0000-4000-8000-000000000301";
+    const provider = "ff000000-0000-4000-8000-000000000456";
+    const prompt = "Review @model(" + provider + "/swift)";
+    const queue = decodeThreadMessageQueueSnapshot({
+      ...queueSnapshot,
+      items: [{ ...queueSnapshot.items[0], payload: { mode: "work", prompt } }],
+    });
+    const onEdit = vi.fn(async () => true);
+    const host = renderQueue({ actsAsHostPerson: true, accessLevel: "full" }, queue, onEdit);
+    expect(host.textContent).toContain("swift");
+    expect(host.textContent).not.toContain(provider);
+    await act(async () =>
+      host.querySelector<HTMLElement>("[data-testid^='mobile-thread-queue-edit-']")?.click(),
+    );
+    const input = host.querySelector("textarea");
+    if (!input) throw new Error("Missing queue editor");
+    expect(input.value).not.toContain(provider);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        input,
+        input.value + " now",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () =>
+      host.querySelector<HTMLElement>("[data-testid='mobile-thread-queue-save']")?.click(),
+    );
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(id, prompt + " now", true);
+  });
+
   it("shows queued messages without Edit, Send now, or Remove controls on a read-only pairing", () => {
     const container = renderQueue({ actsAsHostPerson: false, accessLevel: "read-only" });
     expect(container.textContent).toContain("Also update the docs");
