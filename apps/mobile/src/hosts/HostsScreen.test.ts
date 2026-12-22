@@ -315,6 +315,9 @@ it("shows recovery guidance without a transport after an incompatible handshake"
     health: [{ hostId: laptop.hostId, kind: "incompatible", detail }],
     transportForHost: () => undefined,
   };
+  await show("manage", { onOpenPage: vi.fn() });
+  await act(async () => seen("mobile-fleet-updates")?.click());
+  expect(container.textContent).toContain(detail);
   await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
   expect(container.textContent).toContain(detail);
   expect(seen(`mobile-host-updates-check-${laptop.hostId}`)).toBeUndefined();

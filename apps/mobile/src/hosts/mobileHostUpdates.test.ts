@@ -577,6 +577,73 @@ it("reviews a mixed fleet, starts only prepared eligible computers and keeps res
   expect(await store.read("other")).toBeUndefined();
 });
 
+it("withdraws a prepared offer if its status is refused without a request id", async () => {
+  computer.replies.update = async (request) =>
+    Response.json(
+      request.action === "prepare"
+        ? { ...offer, state: "preparing" }
+        : { ...idle, state: "refused", message: "Blocked." },
+    );
+  await show({ generateId: () => id });
+  await tap("check");
+  computer.snapshot.status = offer;
+  await tick();
+  expect(container.textContent).toContain("Blocked.");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests.map((r) => r.action)).toEqual([
+    "inspect",
+    "inspect",
+    "prepare",
+    "inspect",
+    "status",
+  ]);
+});
+
+it("checks the saved request before stopping even when an unrelated check was refused", async () => {
+  await store.save(record);
+  computer.snapshot.status = { ...idle, state: "refused" };
+  computer.replies.update = async () => Response.json(running);
+  await show();
+  await tick(35000);
+  await tap("stop");
+  expect(computer.requests.at(-1)).toEqual({ action: "status", requestId: id });
+  expect(await store.read("host")).toEqual(record);
+  expect(container.textContent).toContain("Updating to 2.0.0");
+  expect(button("stop")).toBeNull();
+});
+
+it("lets fleet checks retry expired and unavailable sessions while leaving denied devices alone", async () => {
+  const outage = host("outage");
+  const denied = host("denied");
+  const computers = [computer, outage, denied].map(
+    ({ transport }, index): HostUpdatesPanelProps => {
+      transport.authenticatedFetch.mockResolvedValueOnce(
+        new Response(null, { status: [401, 503, 403][index] ?? 403 }),
+      );
+      return {
+        hostId: transport.hostId,
+        hostLabel: transport.hostId,
+        hostKeyFingerprint: "key",
+        connectionState: "ready",
+        transport,
+        requestStore: store,
+      };
+    },
+  );
+  await act(async () =>
+    root.render(createElement(ThemeProvider, null, createElement(HostFleetUpdates, { computers }))),
+  );
+  for (const name of ["updates", "check"]) {
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-fleet-' + name + '"]')?.click(),
+    );
+  }
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(outage.requests).toEqual([{ action: "inspect" }]);
+  expect(denied.transport.authenticatedFetch).toHaveBeenCalledOnce();
+  expect(denied.requests).toEqual([]);
+});
+
 it("polls preparation without installing and refuses a changed offer before the start", async () => {
   computer.replies.update = async (request) =>
     Response.json({

@@ -37,6 +37,7 @@ export interface HostUpdateConnection {
   readonly hostId: string;
   readonly hostKeyFingerprint: string;
   readonly connectionState: MobileHostHealthKind;
+  readonly incompatibleMessage?: string | undefined;
   readonly transport?: SessionTransport | undefined;
   readonly refreshKey?: string | undefined;
   readonly requestStore?: HostUpdateRequestStore;
@@ -94,9 +95,12 @@ function available(snapshot: HostUpdateManagementSnapshot, status: HostUpdateSta
   return target === snapshot.runningVersion ? undefined : target;
 }
 
-function offlineMessage(state: MobileHostHealthKind, saved: ActiveHostUpdateRecord | undefined) {
+function offlineMessage(
+  { connectionState: state, incompatibleMessage }: HostUpdateConnection,
+  saved: ActiveHostUpdateRecord | undefined,
+) {
   if (state === "unauthorized") return accessDenied + " Pair again to restore access.";
-  if (state === "incompatible") return UNKNOWN_HOST_PROTOCOL_MESSAGE;
+  if (state === "incompatible") return incompatibleMessage || UNKNOWN_HOST_PROTOCOL_MESSAGE;
   return saved
     ? `Reconnect to check the update to ${saved.targetVersion}. No new update will start.`
     : "Connect to this computer to check or manage updates.";
@@ -331,7 +335,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         transport === undefined ||
         (connectionState !== "ready" && connectionState !== "incompatible")
       ) {
-        render({ message: offlineMessage(connectionState, saved) });
+        render({ message: offlineMessage(connection, saved) });
         return;
       }
       if (
@@ -364,7 +368,11 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       if (saved) {
         // A refused snapshot must not turn back into a saved offer. A refusal
         // without an id cannot, by itself, clear this phone’s reminder.
-        if (!rejected(status) || (status.requestId && status.requestId !== saved.requestId)) {
+        if (
+          intent?.action.kind === "stop" ||
+          !rejected(status) ||
+          (status.requestId && status.requestId !== saved.requestId)
+        ) {
           status = await client.update({ action: "status", requestId: decodeId(saved.requestId) });
         }
         if (!live) return;
@@ -405,7 +413,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         status = await client.update({ action: "status", requestId: checking });
         if (!live) return;
         const checked = checking;
-        if (status.requestId !== checking) status = snapshot.status;
+        if (!rejected(status) && status.requestId !== checking) status = snapshot.status;
         if (status.state !== "preparing") checking = undefined;
         show(snapshot, status, undefined, checked);
         return;
@@ -520,6 +528,7 @@ export function useHostUpdates(props: HostUpdateConnection): UpdateView {
     hostId,
     hostKeyFingerprint,
     connectionState,
+    incompatibleMessage,
     transport,
     refreshKey,
     requestStore,
@@ -530,12 +539,22 @@ export function useHostUpdates(props: HostUpdateConnection): UpdateView {
       hostId,
       hostKeyFingerprint,
       connectionState,
+      incompatibleMessage,
       transport,
       refreshKey,
       ...(requestStore && { requestStore }),
       ...(generateId && { generateId }),
     }),
-    [hostId, hostKeyFingerprint, connectionState, transport, refreshKey, requestStore, generateId],
+    [
+      hostId,
+      hostKeyFingerprint,
+      connectionState,
+      incompatibleMessage,
+      transport,
+      refreshKey,
+      requestStore,
+      generateId,
+    ],
   );
   const [current, setCurrent] = useState<{
     readonly connection: HostUpdateConnection;

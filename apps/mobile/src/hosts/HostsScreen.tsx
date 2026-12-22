@@ -21,6 +21,7 @@ import { createUnavailableDeviceIntegrityPort } from "../security/deviceIntegrit
 import { mobileKeyStorageProtection, mobileScreenshotPrivacy } from "../security/deviceProtection";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { PrivacySecurityPanel } from "../security/PrivacySecurityPanel";
+import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { createMobileHostRemover } from "../session/mobileSessionLifecycle";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
@@ -44,6 +45,11 @@ import { PairingPanel, type PairedHost } from "./PairingPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
 import { RelayChoicePanel } from "./RelayChoicePanel";
 import { useRelayChoice } from "./useRelayChoice";
+
+function updateGuidance(status: MobileHostHealth | undefined) {
+  if (status?.kind !== "incompatible") return undefined;
+  return status.diagnosis?.nextSteps.join(" ") ?? status.detail;
+}
 
 /** One page of Settings: a paired computer's own, or a topic's. */
 export type SettingsPage =
@@ -620,6 +626,7 @@ export function HostsScreen(props: {
                         hostKeyFingerprint={host.hostKeyFingerprint}
                         hostLabel={host.label}
                         connectionState={status?.kind ?? "idle"}
+                        incompatibleMessage={updateGuidance(status)}
                         transport={transport}
                         refreshKey={healthRefreshKey}
                       />
@@ -756,6 +763,7 @@ export function HostsScreen(props: {
                   hostKeyFingerprint: host.hostKeyFingerprint,
                   hostLabel: host.label,
                   connectionState: healthByHostId.get(host.hostId)?.kind ?? "idle",
+                  incompatibleMessage: updateGuidance(healthByHostId.get(host.hostId)),
                   transport: transportForHost(host.hostId),
                   refreshKey: healthRefreshKey,
                 }))}
