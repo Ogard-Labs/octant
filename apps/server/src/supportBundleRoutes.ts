@@ -28,6 +28,8 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthori
  * to a path on this computer, so no device reaches it.
  */
 
+// A separate read lets old hosts refuse it before they inspect the store or logs.
+const TRIAGE_PATH = "/api/diagnostics/triage";
 const PREVIEW_PATH = "/api/diagnostics/bundle/preview";
 const EXPORT_PATH = "/api/diagnostics/bundle";
 const SAVE_PATH = "/api/diagnostics/bundle/save";
@@ -186,7 +188,8 @@ export function createSupportBundleRouteHandler(dependencies: SupportBundleRoute
 
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    const isPreview = url.pathname === PREVIEW_PATH;
+    const isTriage = url.pathname === TRIAGE_PATH;
+    const isPreview = isTriage || url.pathname === PREVIEW_PATH;
     if (!isPreview && url.pathname !== EXPORT_PATH) return undefined;
 
     const origin = request.headers.get("origin");
@@ -224,7 +227,7 @@ export function createSupportBundleRouteHandler(dependencies: SupportBundleRoute
 
     if (isPreview) {
       try {
-        if (url.searchParams.get("view") === "triage") {
+        if (isTriage) {
           if (caller.actorKind !== "local-window")
             return json({ error: "Troubleshooting needs a local window." }, 403, origin);
           return json(await previewDiagnosticTriage(dependencies.sources()), 200, origin);

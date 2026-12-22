@@ -6916,13 +6916,8 @@ async function handleFatalStartup(error: unknown): Promise<void> {
       const byHand = desktopStartupFailureByHand(error);
       return showStartupFailure({
         title: "Octant could not start",
-        message:
-          process.platform === "win32"
-            ? message
-            : message +
-              "\n\nFor a read-only brief, run " +
-              applicationIdentity.commandName +
-              " diagnostics triage in a terminal with the Octant CLI.",
+        commandName: applicationIdentity.commandName,
+        message,
         ...control,
         ...(repair === undefined ? {} : { alternative: repair }),
         ...(byHand === undefined ? {} : { byHand }),

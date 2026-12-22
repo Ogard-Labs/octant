@@ -19,17 +19,21 @@ export function releaseBuildSource(
   head = cleanReleaseHead,
 ) {
   const version = env.OCTANT_RELEASE_VERSION;
-  const commit = env.SOURCE_COMMIT;
-  if (
-    env.GITHUB_ACTIONS !== "true" ||
-    env.GITHUB_REPOSITORY !== "Ogard-Labs/octant" ||
-    !version ||
-    !commit ||
-    !/^[0-9a-f]{40}$/.test(commit) ||
-    head() !== commit
-  )
+  if (env.GITHUB_ACTIONS !== "true" || env.GITHUB_REPOSITORY !== "Ogard-Labs/octant")
     return undefined;
-  return { version, commit };
+  // Stable, Windows and headless builds do not all export SOURCE_COMMIT.
+  // A release's event SHA is evidence only when the build actually contains
+  // that exact source. Never fall through from a conflicting rollback input.
+  const releaseWorkflow =
+    /^Ogard-Labs\/octant\/\.github\/workflows\/release-(?:nightly|preview|stable|windows|build|headless)\.yml@/.test(
+      env.GITHUB_WORKFLOW_REF ?? "",
+    );
+  const commit = env.SOURCE_COMMIT ?? (releaseWorkflow ? env.GITHUB_SHA : undefined);
+  if (!commit || !/^[0-9a-f]{40}$/.test(commit) || head() !== commit) return undefined;
+  if (version) return { version, commit };
+  // Headless assigns its version after compilation. The binary can still
+  // identify its source independently of its launcher's version label.
+  return releaseWorkflow ? { commit } : undefined;
 }
 
 export const diagnosticBuildDefine = {

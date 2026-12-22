@@ -6,7 +6,14 @@
       "dependsOn": ["^transit"]
     },
     "build": {
-      "env": ["GITHUB_ACTIONS", "GITHUB_REPOSITORY", "SOURCE_COMMIT", "OCTANT_RELEASE_VERSION"],
+      "env": [
+        "GITHUB_ACTIONS",
+        "GITHUB_REPOSITORY",
+        "GITHUB_WORKFLOW_REF",
+        "GITHUB_SHA",
+        "SOURCE_COMMIT",
+        "OCTANT_RELEASE_VERSION"
+      ],
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },

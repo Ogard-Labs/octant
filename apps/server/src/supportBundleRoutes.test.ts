@@ -149,17 +149,26 @@ describe("support bundle routes", () => {
 
   it("previews only local diagnostic facts without exporting or recording a hand-over", async () => {
     const { handler, connection } = setup();
-    const response = await handler(
-      call("/api/diagnostics/bundle/preview?view=triage", { method: "GET", capability }),
-    );
+    const response = await handler(call("/api/diagnostics/triage", { method: "GET", capability }));
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({
       host: { version: "0.9.0-test" },
       system: { platform: process.platform, architecture: process.arch },
       providers: { enabled: 0, unavailable: 0, unauthenticated: 0, stopped: 0, unknown: 0 },
-      crashes: { host: 0, desktop: 0 },
     });
     expect(connection.prepare("SELECT count(*) AS n FROM event_journal").get()).toEqual({ n: 0 });
+  });
+
+  it("withholds unavailable crash counts and does not fall back to the broad preview", async () => {
+    const { handler, builds } = setup({
+      whileGathering: () => {
+        throw new Error("crash folder unavailable");
+      },
+    });
+    const response = await handler(call("/api/diagnostics/triage", { method: "GET", capability }));
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).not.toHaveProperty("crashes");
+    expect(builds()).toBe(1);
   });
 
   it("hands a local window the bundle files and journals the category", async () => {
@@ -292,10 +301,7 @@ describe("support bundle routes", () => {
       devicePrincipal({ admittedBy: "host-person" }),
       devicePrincipal({ origin: AGENT_ACCESS_ORIGIN }),
     ]) {
-      const request = asDevice(
-        call("/api/diagnostics/bundle/preview?view=triage", { method: "GET" }),
-        principal,
-      );
+      const request = asDevice(call("/api/diagnostics/triage", { method: "GET" }), principal);
       expect((await deviceRoutes(request))?.status).toBe(403);
     }
     expect(builds()).toBe(0);

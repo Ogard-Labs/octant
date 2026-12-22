@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { quitAfterStartupFailure } from "./quitShutdown";
 import { HostRuntimePathError } from "@octant/host-runtime/paths";
-import { desktopStartupFailureByHand, formatDesktopStartupFailure } from "./startupFailureCopy";
+import {
+  desktopStartupFailureByHand,
+  formatDesktopStartupFailure,
+  startupTriageHint,
+} from "./startupFailureCopy";
 import { showStartupFailure } from "./startupFailureElectron";
 import {
   NOTICE_CLOSE_URL,
@@ -127,6 +131,15 @@ const show = (
   });
 
 describe("the window that shows a failed start", () => {
+  it("names only a CLI available for this build when startup fails before the host", () => {
+    expect(startupTriageHint("octant", "darwin")).toContain("octant diagnostics triage");
+    expect(startupTriageHint("octant", "linux")).toContain("octant diagnostics triage");
+    expect(startupTriageHint("octant-nightly", "darwin")).toContain(
+      "octant-nightly diagnostics triage",
+    );
+    expect(startupTriageHint("octant-nightly", "linux")).toBe("");
+    expect(startupTriageHint("octant", "win32")).toBe("");
+  });
   it("states what happened and the reason, offers one Quit button and names no log", () => {
     const html = startupFailureDocument({
       title: "Octant could not start",

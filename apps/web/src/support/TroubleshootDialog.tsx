@@ -12,6 +12,12 @@ import {
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
+import {
+  isEndpointLoopbackHostname,
+  normalizeOpenAiCompatibleBaseUrl,
+  resolveToolsOffDirectRoute,
+  toolsOffDirectDestination,
+} from "@octant/domain/provider-policy";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -34,28 +40,68 @@ interface TroubleshootProps {
   /** Only the local Tools off choices. Never probe or fall back to another model. */
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly onClose: () => void;
-  readonly onSend: (prompt: string, selection: ModelPickerSelection) => Promise<boolean>;
+  readonly onSend: (
+    prompt: string,
+    selection: ModelPickerSelection,
+    reviewed: ReviewedDestination,
+  ) => Promise<boolean>;
+}
+
+interface ReviewedDestination {
+  readonly digest: string | undefined;
+  readonly changed: () => void;
+}
+
+function destinationOf({ instance }: PickerGroup) {
+  if (instance.driverKind === "ollama") {
+    // The host permits one exact local address, with no digest on that thread.
+    if (instance.configuration.baseUrl !== "http://127.0.0.1:11434") return undefined;
+    return { host: "127.0.0.1:11434", binding: undefined };
+  }
+  if (instance.driverKind !== "openai-compatible" && instance.driverKind !== "anthropic-compatible")
+    return undefined;
+  const config = instance.configuration;
+  try {
+    const base = normalizeOpenAiCompatibleBaseUrl(config.baseUrl);
+    const url = new URL(base);
+    const route = resolveToolsOffDirectRoute(config, url);
+    if (
+      route.status !== "ready" ||
+      (config.authentication === "none" && !isEndpointLoopbackHostname(url.hostname))
+    )
+      return undefined;
+    return { host: url.host, binding: toolsOffDirectDestination(instance, base, route.protocol) };
+  } catch {
+    return undefined;
+  }
+}
+
+async function destinationDigest(binding: string | undefined) {
+  if (binding === undefined) return undefined;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(binding));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function destinations(groups: ReadonlyArray<PickerGroup>) {
-  return groups.flatMap((group) =>
-    group.sections.flatMap((section) =>
+  return groups.flatMap((group) => {
+    const route = destinationOf(group);
+    if (!route) return [];
+    return group.sections.flatMap((section) =>
       section.models.flatMap(({ model, unavailableReason }) => {
         const selection = { providerInstanceId: group.instance.id, modelId: model.id };
         if (unavailableReason !== undefined || group.hiddenCurrent?.model.id === model.id)
           return [];
-        const host = group.endpointHost ?? group.executionHost;
         return [
           {
             selection,
-            id: JSON.stringify([group.instance.id, model.id, host]),
+            id: JSON.stringify([group.instance.id, model.id]),
             label: model.displayName + " · " + group.instance.displayName,
-            host,
+            ...route,
           },
         ];
       }),
-    ),
-  );
+    );
+  });
 }
 
 async function readFacts({ read, bridge }: TroubleshootProps) {
@@ -78,8 +124,10 @@ export function TroubleshootDialog(props: TroubleshootProps) {
   const [problem, setProblem] = useState("");
   const [review, setReview] = useState<{ readonly text: string; readonly report: boolean }>();
   const choices = useMemo(() => destinations(props.groups), [props.groups]);
-  const [destination, setDestination] = useState(choices[0]?.id);
-  const selected = choices.find((choice) => choice.id === destination);
+  const [destination, setDestination] = useState<(typeof choices)[number] | undefined>(choices[0]);
+  const selected = choices.find(
+    (choice) => choice.id === destination?.id && choice.binding === destination.binding,
+  );
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
   useEffect(() => {
@@ -119,7 +167,19 @@ export function TroubleshootDialog(props: TroubleshootProps) {
         await navigator.clipboard.writeText(review.text);
         setStatus("Copied. Nothing was sent.");
       } else if (selected && !review.report) {
-        if (await props.onSend(review.text, selected.selection)) props.onClose();
+        let changed = false;
+        const sent = await props.onSend(review.text, selected.selection, {
+          digest: await destinationDigest(selected.binding),
+          changed: () => {
+            changed = true;
+          },
+        });
+        if (changed) {
+          setDestination(undefined);
+          setStatus(
+            "The destination changed. Nothing was sent. Check the account and choose the model again.",
+          );
+        } else if (sent) props.onClose();
         else setStatus("Tools off could not start. You can still copy your brief.");
       }
     } catch {
@@ -220,7 +280,10 @@ export function TroubleshootDialog(props: TroubleshootProps) {
               value={selected?.id ?? ""}
               placeholder="Choose a model"
               disabled={pending}
-              onValueChange={setDestination}
+              onValueChange={(id) => {
+                setDestination(choices.find((choice) => choice.id === id));
+                setStatus("");
+              }}
             />
             <OctantFieldDescription>
               {selected

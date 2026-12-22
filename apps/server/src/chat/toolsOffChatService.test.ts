@@ -1,3 +1,4 @@
+import { diagnosticBrief, diagnosticFacts } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -690,7 +691,16 @@ describe("Tools off host commands", () => {
   it("hands the provider only the reviewed troubleshooting text on explicit send", async () => {
     const { thread, send, fetch } = await hostFixture();
     expect(fetch).not.toHaveBeenCalled();
-    const reviewed = "Octant troubleshooting\nProvider would not start.\nProviders unavailable.";
+    const planted = "ghp_" + "a".repeat(32);
+    const prepared = diagnosticBrief(
+      "Startup failed. " + planted,
+      diagnosticFacts({ host: { version: "1.2.3" }, crashes: { host: 1, desktop: 0 } }),
+      ["providers"],
+      false,
+    );
+    const reviewed = prepared.replace("Startup failed.", "Provider failed after restarting twice.");
+    expect(reviewed).not.toMatch(/1\.2\.3|crash records|ghp_|Startup failed/i);
+    expect(reviewed).toContain("Providers unavailable");
     expect((await send(message(thread, reviewed)))?.status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));

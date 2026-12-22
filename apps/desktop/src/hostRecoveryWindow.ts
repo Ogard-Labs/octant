@@ -54,7 +54,7 @@ export async function showHostRecovery(options: {
   }) => {
     if (window.isDestroyed()) return;
     await window.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(renderHostRecoveryDocument(screen, { ...state, ...(process.platform === "win32" ? {} : { commandName: options.commandName }) }))}`,
+      `data:text/html;charset=utf-8,${encodeURIComponent(renderHostRecoveryDocument(screen, { ...state, commandName: options.commandName }))}`,
     );
   };
   return await new Promise<"retry" | "quit">((resolve) => {

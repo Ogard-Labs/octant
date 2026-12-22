@@ -1795,6 +1795,10 @@ repair, upload or filing.
 Only **Send** starts a new [Tools off conversation](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
 on this computer. Show the model, account, destination and possible charge
 before Send. A missing or ineligible destination leaves a copyable brief.
+If the destination changes, keep the draft and require a fresh choice.
+Compare the reviewed destination with the host’s thread binding before
+putting text in the new conversation or sending it. A mismatch can leave
+an empty thread, never the brief.
 The person reviews their words and the [limited diagnostic facts](journal-and-replay.md#diagnostics-recovery-and-reads)
 together. No files or background context accompany the text.
 

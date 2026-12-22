@@ -35,12 +35,29 @@ describe("octant diagnostics triage", () => {
       stdout: { write },
     });
     expect(send).toHaveBeenCalledExactlyOnceWith({
-      path: "/api/diagnostics/bundle/preview?view=triage",
+      path: "/api/diagnostics/triage",
       method: "GET",
     });
     expect(close).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith(expect.stringContaining("1 unavailable"));
     expect(write).not.toHaveBeenCalledWith(expect.stringContaining("0.2.1"));
+  });
+  it("falls back locally on an old host without asking for a bundle preview", async () => {
+    const send = vi.fn(async () => ({ status: 404, body: "Not Found" }));
+    const close = vi.fn(async () => undefined);
+    const write = vi.fn();
+    await runDiagnosticsTriage({
+      command: { include: ["builds", "system"], report: false },
+      session: { kind: "opened", windowId: "local", send, close },
+      dataDirectory: undefined,
+      stdout: { write },
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      method: "GET",
+      path: "/api/diagnostics/triage",
+    });
+    expect(close).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledWith(expect.stringContaining("Host unavailable"));
   });
   it("never creates an absent profile", async () => {
     const folder = mkdtempSync(join(tmpdir(), "octant-triage-missing-"));

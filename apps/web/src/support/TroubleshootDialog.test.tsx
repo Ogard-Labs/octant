@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { modelPickerGroups } from "../visualCheck/fixtures";
+import { troubleshootingAccount } from "./troubleshooting.test-fixtures";
 import { TroubleshootDialog } from "./TroubleshootDialog";
 
 const read = async () => ({
@@ -32,7 +32,12 @@ describe("Troubleshoot Octant", () => {
     const send = vi.fn(async () => true);
     const close = vi.fn();
     render(
-      <TroubleshootDialog read={read} groups={modelPickerGroups()} onClose={close} onSend={send} />,
+      <TroubleshootDialog
+        read={read}
+        groups={troubleshootingAccount().groups}
+        onClose={close}
+        onSend={send}
+      />,
     );
     fireEvent.change(await screen.findByLabelText("Problem"), {
       target: { value: "Startup failed." },
@@ -42,17 +47,44 @@ describe("Troubleshoot Octant", () => {
     const brief = screen.getByLabelText<HTMLTextAreaElement>("Brief");
     expect(brief.value).not.toContain("0.2.1");
     expect(brief.value).toContain("Startup failed.");
-    fireEvent.change(brief, { target: { value: "My password is planted123" } });
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Copy brief" })).toBeDisabled();
+    for (const value of [
+      "My password is planted123",
+      "ghp_" + "a".repeat(32),
+      "oak_" + "a".repeat(32) + "_" + "c".repeat(36),
+    ]) {
+      fireEvent.change(brief, { target: { value } });
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Copy brief" })).toBeDisabled();
+    }
     fireEvent.change(brief, { target: { value: "Only this reviewed text" } });
     expect(send).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(send).toHaveBeenCalledExactlyOnceWith(
       "Only this reviewed text",
-      expect.objectContaining({ modelId: expect.any(String) }),
+      expect.objectContaining({ modelId: "maple" }),
+      expect.objectContaining({ digest: expect.stringMatching(/^[0-9a-f]{64}$/) }),
     );
     expect(close).toHaveBeenCalledOnce();
+  });
+  it("keeps the draft but clears consent if the account changes even within one host", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    const props = { read, onSend, onClose: vi.fn() };
+    const { rerender } = render(
+      <TroubleshootDialog {...props} groups={troubleshootingAccount().groups} />,
+    );
+    await screen.findByText(/1 unavailable/);
+    await user.click(screen.getByRole("button", { name: "Review brief" }));
+    fireEvent.change(screen.getByLabelText("Brief"), { target: { value: "My edits" } });
+    rerender(
+      <TroubleshootDialog
+        {...props}
+        groups={troubleshootingAccount("https://gateway.example/another/").groups}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByLabelText("Brief")).toHaveValue("My edits");
+    expect(onSend).not.toHaveBeenCalled();
   });
   it("allows editing a bug report with incomplete evidence and no automatic filing", async () => {
     const user = userEvent.setup();

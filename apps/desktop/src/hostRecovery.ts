@@ -10,6 +10,8 @@
  * the person confirms it in a separate native dialog.
  */
 
+import { startupTriageHint } from "./startupFailureCopy";
+
 export type HostStoreRecovery = "store-damaged" | "removal-unfinished";
 
 export interface HostStartupRefusal {
@@ -264,8 +266,10 @@ export function renderHostRecoveryDocument(
     readonly busy?: boolean;
     readonly outcome?: HostRecoveryOutcome;
     readonly commandName?: "octant" | "octant-nightly";
+    readonly platform?: NodeJS.Platform;
   } = {},
 ): string {
+  const hint = startupTriageHint(state.commandName, state.platform);
   const actions =
     state.busy === true
       ? `<p role="status">Working… This can take a minute on a large history.</p>`
@@ -291,6 +295,7 @@ p { margin: 0 0 12px; max-width: 520px; }
 .detail { color: GrayText; font-size: 12px; }
 .outcome.refused { color: #c0392b; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.actions + .detail { margin-top: 12px; }
 .button { padding: 5px 14px; border-radius: 6px; border: 1px solid ButtonBorder; background: ButtonFace; color: ButtonText; text-decoration: none; }
 .button.primary { background: AccentColor; color: AccentColorText; border-color: AccentColor; }
 .button:focus-visible { outline: 2px solid AccentColor; outline-offset: 2px; }
@@ -301,7 +306,7 @@ p { margin: 0 0 12px; max-width: 520px; }
 <p class="detail">${escapeHtml(screen.detail)}</p>
 ${outcome}
 <div class="actions">${actions}</div>
-${state.commandName === undefined ? "" : `<p class="detail">For a read-only brief, run <code>${state.commandName === "octant-nightly" ? "octant-nightly" : "octant"} diagnostics triage</code> in a terminal with the Octant CLI. Nothing is sent.</p>`}
+${hint ? `<p class="detail">${escapeHtml(hint)}</p>` : ""}
 </main></body></html>`;
 }
 

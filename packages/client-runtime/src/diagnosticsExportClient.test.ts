@@ -58,7 +58,7 @@ describe("createDiagnosticsExportClient", () => {
       host: { version: "0.1.2" },
     });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      options.baseUrl + "/api/diagnostics/bundle/preview?view=triage",
+      options.baseUrl + "/api/diagnostics/triage",
       expect.objectContaining({
         method: "GET",
         headers: expect.objectContaining({ "x-octant-window-capability": "capability" }),

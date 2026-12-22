@@ -4,17 +4,25 @@ import {
   type TriageBuild,
   type TriagePreview,
 } from "@octant/contracts/support-bundle";
+import { redactSecretsAndPrivateKeys } from "./secretShapedTextPolicy";
 import { sanitizeSupportBundleText, type SupportBundleCrashRecord } from "./supportBundlePolicy";
 
 export const DIAGNOSTIC_SECTIONS = ["builds", "system", "providers", "crashes"] as const;
 export type DiagnosticSection = (typeof DIAGNOSTIC_SECTIONS)[number];
 export type DiagnosticFacts = Readonly<Record<DiagnosticSection, string>>;
 
-export function diagnosticBuild(version: string | undefined, stamp?: TriageBuild): TriageBuild {
+export function diagnosticBuild(
+  version: string | undefined,
+  stamp?: TriageBuild,
+  options?: { readonly allowSourceOnly: boolean },
+): TriageBuild {
   if (!version || sanitizeSupportBundleText(version, []) !== version) return {};
   const reported = decodeTriageBuild({ version });
   if (reported._tag === "None") return {};
-  if (stamp?.version === version && stamp.commit !== undefined) {
+  if (
+    stamp?.commit !== undefined &&
+    (stamp.version === version || (options?.allowSourceOnly && stamp.version === undefined))
+  ) {
     const verified = decodeTriageBuild({ version, commit: stamp.commit });
     if (verified._tag === "Some") return verified.value;
   }
@@ -88,7 +96,7 @@ export const DIAGNOSTIC_PROBLEM =
 
 export function sanitizeDiagnosticDraft(text: string): string {
   // Sweep the whole draft so a key split over several lines cannot survive.
-  return sanitizeSupportBundleText(text, []);
+  return redactSecretsAndPrivateKeys(sanitizeSupportBundleText(text, []));
 }
 
 export function diagnosticBrief(

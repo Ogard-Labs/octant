@@ -80,12 +80,7 @@ export function createDiagnosticsExportClient(
   return {
     async readTriagePreview() {
       const unavailable = "Troubleshooting information is unavailable.";
-      const answer = await bundleRequest(
-        "/api/diagnostics/bundle/preview?view=triage",
-        "GET",
-        undefined,
-        unavailable,
-      );
+      const answer = await bundleRequest("/api/diagnostics/triage", "GET", undefined, unavailable);
       if (answer.status !== 200) throw new DiagnosticsExportClientError(unavailable);
       try {
         return decodeTriagePreview(answer.body);

@@ -41,11 +41,11 @@ async function readTriage(
     try {
       const response = await session.send({
         method: "GET",
-        path: "/api/diagnostics/bundle/preview?view=triage",
+        path: "/api/diagnostics/triage",
       });
       if (response.status === 200) return decodeTriagePreview(response.body);
     } catch {
-      // An older host returns a bundle list. Never print that list or a raw refusal.
+      // Never print raw refusals or unexpected replies, or request a broader preview.
     } finally {
       await session.close();
     }

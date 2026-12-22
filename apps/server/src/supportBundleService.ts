@@ -341,7 +341,7 @@ export async function previewDiagnosticTriage(
   const enabled = attempt(() => readProviders(sources)?.enabled);
   const records = await sources.readCrashRecords?.().catch(() => undefined);
   return {
-    host: diagnosticBuild(sources.octantVersion, stamp),
+    host: diagnosticBuild(sources.octantVersion, stamp, { allowSourceOnly: true }),
     ...diagnosticSystem(process.platform, process.arch),
     ...(enabled === undefined
       ? {}
@@ -355,7 +355,8 @@ export async function previewDiagnosticTriage(
             unknown: enabled.filter((provider) => provider.readiness === "unknown").length,
           },
         }),
-    ...(records === undefined ? {} : { crashes: diagnosticCrashes(records) }),
+    // The reader also returns an empty list for missing or unreadable records.
+    ...(!records?.length ? {} : { crashes: diagnosticCrashes(records) }),
   };
 }
 

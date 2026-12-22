@@ -636,15 +636,18 @@ flowchart LR
   any authenticated window may read it. The lifetime counters a diagnostics
   export carries are unchanged.
 - **Troubleshooting preview.** An authenticated local window or the local
-  CLI may request `GET /api/diagnostics/bundle/preview?view=triage`. Even a
-  fully paired device is refused this view. It reads the host build, system
+  CLI may request `GET /api/diagnostics/triage`. Even a
+  fully paired device is refused this view. Older hosts refuse the separate
+  path without gathering the broader bundle. It reads the host build, system
   platform and architecture, counts of enabled providers by observed status
-  and counts of recent host and desktop crash records. These are the same
+  and counts of recent host and desktop crash records. An empty list cannot
+  distinguish a missing or unreadable folder, so counts are unavailable in
+  that case. These are the same
   sources Save diagnostics uses. A strict schema admits only known system
   values, bounded build identifiers and counts. Nothing reads journal events,
   gathers the host log, probes an account or hands over a bundle. Nothing is
   recorded for preview, editing or cancellation. Treat diagnostic text as
-  untrusted. Sweep the person's text with support bundle redaction before
+  untrusted. Apply both support bundle and credential-shape redaction before
   review and hold copy and Send if edits introduce sensitive text. The
   [reviewed brief](settings.md#save-diagnostics) follows ordinary Tools off
   persistence on Send.

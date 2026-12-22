@@ -11296,6 +11296,7 @@ function LaunchedShell(
       readonly title: string;
       readonly onRefuse: (message: string | undefined) => void;
       readonly onCreated: () => void;
+      readonly reviewed?: { readonly digest: string | undefined; readonly changed: () => void };
     },
   ): Promise<boolean> {
     if (!toolsOffStart || !resolveDraftProviderSelection(textOnlyGroups, selection)) return false;
@@ -11333,6 +11334,12 @@ function LaunchedShell(
         return false;
       }
       const { thread } = created;
+      // The account can be reconfigured in another window during review. Do
+      // not put the draft in a thread pinned to a different destination.
+      if (draft.reviewed && thread.toolsOffEndpointDigest !== draft.reviewed.digest) {
+        draft.reviewed.changed();
+        return false;
+      }
       draft.onCreated();
       // After durable creation a retry belongs to this thread. Never retry
       // through the ordinary turn, attachment or provider selection paths.
@@ -13791,8 +13798,9 @@ function LaunchedShell(
               bridge={props.hostBridge}
               groups={toolsOffStart?.groups ?? []}
               onClose={() => setTroubleshooting(false)}
-              onSend={(prompt, selection) =>
+              onSend={(prompt, selection, reviewed) =>
                 createToolsOffConversation(prompt, selection, {
+                  reviewed,
                   title: "Troubleshoot Octant",
                   onRefuse: () => {},
                   onCreated: () => controller.closeSettings(),
