@@ -807,8 +807,16 @@ in a Feature spec Canvas. Show the exact version and head sequence, task IDs,
 dependencies, assignments and parallelism. Today's task Start opens a draft.
 **Run tasks** would snapshot the reviewed version under its owning Code thread.
 Validate the full graph before starting. Reject stale heads, duplicate IDs
-or edges, missing references and cycles. Limit execution to 20 tasks and
-eight dependencies per task. Canvas itself accepts 256 and 16 respectively.
+or edges, missing references and cycles.
+
+One **Run tasks** approval covers at most 20 tasks and eight dependencies
+per task, even with Strict off. This bounds how many paid worker starts and
+how many upstream results per task the person can authorize in one action.
+Reducing concurrency alone would still let the entire queue start over time.
+Canvas can store and edit 256 tasks with 16 dependencies each. If a plan
+exceeds either execution limit, identify the excess before starting any
+worker. Keep the plan intact and ask the person to review a smaller plan.
+Never split it into automatically approved batches.
 
 Today only the thread's agent starts helpers. Propose a host adapter restricted
 to those approved tasks through [`admitAgentRunControlRequest`](../../apps/server/src/agentRun/agentRunControlAdmission.ts),
