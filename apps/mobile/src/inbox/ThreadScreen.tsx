@@ -215,7 +215,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 
 // Shown while the host is unreachable, whether the app's connection or the
 // chat event stream noticed first.
-const RECONNECTING_COPY = "Reconnecting to the host…";
+const RECONNECTING_COPY = "Reconnecting…";
 const OUTPUT_LIMIT_CONTINUE_DRAFT = "Continue from where you left off.";
 
 /** Allows a surrounding split host to render the thread's inspector in its own column. */
@@ -2185,6 +2185,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
+        connection: { paddingBottom: mobileSpacing.xs, paddingHorizontal: mobileSpacing.md },
         pendingWrap: {
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
@@ -2709,38 +2710,39 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </KeyboardRoom>
       </View>
     ) : null;
-  const notices = (
-    <View style={styles.composerColumn}>
-      {/* Outside the transcript, which opens at its newest turn. */}
-      {!unavailable && saved.shown !== undefined && saved.savedAt !== undefined ? (
-        <Text
-          style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
-          testID="mobile-thread-saved-page"
-        >
-          {toolsOff
-            ? `Saved ${relativeTimeLabel(saved.savedAt)}.`
-            : MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
-        </Text>
-      ) : null}
-      {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting || liveReadsFailing ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={styles.connectionStatus}
-          testID="mobile-thread-connection-status"
-        >
-          {RECONNECTING_COPY}
-        </Text>
-      ) : connectionStatus.kind === "offline" ? (
+  const savedWhen =
+    !unavailable && saved.shown !== undefined && saved.savedAt !== undefined
+      ? relativeTimeLabel(saved.savedAt)
+      : undefined;
+  const connecting =
+    connectionStatus.kind === "waiting-to-retry" || chat.reconnecting || liveReadsFailing
+      ? RECONNECTING_COPY
+      : connectionStatus.kind === "offline"
+        ? "Waiting for the network…"
+        : undefined;
+  // One line for a computer that is away, outside the transcript, which opens at
+  // its newest turn: what the phone is doing about it, then how old the page is.
+  const notices =
+    connecting === undefined && savedWhen === undefined ? null : (
+      <View style={[styles.composerColumn, styles.connection]}>
         <Text
           accessibilityLiveRegion="polite"
           style={styles.connectionStatus}
           testID="mobile-thread-connection-status"
         >
-          Waiting for the network.
+          {connecting}
+          {savedWhen === undefined ? null : (
+            <Text testID="mobile-thread-saved-page">
+              {toolsOff
+                ? `${connecting === undefined ? "" : " "}Saved ${savedWhen}.`
+                : connecting === undefined
+                  ? MOBILE_COPY.savedPage(savedWhen)
+                  : ` Saved ${savedWhen}, read-only.`}
+            </Text>
+          )}
         </Text>
-      ) : null}
-    </View>
-  );
+      </View>
+    );
 
   // Keep the same keyed list when the live read adds the composer and
   // action cards. Remounting it would discard the restored scroll offset.

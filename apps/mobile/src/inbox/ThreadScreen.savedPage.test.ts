@@ -24,6 +24,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
       context: {
         current: undefined as unknown,
         standing: undefined as RemoteSessionStanding | undefined,
+        supervisor: undefined as object | undefined,
         shortcuts: {} as ThreadShortcutActions,
         recent: undefined as ReturnType<typeof recentThreadTestSession> | undefined,
         chatTail: vi.fn(),
@@ -283,7 +284,7 @@ function session(
       },
     ],
     health: [{ hostId, kind: health }],
-    hub: { supervisorForOrigin: () => undefined },
+    hub: { supervisorForOrigin: () => context.supervisor },
     fullAccessWarnings: {},
     transportForHost: () => transport,
   };
@@ -341,6 +342,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   context.recent = undefined;
   context.standing = undefined;
+  context.supervisor = undefined;
   context.chatTail.mockReset();
   context.noteToolsOff.mockReset();
   cachedFiles.clear();
@@ -455,6 +457,19 @@ it("shows the last read transcript page read-only when the computer cannot be re
     const turnActionsFor = last?.turnActionsFor;
     expect(typeof turnActionsFor === "function" ? turnActionsFor() : undefined).toEqual([]);
     expect(last?.onOpenReview).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("says in one line that it is reconnecting and how old the page is", async () => {
+  keepWorkPage();
+  const status = { kind: "waiting-to-retry", attempts: 1 };
+  context.supervisor = { subscribe: () => () => undefined, status: () => status, wake: () => {} };
+  const { node, root } = await openScreen(undefined);
+  try {
+    const line = node.querySelector('[data-testid="mobile-thread-connection-status"]');
+    expect(line?.textContent).toMatch(/^Reconnecting… Saved .+, read-only\.$/);
   } finally {
     act(() => root.unmount());
   }
