@@ -158,7 +158,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       onPrimary: "#ffffff",
       secondary: "#1e40af",
       success: "#3f6212",
-      warning: "#8a5d06",
+      warning: "#846807",
       danger: "#9f1239",
       chart: ["#9a3412", "#1e40af", "#3f6212", "#6b21a8", "#b8579c", "#0f766e"],
     },
@@ -265,7 +265,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
       success: "#356b30",
       warning: "#8a5d06",
       danger: "#a8322d",
-      chart: ["#a84a22", "#3d6b5a", "#118c8c", "#6b4fa0", "#2f6f8f", "#a3517e"],
+      chart: ["#a84a22", "#3d6b5a", "#118c8c", "#6b4fa0", "#2f6f8f", "#7f3a62"],
     },
     {
       background: "#1a1512",

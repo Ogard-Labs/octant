@@ -1470,7 +1470,7 @@ const BRAND_DARK_BASE_COLORS: ReadonlyArray<readonly [string, string]> = [
   ["--oct-danger-soft", "color-mix(in srgb, var(--oct-danger) 18%, var(--oct-bg))"],
   ["--oct-series-1", "var(--oct-accent)"],
   ["--oct-series-2", "#2dd4bf"],
-  ["--oct-series-3", "#d946ef"],
+  ["--oct-series-3", "#c026d3"],
   ["--oct-series-4", "#a78bfa"],
   ["--oct-series-5", "#f472b6"],
   ["--oct-series-6", "#a1a1aa"],

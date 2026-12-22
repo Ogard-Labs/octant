@@ -564,7 +564,7 @@ exactly as brands did before looks.
   base a look starts from to the same, so a series never reads as a warning
   (maintainer decision, 2026-12-22). A warning tone can sit just outside the
   band, which is why the distance is checked as well. Editorial's light
-  warning tone moved to `#8a5d06` for this, off its rust first series.
+  warning tone moved to `#846807` for this, off its rust first series.
   `checkCanvasLook` leaves the rule out, so a look or design system of a
   person's own may still draw a series in amber.
 - **Wearing a look.** **Look…** in a Canvas's More menu lists the six looks,
