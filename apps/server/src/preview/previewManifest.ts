@@ -163,7 +163,7 @@ function fidelityFor(
       return {
         level: "limited",
         notice:
-          "Structural text view. Complex layout, fonts, fields, comments, and tracked changes may require external handoff.",
+          "Text and basic structure only. Numbering and layout may differ. Images, fields, comments and tracked changes may be omitted.",
       };
     case "slides":
       return {

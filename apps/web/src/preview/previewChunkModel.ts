@@ -31,11 +31,38 @@ export interface WorkbookViewModel {
   }>;
 }
 
-/**
- * Accumulated document view model: paragraph text blocks in order.
- */
+interface DocumentParagraph {
+  readonly index: number;
+  readonly text: string;
+}
+
+interface DocumentList {
+  readonly kind: "list";
+  readonly index: number;
+  readonly ordered: boolean;
+  readonly id: number;
+  readonly level: number;
+  readonly items: Array<DocumentParagraph & { readonly children: DocumentList[] }>;
+}
+
+interface DocumentTable {
+  readonly kind: "table";
+  readonly index: number;
+  readonly table: number;
+  readonly rows: Array<{
+    readonly row: number;
+    readonly header: boolean;
+    readonly cells: Array<{ readonly column: number; readonly paragraphs: DocumentParagraph[] }>;
+  }>;
+}
+
 export interface DocumentViewModel {
-  readonly blocks: ReadonlyArray<string>;
+  readonly paragraphCount: number;
+  readonly blocks: ReadonlyArray<
+    | (DocumentParagraph & { readonly kind: "paragraph"; readonly level?: number })
+    | DocumentList
+    | DocumentTable
+  >;
 }
 
 /**
@@ -124,23 +151,65 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
   return { worksheets: ordered };
 }
 
-/**
- * Build a document view model by indexing paragraph blocks on the
- * `blockIndex` descriptor.
- */
+// Group adjacent paragraphs after ordering all batches. Never allocate
+// padding from a supplied block, table, row, column or indentation number.
 export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): DocumentViewModel {
-  const blocks = new Map<number, string>();
-  let maxIndex = -1;
+  const paragraphs = new Map<number, Extract<PreviewChunk["payload"], { kind: "document" }>>();
   for (const chunk of chunks) {
     if (chunk.payload.kind !== "document") continue;
     if (chunk.descriptor.kind !== "document") continue;
-    const index = chunk.descriptor.blockIndex;
-    blocks.set(index, chunk.payload.text);
-    if (index > maxIndex) maxIndex = index;
+    paragraphs.set(chunk.descriptor.blockIndex, chunk.payload);
   }
-  const ordered: string[] = [];
-  for (let i = 0; i <= maxIndex; i += 1) ordered.push(blocks.get(i) ?? "");
-  return { blocks: ordered };
+  const blocks: DocumentViewModel["blocks"][number][] = [];
+  const lists: DocumentList[] = [];
+  for (const [index, { text, structure }] of [...paragraphs].sort(([a], [b]) => a - b)) {
+    if (structure?.kind === "list") {
+      const { level, id, ordered } = structure;
+      while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();
+      let list = lists.at(-1);
+      if (list?.level === level && (list.id !== id || list.ordered !== ordered)) {
+        lists.pop();
+        list = undefined;
+      }
+      if (list?.level !== level) {
+        const parent = lists.at(-1)?.items.at(-1);
+        list = { kind: "list", index, id, level, ordered, items: [] };
+        if (parent) parent.children.push(list);
+        else blocks.push(list);
+        lists.push(list);
+      }
+      list.items.push({ index, text, children: [] });
+      continue;
+    }
+    lists.length = 0;
+    if (structure?.kind === "cell") {
+      const { table, row, column, header } = structure;
+      let group = blocks.at(-1);
+      if (group?.kind !== "table" || group.table !== table) {
+        group = { kind: "table", index, table, rows: [] };
+        blocks.push(group);
+      }
+      let line = group.rows.at(-1);
+      if (line?.row !== row) {
+        line = { row, header, cells: [] };
+        group.rows.push(line);
+      }
+      let cell = line.cells.at(-1);
+      if (cell?.column !== column) {
+        cell = { column, paragraphs: [] };
+        line.cells.push(cell);
+      }
+      cell.paragraphs.push({ index, text });
+      continue;
+    }
+    blocks.push({
+      kind: "paragraph",
+      index,
+      text,
+      ...(structure ? { level: structure.level } : {}),
+    });
+  }
+  return { blocks, paragraphCount: paragraphs.size };
 }
 
 /**

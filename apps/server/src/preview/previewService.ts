@@ -864,6 +864,7 @@ export class PreviewService {
         this.#storeCachedParse(cacheKey, { kind: "document", parsed });
       }
       return produceDocumentChunks({
+        includeStructure: input.localDocument,
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,

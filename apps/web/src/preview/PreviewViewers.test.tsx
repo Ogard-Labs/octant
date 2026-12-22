@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { PdfViewer } from "./PdfViewer";
@@ -468,6 +468,53 @@ describe("WorkbookViewer", () => {
 });
 
 describe("DocumentViewer", () => {
+  it("renders Word headings, nested lists and table headers in reading order with keyboard access", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "document", displayName: "report.docx" });
+    const items = [
+      ["Annual review", { kind: "heading", level: 2 }],
+      ["Check dates", { kind: "list", id: 7, level: 0, ordered: true }],
+      ["June", { kind: "list", id: 7, level: 1, ordered: false }],
+      ["Check totals", { kind: "list", id: 7, level: 0, ordered: true }],
+      ["Month", { kind: "cell", table: 1, row: 1, column: 1, header: true }],
+      ["Total", { kind: "cell", table: 1, row: 1, column: 2, header: true }],
+      ["June", { kind: "cell", table: 1, row: 2, column: 1, header: false }],
+      ["Final", { kind: "cell", table: 1, row: 2, column: 1, header: false }],
+      ["42", { kind: "cell", table: 1, row: 2, column: 2, header: false }],
+      ["<img src='untrusted'>", undefined],
+    ] as const;
+    const chunks = items.map(([text, structure], blockIndex) =>
+      buildChunk({
+        kind: "document",
+        sequence: blockIndex,
+        descriptor: { kind: "document", blockIndex },
+        payload: { kind: "document", text, ...(structure ? { structure } : {}) },
+      }),
+    );
+    render(<DocumentViewer manifest={manifest} chunks={chunks.reverse()} />);
+    const article = screen.getByRole("article");
+    expect(within(article).getByRole("heading", { name: "Annual review", level: 2 })).toBeVisible();
+    const [ordered, unordered] = within(article).getAllByRole("list");
+    expect(ordered?.tagName).toBe("OL");
+    expect(ordered?.children).toHaveLength(2);
+    expect(unordered?.tagName).toBe("UL");
+    expect(unordered?.parentElement).toBe(ordered?.firstElementChild);
+    expect(within(article).getAllByRole("listitem")).toHaveLength(3);
+    const table = screen.getByRole("table", { name: "Table 1" });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByRole("columnheader", { name: "Total" })).toHaveAttribute(
+      "scope",
+      "col",
+    );
+    expect(within(table).getByRole("cell", { name: "June Final" }).children).toHaveLength(2);
+    expect(within(table).getByRole("cell", { name: "42" })).toBeVisible();
+    expect(article.lastElementChild).toHaveTextContent("<img src='untrusted'>");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Limited-fidelity preview.");
+    await user.tab();
+    expect(screen.getByRole("region", { name: "Table 1 contents" })).toHaveFocus();
+  });
+
   it("renders paragraph blocks in document order", () => {
     const manifest = buildManifest({
       kind: "document",

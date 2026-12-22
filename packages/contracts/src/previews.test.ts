@@ -175,6 +175,26 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(chunk)).toEqual(chunk);
   });
 
+  it("accepts plain or structured Word paragraphs and rejects invalid levels and cell coordinates", () => {
+    const paragraph = (structure?: object) => ({
+      ...chunk,
+      kind: "document",
+      descriptor: { kind: "document", blockIndex: 0 },
+      payload: { kind: "document", text: "Summary", ...(structure ? { structure } : {}) },
+    });
+    expect(decodePreviewChunk(paragraph())).toEqual(paragraph());
+    const heading = paragraph({ kind: "heading", level: 2 });
+    expect(decodePreviewChunk(heading)).toEqual(heading);
+    expect(() => decodePreviewChunk(paragraph({ kind: "heading", level: 10 }))).toThrow();
+    expect(() =>
+      decodePreviewChunk(paragraph({ kind: "list", id: 2, level: 9, ordered: false })),
+    ).toThrow();
+    expect(() =>
+      decodePreviewChunk(paragraph({ kind: "cell", table: 1, row: 0, column: 1, header: true })),
+    ).toThrow();
+    expect(() => decodePreviewChunk(paragraph({ kind: "html", html: "<b>Summary</b>" }))).toThrow();
+  });
+
   it("accepts a tab delimiter in a table payload", () => {
     const tableChunk = {
       ...chunk,

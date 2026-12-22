@@ -3,11 +3,13 @@ import { posix } from "node:path";
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const namespaces = new Map([
   ["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "x"],
+  ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "w"],
   ["http://schemas.openxmlformats.org/presentationml/2006/main", "p"],
   ["http://schemas.openxmlformats.org/drawingml/2006/main", "a"],
   ["http://schemas.openxmlformats.org/officeDocument/2006/relationships", "r"],
   ["http://schemas.openxmlformats.org/package/2006/relationships", "pkg"],
   ["http://purl.oclc.org/ooxml/spreadsheetml/main", "x"],
+  ["http://purl.oclc.org/ooxml/wordprocessingml/main", "w"],
   ["http://purl.oclc.org/ooxml/presentationml/main", "p"],
   ["http://purl.oclc.org/ooxml/drawingml/main", "a"],
   ["http://purl.oclc.org/ooxml/officeDocument/relationships", "r"],
@@ -117,17 +119,24 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
       const prefix = split < 0 ? "" : raw.slice(0, split);
       const name = (prefixes.get(prefix) ?? "?") + ":" + raw.slice(split + 1);
       if (!parent && name !== root) invalid();
-      // The relationship ID is namespace-qualified, unlike ordinary attributes.
-      let relationshipId: string | undefined;
+      // Normalize qualified attributes only after resolving declarations on
+      // this element. A publisher can choose any prefix for Word or relationships.
+      let qualified: Map<string, string> | undefined;
       for (const [key, value] of attrs) {
-        if (!key.includes(":")) continue;
+        const colon = key.indexOf(":");
+        if (colon < 0) continue;
         attrs.delete(key);
-        if (key.endsWith(":id") && prefixes.get(key.slice(0, -3)) === "r") {
-          if (relationshipId !== undefined) invalid();
-          relationshipId = value;
-        }
+        const family = prefixes.get(key.slice(0, colon));
+        const local = key.slice(colon + 1);
+        if (family !== "w" && !(family === "r" && local === "id")) continue;
+        const canonical = family + ":" + local;
+        qualified ??= new Map();
+        if (qualified.has(canonical)) invalid();
+        qualified.set(canonical, value);
       }
-      if (relationshipId !== undefined) attrs.set("r:id", relationshipId);
+      if (qualified) {
+        for (const [key, value] of qualified) attrs.set(key, value);
+      }
       visitor.open?.(name, attrs, parent?.name);
       if (terminator[1]) visitor.close?.(name, "", parent?.name);
       else stack.push({ raw, name, prefixes, text: "" });
@@ -140,14 +149,18 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
 export function officeRelationships(
   entries: ReadonlyMap<string, Uint8Array>,
   part: string,
-  kind: "slide" | "worksheet" | "notesSlide",
+  kind: "slide" | "worksheet" | "notesSlide" | "numbering",
 ): ReadonlyMap<string, string> {
   const dir = posix.dirname(part);
   const data = entries.get(dir + "/_rels/" + posix.basename(part) + ".rels");
   const paths = new Map<string, string>();
   if (!data) return paths;
-  const folder =
-    kind === "worksheet" ? "xl/worksheets/" : kind === "slide" ? "ppt/slides/" : "ppt/notesSlides/";
+  const folder = {
+    numbering: "word/",
+    worksheet: "xl/worksheets/",
+    slide: "ppt/slides/",
+    notesSlide: "ppt/notesSlides/",
+  }[kind];
   visitOfficeXml(data, "pkg:Relationships", {
     open(name, attrs, parent) {
       if (name !== "pkg:Relationship" || parent !== "pkg:Relationships") return;

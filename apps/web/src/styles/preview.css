@@ -271,17 +271,51 @@
   max-width: 720px;
   margin: 0 auto;
   color: var(--oct-fg);
+  overflow-wrap: anywhere;
 }
 
-.preview-document__block {
+.preview-document > * {
   margin: 0 0 var(--oct-space-3);
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
-.preview-document__block--empty {
-  min-height: 12px;
-  color: var(--oct-muted);
+.preview-document :is(p, li, h1, h2, h3, h4, h5, h6, [role="heading"]) {
+  white-space: pre-wrap;
+}
+
+.preview-document :where(h1, h2, h3, h4, h5, h6, [role="heading"]) {
+  font-weight: var(--oct-weight-strong);
+  font-size: var(--oct-text-base);
+  line-height: var(--oct-leading-snug);
+}
+
+.preview-document h1 {
+  font-size: var(--oct-text-xl);
+}
+
+.preview-document h2 {
+  font-size: var(--oct-text-lg);
+}
+
+.preview-document :is(ol, ul) {
+  padding-inline-start: var(--oct-space-6);
+}
+
+.preview-document li > :is(ol, ul),
+.preview-document .ds-table p {
+  margin: 0;
+}
+
+.preview-document .ds-table {
+  min-width: 100%;
+}
+
+.preview-document :is(th, td) {
+  min-width: 9ch;
+  vertical-align: top;
+}
+
+.preview-document .ds-table p + p {
+  margin-top: var(--oct-space-2);
 }
 
 /* Slides viewer */
@@ -367,8 +401,7 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
   .preview-viewer__title {
     max-width: 20ch;
   }
-  .preview-pdf__page,
-  .preview-document {
+  .preview-pdf__page {
     max-width: 100%;
     padding: var(--oct-space-4);
   }
