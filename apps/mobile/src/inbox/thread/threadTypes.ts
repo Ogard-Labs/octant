@@ -1,4 +1,6 @@
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import type { KeptPairing } from "../keptThreads";
+import type { RecentThreadViews } from "./recentThreadViews";
 import type { SelectedThreadGuard } from "./selectedThreadGuard";
 
 /** The part of the selected row the thread hooks key their work on. */
@@ -10,6 +12,7 @@ export interface ThreadTarget {
 }
 
 export interface ThreadUi {
+  readonly onReadRefused?: (message: string) => void;
   readonly setBusy: (busy: boolean) => void;
   readonly setError: (message: string | undefined) => void;
 }
@@ -20,6 +23,13 @@ export interface MutationGate {
 }
 
 export interface ThreadHookInput {
+  readonly recent?:
+    | {
+        readonly pairing: KeptPairing;
+        readonly views: RecentThreadViews;
+        readonly unreachable?: boolean;
+      }
+    | undefined;
   readonly transport: MobileRemoteTransport | undefined;
   /** Undefined when nothing is selected or the selected thread is another mode. */
   readonly target: ThreadTarget | undefined;

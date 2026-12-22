@@ -3,12 +3,15 @@ import { contrastRatio } from "@octant/theme";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
 import { ThemeProvider } from "../../design-system/theme";
 import { colorsForScheme } from "../../design-system/tokens";
 
 const { drawn } = vi.hoisted(() => ({
   drawn: [] as Array<{
     readonly markdown: string;
+    readonly selectable: boolean;
+    readonly enableBlockContextMenu: boolean;
     readonly onLinkPress: (event: { readonly url: string }) => void;
   }>,
 }));
@@ -101,5 +104,37 @@ it("opens a file a Code reply cites when its link is pressed, and leaves web lin
   act(() => drawn.at(-1)?.onLinkPress({ url: fileLink }));
   act(() => drawn.at(-1)?.onLinkPress({ url: "https://example.com" }));
   expect(opened).toEqual(["apps/web/src/App.tsx"]);
+  act(() => root.unmount());
+});
+
+it("withholds the native menu, text selection and links on a held reply", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const { MessageBlocks } = await import("./MessageBlocks.native");
+  const open = vi.fn();
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(
+          MessageActionsDisabledContext.Provider,
+          { value: true },
+          createElement(MessageBlocks, {
+            text: "Read `apps/web/src/App.tsx`",
+            tone: "assistant",
+            onOpenCitedFile: open,
+          }),
+        ),
+      ),
+    ),
+  );
+  const reply = drawn.at(-1);
+  expect(reply?.enableBlockContextMenu).toBe(false);
+  expect(reply?.selectable).toBe(false);
+  const link = /\]\((#octant-file-[0-9a-f]+)\)/.exec(reply?.markdown ?? "")?.[1];
+  expect(link).toBeDefined();
+  act(() => reply?.onLinkPress({ url: link ?? "" }));
+  expect(open).not.toHaveBeenCalled();
   act(() => root.unmount());
 });

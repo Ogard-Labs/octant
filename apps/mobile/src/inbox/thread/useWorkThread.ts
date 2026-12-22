@@ -11,6 +11,7 @@ import { parkedStopReleased } from "@octant/domain";
 import type { LoadEarlierState } from "./LoadEarlier";
 import { runLoad, runMutation } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
+import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { workFollowUpTarget } from "./workFollowUpTarget";
 import { joinNewestWorkTurns, prependWorkTurns, type WorkTurnRun } from "./workTurnRun";
@@ -47,13 +48,25 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "work";
-  const [thread, setThread] = useState<WorkThread | undefined>();
+  const [record, setRecord] = useState<{
+    readonly identity: string;
+    readonly thread: WorkThread;
+  }>();
+  const [loadedRun, setRun] = useState<WorkTurnRun | undefined>();
+  const liveThread = record?.identity === identity ? record?.thread : undefined;
+  const liveRun = liveThread && loadedRun;
+  const recent = useRecentThread(
+    input,
+    liveThread && liveRun && { mode: "work", thread: liveThread, run: liveRun },
+  );
+  const held = recent?.mode === "work" ? recent : undefined;
+  const thread = liveThread ?? held?.thread;
+  const run = liveRun ?? held?.run;
   const threadRef = useRef<WorkThread | undefined>(undefined);
   threadRef.current = thread;
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
   const lastActivitySignatureRef = useRef<string | undefined>(undefined);
-  const [run, setRun] = useState<WorkTurnRun | undefined>();
   const runRef = useRef(run);
   runRef.current = run;
   const turns = run?.turns;
@@ -62,12 +75,12 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const attachments = useThreadAttachments("work", input);
 
   useEffect(() => {
-    threadRef.current = undefined;
+    threadRef.current = held?.thread;
     lastMetadataReadAtRef.current = 0;
     lastTurnsSignatureRef.current = undefined;
     lastActivitySignatureRef.current = undefined;
-    runRef.current = undefined;
-    setThread(undefined);
+    runRef.current = held?.run;
+    setRecord(undefined);
     setRun(undefined);
     setEarlier("idle");
     setToolsChanged(false);
@@ -119,7 +132,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
           lastTurnsSignatureRef.current = signature;
           if (loaded !== undefined) {
             lastMetadataReadAtRef.current = Date.now();
-            setThread(loaded);
+            setRecord({ identity, thread: loaded });
           }
           const joined = joinNewestWorkTurns(runRef.current, transcript);
           runRef.current = joined;
@@ -133,7 +146,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
           lastMetadataReadAtRef.current = 0;
           lastTurnsSignatureRef.current = undefined;
           lastActivitySignatureRef.current = undefined;
-          setThread(undefined);
+          setRecord(undefined);
           runRef.current = undefined;
           setRun(undefined);
         },
@@ -152,6 +165,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
     }
+    if (held) return;
     const followUp = workFollowUpTarget(thread, threadId);
     if (followUp.status === "not-loaded") {
       ui.setError(followUp.message);
@@ -245,7 +259,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     undefined,
   );
   useEffect(() => {
-    if (focusTurnId === undefined || run === undefined || !run.hasEarlier) return;
+    if (held || focusTurnId === undefined || run === undefined || !run.hasEarlier) return;
     if (earlier !== "idle") return;
     if (run.turns.some((turn) => String(turn.turnId) === focusTurnId)) {
       focusPagedAtRef.current = undefined;
@@ -256,25 +270,28 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     if (pagedAt !== undefined && pagedAt.key === key && run.turns.length <= pagedAt.held) return;
     focusPagedAtRef.current = { key, held: run.turns.length };
     void loadEarlierRef.current();
-  }, [earlier, focusTurnId, run, threadId]);
+  }, [earlier, focusTurnId, held, run, threadId]);
 
   return {
     thread,
+    fromMemory: held !== undefined,
     turns,
     hasEarlier: run?.hasEarlier === true,
     earlier,
     loadEarlier,
     toolsChanged,
-    live: (turns ?? []).some(
-      (turn) =>
-        turn.status === "accepted" ||
-        turn.status === "running" ||
-        (turn.status === "waiting" &&
-          !(
-            turn.failure?.usageLimit !== undefined &&
-            parkedStopReleased(thread ?? {}, String(turn.turnId))
-          )),
-    ),
+    live:
+      !held &&
+      (turns ?? []).some(
+        (turn) =>
+          turn.status === "accepted" ||
+          turn.status === "running" ||
+          (turn.status === "waiting" &&
+            !(
+              turn.failure?.usageLimit !== undefined &&
+              parkedStopReleased(thread ?? {}, String(turn.turnId))
+            )),
+      ),
     refresh,
     sendFollowUp,
     pendingAttachments: attachments.pending,

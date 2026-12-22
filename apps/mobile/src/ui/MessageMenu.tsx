@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import type { MessageActionItem } from "./MessageActions";
 
 export interface MessageMenuProps {
@@ -14,6 +14,7 @@ export interface MessageMenuProps {
 
 /** Where the system has no menu for a message, a long press shows its row of actions. */
 export function MessageMenu(props: MessageMenuProps) {
+  if (props.actions.length === 0) return <View style={props.style}>{props.children}</View>;
   return (
     <Pressable accessible={false} onLongPress={props.onReveal} style={props.style}>
       {props.children}

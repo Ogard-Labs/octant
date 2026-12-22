@@ -92,7 +92,12 @@ export async function runLoad<T>(input: {
     input.onLoaded(result.value);
     return "loaded";
   }
-  if (input.quiet) return "failed";
+  if (input.quiet) {
+    // A definite refusal takes a view shown from memory off the screen.
+    if (result.cause instanceof MobileInboxFailure && result.cause.category === "rejected")
+      input.ui.onReadRefused?.(result.cause.message);
+    return "failed";
+  }
   input.onFailed();
   input.ui.setError(failureMessage(result.cause, input.failure));
   return "failed";

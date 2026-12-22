@@ -12,6 +12,7 @@ interface ReadingInput {
   readonly earlier: { readonly state: LoadEarlierState; readonly onLoad: () => void } | undefined;
   readonly visible: boolean;
   readonly live: boolean;
+  readonly held: boolean;
   readonly focused: boolean;
 }
 
@@ -23,6 +24,7 @@ export function useThreadReading(input: ReadingInput) {
     pending: positions.restoring(),
     before: positions.latest(thread),
     place: positions.read(thread),
+    previewed: false,
     restored: false,
     changes: [] as ReadonlyArray<MarkedRow>,
     dismissed: focused,
@@ -59,7 +61,10 @@ export function useThreadReading(input: ReadingInput) {
     };
   }, [pending, positions, thread]);
   const returning = !focused && !dismissed && (place !== undefined || before !== undefined);
-  const restoring = !pending && returning && !restored && live;
+  // Held rows may place the reader, but only a live page can establish
+  // what changed, request missing pages or advance the reading position.
+  const preview = input.held && !visit.previewed && place !== undefined && keys.has(place.rowKey);
+  const restoring = !pending && returning && !restored && (live || preview);
   const dismiss = useCallback(() => {
     setVisit((current) => (current.dismissed ? current : { ...current, dismissed: true }));
   }, []);
@@ -74,7 +79,7 @@ export function useThreadReading(input: ReadingInput) {
     if (!restoring || !visible || !list.current) return;
     const target = place?.rowKey ?? before?.key;
     const found = rows.find((row) => row.key === target);
-    if (!found && earlier !== undefined && (target !== undefined || before === null)) {
+    if (live && !found && earlier !== undefined && (target !== undefined || before === null)) {
       // Stop if the host sent an empty page, the read failed, or we have
       // passed the old window (a rewind can remove the saved row).
       const priorStart = place?.oldest ?? before?.oldest;
@@ -90,28 +95,44 @@ export function useThreadReading(input: ReadingInput) {
         return;
       }
     }
-    const newRows = changedRows(rows, before);
+    const newRows = live ? changedRows(rows, before) : [];
     if (found && (place !== undefined || newRows.length > 0)) {
       // At the previous end, put the old reply just above the new ones.
       // For a turn that finished in place, reveal its result from the start.
       const atOldEnd = place === undefined && newRows[0]?.key !== found.key;
-      void list.current.scrollToKey({
-        key: found.key,
-        viewPosition: atOldEnd ? 1 : 0,
-        viewOffset: place === undefined ? 0 : -place.offset,
-        animated: false,
-      });
+      if (!visit.previewed)
+        void list.current.scrollToKey({
+          key: found.key,
+          viewPosition: atOldEnd ? 1 : 0,
+          viewOffset: place === undefined ? 0 : -place.offset,
+          animated: false,
+        });
       setAwayFromEnd(true);
     } else {
-      positions.keep(thread, undefined);
+      if (live) positions.keep(thread, undefined);
       void list.current.scrollToEnd({ animated: false });
     }
     setVisit((current) => ({
       ...current,
-      restored: true,
+      previewed: !live,
+      restored: live,
       changes: newRows.map(({ key, mark }) => ({ key, ...(mark === undefined ? {} : { mark }) })),
     }));
-  }, [before, earlier, keys, list, oldest, place, positions, restoring, rows, thread, visible]);
+  }, [
+    before,
+    earlier,
+    keys,
+    list,
+    live,
+    oldest,
+    place,
+    positions,
+    restoring,
+    rows,
+    thread,
+    visible,
+    visit.previewed,
+  ]);
 
   // A hidden page and a search result have no say in how far the person
   // has read. While reading back, leave arriving turns for the next visit.

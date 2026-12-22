@@ -3,6 +3,7 @@ import { StyleSheet, View, type ViewProps } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
 import { radii, useTheme } from "../../design-system";
+import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
 import { MessageActions, type MessageActionItem } from "./MessageActions";
 import { MessageBlocks } from "./MessageBlocks";
 import { MessageMenu } from "./MessageMenu";
@@ -90,7 +91,8 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   // A message holding a code block or a link is not heard as one element, so
   // its actions are reached as the row's buttons while a screen reader runs.
   const screenReader = useScreenReaderRunning();
-  const actionRow = props.actionRow === true || revealed || screenReader;
+  const disabled = useContext(MessageActionsDisabledContext);
+  const actionRow = !disabled && (props.actionRow === true || revealed || screenReader);
   const heardAsOne = (text: string, actions: ReadonlyArray<MessageActionItem>) =>
     actions.length === 0 || holdsControls(text)
       ? {}
@@ -157,7 +159,9 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   );
 
   if (user) {
-    const actions = [copy, ...(props.extraActions ?? []), ...(props.turnActions ?? [])];
+    const actions = disabled
+      ? []
+      : [copy, ...(props.extraActions ?? []), ...(props.turnActions ?? [])];
     return (
       <View style={[styles.row, styles.rowUser]} testID={props.testID}>
         <MessageMenu
@@ -182,11 +186,13 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     );
   }
 
-  const actions = [
-    ...(research ? [] : [copy, ...(props.extraActions ?? [])]),
-    ...readAloudAction,
-    ...(props.turnActions ?? []),
-  ];
+  const actions = disabled
+    ? []
+    : [
+        ...(research ? [] : [copy, ...(props.extraActions ?? [])]),
+        ...readAloudAction,
+        ...(props.turnActions ?? []),
+      ];
   return (
     <View
       onLayout={props.onReplyLayout}
