@@ -155,11 +155,26 @@ describe("AgentRunProjection", () => {
   it("keeps queued and working children separate from waits on their own Work parent", () => {
     const projection = new AgentRunProjection();
     const parent = decodeWorkThreadId(ids.thread);
-    const run = baseRun();
+    const queued = baseRun();
+    const projectId = "77777777-7777-4777-8777-777777777777";
+    const run = decodeAgentRun({
+      ...queued,
+      routingReceipt: { ...queued.routingReceipt, mode: "work", projectId },
+      workspaceReceipt: {
+        kind: "work-root",
+        mode: "work",
+        projectId,
+        bindingRevisionId: "88888888-8888-4888-8888-888888888888",
+        canonicalRoot: "/work",
+      },
+    });
     projection.applyRequested(run);
-    projection.applyRequested(
-      baseRun({ id: ids.runB, requestId: ids.requestB, lifecycleStatus: "waiting" }),
-    );
+    projection.applyRequested({
+      ...run,
+      id: ids.runB,
+      requestId: ids.requestB,
+      lifecycleStatus: "waiting",
+    });
     expect(projection.childActivity(parent)).toEqual({ childActive: 1, childWaiting: 1 });
     expect(projection.childActivity(ids.threadOther)).toEqual({ childActive: 0, childWaiting: 0 });
 
