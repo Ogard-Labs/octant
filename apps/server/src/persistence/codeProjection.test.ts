@@ -670,36 +670,43 @@ describe("reconcileCodeRestart", () => {
     const { connection, journal } = openStore();
     try {
       appendFixture(journal);
-      const clone = (index: number, lifecycle: string, updatedAt: string) =>
+      const clone = (
+        index: number,
+        updatedAt: string,
+        quietUpdate?: { readonly at: string; readonly activityAt: string },
+      ) => {
+        const id = `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
         connection
           .prepare(
             `INSERT INTO code_thread_projection
                (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
                 aggregate_version, updated_at, last_sequence)
-             SELECT ?, project_id, checkout_id, ?, schema_version,
-                    json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.updatedAt', ?),
-                    aggregate_version, ?, last_sequence
+             SELECT ?, project_id, checkout_id, 'archived', schema_version,
+                    json_patch(thread_json, ?), aggregate_version, ?, last_sequence
              FROM code_thread_projection WHERE thread_id = ?`,
           )
           .run(
-            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-            lifecycle,
-            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-            lifecycle,
-            updatedAt,
+            id,
+            JSON.stringify({ id, lifecycle: "archived", updatedAt, quietUpdate }),
             updatedAt,
             ids.thread,
           );
-      for (let index = 1; index <= 5; index += 1) {
-        clone(index, "archived", `2026-01-0${index}T00:00:00.000Z`);
-      }
-      clone(6, "archived", "2026-01-05T00:00:00.000Z");
+      };
+      const day = (n: number) => `2026-01-0${n}T00:00:00.000Z`;
+      // Only the oldest thread's pin is still current. The newer thread
+      // moved again after its rename, so its quiet update has lapsed.
+      clone(1, day(8), { at: day(8), activityAt: day(1) });
+      clone(2, day(2));
+      clone(3, day(3));
+      clone(4, day(4));
+      clone(5, day(5), { at: day(2), activityAt: day(1) });
+      clone(6, day(5));
       const listed = readListedCodeThreads(connection);
       const first = readArchivedCodeThreads(connection, { limit: 3 });
       const last = first.at(-1);
       const second = readArchivedCodeThreads(connection, {
         limit: 10,
-        before: { updatedAt: String(last?.updatedAt), id: String(last?.id) },
+        before: { order: "activity", timestamp: String(last?.updatedAt), id: String(last?.id) },
       });
 
       expect(listed.map((thread) => String(thread.id))).toEqual([ids.thread]);

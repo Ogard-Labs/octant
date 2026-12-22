@@ -56,6 +56,8 @@ import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import { currentUsageLimitStop, limitedThreadFact } from "@octant/domain";
 import { Schema } from "effect";
+import type { ArchivedThreadsPosition } from "../archivedThreadsPage";
+import { archivePageSql } from "./archivedThreads";
 import type { Projection } from "./projection";
 import {
   assertChatProjectionSchema,
@@ -1001,7 +1003,7 @@ export function readArchivedChatThreads(
     readonly excludeIds?: ReadonlyArray<string>;
     readonly excludeToolsOff?: boolean;
     /** Only rows older than this one, in the listing's order. */
-    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly before?: ArchivedThreadsPosition;
     /** Only one Project's threads, for a Chat Project's page. */
     readonly projectId?: string;
     readonly limit: number;
@@ -1020,12 +1022,7 @@ export function readArchivedChatThreads(
       values: [JSON.stringify(options.excludeIds)],
     });
   }
-  if (options.before !== undefined) {
-    where.push({
-      sql: "(t.updated_at < ? OR (t.updated_at = ? AND t.thread_id > ?))",
-      values: [options.before.updatedAt, options.before.updatedAt, options.before.id],
-    });
-  }
+  const archive = archivePageSql(options.before);
   const rows = connection
     .prepare(`
       SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
@@ -1035,11 +1032,13 @@ export function readArchivedChatThreads(
         ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
       WHERE t.lifecycle = 'archived'
         ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
-      ORDER BY t.updated_at DESC, t.thread_id ASC
+        ${archive.after}
+      ORDER BY ${archive.time} DESC, t.thread_id ASC
       LIMIT ?
     `)
     .all(
       ...where.flatMap((condition) => condition.values),
+      ...archive.parameters,
       options.limit,
     ) as ReadonlyArray<ListedChatThreadRow>;
   return rows.map((row) => listedChatThread(connection, row));
@@ -1088,7 +1087,7 @@ export function readChatNavigation(
     readonly excludeToolsOff?: boolean;
     readonly executingOnly?: boolean;
     /** Only rows older than this one, in the listing's order. */
-    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly before?: ArchivedThreadsPosition;
     readonly limit?: number;
   } = {},
 ): ReadonlyArray<ChatNavigationThread> {
@@ -1121,7 +1120,7 @@ export function readChatNavigation(
   if (options.before !== undefined) {
     where.push({
       sql: "(thread.updated_at < ? OR (thread.updated_at = ? AND thread.thread_id > ?))",
-      values: [options.before.updatedAt, options.before.updatedAt, options.before.id],
+      values: [options.before.timestamp, options.before.timestamp, options.before.id],
     });
   }
   const rows = connection

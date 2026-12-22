@@ -15,8 +15,8 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
 
-Chat navigation answers at most 1,000 rows, newest first, cut in SQL. A reader
-that sends `reads=pages` is told the list was cut with `truncated` and
+Chat navigation answers at most 1,000 rows by descending `updatedAt`, cut in
+SQL. A reader that sends `reads=pages` is told the list was cut with `truncated` and
 `nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. Any
 other query is refused, and a reader that does not ask gets the rows alone. The
 running-thread read lists a running Chat of any age. The desktop sidebar takes
@@ -29,14 +29,18 @@ falls past the cut only when 1,000 other Chats changed after it last moved.
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
 with history and a paired device stays under its answer cap. Archived threads
-page newest first through `GET /api/code/archived`,
+page by most recent [activity](workspace.md#thread-visibility-and-completion)
+first, then by ascending thread id, through `GET /api/code/archived`,
 `GET /api/work/threads/archived` and `GET /api/chat/archived`, each answering
 `{threads, nextCursor?}`; `?limit=` defaults to 50 and is refused above 100,
 `?before=` is the opaque cursor of the previous page, and any other query is
-refused. Each is admitted through the same prefix as its mode's other reads. A
-page cuts the stored rows before the browse rule runs, so it can hold fewer
-threads than its limit and still carry a cursor. Work's gain is answer size: its
-threads are in memory, while Code's list read no longer decodes archived rows.
+refused. The timestamp in each cursor follows the same rule as the rows.
+A pin, unpin or rename between reads leaves the boundary in place. Each
+route is admitted through the same prefix as its mode's other reads. Code
+cuts the stored rows before the browse rule runs, so a page can be empty and
+still carry a cursor. Chat and Code compute activity from the archived
+records in SQL and decode only the page. Work pages its visible threads in
+memory.
 Chat's bootstrap and navigation have always listed active threads only, and its
 title search answers nothing for an empty query, so the Chat archive read is
 the one list of archived Chat threads; it cuts the page in the database and
@@ -170,13 +174,24 @@ Chat, Work and Code, for a person-paired device (maintainer decision,
 thread that runs or waits on the person included, by the same `threadShelf`
 policy. It adds the newest 300 settled threads plus every thread settled in the
 last 48 hours, and `olderSettled` (the count left and a cursor).
-`shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time,
-newest first. `modes=` narrows to some modes. Runtime, review and pull request
-facts are filled for the current shelf only. More than 20,000 current rows
-answers the newest with `truncated`. The host orders and cuts current rows by
-the record's `updatedAt`, not by a last turn or by what a pin, a rename or a
-snooze recorded; a reader orders the rows it gets. The read composes the modes'
-own listing reads on the host, so it saves bytes and round trips, not host time.
+`shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time.
+The settled rows here and in the current answer come newest first by
+`completedAt`, falling back to activity time if absent. The archive uses
+activity time throughout. Ties break by mode (Chat, Work, Code), then by
+ascending thread id. Each cursor uses the same time, mode and id as the cut.
+
+The host keeps the 20,000 most recently active current threads if there are
+more and marks the answer `truncated`. A Code or Work thread's later
+`lastTurnAt` counts toward that cut. A pin, rename or snooze leaves activity
+time alone. The record's `updatedAt` remains the change mark and the time
+retention counts from. `modes=` narrows to some modes. Runtime, review and pull
+request facts are filled for the current shelf only. The read composes the
+modes' own listing reads on the host, saving bytes and round trips.
+
+Here and in the three archive routes, a cursor from a host that paged by
+`updatedAt` finishes the list in that order (still preferring `completedAt`
+for settled threads). Switching order partway could repeat a row the earlier
+host had already sent. A fresh read uses activity time.
 
 ## Thread pin and archive commands
 

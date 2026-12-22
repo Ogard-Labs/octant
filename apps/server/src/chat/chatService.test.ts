@@ -2366,14 +2366,33 @@ describe("ChatService", () => {
     const newest = await archive("Newest");
     hidden.add(String(await archive("Side Chat about Newest")));
 
+    const pin = (threadId: ChatThreadId, pinned: boolean) =>
+      service.execute({
+        kind: "pin-chat-thread",
+        threadId,
+        pinned,
+        expectedVersion: service.read(threadId).thread.version,
+      });
+    await pin(middle, true);
     const first = service.archivedThreads({ limit: 2 });
     expect(first.threads.map((thread) => thread.id)).toEqual([newest, middle]);
     expect(first.threads.every((thread) => thread.lifecycle === "archived")).toBe(true);
     expect(first.threads[0]?.version).toBe(service.read(newest).thread.version);
     expect(first.nextCursor).toBeDefined();
 
+    await pin(middle, false);
+    await pin(oldest, true);
     const second = service.archivedThreads({ limit: 2, before: first.nextCursor ?? "" });
     expect(second.threads.map((thread) => thread.id)).toEqual([oldest]);
+    expect(second.threads[0]?.pinned).toBe(true);
+    expect(service.archivedThreads({ limit: 3 }).threads.map((thread) => thread.id)).toEqual([
+      newest,
+      middle,
+      oldest,
+    ]);
+    // An older host would already have shown the two pins before Newest.
+    const legacy = `${service.read(newest).thread.updatedAt}|${newest}`;
+    expect(service.archivedThreads({ limit: 2, before: legacy }).threads).toEqual([]);
     expect(second.nextCursor).toBeUndefined();
     // A last page that fills its limit exactly carries no cursor.
     expect(service.archivedThreads({ limit: 3 }).nextCursor).toBeUndefined();

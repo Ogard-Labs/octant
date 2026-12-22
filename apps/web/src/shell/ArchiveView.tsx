@@ -3,8 +3,10 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   ChatArchivedThreads,
   CodeArchivedThreads,
+  ThreadQuietUpdate,
   WorkArchivedThreads,
 } from "@octant/contracts";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
 import { Archive } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -42,10 +44,15 @@ export interface ArchiveViewProps {
   readonly projects: ReadonlyArray<ArchiveProject>;
 }
 
+interface ArchiveRow extends ArchivedThreadEntry {
+  readonly updatedAt: string;
+  readonly quietUpdate?: ThreadQuietUpdate | undefined;
+}
+
 /** The archived threads of one mode, a page at a time; `nextCursor` is present while older ones remain. */
 interface ArchivePages {
   readonly status: "loading" | "ready" | "unavailable";
-  readonly entries: ReadonlyArray<ArchivedThreadEntry>;
+  readonly entries: ReadonlyArray<ArchiveRow>;
   readonly nextCursor?: string;
   readonly loadingMore: boolean;
 }
@@ -62,7 +69,7 @@ export interface ArchiveReader<T> {
 
 function useArchivePages<T>(
   reader: ArchiveReader<T> | undefined,
-  toEntry: (thread: T) => ArchivedThreadEntry,
+  toEntry: (thread: T) => ArchiveRow,
 ): { readonly pages: ArchivePages; readonly loadMore: () => void } {
   const [pages, setPages] = useState<ArchivePages>({
     status: "loading",
@@ -71,48 +78,60 @@ function useArchivePages<T>(
   });
   const toEntryRef = useRef(toEntry);
   toEntryRef.current = toEntry;
+  const readMore = useRef<((before: string) => void) | undefined>(undefined);
   useEffect(() => {
-    let active = true;
     if (reader === undefined) {
       setPages({ status: "ready", entries: [], loadingMore: false });
-      return () => {
-        active = false;
-      };
+      return;
     }
-    setPages({ status: "loading", entries: [], loadingMore: false });
-    void reader
-      .archivedThreads({ limit: ARCHIVE_PAGE_SIZE })
-      .then((page) => {
+    let active = true;
+    const load = async (before?: string) => {
+      let cursor = before;
+      const seen = new Set(before === undefined ? [] : [before]);
+      try {
+        while (active) {
+          const page = await reader.archivedThreads({
+            limit: ARCHIVE_PAGE_SIZE,
+            ...(cursor === undefined ? {} : { before: cursor }),
+          });
+          if (!active) return;
+          // Code checks Project access after paging. An entirely hidden page
+          // gives no boundary for the merge, so follow it until one is known.
+          if (page.threads.length === 0 && page.nextCursor !== undefined) {
+            if (seen.has(page.nextCursor)) throw new Error("Archive cursor repeated.");
+            seen.add(page.nextCursor);
+            cursor = page.nextCursor;
+            continue;
+          }
+          const entries = page.threads.map(toEntryRef.current);
+          setPages((current) => ({
+            status: "ready",
+            entries: before === undefined ? entries : [...current.entries, ...entries],
+            ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+            loadingMore: false,
+          }));
+          return;
+        }
+      } catch {
         if (!active) return;
-        setPages({
-          status: "ready",
-          entries: page.threads.map(toEntryRef.current),
-          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
-          loadingMore: false,
-        });
-      })
-      .catch(() => {
-        if (active) setPages({ status: "unavailable", entries: [], loadingMore: false });
-      });
+        if (before === undefined)
+          setPages({ status: "unavailable", entries: [], loadingMore: false });
+        else setPages((current) => ({ ...current, loadingMore: false }));
+      }
+    };
+    readMore.current = (before) => {
+      setPages((current) => ({ ...current, loadingMore: true }));
+      void load(before);
+    };
+    setPages({ status: "loading", entries: [], loadingMore: false });
+    void load();
     return () => {
       active = false;
+      readMore.current = undefined;
     };
   }, [reader]);
   const loadMore = () => {
-    const before = pages.nextCursor;
-    if (reader === undefined || before === undefined || pages.loadingMore) return;
-    setPages((current) => ({ ...current, loadingMore: true }));
-    void reader
-      .archivedThreads({ before, limit: ARCHIVE_PAGE_SIZE })
-      .then((page) =>
-        setPages((current) => ({
-          status: "ready",
-          entries: [...current.entries, ...page.threads.map(toEntryRef.current)],
-          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
-          loadingMore: false,
-        })),
-      )
-      .catch(() => setPages((current) => ({ ...current, loadingMore: false })));
+    if (pages.nextCursor !== undefined && !pages.loadingMore) readMore.current?.(pages.nextCursor);
   };
   return { pages, loadMore };
 }
@@ -120,18 +139,31 @@ function useArchivePages<T>(
 const ALL_PROJECTS = "all";
 const UNFILED = "unfiled";
 
+// Match the phone's host order. Within a mode the host already breaks ties by id.
+const MODE_ORDER: Readonly<Record<OctantMode, number>> = { chat: 0, work: 1, code: 2 };
+
+function compareArchiveRows(left: ArchiveRow, right: ArchiveRow): number {
+  const a = threadActivityTime(left);
+  const b = threadActivityTime(right);
+  if (a !== b) return a > b ? -1 : 1;
+  return MODE_ORDER[left.mode] - MODE_ORDER[right.mode];
+}
+
 /**
- * The oldest time every paged mode has loaded back to. The modes page
- * separately, newest first, so a mode with older pages left may still hold
- * threads newer than another mode's loaded ones: a row older than this horizon
- * is held back, or the next page would land above rows already shown.
+ * A row beyond the newest page end waits until that mode catches up. Include
+ * the mode in the cut so a tie on the next page cannot jump a visible row.
  */
-function loadedHorizon(sources: ReadonlyArray<ArchivePages>): string | undefined {
-  let horizon: string | undefined;
+function loadedHorizon(sources: ReadonlyArray<ArchivePages>): ArchiveRow | undefined {
+  let horizon: ArchiveRow | undefined;
   for (const source of sources) {
     if (source.nextCursor === undefined) continue;
-    const oldest = source.entries.at(-1)?.updatedAt ?? "";
-    if (horizon === undefined || oldest > horizon) horizon = oldest;
+    const oldest = source.entries.at(-1);
+    if (
+      oldest !== undefined &&
+      (horizon === undefined || compareArchiveRows(oldest, horizon) < 0)
+    ) {
+      horizon = oldest;
+    }
   }
   return horizon;
 }
@@ -144,6 +176,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     updatedAt: thread.updatedAt,
+    ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
   const code = useArchivePages(props.codeClient, (thread) => ({
     mode: "code",
@@ -151,6 +184,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     title: thread.title,
     projectId: String(thread.projectId),
     updatedAt: thread.updatedAt,
+    ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
   const work = useArchivePages(props.workClient, (thread) => ({
     mode: "work",
@@ -158,6 +192,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     updatedAt: thread.updatedAt,
+    ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
     ...(thread.completionConfirmed === true ? { workDone: true } : {}),
   }));
 
@@ -195,12 +230,12 @@ export function ArchiveView(props: ArchiveViewProps) {
     return combined
       .filter((entry) => {
         if (restored.has(`${entry.mode}:${entry.threadId}`)) return false;
-        if (horizon !== undefined && (entry.updatedAt ?? "") < horizon) return false;
+        if (horizon !== undefined && compareArchiveRows(entry, horizon) > 0) return false;
         if (projectFilter === ALL_PROJECTS) return true;
         if (projectFilter === UNFILED) return entry.projectId === undefined;
         return entry.projectId === projectFilter;
       })
-      .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
+      .sort(compareArchiveRows);
   }, [
     chat.pages.entries,
     code.pages.entries,
@@ -210,14 +245,14 @@ export function ArchiveView(props: ArchiveViewProps) {
     work.pages.entries,
   ]);
 
-  // A filter over nothing frames the one empty line in controls that cannot
-  // change it. Once a filter is chosen it stays, as the way out of its result.
-  const loadingArchive =
+  // Until every mode has a visible row, ends or fails, another mode's first
+  // row might still belong above every row already received.
+  const firstLoad =
     chat.pages.status === "loading" ||
     code.pages.status === "loading" ||
     work.pages.status === "loading";
-  const firstLoad = loadingArchive && entries.length === 0;
-  const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
+  // Once a filter is chosen it stays, as the way out of its result.
+  const nothingArchived = !firstLoad && projectFilter === ALL_PROJECTS && entries.length === 0;
   const olderArchived =
     code.pages.nextCursor !== undefined ||
     work.pages.nextCursor !== undefined ||
@@ -232,10 +267,7 @@ export function ArchiveView(props: ArchiveViewProps) {
   // page from another mode would add rows that stay hidden.
   const loadOlderArchived = () => {
     for (const source of [code, work, chat]) {
-      if (
-        source.pages.nextCursor !== undefined &&
-        (source.pages.entries.at(-1)?.updatedAt ?? "") === horizon
-      ) {
+      if (source.pages.nextCursor !== undefined && source.pages.entries.at(-1) === horizon) {
         source.loadMore();
       }
     }
@@ -350,11 +382,11 @@ export function ArchiveView(props: ArchiveViewProps) {
         </ul>
       )}
 
-      {entries.length > 0 && showOlder !== null ? (
+      {!firstLoad && entries.length > 0 && showOlder !== null ? (
         <div className="archive-view__more">{showOlder}</div>
       ) : null}
 
-      {entries.length > 0 && archiveUnreadable ? (
+      {!firstLoad && entries.length > 0 && archiveUnreadable ? (
         <p className="oct-meta" role="status">
           Some archived threads are unavailable for now.
         </p>

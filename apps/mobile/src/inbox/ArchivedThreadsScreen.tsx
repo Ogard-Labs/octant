@@ -118,7 +118,7 @@ export function ArchivedThreadsScreen(props: {
           .flatMap((entry) => entry?.page.rows ?? [])
           .filter((row) => !seen.has(keyOf(row)));
         return [...(from === undefined ? [] : current), ...loaded].sort((a, b) =>
-          a.freshness < b.freshness ? 1 : -1,
+          a.freshness < b.freshness ? 1 : a.freshness > b.freshness ? -1 : 0,
         );
       });
       setCursors((current) => {

@@ -12,6 +12,7 @@ import {
   decodeProviderModelId,
   decodeToolActionAuthority,
 } from "@octant/contracts";
+import { archivedThreadRows, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
 import {
@@ -689,14 +690,17 @@ describe("CodeService reads", () => {
 
   it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {
     const live = thread({ title: "Live" });
-    const archived = Array.from({ length: 3 }, (_, index) =>
-      thread({
+    const renamedAt = decodeUtcTimestamp("2026-01-05T00:00:00.000Z");
+    const archived = Array.from({ length: 3 }, (_, index) => {
+      const activityAt = decodeUtcTimestamp(`2026-01-0${index + 1}T00:00:00.000Z`);
+      return thread({
         id: decodeCodeThreadId(testUuid(20_000 + index)),
         lifecycle: "archived",
         title: `Archived ${index}`,
-        updatedAt: `2026-01-0${index + 1}T00:00:00.000Z` as never,
-      }),
-    );
+        updatedAt: index === 1 ? renamedAt : activityAt,
+        ...(index === 1 ? { quietUpdate: { at: renamedAt, activityAt } } : {}),
+      });
+    });
     const fixture = serviceFixture({ threads: [live, ...archived] });
 
     const navigation = await fixture.service.navigation(ids.window);
@@ -9788,23 +9792,12 @@ function serviceFixture(
     readCodeThreads: vi.fn(() => threads),
     readListedCodeThreads: vi.fn(() => threads.filter((entry) => entry.lifecycle !== "archived")),
     readArchivedCodeThreads: vi.fn(
-      (page: {
-        readonly before?: { readonly updatedAt: string; readonly id: string };
-        readonly limit: number;
-      }) =>
-        threads
-          .filter((entry) => entry.lifecycle === "archived")
-          .sort(
-            (a, b) =>
-              b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
-          )
-          .filter(
-            (entry) =>
-              page.before === undefined ||
-              entry.updatedAt < page.before.updatedAt ||
-              (entry.updatedAt === page.before.updatedAt && String(entry.id) > page.before.id),
-          )
-          .slice(0, page.limit),
+      (page: { readonly before?: ArchivedThreadsPosition; readonly limit: number }) =>
+        archivedThreadRows(
+          threads.filter((entry) => entry.lifecycle === "archived"),
+          page.before,
+          page.limit,
+        ),
     ),
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),

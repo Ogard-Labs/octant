@@ -47,6 +47,8 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { Schema } from "effect";
+import type { ArchivedThreadsPosition } from "../archivedThreadsPage";
+import { archivePageSql } from "./archivedThreads";
 import type { Projection } from "./projection";
 import type { Journal } from "./journal";
 import {
@@ -812,8 +814,7 @@ export function readCodeThreadsWithOwnWorkingDirectory(
 }
 
 export interface ArchivedThreadsPage {
-  /** Only threads older than this one (`updatedAt` then `id`) are read. */
-  readonly before?: { readonly updatedAt: string; readonly id: string };
+  readonly before?: ArchivedThreadsPosition;
   readonly limit: number;
 }
 
@@ -822,14 +823,13 @@ export function readArchivedCodeThreads(
   connection: SqliteConnection,
   page: ArchivedThreadsPage,
 ): ReadonlyArray<CodeThread> {
-  const before = page.before;
+  const archive = archivePageSql(page.before);
   return readCodeThreadRows(
     connection,
-    before === undefined
-      ? "WHERE t.lifecycle = 'archived'"
-      : "WHERE t.lifecycle = 'archived' AND (t.updated_at < ? OR (t.updated_at = ? AND t.thread_id > ?))",
-    before === undefined ? [] : [before.updatedAt, before.updatedAt, before.id],
+    `WHERE t.lifecycle = 'archived' ${archive.after}`,
+    archive.parameters,
     page.limit,
+    archive.time,
   );
 }
 
@@ -838,6 +838,7 @@ function readCodeThreadRows(
   where: string,
   parameters: ReadonlyArray<string>,
   limit?: number,
+  orderTime = "t.updated_at",
 ): ReadonlyArray<CodeThread> {
   const rows = connection
     .prepare(`
@@ -846,7 +847,7 @@ function readCodeThreadRows(
       LEFT JOIN usage_resume_projection AS r
         ON r.aggregate_type = 'code-thread' AND r.aggregate_id = t.thread_id
       ${where}
-      ORDER BY t.updated_at DESC, t.thread_id ASC
+      ORDER BY ${orderTime} DESC, t.thread_id ASC
       ${limit === undefined ? "" : "LIMIT ?"}
     `)
     .all(...parameters, ...(limit === undefined ? [] : [limit])) as ReadonlyArray<

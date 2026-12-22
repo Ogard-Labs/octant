@@ -213,10 +213,27 @@ describe("WorkThreadService", () => {
       lifecycle: "archived",
       title: "Hidden",
     });
-    const fixture = serviceFixture({ threads: [live, ...archived, hidden] });
+    const fixture = serviceFixture({
+      threads: [live, ...archived, hidden],
+      clock: () => "2026-07-26T22:00:00.000Z",
+    });
 
     const bootstrap = await fixture.service.bootstrap(ids.window);
+    const [oldest, middle] = archived;
+    if (!oldest || !middle) throw new Error("Expected archived Work threads");
+    await fixture.service.execute(ids.window, {
+      kind: "pin-work-thread",
+      threadId: middle.id,
+      expectedVersion: middle.version,
+      pinned: true,
+    });
     const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    await fixture.service.execute(ids.window, {
+      kind: "rename-work-thread",
+      threadId: oldest.id,
+      expectedVersion: oldest.version,
+      title: "Renamed",
+    });
     const second = await fixture.service.archivedThreads(ids.window, {
       limit: 2,
       ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
@@ -225,7 +242,7 @@ describe("WorkThreadService", () => {
     expect(bootstrap.threads.map((row) => row.title)).toEqual(["Draft brief"]);
     expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
     expect(first.nextCursor).toBeDefined();
-    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.threads.map((row) => row.title)).toEqual(["Renamed"]);
     expect(second.nextCursor).toBeUndefined();
     await expect(fixture.service.archivedThreads(ids.window, { limit: 101 })).rejects.toThrow();
   });
