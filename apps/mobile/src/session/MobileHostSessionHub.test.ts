@@ -244,7 +244,22 @@ describe("MobileHostSessionHub", () => {
     expect(vi.mocked(createRemoteSessionBridge)).toHaveBeenCalledTimes(2);
   });
 
-  it("reuses a host bridge while its credential generation is unchanged", () => {
+  it.each([{ keyId: "new-key" }, { hostId: "replacement" }, { hostKeyFingerprint: "replacement" }])(
+    "disconnects a changed pairing at the same origin and generation (%o)",
+    (change) => {
+      const hub = createMobileHostSessionHub({
+        deviceKeyStore: {} as RemoteDeviceKeyStore,
+        webBuildVersion: "Octant-mobile/0.1.0",
+      });
+      hub.syncRegistrations([studio]);
+      const original = hub.bridgeForOrigin(studio.origin);
+      hub.syncRegistrations([{ ...studio, ...change }]);
+      expect(original?.disconnect).toHaveBeenCalledOnce();
+      expect(hub.bridgeForOrigin(studio.origin)).not.toBe(original);
+    },
+  );
+
+  it("reuses a host bridge when only the label changes", () => {
     const hub = createMobileHostSessionHub({
       deviceKeyStore: {} as RemoteDeviceKeyStore,
       webBuildVersion: "Octant-mobile/0.1.0",

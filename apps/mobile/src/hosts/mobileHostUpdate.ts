@@ -1,8 +1,10 @@
+import { decodeAppVersion } from "@octant/contracts/app-updates";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts";
 import type { HostUpdateManagementSnapshot, HostUpdateStatus } from "@octant/contracts/host-update";
 import {
   CURRENT_MANAGEMENT_API_VERSION,
   classifyHostCompatibility,
+  compareAppVersions,
   fleetUpdateSkipMessage,
 } from "@octant/domain";
 import type { ActiveHostUpdateRecord } from "./hostUpdateRequestStore";
@@ -43,11 +45,24 @@ export function inProgress(status: HostUpdateStatus) {
 
 export function updateBlock(snapshot: HostUpdateManagementSnapshot, target: string | undefined) {
   const { policy, capabilities } = snapshot;
+  if (capabilities.hostKind === "desktop")
+    return "Update on the desktop. The phone cannot confirm which version the desktop would install.";
   if (!capabilities.canSelfUpdate || !capabilities.canCheck) {
     return capabilities.skipReason ?? "This installation does not support updates from the phone.";
   }
   if (policy.mode === "pinned" || policy.pinnedVersion !== undefined)
     return fleetUpdateSkipMessage("pinned");
+  if (target !== undefined) {
+    try {
+      if (
+        compareAppVersions(decodeAppVersion(target), decodeAppVersion(snapshot.runningVersion)) <= 0
+      ) {
+        return "Only a newer release can be installed from the phone.";
+      }
+    } catch {
+      return "Cannot verify these versions. Check the release on the computer.";
+    }
+  }
   if (target !== undefined && snapshot.quarantinedVersions.includes(target)) {
     return "This version is quarantined. Review recovery on the computer first.";
   }
@@ -99,16 +114,16 @@ export function observeRequest(
       kind: "waiting",
       message: "The computer has not confirmed this update yet.",
       retry:
+        status?.state === "update-available" &&
         Date.now() - Date.parse(saved.startedAt) >= 30_000 &&
         snapshot.runningVersion === saved.fromVersion &&
         snapshot.policy.ring === saved.ring &&
-        !inProgress(snapshot.status) &&
-        snapshot.status.state !== "recovery-required" &&
-        (status === undefined ||
-          (status.requestId === saved.requestId &&
-            status.toVersion === saved.targetVersion &&
-            status.fromVersion === saved.fromVersion &&
-            (!status.ring || status.ring === saved.ring))),
+        snapshot.status.state === "update-available" &&
+        snapshot.status.requestId === saved.requestId &&
+        status.requestId === saved.requestId &&
+        status.toVersion === saved.targetVersion &&
+        status.fromVersion === saved.fromVersion &&
+        status.ring === saved.ring,
     };
   }
   if (
@@ -168,6 +183,7 @@ export function updateSummary(status: HostUpdateStatus, version: string) {
         ? "Updated to " + version + "."
         : "Check the running version on this computer.";
     case "rolled-back":
+      if (status.fromVersion !== version) return "Check the running version on this computer.";
       return (
         "Rolled back to " +
         status.fromVersion +

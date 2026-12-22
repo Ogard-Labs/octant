@@ -12,6 +12,18 @@ import { HostFleetUpdates } from "./HostFleetUpdates";
 import { createHostUpdateRequestStore } from "./hostUpdateRequestStore";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
+const announce = vi.hoisted(() => vi.fn());
+vi.mock("react-native", async () => {
+  const native = await vi.importActual<typeof import("react-native")>("react-native-web");
+  return {
+    ...native,
+    Platform: { ...native.Platform, OS: "ios" },
+    AccessibilityInfo: {
+      ...native.AccessibilityInfo,
+      announceForAccessibilityWithOptions: announce,
+    },
+  };
+});
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -34,15 +46,17 @@ const device = {
   actsAsHostPerson: true,
   accessLevel: "full",
 };
-const idle = { hostKind: "headless", state: "idle", fromVersion: "1.0" };
-const running = { ...idle, requestId: id, toVersion: "2.0", state: "running" };
+const idle = { ring: "stable", hostKind: "headless", state: "idle", fromVersion: "1.0.0" };
+const running = { ...idle, requestId: id, toVersion: "2.0.0", state: "running" };
+
+const offer = { ...running, state: "update-available" };
 
 function host(hostId = "host") {
   const requests: HostUpdateRequest[] = [];
   const snapshot = {
-    runningVersion: "1.0",
-    availableVersion: "2.0",
-    status: idle,
+    runningVersion: "1.0.0",
+    availableVersion: "2.0.0",
+    status: { ...idle },
     capabilities: {
       managementApiVersion: 1,
       minManagementApiVersion: 1,
@@ -69,7 +83,8 @@ function host(hostId = "host") {
   const replies = {
     device: { ...device },
     inspect: async () => Response.json(snapshot),
-    update: async (_request: HostUpdateRequest) => Response.json(running),
+    update: async (request: HostUpdateRequest) =>
+      Response.json(request.action === "prepare" ? offer : running),
   };
   const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (request) => {
     if (request.path === "/api/remote/auth/device") return Response.json(replies.device);
@@ -78,7 +93,10 @@ function host(hostId = "host") {
     expect(request.headers).toBeUndefined();
     const body = decodeHostUpdateRequest(JSON.parse(String(request.body)));
     requests.push(body);
-    return body.action === "inspect" ? replies.inspect() : replies.update(body);
+    if (body.action === "inspect") return replies.inspect();
+    const response = await replies.update(body);
+    if (body.action === "prepare" && response.ok) snapshot.status = await response.clone().json();
+    return response;
   });
   return { snapshot, replies, requests, transport: { hostId, authenticatedFetch } };
 }
@@ -88,8 +106,9 @@ let container: HTMLDivElement;
 let active: (state: AppStateStatus) => void;
 let store: ReturnType<typeof createHostUpdateRequestStore>;
 let computer: ReturnType<typeof host>;
-const record = { hostId: "host", requestId: id, targetVersion: "2.0", startedAt: now };
+const record = { hostId: "host", requestId: id, targetVersion: "2.0.0", startedAt: now };
 beforeEach(() => {
+  announce.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date(now));
   vi.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
@@ -106,6 +125,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -176,18 +196,20 @@ it("saves one exact target before sending, pauses in the background and confirms
   const generateId = vi.fn(() => id);
   let savedAtStart;
   computer.replies.update = async (request) => {
+    if (request.action === "prepare") return Response.json(offer);
     if (request.action === "start") savedAtStart = await store.read("host");
     return Response.json(running);
   };
   await show({ generateId });
+  await tap("check");
   await tap("apply", 2);
   expect(savedAtStart).toMatchObject(record);
   expect(computer.requests.filter((r) => r.action === "start")).toEqual([
     {
       action: "start",
       requestId: id,
-      expectedCurrentVersion: "1.0",
-      targetVersion: "2.0",
+      expectedCurrentVersion: "1.0.0",
+      targetVersion: "2.0.0",
       ring: "stable",
       drain: { kind: "wait", minutes: 10 },
     },
@@ -201,9 +223,9 @@ it("saves one exact target before sending, pauses in the background and confirms
   await act(async () => active("active"));
   expect(await store.read("host")).toBeDefined();
   expect(container.textContent).not.toContain("Updated to");
-  computer.snapshot.runningVersion = "2.0";
+  computer.snapshot.runningVersion = "2.0.0";
   await tick();
-  expect(container.textContent).toContain("Updated to 2.0");
+  expect(container.textContent).toContain("Updated to 2.0.0");
   expect(await store.read("host")).toBeUndefined();
   const final = computer.requests.length;
   await tick(60000);
@@ -211,14 +233,16 @@ it("saves one exact target before sending, pauses in the background and confirms
 });
 
 it("keeps a lost start across reconnect, recognizes rollback and retries with a fresh check", async () => {
-  computer.replies.update = async () => {
+  computer.replies.update = async (request) => {
+    if (request.action === "prepare") return Response.json(offer);
     throw new Error("timeout");
   };
   await show({ generateId: () => id });
+  await tap("check");
   await tap("apply");
   expect(await store.read("host")).toMatchObject(record);
   await show({ connectionState: "connecting" });
-  expect(container.textContent).toContain("2.0");
+  expect(container.textContent).toContain("2.0.0");
   computer.replies.update = async (request) =>
     Response.json({
       ...running,
@@ -271,13 +295,14 @@ it("recovers the requested terminal result from history after the host has resta
 it("does not replay an unknown start, and explicitly retries the same request only after a new status read", async () => {
   const saved = {
     ...record,
-    fromVersion: "1.0",
+    fromVersion: "1.0.0",
     ring: "stable" as const,
     hostKeyFingerprint: "key",
   };
   await store.save(saved);
+  computer.snapshot.status = offer;
   computer.replies.update = async (request) =>
-    Response.json(request.action === "start" ? running : idle);
+    Response.json(request.action === "start" ? running : offer);
   await show();
   expect(button("apply")?.getAttribute("aria-disabled")).toBe("true");
   await tick(35000);
@@ -286,7 +311,7 @@ it("does not replay an unknown start, and explicitly retries the same request on
   await tap("apply", 2);
   expect(computer.requests.slice(-2)).toMatchObject([
     { action: "status", requestId: id },
-    { action: "start", requestId: id, targetVersion: "2.0" },
+    { action: "start", requestId: id, targetVersion: "2.0.0" },
   ]);
   expect(await store.read("host")).toEqual(saved);
 });
@@ -322,7 +347,9 @@ it("reviews a mixed fleet, starts only prepared eligible computers and keeps res
   const pinned = host("pinned");
   pinned.snapshot.policy.mode = "pinned";
   restricted.replies.device.accessLevel = "read-only";
-  const computers = [computer, other, restricted, offline, pinned].map(
+  const desktop = host("desktop");
+  desktop.snapshot.capabilities.hostKind = "desktop";
+  const computers = [computer, other, restricted, offline, pinned, desktop].map(
     ({ transport, replies }, index): HostUpdatesPanelProps => {
       const requestId = index === 0 ? id : nextId;
       let started = false;
@@ -362,37 +389,45 @@ it("reviews a mixed fleet, starts only prepared eligible computers and keeps res
   expect(container.textContent).toContain("Full access");
   expect(container.textContent).toContain("Connect to this computer");
   expect(container.textContent).toContain("pinned");
+  expect(container.textContent).toContain("Update on the desktop");
   await press("check");
   expect(container.textContent).toContain("Update 2 computers");
-  expect(container.textContent).toContain("1.0 → 2.0");
+  expect(container.textContent).toContain("1.0.0 → 2.0.0 · 2 active · 1 pending approval");
+  expect(
+    container.querySelector('[data-testid="mobile-fleet-apply"]')?.getAttribute("aria-label"),
+  ).toContain("Unfinished work may be interrupted");
   await press("apply");
   expect(await store.read("host")).toMatchObject({ requestId: id });
   expect(await store.read("other")).toMatchObject({ requestId: nextId });
   expect(restricted.requests).toEqual([]);
+  expect(desktop.requests).toEqual([{ action: "inspect" }]);
   expect(offline.transport.authenticatedFetch).not.toHaveBeenCalled();
   expect(pinned.requests.map((request) => request.action)).toEqual(["inspect"]);
-  computer.snapshot.runningVersion = "2.0";
+  computer.snapshot.runningVersion = "2.0.0";
   await tick();
-  expect(container.textContent).toContain("Updated to 2.0");
+  expect(container.textContent).toContain("Updated to 2.0.0");
   expect(container.textContent).toContain("Update failed");
+  expect(container.querySelector('[aria-label^="other. Update failed"]')).toBeTruthy();
   expect(await store.read("host")).toBeUndefined();
+  expect(announce).toHaveBeenCalledWith("host. Updated to 2.0.0.", { queue: true });
+  expect(announce).toHaveBeenCalledWith(expect.stringContaining("other. Update failed"), {
+    queue: true,
+  });
   expect(await store.read("other")).toBeUndefined();
 });
 
 it("polls preparation without installing and refuses a changed offer before the start", async () => {
-  let changed = false;
   computer.replies.update = async (request) =>
     Response.json({
       ...running,
       state: request.action === "prepare" ? "preparing" : "update-available",
-      toVersion: changed ? "3.0" : "2.0",
     });
   await show({ generateId: () => id });
   await tap("check");
   await tick();
   expect(computer.requests.at(-1)).toEqual({ action: "status", requestId: id });
-  expect(button("apply")?.getAttribute("aria-label")).toContain("2.0 on Studio");
-  changed = true;
+  expect(button("apply")?.getAttribute("aria-label")).toContain("2.0.0 on Studio");
+  Object.assign(computer.snapshot.status, { ...offer, requestId: nextId, toVersion: "3.0.0" });
   await tap("apply");
   expect(container.textContent).toContain("offer changed");
   expect(await store.read("host")).toBeUndefined();
@@ -402,7 +437,116 @@ it("polls preparation without installing and refuses a changed offer before the 
 it("stops before an update when the phone cannot save the request", async () => {
   vi.spyOn(store, "save").mockRejectedValueOnce(new Error("storage unavailable"));
   await show({ generateId: () => id });
+  await tap("check");
   await tap("apply");
   expect(computer.requests.some((r) => r.action === "start")).toBe(false);
   expect(button("retry")).toBeTruthy();
+});
+
+it("requires a new check and never starts a cached or older release", async () => {
+  computer.snapshot.status = offer;
+  await show({ generateId: () => id });
+  await tap("apply");
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  computer.replies.update = async () => Response.json({ ...offer, toVersion: "0.9.0" });
+  await tap("check");
+  expect(container.textContent).toContain("Only a newer release");
+  await tap("apply");
+  expect(computer.requests.some((request) => request.action === "start")).toBe(false);
+});
+
+it.each(["legacy", "superseded"])(
+  "lets the person stop tracking an inconclusive %s record without replay",
+  async (scenario) => {
+    await store.save(record);
+    if (scenario === "superseded") computer.snapshot.runningVersion = "3.0.0";
+    computer.replies.update = async () =>
+      Response.json(scenario === "legacy" ? idle : { ...running, state: "updated" });
+    await show();
+    await tick(35000);
+    expect(container.textContent).not.toContain("Updated to");
+    await tap("stop");
+    expect(await store.read("host")).toBeUndefined();
+    expect(computer.requests.every((r) => r.action === "inspect" || r.action === "status")).toBe(
+      true,
+    );
+    expect(button("check")?.getAttribute("aria-disabled")).not.toBe("true");
+  },
+);
+
+it("announces each distinct result with the computer name only once across polls", async () => {
+  await store.save(record);
+  await show();
+  await tick(15000);
+  expect(announce.mock.calls).toEqual([["Studio. Updating to 2.0.0…", { queue: true }]]);
+  computer.replies.update = async () => Response.json({ ...running, state: "failed" });
+  await tick();
+  expect(announce).toHaveBeenCalledTimes(2);
+  expect(announce).toHaveBeenLastCalledWith(expect.stringContaining("Studio. Update failed"), {
+    queue: true,
+  });
+});
+
+it("prepares a request on native runtimes without a global UUID generator", async () => {
+  vi.stubGlobal("crypto", undefined);
+  computer.replies.update = async (request) =>
+    Response.json({ ...offer, requestId: "requestId" in request ? request.requestId : undefined });
+  await show();
+  await tap("check");
+  expect(computer.requests.at(-1)).toMatchObject({
+    action: "prepare",
+    requestId: expect.any(String),
+  });
+  expect(button("apply")?.getAttribute("aria-disabled")).not.toBe("true");
+});
+
+it("changes supported channels only after checking that the option remains available", async () => {
+  computer.snapshot.capabilities.supportedChannels = ["stable", "candidate"];
+  await show({ generateId: () => id });
+  await tap("check");
+  const preview = () =>
+    container.querySelector<HTMLElement>('[data-testid="mobile-host-updates-channel-preview"]');
+  expect(preview()?.getAttribute("aria-label")).toContain("preview");
+  expect(container.querySelector('[data-testid="mobile-host-updates-channel-nightly"]')).toBeNull();
+  computer.snapshot.capabilities.supportedChannels = ["stable"];
+  await act(async () => preview()?.click());
+  expect(computer.requests.some((request) => request.action === "set-policy")).toBe(false);
+  computer.snapshot.capabilities.supportedChannels = ["stable", "candidate"];
+  await show({ refreshKey: "recheck" });
+  computer.replies.update = async () =>
+    Response.json({
+      ...computer.snapshot,
+      policy: { ...computer.snapshot.policy, ring: "candidate" },
+    });
+  await act(async () => preview()?.click());
+  expect(computer.requests.at(-1)).toEqual({ action: "set-policy", policy: { ring: "candidate" } });
+  expect(preview()?.getAttribute("aria-disabled")).toBe("true");
+  expect(button("apply")?.getAttribute("aria-disabled")).toBe("true");
+});
+
+it("drops a prepared offer if Full access is revoked while the person reviews it", async () => {
+  await show({ generateId: () => id });
+  await tap("check");
+  computer.replies.device.state = "revoked";
+  await tap("apply", 2);
+  expect(container.textContent).toContain("Full access");
+  expect(computer.requests.map((request) => request.action)).toEqual([
+    "inspect",
+    "inspect",
+    "prepare",
+  ]);
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("does not stop tracking when the update is found active on the last read", async () => {
+  await store.save(record);
+  computer.replies.update = async () => Response.json(idle);
+  await show();
+  await tick(35000);
+  computer.replies.update = async () => Response.json(running);
+  await tap("stop");
+  expect(await store.read("host")).toEqual(record);
+  expect(button("stop")).toBeNull();
+  expect(computer.requests.at(-1)).toEqual({ action: "status", requestId: id });
+  expect(container.textContent).toContain("Updating to 2.0.0");
 });

@@ -12,10 +12,12 @@ import { AggregateId, decodeHostAnswer, RemoteOwnDeviceMetadataV1 } from "@octan
 import type {
   HostUpdateManagementSnapshot,
   HostUpdatePolicyMode,
+  HostUpdateRing,
   HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { useEffect, useMemo, useState } from "react";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState, Platform } from "react-native";
+import { mobileId } from "../runtime/mobileId";
 import type { MobileHostHealthKind } from "../session/MobileHostSessionHub";
 import { createExpoSecureStringStorage } from "./expoSecureStorage";
 import {
@@ -48,9 +50,11 @@ export interface UpdateView {
   readonly error?: string | undefined;
   readonly check?: (() => void) | undefined;
   readonly apply?: (() => void) | undefined;
+  readonly setChannel?: ((ring: HostUpdateRing) => void) | undefined;
   readonly setMode?: ((mode: HostUpdatePolicyMode) => void) | undefined;
   readonly retry?: (() => void) | undefined;
   readonly retryStart?: boolean;
+  readonly stopTracking?: (() => void) | undefined;
   readonly prepared?: AggregateId | undefined;
 }
 
@@ -97,12 +101,14 @@ function offlineMessage(state: MobileHostHealthKind, saved: ActiveHostUpdateReco
 
 type Action =
   | { readonly kind: "check" }
+  | { readonly kind: "stop"; readonly requestId: string }
   | {
       readonly kind: "apply";
       readonly target: string;
-      readonly prepared?: AggregateId | undefined;
+      readonly prepared: AggregateId;
       readonly retry?: boolean;
     }
+  | { readonly kind: "channel"; readonly ring: HostUpdateRing }
   | { readonly kind: "policy"; readonly mode: HostUpdatePolicyMode };
 
 // Each foreground visit owns one observer. A button belongs to the snapshot
@@ -129,7 +135,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           windowCapability: "",
         });
 
-  const newId = () => decodeId(connection.generateId?.() ?? globalThis.crypto.randomUUID());
+  const newId = () => decodeId(connection.generateId?.() ?? mobileId());
 
   function schedule(delay = pollingMs) {
     timer = setTimeout(() => void refresh(), delay);
@@ -146,6 +152,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     snapshot: HostUpdateManagementSnapshot,
     status: HostUpdateStatus,
     saved?: ActiveHostUpdateRecord,
+    checked?: AggregateId,
   ) {
     if (!live) return;
     const observed = saved && observeRequest(saved, status, snapshot);
@@ -159,16 +166,30 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       saved?.targetVersion === snapshot.runningVersion
         ? undefined
         : (saved?.targetVersion ?? available(snapshot, result));
-    const block = updateBlock(snapshot, target);
-    const retryStart = waiting?.retry === true && block === undefined;
-    const mustCheck = [
-      "failed",
-      "refused",
-      "rolled-back",
-      "deferred",
-      "recovery-required",
-    ].includes(result.state);
+    const block = updateBlock(snapshot, waiting || inProgress(result) ? undefined : target);
+    const retryStart = waiting?.retry === true && !updateBlock(snapshot, target);
+    const canStop =
+      waiting &&
+      saved &&
+      !inProgress(snapshot.status) &&
+      !inProgress(status) &&
+      Date.now() - Date.parse(saved.startedAt) >= 30_000;
     const summary = waiting?.message ?? updateSummary(result, snapshot.runningVersion);
+    const prepared =
+      !busy &&
+      result.state === "update-available" &&
+      result.requestId === checked &&
+      result.fromVersion === snapshot.runningVersion &&
+      result.ring === snapshot.policy.ring &&
+      result.hostKind === "headless"
+        ? checked
+        : undefined;
+    const canEdit =
+      !busy &&
+      snapshot.capabilities.canChangePolicy &&
+      snapshot.capabilities.hostKind === "headless";
+    const offer = retryStart && saved ? decodeId(saved.requestId) : prepared;
+    const needsCheck = !busy && !offer && !summary && !block && target !== undefined;
     const current = ++revision;
     const run = (action: Action) => {
       if (!live || revision !== current) return;
@@ -177,22 +198,26 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       render({ snapshot, target, message: "Confirming access…" });
       void refresh({ action, snapshot });
     };
-    const prepared = !busy && result.state === "update-available" ? result.requestId : undefined;
     render({
       snapshot,
       target,
       retryStart,
       prepared,
-      message: [summary, block].filter(Boolean).join(" ") || undefined,
-      check: !busy && snapshot.capabilities.canCheck ? () => run({ kind: "check" }) : undefined,
+      message:
+        [summary, block, needsCheck ? "Check for updates to verify this release." : undefined]
+          .filter(Boolean)
+          .join(" ") || undefined,
+      stopTracking: canStop ? () => run({ kind: "stop", requestId: saved.requestId }) : undefined,
+      check:
+        !busy && snapshot.capabilities.canCheck && snapshot.capabilities.hostKind === "headless"
+          ? () => run({ kind: "check" })
+          : undefined,
       apply:
-        target && !block && ((!busy && !mustCheck) || retryStart)
-          ? () => run({ kind: "apply", target, prepared, retry: retryStart })
+        target && !block && offer
+          ? () => run({ kind: "apply", target, prepared: offer, retry: retryStart })
           : undefined,
-      setMode:
-        !busy && snapshot.capabilities.canChangePolicy
-          ? (mode) => run({ kind: "policy", mode })
-          : undefined,
+      setChannel: canEdit ? (ring) => run({ kind: "channel", ring }) : undefined,
+      setMode: canEdit ? (mode) => run({ kind: "policy", mode }) : undefined,
     });
     if (busy) schedule(waiting ? retryMs : pollingMs);
   }
@@ -203,28 +228,25 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     action: Extract<Action, { readonly kind: "apply" }>,
     saved: ActiveHostUpdateRecord | undefined,
   ) {
-    if (action.prepared) {
-      const offer =
-        snapshot.status.requestId === action.prepared
-          ? snapshot.status
-          : await client.update({ action: "status", requestId: action.prepared });
-      if (!live) return;
-      if (
-        offer.state !== "update-available" ||
-        offer.requestId !== action.prepared ||
-        offer.toVersion !== action.target ||
-        offer.fromVersion !== snapshot.runningVersion ||
-        offer.hostKind !== snapshot.capabilities.hostKind ||
-        (offer.ring && offer.ring !== snapshot.policy.ring)
-      ) {
-        render({
-          error: "The offer changed. Check this computer again before updating.",
-          retry: retryStatus(),
-        });
-        return;
-      }
+    // Only the latest prepared offer can be confirmed. A scheduler's
+    // availableVersion is a hint and can outlive the build on disk.
+    const offer = snapshot.status;
+    const requestId = action.prepared;
+    if (
+      offer.state !== "update-available" ||
+      offer.requestId !== requestId ||
+      offer.toVersion !== action.target ||
+      offer.fromVersion !== snapshot.runningVersion ||
+      offer.hostKind !== "headless" ||
+      offer.ring !== snapshot.policy.ring ||
+      (saved && saved.requestId !== requestId)
+    ) {
+      render({
+        error: "The offer changed. Check this computer again before updating.",
+        retry: retryStatus(),
+      });
+      return;
     }
-    const requestId = saved ? decodeId(saved.requestId) : (action.prepared ?? newId());
     const record = saved ?? {
       requestId,
       hostId,
@@ -325,6 +347,18 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           return;
         }
         if (
+          intent?.action.kind === "stop" &&
+          intent.action.requestId === saved.requestId &&
+          result.kind === "waiting" &&
+          !inProgress(snapshot.status) &&
+          !inProgress(status)
+        ) {
+          await store.clear(hostId, saved.requestId);
+          pending = false;
+          show(snapshot, snapshot.status);
+          return;
+        }
+        if (
           intent?.action.kind !== "apply" ||
           !intent.action.retry ||
           result.kind !== "waiting" ||
@@ -336,8 +370,11 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       } else if (checking) {
         status = await client.update({ action: "status", requestId: checking });
         if (!live) return;
+        const checked = checking;
         if (status.requestId !== checking) status = snapshot.status;
         if (status.state !== "preparing") checking = undefined;
+        show(snapshot, status, undefined, checked);
+        return;
       }
       if (
         intent === undefined ||
@@ -356,6 +393,15 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       const { action } = intent;
 
       if (
+        action.kind === "channel" &&
+        snapshot.capabilities.canChangePolicy &&
+        snapshot.capabilities.supportedChannels.includes(action.ring)
+      ) {
+        const next = await client.setPolicy({ ring: action.ring });
+        show(next, next.status);
+        return;
+      }
+      if (
         action.kind === "policy" &&
         snapshot.capabilities.canChangePolicy &&
         (action.mode !== "scheduled" ||
@@ -368,7 +414,11 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         show(next, next.status);
         return;
       }
-      if (action.kind === "check" && snapshot.capabilities.canCheck) {
+      if (
+        action.kind === "check" &&
+        snapshot.capabilities.canCheck &&
+        snapshot.capabilities.hostKind === "headless"
+      ) {
         checking = newId();
         const next = await client.update({
           action: "prepare",
@@ -382,18 +432,16 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           render({ error: "The computer returned a different check. Refresh before updating." });
           return;
         }
+        const checked = checking;
         if (next.state !== "preparing") checking = undefined;
-        show(snapshot, next);
+        show(snapshot, next, undefined, checked);
         return;
       }
       if (
         action.kind !== "apply" ||
         updateBlock(snapshot, action.target) ||
         snapshot.status.state === "recovery-required" ||
-        (action.retry && saved?.targetVersion !== action.target) ||
-        (!action.retry &&
-          action.prepared === undefined &&
-          available(snapshot, status) !== action.target)
+        (action.retry && saved?.targetVersion !== action.target)
       ) {
         show(snapshot, status, saved);
         return;
@@ -474,4 +522,20 @@ export function useHostUpdates(props: HostUpdateConnection): UpdateView {
     };
   }, [connection]);
   return current?.connection === connection ? current.view : empty;
+}
+
+export function useUpdateAnnouncement(hostLabel: string, message: string | undefined) {
+  useEffect(() => {
+    if (
+      Platform.OS === "ios" &&
+      message &&
+      message !== "Checking access…" &&
+      message !== "Checking update status…" &&
+      message !== "Confirming access…"
+    ) {
+      AccessibilityInfo.announceForAccessibilityWithOptions(`${hostLabel}. ${message}`, {
+        queue: true,
+      });
+    }
+  }, [message, hostLabel]);
 }

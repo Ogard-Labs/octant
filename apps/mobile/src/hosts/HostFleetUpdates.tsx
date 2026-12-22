@@ -6,7 +6,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import type { HostUpdatesPanelProps } from "./HostUpdatesPanel";
 import { updateBlock } from "./mobileHostUpdate";
-import { useHostUpdates, type UpdateView } from "./useHostUpdates";
+import { useUpdateAnnouncement, useHostUpdates, type UpdateView } from "./useHostUpdates";
 
 type Register = (hostId: string, view?: UpdateView) => void;
 
@@ -25,6 +25,12 @@ function ComputerUpdate({
     return () => register(computer.hostId);
   }, [computer.hostId, register, view]);
   const eligible = prepared && apply && target && snapshot;
+  const summary = eligible
+    ? `Octant ${eligible.runningVersion} → ${target} · ${eligible.workInFlightCount} active · ${eligible.pendingApprovalCount} pending ${eligible.pendingApprovalCount === 1 ? "approval" : "approvals"}`
+    : (error ??
+      message ??
+      (snapshot ? "Check for updates before including this computer." : "Checking access…"));
+  useUpdateAnnouncement(computer.hostLabel, summary);
   return (
     <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
       <Text accessibilityRole="header" style={{ ...typography.body, color: colors.textStrong }}>
@@ -32,13 +38,10 @@ function ComputerUpdate({
       </Text>
       <Text
         accessibilityLiveRegion="polite"
+        accessibilityLabel={`${computer.hostLabel}. ${summary}`}
         style={{ ...typography.body, color: error ? colors.danger : colors.textSecondary }}
       >
-        {eligible
-          ? `Octant ${eligible.runningVersion} → ${target} · ${eligible.workInFlightCount} active · ${eligible.pendingApprovalCount} pending approvals`
-          : (error ??
-            message ??
-            (snapshot ? "Check for updates before including this computer." : "Checking access…"))}
+        {summary}
       </Text>
     </View>
   );
@@ -62,21 +65,14 @@ function inventory(
     providers: [],
     connectionState: connectionState === "idle" ? "unavailable" : connectionState,
     actsAsHostPerson: snapshot !== undefined,
-    octant: !eligible
-      ? { kind: "none" }
-      : snapshot.capabilities.hostKind === "headless"
-        ? {
+    octant:
+      !eligible || snapshot.capabilities.hostKind !== "headless"
+        ? { kind: "none" }
+        : {
             kind: "standalone-headless",
             state: "update-available",
             currentVersion: snapshot.runningVersion,
             toVersion: target,
-            requestId,
-          }
-        : {
-            kind: "remote-desktop",
-            state: "update-available",
-            currentVersion: snapshot.runningVersion,
-            availableVersion: target,
             requestId,
           },
   };
@@ -105,14 +101,11 @@ export function HostFleetUpdates({
     (view) => view.check && view.snapshot && !updateBlock(view.snapshot, undefined),
   );
   const count = plan.steps.length;
+  const confirm = `Update ${count} ${count === 1 ? "computer" : "computers"}`;
+  const warning =
+    "Each selected computer waits up to 10 minutes before restarting. Unfinished work may be interrupted. Other computers are skipped.";
   return (
-    <ListSection
-      footer={
-        expanded && count > 0
-          ? "Each selected computer waits up to 10 minutes before restarting. Unfinished work may be interrupted. Other computers are skipped."
-          : undefined
-      }
-    >
+    <ListSection footer={expanded && count > 0 ? warning : undefined}>
       <ListRow
         icon="refresh-outline"
         iconTone={colors.paletteBlue}
@@ -138,7 +131,8 @@ export function HostFleetUpdates({
             }}
           />
           <ListRow
-            label={`Update ${count} ${count === 1 ? "computer" : "computers"}`}
+            label={confirm}
+            accessibilityLabel={count ? `${confirm}. ${warning}` : confirm}
             testID="mobile-fleet-apply"
             labelTone={colors.accent}
             disabled={!count}

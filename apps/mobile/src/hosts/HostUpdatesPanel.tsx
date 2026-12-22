@@ -1,11 +1,11 @@
 import { HOST_UPDATE_POLICY_MODES, type HostUpdatePolicyMode } from "@octant/contracts/host-update";
 import { channelNameForRing } from "@octant/domain";
-import { useEffect, useMemo } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useMemo } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
-import { useHostUpdates, type HostUpdateConnection } from "./useHostUpdates";
+import { useUpdateAnnouncement, useHostUpdates, type HostUpdateConnection } from "./useHostUpdates";
 
 const MODE_LABELS: Readonly<Record<HostUpdatePolicyMode, string>> = {
   manual: "Manual",
@@ -31,25 +31,17 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     check,
     apply,
     setMode,
+    setChannel,
     retry,
     retryStart,
+    stopTracking,
   } = useHostUpdates(props);
   const checkDisabled = check === undefined;
   const updateDisabled = apply === undefined;
   const updateLabel = retryStart
     ? `Retry update to ${availableVersion}`
     : `Update to ${availableVersion}`;
-  const announcement = error ?? message;
-  useEffect(() => {
-    if (
-      Platform.OS === "ios" &&
-      announcement &&
-      announcement !== "Checking update status…" &&
-      announcement !== "Confirming access…"
-    ) {
-      AccessibilityInfo.announceForAccessibility(`${hostLabel}. ${announcement}`);
-    }
-  }, [announcement, hostLabel]);
+  useUpdateAnnouncement(hostLabel, error ?? message);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -103,6 +95,28 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     [colors],
   );
 
+  function choice(group: string, key: string, label: string, active: boolean, select?: () => void) {
+    const disabled = active || !select;
+    return (
+      <Pressable
+        accessibilityLabel={`${group} ${label}`}
+        accessibilityRole="button"
+        accessibilityState={{ disabled, selected: active }}
+        disabled={disabled}
+        key={key}
+        onPress={disabled ? undefined : select}
+        style={[
+          styles.button,
+          active ? styles.buttonPrimary : null,
+          disabled && !active ? styles.buttonDisabled : null,
+        ]}
+        testID={`mobile-host-updates-${key}`}
+      >
+        <Text style={[styles.buttonText, active ? styles.buttonPrimaryText : null]}>{label}</Text>
+      </Pressable>
+    );
+  }
+
   return (
     <View style={styles.card} testID={`mobile-host-updates-${hostId}`}>
       <Text
@@ -132,6 +146,23 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         >
           <Text style={styles.buttonText}>Retry status</Text>
         </Pressable>
+      ) : null}
+      {stopTracking ? (
+        <>
+          <Text style={styles.meta}>
+            Stopping tracking only clears this phone’s reminder. It does not cancel or restart the
+            update.
+          </Text>
+          <Pressable
+            accessibilityLabel={`Stop tracking the update on ${hostLabel}`}
+            accessibilityRole="button"
+            style={styles.button}
+            onPress={stopTracking}
+            testID={`mobile-host-updates-stop-${hostId}`}
+          >
+            <Text style={styles.buttonText}>Stop tracking</Text>
+          </Pressable>
+        </>
       ) : null}
       {snapshot !== undefined ? (
         <>
@@ -206,34 +237,36 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
           ) : null}
           <View style={styles.row}>
             {HOST_UPDATE_POLICY_MODES.map((mode) => {
-              const active = snapshot.policy.mode === mode;
-              const disabled =
-                active ||
-                !setMode ||
-                (mode === "scheduled" &&
-                  (!snapshot.capabilities.canSchedule || !snapshot.policy.maintenanceWindow));
-              return (
-                <Pressable
-                  accessibilityLabel={`Automatic updates ${MODE_LABELS[mode]}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled, selected: active }}
-                  disabled={disabled}
-                  key={mode}
-                  onPress={disabled ? undefined : () => setMode(mode)}
-                  style={[
-                    styles.button,
-                    active ? styles.buttonPrimary : null,
-                    disabled ? styles.buttonDisabled : null,
-                  ]}
-                  testID={`mobile-host-updates-mode-${mode}`}
-                >
-                  <Text style={[styles.buttonText, active ? styles.buttonPrimaryText : null]}>
-                    {MODE_LABELS[mode]}
-                  </Text>
-                </Pressable>
+              const canChoose =
+                mode !== "scheduled" ||
+                (snapshot.capabilities.canSchedule && snapshot.policy.maintenanceWindow);
+              return choice(
+                "Automatic updates",
+                "mode-" + mode,
+                MODE_LABELS[mode],
+                snapshot.policy.mode === mode,
+                canChoose && setMode ? () => setMode(mode) : undefined,
               );
             })}
           </View>
+          {snapshot.capabilities.canChangePolicy &&
+          snapshot.capabilities.supportedChannels.length > 1 ? (
+            <>
+              <Text style={styles.meta}>Update channel</Text>
+              <View style={styles.row}>
+                {snapshot.capabilities.supportedChannels.map((ring) => {
+                  const label = channelNameForRing(ring);
+                  return choice(
+                    "Update channel",
+                    "channel-" + label,
+                    label,
+                    snapshot.policy.ring === ring,
+                    setChannel ? () => setChannel(ring) : undefined,
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
           {snapshot.history.length > 0 ? (
             <>
               <Text accessibilityRole="header" style={styles.meta}>
