@@ -876,7 +876,7 @@ export class PersonalThreadMoves {
           peer.reason &&
           (snapshot.checkout || peer.reason === "storage")
         )
-          return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+          return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream, peer.rule));
         if (canvasReview && (peer?.status !== "ready" || !peer.canReceiveCanvases))
           return refuse(
             "The destination couldn’t confirm support for artifact history. Nothing moved.",
@@ -1302,7 +1302,11 @@ export class PersonalThreadMoves {
         if ("projects" in target && target.projects)
           return request.projectChoice ? denied : { status: "projects", projects: target.projects };
         if ("reason" in target && target.reason)
-          return { status: "refused", reason: target.reason };
+          return {
+            status: "refused",
+            reason: target.reason,
+            ...("rule" in target && target.rule ? { rule: target.rule } : {}),
+          };
         if ("base" in target && target.base !== undefined)
           return { status: "base", base: target.base };
         return {

@@ -1443,6 +1443,68 @@ it("matches clean clones by origin and commit and refuses a new untracked file",
   expect(await cleanMoveCheckout(repository)).toEqual({ reason: "dirty" });
 });
 
+async function moveDestination() {
+  const root = await realpath((await createRepository()).repository);
+  const git = (...args: string[]) => execFileAsync("git", ["-C", root, ...args]);
+  await git("remote", "add", "origin", "https://example.test/owner/project.git");
+  await writeFile(join(root, "draft.md"), "Base\n");
+  await writeFile(join(root, ".gitignore"), "cache/\n");
+  await git("add", "draft.md", ".gitignore");
+  await git(
+    "-c",
+    "user.name=Octant Test",
+    "-c",
+    "user.email=test@octant.local",
+    "commit",
+    "-m",
+    "Base",
+  );
+  const source = await cleanMoveCheckout(root);
+  if ("reason" in source) throw Error("Expected an eligible source.");
+  return { root, git, checkout: { ...source.checkout, plan: false } };
+}
+
+it("accepts staged, unstaged and untracked destination work without exporting it", async () => {
+  const { root, git, checkout } = await moveDestination();
+  await writeFile(join(root, "draft.md"), "Staged\n");
+  await git("add", "draft.md");
+  await writeFile(join(root, "draft.md"), "Working\n");
+  await writeFile(join(root, "private.txt"), "Local only");
+  const result = await cleanMoveCheckout(root, checkout);
+  expect(result).toMatchObject({ checkout: { head: checkout.head, branch: checkout.branch } });
+  expect(result).not.toHaveProperty("files");
+  expect(result).not.toHaveProperty("newFiles");
+  expect(await cleanMoveCheckout(root)).toEqual({ reason: "dirty" });
+  expect(await cleanMoveCheckout(root, { ...checkout, head: "1".repeat(40) })).toEqual({
+    reason: "revision",
+  });
+});
+
+it("names changed Git rules even in a new directory or after a staged rename", async () => {
+  const { root, git, checkout } = await moveDestination();
+  await mkdir(join(root, "private folder"));
+  const path = "private folder/.gitattributes";
+  await writeFile(join(root, path), "*.txt text\n");
+  expect(await cleanMoveCheckout(root, checkout)).toEqual({ reason: "dirty", path });
+  await git("add", path);
+  expect(await cleanMoveCheckout(root, checkout)).toEqual({ reason: "dirty", path });
+  await git("mv", path, "attributes.old");
+  await writeFile(join(root, ".gitignore"), "other/\n");
+  expect(await cleanMoveCheckout(root, checkout)).toEqual({ reason: "dirty", path: ".gitignore" });
+  await git("mv", ".gitignore", "ignore.old");
+  expect(await cleanMoveCheckout(root, checkout)).toEqual({ reason: "dirty", path: ".gitignore" });
+});
+
+it("refuses unmerged destination paths without a merge in progress", async () => {
+  const { root, git, checkout } = await moveDestination();
+  const blob = (await git("rev-parse", ":draft.md")).stdout.trim();
+  const update = execFileAsync("git", ["-C", root, "update-index", "--index-info"]);
+  update.child.stdin?.end(`0 ${"0".repeat(40)}\tdraft.md\n100644 ${blob} 2\tdraft.md\n`);
+  await update;
+  expect((await git("ls-files", "-u")).stdout).toContain("draft.md");
+  expect(await cleanMoveCheckout(root, checkout)).toEqual({ reason: "checkout" });
+});
+
 it("verifies missing commits before installation and keeps the original checkout and refs untouched", async () => {
   const source = await realpath((await createRepository()).repository);
   const target = join(dirname(source), "second");
