@@ -248,12 +248,175 @@ describe("WorkbookViewer", () => {
     ];
     render(<WorkbookViewer manifest={manifest} chunks={chunks} />);
     expect(screen.getByRole("tab", { name: "First" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("columnheader", { name: "a" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "1" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "a" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "1" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Second" }));
     expect(screen.getByRole("tab", { name: "Second" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("columnheader", { name: "x" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "y" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "x" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "y" })).toBeInTheDocument();
+  });
+
+  it("shows coordinates and inert formulas with their actual stored status as the selected cell changes", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "workbook", displayName: "review.xlsx" });
+    const chunks = [
+      buildChunk({
+        kind: "workbook",
+        sequence: 0,
+        descriptor: {
+          kind: "workbook",
+          worksheet: 1,
+          startRow: 1,
+          endRow: 3,
+          startColumn: 1,
+          endColumn: 27,
+        },
+        payload: {
+          kind: "workbook",
+          worksheetName: "Review",
+          rows: [
+            ["Label", 0],
+            ["", ""],
+            ["#N/A", "#DIV/0!", ...Array<string>(24).fill(""), false],
+          ],
+          cellDetails: [
+            { row: 1, column: 2, formula: "B9-42", result: "cached" },
+            { row: 2, column: 2, formula: 'HYPERLINK("https://example.test")', result: "missing" },
+            { row: 3, column: 1, result: "error" },
+            { row: 3, column: 2, formula: "1/0", result: "error" },
+            { row: 3, column: 27, formula: null, result: "cached" },
+          ],
+        },
+        isFinal: true,
+      }),
+    ];
+    render(<WorkbookViewer manifest={manifest} chunks={chunks} />);
+    const bar = screen.getByRole("status", { name: "Formula bar" });
+    expect(screen.getByRole("columnheader", { name: "AA" })).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "1" })).toBeVisible();
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+    expect(screen.getByRole("gridcell", { name: "Label" })).toHaveAttribute("tabindex", "0");
+    expect(bar).toHaveTextContent(/A1.*Label/);
+    await user.click(screen.getByRole("gridcell", { name: "0" }));
+    expect(bar).toHaveTextContent(/B1.*=B9-42.*Cached result 0/);
+    await user.keyboard("{ArrowDown}");
+    expect(bar).toHaveTextContent(/B2.*=HYPERLINK.*No cached result/);
+    expect(screen.queryByRole("link")).toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(bar).toHaveTextContent(/B3.*=1\/0.*Cached error #DIV\/0!/);
+    await user.keyboard("{Home}");
+    expect(bar).toHaveTextContent(/A3.*Cell error #N\/A/);
+    await user.keyboard("{End}");
+    expect(bar).toHaveTextContent(/AA3.*Formula unavailable.*Cached result FALSE/);
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+    await user.keyboard("{Control>}{Home}{/Control}");
+    expect(screen.getByRole("gridcell", { name: "Label" })).toHaveFocus();
+    await user.keyboard("{PageDown}{ArrowUp}");
+    expect(bar).toHaveTextContent(/A2.*Empty cell/);
+    await user.keyboard("{PageUp}{Control>}{End}{/Control}");
+    expect(screen.getByRole("gridcell", { name: "FALSE" })).toHaveFocus();
+  });
+
+  it("lets the keyboard reach and scroll long formula text and return to the selected cell", async () => {
+    const user = userEvent.setup();
+    const formula = Array<string>(21).fill("1").join("+\n");
+    render(
+      <WorkbookViewer
+        manifest={buildManifest({ kind: "workbook", displayName: "long.xlsx" })}
+        chunks={[
+          buildChunk({
+            kind: "workbook",
+            sequence: 0,
+            descriptor: {
+              kind: "workbook",
+              worksheet: 1,
+              startRow: 1,
+              endRow: 1,
+              startColumn: 1,
+              endColumn: 1,
+            },
+            payload: {
+              kind: "workbook",
+              worksheetName: "Long",
+              rows: [[21]],
+              cellDetails: [{ row: 1, column: 1, formula, result: "cached" }],
+            },
+            isFinal: true,
+          }),
+        ]}
+      />,
+    );
+    const cell = screen.getByRole("gridcell");
+    await user.click(cell);
+    await user.tab({ shift: true });
+    const contents = screen.getByRole("region", { name: "Cell A1 contents" });
+    expect(contents).toHaveFocus();
+    expect(contents.textContent).toContain(formula);
+    expect(contents).toHaveTextContent("Cached result 21");
+    await user.keyboard("{End}");
+    await user.tab();
+    expect(cell).toHaveFocus();
+  });
+
+  it("keeps one tab stop and a formula's absolute address across long row windows", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "workbook", displayName: "long.xlsx" });
+    const view = (total: number) => (
+      <WorkbookViewer
+        manifest={manifest}
+        chunks={[
+          buildChunk({
+            kind: "workbook",
+            sequence: 0,
+            descriptor: {
+              kind: "workbook",
+              worksheet: 1,
+              startRow: 1,
+              endRow: 500,
+              startColumn: 1,
+              endColumn: 1,
+            },
+            payload: {
+              kind: "workbook",
+              worksheetName: "Ledger",
+              rows: Array.from({ length: 500 }, (_, index) => [index + 1]),
+            },
+          }),
+          buildChunk({
+            kind: "workbook",
+            sequence: 1,
+            descriptor: {
+              kind: "workbook",
+              worksheet: 1,
+              startRow: 501,
+              endRow: 501,
+              startColumn: 1,
+              endColumn: 1,
+            },
+            payload: {
+              kind: "workbook",
+              worksheetName: "Ledger",
+              rows: [[total]],
+              cellDetails: [{ row: 501, column: 1, formula: "SUM(A1:A500)", result: "cached" }],
+            },
+            isFinal: true,
+          }),
+        ]}
+      />
+    );
+    const { rerender } = render(view(125250));
+    await user.click(screen.getByRole("gridcell", { name: "1" }));
+    await user.keyboard("{Meta>}{End}{/Meta}");
+    const bar = screen.getByRole("status", { name: "Formula bar" });
+    expect(bar).toHaveTextContent(/A501.*=SUM.*Cached result 125250/);
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+    screen.getByRole("tab").focus();
+    rerender(view(125251));
+    expect(screen.getByRole("tab")).toHaveFocus();
+    expect(bar).toHaveTextContent(/A501.*=SUM.*Cached result 125251/);
+    expect(screen.getAllByRole("gridcell").filter((cell) => cell.tabIndex === 0)).toEqual([
+      screen.getByRole("gridcell", { selected: true }),
+    ]);
   });
 
   it("supports keyboard navigation between worksheet tabs and exposes a tab panel", async () => {
@@ -345,7 +508,11 @@ describe("SlidesViewer", () => {
         kind: "slides",
         sequence: 0,
         descriptor: { kind: "slides", slide: 1 },
-        payload: { kind: "slides", slideText: "Intro\nfirst bullet" },
+        payload: {
+          kind: "slides",
+          slideText: "Intro\nfirst bullet",
+          speakerNotes: "Explain the assumptions",
+        },
       }),
       buildChunk({
         kind: "slides",
@@ -358,8 +525,12 @@ describe("SlidesViewer", () => {
     render(<SlidesViewer manifest={manifest} chunks={chunks} />);
     expect(screen.getByRole("heading", { name: "Intro" })).toBeInTheDocument();
     expect(screen.getByText("first bullet")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Speaker notes" })).toHaveTextContent(
+      "Explain the assumptions",
+    );
     await user.click(screen.getByRole("button", { name: "Next slide" }));
     expect(screen.getByRole("heading", { name: "Demo" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Speaker notes" })).toBeNull();
   });
 
   it("supports keyboard navigation between slides", async () => {

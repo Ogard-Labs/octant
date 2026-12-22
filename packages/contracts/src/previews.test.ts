@@ -185,6 +185,31 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(tableChunk)).toEqual(tableChunk);
   });
 
+  it("allows stored formula details at positive coordinates without asserting freshness", () => {
+    const workbook = {
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 1,
+        endRow: 1,
+        startColumn: 1,
+        endColumn: 1,
+      },
+      payload: { kind: "workbook", worksheetName: "Plan", rows: [[0]] },
+    };
+    expect(decodePreviewChunk(workbook)).toEqual(workbook);
+    const detail = { row: 1, column: 1, result: "cached", formula: "1-1" };
+    const withDetail = (fields: object) => ({
+      ...workbook,
+      payload: { ...workbook.payload, cellDetails: [{ ...detail, ...fields }] },
+    });
+    expect(decodePreviewChunk(withDetail({}))).toEqual(withDetail({}));
+    expect(() => decodePreviewChunk(withDetail({ result: "current" }))).toThrow();
+    expect(() => decodePreviewChunk(withDetail({ column: 0 }))).toThrow();
+  });
+
   it("rejects a chunk whose payload kind disagrees with the chunk kind", () => {
     expect(() =>
       decodePreviewChunk({

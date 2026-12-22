@@ -42,7 +42,7 @@ export function SlidesViewer(props: {
   }
 
   const current = Math.min(slide, slideCount);
-  const slideText = model.slides[current - 1] ?? "";
+  const { slideText = "", speakerNotes } = model.slides[current - 1] ?? {};
   const [title, ...bodyLines] = slideText.split("\n");
   const body = bodyLines.join("\n").trim();
   const moveSlide = (delta: number) => {
@@ -124,6 +124,12 @@ export function SlidesViewer(props: {
               )}
             </p>
           </div>
+          {speakerNotes ? (
+            <section className="preview-slides__notes" aria-label="Speaker notes">
+              <h4>Speaker notes</h4>
+              <p className="preview-slides__slide-body">{speakerNotes}</p>
+            </section>
+          ) : null}
         </div>
       </div>
     </section>

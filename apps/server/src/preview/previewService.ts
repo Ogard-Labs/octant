@@ -388,6 +388,7 @@ export class PreviewService {
     const controller = this.#registerInFlight(input.target.targetId, input.signal);
     try {
       const reply = await this.#produceChunks({
+        localDocument: input.authority.localWindowId !== undefined && input.target.kind === "file",
         target: input.target,
         sourceVersion: input.sourceVersion,
         afterSequence: input.afterSequence,
@@ -567,6 +568,7 @@ export class PreviewService {
   }
 
   async #produceChunks(input: {
+    readonly localDocument: boolean;
     readonly target: PreviewTarget;
     readonly sourceVersion: PreviewSourceVersion;
     readonly afterSequence: number;
@@ -667,6 +669,7 @@ export class PreviewService {
     }
 
     const generator = this.#chunkGenerator({
+      localDocument: input.localDocument,
       kind,
       bytes,
       absolutePath: input.absolutePath,
@@ -731,6 +734,7 @@ export class PreviewService {
   }
 
   #chunkGenerator(input: {
+    readonly localDocument: boolean;
     readonly kind: PreviewKind;
     readonly bytes: Buffer;
     readonly absolutePath: string;
@@ -830,6 +834,7 @@ export class PreviewService {
         this.#storeCachedParse(cacheKey, { kind: "workbook", parsed });
       }
       return produceWorkbookChunks({
+        includeCellDetails: input.localDocument,
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
@@ -888,6 +893,7 @@ export class PreviewService {
         this.#storeCachedParse(cacheKey, { kind: "slides", parsed });
       }
       return produceSlidesChunks({
+        includeSpeakerNotes: input.localDocument,
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,

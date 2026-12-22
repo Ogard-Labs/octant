@@ -1,4 +1,4 @@
-import { writeWorkZip, type WorkZipEntry } from "../work/workZipPort";
+import { readWorkZip, writeWorkZip, type WorkZipEntry } from "../work/workZipPort";
 
 const textEncoder = new TextEncoder();
 
@@ -284,4 +284,105 @@ export function buildPdfFixture(pages: ReadonlyArray<ReadonlyArray<string>>): Ui
     pos += chunk.byteLength;
   }
   return out;
+}
+
+function editPart(
+  entries: Map<string, Uint8Array>,
+  part: string,
+  find: string,
+  replacement: string,
+) {
+  const xml = new TextDecoder().decode(entries.get(part));
+  if (!xml.includes(find)) throw new Error("Missing fixture part text");
+  entries.set(part, textEncoder.encode(xml.replace(find, replacement)));
+}
+
+/** An ordinary sheet, plus sparse cells and stored formula outcomes for review. */
+export function buildReviewWorkbookFixture(): Uint8Array {
+  const entries = readWorkZip(
+    buildXlsxFixture([
+      ["Forecast", "Units", "Total"],
+      ["January", "12"],
+    ]),
+  );
+  editPart(
+    entries,
+    "xl/workbook.xml",
+    "</sheets>",
+    '<sheet r:id="rId2" sheetId="2" name="Checks &amp; totals"/></sheets>',
+  );
+  editPart(
+    entries,
+    "xl/_rels/workbook.xml.rels",
+    "</Relationships>",
+    '<Relationship Target="/xl/worksheets/sheet2.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Id="rId2"/></Relationships>',
+  );
+  editPart(
+    entries,
+    "[Content_Types].xml",
+    "</Types>",
+    '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+  );
+  editPart(
+    entries,
+    "xl/worksheets/sheet1.xml",
+    "</row></sheetData>",
+    '<c r="C2"><f>B2*10</f><v>120</v></c></row></sheetData>',
+  );
+  entries.set(
+    "xl/worksheets/sheet2.xml",
+    textEncoder.encode(`<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheetData>
+    <x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:r><x:t>Review </x:t></x:r><x:r><x:t>results</x:t></x:r></x:is></x:c><x:c r="B1"><x:v>42</x:v></x:c></x:row>
+    <x:row r="2"><x:c r="A2" t="inlineStr"><x:is><x:t>Cached</x:t></x:is></x:c><x:c r="B2"><x:f>B1-42</x:f><x:v>0</x:v></x:c></x:row>
+    <x:row r="3"><x:c r="A3" t="inlineStr"><x:is><x:t>Missing</x:t></x:is></x:c><x:c r="B3"><x:f>SUM(B1:B2)</x:f><x:v/></x:c></x:row>
+    <x:row r="4"><x:c r="A4" t="inlineStr"><x:is><x:t>Error</x:t></x:is></x:c><x:c r="B4" t="e"><x:f>B1/B2</x:f><x:v>#DIV/0!</x:v></x:c></x:row>
+    <x:row r="5"/>
+    <x:row r="7"><x:c r="A7"/><x:c t="b" r="B7"><x:f>B1&lt;0</x:f><x:v>0</x:v></x:c><x:c r="D7" t="e"><x:v>#N/A</x:v></x:c></x:row>
+    <x:row r="8"><x:c r="B8" t="str"><x:f>TEXT(B1,"000")</x:f><x:v>042</x:v></x:c><x:c r="AA8"><x:f t="shared" si="4"/><x:v>17</x:v></x:c></x:row>
+  </x:sheetData></x:worksheet>`),
+  );
+  return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
+}
+
+/** The first slide is stored second. Its linked notes have a different part number. */
+export function buildReviewSlidesFixture(): Uint8Array {
+  const entries = readWorkZip(
+    buildPptxFixture([
+      { title: "Next steps", bullets: ["Confirm the dates"] },
+      { title: "Quarterly review", bullets: ["Forecast and actuals", "Open questions"] },
+    ]),
+  );
+  editPart(
+    entries,
+    "ppt/presentation.xml",
+    '<p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/>',
+    '<p:sldId id="257" r:id="rId2"/><p:sldId id="256" r:id="rId1"/>',
+  );
+  editPart(
+    entries,
+    "ppt/_rels/presentation.xml.rels",
+    'Target="slides/slide2.xml"',
+    'Target="/ppt/slides/slide2.xml"',
+  );
+  editPart(
+    entries,
+    "[Content_Types].xml",
+    "</Types>",
+    '<Override PartName="/ppt/notesSlides/notesSlide8.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/></Types>',
+  );
+  entries.set(
+    "ppt/slides/_rels/slide2.xml.rels",
+    textEncoder.encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide8.xml"/>
+    </Relationships>`),
+  );
+  entries.set(
+    "ppt/notesSlides/notesSlide8.xml",
+    textEncoder.encode(`<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+    <p:cSld><p:spTree>
+    <p:sp><p:nvSpPr><p:nvPr><p:ph type="sldNum"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>1</a:t></a:r></a:p></p:txBody></p:sp>
+    <p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Explain the variance &amp; risks.</a:t></a:r></a:p></p:txBody></p:sp>
+    </p:spTree></p:cSld></p:notes>`),
+  );
+  return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
 }

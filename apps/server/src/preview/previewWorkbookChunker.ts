@@ -9,7 +9,9 @@ import {
   type PreviewSourceVersion,
   type PreviewTargetId,
   type WorkbookCellValue,
+  type WorkbookCellDetail,
 } from "@octant/contracts/previews";
+import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import { readWorkZip } from "../work/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
@@ -24,7 +26,6 @@ import {
 } from "./previewFormatBudget";
 
 const decodeSequence = Schema.decodeUnknownSync(PreviewChunkSequence);
-const textDecoder = new TextDecoder("utf-8", { fatal: false });
 
 export interface WorkbookChunkBudget {
   readonly maxRowsPerChunk: number;
@@ -42,11 +43,13 @@ export interface ProduceWorkbookChunksInput {
   readonly budget: WorkbookChunkBudget;
   /** Pre-verified parsed workbook from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedWorkbook;
+  readonly includeCellDetails?: boolean;
 }
 
 export interface WorkbookWorksheet {
   readonly name: string;
-  readonly rows: WorkbookCellValue[][];
+  readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
+  readonly details: ReadonlyMap<number, readonly WorkbookCellDetail[]>;
 }
 
 export interface ParsedWorkbook {
@@ -55,223 +58,187 @@ export interface ParsedWorkbook {
   readonly truncated: boolean;
 }
 
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
-}
-
-function parseSharedStringsXml(xml: string): string[] {
+function parseSharedStrings(bytes: Uint8Array): string[] {
   const shared: string[] = [];
-  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  let siMatch: RegExpExecArray | null;
-  while ((siMatch = siRegex.exec(xml)) !== null) {
-    const content = siMatch[1] ?? "";
-    const parts: string[] = [];
-    const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
-    let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRegex.exec(content)) !== null) {
-      parts.push(unescapeXml(tMatch[1] ?? ""));
-    }
-    shared.push(parts.join(""));
-  }
+  let text = "";
+  visitOfficeXml(bytes, "x:sst", {
+    close(name, value, parent) {
+      if (name === "x:t" && (parent === "x:si" || parent === "x:r")) text += value;
+      if (name === "x:si") {
+        shared.push(text);
+        text = "";
+      }
+    },
+  });
   return shared;
 }
 
-function parseCellRef(ref: string): { row: number; col: number } | undefined {
-  const match = /^([A-Z]+)(\d+)$/.exec(ref);
-  if (match === null) return undefined;
-  const letters = match[1] ?? "";
-  let col = 0;
-  for (let i = 0; i < letters.length; i += 1) {
-    col = col * 26 + (letters.charCodeAt(i) - 64);
-  }
-  const row = Number.parseInt(match[2] ?? "0", 10);
-  if (!Number.isFinite(row) || row < 1) return undefined;
-  return { row, col: col - 1 };
-}
-
-/**
- * Resolve the ordered list of worksheet part paths and display names from
- * `xl/workbook.xml` and its rels. Falls back to filename-sort ordering of
- * `xl/worksheets/sheetN.xml` parts when the workbook or rels part is
- * missing, so minimal containers (like the Work encoder's single-sheet
- * output) still decode.
- */
-function resolveWorksheets(
-  entries: Map<string, Uint8Array>,
-): Array<{ readonly name: string; readonly path: string }> {
-  const workbookData = entries.get("xl/workbook.xml");
-  if (workbookData !== undefined) {
-    const workbookXml = textDecoder.decode(workbookData);
-    const sheetsMatch = /<sheets>([\s\S]*?)<\/sheets>/.exec(workbookXml);
-    if (sheetsMatch !== null) {
-      const sheetRegex = /<sheet\b[^>]*\bname="([^"]*)"[^>]*\br:id="([^"]*)"/g;
-      const relsData = entries.get("xl/_rels/workbook.xml.rels");
-      const relMap = new Map<string, string>();
-      if (relsData !== undefined) {
-        const relsXml = textDecoder.decode(relsData);
-        const relRegex = /<Relationship\s+([^>]*)\/?\s*>/g;
-        let relMatch: RegExpExecArray | null;
-        while ((relMatch = relRegex.exec(relsXml)) !== null) {
-          const attrs = relMatch[1] ?? "";
-          const id = /(?:^|\s)Id="([^"]*)"/.exec(attrs)?.[1];
-          const target = /(?:^|\s)Target="([^"]*)"/.exec(attrs)?.[1];
-          if (id !== undefined && target !== undefined) relMap.set(id, target);
-        }
-      }
-      const out: Array<{ name: string; path: string }> = [];
-      let sheetMatch: RegExpExecArray | null;
-      while ((sheetMatch = sheetRegex.exec(sheetsMatch[1] ?? "")) !== null) {
-        const name = sheetMatch[1] ?? "";
-        const rid = sheetMatch[2] ?? "";
-        const target = relMap.get(rid);
-        const path = target !== undefined ? normalizeWorksheetPath(target) : "";
-        if (path !== "" && entries.has(path)) out.push({ name, path });
-      }
-      if (out.length > 0) return out;
+function resolveWorksheets(entries: ReadonlyMap<string, Uint8Array>, limit: number) {
+  const workbook = entries.get("xl/workbook.xml");
+  const sheets: Array<{ name: string; path: string }> = [];
+  if (workbook === undefined) {
+    for (const path of entries.keys()) {
+      const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(path);
+      if (match) sheets.push({ name: "Sheet" + match[1], path });
     }
+    return sheets.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
   }
-  // Fallback: filename-sort sheet parts.
-  const pattern = /^xl\/worksheets\/sheet(\d+)\.xml$/;
-  const found: Array<{ name: string; path: string }> = [];
-  for (const name of entries.keys()) {
-    const match = pattern.exec(name);
-    if (match) found.push({ name: `Sheet${match[1] ?? ""}`, path: name });
-  }
-  found.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
-  return found;
+  const paths = officeRelationships(entries, "xl/workbook.xml", "worksheet");
+  const seen = new Set<string>();
+  visitOfficeXml(workbook, "x:workbook", {
+    open(tag, attrs, parent) {
+      if (tag !== "x:sheet" || parent !== "x:sheets" || sheets.length > limit) return;
+      const name = attrs.get("name")?.trim();
+      const path = paths.get(attrs.get("r:id") ?? "");
+      if (!path) return; // Chart sheets have no cell grid.
+      if (!name || seen.has(path) || sheets.some((sheet) => sheet.name === name))
+        throw new Error("Invalid worksheet");
+      seen.add(path);
+      sheets.push({ name, path });
+    },
+  });
+  return sheets;
 }
 
-function normalizeWorksheetPath(target: string): string {
-  if (target.startsWith("/xl/")) return target.slice(1);
-  if (target.startsWith("xl/")) return target;
-  if (target.startsWith("/")) return `xl${target}`;
-  return `xl/${target}`;
+interface StoredCell {
+  readonly type: string;
+  readonly column: number;
+  value?: string;
+  inline?: string;
+  formula?: string;
 }
 
-/**
- * Decode a single worksheet XML part into a row grid of stored cell
- * values. Inline strings (`<t>`) are preferred; otherwise stored values
- * (`<v>`) are used for numbers and formula cached results, with `t="b"`
- * boolean cells as booleans and `t="s"` shared-string cells resolved
- * against the supplied shared-strings array. Cell coordinates (`r`
- * attributes) are honored so sparse worksheets preserve their layout with
- * empty-cell padding. Row and column ceilings truncate the grid safely.
- */
-function decodeWorksheetXml(
-  xml: string,
+function storedValue(cell: StoredCell, shared: readonly string[]): WorkbookCellValue {
+  if (cell.inline !== undefined) return cell.inline;
+  const raw = cell.value ?? "";
+  if (cell.type === "str") return raw;
+  const value = raw.trim();
+  if (value === "") return "";
+  if (cell.type === "s") return shared[Number(value)] ?? "";
+  if (cell.type === "b") {
+    if (value === "1" || value === "true") return true;
+    if (value === "0" || value === "false") return false;
+    throw new Error("Invalid worksheet boolean");
+  }
+  if (cell.type === "n" && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && (!Number.isInteger(numeric) || Number.isSafeInteger(numeric)))
+      return numeric;
+  }
+  return value;
+}
+
+function decodeWorksheet(
+  bytes: Uint8Array,
   sharedStrings: readonly string[],
   budget: Pick<WorkbookChunkBudget, "maxRows" | "maxColumns">,
-): { readonly rows: WorkbookCellValue[][]; readonly truncated: boolean } {
+) {
   const rows: WorkbookCellValue[][] = [];
+  const details = new Map<number, WorkbookCellDetail[]>();
   let truncated = false;
-  const rowRegex = /<row\b([^>]*)>([\s\S]*?)<\/row>/g;
-  let rowMatch: RegExpExecArray | null;
-  while ((rowMatch = rowRegex.exec(xml)) !== null) {
-    const rowAttrs = rowMatch[1] ?? "";
-    const rowContent = rowMatch[2] ?? "";
-    const cells: WorkbookCellValue[] = [];
-    const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
-    let cellMatch: RegExpExecArray | null;
-    while ((cellMatch = cellRegex.exec(rowContent)) !== null) {
-      const cellAttrs = cellMatch[1] ?? "";
-      const cellContent = cellMatch[2] ?? "";
-      const rMatch = /\br="([A-Z]+\d+)"/.exec(cellAttrs);
-      const ref = rMatch ? (rMatch[1] ?? "") : "";
-      const refParsed = parseCellRef(ref);
-      if (refParsed !== undefined) {
-        if (refParsed.col >= budget.maxColumns) {
-          truncated = true;
-          break;
-        }
-        while (cells.length < refParsed.col) cells.push("");
+  let row = 0;
+  let cells: WorkbookCellValue[] = [];
+  let cell: StoredCell | undefined;
+  let implicitRow = false;
+  visitOfficeXml(bytes, "x:worksheet", {
+    open(name, attrs, parent) {
+      if (name === "x:row" && parent === "x:sheetData") {
+        cells = [];
+        implicitRow = !attrs.has("r");
+        row = implicitRow ? rows.length + 1 : Number(attrs.get("r"));
+        if (!Number.isSafeInteger(row) || row <= rows.length)
+          throw new Error("Invalid worksheet row");
+        if (row > budget.maxRows) truncated = true;
       }
-      const tMatch = /<t\b[^>]*>([\s\S]*?)<\/t>/.exec(cellContent);
-      if (tMatch !== null) {
-        cells.push(unescapeXml(tMatch[1] ?? ""));
-        continue;
+      if (name !== "x:c" || parent !== "x:row" || row === 0 || row > budget.maxRows) return;
+      const ref = attrs.get("r");
+      let column = cells.length + 1;
+      if (ref !== undefined) {
+        const match = /^([A-Z]{1,3})([1-9]\d*)$/.exec(ref);
+        if (!match) throw new Error("Invalid cell reference");
+        const cellRow = Number(match[2]);
+        if (implicitRow && cells.length === 0 && cellRow > rows.length) row = cellRow;
+        if (cellRow !== row) throw new Error("Mismatched cell row");
+        column = 0;
+        for (const letter of match[1] ?? "") column = column * 26 + letter.charCodeAt(0) - 64;
       }
-      const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(cellContent);
-      if (vMatch !== null) {
-        const raw = (vMatch[1] ?? "").trim();
-        if (/\bt="s"/.test(cellAttrs)) {
-          const index = Number.parseInt(raw, 10);
-          cells.push(
-            Number.isFinite(index) && index >= 0 && index < sharedStrings.length
-              ? (sharedStrings[index] ?? "")
-              : "",
-          );
-        } else if (/\bt="b"/.test(cellAttrs)) {
-          cells.push(raw === "1");
-        } else if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
-          cells.push(Number(raw));
-        } else {
-          cells.push(raw);
-        }
-        continue;
-      }
-      cells.push("");
-    }
-    const rowRMatch = /\br="(\d+)"/.exec(rowAttrs);
-    const rowIndex = rowRMatch ? Number.parseInt(rowRMatch[1] ?? "0", 10) - 1 : rows.length;
-    if (Number.isFinite(rowIndex) && rowIndex >= 0) {
-      if (rowIndex >= budget.maxRows) {
+      if (column > budget.maxColumns || row > budget.maxRows) {
         truncated = true;
-        break;
+        return;
       }
-      while (rows.length < rowIndex) rows.push([]);
-      rows[rowIndex] = cells;
-    } else {
-      rows.push(cells);
-    }
-    if (rows.length >= budget.maxRows) {
-      truncated = true;
-      break;
-    }
-  }
-  return { rows, truncated };
+      if (column <= cells.length) throw new Error("Invalid cell order");
+      cell = { type: attrs.get("t") ?? "n", column };
+    },
+    close(name, text, parent) {
+      if (name === "x:row" && parent === "x:sheetData") {
+        if (row <= budget.maxRows) {
+          while (rows.length < row - 1) rows.push([]);
+          rows.push(cells);
+        }
+        row = 0;
+      }
+      if (!cell) return;
+      if (name === "x:t" && (parent === "x:is" || parent === "x:r"))
+        cell.inline = (cell.inline ?? "") + text;
+      if (name === "x:f" && parent === "x:c") cell.formula = text;
+      if (name === "x:v" && parent === "x:c") cell.value = text;
+      if (name !== "x:c" || parent !== "x:row") return;
+      const { column, formula } = cell;
+      const value = storedValue(cell, sharedStrings);
+      while (cells.length < column - 1) cells.push("");
+      cells.push(value);
+      if (formula !== undefined || cell.type === "e") {
+        const rowDetails = details.get(row) ?? [];
+        if (cell.type === "e") {
+          rowDetails.push({
+            row,
+            column,
+            result: "error",
+            ...(formula === undefined ? {} : { formula: formula || null }),
+          });
+        } else {
+          rowDetails.push({
+            row,
+            column,
+            result:
+              cell.value === undefined || (cell.type !== "str" && value === "")
+                ? "missing"
+                : "cached",
+            formula: formula || null,
+          });
+        }
+        details.set(row, rowDetails);
+      }
+      cell = undefined;
+    },
+  });
+  return { rows, details, truncated };
 }
 
-/**
- * Parse an XLSX byte container into ordered worksheets of stored cell
- * values. No formula execution, macro execution, external-data refresh, or
- * network access occurs: only stored cell values and cached formula
- * results are read. A malformed container returns `undefined` so the
- * caller surfaces a parse-failed outcome.
- */
+/** Decode stored values and formula text only. Never calculate or follow links. */
 export function parseWorkbook(
   bytes: Uint8Array,
   budget: Pick<WorkbookChunkBudget, "maxRows" | "maxColumns" | "maxWorksheets">,
 ): ParsedWorkbook | undefined {
-  let entries: Map<string, Uint8Array>;
   try {
-    entries = readWorkZip(bytes);
+    const entries = readWorkZip(bytes);
+    const shared = entries.get("xl/sharedStrings.xml");
+    const strings = shared ? parseSharedStrings(shared) : [];
+    const specs = resolveWorksheets(entries, budget.maxWorksheets);
+    if (!specs.length) return undefined;
+    let truncated = specs.length > budget.maxWorksheets;
+    const worksheets: WorkbookWorksheet[] = [];
+    for (const spec of specs.slice(0, budget.maxWorksheets)) {
+      const data = entries.get(spec.path);
+      if (!data) return undefined;
+      const decoded = decodeWorksheet(data, strings, budget);
+      worksheets.push({ name: spec.name, rows: decoded.rows, details: decoded.details });
+      truncated ||= decoded.truncated;
+    }
+    return { worksheets, truncated };
   } catch {
     return undefined;
   }
-  const sharedStringsXml = entries.get("xl/sharedStrings.xml");
-  const sharedStrings =
-    sharedStringsXml !== undefined
-      ? parseSharedStringsXml(textDecoder.decode(sharedStringsXml))
-      : [];
-  const allSheets = resolveWorksheets(entries);
-  const sheetSpecs = allSheets.slice(0, budget.maxWorksheets);
-  if (sheetSpecs.length === 0) return undefined;
-  const worksheets: WorkbookWorksheet[] = [];
-  let truncated = allSheets.length > sheetSpecs.length;
-  for (const spec of sheetSpecs) {
-    const data = entries.get(spec.path);
-    if (data === undefined) continue;
-    const decoded = decodeWorksheetXml(textDecoder.decode(data), sharedStrings, budget);
-    worksheets.push({ name: spec.name, rows: decoded.rows });
-    if (decoded.truncated) truncated = true;
-  }
-  return { worksheets, truncated };
 }
 
 /**
@@ -296,8 +263,8 @@ export function computeWorkbookBounds(bytes: Uint8Array): PreviewContentBounds {
   }
   return {
     worksheets: parsed.worksheets.length,
-    rows,
-    columns,
+    ...(rows ? { rows } : {}),
+    ...(columns ? { columns } : {}),
   };
 }
 
@@ -341,37 +308,43 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
     if (sheet === undefined) continue;
     const worksheetNumber = sheetIndex + 1;
     let rowIndex = 0;
-    while (rowIndex < sheet.rows.length) {
+    do {
       if (renderCap !== undefined && renderedBytes >= renderCap) {
         hitCap = true;
         break;
       }
       const startRow = rowIndex + 1;
       const startColumn = 1;
-      const window: WorkbookCellValue[][] = [];
+      const window: Array<readonly WorkbookCellValue[]> = [];
+      const cellDetails: WorkbookCellDetail[] = [];
       let windowBytes = 0;
       let endColumn = startColumn;
       while (rowIndex < sheet.rows.length && window.length < input.budget.maxRowsPerChunk) {
         const row = sheet.rows[rowIndex];
         if (row === undefined) break;
-        let rowBytes = 0;
+        const details = input.includeCellDetails ? sheet.details.get(rowIndex + 1) : undefined;
+        let rowBytes = details ? Buffer.byteLength(JSON.stringify(details)) : 0;
         for (const cell of row) rowBytes += estimateCellBytes(cell);
         if (window.length > 0 && windowBytes + rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES) break;
-        if (renderCap !== undefined && renderedBytes + rowBytes > renderCap) {
+        if (
+          rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES ||
+          (renderCap !== undefined && renderedBytes + rowBytes > renderCap)
+        ) {
           hitCap = true;
           break;
         }
         window.push(row);
+        if (details) cellDetails.push(...details);
         windowBytes += rowBytes;
         renderedBytes += rowBytes;
-        if (row.length + 1 > endColumn) endColumn = row.length + 1;
+        endColumn = Math.max(endColumn, row.length);
         rowIndex += 1;
       }
-      if (window.length === 0) {
+      if (window.length === 0 && sheet.rows.length > 0) {
         hitCap = true;
         break;
       }
-      const endRow = startRow + window.length - 1;
+      const endRow = startRow + Math.max(1, window.length) - 1;
       const isLastSheet = sheetIndex === parsed.worksheets.length - 1;
       const isFinal =
         (hitCap || (rowIndex >= sheet.rows.length && isLastSheet)) && !parsed.truncated;
@@ -389,13 +362,18 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
           startColumn,
           endColumn,
         },
-        payload: { kind: "workbook", worksheetName: sheet.name, rows: window },
+        payload: {
+          kind: "workbook",
+          worksheetName: sheet.name,
+          rows: window,
+          ...(cellDetails.length ? { cellDetails } : {}),
+        },
         isFinal,
       });
       yield chunk;
       sequence += 1;
       if (hitCap) break;
-    }
+    } while (rowIndex < sheet.rows.length);
   }
 }
 

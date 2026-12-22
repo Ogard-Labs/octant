@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeWindowId } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
   decodePreviewTarget,
@@ -18,6 +19,8 @@ import {
   buildDocxFixture,
   buildPdfFixture,
   buildPptxFixture,
+  buildReviewWorkbookFixture,
+  buildReviewSlidesFixture,
   buildXlsxFixture,
 } from "./previewTestFixtures";
 
@@ -471,6 +474,47 @@ describe("PreviewService.readChunks", () => {
       expect(JSON.stringify(reply)).not.toContain("parser-private-secret");
     }
   });
+
+  it.each([
+    {
+      fileName: "review.xlsx",
+      build: buildReviewWorkbookFixture,
+      field: "cellDetails",
+      text: "B2*10",
+    },
+    {
+      fileName: "review.pptx",
+      build: buildReviewSlidesFixture,
+      field: "speakerNotes",
+      text: "Explain the variance",
+    },
+  ])(
+    "keeps $field local on repeated reads of a cached parse",
+    async ({ fileName, build, field, text }) => {
+      writeFileSync(join(root, fileName), build());
+      records.set("opaque-token-1", { relativePath: fileName, displayName: fileName });
+      const file = target({ displayName: fileName });
+      const local = authority({
+        localWindowId: decodeWindowId("88888888-8888-4888-8888-888888888888"),
+      });
+      const opened = await service.open({ target: file, authority: local });
+      if (opened.kind !== "limited-fidelity") throw new Error("Expected limited preview");
+      const read = (scope: PreviewAuthorityContext) =>
+        service.readChunks({
+          target: file,
+          authority: scope,
+          sourceVersion: opened.manifest.sourceVersion,
+          afterSequence: 0,
+        });
+      const first = await read(local);
+      expect(JSON.stringify(first)).toContain(text);
+      const remote = await read(authority());
+      expect(remote.kind).toBe("chunks");
+      expect(JSON.stringify(remote)).not.toContain(field);
+      expect(JSON.stringify(remote)).not.toContain(text);
+      expect(JSON.stringify(await read(local))).toContain(text);
+    },
+  );
 
   it("streams every representative format without mutation or network access", async () => {
     const fixtures = [

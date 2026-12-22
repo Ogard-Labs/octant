@@ -143,6 +143,9 @@ describe("Refreshing a file preview", () => {
         payload: {
           kind: "workbook",
           worksheetName,
+          ...(value === undefined
+            ? {}
+            : { cellDetails: [{ row: 2, column: 2, result: "cached" as const, formula: "A2*2" }] }),
           rows:
             value === undefined
               ? [["A"], ["Small"]]
@@ -169,22 +172,27 @@ describe("Refreshing a file preview", () => {
         .mockResolvedValueOnce({ kind: "chunks", chunks: [sheet(0, "Plan"), sheet(1, "Next")] }),
     );
     await user.click(await screen.findByRole("tab", { name: "Actual" }));
-    await user.click(screen.getByRole("cell", { name: "12" }));
+    await user.click(screen.getByRole("gridcell", { name: "12" }));
+    const bar = screen.getByRole("status", { name: "Formula bar" });
+    expect(bar).toHaveTextContent(/B2.*=A2\*2.*Cached result 12/);
     const panel = screen.getByRole("tabpanel");
     panel.scrollLeft = 57;
     panel.scrollTop = 30;
     const refresh = () => user.click(screen.getByRole("button", { name: "Refresh preview" }));
     await refresh();
-    expect(await screen.findByRole("cell", { name: "23" })).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("cell", { name: "23" })).toHaveFocus();
+    expect(await screen.findByRole("gridcell", { name: "23" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("gridcell", { name: "23" })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Actual" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toBe(panel);
     expect([panel.scrollLeft, panel.scrollTop]).toEqual([57, 30]);
+    expect(bar).toHaveTextContent(/B2.*=A2\*2.*Cached result 23/);
     await refresh();
-    expect(await screen.findByRole("cell", { name: "Small" })).toHaveAttribute("tabindex", "0");
+    expect(await screen.findByRole("gridcell", { name: "Small" })).toHaveAttribute("tabindex", "0");
+    expect(bar).toHaveTextContent(/A2.*Small/);
+    expect(bar).not.toHaveTextContent("Cached");
     await refresh();
-    expect(await screen.findByRole("table", { name: "Plan" })).toBeVisible();
-    expect(screen.getByRole("columnheader", { name: "A" })).toHaveAttribute("tabindex", "0");
+    expect(await screen.findByRole("grid", { name: "Plan" })).toBeVisible();
+    expect(screen.getByRole("gridcell", { name: "A" })).toHaveAttribute("tabindex", "0");
   });
 
   function paragraphs(...blocks: string[]): PreviewChunksReply {

@@ -1805,6 +1805,24 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+In a workbook the first row is data. The reader can choose a sheet and select
+one cell by clicking or using the arrow keys. Home and End move across the row,
+Ctrl or Command with Home or End moves to the first or last cell in the grid,
+and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
+scrollable cell contents. Tab returns to the cell. Selection stays in this view. The
+formula bar shows the stored expression when available. A shared formula may
+supply only a result. Distinguish cached results, missing results and errors,
+including a stored zero or false. A cached result may be stale. Never calculate
+formulas or follow references.
+
+For a presentation, follow slide IDs in presentation order. Read speaker notes
+only from the internal notes part linked by the current slide. Use the numbered
+slide parts in order only for a minimal package without a presentation part.
+The read-only workbook and slide XML readers accept bounded UTF-8 parts with
+Office namespaces, reject DTDs and use only internal package relationships.
+Formula details and speaker notes travel only in authorized local file chunks,
+including on a cache hit. They use the existing chunk and render budgets.
+
 A Work listing or citation binds the reference to the exact approved folder
 addition and the file within it. For Code, `POST /api/preview/code-file`
 accepts a local window's choice only for its active Project, thread and
