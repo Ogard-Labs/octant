@@ -197,6 +197,8 @@ class PreviewBody extends Component<
       startOffset > startContainer.length ||
       endOffset > endContainer.length
     ) {
+      // Removing one endpoint can leave the browser selecting just a fragment.
+      if (body.contains(selection.anchorNode)) selection.removeAllRanges();
       return;
     }
     const range = body.ownerDocument.createRange();

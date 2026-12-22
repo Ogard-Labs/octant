@@ -187,28 +187,51 @@ describe("Refreshing a file preview", () => {
     expect(screen.getByRole("columnheader", { name: "A" })).toHaveAttribute("tabindex", "0");
   });
 
-  it("preserves a selection in revised document text only while the selected passage still matches", async () => {
-    const user = userEvent.setup();
-    const manifest = buildManifest({ kind: "document", displayName: "report.docx" });
-    const paragraph = (text: string): PreviewChunksReply => ({
+  function paragraphs(...blocks: string[]): PreviewChunksReply {
+    return {
       kind: "chunks",
-      chunks: [
+      chunks: blocks.map((text, sequence) =>
         buildChunk({
           kind: "document",
-          sequence: 0,
-          descriptor: { kind: "document", blockIndex: 0 },
+          sequence,
+          descriptor: { kind: "document", blockIndex: sequence },
           payload: { kind: "document", text },
-          isFinal: true,
+          isFinal: sequence === blocks.length - 1,
         }),
-      ],
-    });
+      ),
+    };
+  }
+
+  it("clears a selection when refresh removes the paragraph containing its end", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "document", displayName: "report.docx" });
     renderTab(
       manifest,
       vi
         .fn<PreviewClient["readChunks"]>()
-        .mockResolvedValueOnce(paragraph("Read this paragraph."))
-        .mockResolvedValueOnce(paragraph("Read this revision."))
-        .mockResolvedValueOnce(paragraph("Read that revision.")),
+        .mockResolvedValueOnce(paragraphs("First paragraph.", "Second paragraph."))
+        .mockResolvedValueOnce(paragraphs("First paragraph.")),
+    );
+    const start = (await screen.findByText("First paragraph.")).firstChild;
+    const end = screen.getByText("Second paragraph.").firstChild;
+    if (!start || !end) throw new Error("Missing paragraphs");
+    document.getSelection()?.setBaseAndExtent(start, 6, end, 6);
+    expect(document.getSelection()?.toString()).toBe("paragraph.Second");
+    await user.click(screen.getByRole("button", { name: "Refresh preview" }));
+    await waitFor(() => expect(screen.queryByText("Second paragraph.")).toBeNull());
+    expect(document.getSelection()?.toString()).toBe("");
+  });
+
+  it("preserves a selection in revised document text only while the selected passage still matches", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "document", displayName: "report.docx" });
+    renderTab(
+      manifest,
+      vi
+        .fn<PreviewClient["readChunks"]>()
+        .mockResolvedValueOnce(paragraphs("Read this paragraph."))
+        .mockResolvedValueOnce(paragraphs("Read this revision."))
+        .mockResolvedValueOnce(paragraphs("Read that revision.")),
     );
     const passage = (await screen.findByText("Read this paragraph.")).firstChild;
     if (!passage) throw new Error("Missing passage");
