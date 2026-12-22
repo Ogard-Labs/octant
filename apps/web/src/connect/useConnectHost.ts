@@ -57,9 +57,9 @@ export function useConnectHost(hub: HubAdministrationBridge | undefined): Connec
       body?: unknown,
     ): Promise<unknown> => {
       const send = bridge.current?.hubAdministrationRequest;
-      if (send === undefined) throw new Error("No host to ask.");
+      if (send === undefined) throw new Error("This computer cannot be asked.");
       const reply = body === undefined ? await send(operation) : await send(operation, body);
-      if (reply.status !== 200) throw new Error("The host refused.");
+      if (reply.status !== 200) throw new Error("This computer refused.");
       return reply.body;
     },
     [],
