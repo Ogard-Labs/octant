@@ -19,6 +19,7 @@ import {
   buildDocxFixture,
   buildPdfFixture,
   buildPptxFixture,
+  buildReviewDocumentFixture,
   buildReviewWorkbookFixture,
   buildReviewSlidesFixture,
   buildXlsxFixture,
@@ -476,6 +477,12 @@ describe("PreviewService.readChunks", () => {
   });
 
   it.each([
+    {
+      fileName: "review.docx",
+      build: buildReviewDocumentFixture,
+      field: "structure",
+      text: '"kind":"heading"',
+    },
     {
       fileName: "review.xlsx",
       build: buildReviewWorkbookFixture,

@@ -350,6 +350,29 @@ const WorkbookPayload = Schema.Struct({
 const DocumentPayload = Schema.Struct({
   kind: Schema.Literal("document"),
   text: Schema.String,
+  // Only local file previews carry paragraph structure. Coordinates are
+  // one-based, list indentation is zero-based, and no source XML travels.
+  structure: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("heading"),
+        level: PositiveInt.check(Schema.isLessThanOrEqualTo(9)),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("list"),
+        id: NonNegativeInt,
+        level: NonNegativeInt.check(Schema.isLessThanOrEqualTo(8)),
+        ordered: Schema.Boolean,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("cell"),
+        table: PositiveInt,
+        row: PositiveInt,
+        column: PositiveInt,
+        header: Schema.Boolean,
+      }),
+    ]),
+  ),
 });
 
 const SlidesPayload = Schema.Struct({
