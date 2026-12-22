@@ -63,6 +63,7 @@ import {
   composerProviderCommands,
   providerCommandEntries,
 } from "../composer/useComposerSlashCommands";
+import { useComposerArtifactCommands } from "../composer/artifactCommands";
 import {
   applySlashCommandToken,
   filterOctantCommands,
@@ -318,6 +319,7 @@ export function ChatComposer(props: ChatComposerProps) {
   // sent to the runtime as the prompt, as in Work and Code.
   const offeredCommands = [
     ...useOctantCommands().filter((command) => command.action.kind === "run"),
+    ...useComposerArtifactCommands(),
     ...providerCommandEntries(
       composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
     ),
@@ -1189,9 +1191,10 @@ function composeStatus(input: {
   };
 }
 
-/** The text a provider's own `/` row writes into the draft, or undefined for any other row. */
+/** The text a provider's own `/` row, or an artifact command's, writes into the draft; undefined for any other row. */
 function providerCommandText(command: OctantCommand): string | undefined {
-  return command.action.kind === "address" && command.id.startsWith("provider-command:")
+  return command.action.kind === "address" &&
+    (command.id.startsWith("provider-command:") || command.id.startsWith("artifact-command:"))
     ? command.action.reference
     : undefined;
 }

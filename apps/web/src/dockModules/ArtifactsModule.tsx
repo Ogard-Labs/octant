@@ -19,11 +19,12 @@ import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArtifactTableHead, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
+import { createThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
@@ -121,6 +122,18 @@ export default function ArtifactsModule(props: Props) {
     writtenCanvasId,
   } = props;
   const projectId = subject.projectId;
+  // The thread's pictures, which `/` in an open document may place.
+  const imageResults = useMemo(
+    () =>
+      serverUrl === undefined || windowCapability === undefined
+        ? undefined
+        : createThreadImageResults({
+            baseUrl: serverUrl,
+            fetch: (input, init) => globalThis.fetch(input, init),
+            windowCapability,
+          }),
+    [serverUrl, windowCapability],
+  );
   const [state, setState] = useState<Listing>({ status: "loading" });
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
   const [threadCardsLoaded, setThreadCardsLoaded] = useState(canvasClient === undefined);
@@ -377,6 +390,7 @@ export default function ArtifactsModule(props: Props) {
                     queueClient: createThreadMessageQueueClient({ serverUrl, windowCapability }),
                     threadServer: { serverUrl, windowCapability },
                   })}
+              {...(imageResults === undefined ? {} : { imageResults })}
             />
           </Suspense>
         ) : (

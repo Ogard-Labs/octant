@@ -671,6 +671,8 @@ export interface CodeOperationRuntimeOptions {
    */
   /** See `CodeOperationServiceOptions.continueImportedThread`. */
   readonly continueImportedThread?: CodeOperationServiceOptions["continueImportedThread"];
+  /** See `CodeOperationServiceOptions.admitPrompt`. */
+  readonly admitPrompt?: CodeOperationServiceOptions["admitPrompt"];
   readonly readThreadMove?: (threadId: CodeThreadId) =>
     | {
         readonly fromCheckoutId: CodeThread["checkoutId"];
@@ -2136,6 +2138,7 @@ export function createCodeOperationRuntime(
     ...(options.continueImportedThread === undefined
       ? {}
       : { continueImportedThread: options.continueImportedThread }),
+    ...(options.admitPrompt === undefined ? {} : { admitPrompt: options.admitPrompt }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),
     threadStrict: (thread: CodeThread) => options.resolveStrict?.(thread.id) ?? true,
     providerDriverKind: async (thread: CodeThread) =>

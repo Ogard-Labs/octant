@@ -64,7 +64,36 @@ installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
 that works in the provider's own app works in Octant); `$skill` stays a
-typed alias. A slash word no command starts with says "No commands match.
+typed alias. Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
+under **Artifacts** in every composer (Chat, Work, Code, and a first-turn
+draft), and every composer reads a leading one before anything is sent.
+Alone, it opens the thread's newest artifact of its kind beside the
+conversation and sends nothing; the composer empties at once, as a send does,
+while the host looks. When the thread's artifacts cannot be read, nothing is
+sent, the draft comes back, and the composer says the artifact could not be
+looked up, so a provider never receives the command on a guess. With words after it, or with no such
+artifact (always, in a first-turn draft, which has no thread yet), it becomes
+a plain request (`/deck launch review` becomes `Make a slide deck in a new
+Canvas: launch review`), so no provider ever receives `/deck`, even one with a
+command of its own by that name; the `/` list leaves such a provider command
+out, since it could never run. The host holds the same rule wherever a
+message arrives, through the same shared reading: a Chat, Work, or Code turn
+it admits, and a queued message it stores or changes, so a phone, a paired
+device, or an API client fares as a window does. Words after the command are
+sent as the same request. A bare command where the thread holds such an
+artifact is refused with the artifact's name, since only a window on the
+computer opens it. The queue's reason is `artifact-command` for this
+computer's windows; a paired device or an agent's grant gets
+`invalid-payload`, which every phone app decodes, with the same sentence, and
+a phone shows that sentence. A host that cannot read the thread's artifacts
+refuses a bare command rather than guess, and a Code turn whose words the
+host cannot read is refused rather than passed on unread. A retry of a message admitted before the
+thread held the artifact keeps the request it was admitted as, and the host's
+own deliveries carry no typed words and pass as sent. The newest is named by the host through the
+read that lists the Canvases the thread shows, under the same authority, and
+the person's claim to have typed the draft carries over to the request,
+which is their command and words in Octant's fixed wording
+([Artifact enhancements](artifact-enhancements.md#creating-and-editing-with-agents)). A slash word no command starts with says "No commands match.
 Leaving this as ordinary text." where the rows were, the palette's words for
 the same state followed by what happens to the draft. A runtime reports its commands on the provider's observation
 (`commands`): Claude Code's initialization list and its `commands_changed`

@@ -1749,6 +1749,8 @@ export const ShellSettings = Schema.Struct({
   cloudMachineProvisioningEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefaultType(Effect.succeed(false)),
   ),
+  /** Opt this host into the experimental bot registry. */
+  botsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
   /**
    * Whether scripted workflows may run. Off by default: with it off no
    * workflow file is described, enabled or started, and a run only takes

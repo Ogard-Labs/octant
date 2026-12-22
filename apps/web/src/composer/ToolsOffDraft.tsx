@@ -5,6 +5,7 @@ import { ModelToolVerificationContext } from "../providers/ModelToolVerification
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Lock } from "../ui/icons";
+import { useArtifactCommandRequest } from "./artifactCommands";
 import { ComposerInput } from "./ComposerInput";
 import { ComposerStartTray } from "./ComposerStartTray";
 import { ThreadComposer } from "./ThreadComposer";
@@ -15,6 +16,7 @@ import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
   useNewTaskPrompt,
+  useNewTaskTypedScope,
   type NewTaskDrafts,
 } from "./useNewTaskPrompt";
 
@@ -94,6 +96,7 @@ export function ToolsOffDraftComposer(props: {
   const [prompt, setPrompt] = useNewTaskPrompt();
   const sendKeys = useComposerSendKeys();
   const submitting = useRef(false);
+  const artifactRequest = useArtifactCommandRequest(useNewTaskTypedScope());
   const restricted = props.controls.restricted;
   if (!restricted) return null;
   const { state, start, select } = restricted;
@@ -104,7 +107,7 @@ export function ToolsOffDraftComposer(props: {
     if (disabled || !start || !selection || submitting.current) return;
     submitting.current = true;
     try {
-      await start.onCreate(prompt.trim(), selection);
+      await start.onCreate(artifactRequest(prompt.trim()), selection);
     } finally {
       submitting.current = false;
     }

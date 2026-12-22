@@ -85,6 +85,101 @@ describe("DiagramBoard", () => {
     expect(svg?.getAttribute("viewBox")).toBe(initial);
   });
 
+  it("offers the whole board as a picture, and says so when the window cannot copy one", async () => {
+    const user = userEvent.setup();
+    render(<DiagramBoard block={diagram()} />);
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    const copy = screen.getByRole("button", { name: "Copy as PNG" });
+    await user.click(copy);
+    expect(await screen.findByRole("button", { name: "Not copied" })).toBe(copy);
+  });
+
+  it("copies the whole board as a PNG at twice its size, whatever the reader zoomed into", async () => {
+    type Items = Readonly<Record<string, Promise<Blob>>>;
+    const png = new Blob(["png"], { type: "image/png" });
+    const items: Items[] = [];
+    class FakeClipboardItem {
+      constructor(entry: Items) {
+        items.push(entry);
+      }
+    }
+    const sources: string[] = [];
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) {
+        sources.push(value);
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    const canvases: Array<{ readonly width: number; readonly height: number }> = [];
+    const painted: Array<{ readonly width: number; readonly height: number }> = [];
+    const write = vi.fn(async (_items: ReadonlyArray<FakeClipboardItem>) => {
+      await items[0]?.["image/png"];
+    });
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const getContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
+    const toBlob = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "toBlob");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value(this: HTMLCanvasElement) {
+        canvases.push({ width: this.width, height: this.height });
+        return {
+          fillStyle: "",
+          fillRect: () => undefined,
+          drawImage: (_image: unknown, _x: number, _y: number, width: number, height: number) => {
+            painted.push({ width, height });
+          },
+        };
+      },
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, "toBlob", {
+      configurable: true,
+      value: (callback: BlobCallback) => callback(png),
+    });
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    vi.stubGlobal("Image", FakeImage);
+    const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => {
+      if (descriptor === undefined) Reflect.deleteProperty(target, key);
+      else Object.defineProperty(target, key, descriptor);
+    };
+    try {
+      render(<DiagramBoard block={diagram()} />);
+      const svg = document.querySelector("svg.canvas-board__svg");
+      const fitted = svg?.getAttribute("viewBox");
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      expect(svg?.getAttribute("viewBox")).not.toBe(fitted);
+
+      const copy = screen.getByRole("button", { name: "Copy as PNG" });
+      fireEvent.click(copy);
+      expect(await screen.findByRole("button", { name: "Copied" })).toBe(copy);
+      expect(write).toHaveBeenCalledOnce();
+      await expect(items[0]?.["image/png"]).resolves.toBe(png);
+
+      const prefix = "data:image/svg+xml;charset=utf-8,";
+      expect(sources[0]?.startsWith(prefix)).toBe(true);
+      const markup = decodeURIComponent((sources[0] ?? "").slice(prefix.length));
+      // The picture's own tag, read as written: jsdom's serializer repeats the
+      // namespace the copy sets, which its XML parser then refuses.
+      const root = /^<svg\b[^>]*>/u.exec(markup)?.[0] ?? "";
+      const attribute = (name: string) => new RegExp(`\\s${name}="([^"]*)"`, "u").exec(root)?.[1];
+      expect(attribute("viewBox")).toBe(fitted);
+      expect(markup).toContain("Database");
+      const doubled = {
+        width: Number(attribute("width")) * 2,
+        height: Number(attribute("height")) * 2,
+      };
+      expect(canvases).toEqual([doubled]);
+      expect(painted).toEqual([doubled]);
+    } finally {
+      vi.unstubAllGlobals();
+      restore(navigator, "clipboard", clipboard);
+      restore(HTMLCanvasElement.prototype, "getContext", getContext);
+      restore(HTMLCanvasElement.prototype, "toBlob", toBlob);
+    }
+  });
+
   it("keeps a board read-only when the host offers no layout runtime", () => {
     render(<DiagramBoard block={diagram()} />);
     expect(screen.queryByRole("button", { name: "Database" })).not.toBeInTheDocument();

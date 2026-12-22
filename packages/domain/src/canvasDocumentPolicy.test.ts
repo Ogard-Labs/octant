@@ -17,6 +17,7 @@ import {
   canvasFigureNumbers,
   canvasInlineReference,
   canvasInlineReferenceHref,
+  canvasFileReferenceName,
   canvasMalformedInlineReferences,
   canvasPageContentWidthPx,
   canvasPlainInlineReferences,
@@ -395,18 +396,47 @@ describe("inline references", () => {
   it("reads what an octant: link names, and writes the link back", () => {
     expect(canvasInlineReference(`octant:canvas/${id}`)).toEqual({ kind: "canvas", id });
     expect(canvasInlineReference(`octant:thread/${id}`)).toEqual({ kind: "thread", id });
-    expect(canvasInlineReference(`octant:file/${id}`)).toBeUndefined();
+    expect(canvasInlineReference(`octant:space/${id}`)).toBeUndefined();
     expect(canvasInlineReferenceHref({ kind: "thread", id })).toBe(`octant:thread/${id}`);
+  });
+
+  it("reads a Project file's path from its address, and writes every segment escaped", () => {
+    const path = "docs/Q3 (final)/report*.pdf";
+    const href = canvasInlineReferenceHref({ kind: "file", path });
+    expect(href).toBe("octant:file/docs/Q3%20%28final%29/report%2A.pdf");
+    expect(canvasInlineReference(href)).toEqual({ kind: "file", path });
+    expect(canvasFileReferenceName(path)).toBe("report*.pdf");
+    expect(canvasInlineReference("octant:file/README.md")).toEqual({
+      kind: "file",
+      path: "README.md",
+    });
+  });
+
+  it("refuses a file path that climbs, starts at the root, or hides a separator", () => {
+    for (const href of [
+      "octant:file/../secrets.txt",
+      "octant:file/docs/./a.md",
+      "octant:file//etc/passwd",
+      "octant:file/docs/",
+      "octant:file/a%2Fb",
+      "octant:file/a%5Cb",
+      "octant:file/a%00b",
+      "octant:file/a%E0%A4%A",
+      "octant:file/a b",
+      `octant:file/${"a".repeat(1_025)}`,
+    ]) {
+      expect(canvasInlineReference(href)).toBeUndefined();
+    }
   });
 
   it("writes each reference as its name alone, and leaves code and other links", () => {
     const text = [
-      `See [the **plan**](octant:canvas/${id}) and [the review](octant:thread/${id} "Review").`,
+      `See [the **plan**](octant:canvas/${id}) and [the review](octant:thread/${id} "Review") in [notes.md](octant:file/docs/notes.md).`,
       `\`[kept](octant:canvas/${id})\` and [the site](https://example.com).`,
     ].join("\n");
     expect(canvasPlainInlineReferences(text)).toBe(
       [
-        "See the **plan** and the review.",
+        "See the **plan** and the review in notes.md.",
         `\`[kept](octant:canvas/${id})\` and [the site](https://example.com).`,
       ].join("\n"),
     );
@@ -473,6 +503,11 @@ describe("inline references", () => {
     ]);
     expect(canvasMalformedInlineReferences(document.blocks)).toEqual([
       { blockId: "a", href: "octant:file/x" },
+      { blockId: "a", href: `octant:thread/${id}` },
+      { blockId: "b", href: `octant:canvas/${id}` },
+    ]);
+    // A block that may name a Project file keeps a well-formed one.
+    expect(canvasMalformedInlineReferences(document.blocks, (blockId) => blockId === "a")).toEqual([
       { blockId: "a", href: `octant:thread/${id}` },
       { blockId: "b", href: `octant:canvas/${id}` },
     ]);

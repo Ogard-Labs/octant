@@ -6,6 +6,7 @@ import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
 import {
   ComposerSlashTypeahead,
+  providerCommandEntries,
   useComposerSlashCommands,
   type ComposerProviderCommands,
 } from "./useComposerSlashCommands";
@@ -142,6 +143,16 @@ describe("composer / menu", () => {
     );
     await user.click(screen.getByRole("option", { name: /\/review/ }));
     expect(message).toHaveValue("/review ");
+  });
+
+  it("leaves out a provider's command that Octant's own artifact command would always take", () => {
+    const rows = providerCommandEntries({
+      label: "Claude Code",
+      commands: ["doc", "sheet", "deck", "design", "Deck", "docs", "review"].map((name) => ({
+        name,
+      })),
+    });
+    expect(rows.map((row) => row.title)).toEqual(["/Deck", "/docs", "/review"]);
   });
 
   it("says no commands match a word none of them start with", async () => {

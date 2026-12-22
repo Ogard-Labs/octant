@@ -217,6 +217,7 @@ import type {
 } from "./forgePullRequestPorts";
 import type { ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -1646,6 +1647,12 @@ export interface CodeOperationExecuteOptions {
 export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: true };
 
 export interface CodeOperationServiceOptions {
+  /**
+   * The host's check of a turn's words before the turn is admitted: a
+   * leading artifact command becomes the request it stands for, or is
+   * refused, so no provider ever receives it.
+   */
+  readonly admitPrompt?: ComposerPromptAdmit;
   readonly projectHooksBeforeCommit?: (input: {
     readonly thread: CodeThread;
     readonly operationId: CodeOperationCommand["operationId"];
@@ -2523,6 +2530,15 @@ export class CodeOperationService {
         this.#sideTaskReportDelivery(command, windowId) ??
         this.#hostOnlyDelivery(command, windowId);
       if (delivery !== undefined) return delivery;
+    }
+    if (command.kind === "start-provider-turn" && command.delivery === undefined) {
+      const admitted = await this.#admitTurnPrompt(command);
+      if (admitted.kind === "refused")
+        return deliveredResult(
+          this.#failed(command.operationId, admitted.category, admitted.message, "refused"),
+        );
+      if (admitted.kind === "rewritten")
+        return this.#executeDecoded(windowId, { ...command, prompt: admitted.prompt }, options);
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
     const existing = replay.frames.find(
@@ -4947,6 +4963,58 @@ export class CodeOperationService {
     for (const checkoutId of hunkScopes.values())
       this.#requireHunkEvidenceCurrent(windowId, threadId, checkoutId, admissionCurrent);
     return result;
+  }
+
+  /**
+   * A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's, never the
+   * provider's, whichever window, device, routine or client sent it. The
+   * rewritten words are stored as evidence of their own, which is addressed
+   * by content, so a retry is rewritten to the same reference and still
+   * matches. A retry of a turn admitted before the thread held the artifact
+   * keeps the request it was admitted as.
+   */
+  async #admitTurnPrompt(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): Promise<
+    | { readonly kind: "as-sent" }
+    | { readonly kind: "rewritten"; readonly prompt: CodeEvidenceReference }
+    | {
+        readonly kind: "refused";
+        readonly category: "invalid" | "unavailable";
+        readonly message: string;
+      }
+  > {
+    const admit = this.#options.admitPrompt;
+    if (admit === undefined) return { kind: "as-sent" };
+    const evidence = this.#options.evidence;
+    const text = evidence.readNow?.(command.prompt) ?? (await evidence.read?.(command.prompt));
+    const admittedBefore = () =>
+      this.#replay(command.threadId, command.operationId, 0, 1).frames.length > 0;
+    // Words the host cannot read are never passed on unread: only a retry of
+    // a turn admitted before goes on as it was admitted.
+    if (text === undefined) {
+      return admittedBefore()
+        ? { kind: "as-sent" }
+        : {
+            kind: "refused",
+            category: "unavailable",
+            message: "The message could not be read on this computer. Try again.",
+          };
+    }
+    const outcome = admit({ mode: "code", threadId: String(command.threadId), prompt: text });
+    if (outcome.kind === "refused" && !admittedBefore())
+      return { kind: "refused", category: "invalid", message: outcome.message };
+    const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;
+    if (prompt === text) return { kind: "as-sent" };
+    try {
+      return { kind: "rewritten", prompt: evidence.put(prompt) };
+    } catch {
+      return {
+        kind: "refused",
+        category: "unavailable",
+        message: "The message could not be stored. Try again.",
+      };
+    }
   }
 
   #replay(

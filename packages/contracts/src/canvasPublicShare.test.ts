@@ -277,6 +277,97 @@ describe("a public share document", () => {
     ).toThrow("A running frame's JSX carried as plain script requires Canvas share version 36");
   });
 
+  it("carries a range of cells in a format of its own only from share version 37", () => {
+    const sheet = {
+      blockId: "usage",
+      schemaVersion: 55,
+      kind: "spreadsheet",
+      title: "Usage",
+      sheets: [
+        {
+          sheetId: "usage",
+          name: "Usage",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "value", label: "Value", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["Hosting", 4250] }],
+          cellFormats: [{ range: "B1", format: "currency", currencyCode: "NOK" }],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 37, blocks: [sheet] })
+        .blocks,
+    ).toEqual([sheet]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 36, blocks: [sheet] }),
+    ).toThrow("A format on a range of cells requires Canvas share version 37.");
+  });
+
+  it("carries no dashboard filters, which nothing on a public link could set", () => {
+    const chart = {
+      blockId: "spend",
+      schemaVersion: 42,
+      kind: "chart",
+      chartType: "bar",
+      series: [{ seriesId: "series-1", label: "Cost", points: [{ x: "Design", y: 120 }] }],
+    };
+    const dashboard = {
+      blockId: "board",
+      schemaVersion: 42,
+      kind: "dashboard",
+      title: "Spend",
+      cells: [{ blockId: "spend" }],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, blocks: [dashboard, chart] }).blocks,
+    ).toEqual([dashboard, chart]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        blocks: [
+          {
+            ...dashboard,
+            filters: {
+              filters: [{ label: "Region", values: ["North"] }],
+              charts: [{ blockId: "spend", points: [[0]] }],
+            },
+          },
+          chart,
+        ],
+      }),
+    ).toThrow("A public link draws a dashboard unfiltered and carries no filters.");
+  });
+
+  it("writes a metric's reading and carries none of the rows behind it", () => {
+    const metric = {
+      blockId: "total",
+      schemaVersion: 56,
+      kind: "metric",
+      label: "Total cost",
+      value: 200,
+    };
+    expect(decodeCanvasPublicShareDocument({ ...document, blocks: [metric] }).blocks).toEqual([
+      metric,
+    ]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        blocks: [
+          {
+            ...metric,
+            sheetRows: {
+              sheetName: "Spend",
+              columns: [{ id: "cost", label: "Cost", type: "number" }],
+              rows: [{ rowNumber: 2, cells: [200] }],
+            },
+          },
+        ],
+      }),
+    ).toThrow("A public link carries no rows behind a reading.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

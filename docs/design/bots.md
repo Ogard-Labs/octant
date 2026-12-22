@@ -20,6 +20,25 @@ track. Today Navigator is built as the lead bot on the rail and thread dock
 remaining bot registry, per-bot home Projects, unattended bot jobs, and channel
 bots are planned and tracked in Linear.
 
+## Experimental host switch
+
+**Settings → Experimental → Workspace → Bots** starts off on fresh and
+upgraded hosts. Opting in reserves the lead Octo identity and the future
+Project and Work conversation IDs in the same transaction as the switch.
+A reservation grants no access and creates no Project or thread. Existing
+Navigator and Zen conversations keep their current bindings.
+
+The host journal stores assignment and occurrence metadata by reference.
+The store checks the current host, identity generation and expected revision.
+A retry of the same command returns its recorded result. Turning Bots off
+disables reads and writes through the store while retaining its history.
+Turning it on again reuses the reservation. Replay remains available to
+storage regardless of the switch.
+
+Private homes, conversation migration, roster, grants and job dispatch remain
+planned. Reserving the IDs first lets a future migration resume without
+exposing a partially created home in ordinary Project or thread lists.
+
 ## 1. Requirements
 
 ### Sources

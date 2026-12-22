@@ -988,6 +988,48 @@ describe("admitCanvasDocumentRevision and applyCanvasBlockEdits", () => {
     expect(accepted.next.definition.title).toBe("Updated Launch Review");
   });
 
+  it("keeps the page setup a revision leaves out, sets the one it carries, and clears it with an empty one", () => {
+    const head = deckVersion();
+    const revise = (version: CanvasVersion, document?: unknown) =>
+      admitCanvasDocumentRevision(
+        {
+          kind: "canvas-document-revise",
+          canvasId: ids.canvas,
+          versionId: ids.nextVersion,
+          blocks: version.definition.blocks,
+          ...(document === undefined ? {} : { document }),
+          actor,
+          expectedSequence: version.sequence,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          issuedAt: now,
+        },
+        version,
+        ids.nextVersion,
+        "2026-08-01T21:00:01.000Z" as never,
+      );
+    const set = revise(head, { subtitle: "For the board", page: { size: "letter", cover: true } });
+    expect(set.kind).toBe("accepted");
+    if (set.kind !== "accepted") return;
+    expect(set.next.definition.document).toEqual({
+      subtitle: "For the board",
+      page: { size: "letter", cover: true },
+    });
+    const withSetup = { ...set.next, versionId: ids.version, sequence: 1 } as CanvasVersion;
+    const kept = revise(withSetup);
+    expect(kept.kind === "accepted" ? kept.next.definition.document?.page?.size : undefined).toBe(
+      "letter",
+    );
+    const cleared = revise(withSetup, {});
+    expect(cleared.kind === "accepted" ? cleared.next.definition.document : "refused").toBe(
+      undefined,
+    );
+    // A running text past its limit is refused before anything is written.
+    expect(revise(head, { page: { size: "a4", header: "x".repeat(121) } })).toMatchObject({
+      kind: "rejected",
+      code: "malformed-request",
+    });
+  });
+
   it("refuses a flow link to the screen itself, to a screen the flow lacks, or under a taken id, before any version", () => {
     const head = deckVersion();
     const second = {

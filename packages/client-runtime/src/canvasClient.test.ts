@@ -109,6 +109,35 @@ describe("createCanvasClient", () => {
     if (history.kind === "ready") expect(history.history.entries.length).toBeGreaterThan(0);
   });
 
+  it("asks the host for a Canvas's Project files by the Canvas and the words alone", async () => {
+    const answer = { kind: "listed", paths: ["docs/notes.md"], truncated: false };
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify(answer), { status: 200 }),
+    );
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1:3000",
+      fetch: fetchImpl as unknown as typeof fetch,
+      windowCapability: "capability",
+    });
+    await expect(client.projectFiles?.(canvasId, "notes")).resolves.toEqual(answer);
+    const url = new URL(String(fetchImpl.mock.calls[0]?.[0]));
+    expect(url.pathname).toBe("/api/canvas/project-files");
+    expect([...url.searchParams.entries()]).toEqual([
+      ["canvasId", String(canvasId)],
+      ["query", "notes"],
+    ]);
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({
+      method: "GET",
+      headers: { "x-octant-window-capability": "capability" },
+    });
+
+    // A search the words moved past is dropped on the wire, not only ignored.
+    const controller = new AbortController();
+    await client.projectFiles?.(canvasId, "notes/q", controller.signal);
+    expect(fetchImpl.mock.calls[1]?.[1]?.signal).toBe(controller.signal);
+  });
+
   it("asks the host for a design's images with the window capability and no cache", async () => {
     const outcome = {
       kind: "ready",

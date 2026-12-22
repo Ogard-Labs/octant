@@ -4,6 +4,7 @@ import {
   sendingTyped,
   withTypedSend,
 } from "@octant/client-runtime/typed-composer-text";
+import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
@@ -162,6 +163,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
   const typedScope = useNewTaskTypedScope();
+  const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
   const storedMentionChips = mentionChipsFromDraft(
@@ -335,6 +337,9 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
+      // `/deck` and its kin become a plain request: a first message has no
+      // thread to open an artifact from yet.
+      const sent = artifactRequest(trimmed);
       // A Work thread belongs to a Project. Unless the host supports making a
       // scratch folder for No project, refuse here with a visible reason so the
       // Project control reads as a requirement rather than a suggestion.
@@ -373,8 +378,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
             if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
               options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
             if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
-            const created = await withTypedSend(props.onCreateThread, typedScope, trimmed)(
-              trimmed,
+            const created = await withTypedSend(props.onCreateThread, typedScope, sent)(
+              sent,
               staged,
               threadMentionIds,
               ...options,
@@ -393,7 +398,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       }
       // Start and stay: hand off the prompt and clear the composer for the next
       // draft at once, keeping its Project and working folder.
-      const sentPrompt = trimmed;
+      const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
       const sentMentionChips = threadMentions.chips;
@@ -440,6 +445,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       );
     },
     [
+      artifactRequest,
       canSubmit,
       extensionDraft,
       hasFolder,

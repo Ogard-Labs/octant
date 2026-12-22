@@ -25,6 +25,10 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
   };
   return {
     inventory: (projectId, query) => load().then((c) => c.inventory(projectId, query)),
+    projectFiles: callOptional(
+      "projectFiles",
+      "Project file search is unavailable.",
+    ) as NonNullable<CanvasClient["projectFiles"]>,
     get: (canvasId, versionId) => load().then((c) => c.get(canvasId, versionId)),
     history: (canvasId) => load().then((c) => c.history(canvasId)),
     designAssets: callOptional(
@@ -155,6 +159,16 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       "applyDesignSystem",
       "Design systems are unavailable.",
     ) as NonNullable<CanvasClient["applyDesignSystem"]>,
+    suggestions: callOptional("suggestions", "Suggestions are unavailable.") as NonNullable<
+      CanvasClient["suggestions"]
+    >,
+    decideSuggestion: callOptional(
+      "decideSuggestion",
+      "Suggestions are unavailable.",
+    ) as NonNullable<CanvasClient["decideSuggestion"]>,
+    setAgentEdits: callOptional("setAgentEdits", "Suggestions are unavailable.") as NonNullable<
+      CanvasClient["setAgentEdits"]
+    >,
     exportFolder: callOptional("exportFolder", "Export folders are unavailable.") as NonNullable<
       CanvasClient["exportFolder"]
     >,
@@ -205,5 +219,9 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       CanvasClient["recipes"]
     >,
     threadReferenceCards: (input) => load().then((c) => c.threadReferenceCards(input)),
+    threadArtifact: callOptional(
+      "threadArtifact",
+      "Opening a thread's artifact is unavailable.",
+    ) as NonNullable<CanvasClient["threadArtifact"]>,
   };
 }

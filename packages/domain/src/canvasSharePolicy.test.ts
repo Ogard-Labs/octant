@@ -1,4 +1,7 @@
 import {
+  CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
+  CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
   CANVAS_MAX_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
@@ -1200,12 +1203,19 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(36);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(53);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(56);
     // A share names blocks up to the newest Canvas version it carries
     // anything of. Version 54 adds only a flow transition's motion, which
-    // stays behind, so a block of that version leaves named as 53.
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION - 1);
+    // stays behind; version 57 names a Project's files, which every share
+    // writes as their names alone; and version 58 is the Canvas's own setting
+    // for how its agent edits, which no share carries. So a share still names
+    // blocks up to version 56.
+    expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBeLessThan(
+      CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+    );
+    expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
     const { assets: _assets, components: _components, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
@@ -2010,7 +2020,7 @@ describe("a public link's payload", () => {
       markupAcknowledged: true,
       jsxTransform: transform,
     });
-    expect(payload.shareSchemaVersion).toBe(36);
+    expect(payload.shareSchemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
     const shared = payload.blocks[0];
     if (shared?.kind !== "design") throw new Error("expected the design");
     const [start, plain, broken] = shared.frames;
@@ -2212,6 +2222,38 @@ describe("a public link's payload", () => {
     });
   });
 
+  it("carries a range of cells in its own format, which the share viewer reads its numbers in", () => {
+    const book = {
+      blockId: "costs",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Costs",
+      sheets: [
+        {
+          sheetId: "costs",
+          name: "Costs",
+          columns: [
+            { id: "item", label: "Item", type: "text" as const },
+            { id: "cost", label: "Cost", type: "number" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Sketches", 120] },
+            { id: "r2", cells: ["Share", 0.25] },
+          ],
+          cellFormats: [{ range: "B2", format: "percent" as const }],
+        },
+      ],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([book]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.blocks[0]).toMatchObject({
+      sheets: [{ cellFormats: [{ range: "B2", format: "percent" }] }],
+    });
+  });
+
   it("starts a dashboard unfiltered and draws a chart's series together", () => {
     const sheet = {
       blockId: "orders",
@@ -2266,6 +2308,112 @@ describe("a public link's payload", () => {
     expect(shared("by-month")).not.toHaveProperty("smallMultiples");
     expect(shared("board")).not.toHaveProperty("filters");
     expect(shared("board")).toMatchObject({ cells: [{ blockId: "by-month" }] });
+
+    // A snapshot's reader sets the filters in Octant, from what the host
+    // worked out: the values, and which one each of the chart's points holds.
+    const snapshot = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, chart, board]),
+      exportedAt: publishedAt,
+    });
+    expect(snapshot.blocks.find((block) => String(block.blockId) === "board")).toMatchObject({
+      filters: {
+        filters: [{ label: "Month", values: ["Jan"] }],
+        charts: [{ blockId: "by-month", points: [[0]] }],
+      },
+    });
+  });
+
+  it("carries the rows behind a metric or table to a snapshot, and none to a public link", () => {
+    const sheet = {
+      blockId: "orders",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" as const },
+            { id: "north", label: "North", type: "number" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Jan", 3] },
+            { id: "r2", cells: ["Feb", 5] },
+          ],
+        },
+      ],
+    };
+    const metric = {
+      blockId: "north-total",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric" as const,
+      label: "North",
+      value: 8,
+      sourceSheet: { blockId: "orders", sheetId: "q1", range: "B1:B2", total: "sum" as const },
+    };
+    const table = {
+      blockId: "months",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table" as const,
+      columns: [
+        { id: "month", label: "Month", type: "text" as const },
+        { id: "north", label: "North", type: "number" as const },
+      ],
+      rows: [
+        { id: "r1", cells: ["Jan", 3] },
+        { id: "r2", cells: ["Feb", 5] },
+      ],
+      sourceSheet: { blockId: "orders", sheetId: "q1", range: "A1:B2" },
+    };
+    const rows = {
+      sheetName: "Q1",
+      columns: [
+        { id: "month", label: "Month", type: "text" },
+        { id: "north", label: "North", type: "number" },
+      ],
+      rows: [
+        { rowNumber: 1, cells: ["Jan", 3] },
+        { rowNumber: 2, cells: ["Feb", 5] },
+      ],
+    };
+    const snapshot = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, metric, table]),
+      exportedAt: publishedAt,
+    });
+    const inSnapshot = (blockId: string) =>
+      snapshot.blocks.find((block) => String(block.blockId) === blockId);
+    // The sheet's address stays behind; the rows leave as values.
+    expect(inSnapshot("north-total")).not.toHaveProperty("sourceSheet");
+    expect(inSnapshot("north-total")).toMatchObject({ value: 8, sheetRows: rows });
+    expect(inSnapshot("months")).toMatchObject({
+      rows: [
+        ["Jan", 3],
+        ["Feb", 5],
+      ],
+      sheetRows: rows,
+    });
+    // A table whose rows no longer match its range travels without them.
+    const shortened = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, { ...table, rows: [{ id: "r1", cells: ["Jan", 3] }] }]),
+      exportedAt: publishedAt,
+    });
+    expect(shortened.blocks.find((block) => String(block.blockId) === "months")).not.toHaveProperty(
+      "sheetRows",
+    );
+
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet, metric, table]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    for (const block of payload.blocks) {
+      expect(block).not.toHaveProperty("sheetRows");
+      expect(block).not.toHaveProperty("sourceSheet");
+    }
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {

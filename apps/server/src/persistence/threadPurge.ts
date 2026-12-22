@@ -323,12 +323,14 @@ export function listThreadFileAnchors(
 
 /**
  * Aggregate types that belong to a Canvas and nothing else: the Canvas, its
- * comments, saved decision-form answers, share and access history, refresh and action receipts,
+ * comments, its agent's suggestions, saved decision-form answers, share and access history, refresh and action receipts,
  * artifact-mirror receipts, and its record of outside content.
  */
 const CANVAS_FAMILY_AGGREGATE_TYPES = new Set<string>([
   "canvas",
   "canvas-comments",
+  // A suggestion holds the Canvas as the agent would leave it, so it goes too.
+  "canvas-suggestions",
   "canvas-choice-answers",
   "canvas-share",
   "canvas-share-access",
@@ -363,6 +365,7 @@ export function collectCanvasFamilyAggregates(
   add("canvas", canvasId);
   followLinkedAggregates(connection, keys, add, "canvas", CANVAS_LINK_PATHS);
   add("canvas-comments", canvasId);
+  add("canvas-suggestions", canvasId);
   add("canvas-choice-answers", canvasId);
   add("artifact-mirror", canvasId);
   add("canvas-outside-content", canvasId);
@@ -558,6 +561,7 @@ function collectOwnedAggregates(
   followLinkedAggregates(connection, keys, add, "canvas", CANVAS_LINK_PATHS);
   for (const canvasId of idsOf(keys, "canvas")) {
     add("canvas-comments", canvasId);
+    add("canvas-suggestions", canvasId);
     add("canvas-choice-answers", canvasId);
     add("artifact-mirror", canvasId);
     add("canvas-outside-content", canvasId);

@@ -239,4 +239,12 @@ export const CANVAS_MAKING_RENDERERS = [
       </div>
     ),
   },
+  {
+    id: "artifacts-header-quick-start",
+    render: () => (
+      <div className="visual-check__pane visual-check__pane--padded">
+        <ArtifactLibraryHeader onCreate={noop} onNewDesign={noop} onQuickStart={noop} />
+      </div>
+    ),
+  },
 ];

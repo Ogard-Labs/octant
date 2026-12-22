@@ -6,8 +6,8 @@
 PDF for every artifact with selectable slides and design frames, 9, the
 library kit and interactive slides, 11 and 12, Design Studio, 13,
 whiteboards, more charts, data stories, and sheet tools, and 14, motion,
-recording, explorables, and data apps, are built, and so are parts of 10
-(quick starts, imports, addressing comments, and copying out); nothing else
+recording, explorables, and data apps, are built, and so is 10, creating and
+editing with agents, except the pictures an import leaves out; nothing else
 here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
@@ -29,16 +29,16 @@ exports.
 What is built, and what most limits how finished each artifact looks or how
 well it responds:
 
-| Artifact               | Built today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | What holds it back                                                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports.                                                                                                                                                                                                                          | Without a look, typed text draws in the app's face and theme. Text can name a Canvas or a thread inline, but not a Project file. |
-| Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, and tone-based conditional formatting. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, named ranges, sort and filter views, summaries, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | Formats are set per column, not per cell. An XLSX file leaves summaries out.                                                     |
-| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and data blocks, with the slide kit, typed slide layouts, builds, transitions, and a presenter view. Interactive slides run in Present after Run and show a still everywhere else. PNG, PDF, and PowerPoint exports, Copy as PNG for each slide, and the phone steps through the slides.                                                                                                                                                                                                                                                          | The PowerPoint file holds pictures, not editable text.                                                                           |
-| Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                        | The share viewer offers no filters, and a metric or table has no rows to drill into.                                             |
-| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                        | A diagram cannot be a slide, and nothing reveals it step by step.                                                                |
-| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, the person's Allow network switch, and the library kit (three.js, D3, anime.js, React, and reveal.js), which public links and imported pages use too.                                                                                                                                                                                                                                                                                                       | reveal.js comes without its themes and plugins.                                                                                  |
-| Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that Octant records to video, as it records Play and Run, in the desktop app and in a Chromium-based browser.                                                                                                                                                                                                                                                                                                                                                                                                                             | Another browser cannot crop its capture to the player, so it does not record.                                                    |
-| Media and the rest     | Images (generated, Project, captured, kept) with a focus point, generated video with a poster moment, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks, all in the look's faces and roles.                                                                                                                                                                                                                                                                                                                                                                                                | Nothing this direction plans for them remains.                                                                                   |
+| Artifact               | Built today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | What holds it back                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports. Inline references to a Canvas, a thread, or a file of the Canvas's Project.                                                                                                                                                                                       | Without a look, typed text draws in the app's face and theme.                 |
+| Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, tone-based conditional formatting, and ranges of cells in formats of their own. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, named ranges, sort and filter views, summaries, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | An XLSX file leaves summaries out.                                            |
+| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and data blocks, with the slide kit, typed slide layouts, builds, transitions, and a presenter view. Interactive slides run in Present after Run and show a still everywhere else. PNG, PDF, and PowerPoint exports, Copy as PNG for each slide, and the phone steps through the slides.                                                                                                                                                                                                                                                                                                   | The PowerPoint file holds pictures, not editable text.                        |
+| Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, in the share viewer too, the rows behind a category of a chart, a metric, or a table drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                  | Nothing this direction plans for them remains.                                |
+| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                                                                 | A diagram cannot be a slide, and nothing reveals it step by step.             |
+| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, the person's Allow network switch, and the library kit (three.js, D3, anime.js, React, and reveal.js), which public links and imported pages use too.                                                                                                                                                                                                                                                                                                                                                | reveal.js comes without its themes and plugins.                               |
+| Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that Octant records to video, as it records Play and Run, in the desktop app and in a Chromium-based browser.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Another browser cannot crop its capture to the player, so it does not record. |
+| Media and the rest     | Images (generated, Project, captured, kept) with a focus point, generated video with a poster moment, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks, all in the look's faces and roles.                                                                                                                                                                                                                                                                                                                                                                                                                                         | Nothing this direction plans for them remains.                                |
 
 ## Principles every phase keeps
 
@@ -206,8 +206,8 @@ frames is built since.
 
 `preview` already reports overflow, contrast, missing assets, script errors, and
 measurements. Each kind gains checks of its own; the document checks (phase 4),
-the sheet checks (phase 6), and the chart checks (phase 7, all but overlapping
-labels) are built. They are warnings for the agent to fix and never refusals:
+the sheet checks (phase 6), and the chart checks (phase 7, overlapping
+callouts after it) are built. They are warnings for the agent to fix and never refusals:
 
 - **Documents:** a skipped heading level, a paragraph past a length budget, a
   table wider than the page, an image without alternative text.
@@ -299,34 +299,71 @@ A person should be able to start a document, sheet, or presentation as quickly
 as in an office suite, edit it by hand, and hand any part of it to an agent at
 any moment.
 
-- **Quick starts (built in the Create Canvas chooser).** **New document**,
-  **New sheet**, and **New presentation** open a blank, editable artifact at
-  once, in the workspace theme, and a look chosen afterwards restyles it. The
-  Create Canvas chooser offers them beside the recipes and your templates; the
-  Artifacts library header does not yet.
-- **Composer commands.** Octant's own `/` list gains `/doc`, `/sheet`, `/deck`,
-  and `/design`. Each opens the thread's newest artifact of that kind beside
-  the conversation, or, with words after it
+- **Quick starts (built).** **New document**, **New sheet**, and **New
+  presentation** open a blank, editable artifact at once, in the workspace
+  theme, and a look chosen afterwards restyles it. The Create Canvas chooser
+  offers them beside the recipes and your templates. The Artifacts library
+  header offers them under **Quick start**, each beside a new Chat thread, as
+  **Design Studio** opens there.
+- **Composer commands (built).** Octant's own `/` list gains `/doc`, `/sheet`,
+  `/deck`, and `/design`, under **Artifacts**. Each opens the thread's newest
+  artifact of that kind beside the conversation, or, with words after it
   (`/deck launch review for the board`), asks the thread's agent to make one.
-  These are ordinary turns under the thread's authority.
-- **Ask about a selection.** Selected text, cells, a slide, or layers offer
-  quick actions (rewrite, shorten, expand, translate, explain this formula,
-  chart this range, visualize this point) and a free prompt. They reuse the
-  element-scoped context selections that already work in Chat, Work, and Code,
-  and they widen from one element to several.
-- **Suggestions.** An agent's edit to a document, sheet, or deck can arrive as
-  suggestions instead of a new version: each change is marked in place, and the
-  person accepts or rejects it change by change or all at once. Accepted
-  changes are journaled as one version with the `agent-turn` stamp, and
-  rejected ones are never written. Suggestions are view state on the host until
-  accepted. No share or export carries them. A setting on the Canvas chooses
-  between suggestions and direct edits. Direct edits stay the default, so
-  today's behaviour is unchanged.
+  These are ordinary turns under the thread's authority. Every composer
+  (Chat, Work, Code, and a first-turn draft) takes one step before it sends,
+  which reads a leading command and either opens the artifact or sends the
+  words as a plain request (`Make a slide deck in a new Canvas: launch review
+for the board`), since a provider would otherwise receive `/deck` as a
+  command of its own. A bare command with no such artifact, and any command in
+  a first-turn draft, asks too. A bare command whose artifacts cannot be read
+  sends nothing and gives the draft back. The host applies the same reading at turn
+  admission and at a queued message's enqueue and edit, so a phone or an API
+  client cannot pass a command to a provider either: a bare command that
+  would open an artifact is refused there with its name, and one the host
+  cannot check is refused rather than sent
+  ([Thread messaging](thread-messaging.md)). The host names the newest artifact through the
+  read that lists the Canvases a thread shows, under the same window or
+  paired-device authority, and reads its kind as the library does (`/design`
+  opens a design or a running design); a thread the reader may not open has
+  none (threat model row T21). The person's claim to have typed the draft
+  carries over to the request. Nothing about them reaches the first prompt,
+  and they need no Canvas schema version.
+- **Ask about a selection (built).** Selected text, cells, a slide, or layers
+  offer quick actions (rewrite, shorten, expand, translate, explain this
+  formula, chart this range, visualize this point) and a free prompt
+  ([Asking about a selection](canvas.md#asking-about-a-selection)). The bar
+  stands under what it asks about, never over it: under a passage selected
+  in the document editor, under a range or a formula cell in a sheet being
+  worked, and under a slide whose ask button is pressed. Layers picked in
+  Design Studio gain the text actions in its ask bar. Each action sends a
+  short prompt naming the Canvas, its version, and the part, as a queued turn
+  of the Canvas's own thread, the way a comment reaches the agent, with the
+  block as the context selection. **Translate…** opens the free prompt with
+  its start written. The send is offered only on the newest version, saves
+  the person's pending edits first, and adds no operation, so it needs no
+  Canvas schema version (threat model row T22). **Chart this range** asks the
+  agent to choose and place a chart, where the sheet's own **Chart this** adds
+  one at once.
+- **Suggestions (built).** An agent's edit to a document, sheet, or deck can arrive as
+  suggestions instead of a new version, and the person accepts or rejects it
+  change by change or all at once. Accepted changes are journaled as one
+  version with the `agent-turn` stamp, and rejected ones are never written. A
+  setting on the Canvas, at Canvas schema version 58, chooses between
+  suggestions and direct edits. Direct edits stay the default, so today's
+  behaviour is unchanged. The host holds the agent's revision as a pending
+  suggestion in its own journal aggregate, never as a version, and the review
+  compares each change: words in text, cells in a sheet, and slides in a deck.
+  No share, export, or sync carries a suggestion (threat model rows T23 and
+  A18). The [Canvas specification](canvas.md#suggestions-from-the-agent) owns
+  the rules.
 - **Address comments (built).** **Ask agent to address comments** sends every
   open comment of an artifact in one turn, as the existing send-to-agent does
   for one. The agent answers in the thread with a line per comment saying what
-  it changed, and the person resolves them. A comment anchored to several
-  blocks, frames, or layers at once remains.
+  it changed, and the person resolves them. A comment can be on several
+  parts at once (blocks, nodes, edges, rows, frames, or layers), up to eight:
+  **Also on** in the drawer adds them, and the comment is listed on each.
+  Comments belong to the Canvas rather than a version and no share carries
+  them, so this needs neither a Canvas schema version nor a share version.
 - **Imports (built).** **Import document…** opens a Word document, a Markdown
   file, or a PowerPoint file as a new Canvas, beside the HTML and spreadsheet
   imports that exist. Word and Markdown become typed blocks (headings, text,
@@ -336,13 +373,13 @@ any moment.
   references and XML declarations, and keeps the imports' text only; they carry
   the outside-content mark and fetch nothing. Pictures are counted and left
   out, so a picture per slide and imported images remain.
-- **Copy out (built for tables, charts, slides, and design frames).** **Copy
-  as PNG** puts a chart or a deck's slide on the clipboard, and **Copy data**
-  puts a chart's or table's readings on the clipboard as a Markdown table. A
-  slide copies as the picture the host draws of it, so a share offers none
+- **Copy out (built for tables, charts, diagrams, slides, and design
+  frames).** **Copy as PNG** puts a chart, a whole diagram, or a deck's slide
+  on the clipboard, and **Copy data** puts a chart's or table's readings on the
+  clipboard as a Markdown table. A slide copies as the picture the host draws
+  of it, so a share offers none
   ([Canvas: Copying out](canvas.md#copying-out)). Copy as PNG for a design
-  frame is built, in Design Studio's Hand off. Copy as PNG for a diagram
-  remains.
+  frame is built, in Design Studio's Hand off.
 
 ## Documents
 
@@ -350,8 +387,15 @@ Phase 4 built the header, figures and cross-references, footnotes, coloured
 code, and reading view ([Finished documents](canvas.md#finished-documents)).
 Phase 5 built the structured editor and inline references to a Canvas or a
 thread ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
-An inline reference to a Project file, drag to reorder blocks from the
-editor, and inserting a chart or an image from `/` remain.
+Page setup from the Canvas tab, moving a block by its grip, and a chart of a
+sheet or a picture the thread made from `/` are built with no schema change
+([Finished documents](canvas.md#finished-documents),
+[The document editor](canvas.md#the-document-editor-and-inline-references)). An inline reference to a
+Project file is built from Canvas schema version 57: a Canvas-scoped file
+search checks the caller, the Canvas's Project binding, and the reader's
+access before it reads a name, and a reader opens the file through the file
+surface of the Canvas's own thread
+([Project files](canvas.md#the-document-editor-and-inline-references)).
 
 - **A structured editor in `rich-text` blocks.** ProseMirror (MIT) replaces
   editing the Markdown in place with real formatting, keyboard shortcuts,
@@ -398,8 +442,10 @@ that Octant does not need.
 
 Phase 6 built the functions, the grid, validation, formats and the sheet look,
 data bars, the styled XLSX, and the sheet checks below, at Canvas schema
-version 41 ([Working a sheet](canvas.md#working-a-sheet)). Formats are set per
-column; per-cell formats remain. Phase 13 built the formula bar's completion,
+version 41 ([Working a sheet](canvas.md#working-a-sheet)), and then a range of
+cells in a format of its own at Canvas schema version 55 and share version 37,
+tone rules written into the XLSX, and the agent's changes to a sheet's tools
+without resending it. Phase 13 built the formula bar's completion,
 argument hints, and outlines of the cells a formula reads, and chart from a
 selection ([Working a sheet](canvas.md#working-a-sheet)), and then named
 ranges, sort and filter views, and summaries, at Canvas schema version 50 and
@@ -422,11 +468,18 @@ share version 31.
   imported data is never lost.
 - **Formats and a sheet look.** Columns and cells use the table's existing
   `format` vocabulary for numbers, currency, percentages, and dates. A sheet
-  draws its header row, banding, and totals row from the look.
+  draws its header row, banding, and totals row from the look. _Built:_ a
+  cell's format is a range of the sheet in a format of its own, a later range
+  winning where two overlap, so a cell's value stays a plain value that every
+  formula and export reads unchanged; **Format** sets the selection's.
 - **Data bars.** Conditional formatting gains in-cell bars on the sequential
   scale, with the value still written in the cell.
 - **Styled XLSX.** The XLSX export writes the faces, fills, number formats, and
-  frozen panes, still with no dependency.
+  frozen panes, still with no dependency. _Built:_ each tone rule leaves as a
+  conditional format whose formula reads it as the grid does, and reopens as
+  the rule with its words as written and its id numbered again in order; a
+  range's own format leaves as the number format of the cells in it that
+  hold numbers and reopens through a hidden name.
 - **A formula bar.** The selected cell's formula is edited in a bar with
   function names completed as they are typed, each function's arguments shown,
   and the cells a formula reads outlined.
@@ -607,9 +660,12 @@ Phase 7 built dashboard filters, drilling into a reading, small multiples, and
 the chart checks, at Canvas schema version 42
 ([Canvas: Charts and dashboards](canvas.md#charts-and-dashboards)). A share
 starts unfiltered and draws a chart's series together, so it stays at share
-version 25, and the share viewer offers no filters yet. A drill opens under the
-chart rather than beside it, so it reads in a narrow dock, and a metric or a
-table drawn from a sheet has no sheet binding to drill into. Phase 13 built
+version 25. The share viewer's filters followed at share version 38, as the
+host works them out, with no Canvas schema change, and so did the chart check
+for overlapping callouts. A drill opens under the chart rather than beside
+it, so it reads in a narrow dock. A metric or a table reads a sheet, and opens
+the rows behind it, from Canvas schema version 56, and a share carries those
+rows as values from share version 39. Phase 13 built
 charts in a look ([Canvas: Looks](canvas.md#looks)), with no schema change,
 the waterfall, bullet, and slope charts at Canvas schema version 48 and
 share version 29, and data stories at Canvas schema version 49 and share
@@ -619,9 +675,18 @@ version 30. Explorables were built in phase 14.
   declare up to three filters over that sheet's columns. Every cell bound to the
   sheet obeys them, the readings tables follow, and a cell that does not draw
   from the sheet says that the filter does not apply to it. Filters are view
-  state. A share starts unfiltered.
+  state. A share starts unfiltered. _Built:_ a shared snapshot carries each
+  filter's values and which one each charted point holds, worked out by the
+  host, so the share viewer filters without reading a sheet; a public link
+  carries none, as nothing on it runs.
 - **Drill into a reading.** Selecting a bar, a slice, or a cell bound to a sheet
-  opens the rows behind it in a side table. This is view state.
+  opens the rows behind it in a side table. This is view state. _Built for a
+  metric and a table:_ each reads a sheet through a `sourceSheet` of its own
+  (a metric's cell or a total over a range, a table's range) at Canvas schema
+  version 56, which the host writes into the block on every save, as a
+  chart's is resolved, and Show rows opens the rows its range covers. A
+  snapshot carries them as values at share version 39, a public link carries
+  none, and `describe` alone teaches the binding.
 - **Small multiples.** A line, area, or bar chart may facet by a field into a
   grid of small charts that share their axes, laid out by a pure layout in
   `packages/domain`, so the export draws the same grid.
@@ -899,24 +964,30 @@ that changes what people can do links a user guide PR.
    figures and cross-references, footnotes, coloured code, reading view, page
    setup, PDF breaks, contents, Word styles, and document checks, at Canvas
    schema version 39 and share version 25. Inline references move to phase 5,
-   where `@` is typed in the editor. A person sets the page setup through the
-   agent; a page setup control in the tab remains.
+   where `@` is typed in the editor. **Page setup…** in the Canvas tab sets it
+   by hand.
 5. **The document editor (built).** ProseMirror in `rich-text`, with its
    round-trip acceptance, and inline references to a Canvas or a thread at
-   Canvas schema version 40, which a share carries as names at share version 25. A Project file reference, drag to reorder from the editor, and a chart
-   or image from `/` remain.
+   Canvas schema version 40, which a share carries as names at share version 25.
+   Moving a block by its grip, and a chart of a sheet or a picture from `/`, are
+   built with no schema change. A Project file reference is built at Canvas
+   schema version 57, with no share version of its own
+   ([Documents](#documents)).
 6. **Sheets (built).** formula.js, grid interaction, validation, formats,
    sheet look, data bars, styled XLSX, and sheet checks, at Canvas schema
    version 41. A share leaves validation, banding, and data bars on the host
    and carries totals as a row, so it needs no share version of its own.
-   Per-cell formats, the agent's targeted sheet edits for the new fields (it
-   sets them with `blockEdits`), and tone conditional formats in the XLSX
-   remain.
+   Ranges of cells in a format of their own are built at Canvas schema 55 and
+   share version 37, and so are tone rules in the XLSX and the agent's
+   `spreadsheetEdits` for a sheet's tools, columns, and names, with no new
+   dependency.
 7. **Dashboards (built).** Filters, drill, small multiples, and chart checks,
    at Canvas schema version 42; a share leaves filters and small multiples on
    the host, so it needs no share version of its own either. Filters in the
-   share viewer, a check for overlapping labels, and a drill from a metric or
-   table remain.
+   share viewer are built at share version 38, and the check for overlapping
+   labels with no schema change. A drill from a metric or table is built at
+   Canvas schema version 56 and share version 39
+   ([Dashboards and charts](#dashboards-and-charts)).
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames
    (built).** The deck parts are built: the PowerPoint export of slide
    pictures, the deck PDF at one 16:9 page per slide, and selectable slide text
@@ -938,14 +1009,15 @@ that changes what people can do links a user guide PR.
    change, and a script written as JSX on a public link, at share version 36
    with no Canvas schema change.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
-    Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
-    addressing every open comment in one turn, and Copy data and Copy as PNG
-    for tables, charts, and slides are built, with no Canvas schema change. The
-    Markdown import reads with the parser the editor already uses, now a direct
-    dependency of the domain. Quick starts in the Artifacts library header,
-    composer commands, actions on a selection, suggestions, comments on several
-    parts, and Copy as PNG for diagrams remain. Copy as PNG for a slide is
-    built since, and for a design frame, in Design Studio.
+    Canvas chooser and the Artifacts library header, Word, Markdown, and
+    PowerPoint imports into a new Canvas, addressing every open comment in one
+    turn, comments on several parts, and Copy data and Copy as PNG for tables,
+    charts, diagrams, and slides are built, with no Canvas schema change. The
+    Markdown import reads with the parser the editor already uses, now a
+    direct dependency of the domain. Composer commands are built too, with no
+    schema change, and so are actions on a selection. Suggestions are built at
+    Canvas schema version 58. Copy as PNG for a design frame is built since, in
+    Design Studio.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

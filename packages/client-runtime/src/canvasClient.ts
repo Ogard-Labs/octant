@@ -64,6 +64,12 @@ import {
   type CanvasDocumentImportRequest,
 } from "@octant/contracts/canvas-document-import";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import {
+  CanvasSuggestionDecideResult,
+  CanvasSuggestionsOutcome,
+  type CanvasAgentEditsCommand,
+  type CanvasSuggestionDecideCommand,
+} from "@octant/contracts/canvas-suggestion";
 import { CanvasLibraryResult, type CanvasLibraryCommand } from "@octant/contracts/canvas-library";
 import type {
   ConnectorAppRunOutcome,
@@ -79,6 +85,11 @@ import {
   CanvasExportFolderView,
 } from "@octant/contracts/canvas-export-folder";
 import { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
+import { CanvasProjectFileList } from "@octant/contracts/canvas-project-files";
+import {
+  CanvasThreadArtifact,
+  type ComposerArtifactCommandName,
+} from "@octant/contracts/canvas-thread-artifact";
 import {
   type CanvasNetworkAccessCommand,
   CanvasNetworkAccessResult,
@@ -125,6 +136,17 @@ export type CanvasMapTileOutcome =
 
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
+  /**
+   * The files of a Canvas's own Project whose path holds the words, for `@`
+   * in its editor. The host checks the reader and the Canvas's Project before
+   * it reads a single name. A host without the route omits it. The signal
+   * drops a search the words have moved past, on the host too.
+   */
+  projectFiles?(
+    canvasId: CanvasId,
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<CanvasProjectFileList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
   history(canvasId: CanvasId): Promise<CanvasHistoryOutcome>;
   /**
@@ -305,6 +327,14 @@ export interface CanvasClient {
   listDesignSystems?(canvasId: string): Promise<DesignSystemList>;
   /** Switch the design system the Canvas follows; the host reads the file itself. */
   applyDesignSystem?(body: unknown): Promise<CanvasDiagramLayoutReviseResult>;
+  /**
+   * The agent's suggestion waiting on a Canvas, the person's decision on it,
+   * and their choice of whether the agent suggests or edits directly.
+   * Optional: a host without the routes holds no suggestions.
+   */
+  suggestions?(canvasId: CanvasId): Promise<CanvasSuggestionsOutcome>;
+  decideSuggestion?(command: CanvasSuggestionDecideCommand): Promise<CanvasSuggestionDecideResult>;
+  setAgentEdits?(command: CanvasAgentEditsCommand): Promise<CanvasDiagramLayoutReviseResult>;
   /** The person's own looks and templates on this host. */
   library?(): Promise<CanvasLibraryResult>;
   /** Save, import, or remove a look or a template; the host reads a saved Canvas itself. */
@@ -370,6 +400,17 @@ export interface CanvasClient {
     readonly threadId: string;
     readonly projectId: ProjectId | null;
   }): Promise<CanvasThreadReferenceCardsOutcome>;
+  /**
+   * The newest of the Canvases a thread shows of the kind a composer command
+   * names, read under the thread's own authority. A host without the route
+   * omits it, and the command always asks the agent instead.
+   */
+  threadArtifact?(input: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+    readonly projectId: ProjectId | null;
+    readonly command: ComposerArtifactCommandName;
+  }): Promise<CanvasThreadArtifact>;
 }
 
 export class CanvasClientFailure extends Error {
@@ -396,6 +437,17 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasInventoryList),
+      );
+    },
+    projectFiles(canvasId, query, signal) {
+      const url = new URL("/api/canvas/project-files", options.baseUrl);
+      url.searchParams.set("canvasId", String(canvasId));
+      url.searchParams.set("query", query);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(CanvasProjectFileList),
       );
     },
     get(canvasId, versionId) {
@@ -744,6 +796,40 @@ export function createCanvasClient(
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    suggestions(canvasId) {
+      const url = new URL("/api/canvas/suggestions", options.baseUrl);
+      url.searchParams.set("canvasId", String(canvasId));
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasSuggestionsOutcome),
+      );
+    },
+    decideSuggestion(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/suggestion-decide", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasSuggestionDecideResult),
+      );
+    },
+    setAgentEdits(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/agent-edits", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
       );
@@ -1153,6 +1239,22 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasThreadReferenceCardsOutcome),
+      );
+    },
+    threadArtifact(input) {
+      const url = new URL("/api/canvas/thread-artifact", options.baseUrl);
+      url.searchParams.set("mode", input.mode);
+      url.searchParams.set("threadId", input.threadId);
+      url.searchParams.set(
+        "projectId",
+        input.projectId === null ? "null" : String(input.projectId),
+      );
+      url.searchParams.set("command", input.command);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasThreadArtifact),
       );
     },
   };

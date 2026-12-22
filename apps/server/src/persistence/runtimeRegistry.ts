@@ -654,6 +654,7 @@ import { registerThreadNoteEvents } from "../threadNotes/threadNotes";
 import { registerShipEvents } from "../ship/shipEventStore";
 import { registerCanvasChoiceAnswerEvents } from "../canvas/canvasChoiceAnswerService";
 import { registerCanvasCommentEvents } from "../canvas/canvasCommentService";
+import { registerCanvasSuggestionEvents } from "../canvas/canvasSuggestionStore";
 import { registerCanvasTagEvents } from "../canvas/canvasTagService";
 import { registerCanvasShareEvents } from "../canvas/canvasShareEventStore";
 import { registerCanvasExportEvents } from "../canvas/canvasExportEventStore";
@@ -689,6 +690,8 @@ import {
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
 import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
+import { registerBotIdentityEvents } from "../bots/botFoundation";
+import { registerBotAssignmentEvents } from "../bots/botAssignmentStore";
 import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
 import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
@@ -1276,6 +1279,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   for (const { eventName, eventVersion } of RETIRED_EXTRA_EVENT_VERSIONS) {
     events.register(eventName, eventVersion, RetiredEventPayload);
   }
+  registerBotIdentityEvents(events);
+  registerBotAssignmentEvents(events);
   registerAutomationEvents(events);
   registerCanvasShareEvents(events);
   registerCanvasExportEvents(events);
@@ -1292,6 +1297,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasOutsideContentEvents(events);
   registerCanvasVersionImagesEvents(events);
   registerCanvasCommentEvents(events);
+  registerCanvasSuggestionEvents(events);
   registerCanvasChoiceAnswerEvents(events);
   registerCanvasTagEvents(events);
   registerCanvasLibraryEvents(events);

@@ -145,7 +145,11 @@ with the same air above and under it, so a summary that wraps never touches
 the next name. Blank is
 the first row of Documents and the default, and **New document** follows it;
 Slides and data opens with **New presentation** and **New sheet**. These quick
-starts are offered on every host, recipes or none. The window names one by a
+starts are offered on every host, recipes or none. The Artifacts page's header
+offers them too, under **Quick start**: each starts a Chat thread, in the Chat
+Project on screen when one is active, and opens the blank artifact beside it,
+as **Design Studio** does there, because an artifact carries the thread it was
+made in. The window names one by a
 template id the host keeps for itself and the host builds its blocks, so it
 opens at once, ready to edit by hand: a document is its title over a line to
 write over, a sheet an empty grid of six columns and twenty rows named for the
@@ -376,7 +380,11 @@ version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 a deck slide that shows a design that runs script (see
 [Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit) (share version 36, with no Canvas version of its own, carries a running frame's JSX as plain script for a public link), and at
 version 54 a flow edge's `transition` (see [Flow blocks](#flow-blocks); a
-share drops it, as it drops a deck's, and needs no new share version), so a
+share drops it, as it drops a deck's, and needs no new share version), and at version 55 (share version 37)
+a sheet's `cellFormats`, ranges of cells in a format of their own (see
+[Working a sheet](#working-a-sheet)), and at version 56 (share version 39) a
+metric's or table's `sourceSheet` (see
+[Charts and dashboards](#charts-and-dashboards)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -876,8 +884,13 @@ exports, and the public link number and resolve the same way.
   a page setup prints on A4 with 12 mm margins, as before. On paper every
   document keeps a figure, table, callout, math block, or row of metrics on
   one page, and a heading with the block after it. The page setup stays on
-  the host; a public link is drawn for the screen. A person sets it through
-  the agent: the tab has no page setup control yet.
+  the host; a public link is drawn for the screen. A person sets it with
+  **Page setup…** in the Canvas tab's menu, while the Canvas is open for
+  editing: the paper, the margins, a cover page, the running header and
+  footer, and page numbers, applied as an edit to the head that saves as a
+  version and undoes with the rest. **Remove page setup** takes it away. The
+  person's revision carries the setup as they left it, and a revision without
+  one, such as the phone's, keeps the setup as it stands.
 - **Word styles.** The `.docx` export writes the header as Title, Subtitle,
   and Byline paragraphs, captions as Caption paragraphs, footnotes in the
   FootnoteText style, and tables in a `CanvasTable` style drawn in the look's
@@ -936,8 +949,22 @@ and every export are unchanged.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
   blocks: a callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
-  and a callout with a placeholder; nothing is made up. A chart, an image,
-  and a chart from a selection need their data and are not offered.
+  and a callout with a placeholder; nothing is made up. **Chart of** each
+  sheet of the Canvas whose columns after the first hold numbers adds a chart
+  bound to the whole sheet through `sourceSheet`, as **Chart this** binds one,
+  so it redraws as the sheet changes; a sheet that would not chart whole is not
+  offered. **Image…** opens a picker of the pictures the Canvas's own thread
+  generated, and the person says what the picture shows before it is added:
+  the `image` block names the picture by its id, so the host resolves it under
+  the Canvas's authority wherever it is drawn, exactly as a picture the agent
+  placed. A Canvas without a sheet or without a thread to read is offered
+  neither.
+- **Moving a block.** While a document is edited, each top-level block, group,
+  or dashboard has a grip at its left edge, shown on hover or focus. Dragging
+  the grip drops the block before or after another, marked by a line where it
+  will land; the grip's menu moves it up or down a step, for the keyboard. The
+  move is an edit to the head like any other. A block inside a group or a
+  dashboard moves with its parent.
 - **Inline references.** From Canvas schema version 40, text may name another
   Canvas or a thread inline, as a link to `octant:canvas/<canvasId>` or
   `octant:thread/<threadId>`. `@` in the editor offers the Canvases of the
@@ -954,12 +981,41 @@ and every export are unchanged.
   earlier document keeps its links as written. Links and addresses are found
   in one pass over the text: a link that opens inside an address ends where
   that address ends, so the address is read once for every link in it, and
-  the search for other addresses goes on past each address it reads. A
-  Project file cannot be named
-  yet: the host's file surface answers for a thread's own root, and a Canvas
-  is read outside any thread.
-- **The agent.** `describe` with `guide: "document"` teaches the link form;
-  the first prompt does not grow.
+  the search for other addresses goes on past each address it reads.
+- **Project files.** From Canvas schema version 57, text in a Work or Code
+  Canvas may name a file of the Canvas's own Project inline, as a link to
+  `octant:file/<path>`: the path relative to the Project's folder, each
+  segment percent-encoded. The policy refuses a path that climbs (`..`),
+  holds an empty or `.` segment, hides a separator or a control character in
+  a segment, or runs past 1,024 characters, and refuses the form in a block
+  written before version 57. `@` in the editor offers the files whose path
+  holds the words, through a Canvas-scoped search on the host
+  (`/api/canvas/project-files`). Before it reads a single name the host checks
+  that the caller is this computer's own person (a device paired at a narrower
+  level, a hub-introduced device, or an agent grant is refused), that the
+  window may read the Canvas, and that the Canvas belongs to a Work or Code
+  Project with a folder; a Chat Canvas has none. It searches the folder the
+  Canvas's own thread opens a cited file from, so a path it offers opens that
+  same file: a Code thread's own checkout, a managed worktree included, and a
+  Work thread's working folder (its approved extra folder, or the Project's
+  own once that one is removed) and the sub-folder it works in, compared by
+  where each really leads, so a sub-folder that a link takes outside the
+  working folder, or one that is gone, leaves the working folder itself. A
+  thread of another Project, one put away, or a checkout no longer the
+  thread's has none, and the search answers unavailable. The search reads names, never
+  a file's bytes, runs the confinement a Code search runs, skips `.git` and
+  `node_modules`, offers no protected file, and stops at 12 files, 5,000
+  entries, or 8 folders deep, saying so. The editor asks once typing pauses
+  for 120 ms and drops a search the words have moved past, so the host stops
+  walking the folder for it. A reader opens a named file through
+  the file surface of the thread the Canvas belongs to, the same surface that
+  opens a file a reply cites, which checks the reader again before it reads;
+  a window without that surface, a Chat Canvas, a share, a public link, the
+  phone, and every export draw the name alone, and the path stays behind.
+  Shares need no new version: they already write every inline reference as
+  its name.
+- **The agent.** `describe` with `guide: "document"` teaches the link forms,
+  a Project file's included; the first prompt does not grow.
 
 ## Working a sheet
 
@@ -1082,6 +1138,22 @@ and the envelope, refused every sheet with a cell.
   with no two different values draws none. A bar has a faint track of its own
   beside its value, which stays set to the right at full contrast: no bar ever
   covers a number.
+- **Cell formats.** From Canvas schema version 55 a sheet's `cellFormats` (up
+  to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, within
+  the 52 columns and 1,000 rows a sheet holds, in a
+  number, compact, percentage, bytes, duration, or currency format over its
+  column's, and only a currency format names a currency. A later range wins
+  where two overlap. **Format** beside **Summarize** sets the selection's
+  format or gives it back to its column's; setting one over cells another
+  range covers cuts them out of it, so the list stays as short as the sheet
+  reads. A format changes how a number reads, never what the cell holds, and
+  text or a formula's error reads as it is. Ranges stay where they are when a
+  row is deleted, as conditional formats and data bars do. A share's viewer
+  reads a sheet's numbers in their formats; the public link writes values as
+  they are, as it does a column's format. Why a range and not a format on
+  each cell: a cell's value stays a plain value, so formulas, the phone, and
+  every export read it unchanged, and a format set on a whole block of cells
+  is one entry rather than one per cell.
 - **XLSX.** An exported workbook carries the sheet as it is drawn: the header
   row in bold over a rule, always frozen with the sheet's frozen rows and
   columns, column widths, each column's number format (a date column's ISO
@@ -1089,11 +1161,24 @@ and the envelope, refused every sheet with a cell.
   compact numbers), the totals row as formulas with their cached values, list
   and range validation (a list whose values hold a comma or quote is left
   out, as Excel cannot write it), banding and data bars as conditional
-  formats, the look's colours, and newer functions under Excel's `_xlfn.`
-  prefix. Reopening the file gives back the same sheet, its totals row and
-  every one of these included, and an Excel file's date, percent, currency,
-  and number formats become column types. A styled cell with no value no
-  longer extends an imported sheet.
+  formats, each tone rule as a conditional format of its own whose formula
+  reads the rule as the grid does (a number compared only when the cell holds
+  one, text compared ignoring case) and whose fill is the tone mixed into the
+  page, a range in its own format as those cells' number format, the look's
+  colours, and newer functions under Excel's `_xlfn.` prefix. A tone rule's
+  badge is drawn by Octant and stays in Octant. Reopening the file gives back
+  the same sheet, its totals row and every one of these included, a tone rule
+  when its formula and fill read as one Octant writes, its words in the case
+  they were written (the formula lowers both sides) and its id numbered again
+  as `tone-1`, `tone-2`, and so on in the sheet's order, as a workbook keeps
+  no rule's name; and a range in its own format through a hidden name of the
+  workbook, as the totals row is. A range's format reaches only the cells that
+  hold numbers, so a date under one keeps its column's date style. An Excel
+  file's date, percent, currency, and number formats become column types,
+  leaving out the numbers in a format of their own, and a rule whose words a
+  label cannot hold (a space at either end, or past 512 bytes) is left out
+  while the rest of the workbook opens. A styled cell with no value no longer
+  extends an imported sheet.
 - **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
   (up to 32) each name one cell or two corners on one of its sheets, such as
   `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
@@ -1159,9 +1244,20 @@ and the envelope, refused every sheet with a cell.
   and a column whose name is only its letter or a placeholder such as
   "Column 3" or "Untitled". They are warnings.
 - **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
-  functions, the totals row, validation, banding, data bars, named ranges,
-  summaries, and the checks; the first prompt does not grow. The agent sets these fields with
-  `blockEdits`.
+  functions, the totals row, validation, banding, data bars, tone rules, cell
+  formats, named ranges, summaries, the checks, and `spreadsheetEdits`; the
+  first prompt does not grow, because `spreadsheetEdits` is not among the
+  tool's listed fields. `spreadsheetEdits` changes a sheet already written
+  without sending it again: besides setting a cell and adding or removing
+  rows, columns, and sheets, `set-sheet-tools` sets or clears a sheet's
+  frozen rows and columns, banding, tone rules, data bars, summaries, and cell
+  formats, `set-column` a column's label, format, currency, width,
+  validation, and total, and `set-names` the block's names. A field sent
+  replaces what is there, `null` clears it, and a field left out stays. The
+  host reads each of these ops whole and refuses a field it does not know or
+  a value out of range before applying any, then checks the resulting block
+  as it checks any revision, before anything is written. The agent may also
+  replace the whole block with `blockEdits`.
 
 ## Preview and placement in the thread
 
@@ -1170,8 +1266,8 @@ input is the `canvasId`, an optional `version` (a sequence), a `width`
 (`inline`, the thread's default 760 px column; `sidebar`; or 320–1200 px) and
 a `theme` (`light` or `dark`). The
 layout warnings are computed from the document and the target width alone and
-are typed values — a clipped label, a legend over its row, an empty series,
-and ink below its contrast target — so a
+are typed values — a clipped label, callouts drawn over each other, a legend
+over its row, an empty series, and ink below its contrast target — so a
 build reports them whether or not a browser rendered the picture. The picture is
 a screenshot of the web app's own Canvas renderer: the host's headless Chromium,
 found through the same executable list the browser runtime and the Canvas
@@ -1407,6 +1503,23 @@ sheet as it computes now (at most 64, a blank cell as `(blank)`) and decides
 which rows a chart keeps; a filter reads rows, so it narrows a category range
 that runs down one column.
 
+From share version 38 a shared snapshot carries a dashboard's filters as the
+host works them out when it shares (`canvasDashboardSharedFilters`): each
+filter's column label and values, and for each chart placed in the dashboard
+and drawn down one column of the filtered sheet, the index of each of its
+points' value in each filter (-1 for a value past the 64 listed). The share
+viewer draws the same pickers, starting at All, and a pick hides the points of
+each chart the filters reach whose value is not the one picked; the cells
+they do not reach say so, as in the document. The viewer reads no sheet and
+computes nothing, and what is picked is never written. The decode refuses a
+value the filter does not list, a point without one for each filter, a chart
+the dashboard does not place or the share does not hold, and a chart whose
+points do not line up with what the filters name. A public link carries no
+filters, because nothing on it runs to set one; its decode refuses them, and
+it draws a dashboard as its author left it. Why the host works them out: a
+share holds a chart's readings, not the sheet range it reads, and a share
+never computes.
+
 Selecting a bar, a slice, or a horizontal bar of a chart drawn from a sheet,
 with the pointer or with Enter or Space on a mark, opens the rows behind that
 category in a table under the chart: every row whose category reads the same,
@@ -1415,6 +1528,38 @@ on the sheet (`canvasChartDrill`). It counts categories over the rows a filter
 keeps, so a new filter closes it, and Close puts the chart back. It is view
 state too. A chart with its own readings has no rows behind it and opens
 nothing.
+
+From version 56 a metric or a table may read a sheet of the same Canvas
+through `sourceSheet`, as a chart does. A metric names one cell, such as
+`B14`, or a range with a `total` (sum, average, count, min, or max, read as a
+column's totals row reads it); a table names a range, and each of its columns
+takes its label and type from the sheet's column (a currency or percent
+column reads as a number, a percent one in the percent format), each row
+keeping the sheet row's id so a comment stays on it. The host writes what the
+sheet reads into the block every time it saves the Canvas
+(`canvasSheetReadings`), so a reader, an export, or a share sees the same
+value without a sheet, and the screen reads the sheet again as it computes
+now. A binding whose sheet or range is gone, a range past the sheet, a range
+without a total that is not one cell, and a range larger than a table holds
+leave the block as it was written. **Show rows** under the reading opens the
+rows its range covers, with every column of the sheet and each row's number
+on it, at most 500, in the same table a chart opens; Close hands focus back to
+the button. A metric's rows open across its whole tile row. A dashboard's
+filters reach only its charts: a metric or table drawn from the filtered sheet
+still says the filters do not apply to it. Why a stored reading and not one
+worked out on every read: every surface that draws a block without a sheet
+(the static export, a share, a thread card) reads the same value, and the
+document never says one thing on screen and another on paper.
+
+From share version 39 a shared snapshot carries the rows behind each metric
+or table drawn from a sheet the share holds, as values only: the sheet's
+name, its columns' labels, types, and formats, and each row's number and
+cells, at most 500. The address it reads (`sourceSheet`) stays behind. The
+share viewer opens them under the reading as the document does and computes
+nothing. The decode refuses a row without one value per column and a table
+whose rows behind it are not its own rows one for one; a table whose stored
+rows no longer match its range leaves without them. A public link carries
+none, as nothing on it runs to open them; its decode refuses them.
 
 From version 42 a line, area, or bar chart of two or more series may set
 `smallMultiples: true`. Each series is drawn as its own small chart under its
@@ -1513,7 +1658,13 @@ host draws every state from these typed fields through
 (`canvasChartChecks`): a chart with no title stating its finding, more than six
 series on a chart other than a pie, donut, funnel, or sankey, and a pie or
 donut of more than six slices. A chart drawn from a sheet is checked as it
-reads from the sheet.
+reads from the sheet. At the width it is previewed at, it also reports two
+of the author's callouts that an upright line, area, scatter, or bar chart
+would draw over each other (`overlapping-labels`), as the window sets each
+just above its point and never moves one aside; the agent shortens one,
+moves it to another point, or drops it. Why a warning, not a layout that
+moves notes apart: a callout is read beside its point, and one moved off it
+would name a different reading.
 The accessible table lists every reading: a funnel's stages with their share of
 the first stage and of the stage before, a radar's axes by series, and a
 sankey's flows with each one's share of its source. A pie or donut legend
@@ -1842,8 +1993,10 @@ cuts. The entrances keep the same two reduced-motion guards, and the site
 clips its own section while a screen pushes in, so nothing beside it scrolls;
 the Markdown export names the motion at the end of the transition's line. The motion is presentation alone: it grants nothing,
 journals nothing beyond the edge, and a share drops it with the deck's
-transition, so a shared or public flow moves as cuts, the flow needs no
-share version of its own, and a share names a version 54 block as version 53.
+transition, so a shared or public flow moves as cuts and the flow needs no
+share version of its own. However new the flow's block, the share drops the
+motion before it names the block's version, so neither a share nor a public
+link carries it.
 
 **Linking on the board.** Where the surface can edit the Canvas (the board
 can be dragged and the person's document revision is offered), each screen
@@ -2318,7 +2471,11 @@ data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
 version 51), and a slide that runs script, with its still, with share
-version 34 (Canvas version 52), so a share
+version 34 (Canvas version 52), and a sheet's ranges in a format of their own
+with share version 37 (Canvas version 55), and a dashboard's filters as the
+host worked them out with share version 38 (no new Canvas version), and the
+rows behind a metric or table drawn from a sheet with share version 39 (Canvas
+version 56), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -2923,7 +3080,11 @@ A table's toolbar and a chart's **View chart data** offer **Copy data**,
 which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
-copy as data only. Each slide in a deck's list offers **Copy as PNG** where
+copy as data only. A diagram's board offers **Copy as PNG** beside its zoom
+controls. It copies the whole board as **Fit** draws it, whatever the reader
+has zoomed into, at the size the board stands on screen; a still board, as on
+a slide, offers none.
+Each slide in a deck's list offers **Copy as PNG** where
 the host draws slides (the Canvas tab and a thread's Canvas): it asks the
 reader file route's `slide-png` form for that slide's 1920 by 1080 picture,
 in the reader's frame theme, the same picture the phone and every export of
@@ -3255,6 +3416,188 @@ drawer a line reads "Pen mark · " and a note "Note · " with the block's name.
 The Send to agent prompt names a note's point and the box a line stays inside;
 the line's points ride in the request's anchor.
 
+One comment can be on several parts at once, for something about how they
+stand together: two charts that disagree, a heading and the table it promises,
+layers that should line up. Its anchor, the `parts` kind, names two to eight
+of the named parts (a block, node, edge, row, or frame), each once; a drawn
+mark is not a part, since its area or line is drawn over one block. The
+anchor's `blockId` is its first part's, so anything that places a comment by
+its block places this one where its first part is. In the drawer, under the
+**On** picker, **Also on** adds further parts one at a time and lists each
+with **Remove**; the picked anchor stays the first part, and a drawn mark
+waiting for its comment offers no further parts. The thread reads every part
+it names ("Revenue, Board · Report, and a part no longer on the canvas"),
+counts once on each block it names in the margin, and is listed when the
+drawer is opened on any of its parts. Send to agent names each part as it
+would alone and asks for those to change together, and the turn points at
+every part, the first as its selection and the rest beside it; the revise
+result's warning about blocks outside the request counts every block a parts
+anchor names. The kind adds no command, route, or authority: the comment rules
+above authorize, journal, sync, and resolve it. Comments belong to the Canvas
+rather than a version, and no share or export carries them, so the kind needs
+neither a Canvas schema version nor a share version. A build older than it
+cannot decode a comment that carries one: it skips that comment when it
+replays its journal and cannot import it from artifact sync, as with the
+`stroke` kind. An agent's own comments stay on one block or frame.
+
+### Asking about a selection
+
+A Canvas tab that can send a turn to its own thread offers a bar of quick
+actions and a free prompt on what the person has selected. The bar stands
+under what it asks about, never over it, so the text or cells being chosen
+never move:
+
+- **Text.** A passage selected in the document editor offers **Rewrite**,
+  **Shorten**, **Expand**, and **Translate…**, under the editor.
+- **Cells.** A range of two or more cells in a sheet being worked, or a cell
+  holding a formula, offers **Explain this formula** (with a formula only) and
+  **Chart this range**, under the grid. The sheet's own **Chart this** adds a
+  chart at once; this one asks the agent to choose and place it.
+- **A slide.** Each slide in a deck's list has an ask button that opens the bar
+  under it, with **Rewrite this slide** and **Visualize this point**.
+- **Layers.** Layers picked in Design Studio gain the text actions in its ask
+  bar, which already sends what is picked.
+
+**Ask…** opens the free prompt, and **Translate…** opens it with its start
+written; Escape closes it, and the prompt keeps the selection it opened on. A
+press on the bar keeps the editor's caret and selection, and its buttons follow
+what they ask about in the Tab order. Each action sends one short prompt: the Canvas's
+title, id, and version, the part (a passage quoted up to 2,000 characters, a
+range with its sheet and the active cell's formula, or a slide's place and
+title), the request (up to 2,000 characters), and the instruction to read the
+Canvas first, change only what the request is about with every other block
+kept identical, or answer in the thread and change nothing when the request
+is a question. The turn is queued in the Canvas's own thread, the way a
+comment reaches the agent, with the selected block as its context selection,
+and the bar says that it was sent or why the thread refused it. A press the
+thread did not confirm can be pressed again: the Canvas tab keeps one attempt
+for each selection and request until it is sent, so the retry finds the turn
+the first press queued instead of queueing a second, even after the bar was
+drawn again. It is offered only while the newest version is on screen, and the
+person's pending edits are saved before it sends, against the version they
+produce; when the save fails, nothing is sent. When the tab has followed a
+version made elsewhere, by the agent or another window, or the person
+accepted the agent's suggestion, since the prompt opened, the held selection
+is not sent: the bar says the Canvas changed and asks the person to select
+again, and keeps their words. The bar adds no command, route, or field, so it needs no
+Canvas schema version (threat model row T22).
+
+### Suggestions from the agent
+
+The person can have a Canvas take the agent's changes as suggestions instead
+of new versions. **Have the agent suggest changes** in a Canvas's More menu,
+on its head, turns it on and **Let the agent edit directly** turns it back
+off. The setting is the Canvas's `agentEdits: "suggest"`, which needs Canvas
+schema version 58; without it the agent edits directly, as before, and that
+stays the default. Only the person sets it, on the window or a person-paired
+Full device, as a `manual-edit` version.
+
+With the setting on, the host holds the agent's revision rather than writing
+it. The revision passes every check a written one would, against the head it
+names, and is then kept as one pending suggestion: the Canvas as the revision
+would leave it, the head it was made against, the agent, its turn and prompt,
+and the changes between them. A change is a block added, removed, or changed,
+the order of the blocks, or the Canvas's own fields (its title, look, page,
+and directions). A block is changed only when its own settings are. What a
+chart, metric, or table reads from a sheet follows the sheet, so it is never
+a decision of its own: the version the person's decisions make reads the
+sheet they kept. A design in the brand theme that a new look redraws is part
+of the look's change, so a design always wears the look the Canvas keeps.
+When the person rejects a look on a Canvas that had none, a design the head
+held goes back to its own brand and faces, keeping its accepted change, and
+one the agent added keeps what the agent wrote. The suggestion is journaled
+as `canvas.suggestion-proposed@1` in a `canvas-suggestions` aggregate of its
+own, never as a version, so the Canvas, its history, its sync, and everything
+read from a version stay as they were. A Canvas holds at most one
+suggestion. While one waits, the agent's `read` shows the Canvas as the agent
+left it, and its next revision builds on the suggestion and replaces it. A
+revision that changes nothing clears it.
+
+The agent's tool result says that nothing changed yet: the revision waits for
+the person, the Canvas stays at its sequence, and the agent should tell the
+person what it suggested. A revision that changes nothing says instead that
+nothing waits, and that the earlier suggestion, if one waited, is withdrawn.
+`read` names the setting and the waiting suggestion for the owning thread
+only. The guidance travels with `read` and the result, never in the first
+prompt.
+
+**Refine** tells the person the same: "The agent's revision is held for your
+review above the Canvas." A revision that changes nothing says instead that
+the agent's earlier suggestion was withdrawn, or that nothing waits for review.
+
+The tab shows a waiting suggestion in a notice above the Canvas, with
+**Review**. The review lists each change in reading order with a comparison
+and **Accept** and **Reject**:
+
+- **Text** (rich text, headings, callouts) shows the words removed struck
+  through and the words added underlined. A change besides the words is named
+  in a sentence, such as "Changes the heading level." or "Changes the tone.",
+  and a change that keeps every word and names nothing else reads "Changes
+  this block."
+- **A sheet** lists each changed cell by its address, with the value before
+  and after, and the rows or columns added or removed.
+- **A deck** lists each slide added, removed, or changed by its place and
+  title.
+- **Any other block** is named, with whether it was added, removed, or
+  changed. The order reads as the blocks before and after, and the Canvas's
+  own fields as the fields changed, with the title before and after.
+
+A block is named as everywhere else (`canvasBlockName` in the domain, which
+comments, the document's markers, version compare, and pinning share): by the
+name it carries, such as a heading's text, a metric's label, a chart's title,
+a table's caption, or a spreadsheet's title, and otherwise by a word for its
+kind, such as "Board", or its kind in sentence case, such as "Rich text".
+
+Marks pair the success or danger colour with a line and a word, so they read
+without colour. **Accept all** and **Reject all** decide every change at once,
+and a decision can be changed until the last one is made. Each decision is
+journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+as the review read them, so one made on a suggestion the agent has since
+replaced, or decided elsewhere since, is refused and the review reads the
+suggestion again. Decisions belong to the suggestion they were made on, so
+when the agent replaces one the person had begun deciding, the review says
+"The agent replaced its suggestion, so your earlier decisions were cleared."
+until the person decides on the new one, however often the agent replaces it
+first. When no change is left undecided, the accepted ones are composed onto
+the head and written as one version stamped `agent-turn` with the agent as its
+author, checked whole as any version is; the rejected ones are never written.
+If every change is rejected, nothing is written. A chart, metric, or table
+accepted without the sheet it reads, because the person rejected the sheet or
+accepted its removal, would keep old values and a reference to nothing, so the
+decision that leaves it so is refused before anything is written, naming both
+as the review's rows do: "Revenue reads Pipeline, which you rejected. Accept
+both or reject both." When the spreadsheet holds more than one sheet, the
+sheet is named too: "Revenue reads the sheet Q3 in Pipeline, which you
+accepted removing. Accept both or reject both." The refused decision is not
+recorded, so the review still counts it undecided. A reference the agent
+itself left without its sheet is the agent's, and Accept all keeps it as
+written.
+
+Only the Canvas's person decides: the window or a person-paired Full device,
+checked on the host before anything is written (threat model row T23).
+Accepting needs the head the suggestion was made against, and the person's
+own edit or any other version leaves the suggestion stale. A re-import from
+the artifact mirror's folder is the person's own action, though the journal
+names the host for it, so it stays direct: it is written as a version, never
+held for review change by change, and like their own edit it leaves a waiting
+suggestion stale. A stale suggestion
+can only be rejected: the review says the Canvas changed since and offers
+**Reject all** alone. Changing the setting, either way, is the one version that
+leaves a waiting suggestion open to accept. That version differs from the head
+only in `agentEdits`, which a suggestion never changes, so the host moves the
+suggestion onto it, with the decisions made so far, in the same transaction
+(`canvas.suggestion-rebased@1`). A device paired Read only or Approve and
+steer, a device only the hub introduced, and an agent's grant are refused the
+setting, the read, and the decision before anything about the Canvas is read.
+Shares, public links, exports, the mirror, and artifact sync never read the
+suggestion aggregate, so they carry only what was accepted (threat model row
+A18). A replay rebuilds the pending suggestion from the journal, and each
+frame applies once. A frame this computer cannot read still keeps the
+suggestions' sequence in step with the journal, and no suggestion waits after
+it, so nothing is accepted on a state the host cannot read and the agent can
+suggest again. Erasing the Canvas erases its suggestions, from the journal and
+from what the host holds.
+
 ## Artifact library and tags
 
 The **Artifacts** destination is the host-wide library of everything Canvas
@@ -3287,10 +3630,13 @@ command palette's **Go to Image generator**, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
 Artifacts. The header's **New look…** and **New template…** open the
 [look and template generator](#making-a-look-or-a-template-with-an-agent) in a
-window that offers it; a paired device shows neither. In a header too narrow
-for all five buttons, the four beside New artifact fold into one **…** menu
-(More ways to start) before it, so the header keeps one row: wrapped, New
-artifact stood alone on a second line. The listing carries no filesystem path; an artifact's kind
+window that offers it; a paired device shows neither. The header's **Quick
+start** lists **New document**, **New sheet**, and **New presentation**; each
+starts a thread too, and opens the blank artifact beside it. In a header too
+narrow for all six buttons, the five beside New artifact fold into one **…**
+menu (More ways to start) before it, the three quick starts as items of their
+own, so the header keeps one row: wrapped, New artifact stood alone on a
+second line. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
@@ -4775,8 +5121,10 @@ keeps an import from adding an unmarked channel to an agent's context.
   `@` menus, and the Markdown view in `RichTextEditor.test.tsx` and
   `apps/web/src/canvas/blocks/TextBlocks.test.tsx`. Inline references: the
   link form in `packages/contracts/src/canvas.test.ts`; names in plain prose,
-  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-40
-  refusal in `canvasPolicy.test.ts`; names in a share and in Word in
+  captions, and notes, and a Project file's path read and written, in
+  `canvasDocumentPolicy.test.ts`; the version-40 refusal and the version-57
+  file form in `canvasPolicy.test.ts`; the Project file search and who may run
+  it in `apps/server/src/canvas/canvasProjectFiles.test.ts`; names in a share and in Word in
   `canvasSharePolicy.test.ts` and `canvasDocxExport.test.ts`; and how the
   reader checks and draws them in
   `apps/web/src/canvas/references/InlineReferenceLink.test.tsx`.
@@ -4839,6 +5187,20 @@ keeps an import from adding an unmarked channel to an agent's context.
   `apps/web/src/canvas/CanvasNetworkPanel.test.tsx`, `CanvasWorkspaceTab.test.tsx`,
   and `blocks/DesignBlock.test.tsx`; and a real browser's enforcement of the
   page policy in `apps/server/src/canvas/canvasNetworkBrowser.smoke.ts`.
+- Suggestions: the version-58 gate in `packages/contracts/src/canvas.test.ts`;
+  the changes, their composition, the replay, the decisions, and the setting
+  in `packages/domain/src/canvasSuggestionPolicy.test.ts`; holding, building
+  on, accepting, rejecting, a stale head, who may decide, and a restart in
+  `apps/server/src/canvas/canvasSuggestions.test.ts`; the routes and the
+  devices refused in `apps/server/src/canvasRoutes.test.ts`
+  (`canvas suggestion routes`); erasure in `threadPurge.test.ts`; the
+  comparisons and the review in
+  `apps/web/src/canvas/CanvasSuggestionReview.test.tsx`; the notice, the
+  review, and the setting in the tab in `CanvasWorkspaceTab.test.tsx`; and the
+  review, the notices, a replaced suggestion, and a refused decision in both
+  schemes in the visual check's `canvas-suggestion-review`,
+  `canvas-suggestion-notices`, `canvas-suggestion-replaced`, and
+  `canvas-suggestion-refused` scenes.
 
 ## Renderer loading
 
@@ -5377,7 +5739,8 @@ third party and makes a core capability depend on one vendor.
   default, refused without a repository destination) commits only the files
   it just wrote, refuses when other work is staged, and never pushes.
   Settings changes need the current `expectedVersion`. An external edit comes
-  back only through an explicit re-import that appends a version. The
+  back only through an explicit re-import that appends a version, directly
+  even where the agent [suggests its changes](#suggestions-from-the-agent). The
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired

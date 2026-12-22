@@ -6,6 +6,7 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { useArtifactCommandStep } from "../composer/artifactCommands";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -1417,6 +1418,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const typedScope = threadDraftScope("work", String(props.threadId));
+  const artifactStep = useArtifactCommandStep(
+    { mode: "work", threadId: props.threadId, projectId: thread?.projectId ?? null },
+    typedScope,
+  );
   const currentThreadKeyRef = useRef(String(props.threadId));
   currentThreadKeyRef.current = String(props.threadId);
   const desktopDestination = useThreadDesktopDestination({
@@ -3205,11 +3210,30 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       if (!canSubmit || preparingQueue.current) return false;
       // The draft as it was at Send. The person can type while the host
       // answers the compaction request below; that edit stays in the
-      // composer, and only this text is sent.
-      const atSend = {
-        text: composerDraft.text,
-        revision: composerDraft.revisionFor(String(props.threadId)),
-      };
+      // composer, and only this text is sent. `/deck` and its kin open the
+      // thread's artifact, or become a plain request, first.
+      const threadKey = String(props.threadId);
+      const revision = composerDraft.revisionFor(threadKey);
+      // A bare command empties the composer at once, and its draft comes
+      // back when the thread's artifacts cannot be read.
+      const held = composerDraft.readFor(threadKey);
+      let cleared: number | undefined;
+      const step = await artifactStep(composerDraft.text, {
+        clear: () => {
+          composerDraft.clearFor(threadKey);
+          cleared = composerDraft.revisionFor(threadKey);
+        },
+        restore: () => {
+          if (held !== undefined && composerDraft.revisionFor(threadKey) === cleared)
+            composerDraft.restoreFor(threadKey, held);
+        },
+      });
+      if (step.kind === "opened") return true;
+      if (step.kind === "refused") {
+        setErrorMessage(step.message);
+        return false;
+      }
+      const atSend = { text: step.text, revision };
       // "Compact first" on a thread whose cache has expired: the message waits
       // in the queue, which the host holds until the compaction ends.
       const compactFirst =
@@ -3269,6 +3293,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       return false;
     },
     [
+      artifactStep,
       extensionDraft,
       canSubmit,
       composerDraft,

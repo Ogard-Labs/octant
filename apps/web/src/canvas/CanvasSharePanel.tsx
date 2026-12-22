@@ -46,8 +46,10 @@ import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designDrawnInHere, type DesignRunRuntime } from "./blocks/designRunningFrame";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
+import { SharedDashboardFilterNote, SharedDashboardFilters } from "./SharedDashboardFilters";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
+import { SharedReadingRows } from "./blocks/SheetReadings";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
 
@@ -473,9 +475,10 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
  * `sourceId` authority, so it would (correctly) fail that check. Its block
  * union is the same first-party catalog minus those authority fields — none of
  * which the block components read — so the blocks render through the existing
- * `CanvasBlockRenderer` rather than a second renderer.
+ * `CanvasBlockRenderer` rather than a second renderer. Exported for the
+ * visual check, which draws a shared dashboard's filter pickers through it.
  */
-function SharedSnapshotView(props: {
+export function SharedSnapshotView(props: {
   readonly document: CanvasStaticExportDocument;
   readonly onClose: () => void;
   readonly designRun?: DesignRunRuntime;
@@ -526,23 +529,34 @@ function SharedSnapshotView(props: {
       </section>
     ) : (
       <section key={item.dashboard.blockId} className="canvas-block" data-block-kind="dashboard">
-        <DashboardBlock
-          headingLevel={6}
-          title={item.dashboard.title}
-          columns={item.columns}
-          cells={item.cells}
-          cellKey={(block) => block.blockId}
-          cellKind={(block) => block.kind}
-          renderCell={(block) => (
-            <SnapshotBlock
-              block={block}
-              blocks={props.document.blocks}
-              designRun={designRun}
-              designAssets={designAssets}
-              figure={figures.get(String(block.blockId))}
+        <SharedDashboardFilters dashboard={item.dashboard}>
+          {(filters, filtered) => (
+            <DashboardBlock
+              headingLevel={6}
+              title={item.dashboard.title}
+              columns={item.columns}
+              cells={item.cells}
+              cellKey={(block) => block.blockId}
+              cellKind={(block) => block.kind}
+              renderCell={(block) => {
+                const cell = filtered(block);
+                return (
+                  <>
+                    <SnapshotBlock
+                      block={cell.block}
+                      blocks={props.document.blocks}
+                      designRun={designRun}
+                      designAssets={designAssets}
+                      figure={figures.get(String(block.blockId))}
+                    />
+                    <SharedDashboardFilterNote cell={cell} />
+                  </>
+                );
+              }}
+              toolbar={filters}
             />
           )}
-        />
+        </SharedDashboardFilters>
       </section>
     );
   return (
@@ -689,6 +703,10 @@ function SnapshotBlock(props: {
   readonly figure?: { readonly label: string; readonly caption: string } | undefined;
 }) {
   const { block, figure } = props;
+  // A metric or table drawn from a sheet carries the rows behind it, which
+  // the reader opens under it.
+  const readingRows =
+    block.kind === "metric" || block.kind === "table" ? block.sheetRows : undefined;
   return (
     <section className="canvas-block" data-block-kind={block.kind}>
       {block.kind === "image" && block.imageRef !== undefined ? (
@@ -700,6 +718,12 @@ function SnapshotBlock(props: {
           choiceRuntime={SHARED_CHOICE}
           designAssetRuntime={props.designAssets}
           {...(props.designRun === undefined ? {} : { designRunRuntime: props.designRun })}
+        />
+      )}
+      {readingRows === undefined ? null : (
+        <SharedReadingRows
+          label={block.kind === "metric" ? block.label : readingRows.sheetName}
+          rows={readingRows}
         />
       )}
       {figure === undefined ? null : (

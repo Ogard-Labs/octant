@@ -85,6 +85,7 @@ export const CANVAS_MAX_SPREADSHEET_NAME_LENGTH = 40;
 export const CANVAS_MAX_SPREADSHEET_SUMMARIES = 4;
 export const CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS = 2;
 export const CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES = 8;
+export const CANVAS_MAX_SPREADSHEET_CELL_FORMATS = 32;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -473,6 +474,36 @@ export const CANVAS_REVEAL_KIT_SCHEMA_VERSION = 53;
 // link), which an older reader ignores and follows as a cut, so only the edge
 // field is gated.
 export const CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION = 54;
+// Version 55 lets a range of cells read in a format of its own over its
+// column's (`cellFormats` on a sheet), in the same vocabulary a column uses:
+// a number, compact, a percentage, bytes, a duration, or a currency.
+export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 55;
+// Version 56 lets a metric and a table read a sheet of the same Canvas
+// (`sourceSheet`), as a chart does: a metric one cell, or a total over a
+// range; a table a range, its columns as the sheet names them. The host reads
+// the sheet whenever it saves the Canvas, so the stored value and rows are the
+// sheet's, and a reader can open the rows behind them.
+export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 56;
+/**
+ * The most rows behind one metric or table a reader opens and a share
+ * carries, as a chart's drill bounds them; past it, none.
+ */
+export const CANVAS_SHEET_READING_MAX_ROWS = 500;
+// Version 57 lets a document's prose name a file of the Canvas's own Project
+// inline, as a Markdown link to `octant:file/<path>`, the path relative to the
+// Project's folder. A reader the host lets open the Project's files opens it
+// through the Project's file surface; anyone else, and every share and export,
+// reads the name alone. Like an inline reference, this is a rule about text,
+// so the policy refuses the form in a block written before this version.
+export const CANVAS_FILE_REFERENCES_SCHEMA_VERSION = 57;
+// Version 58 lets the person have the Canvas's agent suggest its changes
+// rather than make them (`agentEdits: "suggest"`; absent, the agent edits
+// directly). The host then holds an agent's revision beside the Canvas until
+// the person accepts or rejects each change, and only an accepted set becomes
+// a version. The setting is the person's: an agent's revision never changes it.
+// The number lives here alone, so a later renumbering is this line and the
+// identity list.
+export const CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION = 58;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -903,6 +934,33 @@ export type CanvasScalar = typeof CanvasScalar.Type;
 export const CanvasMetricDirection = Schema.Literals(["up", "down", "neutral"]);
 export type CanvasMetricDirection = typeof CanvasMetricDirection.Type;
 
+/** What a column's total reads: count counts every cell that holds a value. */
+export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
+export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
+
+/**
+ * Where a metric reads its value: one cell of a sheet in the same Canvas, or a
+ * total over a range of it. The host reads it whenever it saves the Canvas.
+ */
+export const CanvasMetricSourceSheet = Schema.Struct({
+  blockId: CanvasBlockId,
+  sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+  range: boundedNonEmptyText(64),
+  total: Schema.optional(CanvasSpreadsheetTotal),
+});
+export type CanvasMetricSourceSheet = typeof CanvasMetricSourceSheet.Type;
+
+/**
+ * Where a table reads its columns and rows: a range of a sheet in the same
+ * Canvas, each column named as the sheet names it.
+ */
+export const CanvasTableSourceSheet = Schema.Struct({
+  blockId: CanvasBlockId,
+  sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+  range: boundedNonEmptyText(64),
+});
+export type CanvasTableSourceSheet = typeof CanvasTableSourceSheet.Type;
+
 export const CanvasMetricBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("metric"),
@@ -929,6 +987,8 @@ export const CanvasMetricBlock = Schema.Struct({
    * tone of which side of it the value is on, and the tile says so in words.
    */
   target: Schema.optional(FiniteNumber),
+  /** From version 56, the cell or range of a sheet the value is read from. */
+  sourceSheet: Schema.optional(CanvasMetricSourceSheet),
 });
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
 
@@ -1066,6 +1126,8 @@ export const CanvasTableBlock = Schema.Struct({
     Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
   ),
   rows: Schema.Array(CanvasTableRow).check(Schema.isMaxLength(CANVAS_MAX_TABLE_ROWS)),
+  /** From version 56, the range of a sheet the columns and rows are read from. */
+  sourceSheet: Schema.optional(CanvasTableSourceSheet),
 });
 export type CanvasTableBlock = typeof CanvasTableBlock.Type;
 
@@ -1117,6 +1179,31 @@ export function canvasSpreadsheetUsesSummaries(block: {
         (sheet as { readonly summaries?: unknown }).summaries !== undefined,
     )
   );
+}
+
+/** Whether a spreadsheet gives a range of cells its own format, which version 55 introduced. */
+export function canvasSpreadsheetUsesCellFormats(block: {
+  readonly kind?: unknown;
+  readonly sheets?: unknown;
+}): boolean {
+  return (
+    block.kind === "spreadsheet" &&
+    Array.isArray(block.sheets) &&
+    block.sheets.some(
+      (sheet: unknown) =>
+        typeof sheet === "object" &&
+        sheet !== null &&
+        (sheet as { readonly cellFormats?: unknown }).cellFormats !== undefined,
+    )
+  );
+}
+
+/** Whether a metric or a table reads a sheet, which version 56 introduced. */
+export function canvasBlockReadsSheet(block: {
+  readonly kind?: unknown;
+  readonly sourceSheet?: unknown;
+}): boolean {
+  return (block.kind === "metric" || block.kind === "table") && block.sourceSheet !== undefined;
 }
 
 /** Whether a block is a whiteboard that places a picture, which schema version 51 introduced. */
@@ -4679,10 +4766,6 @@ export const CanvasSpreadsheetValidation = Schema.Union([
 ]);
 export type CanvasSpreadsheetValidation = typeof CanvasSpreadsheetValidation.Type;
 
-/** What a column's total reads: count counts every cell that holds a value. */
-export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
-export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
-
 export const CanvasSpreadsheetColumn = Schema.Struct({
   id: boundedToken("CanvasTableColumnId"),
   label: CanvasLabel,
@@ -4725,6 +4808,57 @@ export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
   badge: Schema.optional(boundedNonEmptyText(24)),
 });
 export type CanvasSpreadsheetConditionalFormat = typeof CanvasSpreadsheetConditionalFormat.Type;
+
+/**
+ * How a range of cells reads over its column's format: a number, compact, a
+ * percentage, bytes, or a duration as a column's `format` draws it, or a
+ * currency in `currencyCode` (USD when none is named). It changes how a number
+ * reads, never what the cell holds.
+ */
+export const CanvasSpreadsheetCellFormat = Schema.Struct({
+  /** The cells, as an address on the sheet such as `B2` or `B2:D9`. */
+  range: boundedNonEmptyText(64),
+  format: Schema.Literals(["number", "compact", "percent", "bytes", "duration", "currency"]),
+  currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
+});
+export type CanvasSpreadsheetCellFormat = typeof CanvasSpreadsheetCellFormat.Type;
+
+/** A cell address on the sheet itself, such as `B2`. */
+const SHEET_CELL_ADDRESS = /^([A-Z]{1,2})([1-9]\d{0,3})$/u;
+
+/**
+ * Whether a cell address or a range of them, such as `B2` or `B2:D9`, falls
+ * within the columns and rows a sheet can hold, so no part of it names a
+ * cell the grid can never draw.
+ */
+function sheetRangeAddressFits(range: string): boolean {
+  const corners = range.split(":");
+  if (corners.length > 2) return false;
+  return corners.every((corner) => {
+    const match = SHEET_CELL_ADDRESS.exec(corner);
+    if (match === null) return false;
+    let column = 0;
+    for (const letter of match[1] ?? "") column = column * 26 + letter.charCodeAt(0) - 64;
+    return (
+      column <= CANVAS_MAX_SPREADSHEET_COLUMNS && Number(match[2]) <= CANVAS_MAX_SPREADSHEET_ROWS
+    );
+  });
+}
+
+/** Why a sheet's cell formats do not fit it, or undefined when they do. */
+export function canvasSpreadsheetCellFormatsIssue(sheet: {
+  readonly cellFormats?: ReadonlyArray<CanvasSpreadsheetCellFormat> | undefined;
+}): string | undefined {
+  for (const entry of sheet.cellFormats ?? []) {
+    if (!sheetRangeAddressFits(entry.range)) {
+      return "A cell format names cells of its own sheet, such as B2 or B2:D9.";
+    }
+    if (entry.currencyCode !== undefined && entry.format !== "currency") {
+      return "Only a currency format names a currency.";
+    }
+  }
+  return undefined;
+}
 
 /** In-cell bars over a numeric range of the sheet, such as `C1:C12`, on one scale. */
 export const CanvasSpreadsheetDataBars = Schema.Struct({
@@ -4884,9 +5018,16 @@ export const CanvasSpreadsheetSheet = Schema.Struct({
       Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES),
     ),
   ),
+  /** Ranges of cells that read in a format of their own; a later one wins where two overlap. */
+  cellFormats: Schema.optional(
+    Schema.Array(CanvasSpreadsheetCellFormat).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+    ),
+  ),
 }).check(
   Schema.makeFilter((sheet) => {
-    const issue = canvasSpreadsheetSummariesIssue(sheet);
+    const issue =
+      canvasSpreadsheetSummariesIssue(sheet) ?? canvasSpreadsheetCellFormatsIssue(sheet);
     return issue === undefined ? true : issue;
   }),
 );
@@ -4916,6 +5057,79 @@ export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(
 );
 export const decodeCanvasTableRowId = Schema.decodeUnknownSync(
   CanvasTableRowId,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * The agent's change to a sheet's tools, which leaves the cells where they
+ * are, so banding a sheet or totalling a column never means sending the whole
+ * block again. A field present replaces the sheet's or the column's own, and
+ * `null` takes it away; a field left out keeps what is there. The block that
+ * results is checked whole, as any revision is, before anything is written.
+ */
+export const CanvasSpreadsheetToolEdit = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("set-sheet-tools"),
+    sheetId: CanvasSpreadsheetName.fields.sheetId,
+    frozenRows: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
+    ),
+    frozenColumns: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+    ),
+    banded: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    conditionalFormats: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetConditionalFormat).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
+        ),
+      ),
+    ),
+    dataBars: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetDataBars).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_DATA_BARS),
+        ),
+      ),
+    ),
+    summaries: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetSummary).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES),
+        ),
+      ),
+    ),
+    cellFormats: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetCellFormat).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+        ),
+      ),
+    ),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("set-column"),
+    sheetId: CanvasSpreadsheetName.fields.sheetId,
+    columnId: CanvasSpreadsheetColumn.fields.id,
+    label: Schema.optional(CanvasLabel),
+    format: Schema.optional(Schema.NullOr(CanvasNumberFormat)),
+    currencyCode: Schema.optional(Schema.NullOr(CanvasSpreadsheetCurrencyCode)),
+    widthPx: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 }))),
+    ),
+    validation: Schema.optional(Schema.NullOr(CanvasSpreadsheetValidation)),
+    total: Schema.optional(Schema.NullOr(CanvasSpreadsheetTotal)),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("set-names"),
+    names: Schema.Array(CanvasSpreadsheetName).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_NAMES),
+    ),
+  }),
+]);
+export type CanvasSpreadsheetToolEdit = typeof CanvasSpreadsheetToolEdit.Type;
+export const decodeCanvasSpreadsheetToolEdit = Schema.decodeUnknownSync(
+  CanvasSpreadsheetToolEdit,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -5337,6 +5551,7 @@ interface CanvasVersionGateInput {
   readonly presentation?: unknown;
   readonly designSystem?: unknown;
   readonly directions?: unknown;
+  readonly agentEdits?: unknown;
   readonly provenance: unknown;
   readonly blocks: ReadonlyArray<Record<string, unknown>>;
 }
@@ -5631,6 +5846,21 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: (definition) => definition.blocks.some(canvasFlowUsesTransitions),
     requirement: `A flow transition's motion requires Canvas schema version ${String(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesCellFormats),
+    requirement: `A format on a range of cells requires Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasBlockReadsSheet),
+    requirement: `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
+    carries: (definition) => definition.agentEdits !== undefined,
+    requirement: `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+  },
 ];
 
 /** Whether a design names reveal.js from the kit, which schema version 53 introduced. */
@@ -5899,6 +6129,10 @@ export const CanvasDocumentSetup = Schema.Struct({
 });
 export type CanvasDocumentSetup = typeof CanvasDocumentSetup.Type;
 
+/** The one way a person can have the agent's revisions held: as suggestions. */
+export const CanvasAgentEdits = Schema.Literal("suggest");
+export type CanvasAgentEdits = typeof CanvasAgentEdits.Type;
+
 export const CanvasDefinition = Schema.Struct({
   schemaVersion: CanvasSchemaVersion,
   title: boundedNonEmptyText(256),
@@ -5910,6 +6144,12 @@ export const CanvasDefinition = Schema.Struct({
   directions: Schema.optional(
     Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),
+  /**
+   * How the Canvas takes its agent's revisions: `suggest` holds each one for
+   * the person to accept or reject change by change; absent, the agent edits
+   * directly. Only the person sets it.
+   */
+  agentEdits: Schema.optional(CanvasAgentEdits),
   blocks: Schema.Array(CanvasBlock)
     .check(Schema.isMaxLength(CANVAS_MAX_BLOCKS))
     .check(

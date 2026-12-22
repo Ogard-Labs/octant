@@ -25,7 +25,10 @@ import {
 import { readShareConfig, type ShareConfig } from "./config.ts";
 import { RateLimiter, clientAddress } from "./rateLimit.ts";
 import { startShareService, type ShareService } from "./server.ts";
+import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
+import { CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION } from "@octant/contracts/canvas-share";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
 import { renderDesignFramePage } from "./frames.ts";
 import { ShareStore } from "./store.ts";
 import { runTakedown } from "./takedown.ts";
@@ -2892,5 +2895,69 @@ describe("shared decks", () => {
     const css = await (await fetch(`${service?.publicUrl}/static/viewer.css`)).text();
     expect(css).toContain(".focus-x-30 { --focus-x: 30%; }");
     expect(css).toContain(".image img.aspect-16-9 { aspect-ratio: 16 / 9; }");
+  });
+});
+
+describe("shared flows", () => {
+  test("admits a flow the host wrote at the share's newest block version, without its transitions' motion", async () => {
+    start();
+    const screen = (blockId: string, title: string) =>
+      decodeCanvasBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId,
+        kind: "mockup",
+        device: "phone",
+        title,
+        nodes: [{ nodeId: "next", component: "button", label: "Next" }],
+      });
+    const flow = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "signup",
+      kind: "flow",
+      title: "Sign up",
+      screens: [
+        { screenId: "welcome", blockId: "welcome-screen" },
+        { screenId: "done", blockId: "done-screen" },
+      ],
+      edges: [
+        {
+          edgeId: "go",
+          fromScreenId: "welcome",
+          toScreenId: "done",
+          fromNodeId: "next",
+          label: "Next",
+          transition: "push",
+        },
+      ],
+    });
+    // The host writes the link as it does for a person publishing one.
+    const document = buildCanvasPublicShareDocument({
+      definition: {
+        title: "Sign-up flow",
+        blocks: [screen("welcome-screen", "Welcome"), screen("done-screen", "Done"), flow],
+      },
+      publishedAt: "2026-10-21T00:00:00.000Z",
+      markupAcknowledged: false,
+    });
+    const shared = document.blocks.find((block) => block.blockId === "signup");
+    // A Canvas newer than the share names its blocks at the share's newest
+    // block version, which is past the flow transition's own version; the
+    // motion still stays behind, so the service never reads it.
+    expect(shared).toMatchObject({
+      schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+      edges: [{ edgeId: "go", fromScreenId: "welcome", toScreenId: "done", label: "Next" }],
+    });
+    expect(JSON.stringify(document)).not.toContain('"transition"');
+    expect(JSON.stringify(document)).not.toContain("push");
+    const created = await create({
+      schemaVersion: 1,
+      kind: "canvas-public-share-create",
+      document,
+      expiry: { kind: "days", days: 30 },
+    });
+    const html = await (await fetch(created.url)).text();
+    expect(html).toContain("Sign up");
+    expect(html).toContain("Welcome");
+    expect(html).toContain("Done");
   });
 });

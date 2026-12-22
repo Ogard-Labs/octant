@@ -6,7 +6,7 @@ import type {
 } from "@octant/contracts/canvas";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
   canvasBlockAnchorId,
   canvasDocumentDateLabel,
@@ -47,6 +47,8 @@ import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { CanvasWhiteboardAgentRuntime } from "./blocks/WhiteboardBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
+import { CanvasBlockGrip } from "./CanvasBlockGrip";
+import { canvasBlockStep, type CanvasBlockPlace } from "./canvasBlockOrder";
 import "../styles/canvas.css";
 
 export interface CanvasDocumentProps {
@@ -180,6 +182,14 @@ export function CanvasDocument({
     (block): block is CanvasActionBlock => block.kind === "action",
   );
   const content = definition.blocks.filter((block) => block.kind !== "action");
+  // The block a grip is dragging, and where it would land: view state only.
+  const [drag, setDrag] = useState<
+    | {
+        readonly blockId: string;
+        readonly over?: { readonly blockId: string; readonly place: CanvasBlockPlace };
+      }
+    | undefined
+  >(undefined);
   const isInlineVisual =
     placement === "thread" &&
     definition.blocks.length === 1 &&
@@ -207,7 +217,74 @@ export function CanvasDocument({
         />
       </>
     );
-  const blockSection = (block: CanvasDefinition["blocks"][number]) => {
+  // While the person edits, each block that reads at the top level has a grip
+  // in the left margin: dragged, it moves the block above or below the one it
+  // is dropped on; opened, it moves the block a step at a time. Blocks a
+  // dashboard, a group, a deck, or a flow places move with their placer.
+  const topLevel = canvasReadingOrder(content);
+  const topLevelIds = topLevel.map((item) => String(readingItemBlock(item).blockId));
+  const moveBlockTo = documentEditRuntime?.onMoveBlockTo;
+  const reorder =
+    moveBlockTo !== undefined && placement === "document" && !inlineStudio && topLevelIds.length > 1
+      ? moveBlockTo
+      : undefined;
+  const reorderProps = (blockId: string) => {
+    if (reorder === undefined) return {};
+    return {
+      "data-drop": drag?.over?.blockId === blockId ? drag.over.place : undefined,
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (drag === undefined || drag.blockId === blockId) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const box = event.currentTarget.getBoundingClientRect();
+        const place: CanvasBlockPlace =
+          event.clientY < box.top + box.height / 2 ? "before" : "after";
+        if (drag.over?.blockId !== blockId || drag.over.place !== place) {
+          setDrag({ blockId: drag.blockId, over: { blockId, place } });
+        }
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (drag === undefined || drag.blockId === blockId) return;
+        event.preventDefault();
+        reorder(drag.blockId, blockId, drag.over?.blockId === blockId ? drag.over.place : "after");
+        setDrag(undefined);
+      },
+    };
+  };
+  const grip = (block: CanvasDefinition["blocks"][number]) => {
+    if (reorder === undefined) return null;
+    const blockId = String(block.blockId);
+    const step = (direction: "up" | "down") => {
+      const move = canvasBlockStep(topLevelIds, blockId, direction);
+      if (move === undefined) return undefined;
+      return () => {
+        reorder(blockId, move.targetBlockId, move.place);
+        // A block that leaves a row of metrics is drawn anew, so the grip the
+        // keyboard was on is found again by its block.
+        requestAnimationFrame(() => {
+          for (const found of document.querySelectorAll<HTMLElement>("[data-grip-for]")) {
+            if (found.dataset["gripFor"] === blockId) found.focus();
+          }
+        });
+      };
+    };
+    const label = canvasBlockLabel(block);
+    return (
+      <CanvasBlockGrip
+        blockId={blockId}
+        label={label}
+        onDragEnd={() => setDrag(undefined)}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", label);
+          setDrag({ blockId });
+        }}
+        onMoveDown={step("down")}
+        onMoveUp={step("up")}
+      />
+    );
+  };
+  const blockSection = (block: CanvasDefinition["blocks"][number], top = false) => {
     const figure = prose.figures.get(String(block.blockId));
     const captionId = `${canvasBlockAnchorId(String(block.blockId))}-caption`;
     return (
@@ -219,7 +296,9 @@ export function CanvasDocument({
         data-block-kind={block.kind}
         data-title-repeats={blockTitleRepeats(block, definition) ? "true" : undefined}
         {...(figure === undefined ? {} : { "aria-describedby": captionId })}
+        {...(top ? reorderProps(String(block.blockId)) : {})}
       >
+        {top ? grip(block) : null}
         <CanvasBlockRenderer
           block={block}
           allBlocks={definition.blocks}
@@ -277,13 +356,18 @@ export function CanvasDocument({
     );
   };
 
-  const dashboardSection = (item: Extract<ReadingItem, { readonly kind: "dashboard" }>) => (
+  const dashboardSection = (
+    item: Extract<ReadingItem, { readonly kind: "dashboard" }>,
+    top: boolean,
+  ) => (
     <section
       key={item.dashboard.blockId}
       className="canvas-block"
       data-block-id={item.dashboard.blockId}
       data-block-kind="dashboard"
+      {...(top ? reorderProps(String(item.dashboard.blockId)) : {})}
     >
+      {top ? grip(item.dashboard) : null}
       <DashboardFilters blocks={definition.blocks} dashboard={item.dashboard}>
         {(filters) => (
           <DashboardBlock
@@ -306,13 +390,15 @@ export function CanvasDocument({
     </section>
   );
 
-  const flowSection = (item: Extract<ReadingItem, { readonly kind: "flow" }>) => (
+  const flowSection = (item: Extract<ReadingItem, { readonly kind: "flow" }>, top: boolean) => (
     <section
       key={item.flow.blockId}
       className="canvas-block"
       data-block-id={item.flow.blockId}
       data-block-kind="flow"
+      {...(top ? reorderProps(String(item.flow.blockId)) : {})}
     >
+      {top ? grip(item.flow) : null}
       <FlowBoard
         block={item.flow}
         blocks={definition.blocks}
@@ -323,14 +409,16 @@ export function CanvasDocument({
     </section>
   );
 
-  const deckSection = (item: Extract<ReadingItem, { readonly kind: "deck" }>) => (
+  const deckSection = (item: Extract<ReadingItem, { readonly kind: "deck" }>, top: boolean) => (
     <section
       key={item.deck.blockId}
       className="canvas-block"
       data-block-id={item.deck.blockId}
       data-block-kind="deck"
       data-title-repeats={blockTitleRepeats(item.deck, definition) ? "true" : undefined}
+      {...(top ? reorderProps(String(item.deck.blockId)) : {})}
     >
+      {top ? grip(item.deck) : null}
       <DeckBlock
         block={item.deck}
         blocks={definition.blocks}
@@ -345,12 +433,12 @@ export function CanvasDocument({
 
   // A tab pane or a column draws its children through the same flow as the
   // document, so a dashboard in a pane is the same grid it is at the top.
-  const flow = (items: ReadonlyArray<ReadingItem>): ReactNode =>
+  const flow = (items: ReadonlyArray<ReadingItem>, top = false): ReactNode =>
     runsOfMetrics(items).map((run) => {
       const first = run[0];
-      if (first?.kind === "dashboard") return dashboardSection(first);
-      if (first?.kind === "flow") return flowSection(first);
-      if (first?.kind === "deck") return deckSection(first);
+      if (first?.kind === "dashboard") return dashboardSection(first, top);
+      if (first?.kind === "flow") return flowSection(first, top);
+      if (first?.kind === "deck") return deckSection(first, top);
       if (first?.kind === "group") {
         // The group is a block a comment can anchor to, so it carries its own
         // marker just as a dashboard does; its children keep theirs.
@@ -360,7 +448,9 @@ export function CanvasDocument({
             className="canvas-block canvas-block--group"
             data-block-id={first.group.blockId}
             data-block-kind={first.group.kind}
+            {...(top ? reorderProps(String(first.group.blockId)) : {})}
           >
+            {top ? grip(first.group) : null}
             <CanvasLayoutGroup
               block={first.group}
               renderSection={(index) => flow(first.sections[index] ?? [])}
@@ -369,7 +459,9 @@ export function CanvasDocument({
           </section>
         );
       }
-      const sections = run.map((item) => (item.kind === "block" ? blockSection(item.block) : null));
+      const sections = run.map((item) =>
+        item.kind === "block" ? blockSection(item.block, top) : null,
+      );
       return first?.kind === "block" && first.block.kind === "metric" ? (
         <div className="canvas-metrics" key={`metrics-${first.block.blockId}`}>
           {sections}
@@ -410,7 +502,7 @@ export function CanvasDocument({
                 title="Nothing in this artifact yet"
               />
             ) : (
-              flow(canvasReadingOrder(content))
+              flow(topLevel, true)
             )}
           </div>
           <DocumentNotes prose={prose} />
@@ -523,6 +615,22 @@ function DocumentNotes({ prose }: { readonly prose: CanvasDocumentProse }) {
 }
 
 type ReadingItem = CanvasReadingItem<CanvasDefinition["blocks"][number]>;
+
+/** The block a reading item draws: the block itself, or the one that places others. */
+function readingItemBlock(item: ReadingItem): CanvasDefinition["blocks"][number] {
+  switch (item.kind) {
+    case "block":
+      return item.block;
+    case "dashboard":
+      return item.dashboard;
+    case "flow":
+      return item.flow;
+    case "deck":
+      return item.deck;
+    case "group":
+      return item.group;
+  }
+}
 
 /**
  * Whether a block's own title only repeats the document's name: the same

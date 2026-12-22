@@ -1,4 +1,5 @@
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
+import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -1339,6 +1340,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const presentation = draftThreadModePresentation(props.mode);
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
+  const artifactRequest = useArtifactCommandRequest(typedScope);
   const primaryModel: ModelPickerSelection | undefined =
     props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
       ? undefined
@@ -1418,12 +1420,15 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
+      // `/deck` and its kin become a plain request: a first message has no
+      // thread to open an artifact from yet.
+      const sent = artifactRequest(trimmed);
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       const stays = startsInBackground && how === "stay";
       if (!stays) {
-        const claimedCreate = withTypedSend(createThread, typedScope, trimmed);
+        const claimedCreate = withTypedSend(createThread, typedScope, sent);
         const afterCreate = (created: boolean | void | Promise<boolean | void>) => {
           if (extensionSelections.length === 0) return;
           void Promise.resolve(created).then((accepted) => {
@@ -1433,7 +1438,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         if (Object.keys(modelOptionValues).length > 0) {
           afterCreate(
             claimedCreate(
-              trimmed,
+              sent,
               undefined,
               undefined,
               undefined,
@@ -1452,7 +1457,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         if (extensionSelections.length > 0) {
           afterCreate(
             claimedCreate(
-              trimmed,
+              sent,
               undefined,
               undefined,
               undefined,
@@ -1466,11 +1471,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           return;
         }
         if (issueContext === undefined && linearIssueContext === undefined) {
-          void claimedCreate(trimmed);
+          void claimedCreate(sent);
           return;
         }
         void claimedCreate(
-          trimmed,
+          sent,
           undefined,
           undefined,
           undefined,
@@ -1482,7 +1487,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       }
       // Start and stay: hand off the prompt and clear the composer for the next
       // draft at once, keeping its Project.
-      const sentPrompt = trimmed;
+      const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
       const sentSource = createFromSelection;
@@ -1528,6 +1533,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       );
     },
     [
+      artifactRequest,
       canSubmit,
       createFromSelection,
       createThread,

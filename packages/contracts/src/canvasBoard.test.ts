@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_COMMENT_MAX_PARTS,
   CANVAS_COMMENT_STROKE_MAX_POINTS,
   CANVAS_SCHEMA_VERSION,
+  canvasCommentAnchorBlockIds,
+  canvasCommentAnchorParts,
   decodeCanvasComment,
   decodeCanvasCommentAdded,
   decodeCanvasCommentAnchor,
@@ -118,6 +121,79 @@ describe("Canvas board comment contracts", () => {
         edgeId: "client-server",
       }).kind,
     ).toBe("edge");
+  });
+
+  it("decodes a comment on several parts, placed on its first part's block", () => {
+    const parts = {
+      kind: "parts",
+      blockId: "revenue",
+      parts: [
+        { kind: "block", blockId: "revenue" },
+        { kind: "row", blockId: "vendors", rowId: "acme" },
+        { kind: "node", blockId: "flow", nodeId: "checkout" },
+        { kind: "block", blockId: "vendors" },
+      ],
+    };
+    const decoded = decodeCanvasCommentAnchor(parts);
+    expect(decoded).toEqual(parts);
+    expect(canvasCommentAnchorParts(decoded).map((part) => part.kind)).toEqual([
+      "block",
+      "row",
+      "node",
+      "block",
+    ]);
+    // Each block once, the first part's first.
+    expect(canvasCommentAnchorBlockIds(decoded)).toEqual(["revenue", "vendors", "flow"]);
+    const single = decodeCanvasCommentAnchor({ kind: "block", blockId: "revenue" });
+    expect(canvasCommentAnchorParts(single)).toEqual([single]);
+    expect(canvasCommentAnchorBlockIds(single)).toEqual(["revenue"]);
+    expect(
+      decodeCanvasComment({
+        commentId: ids.comment,
+        anchor: parts,
+        author: actor,
+        body: "These two disagree.",
+        createdAt: "2026-08-01T21:00:00.000Z",
+      }).anchor.kind,
+    ).toBe("parts");
+  });
+
+  it("refuses a comment on one part, too many, a part twice, a drawn mark, or another block", () => {
+    const block = (blockId: string) => ({ kind: "block", blockId });
+    const partsOf = (parts: ReadonlyArray<unknown>, blockId = "a") => ({
+      kind: "parts",
+      blockId,
+      parts,
+    });
+    expect(() => decodeCanvasCommentAnchor(partsOf([block("a")]))).toThrow();
+    expect(() =>
+      decodeCanvasCommentAnchor(
+        partsOf(
+          Array.from({ length: CANVAS_COMMENT_MAX_PARTS + 1 }, (_, index) =>
+            block(index === 0 ? "a" : `b${String(index)}`),
+          ),
+        ),
+      ),
+    ).toThrow();
+    expect(
+      decodeCanvasCommentAnchor(
+        partsOf(
+          Array.from({ length: CANVAS_COMMENT_MAX_PARTS }, (_, index) =>
+            block(index === 0 ? "a" : `b${String(index)}`),
+          ),
+        ),
+      ).kind,
+    ).toBe("parts");
+    expect(() => decodeCanvasCommentAnchor(partsOf([block("a"), block("a")]))).toThrow(
+      /names each of its parts once/,
+    );
+    expect(() =>
+      decodeCanvasCommentAnchor(partsOf([block("a"), { ...anchor, blockId: "a" }])),
+    ).toThrow();
+    expect(() => decodeCanvasCommentAnchor(partsOf([block("a"), stroke]))).toThrow();
+    expect(() => decodeCanvasCommentAnchor(partsOf([block("b"), block("a")]))).toThrow(
+      /first part's block/,
+    );
   });
 
   it("decodes add, reply, resolve, and delete commands", () => {

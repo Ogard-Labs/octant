@@ -23,7 +23,7 @@ import {
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ProjectId } from "@octant/contracts";
+import type { CodeThreadId, ProjectId, WorkThreadId } from "@octant/contracts";
 import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -51,10 +51,12 @@ import type {
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
-import type {
-  CanvasCommentCommand,
-  CanvasCommentThread,
-  CanvasDiagramNodePosition,
+import {
+  canvasCommentAnchorParts,
+  type CanvasCommentCommand,
+  type CanvasCommentSingleAnchor,
+  type CanvasCommentThread,
+  type CanvasDiagramNodePosition,
 } from "@octant/contracts/canvas-board";
 import {
   decodeCanvasContextSelection,
@@ -94,7 +96,11 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
+import {
+  CanvasCommentsPanel,
+  canvasCommentAnchorChoices,
+  canvasCommentAnchorLabel,
+} from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
 import { CanvasToolSurface } from "./CanvasToolSurface";
 import {
@@ -159,6 +165,15 @@ import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { RichTextBlockInsert } from "./editor/RichTextEditor";
 import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
 import {
+  CanvasSelectionAskContext,
+  CanvasSelectionAttemptsContext,
+  CanvasSelectionShownContext,
+  createCanvasSelectionAttempts,
+  canvasSelectionAskPrompt,
+  canvasSelectionLabel,
+  type CanvasSelectionAsk,
+} from "./selectionAsk/canvasSelectionAsk";
+import {
   useCanvasInlineReferences,
   useInlineReferenceSearch,
   type CanvasOpenRequest,
@@ -209,6 +224,33 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
+import { canvasMoveBlock } from "./canvasBlockOrder";
+import {
+  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
+  CANVAS_IMAGE_PICKER_TITLE_ID,
+  CanvasImagePicker,
+} from "./CanvasImagePicker";
+import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
+import { decodeImageGenerationScopeId, type ImageJobThreadKind } from "@octant/contracts";
+import { canvasChartableSheets } from "@octant/domain/canvas-spreadsheet-sheet-tools";
+import {
+  CANVAS_PAGE_SETUP_DESCRIPTION_ID,
+  CANVAS_PAGE_SETUP_TITLE_ID,
+  CanvasPageSetupPanel,
+  canvasDocumentWithPage,
+} from "./CanvasPageSetupPanel";
+import type {
+  CanvasReviseSuggested,
+  CanvasSuggestionDecision,
+  CanvasSuggestionScope,
+  CanvasSuggestionView,
+} from "@octant/contracts/canvas-suggestion";
+import {
+  CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
+  CANVAS_SUGGESTION_REVIEW_TITLE_ID,
+  CanvasSuggestionNotice,
+  CanvasSuggestionReview,
+} from "./CanvasSuggestionReview";
 import "../styles/canvas.css";
 
 const CANVAS_TOOL_DIALOGS = [
@@ -217,10 +259,18 @@ const CANVAS_TOOL_DIALOGS = [
   "share",
   "export",
   "design-system",
+  "page-setup",
   "save-template",
   "network",
+  "suggestions",
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
+/** Whose pictures a Canvas's thread holds, by the thread's mode. */
+const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
+  chat: "chat-thread",
+  work: "work-thread",
+  code: "code-thread",
+};
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 
 type CanvasLoadResult =
@@ -231,6 +281,11 @@ type CanvasLoadResult =
 
 export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
+  /**
+   * The pictures the Canvas's thread generated, which `/` in the text editor
+   * may place as an image block. Absent, the editor offers no picture.
+   */
+  readonly imageResults?: ThreadImageResults | undefined;
   readonly onAttachContext?: (selection: CanvasContextSelection) => void;
   /**
    * Optional external revision token (for example, the thread card's latest
@@ -296,6 +351,14 @@ export interface CanvasWorkspaceTabProps {
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   /** Opens a Canvas the document names, once the host has said this window may. */
   readonly onOpenCanvas?: ((request: CanvasOpenRequest) => void) | undefined;
+  /**
+   * Opens a file of the Canvas's Project, by its path in the Project's folder,
+   * through the file surface of the thread the Canvas belongs to, which checks
+   * the reader before it reads. Absent, a file the document names is its name.
+   */
+  readonly onOpenProjectFile?:
+    | ((threadId: WorkThreadId | CodeThreadId, path: string) => void)
+    | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
@@ -406,6 +469,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     | undefined
   >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
+  // Page setup opens on the paper the page is set to.
+  const chosenPaperRef = useRef<HTMLButtonElement>(null);
   const canvasGenerator = useCanvasGenerator();
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
@@ -769,6 +834,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Pulses a brief live presence indicator only for external/agent revisions,
   // never for the person's own manual edits, saves, or version restores.
   const localCommittedVersionIdsRef = useRef(new Set<string>());
+  // How many versions made elsewhere the tab has followed; a selection held
+  // before the latest no longer matches what the Canvas shows.
+  const [followedHeads, setFollowedHeads] = useState(0);
   const noteLocalVersionId = useCallback((versionId: string) => {
     const ids = localCommittedVersionIdsRef.current;
     ids.add(versionId);
@@ -887,6 +955,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       void loadCanvas().then((loaded) => {
         if (!alive || loaded.kind !== "ready") return;
         if (localCommittedVersionIdsRef.current.has(String(loaded.version.versionId))) return;
+        setFollowedHeads((count) => count + 1);
         const checkpointKind = loaded.version.checkpoint?.kind;
         if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
         triggerAgentPulse();
@@ -912,10 +981,149 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     owningThreadId !== undefined && props.runningThreadIds?.has(owningThreadId) === true;
   const isAgentEditing = props.agentEditing === true || ownerThreadRunning || recentAgentPulse;
 
+  // The agent's suggestion waiting on this Canvas. A suggestion writes no
+  // version, so the tab asks again whenever the head moves and whenever the
+  // agent's turn ends, which is when a suggestion arrives.
+  const [suggestion, setSuggestion] = useState<CanvasSuggestionView | undefined>(undefined);
+  // The version of the Canvas's suggestions this read saw. A decision names
+  // it, so one made on a suggestion the agent has since replaced is refused.
+  const [suggestionSequence, setSuggestionSequence] = useState<number | undefined>(undefined);
+  const [suggestionBase, setSuggestionBase] = useState<
+    | {
+        readonly versionId: string;
+        readonly definition?: CanvasDefinition;
+        readonly error?: string;
+      }
+    | undefined
+  >(undefined);
+  const suggestionBaseRef = useRef(suggestionBase);
+  suggestionBaseRef.current = suggestionBase;
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [suggestionMessage, setSuggestionMessage] = useState<string | undefined>(undefined);
+  const suggestionToken = useRef(0);
+  const loadSuggestions = useCallback(async () => {
+    const read = props.client?.suggestions;
+    if (read === undefined) return;
+    const current = (suggestionToken.current += 1);
+    let outcome: Awaited<ReturnType<NonNullable<CanvasClient["suggestions"]>>>;
+    try {
+      outcome = await read(props.tab.canvasId);
+    } catch {
+      return;
+    }
+    if (suggestionToken.current !== current || !mountedRef.current) return;
+    setSuggestion(outcome.kind === "ready" ? outcome.suggestion : undefined);
+    setSuggestionSequence(outcome.kind === "ready" ? outcome.sequence : undefined);
+  }, [props.client, props.tab.canvasId]);
+  useEffect(() => {
+    void loadSuggestions();
+  }, [loadSuggestions, props.revisionKey, tipVersionId, ownerThreadRunning, props.agentEditing]);
+  useEffect(() => {
+    if (suggestion === undefined && dialog === "suggestions") setDialog(undefined);
+  }, [suggestion, dialog]);
+  // The review compares each change with the version the agent started from.
+  const suggestionBaseVersionId =
+    suggestion === undefined ? undefined : String(suggestion.baseVersionId);
+  useEffect(() => {
+    const client = props.client;
+    if (dialog !== "suggestions" || suggestionBaseVersionId === undefined || client === undefined) {
+      return;
+    }
+    const held = suggestionBaseRef.current;
+    if (held?.versionId === suggestionBaseVersionId && held.definition !== undefined) return;
+    let alive = true;
+    const versionId = suggestionBaseVersionId;
+    setSuggestionBase({ versionId });
+    const failed = { versionId, error: "The version the agent started from can't be read." };
+    client.get(props.tab.canvasId, versionId).then(
+      (outcome) => {
+        if (!alive) return;
+        setSuggestionBase(
+          outcome.kind === "ready" ? { versionId, definition: outcome.version.definition } : failed,
+        );
+      },
+      () => {
+        if (alive) setSuggestionBase(failed);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [dialog, props.client, props.tab.canvasId, suggestionBaseVersionId]);
+
+  const decideSuggestion = useCallback(
+    async (scope: CanvasSuggestionScope, decision: CanvasSuggestionDecision) => {
+      const decide = props.client?.decideSuggestion;
+      const pending = suggestion;
+      const seen = suggestionSequence;
+      if (decide === undefined || pending === undefined || seen === undefined) return;
+      setSuggestionBusy(true);
+      setSuggestionMessage(undefined);
+      let result: Awaited<ReturnType<NonNullable<CanvasClient["decideSuggestion"]>>>;
+      try {
+        result = await decide({
+          kind: "canvas-suggestion-decide",
+          canvasId: props.tab.canvasId,
+          suggestionId: pending.suggestionId,
+          scope,
+          decision,
+          suggestionSequence: seen,
+        });
+      } catch {
+        if (!mountedRef.current) return;
+        setSuggestionBusy(false);
+        setSuggestionMessage("The decision didn't reach this computer. Try again.");
+        return;
+      }
+      if (!mountedRef.current) return;
+      if (result.kind === "accepted") {
+        if (result.applied !== undefined) {
+          noteLocalVersionId(String(result.applied.versionId));
+          // What the person accepted is the agent's change, so a selection
+          // held before it may no longer say what the Canvas shows.
+          setFollowedHeads((count) => count + 1);
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
+        }
+        await loadSuggestions();
+        setSuggestionBusy(false);
+        if (result.closed) setDialog(undefined);
+        return;
+      }
+      setSuggestionBusy(false);
+      setSuggestionMessage(result.message);
+      if (
+        result.denialCode === "stale-head" ||
+        result.denialCode === "stale-version" ||
+        result.denialCode === "no-suggestion"
+      ) {
+        await loadSuggestions();
+      }
+    },
+    [
+      props.client,
+      props.tab.canvasId,
+      suggestion,
+      suggestionSequence,
+      loadCanvas,
+      loadHistory,
+      loadExportOffers,
+      loadSuggestions,
+      noteLocalVersionId,
+    ],
+  );
+
   const handleRevise = useCallback(
-    async (request: CanvasReviseRequest) => {
+    async (request: CanvasReviseRequest): Promise<boolean | CanvasReviseSuggested> => {
       if (props.client?.revise === undefined) return false;
       const result = await props.client.revise(request);
+      if (result.kind === "suggested") {
+        await loadSuggestions();
+        return result.suggestion;
+      }
       if (result.kind !== "accepted") return false;
       const loaded = await loadCanvas();
       if (loaded.kind !== "unavailable") {
@@ -924,7 +1132,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       return true;
     },
-    [props.client, loadCanvas, loadExportOffers, loadHistory],
+    [props.client, loadCanvas, loadExportOffers, loadHistory, loadSuggestions],
   );
 
   // A drag is a version of the selected head only: editing an older version
@@ -1464,6 +1672,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         title: draft.title,
         blocks: draft.blocks,
         ...(draft.directions === undefined ? {} : { directions: draft.directions }),
+        // The setup as the person left it: an empty one takes it away.
+        document: draft.document ?? {},
         actor: LOCAL_PERSON,
         expectedSequence: sequence,
         schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -1499,11 +1709,53 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     void loadExportOffers();
   }, [editSession.discard, loadCanvas, loadExportOffers, loadHistory]);
 
-  const inlineReferences = useCanvasInlineReferences(props.client, props.onOpenCanvas);
+  // A Work or Code Canvas names the files of its Project's folder; a Chat
+  // Canvas has no folder to name.
+  const projectFileThreadId =
+    definition === undefined || definition.provenance.mode === "chat"
+      ? undefined
+      : definition.provenance.threadId;
+  const namesProjectFiles = projectFileThreadId !== undefined;
+  const onOpenProjectFile = props.onOpenProjectFile;
+  const openProjectFile = useCallback(
+    (path: string) => {
+      if (projectFileThreadId !== undefined) onOpenProjectFile?.(projectFileThreadId, path);
+    },
+    [onOpenProjectFile, projectFileThreadId],
+  );
+  const inlineReferences = useCanvasInlineReferences(
+    props.client,
+    props.onOpenCanvas,
+    namesProjectFiles && onOpenProjectFile !== undefined ? openProjectFile : undefined,
+  );
   const searchReferences = useInlineReferenceSearch(
     props.client,
     props.tab.projectId,
     String(props.tab.canvasId),
+    namesProjectFiles,
+  );
+  // The pictures `/` may place are the Canvas's own thread's: the image block
+  // names one by id, and the host resolves it under the Canvas's authority.
+  const [imageAfter, setImageAfter] = useState<string | undefined>(undefined);
+  const imagePicker = useMemo(() => {
+    if (props.imageResults === undefined || reviseBase === null) return undefined;
+    const threadKind = IMAGE_THREAD_KINDS[reviseBase.mode];
+    if (threadKind === undefined) return undefined;
+    try {
+      return {
+        results: props.imageResults,
+        threadKind,
+        scopeId: decodeImageGenerationScopeId(String(reviseBase.originThreadId)),
+      };
+    } catch {
+      return undefined;
+    }
+  }, [props.imageResults, reviseBase]);
+  // The sheets `/` may chart whole, read from the document as it is being edited.
+  const editedBlocks = (editSession.draft ?? definition)?.blocks;
+  const chartSources = useMemo(
+    () => (editedBlocks === undefined ? [] : canvasChartableSheets(editedBlocks)),
+    [editedBlocks],
   );
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
@@ -1562,6 +1814,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         });
       },
       ...(searchReferences === undefined ? {} : { searchReferences }),
+      ...(chartSources.length === 0
+        ? {}
+        : {
+            chartSources: chartSources.map((source) => ({ id: source.id, label: source.label })),
+            onInsertChartAfter: (blockId: string, sourceId: string) => {
+              editSession.edit((current) => {
+                if (current === undefined) return current;
+                const index = current.blocks.findIndex(
+                  (block) => String(block.blockId) === blockId,
+                );
+                const source = canvasChartableSheets(current.blocks).find(
+                  (candidate) => candidate.id === sourceId,
+                );
+                const chart = source?.chart(`chart-${globalThis.crypto.randomUUID()}`);
+                if (index === -1 || chart === undefined) return current;
+                const next = [...current.blocks];
+                next.splice(index + 1, 0, chart);
+                return { ...current, blocks: next };
+              });
+            },
+          }),
+      ...(imagePicker === undefined
+        ? {}
+        : { onPickImageAfter: (blockId: string) => setImageAfter(blockId) }),
+      onMoveBlockTo: (blockId, targetBlockId, place) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const moved = canvasMoveBlock(current.blocks, blockId, targetBlockId, place);
+          return moved === undefined ? current : { ...current, blocks: moved };
+        });
+      },
       onMoveBlock: (blockId, direction) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -1595,6 +1878,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     reviseBase,
     reviseDocument,
     searchReferences,
+    chartSources,
+    imagePicker,
   ]);
 
   const headSequence = history.reduce(
@@ -1907,6 +2192,67 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.client,
     props.tab.canvasId,
     selectedVersionId,
+  ]);
+
+  // The person's choice of how the agent's revisions arrive, a version of the
+  // head. The host takes it only from the person; the line under the
+  // toolbar says what it did.
+  const [agentEditsBusy, setAgentEditsBusy] = useState(false);
+  const toggleAgentEdits = useCallback(async () => {
+    const setAgentEdits = props.client?.setAgentEdits;
+    const current = definitionRef.current;
+    if (setAgentEdits === undefined || current === undefined) return;
+    const agentEdits = current.agentEdits === "suggest" ? "direct" : "suggest";
+    setAgentEditsBusy(true);
+    setHtmlFileMessage(undefined);
+    try {
+      const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+      noteLocalVersionId(String(nextVersionId));
+      const result = await setAgentEdits({
+        kind: "canvas-agent-edits",
+        canvasId: props.tab.canvasId,
+        versionId: nextVersionId,
+        actor: LOCAL_PERSON,
+        expectedSequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+        agentEdits,
+      });
+      if (result.kind === "accepted") {
+        noteLocalVersionId(String(result.versionId));
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
+        setHtmlFileMessage(
+          agentEdits === "suggest"
+            ? "The agent's changes to this Canvas now wait for your review."
+            : "The agent now edits this Canvas directly.",
+        );
+        return;
+      }
+      setHtmlFileMessage(result.message);
+      if (result.denialCode === "stale-version") {
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
+      }
+    } catch {
+      setHtmlFileMessage("The setting could not be saved. Try again.");
+    } finally {
+      setAgentEditsBusy(false);
+    }
+  }, [
+    expectedSequence,
+    loadCanvas,
+    loadExportOffers,
+    loadHistory,
+    noteLocalVersionId,
+    props.client,
+    props.tab.canvasId,
   ]);
 
   const handleOpenShare = useCallback(
@@ -2273,6 +2619,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     systemComponents,
   ]);
 
+  // The key each ask about a selection keeps until it is sent, held for the
+  // Canvas so a retry outlasts the bar being drawn again. A hook, so it stands
+  // before the tab returns early while the Canvas loads.
+  const selectionAttempts = useMemo(
+    () => createCanvasSelectionAttempts(),
+    // A new key store for each Canvas the tab shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.tab.canvasId],
+  );
+
   if (definition === undefined) {
     return (
       <>
@@ -2340,9 +2696,45 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               anchorLabel,
             }),
             attemptKey: canvasCommentAttemptKey(thread.comment),
-            canvasSelection: (() => {
-              const anchor = thread.comment.anchor;
-              if (anchor.kind === "frame") {
+            ...(() => {
+              // A comment on several parts points the turn at each of them:
+              // the first as its selection, the rest beside it, each under
+              // its own name.
+              const parts = canvasCommentAnchorParts(thread.comment.anchor);
+              const choices = parts.length > 1 ? canvasCommentAnchorChoices(definition) : [];
+              const selectionOf = (anchor: CanvasCommentSingleAnchor) => {
+                const label =
+                  parts.length > 1 ? canvasCommentAnchorLabel(anchor, choices) : anchorLabel;
+                if (anchor.kind === "frame") {
+                  return {
+                    canvasId: props.tab.canvasId,
+                    versionId: selectedVersionId,
+                    sequence: expectedSequence,
+                    displayName: definition.title,
+                    scope: "element" as const,
+                    target: {
+                      kind: "frame" as const,
+                      blockId: anchor.blockId,
+                      frameId: anchor.frameId,
+                      label,
+                    },
+                  };
+                }
+                if (anchor.kind === "node") {
+                  return {
+                    canvasId: props.tab.canvasId,
+                    versionId: selectedVersionId,
+                    sequence: expectedSequence,
+                    displayName: definition.title,
+                    scope: "element" as const,
+                    target: {
+                      kind: "node" as const,
+                      blockId: anchor.blockId,
+                      nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
+                      label,
+                    },
+                  };
+                }
                 return {
                   canvasId: props.tab.canvasId,
                   versionId: selectedVersionId,
@@ -2350,39 +2742,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   displayName: definition.title,
                   scope: "element" as const,
                   target: {
-                    kind: "frame" as const,
+                    kind: "block" as const,
                     blockId: anchor.blockId,
-                    frameId: anchor.frameId,
-                    label: anchorLabel,
+                    label,
                   },
                 };
-              }
-              if (anchor.kind === "node") {
-                return {
-                  canvasId: props.tab.canvasId,
-                  versionId: selectedVersionId,
-                  sequence: expectedSequence,
-                  displayName: definition.title,
-                  scope: "element" as const,
-                  target: {
-                    kind: "node" as const,
-                    blockId: anchor.blockId,
-                    nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
-                    label: anchorLabel,
-                  },
-                };
-              }
+              };
+              const [first, ...more] = parts;
               return {
-                canvasId: props.tab.canvasId,
-                versionId: selectedVersionId,
-                sequence: expectedSequence,
-                displayName: definition.title,
-                scope: "element" as const,
-                target: {
-                  kind: "block" as const,
-                  blockId: anchor.blockId,
-                  label: anchorLabel,
-                },
+                canvasSelection: selectionOf(first),
+                ...(more.length === 0 ? {} : { moreSelections: more.map(selectionOf) }),
               };
             })(),
           });
@@ -2458,6 +2827,57 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               },
             });
           },
+        };
+
+  // A passage, a range of cells, or a slide the person selected, asked about
+  // as the Canvas's own thread's next turn, the way a comment is sent. What
+  // the person changed is saved first, so the agent reads what they see.
+  const askAboutSelection: CanvasSelectionAsk | undefined =
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined ||
+    !isHeadSelected ||
+    expectedSequence < headSequence
+      ? undefined
+      : async (part, request, attemptKey) => {
+          const saved = await editSession.flush();
+          if (!saved) {
+            return {
+              status: "refused",
+              message: "The Canvas could not save your changes, so the thread was not asked.",
+            };
+          }
+          const committed = lastCommitRef.current;
+          const head =
+            committed !== undefined && committed.sequence > expectedSequence
+              ? committed
+              : { versionId: selectedVersionId, sequence: expectedSequence };
+          return enqueueCanvasCommentTurn(queueClient, {
+            mode: reviseBase.mode,
+            threadId: String(reviseBase.originThreadId),
+            prompt: canvasSelectionAskPrompt({
+              title: definition.title,
+              canvasId: String(props.tab.canvasId),
+              sequence: head.sequence,
+              part,
+              request,
+            }),
+            // The bar keeps one key for a selection and a request until it
+            // is sent, so a retry finds the turn the first press queued.
+            attemptKey: ["selection-ask", String(props.tab.canvasId), attemptKey].join("\n"),
+            canvasSelection: {
+              canvasId: props.tab.canvasId,
+              versionId: head.versionId,
+              sequence: head.sequence,
+              displayName: definition.title,
+              scope: "element",
+              target: {
+                kind: "block",
+                blockId: part.blockId,
+                label: canvasSelectionLabel(part),
+              },
+            },
+          });
         };
 
   // Every open comment in one turn, with the whole Canvas as its context.
@@ -2599,19 +3019,28 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const openNodeCounts = new Map<string, Map<string, number>>();
   const marks = new Map<string, ReadonlyArray<CanvasBlockMark>>();
   for (const thread of openThreads) {
+    // A comment on several parts counts once on each block it names, and on
+    // each row and node.
+    const counted = new Set<string>();
+    for (const part of canvasCommentAnchorParts(thread.comment.anchor)) {
+      const partBlockId = String(part.blockId);
+      if (!counted.has(partBlockId)) {
+        counted.add(partBlockId);
+        openCounts.set(partBlockId, (openCounts.get(partBlockId) ?? 0) + 1);
+      }
+      if (part.kind === "row") {
+        const rows = openRowCounts.get(partBlockId) ?? new Map<string, number>();
+        rows.set(String(part.rowId), (rows.get(String(part.rowId)) ?? 0) + 1);
+        openRowCounts.set(partBlockId, rows);
+      }
+      if (part.kind === "node") {
+        const nodes = openNodeCounts.get(partBlockId) ?? new Map<string, number>();
+        nodes.set(String(part.nodeId), (nodes.get(String(part.nodeId)) ?? 0) + 1);
+        openNodeCounts.set(partBlockId, nodes);
+      }
+    }
     const anchor = thread.comment.anchor;
     const blockId = String(anchor.blockId);
-    openCounts.set(blockId, (openCounts.get(blockId) ?? 0) + 1);
-    if (anchor.kind === "row") {
-      const rows = openRowCounts.get(blockId) ?? new Map<string, number>();
-      rows.set(String(anchor.rowId), (rows.get(String(anchor.rowId)) ?? 0) + 1);
-      openRowCounts.set(blockId, rows);
-    }
-    if (anchor.kind === "node") {
-      const nodes = openNodeCounts.get(blockId) ?? new Map<string, number>();
-      nodes.set(String(anchor.nodeId), (nodes.get(String(anchor.nodeId)) ?? 0) + 1);
-      openNodeCounts.set(blockId, nodes);
-    }
     const mark = canvasMarkOfAnchor(anchor);
     if (mark !== undefined) {
       marks.set(blockId, [
@@ -2732,6 +3161,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     String(selectedVersionId) !== tipVersionId
       ? []
       : [{ label: "Look…", value: "design-system" }]),
+    // How the head prints: an edit like any other, so it needs the editable head.
+    ...(documentEditRuntime === undefined || definition === undefined
+      ? []
+      : [{ label: "Page setup…", value: "page-setup" }]),
+    // How the agent's revisions arrive: a setting of the head, like a look.
+    ...(props.client?.setAgentEdits === undefined ||
+    definition === undefined ||
+    selectedVersionId === undefined ||
+    String(selectedVersionId) !== tipVersionId
+      ? []
+      : [
+          {
+            label:
+              definition.agentEdits === "suggest"
+                ? "Let the agent edit directly"
+                : "Have the agent suggest changes",
+            value: "agent-edits",
+            ...(agentEditsBusy ? { disabled: true, description: "Saving the setting…" } : {}),
+          },
+        ]),
     // The host keeps the head version, so an older one on screen offers none.
     ...(props.client?.changeLibrary === undefined ||
     definition === undefined ||
@@ -3417,6 +3866,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               void proposeDeck();
               return;
             }
+            if (value === "agent-edits") {
+              void toggleAgentEdits();
+              return;
+            }
             const chosen = CANVAS_TOOL_DIALOGS.find((candidate) => candidate === value);
             if (chosen === undefined) return;
             setExportTargetId(undefined);
@@ -3433,6 +3886,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   );
   const htmlFileNotice = (
     <>
+      {suggestion === undefined ? null : (
+        <CanvasSuggestionNotice
+          onReview={() => {
+            setSuggestionMessage(undefined);
+            setDialog("suggestions");
+          }}
+          suggestion={suggestion}
+        />
+      )}
       {hasUnrecordedProjectImages ? (
         <p
           className="canvas-workspace-tab__notice"
@@ -3622,72 +4084,78 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         >
           <DesignStudioHostContext.Provider value={studioHost}>
             <CanvasInlineReferencesContext.Provider value={inlineReferences}>
-              <CanvasView
-                input={canvasViewInput}
-                {...(actionRuntime === undefined ? {} : { actionRuntime })}
-                {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-                {...(planRuntime === undefined ? {} : { planRuntime })}
-                {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-                {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-                {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-                {...(videoRuntime === undefined ? {} : { videoRuntime })}
-                {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-                {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-                agentEditing={isAgentEditing}
-                {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-                {...(htmlFile === undefined
-                  ? {}
-                  : {
-                      onQuickExport: (format) => {
-                        void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                      },
-                    })}
-                previewStress={previewStress}
-                {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-                  ? {
-                      onAttachElement: ((target) => {
-                        props.onAttachContext?.(
-                          decodeCanvasContextSelection({
-                            id: globalThis.crypto.randomUUID(),
-                            canvasId: props.tab.canvasId,
-                            versionId: selectedVersionId,
-                            sequence: expectedSequence,
-                            displayName: definition.title,
-                            scope: "element",
-                            target:
-                              target.kind === "node"
-                                ? {
-                                    kind: "node",
-                                    blockId: target.blockId,
-                                    nodeId: target.nodeId,
-                                    label: target.label,
-                                  }
-                                : {
-                                    kind: "frame",
-                                    blockId: target.blockId,
-                                    frameId: target.frameId,
-                                    label: target.label,
-                                  },
-                          }),
-                        );
-                      }) satisfies CanvasAttachElementCallback,
-                    }
-                  : {})}
-                choiceRuntime={choiceRuntime}
-                {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-                {...(pinToHome === undefined ? {} : { pinToHome })}
-                {...(commentsAvailable
-                  ? {
-                      comments: {
-                        openCounts,
-                        openRowCounts,
-                        openNodeCounts,
-                        marks,
-                        onOpen: openCommentsOn,
-                      },
-                    }
-                  : {})}
-              />
+              <CanvasSelectionAskContext.Provider value={askAboutSelection}>
+                <CanvasSelectionAttemptsContext.Provider value={selectionAttempts}>
+                  <CanvasSelectionShownContext.Provider value={followedHeads}>
+                    <CanvasView
+                      input={canvasViewInput}
+                      {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                      {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                      {...(planRuntime === undefined ? {} : { planRuntime })}
+                      {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                      {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                      {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                      {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                      {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                      {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                      agentEditing={isAgentEditing}
+                      {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                      {...(htmlFile === undefined
+                        ? {}
+                        : {
+                            onQuickExport: (format) => {
+                              void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                            },
+                          })}
+                      previewStress={previewStress}
+                      {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                        ? {
+                            onAttachElement: ((target) => {
+                              props.onAttachContext?.(
+                                decodeCanvasContextSelection({
+                                  id: globalThis.crypto.randomUUID(),
+                                  canvasId: props.tab.canvasId,
+                                  versionId: selectedVersionId,
+                                  sequence: expectedSequence,
+                                  displayName: definition.title,
+                                  scope: "element",
+                                  target:
+                                    target.kind === "node"
+                                      ? {
+                                          kind: "node",
+                                          blockId: target.blockId,
+                                          nodeId: target.nodeId,
+                                          label: target.label,
+                                        }
+                                      : {
+                                          kind: "frame",
+                                          blockId: target.blockId,
+                                          frameId: target.frameId,
+                                          label: target.label,
+                                        },
+                                }),
+                              );
+                            }) satisfies CanvasAttachElementCallback,
+                          }
+                        : {})}
+                      choiceRuntime={choiceRuntime}
+                      {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                      {...(pinToHome === undefined ? {} : { pinToHome })}
+                      {...(commentsAvailable
+                        ? {
+                            comments: {
+                              openCounts,
+                              openRowCounts,
+                              openNodeCounts,
+                              marks,
+                              onOpen: openCommentsOn,
+                            },
+                          }
+                        : {})}
+                    />
+                  </CanvasSelectionShownContext.Provider>
+                </CanvasSelectionAttemptsContext.Provider>
+              </CanvasSelectionAskContext.Provider>
             </CanvasInlineReferencesContext.Provider>
           </DesignStudioHostContext.Provider>
           {homePinStatus === undefined ? null : (
@@ -3826,6 +4294,106 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }}
               />
             )}
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {imageAfter !== undefined && imagePicker !== undefined ? (
+          <OctantDialog
+            describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
+            label="Insert a picture"
+            labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
+            onClose={() => setImageAfter(undefined)}
+            open
+          >
+            <CanvasImagePicker
+              onClose={() => setImageAfter(undefined)}
+              onPick={(pick) => {
+                const afterBlockId = imageAfter;
+                editSession.edit((current) => {
+                  if (current === undefined) return current;
+                  const index = current.blocks.findIndex(
+                    (block) => String(block.blockId) === afterBlockId,
+                  );
+                  if (index === -1) return current;
+                  const next = [...current.blocks];
+                  next.splice(
+                    index + 1,
+                    0,
+                    decodeCanvasBlock({
+                      blockId: `image-${globalThis.crypto.randomUUID()}`,
+                      schemaVersion: CANVAS_SCHEMA_VERSION,
+                      kind: "image",
+                      generatedImageId: pick.attachmentId,
+                      alt: pick.alt,
+                    }),
+                  );
+                  return { ...current, blocks: next };
+                });
+              }}
+              results={imagePicker.results}
+              scopeId={imagePicker.scopeId}
+              threadKind={imagePicker.threadKind}
+            />
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "suggestions" && suggestion !== undefined ? (
+          <OctantDialog
+            className="canvas-suggestion-dialog"
+            describedBy={CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID}
+            label="Suggested changes"
+            labelledBy={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            <CanvasSuggestionReview
+              base={
+                suggestionBase?.versionId === String(suggestion.baseVersionId)
+                  ? suggestionBase.definition
+                  : undefined
+              }
+              baseError={
+                suggestionBase?.versionId === String(suggestion.baseVersionId)
+                  ? suggestionBase.error
+                  : undefined
+              }
+              busy={suggestionBusy}
+              message={suggestionMessage}
+              onClose={() => setDialog(undefined)}
+              onDecide={(scope, decision) => {
+                void decideSuggestion(scope, decision);
+              }}
+              suggestion={suggestion}
+            />
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "page-setup" && definition !== undefined ? (
+          <OctantDialog
+            describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+            initialFocus={chosenPaperRef}
+            label="Page setup"
+            labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            <CanvasPageSetupPanel
+              chosenPaperRef={chosenPaperRef}
+              onApply={(page) => {
+                editSession.edit((current) => {
+                  if (current === undefined) return current;
+                  const { document: _previous, ...rest } = current;
+                  const document = canvasDocumentWithPage(current.document, page);
+                  return document === undefined ? rest : { ...rest, document };
+                });
+                void editSession.flush();
+              }}
+              onClose={() => setDialog(undefined)}
+              page={(editSession.draft ?? definition).document?.page}
+            />
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

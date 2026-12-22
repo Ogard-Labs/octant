@@ -494,7 +494,10 @@ export class ShellService implements ShellServiceApi {
   }): ShellCommandResult {
     this.#assertReady();
     try {
-      return this.#replaceSettings(input.settings, input.expectedVersion, [], input.actor);
+      // Paired clients replace the whole document. Only the host can opt in
+      // to Bots, and an older client must not silently switch it off.
+      const settings = { ...input.settings, botsEnabled: this.#storedSettings().botsEnabled };
+      return this.#replaceSettings(settings, input.expectedVersion, [], input.actor);
     } catch (error) {
       throw this.#mapFailure(error);
     }

@@ -219,7 +219,7 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   { where: /^settings\/octantSettingsRegistry\.ts:/, text: /^Cloud machine provisioning$/ },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
-    where: /^canvas\/(blocks\/KindDiagrams\.tsx|canvasBlockLabel\.ts):/,
+    where: /^canvas\/blocks\/KindDiagrams\.tsx:/,
     text: /\bState machine\b/,
   },
 ];

@@ -10,8 +10,10 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
+import { CANVAS_QUICK_STARTS, type CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import {
   Ellipsis,
+  FileText,
   Images,
   Layers,
   LayoutTemplate,
@@ -73,6 +75,8 @@ export interface ArtifactLibraryViewProps {
   readonly onOpenImageStudio?: () => void;
   /** Opens a blank Design Studio artboard beside a new thread. */
   readonly onNewDesign?: () => void;
+  /** Opens a blank document, sheet, or presentation beside a new thread. */
+  readonly onQuickStart?: (start: CanvasQuickStart) => void;
   /** Asks an agent to make a look; absent where the window offers no generator. */
   readonly onNewLook?: () => void;
   /** Asks an agent to make a template; absent where the window offers no generator. */
@@ -136,12 +140,20 @@ const NO_TAG = "No tags";
 export function ArtifactLibraryHeader(
   props: Pick<
     ArtifactLibraryViewProps,
-    "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign" | "onNewLook" | "onNewTemplate"
+    | "onClose"
+    | "onCreate"
+    | "onOpenImageStudio"
+    | "onNewDesign"
+    | "onNewLook"
+    | "onNewTemplate"
+    | "onQuickStart"
   >,
 ) {
+  const onQuickStart = props.onQuickStart;
   // The ways to start that are not New artifact. In a header too narrow for
-  // all five buttons they fold into one menu beside New artifact; wrapped,
-  // New artifact stood alone on a second line.
+  // all six buttons they fold into one menu beside New artifact; wrapped,
+  // New artifact stood alone on a second line. The quick starts fold in as
+  // their own items, so a narrow header still starts a blank one in one pick.
   const extras: ReadonlyArray<OctantMenuItem & { readonly onSelect: () => void }> = [
     ...(props.onNewDesign === undefined
       ? []
@@ -183,6 +195,14 @@ export function ArtifactLibraryHeader(
             onSelect: props.onNewTemplate,
           },
         ]),
+    ...(onQuickStart === undefined
+      ? []
+      : CANVAS_QUICK_STARTS.map((start) => ({
+          value: `quick-start:${start.templateId}`,
+          label: start.title,
+          icon: <FileText size={16} />,
+          onSelect: () => onQuickStart(start),
+        }))),
   ];
   return (
     <SurfaceHeader
@@ -191,6 +211,7 @@ export function ArtifactLibraryHeader(
       {...(props.onCreate === undefined &&
       props.onOpenImageStudio === undefined &&
       props.onNewDesign === undefined &&
+      onQuickStart === undefined &&
       props.onNewLook === undefined &&
       props.onNewTemplate === undefined
         ? {}
@@ -244,6 +265,34 @@ export function ArtifactLibraryHeader(
                     <LayoutTemplate aria-hidden="true" size={16} />
                     New template…
                   </OctantButton>
+                )}
+                {onQuickStart === undefined ? null : (
+                  <span className="artifact-library__header-extra">
+                    <OctantMenu
+                      align="end"
+                      items={CANVAS_QUICK_STARTS.map((start) => ({
+                        value: start.templateId,
+                        label: start.title,
+                      }))}
+                      onValueChange={(value) => {
+                        const start = CANVAS_QUICK_STARTS.find(
+                          (candidate) => candidate.templateId === value,
+                        );
+                        if (start !== undefined) onQuickStart(start);
+                      }}
+                      selectionMode="action"
+                      trigger={
+                        <>
+                          <FileText aria-hidden="true" size={16} />
+                          Quick start
+                        </>
+                      }
+                      triggerClassName={octantButtonClassName({ variant: "outline" })}
+                      triggerLabel="Quick start"
+                      triggerTitle="A blank document, sheet, or presentation beside a new thread."
+                      value=""
+                    />
+                  </span>
                 )}
                 {extras.length === 0 ? null : (
                   <span className="artifact-library__header-fold">

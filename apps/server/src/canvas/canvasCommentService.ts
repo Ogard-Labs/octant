@@ -469,18 +469,36 @@ export class CanvasCommentService {
     return this.#state.get(String(canvasId)) ?? EMPTY_CANVAS_COMMENT_STATE;
   }
 
+  /**
+   * Drop what is held for erased Canvases, so a read after the erase finds no
+   * comment and the journal's purge is not undone from memory.
+   */
+  forget(canvasIds: ReadonlyArray<string>): void {
+    for (const canvasId of canvasIds) this.#state.delete(canvasId);
+  }
+
   #replay(): void {
     this.#replayed = true;
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       CANVAS_COMMENT_AGGREGATE_TYPE,
     ])) {
+      // The journal's own aggregate and version place each frame, so a frame
+      // this host cannot read still keeps the sequence in step with the
+      // journal: the frames after it apply, and the next comment does not
+      // conflict forever. Only what the unreadable frame said is missing.
+      const key = String(envelope.aggregateId);
+      const current = this.#state.get(key) ?? EMPTY_CANVAS_COMMENT_STATE;
+      const version = envelope.aggregateVersion;
       const event = eventFromEnvelope(envelope);
-      if (event === undefined) continue;
-      const key = String(event.event.canvasId);
-      this.#state.set(
-        key,
-        applyCanvasCommentEvent(this.#state.get(key) ?? EMPTY_CANVAS_COMMENT_STATE, event),
-      );
+      if (
+        event !== undefined &&
+        String(event.event.canvasId) === key &&
+        event.event.sequence === version
+      ) {
+        this.#state.set(key, applyCanvasCommentEvent(current, event));
+        continue;
+      }
+      if (version > current.sequence) this.#state.set(key, { ...current, sequence: version });
     }
   }
 }

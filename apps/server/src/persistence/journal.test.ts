@@ -226,6 +226,7 @@ describe("Journal", () => {
         workspaceMaterial: "opaque",
         browserPageToolsEnabled: true,
         cloudMachineProvisioningEnabled: true,
+        botsEnabled: false,
         workflowsEnabled: false,
         workflowRunsActiveLimit: 8,
         workflowStepsPerRunLimit: 200,

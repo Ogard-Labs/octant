@@ -26,12 +26,15 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
+import { canvasDashboardSharedFilters } from "./canvasDashboardFilters";
+import { canvasSheetReadingRows } from "./canvasSheetReadings";
 import {
   spreadsheetSummaryTables,
   type SpreadsheetComputedSummary,
 } from "./canvasSpreadsheetSummary";
 import {
   CANVAS_MAX_SPREADSHEET_ROWS,
+  CANVAS_SHEET_READING_MAX_ROWS,
   canvasBrandScheme,
   canvasImageBlockAssets,
   decodeCanvasBlockId,
@@ -713,23 +716,30 @@ function sanitizeBlock(
       return shared;
     }
     case "dashboard": {
-      // Filters arrived after the share service last changed, and a share
-      // starts unfiltered, so a shared dashboard leaves without them.
+      // The filters name the live sheet's columns, which a share's reader
+      // cannot read; a snapshot carries them as the host works them out
+      // (`withSharedDashboardFilters`), and a public link leaves without them.
       const { filters: _filters, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
     case "metric": {
       // A target arrived after the share service last changed, so a shared
-      // metric reads its value and caption without the target's tone.
-      const { target: _target, ...shared } = block;
+      // metric reads its value and caption without the target's tone. The
+      // sheet it reads stays behind as an address: the value is already the
+      // sheet's, and a snapshot carries the rows behind it on their own
+      // (`withSharedSheetRows`).
+      const { target: _target, sourceSheet: _sourceSheet, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
     case "table": {
       // A row id is the identity a comment anchors to. A snapshot carries no
-      // comments, so the rows leave as their cells in the author's order.
-      const shared = { ...block, rows: block.rows.map(canvasTableRowCells) };
+      // comments, so the rows leave as their cells in the author's order. A
+      // table drawn from a sheet leaves as the rows it read, its address
+      // behind.
+      const { sourceSheet: _sourceSheet, ...table } = block;
+      const shared = { ...table, rows: table.rows.map(canvasTableRowCells) };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
@@ -1002,10 +1012,16 @@ export function buildCanvasStaticExportDocument(input: {
   const readByDesigns = blocksReadByDesigns(active);
   const rowsWithoutIds = tablesOf(active);
   const running = runningDesignsOf(active);
-  const blocks = documentShareBlocks(active, prose).map((block) =>
-    sharedBlockVersion(
-      sanitizeBlock(block, markupAcknowledged, images, readByDesigns, rowsWithoutIds, running),
+  const blocks = withSharedSheetRows(
+    withSharedDashboardFilters(
+      documentShareBlocks(active, prose).map((block) =>
+        sharedBlockVersion(
+          sanitizeBlock(block, markupAcknowledged, images, readByDesigns, rowsWithoutIds, running),
+        ),
+      ),
+      active,
     ),
+    active,
   );
   const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
@@ -1039,6 +1055,116 @@ export function buildCanvasStaticExportDocument(input: {
     threatModelId: "canvas-share-static-export-v1",
   };
 }
+
+/**
+ * A snapshot's dashboards with the filters their reader sets, as the host
+ * works them out from the live sheet (share version 38): the viewer only
+ * hides the points a pick leaves out, and computes nothing. A public link
+ * runs no script, so its dashboards leave without them.
+ */
+function withSharedDashboardFilters(
+  shared: ReadonlyArray<CanvasStaticExportBlock>,
+  live: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasStaticExportBlock> {
+  const dashboards = new Map(
+    live.flatMap((block) =>
+      block.kind === "dashboard" ? [[String(block.blockId), block] as const] : [],
+    ),
+  );
+  if (dashboards.size === 0) return shared;
+  const sharedCharts = new Map(
+    shared.flatMap((block) =>
+      block.kind === "chart" ? [[String(block.blockId), block.blockId] as const] : [],
+    ),
+  );
+  return shared.map((block) => {
+    if (block.kind !== "dashboard") return block;
+    const dashboard = dashboards.get(String(block.blockId));
+    const worked =
+      dashboard === undefined ? undefined : canvasDashboardSharedFilters(dashboard, live);
+    // A filter with no values to offer has nothing to pick, and the
+    // dashboard then travels unfiltered rather than with a list it refuses.
+    const filters = worked?.filters.flatMap((filter): ReadonlyArray<SharedDashboardFilter> => {
+      const [value, ...values] = filter.values;
+      return value === undefined ? [] : [{ label: filter.label, values: [value, ...values] }];
+    });
+    const [first, ...rest] = filters ?? [];
+    if (worked === undefined || first === undefined || rest.length + 1 !== worked.filters.length) {
+      return block;
+    }
+    const withFilters: SharedDashboardBlock = {
+      ...block,
+      filters: {
+        filters: [first, ...rest],
+        charts: worked.charts.flatMap((chart) => {
+          const blockId = sharedCharts.get(chart.blockId);
+          return blockId === undefined ? [] : [{ blockId, points: chart.points }];
+        }),
+      },
+    };
+    assertNoSecretShape(withFilters, `block.${block.blockId}`);
+    return withFilters;
+  });
+}
+
+/**
+ * A snapshot's metrics and tables drawn from a sheet, each with the rows
+ * behind it as the host reads them (share version 39): values only, the way
+ * the shared sheet carries them, so the viewer opens them without a sheet and
+ * computes nothing. Only a sheet the share holds lends its rows, and a table
+ * whose rows no longer match its range's travels without them. A public link
+ * leaves without them.
+ */
+function withSharedSheetRows(
+  shared: ReadonlyArray<CanvasStaticExportBlock>,
+  live: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasStaticExportBlock> {
+  const readers = new Map(
+    live.flatMap((block) =>
+      (block.kind === "metric" || block.kind === "table") && block.sourceSheet !== undefined
+        ? [[String(block.blockId), block] as const]
+        : [],
+    ),
+  );
+  if (readers.size === 0) return shared;
+  const sharedSheets = new Set(
+    shared.flatMap((block) => (block.kind === "spreadsheet" ? [String(block.blockId)] : [])),
+  );
+  return shared.map((block) => {
+    if (block.kind !== "metric" && block.kind !== "table") return block;
+    const reader = readers.get(String(block.blockId));
+    const source = reader?.sourceSheet;
+    if (reader === undefined || source === undefined) return block;
+    if (!sharedSheets.has(String(source.blockId))) return block;
+    const drill = canvasSheetReadingRows(reader, live);
+    if (drill === undefined) return block;
+    if (drill.rows.length > CANVAS_SHEET_READING_MAX_ROWS) return block;
+    if (block.kind === "table" && drill.rows.length !== block.rows.length) return block;
+    const [first, ...rest] = drill.columns.map((column) => ({
+      id: column.id,
+      label: column.label,
+      type: column.type,
+      ...(column.format === undefined ? {} : { format: column.format }),
+      ...(column.currencyCode === undefined ? {} : { currencyCode: column.currencyCode }),
+    }));
+    if (first === undefined) return block;
+    const sheetRows: SharedSheetRows = {
+      sheetName: drill.sheetName,
+      columns: [first, ...rest],
+      rows: drill.rows.map((row) => ({ rowNumber: row.rowNumber, cells: row.cells })),
+    };
+    const withRows = { ...block, sheetRows };
+    assertNoSecretShape(withRows, `block.${block.blockId}`);
+    return withRows;
+  });
+}
+
+type SharedSheetRows = NonNullable<
+  Extract<CanvasStaticExportBlock, { readonly kind: "metric" }>["sheetRows"]
+>;
+
+type SharedDashboardBlock = Extract<CanvasStaticExportBlock, { readonly kind: "dashboard" }>;
+type SharedDashboardFilter = NonNullable<SharedDashboardBlock["filters"]>["filters"][number];
 
 /**
  * The look a share carries: the Canvas design system's brand when it names its

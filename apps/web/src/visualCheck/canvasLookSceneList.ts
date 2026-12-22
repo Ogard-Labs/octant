@@ -14,6 +14,8 @@ export const CANVAS_DOCUMENT_EDITOR_SCENE = "canvas-document-editor";
 export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
 /** A dashboard with its filters, a chart drawn from its sheet, and small multiples. */
 export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
+/** Two metrics and a table drawn from a sheet, the first metric's rows open under it. */
+export const CANVAS_SHEET_READINGS_SCENE = "canvas-sheet-readings";
 /** New Canvas with its quick starts beside Blank, and Import document… in its footer. */
 export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
 /** The Import document form before a file is chosen. */
@@ -22,6 +24,28 @@ export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
 export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
 /** A sheet sorted as a view, with a named range and two summaries under it. */
 export const CANVAS_SHEET_SUMMARIES_SCENE = "canvas-sheet-summaries";
+/** The Canvas tab's Page setup dialog, filled in for a letter page with a footer. */
+export const CANVAS_PAGE_SETUP_SCENE = "canvas-page-setup";
+/** The picture picker `/` opens: the thread's pictures, one chosen, and what it shows. */
+export const CANVAS_IMAGE_PICKER_SCENE = "canvas-image-picker";
+/** A document being edited, one block's grip open on its steps. */
+export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
+/** A sheet being worked, some cells in formats of their own, its Format menu open. */
+export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
+/** The comments drawer: a comment on several parts, and a new one gaining a part. */
+export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
+/** A document naming a file of its Project and a Canvas inline, each a reference that opens it. */
+export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
+/** The bar that asks the agent about selected text, a range of a sheet, and a slide. */
+export const CANVAS_SELECTION_ASK_SCENE = "canvas-selection-ask";
+/** The agent's suggestion under review: words, cells, slides, and the Canvas's title, two decided. */
+export const CANVAS_SUGGESTION_REVIEW_SCENE = "canvas-suggestion-review";
+/** The line above a Canvas while a suggestion waits, and once the Canvas moved on from it. */
+export const CANVAS_SUGGESTION_NOTICES_SCENE = "canvas-suggestion-notices";
+/** The review of a suggestion that replaced one the person had begun deciding. */
+export const CANVAS_SUGGESTION_REPLACED_SCENE = "canvas-suggestion-replaced";
+/** The review refusing a decision that would keep a reader without the sheet it reads. */
+export const CANVAS_SUGGESTION_REFUSED_SCENE = "canvas-suggestion-refused";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -38,8 +62,23 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_DOCUMENT_EDITOR_SCENE },
   { id: CANVAS_SHEET_TOOLS_SCENE },
   { id: CANVAS_DASHBOARD_TOOLS_SCENE },
+  { id: CANVAS_SHEET_READINGS_SCENE },
   { id: CANVAS_CREATE_STARTS_SCENE },
   { id: CANVAS_DOCUMENT_IMPORT_SCENE },
   { id: CANVAS_SHEET_PAPER_SCENE },
   { id: CANVAS_SHEET_SUMMARIES_SCENE },
+  { id: CANVAS_PAGE_SETUP_SCENE },
+  { id: CANVAS_IMAGE_PICKER_SCENE },
+  { id: CANVAS_DOCUMENT_REORDER_SCENE, open: '[data-grip-for="plan"]' },
+  {
+    id: CANVAS_SHEET_FORMAT_SCENE,
+    open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
+  },
+  { id: CANVAS_COMMENT_PARTS_SCENE },
+  { id: CANVAS_FILE_REFERENCES_SCENE },
+  { id: CANVAS_SELECTION_ASK_SCENE },
+  { id: CANVAS_SUGGESTION_REVIEW_SCENE },
+  { id: CANVAS_SUGGESTION_NOTICES_SCENE },
+  { id: CANVAS_SUGGESTION_REPLACED_SCENE },
+  { id: CANVAS_SUGGESTION_REFUSED_SCENE },
 ];

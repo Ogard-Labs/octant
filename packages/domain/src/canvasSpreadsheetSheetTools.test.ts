@@ -6,7 +6,10 @@ import {
 } from "@octant/contracts/canvas";
 import { evaluateCanvasSpreadsheet, fillSpreadsheetFormula } from "./canvasSpreadsheetFormula";
 import {
+  canvasChartableSheets,
   canvasSheetChecks,
+  spreadsheetCellFormatAt,
+  withSpreadsheetCellFormat,
   clearSpreadsheetRange,
   fillSpreadsheetRange,
   spreadsheetCellValidation,
@@ -387,5 +390,115 @@ describe("chart from a selection", () => {
         chartBlockId: "chart-1",
       }),
     ).toEqual({ kind: "refused", reason: "Select rows that hold values." });
+  });
+});
+
+describe("sheets / may chart", () => {
+  it("offers each sheet whose columns after the first hold numbers, named by its spreadsheet", () => {
+    const costs = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "costs",
+      kind: "spreadsheet",
+      title: "Costs",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Sketches", 120] },
+            { id: "r2", cells: ["Prototype", 300] },
+          ],
+        },
+        {
+          sheetId: "empty",
+          name: "Empty",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [],
+        },
+      ],
+    });
+    const sheets = canvasChartableSheets([budget(), costs]);
+    // The budget's second column holds team names, so only the costs sheet charts whole.
+    expect(sheets.map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: "costs/q1", label: "Q1 in Costs" },
+    ]);
+    const chart = sheets[0]?.chart("chart-1");
+    expect(chart?.blockId).toBe("chart-1");
+    expect(chart?.sourceSheet).toMatchObject({
+      blockId: "costs",
+      sheetId: "q1",
+      categoryRange: "A1:A2",
+      series: [{ label: "Cost", valueRange: "B1:B2" }],
+    });
+  });
+});
+
+describe("cell formats", () => {
+  it("lays a later format over an earlier one and cuts the cells it takes out of it", () => {
+    const sheet = plan();
+    const first = withSpreadsheetCellFormat(
+      sheet,
+      { top: 0, left: 2, bottom: 2, right: 2 },
+      { format: "currency", currencyCode: "NOK" },
+    );
+    if (first.kind !== "sheet") throw new Error("the first format fits");
+    expect(first.sheet.cellFormats).toEqual([
+      { range: "C1:C3", format: "currency", currencyCode: "NOK" },
+    ]);
+    const second = withSpreadsheetCellFormat(
+      first.sheet,
+      { top: 1, left: 2, bottom: 1, right: 3 },
+      { format: "percent", currencyCode: "EUR" },
+    );
+    if (second.kind !== "sheet") throw new Error("the second format fits");
+    // The middle row of the first range goes to the second; a currency code
+    // stays only on a currency.
+    expect(second.sheet.cellFormats).toEqual([
+      { range: "C1", format: "currency", currencyCode: "NOK" },
+      { range: "C3", format: "currency", currencyCode: "NOK" },
+      { range: "C2:D2", format: "percent" },
+    ]);
+    expect(spreadsheetCellFormatAt(second.sheet, 1, 2)?.format).toBe("percent");
+    expect(spreadsheetCellFormatAt(second.sheet, 2, 2)?.format).toBe("currency");
+    expect(spreadsheetCellFormatAt(second.sheet, 0, 0)).toBeUndefined();
+
+    // Back to the column's format: the range leaves every format it covered.
+    const cleared = withSpreadsheetCellFormat(
+      second.sheet,
+      { top: 0, left: 0, bottom: 2, right: 3 },
+      undefined,
+    );
+    if (cleared.kind !== "sheet") throw new Error("clearing always fits");
+    expect(cleared.sheet).not.toHaveProperty("cellFormats");
+  });
+
+  it("refuses a format that would take the sheet past 32 ranges", () => {
+    let sheet = plan();
+    for (let row = 0; row < 32; row += 1) {
+      const next = withSpreadsheetCellFormat(
+        sheet,
+        { top: row, left: 0, bottom: row, right: 0 },
+        { format: row % 2 === 0 ? "number" : "compact" },
+      );
+      if (next.kind !== "sheet") throw new Error("32 ranges fit");
+      sheet = next.sheet;
+    }
+    expect(
+      withSpreadsheetCellFormat(
+        sheet,
+        { top: 40, left: 1, bottom: 40, right: 1 },
+        { format: "bytes" },
+      ),
+    ).toEqual({
+      kind: "refused",
+      reason: "A sheet holds at most 32 formatted ranges. Format whole columns instead.",
+    });
   });
 });

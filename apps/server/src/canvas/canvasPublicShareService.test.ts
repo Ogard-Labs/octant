@@ -18,6 +18,7 @@ import {
   type CanvasPublicShareDocument,
   type CanvasPublicShareId,
 } from "@octant/contracts/canvas-public-share";
+import { CANVAS_SHARE_SCHEMA_VERSION } from "@octant/contracts/canvas-share";
 import { AggregateVersion, EventActor, ReplayCursor, decodeUtcTimestamp } from "@octant/contracts";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -498,7 +499,7 @@ describe("public links", () => {
     expect(shared.frames[0]?.html).toContain('type="text/jsx"');
     expect(shared.frames[0]?.runningHtml).toContain("React.createElement");
     expect(shared.frames[0]?.runningHtml).not.toContain("text/jsx");
-    expect(document.shareSchemaVersion).toBe(36);
+    expect(document.shareSchemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
   });
 
   it("refuses to publish from a paired device, at prepare and at approval", async () => {

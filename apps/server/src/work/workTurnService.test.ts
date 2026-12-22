@@ -1,4 +1,5 @@
 import { decodeProjectHookId } from "@octant/contracts";
+import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   decodeSideTaskReportOwed,
   decodeStartWorkThreadTurnCommand,
@@ -3707,6 +3708,50 @@ describe("WorkTurnService", () => {
     expect(kinds.indexOf("project-instructions")).toBe(yours + 1);
     expect(kinds.indexOf("person-memory")).toBe(yours + 2);
     expect(kinds.indexOf("project-memory")).toBe(yours + 3);
+  });
+
+  it("hands the provider Octant's artifact command only as the request it stands for, and refuses a bare one that opens the thread's artifact", async () => {
+    const runs: Array<string> = [];
+    let deck: { readonly canvasId: string; readonly title: string } | undefined;
+    const admitPrompt = vi.fn<NonNullable<WorkTurnServiceDependencies["admitPrompt"]>>(
+      ({ prompt }) => admitComposerArtifactPrompt(prompt, () => deck),
+    );
+    const fixture = serviceFixture({
+      admitPrompt,
+      turnRuntime: {
+        run: async (input) => {
+          runs.push(input.command.prompt);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    // Sent straight to the host, as an API client or another device would.
+    const asked = { ...startCommand(), prompt: "/deck launch review" };
+    await expect(fixture.service.startFirstTurn(ids.window, asked)).resolves.toMatchObject({
+      kind: "accepted",
+    });
+    await fixture.waitForIdle();
+    expect(runs).toEqual(["Make a slide deck in a new Canvas: launch review"]);
+    expect(admitPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "work", threadId: String(ids.thread) }),
+    );
+    // A retry is rewritten the same way, so it answers with the turn it made.
+    await expect(fixture.service.startFirstTurn(ids.window, asked)).resolves.toMatchObject({
+      kind: "accepted",
+    });
+
+    deck = { canvasId: "deck-1", title: "Launch review" };
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+        turnId: decodeWorkTurnId("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+        prompt: "/deck",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "invalid", message: expect.stringContaining("“Launch review”") },
+    });
+    expect(runs).toHaveLength(1);
   });
 
   it("allows host-initiated and person-initiated Work turns on Google Antigravity personal sign-in", async () => {
@@ -8241,6 +8286,7 @@ function serviceFixture(
     readonly readImportedSessionHistory?: WorkTurnServiceDependencies["readImportedSessionHistory"];
     readonly stopKeptSession?: WorkTurnServiceDependencies["stopKeptSession"];
     readonly restartCutOffNotes?: WorkTurnServiceDependencies["restartCutOffNotes"];
+    readonly admitPrompt?: WorkTurnServiceDependencies["admitPrompt"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => WorkThreadAdoptedSession | undefined;
   } = {},
@@ -8509,6 +8555,7 @@ function serviceFixture(
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
+    ...(options.admitPrompt === undefined ? {} : { admitPrompt: options.admitPrompt }),
     ...(options.onTurnCancelled === undefined ? {} : { onTurnCancelled: options.onTurnCancelled }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),

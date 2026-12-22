@@ -175,6 +175,12 @@ export function canvasCommentAnchorDescription(
       const box = canvasStrokeBounds(anchor.points);
       return `what a freehand line marks inside the area ${String(box.x)}% from the left and ${String(box.y)}% from the top, ${String(box.width)}% wide and ${String(box.height)}% tall, of ${inBlock} as drawn`;
     }
+    case "parts":
+      // One comment about how several parts stand together: each is named
+      // the way it would be alone, so the agent changes those and no other.
+      return `these ${String(anchor.parts.length)} parts together: ${anchor.parts
+        .map((part) => canvasCommentAnchorDescription(part, definition))
+        .join("; ")}`;
   }
 }
 

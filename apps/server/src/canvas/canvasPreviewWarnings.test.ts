@@ -269,6 +269,40 @@ describe("canvasPreviewWarnings", () => {
     });
   });
 
+  it("reports two callouts drawn over each other on a narrow chart, and none when they part", () => {
+    const readings = [10, 10, 11, 10, 11, 11, 12, 12, 11, 12, 13, 13];
+    const months = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+    const chart = block({
+      blockId: "visits",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      title: "Visits rose after launch",
+      series: [
+        {
+          seriesId: "visits",
+          label: "Visits",
+          points: readings.map((y, index) => ({
+            x: `${months[index] ?? ""}${String(index + 1)}`,
+            y,
+            ...(index === 4 ? { note: "Launch week" } : {}),
+            ...(index === 5 ? { note: "Price change" } : {}),
+          })),
+        },
+      ],
+    });
+    expect(warningsFor([chart], { width: 360 })).toContainEqual({
+      kind: "overlapping-labels",
+      blockId: "visits",
+      labels: ["Launch week", "Price change"],
+    });
+    expect(
+      warningsFor([chart], { width: 1100 }).filter(
+        (warning) => warning.kind === "overlapping-labels",
+      ),
+    ).toEqual([]);
+  });
+
   it("reports a chart where every series carries no reading", () => {
     const blocks = [
       groupedBar(

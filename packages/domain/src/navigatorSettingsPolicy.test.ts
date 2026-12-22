@@ -7,6 +7,8 @@ describe("the settings Navigator may manage", () => {
     const shown = navigatorManagedSettings({ ...defaultShellSettings(), streamReplies: false });
 
     expect(shown.streamReplies).toBe(false);
+    expect(isNavigatorManagedSetting("botsEnabled")).toBe(false);
+    expect(shown).not.toHaveProperty("botsEnabled");
     expect(Object.keys(shown)).toContain("transcriptTextSize");
     expect(Object.values(shown).every((value) => value !== undefined)).toBe(true);
   });

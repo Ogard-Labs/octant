@@ -426,6 +426,7 @@ export type RemoteDependencies = {
   > &
   Pick<
     CanvasWiring,
+    | "canvasCommentService"
     | "canvasNetworkAccess"
     | "canvasRoutes"
     | "canvasPublicShareService"
@@ -3174,6 +3175,10 @@ export function wireRemote(deps: RemoteDependencies) {
     forgetCanvases: (canvasIds) => {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
+      // The erase took its comments and the agent's suggestions from the
+      // journal; what the services hold of them goes too.
+      deps.canvasCommentService.forget(canvasIds);
+      deps.canvasService.forgetSuggestions(canvasIds);
       // A purged Canvas's public links are withdrawn at the service too. The
       // owed revoke names only the link, so it survives the erase and is
       // retried until the service confirms the link is gone.

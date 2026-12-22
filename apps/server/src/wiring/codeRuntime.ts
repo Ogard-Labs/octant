@@ -5,6 +5,10 @@ import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
+import {
+  composerThreadProjectId,
+  createComposerPromptAdmission,
+} from "../composer/composerPromptAdmission";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
@@ -2135,6 +2139,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             threadId,
             deps.connectorAppNoteOff,
           ),
+        // A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's: a turn
+        // carries the request it stands for, and a bare one that opens the
+        // thread's own artifact is refused, whoever sent it.
+        admitPrompt: createComposerPromptAdmission({
+          canvases: persistence.canvasProjection,
+          threadProjectId: composerThreadProjectId({
+            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+          }),
+        }),
         // Only Nightly's own host imports from Octant. The service exists only
         // after this runtime does, so it is read lazily.
         ...(managedWorktreeHostScope().continuesImportedThreads

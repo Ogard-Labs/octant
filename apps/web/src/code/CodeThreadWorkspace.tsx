@@ -8,6 +8,7 @@ import {
   ComposerDesktopDestination,
   useThreadDesktopDestination,
 } from "../composer/ComposerDesktopDestination";
+import { useArtifactCommandStep } from "../composer/artifactCommands";
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
@@ -815,6 +816,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const textareaRef = useRef<ComposerInputElement>(null);
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const typedScope = threadDraftScope("code", String(props.threadId));
+  const artifactStep = useArtifactCommandStep(
+    {
+      mode: "code",
+      threadId: props.threadId,
+      projectId: view?.thread.projectId ?? null,
+    },
+    typedScope,
+  );
   useEffect(() => {
     const update = props.updateApprovalAnchor;
     const activeView = view;
@@ -1958,12 +1967,40 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
     if (!canSend || queuePreparingRef.current) return false;
-    const retireStashRecovery = stashSubmission.current?.();
-    const onQuoteSend = observeResultQuoteSend(typedScope, draft);
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
-    const outgoing = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
-      ? await promptWithReadableResultSources(draft)
-      : draft;
+    // `/deck` and its kin open the thread's artifact, or become a plain
+    // request, before anything else reads the draft.
+    // A bare command empties the composer at once, and its draft comes back
+    // when the thread's artifacts cannot be read.
+    const holdOrigin = String(props.threadId);
+    const revisionNow = () =>
+      props.controller.readDraftRevision?.(holdOrigin) ?? draftRevisionRef.current;
+    let cleared: number | undefined;
+    const step = await artifactStep(draft, {
+      clear: () => {
+        draftRevisionRef.current += 1;
+        setDraft("");
+        props.controller.setPendingDraft?.("");
+        cleared = revisionNow();
+      },
+      restore: () => {
+        if (revisionNow() !== cleared) return;
+        draftRevisionRef.current += 1;
+        setDraft(draft);
+        props.controller.setPendingDraft?.(draft);
+      },
+    });
+    if (step.kind === "opened") return true;
+    if (step.kind === "refused") {
+      setSendNotice(step.message);
+      return false;
+    }
+    const written = step.text;
+    const retireStashRecovery = stashSubmission.current?.();
+    const onQuoteSend = observeResultQuoteSend(typedScope, written);
+    const outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
+      ? await promptWithReadableResultSources(written)
+      : written;
     const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
       receipt.selection === undefined ? [] : [receipt.selection],
     );
@@ -2053,7 +2090,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             fileMentionPaths,
             extensionSelections,
             ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
-            ...typedClaimFor(typedScope, draft),
+            ...typedClaimFor(typedScope, written),
           },
           () => {
             accepted = true;
@@ -2073,7 +2110,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             }
           },
           () => attachments.releaseQueueClaim(captured),
-          { text: draft, revision: draftRevision },
+          { text: written, revision: draftRevision },
           timing,
         );
       } catch {
