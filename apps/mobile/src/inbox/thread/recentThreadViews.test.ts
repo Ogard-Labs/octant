@@ -137,3 +137,19 @@ it("drops a computer's views and privacy answer on removal, rejection or re-pair
     expect(read("two")).toBeUndefined();
   }
 });
+
+it("prunes only complete list answers, including the modes a followed host reread", () => {
+  const { store, read, confirm } = session();
+  confirm();
+  store.keep(studio, "one", page("one"));
+  const list = { hostId: studio.hostId, modes: "all", rows: [] } as const;
+  store.noteList({ ...list, olderSettled: { count: 1, before: "next" } });
+  store.noteList({
+    ...list,
+    failure: { hostId: studio.hostId, category: "unavailable", message: "Offline" },
+  });
+  store.noteList({ ...list, modes: new Set(["work"]) });
+  expect(read()).toBeDefined();
+  store.noteList(list);
+  expect(read()).toBeUndefined();
+});

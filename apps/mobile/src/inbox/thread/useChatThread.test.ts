@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { beforeEach, expect, it, vi } from "vitest";
+import { recentThreadTestSession } from "./recentThreadViews.test-support";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import { useChatThread } from "./useChatThread";
 
@@ -87,6 +88,7 @@ function newestWindowJoinedOnto(newest: FakeView, newestHasEarlier: boolean) {
 function render(
   focusTurnId?: string,
   modelOptions: Parameters<typeof useChatThread>[0]["modelOptions"] = [],
+  recent?: ReturnType<typeof recentThreadTestSession>,
 ) {
   const guard = createSelectedThreadGuard();
   const latest: { current: ReturnType<typeof useChatThread> | undefined } = { current: undefined };
@@ -98,6 +100,7 @@ function render(
       transport: hostId === transport.hostId ? transport : { ...transport, hostId },
       target: { identity, hostId, threadId: "chat-1", mode: "chat" },
       guard,
+      recent,
       ui: { setBusy: () => undefined, setError: () => undefined },
       gate: { allowProductMutations: true, message: "" },
       prompt: "Follow up",
@@ -309,4 +312,52 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
   expect(next?.turns.map((turn) => turn.id)).toEqual(["a", "b", "c", "d", "e"]);
   expect(latest.current?.hasEarlier).toBe(false);
   act(() => root.unmount());
+});
+
+it("draws the last Chat turns immediately and waits for a fresh answer before following", async () => {
+  const recent = recentThreadTestSession();
+  const first = render(undefined, [], recent);
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("a"), hasEarlier: true });
+  await first.mount();
+  await act(async () => first.latest.current?.refresh());
+  act(() => first.root.unmount());
+  runtimeMocks.runChatEventLoop.mockClear();
+  const next = render(undefined, [], recent);
+  await next.mount();
+  try {
+    expect(next.seen.mock.calls[0]).toEqual(["host", view("a")]);
+    expect(next.latest.current?.fromMemory).toBe(true);
+    expect(next.latest.current?.hasEarlier).toBe(true);
+    expect(runtimeMocks.runChatEventLoop).not.toHaveBeenCalled();
+    await act(async () => next.latest.current?.refresh({ quiet: true }));
+    expect(next.latest.current?.fromMemory).toBe(false);
+    expect(runtimeMocks.runChatEventLoop).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => next.root.unmount());
+  }
+});
+
+it("keeps earlier Chat pages on return and joins the newest page onto them", async () => {
+  const recent = recentThreadTestSession();
+  const first = render(undefined, [], recent);
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("b"), hasEarlier: true });
+  runtimeMocks.loadMobileEarlierChatTurns.mockResolvedValue({ page: view("a"), hasEarlier: false });
+  await first.mount();
+  await act(async () => first.latest.current?.refresh());
+  await act(async () => first.latest.current?.loadEarlier());
+  act(() => first.root.unmount());
+  const next = render(undefined, [], recent);
+  const join = newestWindowJoinedOnto(view("b", "c"), true);
+  runtimeMocks.loadMobileChatTail.mockImplementation(
+    async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
+  );
+  await next.mount();
+  try {
+    expect(next.latest.current?.view?.turns).toEqual(view("a", "b").turns);
+    await act(async () => next.latest.current?.refresh({ quiet: true }));
+    expect(next.latest.current?.view?.turns).toEqual(view("a", "b", "c").turns);
+    expect(next.latest.current?.hasEarlier).toBe(false);
+  } finally {
+    act(() => next.root.unmount());
+  }
 });

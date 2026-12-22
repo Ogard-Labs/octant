@@ -1,6 +1,7 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useContext, useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from "react-native";
 import { Text } from "./Text";
+import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
 import * as Clipboard from "expo-clipboard";
 import { Icon } from "./Icon";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";
@@ -137,6 +138,7 @@ function CodeBlock(props: {
 }) {
   const { colors } = useTheme();
   const { styles } = props;
+  const disabled = useContext(MessageActionsDisabledContext);
   const lines = useCodeHighlight(
     props.code,
     props.colours ? grammarForFence(props.language) : undefined,
@@ -145,21 +147,28 @@ function CodeBlock(props: {
     <View style={styles.codeWrap} testID="mobile-message-code-block">
       <View style={styles.codeHeader}>
         <Text style={styles.codeLang}>{props.language ?? "code"}</Text>
-        <Pressable
-          accessibilityLabel="Copy code"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => {
-            void Clipboard.setStringAsync(props.code);
-          }}
-          testID="mobile-message-code-copy"
-        >
-          <Icon color={colors.textTertiary} name="copy-outline" size={14} />
-        </Pressable>
+        {disabled ? null : (
+          <Pressable
+            accessibilityLabel="Copy code"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              void Clipboard.setStringAsync(props.code);
+            }}
+            testID="mobile-message-code-copy"
+          >
+            <Icon color={colors.textTertiary} name="copy-outline" size={14} />
+          </Pressable>
+        )}
       </View>
       {/* Long lines scroll; wrapped code reads as other code. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <HighlightedCode code={props.code} lines={lines} selectable style={styles.codeBody} />
+        <HighlightedCode
+          code={props.code}
+          lines={lines}
+          selectable={!disabled}
+          style={styles.codeBody}
+        />
       </ScrollView>
     </View>
   );

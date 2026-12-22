@@ -106,6 +106,7 @@ function renderChatTranscript(
   roots.push(root);
   const chat: ThreadTranscriptProps["chat"] = {
     view,
+    fromMemory: false,
     activeAttempt: undefined,
     usageLimitedAttempt: undefined,
     retryableAttempt: undefined,
@@ -124,7 +125,7 @@ function renderChatTranscript(
     earlier: "idle",
     loadEarlier: vi.fn(),
     reconnecting: false,
-    refresh: vi.fn(async () => {}),
+    refresh: vi.fn(async () => undefined),
     attach: vi.fn(async () => {}),
     pasteImage: vi.fn(async () => {}),
     receiveStagedAttachments: vi.fn(),

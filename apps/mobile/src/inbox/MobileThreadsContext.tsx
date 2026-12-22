@@ -258,13 +258,14 @@ let onUntraced: ((hostId: string, answer: MobileUntracedThreadsRead) => void) | 
 const readUntraced = async (hostId: string): Promise<MobileUntracedThreadsRead> => {
   const transport = transportsNow.find((entry) => entry.hostId === hostId);
   const listener = onUntraced;
+  const pairing = liveReadUnder.get(hostId);
   if (transport === undefined) {
     listener?.(hostId, { status: "unavailable" });
     return { status: "unavailable" };
   }
   const answer = await readMobileUntracedThreads(transport);
   if (!transportsNow.includes(transport)) return { status: "unavailable" };
-  if (listener === onUntraced) listener?.(hostId, answer);
+  if (listener === onUntraced && liveReadUnder.get(hostId) === pairing) listener?.(hostId, answer);
   keptPositions?.noteUntraced(hostId, answer);
   return answer;
 };
@@ -817,6 +818,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
               readFrom.current.set(answer.hostId, startedAt);
               owedByHost.current.delete(answer.hostId);
             }
+            recentViews?.noteList(answer);
             noteOlder(answer);
             // The open thread is read as soon as its own computer answers, not
             // after a sleeping one has timed out.
@@ -872,7 +874,6 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             for (const mode of ["chat", "work", "code"] as const)
               for (const threadId of listed.get(`${hostId}:${mode}`) ?? [])
                 threads.add(`${mode}:${threadId}`);
-            recentViews?.forgetThreadsNotListed(hostId, threads);
             void pages.forgetThreadsNotListed(hostId, threads);
             const transport = transports.find((entry) => entry.hostId === hostId);
             if (transport !== undefined) void forgetGoneDrafts(transport, result.rows);
@@ -983,6 +984,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         const answered = answeredBy(read.failure);
         if (answered) answeredHosts.current.add(hostId);
         if (read.failure === undefined) readFrom.current.set(hostId, startedAt);
+        recentViews?.noteList(read);
         noteOlder(read);
         readThrough(read.rows, false);
         // A followed computer tells of a deletion here, not through a whole load.
@@ -1018,7 +1020,17 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         clearTimeout(timer);
       }
     },
-    [hostGuard, keeps, noteList, noteOlder, noteRecap, readThrough, setRows, transports],
+    [
+      hostGuard,
+      keeps,
+      noteList,
+      noteOlder,
+      noteRecap,
+      readThrough,
+      recentViews,
+      setRows,
+      transports,
+    ],
   );
   const refreshComputer = useCallback(
     (hostId: string) => refreshHost(hostId, { modes: "all", projects: false }),

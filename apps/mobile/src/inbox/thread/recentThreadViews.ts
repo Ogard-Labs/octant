@@ -1,4 +1,8 @@
-import type { MobileCodeConversation, MobileUntracedThreadsRead } from "@octant/client-runtime";
+import type {
+  MobileCodeConversation,
+  MobileHostRead,
+  MobileUntracedThreadsRead,
+} from "@octant/client-runtime";
 import type { ChatThreadView, CodeThread, CodeThreadView, WorkThread } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import { KEPT_PAGE_MAX_BYTES } from "../keptPages";
@@ -50,6 +54,12 @@ function fits(entry: Entry): boolean {
 export class RecentThreadViews {
   readonly #now: () => number;
   readonly #entries = new Map<string, Entry>();
+  readonly #visits = new Set<{
+    readonly hostId: string;
+    readonly ref: string;
+    readonly mode: RecentThreadView["mode"];
+    readonly invalidate: () => void;
+  }>();
   readonly #privacy = new Map<
     string,
     { readonly at: number; readonly threads: ReadonlySet<string> }
@@ -81,14 +91,47 @@ export class RecentThreadViews {
     if (answer.status === "read" && this.#pairings.some((host) => host.hostId === hostId))
       this.#privacy.set(hostId, { at: this.#now(), threads: answer.threads });
     else this.#privacy.delete(hostId);
-    for (const [key, entry] of this.#entries)
-      if (entry.hostId === hostId && (answer.status !== "read" || answer.threads.has(entry.ref)))
-        this.#entries.delete(key);
+    this.#drop(hostId, (ref) => answer.status !== "read" || answer.threads.has(ref));
   }
 
-  forgetThreadsNotListed(hostId: string, listed: ReadonlySet<string>): void {
+  /** An open screen must not put a removed entry back when it leaves. */
+  watch(
+    hostId: string,
+    mode: RecentThreadView["mode"],
+    threadId: string,
+    invalidate: () => void,
+  ): () => void {
+    const visit = { hostId, mode, ref: `${mode}:${threadId}`, invalidate };
+    this.#visits.add(visit);
+    return () => {
+      this.#visits.delete(visit);
+    };
+  }
+
+  #drop(hostId: string, matches: (ref: string, mode: RecentThreadView["mode"]) => boolean): void {
     for (const [key, entry] of this.#entries)
-      if (entry.hostId === hostId && !listed.has(entry.ref)) this.#entries.delete(key);
+      if (entry.hostId === hostId && matches(entry.ref, entry.view.mode)) this.#entries.delete(key);
+    for (const visit of this.#visits)
+      if (visit.hostId === hostId && matches(visit.ref, visit.mode)) visit.invalidate();
+  }
+
+  forgetThread(hostId: string, mode: RecentThreadView["mode"], threadId: string): void {
+    this.#drop(hostId, (ref) => ref === `${mode}:${threadId}`);
+  }
+
+  /** Neither a failed read nor a bounded page says which threads were removed. */
+  noteList(answer: MobileHostRead): void {
+    if (answer.failure !== undefined || answer.olderSettled !== undefined) return;
+    const listed = new Set(answer.rows.map((row) => `${row.mode}:${row.threadId}`));
+    this.forgetThreadsNotListed(answer.hostId, listed, answer.modes);
+  }
+
+  forgetThreadsNotListed(
+    hostId: string,
+    listed: ReadonlySet<string>,
+    modes: MobileHostRead["modes"] = "all",
+  ): void {
+    this.#drop(hostId, (ref, mode) => (modes === "all" || modes.has(mode)) && !listed.has(ref));
   }
 
   #eligible(entry: Entry): boolean {
