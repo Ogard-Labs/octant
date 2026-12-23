@@ -1810,6 +1810,16 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
+only after the page list is complete. Verify the file length, digest and
+page count before showing a drawing. Use the attachment reader's lazy
+PDF.js worker with no scripts, forms, interactive links or external reads.
+Draw the current page only. Limit the selectable text layer to 256 KiB
+and 10,000 runs per page. Keep the authorized text view when the source
+is absent, the file is masked, a limit is reached or drawing fails.
+Cancel work and release the canvas and text layer when the view changes.
+An access refusal clears both views.
+
 In Document beside an editable local Work or Code thread, **Quote** copies
 one nonempty paragraph, cell, slide body or page of extracted PDF text to
 that thread's current draft. Include the target ID, content digest and
@@ -1897,7 +1907,7 @@ chunk sequence. Closing the view, switching scope or losing access clears
 the preview and its reading position. No preview text or position is saved.
 
 The replacement appears in one update so an incomplete page list or grid
-cannot reset the reader's place. Keep scroll, PDF page, slide, worksheet by
+cannot reset the reader's place. Keep scroll, PDF page and zoom, slide, worksheet by
 name and active cell where possible. Clamp positions that fall outside the
 new bounds. If the sheet disappeared, start at the first sheet's first cell.
 Keep a native text selection only when the same text remains at its endpoints.

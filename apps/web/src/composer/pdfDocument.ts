@@ -2,14 +2,16 @@ import {
   getDocument,
   PasswordException,
   PDFWorker,
+  TextLayer,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
+  type PDFPageProxy,
   type RenderTask,
 } from "pdfjs-dist";
 import { startPdfWorker } from "./pdfWorkerPort";
 
 /**
- * The PDF renderer of an attachment, loaded only in the chunk a PDF's viewer
+ * The PDF renderer for attachments and local files, loaded only when a viewer
  * opens. Pages are drawn by PDF.js into canvases in this window, because the
  * platform's own viewer runs only as a browser plugin: it needs `plugins` on
  * the app's window, an `object-src` the app's policy refuses, and a frame that
@@ -27,6 +29,9 @@ const MAX_IMAGE_PIXELS = 24_000_000;
 
 /** The largest canvas a page is drawn into, in device pixels. */
 const MAX_CANVAS_PIXELS = 16_000_000;
+// The attachment dialog and any number of split previews share this window.
+const MAX_LIVE_PIXELS = 2 * MAX_CANVAS_PIXELS;
+let livePixels = 0;
 
 /**
  * How long an open or one page's drawing may take. A worker script that never
@@ -89,31 +94,40 @@ function endIfIdle(worker: SharedWorker): void {
 
 type Bounded<T> = { readonly status: "done"; readonly value: T } | { readonly status: "timed-out" };
 
-async function bounded<T>(work: Promise<T>): Promise<Bounded<T>> {
+async function bounded<T>(work: Promise<T>, signal?: AbortSignal): Promise<Bounded<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const { promise: cancelled, reject: abort } = Promise.withResolvers<never>();
+  signal?.addEventListener("abort", abort);
   const timeout = new Promise<{ readonly status: "timed-out" }>((resolve) => {
     timer = setTimeout(() => resolve({ status: "timed-out" }), PDF_WORK_TIMEOUT_MS);
   });
   try {
     return await Promise.race([
       work.then((value) => ({ status: "done" as const, value })),
+      cancelled,
       timeout,
     ]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
 export interface PdfDrawing {
   readonly done: Promise<PdfDrawOutcome>;
-  /** Stops a drawing still in progress; its outcome is then `cancelled`. */
+  /** Stops a drawing still in progress and releases any finished backing store. */
   readonly cancel: () => void;
 }
 
 export interface PdfPages {
   readonly pageCount: number;
   /** Draws one page at the given CSS width into `canvas`. */
-  readonly draw: (pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number) => PdfDrawing;
+  readonly draw: (
+    pageNumber: number,
+    canvas: HTMLCanvasElement,
+    cssWidth: number,
+    text?: HTMLElement,
+  ) => PdfDrawing;
   /** The page's words, for a screen reader; empty where it has none. */
   readonly text: (pageNumber: number) => Promise<string>;
   readonly close: () => void;
@@ -131,7 +145,8 @@ export type PdfOpenOutcome =
   /** The worker would not start or did not answer in time. */
   | { readonly status: "unreadable" };
 
-export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
+export async function openPdf(bytes: Uint8Array, signal?: AbortSignal): Promise<PdfOpenOutcome> {
+  if (signal?.aborted) return { status: "unreadable" };
   let worker: SharedWorker;
   try {
     worker = acquireWorker();
@@ -161,10 +176,11 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
   }
   let opened: Bounded<PDFDocumentProxy>;
   try {
-    opened = await bounded(task.promise);
+    opened = await bounded(task.promise, signal);
   } catch (error) {
     void task.destroy().catch(() => undefined);
     releaseWorker(worker);
+    if (signal?.aborted) return { status: "unreadable" };
     return error instanceof PasswordException ? { status: "password" } : { status: "damaged" };
   }
   if (opened.status === "timed-out") {
@@ -176,45 +192,111 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
   return { status: "open", pages: pagesOf(opened.value, worker) };
 }
 
+// Use PDF.js's positioned text only. Stop before a compressed stream can
+// expand into more than one page's text budget or an excessive number of nodes.
+function selectableText(page: PDFPageProxy, container: HTMLElement, scale: number) {
+  type Content = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
+  let bytes = 256 * 1024;
+  let runs = 10_000;
+  const encoder = new TextEncoder();
+  const textContentSource = page.streamTextContent().pipeThrough(
+    new TransformStream<Content, Content>({
+      transform(part, controller) {
+        runs -= part.items.length;
+        if (runs < 0) throw Error("Too many text runs");
+        for (const item of part.items) {
+          if (!("str" in item)) continue;
+          if (item.str.length > bytes || (bytes -= encoder.encode(item.str).length) < 0) {
+            throw Error("Page text too large");
+          }
+        }
+        controller.enqueue(part);
+      },
+    }),
+  );
+  const viewport = page.getViewport({ scale });
+  container.style.setProperty("--total-scale-factor", String(scale * viewport.userUnit));
+  return new TextLayer({ textContentSource, container, viewport });
+}
+
 function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
   let closed = false;
+  const drawings = new Set<() => void>();
   return {
     pageCount: pdf.numPages,
-    draw(pageNumber, canvas, cssWidth) {
-      let cancelled = false;
+    draw(pageNumber, canvas, cssWidth, text) {
+      const controller = new AbortController();
+      const { signal } = controller;
       let rendering: RenderTask | undefined;
+      let layer: TextLayer | undefined;
+      let pixels = 0;
+      function cancel() {
+        if (signal.aborted) return;
+        controller.abort();
+        drawings.delete(cancel);
+        rendering?.cancel();
+        layer?.cancel();
+        text?.replaceChildren();
+        if (pixels > 0) {
+          canvas.width = canvas.height = 0;
+          livePixels -= pixels;
+        }
+      }
+      drawings.add(cancel);
       const work = (async (): Promise<PdfDrawOutcome> => {
+        if (closed) return { status: "cancelled" };
         const page = await pdf.getPage(pageNumber);
-        if (cancelled) return { status: "cancelled" };
+        if (signal.aborted) return { status: "cancelled" };
         const unit = page.getViewport({ scale: 1 });
-        const ratio = Math.max(1, window.devicePixelRatio || 1);
+        const ratio = Math.max(1, globalThis.devicePixelRatio || 1);
         const wanted = (cssWidth / unit.width) * ratio;
-        const fits = Math.sqrt(MAX_CANVAS_PIXELS / (unit.width * unit.height));
+        const available = Math.min(MAX_CANVAS_PIXELS, MAX_LIVE_PIXELS - livePixels);
+        const fits = Math.sqrt(available / (unit.width * unit.height));
         const viewport = page.getViewport({ scale: Math.min(wanted, fits) });
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
+        const width = Math.floor(viewport.width);
+        const height = Math.floor(viewport.height);
+        if (
+          !(
+            width > 0 &&
+            height > 0 &&
+            width <= 32767 &&
+            height <= 32767 &&
+            width * height <= available
+          )
+        )
+          return { status: "failed" };
+        pixels = width * height;
+        livePixels += pixels;
+        canvas.width = width;
+        canvas.height = height;
+        layer = text && selectableText(page, text, cssWidth / unit.width);
         rendering = page.render({ canvas, viewport });
-        await rendering.promise;
+        await Promise.all([rendering.promise, layer?.render()]);
+        // These are the document's glyph metrics. Match each transparent
+        // selection box to the corresponding run, independent of UI type size.
+        if (layer) {
+          for (const run of layer.textDivs) {
+            run.style.fontSize =
+              "calc(var(--font-height) * var(--total-scale-factor) * var(--min-font-size))";
+          }
+        }
         return { status: "drawn", aspect: unit.width / unit.height };
       })();
-      const done = bounded(work).then(
+      const done = bounded(work, signal).then(
         (outcome): PdfDrawOutcome => {
-          if (outcome.status === "done") return outcome.value;
-          rendering?.cancel();
-          // A drawing let go of while it waited is no sign the worker is stuck.
-          if (cancelled) return { status: "cancelled" };
-          worker.broken = true;
+          if (signal.aborted) return { status: "cancelled" };
+          if (outcome.status === "done" && outcome.value.status === "drawn") return outcome.value;
+          if (outcome.status === "timed-out") worker.broken = true;
+          cancel();
           return { status: "failed" };
         },
-        (): PdfDrawOutcome => (cancelled ? { status: "cancelled" } : { status: "failed" }),
-      );
-      return {
-        done,
-        cancel() {
-          cancelled = true;
-          rendering?.cancel();
+        (): PdfDrawOutcome => {
+          if (signal.aborted) return { status: "cancelled" };
+          cancel();
+          return { status: "failed" };
         },
-      };
+      );
+      return { done, cancel };
     },
     async text(pageNumber) {
       try {
@@ -232,6 +314,7 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
     close() {
       if (closed) return;
       closed = true;
+      for (const cancel of drawings) cancel();
       void pdf.loadingTask.destroy().catch(() => undefined);
       releaseWorker(worker);
     },

@@ -161,6 +161,15 @@ handoffs. The viewer and its fidelity notice stay visible. The document or
 grid scrolls within the available pane below its controls. See
 [Panes and content navigation](workspace.md#panes-and-content-navigation).
 
+In Document and its full tab, a PDF page fits the reading area's width.
+Select text on the page for ordinary copying. **Quote page** still uses
+the current page's extracted text. Keep the page controls above the scroll
+area. Previous and Next or the arrow keys on a focused page change pages.
+Zoom steps by 25 percentage points from 50% to 200%. Press the percentage
+to fit again. On the focused page, **+**, **−** and **0** zoom in, zoom
+out and fit. Keep the fidelity notice visible and omit zoom in the text
+fallback. Scanned pages can have no selectable text.
+
 In Document and its full tab, Word headings retain their levels. Show numbers
 or bullets and nest list items under their parents. Show simple tables in
 reading order, with column headers only where the file marks them. Wrap cell

@@ -24,6 +24,14 @@ vi.mock("pdfjs-dist", () => ({
   getDocument: pdfjs.getDocument,
   PasswordException: pdfjs.PasswordException,
   PDFWorker: { create: pdfjs.create },
+  TextLayer: class {
+    readonly textDivs = [];
+    constructor(readonly input: { readonly textContentSource: ReadableStream }) {}
+    render() {
+      return this.input.textContentSource.pipeTo(new WritableStream());
+    }
+    cancel() {}
+  },
 }));
 
 const ports = vi.hoisted(() => {
@@ -60,6 +68,80 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("opening a PDF attachment", () => {
+  it("bounds the combined backing stores across documents and releases them on cancel and close", async () => {
+    const { openPdf } = await import("./pdfDocument");
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 400 * scale, height: 400 * scale }),
+      render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+    };
+    const load = async () => {
+      pdfjs.getDocument.mockReturnValueOnce(
+        task(Promise.resolve({ ...document(3), getPage: async () => page })),
+      );
+      const opened = await openPdf(new Uint8Array([1]));
+      if (opened.status !== "open") throw Error("Expected PDF");
+      return opened.pages;
+    };
+    const a = await load();
+    const b = await load();
+    const canvas = () => ({ width: 0, height: 0 }) as HTMLCanvasElement;
+    const first = canvas();
+    const drawing = a.draw(1, first, 10_000);
+    expect(await drawing.done).toMatchObject({ status: "drawn" });
+    expect(first.width * first.height).toBe(16_000_000);
+    expect(await a.draw(2, canvas(), 10_000).done).toMatchObject({ status: "drawn" });
+    expect(await b.draw(1, canvas(), 400).done).toEqual({ status: "failed" });
+    drawing.cancel();
+    drawing.cancel();
+    expect(first.width).toBe(0);
+    expect(await b.draw(1, canvas(), 400).done).toMatchObject({ status: "drawn" });
+    a.close();
+    expect(await b.draw(2, canvas(), 10_000).done).toMatchObject({ status: "drawn" });
+    b.close();
+  });
+
+  it("cancels a pending open without retiring the shared worker", async () => {
+    const { openPdf } = await import("./pdfDocument");
+    const pending = task(new Promise(() => undefined));
+    pdfjs.getDocument.mockReturnValueOnce(pending);
+    const abort = new AbortController();
+    const opening = openPdf(new Uint8Array([1]), abort.signal);
+    abort.abort();
+    expect(await opening).toMatchObject({ status: "unreadable" });
+    expect(pending.destroy).toHaveBeenCalledOnce();
+    expect(ports.started[0]?.terminate).not.toHaveBeenCalled();
+  });
+
+  it("bounds the selectable text across streamed runs and releases a failed page", async () => {
+    const { openPdf } = await import("./pdfDocument");
+    const page = {
+      getViewport: () => ({ width: 400, height: 600, userUnit: 1 }),
+      render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+      streamTextContent: () =>
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue({ items: [{ str: "ø".repeat(128 * 1024) }] });
+            controller.enqueue({ items: [{ str: "x" }] });
+            controller.close();
+          },
+        }),
+    };
+    pdfjs.getDocument.mockReturnValueOnce(
+      task(Promise.resolve({ ...document(1), getPage: async () => page })),
+    );
+    const opened = await openPdf(new Uint8Array([1]));
+    if (opened.status !== "open") throw Error("Expected PDF");
+    const canvas = { width: 0, height: 0 } as HTMLCanvasElement;
+    const layer = Object.assign({} as HTMLElement, {
+      style: { setProperty: vi.fn() },
+      replaceChildren: vi.fn(),
+    });
+    expect(await opened.pages.draw(1, canvas, 400, layer).done).toEqual({ status: "failed" });
+    expect(canvas.width).toBe(0);
+    expect(layer.replaceChildren).toHaveBeenCalledOnce();
+    opened.pages.close();
+  });
+
   it("opens the next PDF after the last one was closed while it was still loading", async () => {
     const { openPdf } = await import("./pdfDocument");
     let failA: (reason: unknown) => void = () => undefined;

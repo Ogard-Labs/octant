@@ -436,8 +436,9 @@ preference, reveals, clipboard actions, host commands or saved data.
   source before rendering or highlighting and preserve line breaks in
   read-only source. Use a separate read-only editor model for masked host
   files. Suppress Markdown link targets and project HTML source before the
-  existing sandbox. Markup can split sensitive text. Extracted PDF text is
-  scanned per page, which can miss matches across pages. Structured Office
+  existing sandbox. Markup can split sensitive text. With file masking on,
+  omit the PDF source request and discard any existing drawing and selectable
+  layer. Scan extracted PDF text per page, which can miss matches across pages. Structured Office
   and table viewers project filenames only. Editable source, image pixels
   and embedded browser content are outside these scopes.
 - Project profile fields, connected account details, server logins and
