@@ -135,6 +135,7 @@ export interface CodeProjectPullRequestAuthorizedProject {
 }
 
 export interface CodeProjectPullRequestProjectSource {
+  validatedCodeRoot?(projectId: ProjectId, signal: AbortSignal): Promise<string | undefined>;
   bootstrap(windowId: WindowId): Promise<{
     readonly active: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
     readonly availability?: ReadonlyArray<Pick<ProjectAvailability, "projectId" | "status">>;
@@ -1141,7 +1142,8 @@ export class CodeProjectPullRequestService {
     });
     const authorized = this.#authorizedConnection(projects, target);
     if (authorized === undefined) return { status: "not-authorized" };
-    if (this.connectionRevoked(this.repositoryHost(target.projectId))) {
+    const host = authorized.host ?? "github.com";
+    if (this.connectionRevoked(host)) {
       return { status: "disconnected" };
     }
     const link = this.#resolveLink({
@@ -1194,7 +1196,7 @@ export class CodeProjectPullRequestService {
     ]);
     return {
       status: "authorized",
-      host: this.repositoryHost(target.projectId),
+      host,
       linkedThreadIds,
       canonicalTarget,
       ...(link?.pullRequestNodeId === undefined
@@ -2334,6 +2336,20 @@ export class CodeProjectPullRequestService {
       GITHUB_READ_CONCURRENCY,
       async (project): Promise<CodeProjectPullRequestConnection | undefined> => {
         if (project.type !== "code" || project.lifecycle !== "active") return undefined;
+        // The bootstrap memo can outlive a binding or remote change. A check
+        // snooze needs the same live root before each observation and delivery.
+        if (options?.freshRemotes && options.signal) {
+          if (
+            options.signal.aborted ||
+            !project.binding ||
+            bootstrap.availability?.some(
+              (entry) => entry.projectId === project.id && entry.status !== "available",
+            )
+          )
+            return undefined;
+          const root = await this.#projects.validatedCodeRoot?.(project.id, options.signal);
+          if (options.signal.aborted || root !== project.binding.canonicalRoot) return undefined;
+        }
         let identity:
           | { readonly host: string; readonly owner: string; readonly name: string }
           | undefined;
@@ -2341,7 +2357,7 @@ export class CodeProjectPullRequestService {
         // Remotes that could not be read say nothing about where the
         // repository lives: never that it is on github.com.
         let unread = false;
-        if (project.connectedRepository !== undefined) {
+        if (!options?.freshRemotes && project.connectedRepository !== undefined) {
           identity = {
             host: project.connectedRepository.host,
             owner: project.connectedRepository.owner,
