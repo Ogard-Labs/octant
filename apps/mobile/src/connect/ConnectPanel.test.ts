@@ -418,11 +418,35 @@ describe("the person's computers on this phone", () => {
     expect(seen("mobile-connect-sign-out")).not.toBeNull();
   });
 
+  it("shows a computer that is signed in and not accepted, and signs it out", async () => {
+    const computer = {
+      hostId: LAPTOP,
+      identityFingerprint: FINGERPRINT,
+      online: true,
+      reachable: true,
+    };
+    const { calls, connect } = phone(signedIn, [entry("b", { name: "Laptop", computer })]);
+    await show({ connect });
+    expect(seen(id("b"))?.textContent).toBe("LaptopOnline · Not accepted yet");
+    expect(container.textContent).not.toContain("No computer is signed in now");
+    await press(id("b"));
+    await answer("Sign out");
+    expect(calls).toEqual([["sign-out", "bbbbbbbb-1111-4111-8111-111111111111"]]);
+  });
+
   it("says when nobody can accept this phone, and when the service is older", async () => {
-    await show({ connect: phone(signedInAnd({ kind: "no-computer" })).connect });
+    const nobody = signedInAnd({ kind: "no-computer" });
+    await show({ connect: phone(nobody).connect });
     expect(seen("mobile-connect-no-computer")?.textContent).toContain(
       "None of your computers is signed in yet",
     );
+    act(() => root.unmount());
+    root = createRoot(container);
+    // Signed in with an Octant that keeps no list: signing in again would change nothing.
+    const computer = { hostId: STUDIO, identityFingerprint: FINGERPRINT, online: true };
+    const older = phone(nobody, [entry("a", { computer: { ...computer, reachable: true } })]);
+    await show({ connect: older.connect });
+    expect(seen("mobile-connect-no-computer")?.textContent).toContain("Update Octant there");
     act(() => root.unmount());
     root = createRoot(container);
     await show({ connect: phone(signedInAnd({ kind: "service-older" })).connect });

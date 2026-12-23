@@ -301,9 +301,16 @@ export class ConnectCircleKeeper {
   }
 
   async #look(): Promise<Refusal> {
-    return await this.#follow(
-      await this.#ask({ method: "GET", path: CONNECT_CIRCLE_ROUTES.circle }),
-    );
+    const reply = await this.#ask({ method: "GET", path: CONNECT_CIRCLE_ROUTES.circle });
+    // Only a service without circles has nothing here, and one put back to an
+    // earlier version is such a one, whatever it said before.
+    if (reply.status === "refused" && reply.kind === "not-found") {
+      this.#service = "older";
+      this.#standing = { kind: "service-older" };
+      this.#asking = [];
+      return undefined;
+    }
+    return await this.#follow(reply);
   }
 
   /** Before anything else a sign-in asks, it shows whose computer it is; the answer is the circle. */
@@ -338,12 +345,7 @@ export class ConnectCircleKeeper {
   }
 
   async #follow(reply: ConnectReply<ConnectCircleState>): Promise<Refusal> {
-    if (reply.status === "refused") {
-      if (reply.kind !== "not-found" || this.#service === "keeps-circles") return reply.kind;
-      this.#service = "older";
-      this.#standing = { kind: "service-older" };
-      return undefined;
-    }
+    if (reply.status === "refused") return reply.kind;
     this.#service = "keeps-circles";
     const { entries, joins, members } = reply.value;
     const theirs = await readConnectCircle(entries, connectCircleCrypto);

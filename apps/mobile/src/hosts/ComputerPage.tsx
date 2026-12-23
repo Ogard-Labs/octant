@@ -127,18 +127,21 @@ export function ComputerPage(props: ComputerPageProps) {
       );
     case "updates":
       // A computer that is restarting into its new version is away for a while,
-      // and this page is where that is followed.
+      // and this page is where that is followed, with the way back beside it.
       return (
-        <Gutter>
-          <HostUpdatesPanel
-            connectionState={status?.kind ?? "idle"}
-            hostId={host.hostId}
-            hostKeyFingerprint={host.hostKeyFingerprint}
-            hostLabel={host.label}
-            refreshKey={props.refreshKey}
-            transport={known}
-          />
-        </Gutter>
+        <>
+          {ready === undefined ? <ConnectionSummary {...connection} /> : null}
+          <Gutter>
+            <HostUpdatesPanel
+              connectionState={status?.kind ?? "idle"}
+              hostId={host.hostId}
+              hostKeyFingerprint={host.hostKeyFingerprint}
+              hostLabel={host.label}
+              refreshKey={props.refreshKey}
+              transport={known}
+            />
+          </Gutter>
+        </>
       );
     case "notifications":
       if (ready === undefined) break;

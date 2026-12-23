@@ -379,9 +379,10 @@ export class ConnectDevice {
     return this.#command(async () => {
       const { signedIn } = await this.#read();
       await this.#write({});
-      if (signedIn === undefined || signedIn.ended === true) return undefined;
-      const refusal = await this.#leave(signedIn);
-      return refusal === "not-signed-in" ? undefined : refusal;
+      if (signedIn === undefined) return undefined;
+      const refusal = signedIn.ended === true ? "not-signed-in" : await this.#leave(signedIn);
+      // A sign-in that had ended could not write this phone off the list it is on.
+      return refusal === "not-signed-in" && signedIn.circle === undefined ? undefined : refusal;
     });
   }
 

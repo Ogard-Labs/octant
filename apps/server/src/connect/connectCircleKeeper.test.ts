@@ -84,6 +84,7 @@ function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
     claims: [] as ConnectComputerClaim[],
     late: false,
     refuses: undefined as "unavailable" | undefined,
+    withoutCircles: false,
   };
   const heard = { changed: 0, takenOut: [] as boolean[] };
   let kept: ReturnType<ConnectCircleKeeperOptions["kept"]> =
@@ -93,6 +94,7 @@ function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
     entryId: () => ENTRY,
     connectKeyFingerprint: async () => CONNECT_KEY,
     ask: async ({ body, method }) => {
+      if (service.withoutCircles) return { status: "refused", kind: "not-found" };
       if (method === "PUT") service.claims.push(body as ConnectComputerClaim);
       else if (body !== undefined) {
         service.asked.push(body);
@@ -205,6 +207,26 @@ describe("a computer and a service that lies about the circle", () => {
     }
     const answers = service.asked.filter((each) => (each as ConnectJoinStep).kind === "answer");
     expect(answers).toHaveLength(10);
+  });
+});
+
+describe("a service put back to a version without circles", () => {
+  it("is told nothing it would refuse, and is followed again once it knows them", async () => {
+    const me = person();
+    const entries = await circleOf(me);
+    const { kept, made, service } = keeper(me, entries);
+    service.state = { ...service.state, entries };
+    expect(await made.sync()).toBeUndefined();
+    expect(made.service).toBe("keeps-circles");
+    service.withoutCircles = true;
+    expect(await made.sync()).toBeUndefined();
+    expect(made.service).toBe("older");
+    expect(made.standing).toEqual({ kind: "service-older" });
+    expect(kept().circle).toEqual(entries);
+    service.withoutCircles = false;
+    await made.sync();
+    expect(made.service).toBe("keeps-circles");
+    expect(made.standing).toEqual({ kind: "in" });
   });
 });
 

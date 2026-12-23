@@ -20,8 +20,6 @@ const SCHEMA_VERSION = 1;
 const SERVER_CODE_LIFETIME_MS = 10 * 60 * 1000;
 /** Far more than one person has; it only keeps a taken-over mailbox from filling the disk. */
 const ENTRIES_PER_ACCOUNT = 100;
-/** More computers than one list can name; the oldest gives way. */
-const CIRCLE_COMPUTERS_PER_ACCOUNT = 200;
 const LAST_USED_STEP_MS = 60_000;
 
 const TABLES = `
@@ -61,11 +59,7 @@ const TABLES = `
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     circle_id TEXT NOT NULL, entries TEXT NOT NULL, updated_at INTEGER NOT NULL
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS circle_computers (
-    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
-    identity_fingerprint TEXT NOT NULL, shown_at INTEGER NOT NULL,
-    PRIMARY KEY (account_id, identity_fingerprint)
-  ) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS circles_by_id ON circles(circle_id);
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
@@ -74,7 +68,7 @@ const TABLES = `
 /** What a restore brings back. Keys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
 /** A backup from before the circle has none; its computers put theirs back. */
-const RESTORED_IF_THERE = ["circles", "circle_computers"] as const;
+const RESTORED_IF_THERE = ["circles"] as const;
 const ALL_DATA_TABLES = [
   "entries",
   "server_codes",
@@ -478,19 +472,6 @@ export class ConnectStore {
       this.#db
         .query("UPDATE entries SET host_id = ?, identity_fingerprint = ? WHERE entry_id = ?")
         .run(hostId, identityFingerprint, entryId);
-      this.#db
-        .query(
-          `INSERT OR REPLACE INTO circle_computers (account_id, identity_fingerprint, shown_at)
-           VALUES (?, ?, ?)`,
-        )
-        .run(accountId, identityFingerprint, this.#clock());
-      this.#db
-        .query(
-          `DELETE FROM circle_computers WHERE account_id = ? AND rowid NOT IN (
-             SELECT rowid FROM circle_computers WHERE account_id = ?
-             ORDER BY shown_at DESC, rowid DESC LIMIT ?)`,
-        )
-        .run(accountId, accountId, CIRCLE_COMPUTERS_PER_ACCOUNT);
     })();
   }
 
@@ -600,43 +581,39 @@ export class ConnectStore {
     return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
   }
 
-  /**
-   * The circle of the account this computer once signed in to. A computer that
-   * was removed can write a list that goes on differently to an account of its
-   * own, and that one is never the answer.
-   */
-  circleOfComputer(
-    circleId: string,
-    identityFingerprint: string,
-  ): ReadonlyArray<ConnectCircleEntry> | undefined {
+  /** A circle by its id, whichever account holds it. */
+  circleNamed(circleId: string): ReadonlyArray<ConnectCircleEntry> {
     const row = this.#db
-      .query<{ entries: string }, [string, string]>(
-        `SELECT circles.entries AS entries FROM circles
-         JOIN circle_computers ON circle_computers.account_id = circles.account_id
-         WHERE circle_computers.identity_fingerprint = ? AND circles.circle_id = ?
-         ORDER BY circle_computers.shown_at DESC LIMIT 1`,
-      )
-      .get(identityFingerprint, circleId);
-    return row === null
-      ? undefined
-      : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
+      .query<{ entries: string }, [string]>("SELECT entries FROM circles WHERE circle_id = ?")
+      .get(circleId);
+    return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
   }
 
-  /** Writes in place of the list the caller checked; false when another came first. */
+  /**
+   * Writes in place of the list the caller checked, unless another came first.
+   * A circle is one account's alone: a computer that was removed still has the
+   * old list and a key that signs, and could go on from it in its own account.
+   */
   writeCircle(
     accountId: string,
     held: ReadonlyArray<ConnectCircleEntry>,
     { entries, id }: Pick<ConnectCircle, "entries" | "id">,
-  ): boolean {
+  ): "written" | "changed" | "anothers" {
     return this.#db.transaction(() => {
-      if (JSON.stringify(this.circle(accountId)) !== JSON.stringify(held)) return false;
+      if (JSON.stringify(this.circle(accountId)) !== JSON.stringify(held)) return "changed";
+      const elsewhere = this.#db
+        .query("SELECT 1 FROM circles WHERE circle_id = ? AND account_id <> ?")
+        .get(id, accountId);
+      if (elsewhere !== null) return "anothers";
       this.#db
         .query(
-          `INSERT OR REPLACE INTO circles (account_id, circle_id, entries, updated_at)
-           VALUES (?, ?, ?, ?)`,
+          `INSERT INTO circles (account_id, circle_id, entries, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT (account_id) DO UPDATE SET circle_id = excluded.circle_id,
+             entries = excluded.entries, updated_at = excluded.updated_at`,
         )
         .run(accountId, id, JSON.stringify(entries), this.#clock());
-      return true;
+      return "written";
     })();
   }
 

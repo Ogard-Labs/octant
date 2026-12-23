@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import type {
   ConnectComputerHere,
@@ -17,7 +17,7 @@ type SignedIn = NonNullable<ConnectDeviceStatus["signedIn"]>;
 
 /** What is left before this phone has the person's computers. */
 export function ConnectAcceptance(props: {
-  readonly connect: Pick<ConnectDevice, "confirm" | "signOut">;
+  readonly connect: Pick<ConnectDevice, "account" | "confirm" | "signOut">;
   readonly signedIn: SignedIn;
   readonly onSignOut: () => void;
 }) {
@@ -71,17 +71,7 @@ export function ConnectAcceptance(props: {
       );
     }
     case "no-computer":
-      return (
-        <ConnectStep
-          body={`None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${signedIn.email}. Then accept this phone there.`}
-          step={CONNECT_STEPS}
-          testID="mobile-connect-no-computer"
-          title="Sign in on a computer"
-        >
-          <Waiting words="Waiting for your first computer…" />
-          <StepLinks links={[signOut]} />
-        </ConnectStep>
-      );
+      return <NoComputer connect={connect} email={signedIn.email} signOut={signOut} />;
     case "service-older":
       return (
         <ConnectStep
@@ -124,6 +114,55 @@ export function ConnectAcceptance(props: {
       );
     }
   }
+}
+
+const LOOK_MS = 30_000;
+
+/**
+ * No computer began the list this phone could be accepted on. One that is
+ * signed in all the same runs an Octant that knows no such list, so signing in
+ * again there would change nothing.
+ */
+function NoComputer(props: {
+  readonly connect: Pick<ConnectDevice, "account">;
+  readonly email: string;
+  readonly signOut: Parameters<typeof StepLinks>[0]["links"][number];
+}) {
+  const { connect } = props;
+  const [older, setOlder] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    const look = async () => {
+      const reply = await connect.account();
+      if (!live || reply.status !== "ok") return;
+      setOlder(reply.value.entries.find(({ computer }) => computer !== undefined)?.name);
+    };
+    void look();
+    const timer = setInterval(() => void look(), LOOK_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [connect]);
+  return (
+    <ConnectStep
+      body={
+        older === undefined
+          ? `None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${props.email}. Then accept this phone there.`
+          : `${older} is signed in, but its Octant is older than this app. Update Octant there, and it asks about this phone.`
+      }
+      step={CONNECT_STEPS}
+      testID="mobile-connect-no-computer"
+      title={older === undefined ? "Sign in on a computer" : "Update Octant on your computer"}
+    >
+      <Waiting
+        words={
+          older === undefined ? "Waiting for your first computer…" : "Waiting for the new version…"
+        }
+      />
+      <StepLinks links={[props.signOut]} />
+    </ConnectStep>
+  );
 }
 
 /** The six digits both screens show, large enough to read across a desk. */

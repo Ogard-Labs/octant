@@ -306,7 +306,7 @@ describe("leaving", () => {
     expect(last(mini)).toEqual({ status: "ok", entries: until });
   });
 
-  test("a removed computer cannot have its own list read in place of the person's", async () => {
+  test("a removed computer cannot go on from the person's list in an account of its own", async () => {
     const service = circles();
     const studio = party("desktop");
     const mini = party("computer");
@@ -318,27 +318,15 @@ describe("leaving", () => {
       circle = (await read()) ?? circle;
     }
     const before = circle.entries;
-    // Out of the person's list, it goes on from an old copy in an account of its own.
     const removed = entry(circle, studio, { kind: "remove", member: stolen.key.fingerprint });
     await service.write(studio.entry, { after: before.length, entries: [removed] });
     const elsewhere = party("desktop", "other@example.com");
-    const claimed = claim(elsewhere.entry, stolen.key, stolen.member);
-    expect(service.prove(elsewhere.entry, claimed)).toBeUndefined();
-    const own = party("device", "other@example.com");
-    const longer = entry(circle, stolen, { kind: "accept", member: own.member });
-    const forged = { after: 0, entries: [...before, longer] };
-    expect(await service.write(current(elsewhere), forged)).toBeUndefined();
-    const out = { kind: "remove", member: mini.key.fingerprint } as const;
-    const last = entry(await read(), stolen, out);
-    const end = { after: before.length + 1, entries: [last] };
-    expect(await service.write(current(elsewhere), end)).toBeUndefined();
-    const asked = { circleId: circle.id, at: now };
-    const text = connectCircleLastText({ ...asked, address: "https://c.test" });
-    const request = { ...asked, publicKey: mini.key.spki, signature: signText(mini.key, text) };
-    expect(service.last(request, "https://c.test")).toEqual({
-      status: "ok",
-      entries: [...before, removed],
-    });
+    service.prove(elsewhere.entry, claim(elsewhere.entry, stolen.key, stolen.member));
+    const out = entry(circle, stolen, { kind: "remove", member: mini.key.fingerprint });
+    const forged = { after: 0, entries: [...before, out] };
+    expect(await service.write(current(elsewhere), forged)).toBe("not-allowed");
+    expect(service.state(elsewhere.entry.accountId).entries).toEqual([]);
+    expect(service.state(studio.entry.accountId).entries).toEqual([...before, removed]);
   });
 });
 

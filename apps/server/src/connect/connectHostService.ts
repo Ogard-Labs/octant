@@ -684,17 +684,20 @@ export class ConnectHostService {
     if (signedIn === undefined) return "no-sign-in";
     // Every open connection ends now, whether or not Connect hears of it.
     this.#endContact();
+    const own = this.#options.computer().identityFingerprint;
+    const wasIn = (await this.#circle.held())?.members.has(own) === true;
     const left = await this.#leaveCircle(signedIn);
     const refusal =
       signedIn.ended === true
         ? undefined
-        : ((await this.#asked(CONNECT_ROUTES.signOut, {
-            kind: "one",
-            entryId: signedIn.entryId,
-          })) ?? left);
+        : await this.#asked(CONNECT_ROUTES.signOut, { kind: "one", entryId: signedIn.entryId });
     await this.#forgetSignIn();
-    // Ended already, by the service or by the computer that took this one out.
-    return refusal === "not-signed-in" || refusal === "no-sign-in" ? undefined : refusal;
+    const ended = refusal === "not-signed-in" || refusal === "no-sign-in";
+    if (refusal !== undefined && !ended) return refusal;
+    // A sign-in that had ended could not write this computer off the list, and
+    // the others still accept it unless one of them took it out.
+    if (wasIn && (ended || signedIn.ended === true)) return "not-signed-in";
+    return left === "not-signed-in" ? undefined : left;
   }
 
   async #forgetSignIn(): Promise<void> {

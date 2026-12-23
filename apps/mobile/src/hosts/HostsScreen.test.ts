@@ -463,6 +463,8 @@ it("keeps a computer's updates open while it is away, since it restarts into a n
   expect(seen("mobile-computer-connectors")).toBeUndefined();
   await show("manage", { page: { ...page, section: "updates" } });
   expect(seen("title")?.textContent).toBe("Updates");
+  // The way back stands beside what is being followed.
+  expect(seen("mobile-computer-connection")).toBeDefined();
   await vi.waitFor(() =>
     expect(seen(`mobile-host-updates-${laptop.hostId}`)?.textContent).toBe(
       "Connect to this computer to check or manage updates.",

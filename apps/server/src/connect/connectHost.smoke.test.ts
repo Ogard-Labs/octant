@@ -653,6 +653,8 @@ describe("accept once", () => {
       const signedIn = (await phone.status()).signedIn;
       if (signedIn === undefined) throw new Error("The phone is not signed in.");
       expect(await phone.signOutEntry(signedIn.entryId)).toBeUndefined();
+      // Too late to write itself off the list, and it says so.
+      expect(await phone.signOut()).toBe("not-signed-in");
       const account = await second.connect.account();
       if (account.status !== "ok") throw new Error(account.kind);
       expect(account.accepted).toHaveLength(2);
@@ -665,6 +667,20 @@ describe("accept once", () => {
       await vi.waitFor(() => expect(states(first, second)).toEqual([["revoked"], ["revoked"]]));
       expect(await second.connect.account()).toMatchObject({ leftBehind: [] });
       expect(at.admin("sign-out", ME)).toContain("Signed out 2 ");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "says that a computer is still accepted when its sign-in ended before it signed out",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      at.admin("sign-out", ME);
+      const answer = await second.connect.command({ kind: "sign-out" });
+      expect(answer).toMatchObject({ status: "refused", kind: "not-signed-in" });
+      expect(answer.connect.signedIn).toBeUndefined();
+      await signIn(first, at);
+      expect(await first.connect.account()).toMatchObject({ leftBehind: [{ computer: true }] });
     },
     TEST_MS,
   );

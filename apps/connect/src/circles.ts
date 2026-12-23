@@ -113,9 +113,8 @@ export class Circles {
       return { status: "refused", kind: "bad-proof" };
     }
     const fingerprint = keyFingerprint(publicKey);
-    const entries = this.#store.circleOfComputer(circleId, fingerprint);
-    const seen =
-      entries === undefined ? undefined : connectCircleUntil(entries, { publicKey, fingerprint });
+    const entries = this.#store.circleNamed(circleId);
+    const seen = connectCircleUntil(entries, { publicKey, fingerprint });
     return seen === undefined
       ? { status: "refused", kind: "not-found" }
       : { status: "ok", entries: [...seen] };
@@ -137,7 +136,8 @@ export class Circles {
     const entries = [...(write.startOver === true ? [] : held), ...write.entries];
     const circle = await readConnectCircle(entries, crypto);
     if (circle === undefined) return "invalid";
-    if (!this.#store.writeCircle(accountId, held, circle)) return "circle-changed";
+    const written = this.#store.writeCircle(accountId, held, circle);
+    if (written !== "written") return written === "changed" ? "circle-changed" : "not-allowed";
     for (const [entryId, { accountId: owner, join }] of this.#joins) {
       if (owner !== accountId) continue;
       const isIn = circle.members.has(keyFingerprint(join.member.publicKey));

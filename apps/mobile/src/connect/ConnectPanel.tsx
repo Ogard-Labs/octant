@@ -148,7 +148,7 @@ function askSignOutHere(
             if (refusal === undefined) return;
             Alert.alert(
               "Signed out on this phone",
-              `${connectAddressName(address)} could not tell your computers. Take this phone off on one of them too, in Settings › Octant Connect.`,
+              `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Octant Connect, take it off there.`,
             );
           });
         },
@@ -223,6 +223,12 @@ function Entries(props: ConnectPanelProps) {
     ]);
   };
 
+  // Signed in and not in the list the computers keep: one that waits to be
+  // accepted, or whose Octant is older than that list.
+  const strangers = (account?.entries ?? []).filter(
+    ({ computer, entryId }) =>
+      computer !== undefined && here?.some((each) => each.entryId === entryId) === false,
+  );
   const devices = [...(account?.entries ?? [])]
     .filter(({ computer }) => computer === undefined)
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -238,7 +244,7 @@ function Entries(props: ConnectPanelProps) {
           footer="They connect by themselves, at home and away. Touch and hold one to take it off this phone or sign it out."
           title="Your computers"
         >
-          {here.length === 0 ? (
+          {here.length + strangers.length === 0 ? (
             <ListNote
               last
               text="No computer is signed in now. On a computer, sign in in Settings › Octant Connect."
@@ -263,7 +269,7 @@ function Entries(props: ConnectPanelProps) {
                 iconTone={computer.here === "on" ? colors.paletteBlue : colors.textTertiary}
                 key={computer.hostId}
                 label={name}
-                last={index === here.length - 1}
+                last={index === here.length + strangers.length - 1}
                 longPressLabel="Computer actions"
                 onLongPress={ask}
                 onPress={opens ?? ask}
@@ -271,6 +277,19 @@ function Entries(props: ConnectPanelProps) {
               />
             );
           })}
+          {strangers.map((entry, index) => (
+            <ListRow
+              accessory="none"
+              detail={`${entry.computer?.online === true ? "Online" : "Offline"} · Not accepted yet`}
+              icon="desktop-outline"
+              iconTone={colors.textTertiary}
+              key={entry.entryId}
+              label={entry.name}
+              last={index === strangers.length - 1}
+              onPress={busy ? undefined : () => askSignOut(entry, entry.name)}
+              testID={`mobile-connect-entry-${entry.entryId}`}
+            />
+          ))}
         </ListSection>
       )}
       {problem === undefined ? null : (
