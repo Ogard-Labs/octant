@@ -243,14 +243,15 @@ export function parseCellRef(ref: string): { row: number; col: number } | undefi
   return { row, col: col - 1 };
 }
 
-/**
- * Parse `xl/sharedStrings.xml` into an ordered array of shared-string values.
- * Each `<si>` element may contain a `<t>` (rich text flattened here) or nested
- * `<r><t>` runs; the concatenated text is used. Returns an empty array when
- * the part is missing or malformed so shared-string cells decode to empty.
- */
+/** Inline and shared strings have the same content model. Phonetic runs
+ * follow the visible text and annotate it without adding to its value. */
+function stringValue(xml: string): string {
+  const phonetic = ooxmlFirstElement(xml, "rPh");
+  return ooxmlTexts(xml.slice(0, phonetic?.start), "t").join("");
+}
+
 function parseSharedStringsXml(xml: string): string[] {
-  return Array.from(ooxmlEachElement(xml, "si"), ({ inner }) => ooxmlTexts(inner, "t").join(""));
+  return Array.from(ooxmlEachElement(xml, "si"), ({ inner }) => stringValue(inner));
 }
 
 /**
@@ -278,10 +279,10 @@ function decodeWorksheetXml(xml: string, sharedStrings: readonly string[]): stri
         throw new WorkAdapterBudgetError("xlsx worksheet exceeds the decode cell limit");
       while (cells.length < column) cells.push("");
       const type = ooxmlAttribute(cell.startTag, "t");
-      const text = ooxmlFirstElement(cell.inner, "t");
+      const inline = ooxmlFirstElement(cell.inner, "is");
       const stored = ooxmlFirstElement(cell.inner, "v");
       let value = "";
-      if (text) value = ooxmlText(text.inner);
+      if (inline) value = stringValue(inline.inner);
       else if (stored) {
         const raw = ooxmlText(stored.inner).trim();
         if (type === "s") value = sharedStrings[Number.parseInt(raw, 10)] ?? "";

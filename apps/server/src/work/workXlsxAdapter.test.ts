@@ -142,6 +142,16 @@ describe("workXlsxAdapter", () => {
     expect(xlsxAdapter.decode(xlsxFromWorksheetXml(xml))).toBe(",");
   });
 
+  it("reads all inline and shared text runs without including phonetic annotations", () => {
+    const runs =
+      '<r><rPr><b/></rPr><t>A&amp;B</t></r><r><t xml:space="preserve"> 値</t></r>' +
+      '<rPh sb="4" eb="5"><t>あたい</t></rPh><phoneticPr fontId="0"/>';
+    const xml = `${WORKSHEET_HEADER}<row r="1"><c r="A1" t="inlineStr"><is>${runs}</is></c><c r="B1" t="s"><v>0</v></c></row>${WORKSHEET_FOOTER}`;
+    const bytes = xlsxFromWorksheetAndSharedStrings(xml, `<sst><si>${runs}</si></sst>`);
+    expect(xlsxAdapter.decode(bytes)).toBe("A&B 値,A&B 値");
+    expect(textDecoder.decode(xlsxAdapter.convertTo("csv", bytes))).toBe("A&B 値,A&B 値");
+  });
+
   it('decodes t="s" cells to empty strings when the index is out of bounds', () => {
     const sharedStringsXml =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Only</t></si></sst>';
