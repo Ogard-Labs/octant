@@ -144,8 +144,15 @@ A still sample beside the editable characters puts foreground text over the
 current valid set on an opaque surface. Increased contrast hides the pattern,
 just as it does on the page.
 Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy.
-A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. Settings › Background shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
-A theme file carries the whole ground. Importing one on a computer whose photo library lacks the photo it
+A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
+page also keeps which ground it replaced (its kind, and the picture or photo it
+named), saved with the theme so it holds across a restart. **Backdrop** on
+Settings › Appearance brings that ground back as it was: the same picture, its
+dials and where it shows. A remembered photo is not showing, so it can be removed;
+Backdrop then shows the default ground, as it does for a plain page that replaced
+nothing. Settings › Background shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
+A theme file carries the whole ground, and a plain page as a plain page: what it
+replaced stays in the saved settings and is not written to the file. Importing one on a computer whose photo library lacks the photo it
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
 ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to
 the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not
@@ -179,9 +186,9 @@ lists sit in that column. A person
 may instead put the ground behind every page, on the sheet,
 and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform
-edge-to-edge reading veil, the sheet colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread, every other pane
-(a Project's page, Settings, a file, a preview), and every destination page
-(Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
+edge-to-edge reading veil, the sheet colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
+side chat, an agent's own thread), a Project's page, and every destination page
+(Home, Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
 generator). A pane's veil is the colour of what it lies on at 82%: the sheet's with the window
 opaque, the window coat's own under Glass. It starts at the sheet's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
@@ -190,10 +197,21 @@ up. A veil of the coat alone would leave 12% of a white picture and desktop behi
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind
 start screens (with Glass off the pane fill under a start screen hid the ground
-on Code Home, seen 2026-11-29). A tool's pane is never on the
+on Code Home, seen 2026-11-29). With the window opaque the sheet lays one solid
+fill under the stage's column, and a veil over that fill would hide the ground
+whole. So with the ground behind everything the fill goes clear while every pane
+in the stage is a start screen, a thread or a Project's page, and while a
+destination page covers the panes, whatever they hold: each surface then lies on
+the ground under exactly one veil. The rule names the pane kinds the contract
+writes (`WorkspaceTab`), and `translucencyContract.test.ts` places every one of
+them, so a kind that is renamed or added cannot lose the ground unseen. Under
+Glass a page keeps the sheet's one small step under its veil, and reduced
+transparency and increased contrast keep the fill. A tool's pane is never on the
 ground: a dock tile, the dock's overview and the bottom panel are the pane
 colour, opaque, wherever a ground is on (beside a start screen and beside a
-thread, on an opaque window and under Glass; `surface.css`). The Environment
+thread, on an opaque window and under Glass; `surface.css`), and a tool open in
+the stage itself (a file, a terminal, a diff, a pull request, a browser, a preview,
+a Canvas), alone or beside a thread, keeps the solid fill under the whole stage. The Environment
 card floats over the stage and is a floating surface on `--octant-float-glass` with
 the float fallbacks (whole under reduced transparency and increased contrast), not a
 section at the sidebar's keep.

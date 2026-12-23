@@ -4,7 +4,7 @@ import {
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { decodeWindowId } from "@octant/contracts/shell";
+import { decodeWindowId, type WorkspaceTab } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -54,6 +54,14 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
 };
 
 const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
+
+/**
+ * The kinds SplitWorkspace writes on these panes, held to the contract: the
+ * stylesheet clears the pane fill by kind, so a fixture with a kind of its own
+ * drew a ground the window never showed.
+ */
+const THREAD_PANE_KIND = "code-overview" satisfies WorkspaceTab["kind"];
+const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */
 const PHOTO_ID = "00000000-0000-4000-8000-000000000901";
@@ -502,7 +510,7 @@ function Column(props: {
                 data-active="true"
                 data-focused="false"
                 data-header="false"
-                data-surface-kind="thread"
+                data-surface-kind={THREAD_PANE_KIND}
               >
                 <div className="workspace-pane__panel">{props.thread}</div>
               </section>
@@ -536,7 +544,7 @@ function Column(props: {
             data-active="true"
             data-focused="false"
             data-header="false"
-            data-surface-kind="draft-thread"
+            data-surface-kind={START_PANE_KIND}
           >
             <div className="workspace-pane__panel">
               {onStage ? (

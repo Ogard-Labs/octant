@@ -364,8 +364,29 @@ const FlowingAppBackground = Schema.Struct({
   ...AppBackgroundTuning,
 });
 
+/**
+ * Which ground the plain page replaced: its kind and the picture it named. The
+ * plain page carries the tuning itself, so the two together are that ground.
+ */
+const PreviousAppBackground = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("builtin"), presetId: AppBackgroundPresetId }),
+  Schema.Struct({ kind: Schema.Literal("photo"), backgroundId: SidebarBackgroundId }),
+  Schema.Struct({ kind: Schema.Literal("characters") }),
+  Schema.Struct({
+    kind: Schema.Literal("pixels"),
+    backgroundId: Schema.optional(SidebarBackgroundId),
+  }),
+  Schema.Struct({ kind: Schema.Literal("flowing") }),
+]);
+
 const NoneAppBackground = Schema.Struct({
   kind: Schema.Literal("none"),
+  /**
+   * What Appearance's Backdrop brings back. Absent on a plain page that
+   * replaced nothing and on every row written before it was kept, which then
+   * bring back the default. It draws nothing and holds no photo in the library.
+   */
+  previous: Schema.optional(PreviousAppBackground),
   ...AppBackgroundTuning,
 });
 

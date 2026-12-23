@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+// @vitest-environment jsdom
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { WorkspaceTab } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
 
 const styles = join(process.cwd(), "src");
@@ -689,8 +691,63 @@ describe("window glass", () => {
 
 describe("the ground behind a thread and Home", () => {
   const flat = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-  const threadPane =
-    '.workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"])';
+  /**
+   * What each pane the contract knows stands on over a ground: a start screen
+   * is open on it, a pane a person reads lays the veil, and a tool keeps the
+   * solid sheet. Every kind is named, so a new one has to be placed here.
+   */
+  const STANDS_ON = {
+    welcome: "ground",
+    "draft-thread": "ground",
+    settings: "veil",
+    project: "veil",
+    "chat-thread": "veil",
+    "work-thread": "veil",
+    "code-overview": "veil",
+    "side-chat": "veil",
+    "agent-run": "veil",
+    "code-file": "sheet",
+    "code-terminal": "sheet",
+    "code-test": "sheet",
+    "code-git": "sheet",
+    "code-pr": "sheet",
+    "code-local-review": "sheet",
+    "apple-workbench": "sheet",
+    browser: "sheet",
+    files: "sheet",
+    preview: "sheet",
+    canvas: "sheet",
+  } as const satisfies Readonly<Record<WorkspaceTab["kind"], "ground" | "veil" | "sheet">>;
+  const kindsIn = (selector: string): ReadonlyArray<string> =>
+    [...selector.matchAll(/\[data-surface-kind="([^"]*)"\]/g)].map((match) => match[1] ?? "");
+  const cleared = Object.entries(STANDS_ON)
+    .filter(([, stands]) => stands !== "sheet")
+    .map(([kind]) => kind)
+    .sort();
+  const GUARD =
+    'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])';
+  /** The rules that clear the stage's fill over a ground that runs behind everything. */
+  const clearing = (): ReadonlyArray<string> => {
+    const block =
+      /@media \(prefers-reduced-transparency: no-preference\) \{ ((?:[^{}]*\.shell--app-backdrop\.shell-frame[^{}]*> \.workspace-layer::before \{ background: transparent; \} )+)\}/.exec(
+        flat(read("styles/surface.css")),
+      )?.[1] ?? "";
+    return block
+      .split("{ background: transparent; }")
+      .map((selector) => selector.trim())
+      .filter((selector) => selector !== "");
+  };
+
+  it("keys every rule on a pane kind the contract writes", () => {
+    const written = WorkspaceTab.members.map((member) => String(member.fields.kind.literal)).sort();
+    expect(Object.keys(STANDS_ON).sort()).toEqual(written);
+    for (const name of readdirSync(styles, { recursive: true, encoding: "utf8" })) {
+      if (!name.endsWith(".css")) continue;
+      for (const kind of kindsIn(read(name))) {
+        expect(written, `${name} names the pane kind "${kind}"`).toContain(kind);
+      }
+    }
+  });
 
   it("uses one uniform edge-to-edge veil across a thread pane with no vertical mid-thread gradient plate", () => {
     const surface = flat(read("styles/surface.css"));
@@ -704,7 +761,13 @@ describe("the ground behind a thread and Home", () => {
     expect(surface).not.toContain(
       `linear-gradient( to right, transparent calc(50% - var(--oct-thread-column)`,
     );
-    expect(surface).not.toContain(threadPane);
+    // A thread's kinds are named only to clear the fill under its one veil,
+    // never to give it a plate of its own.
+    const named = [...surface.matchAll(/([^{}]*)\{/g)]
+      .map((match) => match[1] ?? "")
+      .filter((selector) => kindsIn(selector).includes("chat-thread"));
+    expect(named).toHaveLength(1);
+    expect(named[0]).toContain("> .workspace-layer::before");
   });
 
   it("keeps the reading keep at 100% where transparency is reduced or contrast increased", () => {
@@ -719,22 +782,99 @@ describe("the ground behind a thread and Home", () => {
     }
   });
 
-  it("clears the pane fill under a thread or a start screen over a ground, but not under a page, beside a tool pane, or where transparency is reduced", () => {
-    const surface = flat(read("styles/surface.css"));
-    const clear =
-      /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--app-backdrop\.shell-frame:has\( (\.workspace-pane:is\([^)]*\)) \):not\( :has\( \.primary-workspace-layer > :is\(([^)]*)\) \), :has\( \.workspace-pane:not\(([^)]*)\) \) \) > \.workspace-layer::before \{ background: transparent; \}/.exec(
-        surface,
+  it("clears the stage's fill under every start screen, thread and Project's page over a ground, but not beside a tool, under a hidden stage, or where transparency is reduced", () => {
+    const [panes = "", ...rest] = clearing();
+    expect(rest).toHaveLength(1);
+    expect(panes.startsWith(`${GUARD} .shell--app-backdrop.shell-frame:has(`)).toBe(true);
+    const parts =
+      /:has\( :where\(main\.workspace:not\(\[hidden\]\)\) \.workspace-pane:is\(([^)]*)\) \):not\( :has\( \.workspace-pane:not\(([^)]*)\) \) \) > \.workspace-layer::before$/.exec(
+        panes,
       );
     // A start screen too: with the ground behind everything, the opaque fill
     // hid it on Code Home while the Start screens setting showed it.
-    expect(clear?.[1]).toBe(
-      '.workspace-pane:is( [data-surface-kind="thread"], [data-surface-kind="side-chat"], [data-surface-kind="welcome"], [data-surface-kind="draft-thread"] )',
+    expect([...kindsIn(parts?.[1] ?? "")].sort()).toEqual(cleared);
+    // Any other pane in the stage is a tool, and one of those keeps the solid
+    // fill under the whole column.
+    expect([...kindsIn(parts?.[2] ?? "")].sort()).toEqual(cleared);
+    // The clearing is the fill's alone. The dock's tiles and the bottom panel
+    // keep the opaque pane colour (above).
+    expect(panes).not.toMatch(/right-utility-dock|bottom-utility-panel/);
+  });
+
+  it("clears the stage's fill under every destination page in an opaque window, whatever pane it covers", () => {
+    const [, page = ""] = clearing();
+    const layers =
+      /^(.*?) \.shell--app-backdrop\.shell-frame:not\(\.shell--material-translucent\):has\( \.primary-workspace-layer > :is\(([^)]*)\) \) > \.workspace-layer::before$/.exec(
+        page,
+      );
+    expect(layers?.[1]).toBe(GUARD);
+    // The pages that go clear are the pages whose column lays the veil: one
+    // without the other would leave text on the bare ground, or no ground.
+    const veiled =
+      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(([^)]*)\) \) \) \{ --octant-thread-veil:/.exec(
+        flat(read("styles/surface.css")),
+      )?.[1];
+    expect(veiled).toContain(".inbox-layer");
+    expect(layers?.[2]?.trim()).toBe(veiled?.trim());
+  });
+
+  it("shows the ground behind the panes and pages a person opens, and keeps the sheet solid under a tool", () => {
+    const stage = (options: {
+      readonly panes: ReadonlyArray<WorkspaceTab["kind"]>;
+      readonly page?: string;
+      readonly hidden?: boolean;
+      readonly material?: "opaque" | "translucent";
+    }): boolean => {
+      const frame = document.createElement("div");
+      frame.className = `shell shell-frame shell--app-backdrop shell--material-${options.material ?? "opaque"}`;
+      const main = `<main class="workspace"${options.hidden === true || options.page !== undefined ? " hidden" : ""}>${options.panes
+        .map((kind) => `<section class="workspace-pane" data-surface-kind="${kind}"></section>`)
+        .join("")}</main>`;
+      const page = options.page === undefined ? "" : `<div class="${options.page}"></div>`;
+      frame.innerHTML = `<div class="workspace-layer"><div class="primary-workspace-layer">${page}${main}</div></div>`;
+      document.body.replaceChildren(frame);
+      const layer = frame.querySelector(".workspace-layer");
+      return clearing().some(
+        (selector) => layer?.matches(selector.replace("::before", "")) === true,
+      );
+    };
+    for (const [kind, stands] of Object.entries(STANDS_ON)) {
+      const pane = kind as WorkspaceTab["kind"];
+      expect(stage({ panes: [pane] }), kind).toBe(stands !== "sheet");
+      // A tool beside a thread shares the one fill, so both stand on the sheet.
+      expect(stage({ panes: ["code-overview", pane] }), `${kind} beside a thread`).toBe(
+        stands !== "sheet",
+      );
+    }
+    // A page covers whatever is open under it.
+    expect(stage({ panes: ["chat-thread"], page: "inbox-layer" })).toBe(true);
+    expect(stage({ panes: ["browser"], page: "agents-center-layer" })).toBe(true);
+    // Under Glass a page keeps the sheet's one small step under its veil.
+    expect(stage({ panes: ["chat-thread"], page: "inbox-layer", material: "translucent" })).toBe(
+      false,
     );
-    expect(clear?.[2]).toContain(".agents-center-layer");
-    // Any pane that is not a thread or a start screen keeps the solid fill.
-    expect(clear?.[3]?.trim()).toBe(
-      '[data-surface-kind="welcome"], [data-surface-kind="draft-thread"], [data-surface-kind="thread"], [data-surface-kind="side-chat"]',
+    expect(stage({ panes: ["chat-thread"], material: "translucent" })).toBe(true);
+    // A hidden stage under something that lays no veil keeps its fill.
+    expect(stage({ panes: ["chat-thread"], hidden: true })).toBe(false);
+  });
+
+  it("lays one veil on each surface: a pane that shows the ground takes the pane's, and a page leaves the panes under it clear", () => {
+    const surface = flat(read("styles/surface.css"));
+    const open = /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\(([^)]*)\), /.exec(
+      surface,
+    )?.[1];
+    // Only a start screen has no veil: every other kind takes one by default.
+    expect([...kindsIn(open ?? "")].sort()).toEqual(
+      Object.entries(STANDS_ON)
+        .filter(([, stands]) => stands === "ground")
+        .map(([kind]) => kind)
+        .sort(),
     );
+    expect(surface).toMatch(
+      /\.shell--app-backdrop\.shell-frame \.primary-workspace-layer:has\( > :is\([^)]*\) \) \.workspace-pane \{ background: transparent; \}/,
+    );
+    // Home is a page like the others: the layer's veil is its only fill.
+    expect(flat(read("home/board/home-board.css"))).not.toMatch(/\.home-page \{[^}]*background/);
   });
 
   it("draws every pane's veil in the colour of what it lies on, the sheet's own or the coat's under Glass, at the reading keep", () => {

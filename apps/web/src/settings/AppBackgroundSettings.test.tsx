@@ -67,7 +67,13 @@ describe("AppBackgroundSettings", () => {
     await user.click(screen.getByRole("combobox", { name: "Application background" }));
     await user.click(await screen.findByRole("option", { name: "None" }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "none", patternSpeed: 80 });
+    // It says which ground it replaced, so Appearance can bring that one back.
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...dials,
+      kind: "none",
+      previous: { kind: "pixels" },
+      patternSpeed: 80,
+    });
     expect(screen.queryByRole("button", { name: "Upload photo" })).not.toBeInTheDocument();
   });
 

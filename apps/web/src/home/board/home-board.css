@@ -9,14 +9,9 @@
   display: contents;
 }
 
-/* Light mode: step the opaque Home page ground to the inset surface token and
-   keep cards on the workspace paper token with a slightly firmer hairline so
-   cards separate crisply off the page ground without adding drop shadows. */
-:root[data-octant-theme-mode="light"] .shell:not(.shell--material-translucent) .home-page,
-:root[data-octant-theme-mode="light"] .home-page:not(.shell-frame *) {
-  background: var(--octant-surface-inset);
-}
-
+/* In light the page is the shared page colour and the cards are the workspace
+   paper with a slightly firmer hairline, so they separate crisply off the page
+   without a drop shadow. */
 :root[data-octant-theme-mode="light"] .home-board {
   --octant-float-glass: var(--octant-workspace);
   --octant-float: var(--octant-workspace);

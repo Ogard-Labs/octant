@@ -15,7 +15,9 @@ import {
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
 import {
-  carryAppBackgroundTuning,
+  plainAppBackground,
+  previousAppBackground,
+  requiredPhotoId,
   type BackgroundImageLibrary,
 } from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
@@ -122,6 +124,15 @@ export function ThemeAppearanceEditor(props: {
   const [allAccents, setAllAccents] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const paletteId = useId();
+  const shownGround = draft?.appBackground.kind;
+  const backdropPlain = shownGround === "none" || shownGround === "theme";
+  // Bringing a photo back reads the library first, so the answer lands only
+  // while the page is still plain and no newer press has replaced it.
+  const latestBackdropPress = useRef(0);
+  const stillPlain = useRef(backdropPlain);
+  useEffect(() => {
+    stillPlain.current = backdropPlain;
+  }, [backdropPlain]);
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before
@@ -165,7 +176,36 @@ export function ThemeAppearanceEditor(props: {
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
-  const backdropPlain = draft.appBackground.kind === "none" || draft.appBackground.kind === "theme";
+  const chooseBackdrop = async (selected: "backdrop" | "plain" | undefined) => {
+    latestBackdropPress.current += 1;
+    const press = latestBackdropPress.current;
+    if (selected === "plain" && !backdropPlain) {
+      void theme.applyPatch({ appBackground: plainAppBackground(draft.appBackground) });
+      return;
+    }
+    if (selected !== "backdrop" || !backdropPlain) return;
+    const previous = previousAppBackground(draft.appBackground);
+    const photoId = previous === undefined ? undefined : requiredPhotoId(previous);
+    // A library that cannot be read keeps the photo, as an import does.
+    const photoGone =
+      photoId !== undefined &&
+      props.photoLibrary !== undefined &&
+      (await props.photoLibrary.list().then(
+        (photos) => !photos.some((photo) => String(photo.id) === photoId),
+        () => false,
+      ));
+    if (press !== latestBackdropPress.current || !stillPlain.current) return;
+    void theme.applyPatch({
+      appBackground:
+        previous === undefined || photoGone
+          ? {
+              ...DEFAULT_APP_BACKGROUND,
+              scope: draft.appBackground.scope,
+              coversSidebar: draft.appBackground.coversSidebar,
+            }
+          : previous,
+    });
+  };
   const smoothText = draft.fontSmoothing !== "off";
   const setTypography = (surface: "ui" | "editor" | "terminal", patch: Record<string, unknown>) => {
     void theme.applyPatch({
@@ -472,26 +512,7 @@ export function ThemeAppearanceEditor(props: {
               >
                 <OctantToggleGroup<"backdrop" | "plain">
                   aria-label="Start-screen backdrop"
-                  onValueChange={(value) => {
-                    const selected = value[0];
-                    if (selected === undefined) return;
-                    if (selected === "plain" && !backdropPlain) {
-                      void theme.applyPatch({
-                        appBackground: {
-                          ...carryAppBackgroundTuning(draft.appBackground),
-                          kind: "none",
-                        },
-                      });
-                    } else if (selected === "backdrop" && backdropPlain) {
-                      void theme.applyPatch({
-                        appBackground: {
-                          ...DEFAULT_APP_BACKGROUND,
-                          scope: draft.appBackground.scope,
-                          coversSidebar: draft.appBackground.coversSidebar,
-                        },
-                      });
-                    }
-                  }}
+                  onValueChange={(value) => void chooseBackdrop(value[0])}
                   value={[backdropPlain ? "plain" : "backdrop"]}
                 >
                   <OctantToggleGroupItem value="backdrop">Backdrop</OctantToggleGroupItem>
@@ -1099,7 +1120,7 @@ function ThemeTransfer(props: {
   );
 }
 
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";

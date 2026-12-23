@@ -83,7 +83,7 @@ function presetName(title: string): string {
 
 /** Every stored dial travels with every kind, so a switch between a
  * built-in, a photo, and none never loses one or leaks kind-specific IDs. */
-export function carryAppBackgroundTuning(background: AppBackground) {
+function carry(background: AppBackground) {
   return {
     patternEnabled: background.patternEnabled,
     patternOpacity: background.patternOpacity,
@@ -111,7 +111,57 @@ export function carryAppBackgroundTuning(background: AppBackground) {
   };
 }
 
-const carry = carryAppBackgroundTuning;
+/**
+ * The plain page in place of `background`, keeping its dials and which ground
+ * it was, so turning the backdrop on again brings that one back. A page that
+ * is already plain keeps what it remembers.
+ */
+export function plainAppBackground(background: AppBackground): AppBackground {
+  const plain = { ...carry(background), kind: "none" } as const;
+  switch (background.kind) {
+    case "none":
+      return background;
+    case "theme":
+      return plain;
+    case "builtin":
+      return { ...plain, previous: { kind: background.kind, presetId: background.presetId } };
+    case "photo":
+      return {
+        ...plain,
+        previous: { kind: background.kind, backgroundId: background.backgroundId },
+      };
+    case "pixels":
+      return {
+        ...plain,
+        previous: {
+          kind: background.kind,
+          ...(background.backgroundId === undefined
+            ? {}
+            : { backgroundId: background.backgroundId }),
+        },
+      };
+    case "characters":
+    case "flowing":
+      return { ...plain, previous: { kind: background.kind } };
+  }
+}
+
+/** The ground a plain page replaced, dials and all, or undefined when it remembers none. */
+export function previousAppBackground(background: AppBackground): AppBackground | undefined {
+  return background.kind !== "none" || background.previous === undefined
+    ? undefined
+    : { ...carry(background), ...background.previous };
+}
+
+/** The photo a ground cannot be drawn without. */
+export function requiredPhotoId(background: AppBackground): string | undefined {
+  if (background.kind === "photo") return String(background.backgroundId);
+  return background.kind === "pixels" &&
+    background.scene === "picture" &&
+    background.backgroundId !== undefined
+    ? String(background.backgroundId)
+    : undefined;
+}
 
 /** Ready-made sets for the character field; the first is what it draws by default. */
 const STARTER_SETS = [
@@ -264,12 +314,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   };
   const field = background.kind === "pixels";
   const scene: AppBackgroundScene = (field ? background.scene : undefined) ?? "drift";
-  const selectedId =
-    background.kind === "photo"
-      ? String(background.backgroundId)
-      : field && scene === "picture" && background.backgroundId !== undefined
-        ? String(background.backgroundId)
-        : null;
+  const selectedId = requiredPhotoId(background) ?? null;
   const selectedPresetId = background.kind === "builtin" ? background.presetId : null;
   const selectedPreset = ZEN_BUILTIN_BACKGROUNDS.find((preset) => preset.id === selectedPresetId);
   const [catalogOpen, setCatalogOpen] = useState(selectedPresetId === null);
@@ -350,7 +395,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     if (kind === "none" || kind === "characters" || kind === "flowing") {
       setChoice(kind);
       setStatus(undefined);
-      props.onChange({ ...carry(background), kind });
+      props.onChange(
+        kind === "none" ? plainAppBackground(background) : { ...carry(background), kind },
+      );
       return;
     }
     if (kind === "builtin") {
