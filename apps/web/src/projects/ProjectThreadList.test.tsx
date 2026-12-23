@@ -2423,6 +2423,8 @@ describe("completing and snoozing from a thread row", () => {
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    // This is the first time the lazy dialog is opened in this suite.
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Custom…" }));
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2099-02-16" } });
     fireEvent.change(screen.getByLabelText("Time"), { target: { value: "13:45" } });

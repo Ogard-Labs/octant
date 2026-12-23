@@ -9965,6 +9965,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Image generator" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();
     // The generator is no place of its own; More, which holds Artifacts,

@@ -332,6 +332,9 @@ describe("thread rest from the sidebar", () => {
     };
     render(shell(codeApi));
 
+    // Let the initial workspace take focus before opening the row menu.
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await act(() => vi.dynamicImportSettled());
     const row = within(await screen.findByRole("navigation", { name: "Projects" })).getByRole(
       "button",
       { name: /Controller foundation/ },
