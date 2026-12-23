@@ -29,28 +29,39 @@ const WORDS = {
   "not-allowed": "Your sign-in here has ended. Sign in again.",
   "too-many": "Too many tries from here. Wait a while, then try again.",
   "clock-differs": "This device's clock is off. Set it to the right time, then try again.",
+  unanswered: "Octant Connect did not answer. Check your connection, then try again.",
 };
 const say = (text) => {
   at("notice").textContent = text;
 };
+const PARTS = ["ask", "numeric", "account", "again"];
 const show = (name) => {
-  for (const id of ["ask", "numeric", "account"]) at(id).hidden = id !== name;
+  for (const id of PARTS) at(id).hidden = id !== name;
 };
+const isEmpty = () => PARTS.every((id) => at(id).hidden);
+
+/** What the service answered. Nothing at all, or what only a proxy would say, is a refusal too. */
+async function answerTo(asked) {
+  const answer = await asked.catch(() => undefined);
+  return typeof answer?.status === "string" ? answer : { status: "refused", kind: "unanswered" };
+}
 
 async function send(method, path, value, signed = true) {
   const body = value === undefined ? "" : JSON.stringify(value);
   const headers = signed ? await signedHeaders(keyPair, { address, method, path, body }) : {};
-  const response = await fetch(path, {
+  const asked = fetch(path, {
     method,
     headers: { ...headers, "content-type": "application/json" },
     ...(body === "" ? {} : { body }),
   });
-  return await response.json();
+  return await answerTo(asked.then((response) => response.json()));
 }
 const refused = (result) => {
   if (result.status !== "refused") return false;
   if (result.kind === "not-allowed") void leave().then(askToSignIn);
-  if (result.kind === "not-signed-in" || result.kind === "bad-proof") void askToSignIn();
+  else if (result.kind === "not-signed-in" || result.kind === "bad-proof") void askToSignIn();
+  // With nothing below them yet, the words alone would leave no way on.
+  else if (isEmpty()) show("again");
   say(WORDS[result.kind] ?? "The service could not do that. Try again.");
   return true;
 };
@@ -73,9 +84,11 @@ async function leave() {
 async function askToSignIn() {
   // A browser makes no passkey for an address that is a number.
   if (/^[\d.]+$|^\[/.test(location.hostname)) return show("numeric");
-  const { signIn } = await send("GET", "/v1/passkeys/offered", undefined, false);
+  const offered = await send("GET", "/v1/passkeys/offered", undefined, false);
+  // Later on, what was just said here stands, such as that everything is signed out.
+  if (isEmpty() && refused(offered)) return;
   show("ask");
-  at("offered").hidden = signIn !== true;
+  at("offered").hidden = offered.signIn === false;
 }
 
 async function showAccount() {
@@ -107,13 +120,15 @@ async function showAccount() {
           kind: "one",
           entryId: entry.entryId,
         });
-        if (refused(answer)) return;
+        // Gone already when the answer to an earlier press was lost.
+        if (answer.kind !== "not-found" && refused(answer)) return;
         say(
           entry.current
             ? "This browser is signed out."
-            : `${entry.name} is signed out here. Your computers may still accept it. Sign it out in Octant on one of them too.`,
+            : `${entry.name} is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Octant Connect.`,
         );
-        await (entry.current ? askToSignIn() : showAccount());
+        if (entry.current) await askToSignIn();
+        else row.remove();
       };
       row.append(what, out);
       return row;
@@ -122,7 +137,8 @@ async function showAccount() {
 }
 
 at("passkey").onclick = async () => {
-  const started = await post("/sign-in/passkey/start", { registration: await registration() });
+  const wanted = { registration: await registration() };
+  const started = await answerTo(post("/sign-in/passkey/start", wanted));
   if (refused(started)) return;
   const { options, requestId } = started;
   let credential;
@@ -132,7 +148,7 @@ at("passkey").onclick = async () => {
     // The person closed the prompt, or the browser has no passkey for this address.
     return say(WORDS["code-refused"]);
   }
-  const answered = await post("/sign-in/passkey/answer", { requestId, credential });
+  const answered = await answerTo(post("/sign-in/passkey/answer", { requestId, credential }));
   if (refused(answered)) return;
   const { code } = answered.back;
   if (refused(await send("POST", "/v1/sign-in/complete", { requestId, code }))) return;
@@ -142,10 +158,12 @@ at("passkey").onclick = async () => {
 at("all").onclick = async () => {
   if (refused(await send("POST", "/v1/account/sign-out", { kind: "all" }))) return;
   say(
-    "Everything is signed out here. Your computers may still accept your devices. Sign out everywhere in Octant on one of them too.",
+    "Everything is signed out here. Your computers may still accept your devices. To end that too, sign in to Octant on one of them and sign out everywhere there.",
   );
   await askToSignIn();
 };
+
+at("again").onclick = () => location.reload();
 
 keyPair = await keys("readonly", (store) => store.get("key"));
 if (keyPair === undefined) {

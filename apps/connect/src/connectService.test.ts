@@ -585,6 +585,25 @@ describe("the account", () => {
     ).toBe("not-allowed");
   });
 
+  test("tells every name as it stands, since a computer leaves one out by its own list", async () => {
+    start();
+    const studio = await signIn("desktop");
+    const phone = await signIn();
+    await startList(studio, [{ role: "device", publicKey: phone.spki }]);
+    const names = async (key: TestKey) => {
+      const { entries } = (await ask("GET", "/v1/account", undefined, key)).body as ConnectAccount;
+      return entries.map(({ name }) => String(name));
+    };
+    const waiting = await signInOnServer("device");
+    const rename = async (key: TestKey, name: string) =>
+      await ask("PUT", "/v1/account/this", { name, computer: null }, key);
+    await rename(phone, "Phone 582 779");
+    await rename(waiting, "iPhone, code 582 779");
+    await listComputer(studio);
+    const all = ["Studio", "Phone 582 779", "iPhone, code 582 779"];
+    expect([await names(studio), await names(waiting)]).toEqual([all, all]);
+  });
+
   test("keeps two people apart", async () => {
     start();
     admin("add", "other@example.com");
@@ -625,7 +644,11 @@ describe("the account", () => {
     expect(statSync(file).mode & 0o077).toBe(0);
     admin("delete-account", ME);
     admin("add", "later@example.com");
-    expect(admin("restore", file)).toMatchObject({ code: 0 });
+    const restored = admin("restore", file);
+    expect(restored.code).toBe(0);
+    expect(restored.message).toEndWith(
+      "If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Octant Connect.",
+    );
     expect(admin("people").message).toBe(ME);
     expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
     const again = await signIn();
@@ -1027,6 +1050,8 @@ describe("a sign-in provider", () => {
     const page = await visit(started.openUrl);
     expect(shown(page)).toBe("");
     expect(page.text).toContain("You are signed in");
+    // The link can be copied, and the hidden fields of a form cannot.
+    expect(page.text.includes("send its link to nobody")).toBe(back.kind === "app");
     expect(page.text).toContain('src="/back.js"');
     const action = 'action="http://127.0.0.1:54321/octant-connect/return"';
     expect(page.text.includes(action)).toBe(back.kind === "loopback");
@@ -1113,7 +1138,7 @@ describe("a sign-in provider", () => {
     expect((await ask("POST", "/v1/account/browser", add, phone)).body.kind).toBe("not-allowed");
     const linking = (await ask("POST", "/v1/account/browser", add, key)).body;
     const back = await visit(linking.openUrl);
-    expect(back.text).toContain("That account is linked");
+    expect(back.text).toContain("<p>Go back to Octant to finish.</p>");
     const finish = carried(back) ?? { requestId: "", code: "" };
     expect((await complete(key, finish.requestId, finish.code)).body.kind).toBe("code-refused");
     const done = await ask("POST", "/v1/account/browser/complete", finish, key);
@@ -1133,6 +1158,44 @@ describe("a sign-in provider", () => {
     expect(mails.at(-1)?.text).toContain("A sign-in provider was unlinked from your account");
     expect((await ask("GET", "/v1/account", undefined, linked)).body.kind).toBe("not-signed-in");
     expect((await ask("GET", "/v1/account", undefined, key)).status).toBe(200);
+  });
+
+  test("goes as the person puts their own list back, and ends what came in through it", async () => {
+    startWithProvider();
+    await startList(await signIn("desktop"));
+    const intruder = await signInOnServer("desktop");
+    const mine = (await ask("GET", "/v1/circle", undefined, intruder)).body.entries;
+    const [theirKey, theirHost] = [testKey(), "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12"];
+    await proveComputer(intruder, theirKey, theirHost);
+    now += MINUTE;
+    const member = computerMember(theirKey, theirHost);
+    const theirs = signedList(theirKey, [{ kind: "start", member }], now);
+    const put = async (key: TestKey, entries: unknown) =>
+      (await ask("POST", "/v1/circle", { after: 0, entries, startOver: true }, key)).body.status;
+    expect(await put(intruder, theirs)).toBe("ok");
+
+    const add = { add: "provider", back: { kind: "loopback", port: 54_321 } };
+    const { openUrl } = (await ask("POST", "/v1/account/browser", add, intruder)).body;
+    const finish = carried(await visit(openUrl));
+    expect((await ask("POST", "/v1/account/browser/complete", finish, intruder)).body.status).toBe(
+      "done",
+    );
+    const linked = testKey();
+    const started = await begin(linked);
+    await complete(linked, started.requestId, shown(await visit(started.openUrl)));
+    await proveComputer(linked, testKey(), "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a13");
+    const waiting = contact(linked);
+    expect(await waiting.next()).toEqual({ kind: "ready" });
+
+    const studio = await signInOnServer("desktop");
+    await proveComputer(studio);
+    // The service looks at what is open after a command on the server too, so that one goes first.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(await put(studio, mine)).toBe("ok");
+    expect(await waiting.closed).toBe(4401);
+    expect(mails.at(-1)?.text).toContain("A sign-in provider was unlinked from your account");
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, studio)).body;
+    expect(account.providerLinks).toEqual([]);
   });
 
   test("is not tied to an account made while the person was away at it", async () => {

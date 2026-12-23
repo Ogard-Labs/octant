@@ -73,7 +73,7 @@ export function startConnectService(
     clock,
     changed: (accountId) => relay.circleChanged(accountId),
     proves: (entryId) => signIn.proves(entryId),
-    passkeysRemoved: (email) => signIn.tellWaysIn(email, "passkey-removed"),
+    tellWaysIn: (email, what) => signIn.tellWaysIn(email, what),
   });
   const signIn = new SignIn({
     store,

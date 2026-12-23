@@ -188,6 +188,123 @@ export class TestAuthenticator {
   }
 }
 
+/** One element of a page, with only what this service's own scripts use of it. */
+export class PageElement {
+  id = "";
+  hidden = false;
+  href = "";
+  value = "";
+  onclick: (() => unknown) | undefined;
+  #label = "";
+  #parent: PageElement | undefined;
+  children: ReadonlyArray<PageElement | string> = [];
+
+  /** What a person reads there, line by line. */
+  get textContent(): string {
+    return this.children
+      .map((node) => (typeof node === "string" ? node : node.hidden ? "" : node.textContent))
+      .filter((line) => line !== "")
+      .join("\n");
+  }
+  set textContent(text: string) {
+    this.children = [text];
+  }
+
+  append(...nodes: ReadonlyArray<PageElement | string>): void {
+    this.replaceChildren(...this.children, ...nodes);
+  }
+  replaceChildren(...nodes: ReadonlyArray<PageElement | string>): void {
+    this.children = nodes;
+    for (const node of nodes) if (typeof node !== "string") node.#parent = this;
+  }
+  replaceWith(...nodes: ReadonlyArray<PageElement>): void {
+    const parent = this.#parent;
+    if (parent === undefined) return;
+    const at = parent.children.indexOf(this);
+    parent.replaceChildren(...parent.children.toSpliced(at, 1, ...nodes));
+  }
+  remove(): void {
+    this.replaceWith();
+  }
+  setAttribute(_name: string, label: string): void {
+    this.#label = label;
+  }
+  submit(): void {}
+
+  find(name: string): PageElement | undefined {
+    if (this.id === name || this.#label === name) return this;
+    for (const node of this.children) {
+      const found = typeof node === "string" ? undefined : node.find(name);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+}
+
+/**
+ * A browser with one of this service's pages open, as far as the page's own
+ * script goes: enough to run that, and to read and press what it shows.
+ */
+export class TestBrowser {
+  readonly #body = new PageElement();
+  readonly #before = new Map<string, PropertyDescriptor | undefined>();
+
+  constructor(options: {
+    readonly html: string;
+    readonly url: string;
+    readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
+    readonly credentials: unknown;
+  }) {
+    for (const [tag, id = ""] of options.html.matchAll(/<[^>]*\bid="(\w+)"[^>]*>/g)) {
+      this.#body.append(Object.assign(new PageElement(), { id, hidden: / hidden/.test(tag) }));
+    }
+    const kept = new Map<string, unknown>();
+    const later = (result: unknown) => {
+      const asked: { readonly result: unknown; onsuccess?: () => void } = { result };
+      queueMicrotask(() => asked.onsuccess?.());
+      return asked;
+    };
+    const objectStore = () => ({
+      get: (key: string) => later(kept.get(key)),
+      put: (value: unknown, key: string) => later(kept.set(key, value)),
+    });
+    const { hostname, origin, search } = new URL(options.url);
+    const globals = {
+      document: {
+        getElementById: (id: string) => this.#body.find(id) ?? null,
+        createElement: () => new PageElement(),
+      },
+      HTMLFormElement: PageElement,
+      location: { hostname, origin, search },
+      navigator: { credentials: options.credentials },
+      indexedDB: { open: () => later({ transaction: () => ({ objectStore }) }) },
+      fetch: options.fetch,
+    };
+    for (const [name, value] of Object.entries(globals)) {
+      this.#before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
+  }
+
+  get text(): string {
+    return this.#body.textContent;
+  }
+
+  /** By its id, or by what it is called for somebody who cannot see it. */
+  at(name: string): PageElement {
+    const found = this.#body.find(name);
+    if (found === undefined) throw new Error(`Nothing here is ${name}.`);
+    return found;
+  }
+
+  close(): void {
+    for (const [name, held] of this.#before) {
+      if (held === undefined) Reflect.deleteProperty(globalThis, name);
+      else Object.defineProperty(globalThis, name, held);
+    }
+  }
+}
+
 /** A provider that answers whatever `claims` says, so a test can make it lie. */
 export class FakeProvider {
   claims: Record<string, unknown> = {};

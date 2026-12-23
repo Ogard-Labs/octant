@@ -12,7 +12,13 @@ import {
 } from "@octant/contracts/octant-connect";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
-import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
+import {
+  compareConnectCircles,
+  type ConnectCircle,
+  connectCircleEntryText,
+  connectCircleIsLive,
+  connectStoredMembers,
+} from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";
@@ -62,6 +68,11 @@ const TABLES = `
     circle_id TEXT NOT NULL, entries TEXT NOT NULL, updated_at INTEGER NOT NULL
   ) STRICT;
   CREATE UNIQUE INDEX IF NOT EXISTS circles_by_id ON circles(circle_id);
+  CREATE TABLE IF NOT EXISTS past_circles (
+    circle_id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    entries TEXT NOT NULL, closed INTEGER NOT NULL, replaced_at INTEGER NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
@@ -76,8 +87,8 @@ const TABLES = `
 
 /** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
-/** A backup from before the circle has none; its computers put theirs back. */
-const RESTORED_IF_THERE = ["circles"] as const;
+/** A backup from an earlier version has none of these, and its computers put their list back. */
+const RESTORED_IF_THERE = ["circles", "past_circles"] as const;
 const ALL_DATA_TABLES = [
   "passkeys",
   "entries",
@@ -121,6 +132,54 @@ export interface StoredPasskey extends NewPasskey {
   readonly addedBy: string;
   readonly addedAt: number;
   readonly lastUsedAt: number | undefined;
+}
+
+/** A circle this service has, or had until another took its place. */
+export interface NamedCircle {
+  readonly id: string;
+  readonly accountId: string;
+  readonly entries: ReadonlyArray<ConnectCircleEntry>;
+  /** When another took its place; undefined for the one that stands now. */
+  readonly replacedAt: number | undefined;
+  /** Everyone was signed out since then, by a computer that was on it. */
+  readonly closed: boolean;
+}
+
+interface CircleRow {
+  readonly circle_id: string;
+  readonly account_id: string;
+  readonly entries: string;
+  readonly closed: number;
+  readonly replaced_at: number | null;
+}
+
+const NAMED_CIRCLES = `SELECT * FROM (
+    SELECT circle_id, account_id, entries, 0 AS closed, NULL AS replaced_at FROM circles
+    UNION ALL
+    SELECT circle_id, account_id, entries, closed, replaced_at FROM past_circles
+  )`;
+
+function namedCircleOf(row: CircleRow): NamedCircle {
+  return {
+    id: row.circle_id,
+    accountId: row.account_id,
+    entries: JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>,
+    replacedAt: row.replaced_at ?? undefined,
+    closed: row.closed === 1,
+  };
+}
+
+/** A circle that was checked when it was stored, read again without its signatures. */
+export function readStoredCircle({
+  entries,
+  id,
+}: Pick<ConnectCircle, "entries" | "id">): ConnectCircle {
+  return {
+    id,
+    entries,
+    digests: entries.map((entry) => sha256Hex(connectCircleEntryText(entry))),
+    members: connectStoredMembers(entries, keyFingerprint),
+  };
 }
 
 interface EntryRow {
@@ -470,6 +529,18 @@ export class ConnectStore {
     )();
   }
 
+  /** Removes every way to sign in that was added since then, and answers how many of each. */
+  removeWaysInSince(
+    accountId: string,
+    since: number,
+  ): { readonly passkeys: number; readonly providers: number } {
+    const remove = (sql: string) => this.#db.query(sql).run(accountId, since).changes;
+    return this.#db.transaction(() => ({
+      passkeys: remove("DELETE FROM passkeys WHERE account_id = ? AND added_at >= ?"),
+      providers: remove("DELETE FROM provider_links WHERE account_id = ? AND linked_at >= ?"),
+    }))();
+  }
+
   // Keys.
 
   /**
@@ -627,8 +698,26 @@ export class ConnectStore {
     );
   }
 
-  signOutAccount(accountId: string): number {
-    return this.#db.query("DELETE FROM entries WHERE account_id = ?").run(accountId).changes;
+  /**
+   * Signs everyone out. It ends an earlier list for good only when a computer
+   * on that list asked. Asked on a web page, or on a computer somebody else
+   * began a list with, it would end the person's own.
+   */
+  signOutAccount({ accountId, memberKey }: Pick<StoredEntry, "accountId" | "memberKey">): void {
+    this.#db.transaction(() => {
+      const earlier = this.#db
+        .query<CircleRow, [string]>(
+          `${NAMED_CIRCLES} WHERE account_id = ? AND replaced_at IS NOT NULL`,
+        )
+        .all(accountId)
+        .map(namedCircleOf);
+      for (const { entries, id } of earlier) {
+        const asker = connectStoredMembers(entries, keyFingerprint).get(memberKey ?? "");
+        if (asker?.role !== "computer") continue;
+        this.#db.query("UPDATE past_circles SET closed = 1 WHERE circle_id = ?").run(id);
+      }
+      this.#db.query("DELETE FROM entries WHERE account_id = ?").run(accountId);
+    })();
   }
 
   signOutAddress(email: string): number {
@@ -741,18 +830,20 @@ export class ConnectStore {
         };
   }
 
-  /** A circle by its id, whichever account holds it. */
-  circleNamed(circleId: string): ReadonlyArray<ConnectCircleEntry> {
+  /** A circle by its id, whichever account has it or had it: the last there was of it. */
+  circleNamed(circleId: string): NamedCircle | undefined {
     const row = this.#db
-      .query<{ entries: string }, [string]>("SELECT entries FROM circles WHERE circle_id = ?")
+      .query<CircleRow, [string]>(`${NAMED_CIRCLES} WHERE circle_id = ?`)
       .get(circleId);
-    return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
+    return row === null ? undefined : namedCircleOf(row);
   }
 
   /**
    * Writes in place of the list the caller checked, unless another came first.
    * A circle is one account's alone: a computer that was removed still has the
    * old list and a key that signs, and could go on from it in its own account.
+   * The last of a circle that another takes the place of is kept, so a computer
+   * that was away learns how it ended and nobody brings an ended one back.
    */
   writeCircle(
     accountId: string,
@@ -761,10 +852,15 @@ export class ConnectStore {
   ): "written" | "changed" | "anothers" {
     return this.#db.transaction(() => {
       if (JSON.stringify(this.circle(accountId)) !== JSON.stringify(held)) return "changed";
-      const elsewhere = this.#db
-        .query("SELECT 1 FROM circles WHERE circle_id = ? AND account_id <> ?")
-        .get(id, accountId);
-      if (elsewhere !== null) return "anothers";
+      if ((this.circleNamed(id)?.accountId ?? accountId) !== accountId) return "anothers";
+      this.#db
+        .query(
+          `INSERT OR REPLACE INTO past_circles (circle_id, account_id, entries, closed, replaced_at)
+           SELECT circle_id, account_id, entries, 0, ? FROM circles
+           WHERE account_id = ? AND circle_id <> ?`,
+        )
+        .run(this.#clock(), accountId, id);
+      this.#db.query("DELETE FROM past_circles WHERE circle_id = ?").run(id);
       this.#db
         .query(
           `INSERT INTO circles (account_id, circle_id, entries, updated_at)
@@ -793,7 +889,8 @@ export class ConnectStore {
   /**
    * Puts a backup's accounts, links, profiles, circles and address list in place of
    * what is here, and brings no key or passkey back: everyone signs in again,
-   * so a device signed out since the backup stays out.
+   * so a device signed out since the backup stays out. What this service has
+   * of the circles since then is kept.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -820,11 +917,13 @@ export class ConnectStore {
     this.#db.query("ATTACH DATABASE ? AS backup").run(path);
     try {
       this.#db.transaction(() => {
+        const known = this.#db.query<CircleRow, []>(NAMED_CIRCLES).all().map(namedCircleOf);
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
         for (const table of [...RESTORED_TABLES, ...optional]) {
           this.#db.exec(`INSERT INTO main.${table} SELECT * FROM backup.${table}`);
         }
+        for (const circle of known) this.#keepAfterRestore(circle);
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
       })();
     } finally {
@@ -834,5 +933,34 @@ export class ConnectStore {
       .query<{ count: number }, []>("SELECT count(*) AS count FROM accounts")
       .get();
     return { status: "restored", accounts: accounts?.count ?? 0 };
+  }
+
+  /**
+   * A restore takes no circle back to an earlier day: a key taken off since
+   * would be good again, and the person's computers would ask about a list they
+   * had left. The one that stands here goes on standing, and the backup's does
+   * where there was none. Of two copies of one the longer counts.
+   */
+  #keepAfterRestore(known: NamedCircle): void {
+    const { accountId, id, replacedAt } = known;
+    const account = this.#db.query("SELECT 1 FROM accounts WHERE account_id = ?").get(accountId);
+    const restored = this.circleNamed(id);
+    if (account === null || (restored?.accountId ?? accountId) !== accountId) return;
+    const goesOn =
+      restored !== undefined &&
+      compareConnectCircles(readStoredCircle(known), readStoredCircle(restored)) === "newer";
+    const { entries } = goesOn ? restored : known;
+    if (replacedAt === undefined) {
+      this.writeCircle(accountId, this.circle(accountId), { entries, id });
+      return;
+    }
+    this.#db.query("DELETE FROM circles WHERE circle_id = ?").run(id);
+    const closed = known.closed || restored?.closed === true;
+    this.#db
+      .query(
+        `INSERT OR REPLACE INTO past_circles (circle_id, account_id, entries, closed, replaced_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(id, accountId, JSON.stringify(entries), closed ? 1 : 0, replacedAt);
   }
 }

@@ -246,7 +246,7 @@ async function route(
       if (!itself && (!may(entry, "sign-others-out") || !phoneMayEnd(context, entry, asked))) {
         throw new Refused("not-allowed");
       }
-      if (asked.kind === "all") store.signOutAccount(entry.accountId);
+      if (asked.kind === "all") store.signOutAccount(entry);
       else if (!store.signOut(entry.accountId, asked.entryId)) throw new Refused("not-found");
       context.relay.sweep();
       return answer(DONE);
@@ -260,6 +260,8 @@ async function route(
       const entry = signedBy();
       const refused = await circles.write(entry, read(decodeConnectCircleWrite, body));
       if (refused !== undefined) throw new Refused(refused);
+      // Putting a list back can unlink a provider, and with it end what signed in through it.
+      context.relay.sweep();
       return listFor(entry);
     }
 

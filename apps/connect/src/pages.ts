@@ -64,7 +64,8 @@ function message(title: string, body: string, options: PageOptions = {}): Respon
 function backButton(to: BackTo): string {
   const words = "Go back to Octant";
   if (to.kind === "app") {
-    return `<a id="back" class="button" href="${to.url.replace("&", "&amp;")}">${words}</a>`;
+    // The link holds the code, and somebody could be asked to copy it.
+    return `<a id="back" class="button" href="${to.url.replace("&", "&amp;")}">${words}</a><p>If someone sent you here, close this page and send its link to nobody.</p>`;
   }
   return `<form id="back" method="post" action="${to.action}"><input type="hidden" name="request" value="${to.requestId}"><input type="hidden" name="code" value="${to.code}"><button type="submit">${words}</button></form>`;
 }
@@ -101,9 +102,10 @@ function providerDone(returned: ProviderReturn): Response {
         `<p class="code">${returned.code.slice(0, 4)} ${returned.code.slice(4)}</p><p>It works once, in the app where you started. If someone sent you here, close this page and give the code to nobody.</p>`,
       );
     case "back":
+      // Nothing is linked before the app that asked comes back for it.
       return message(
-        returned.adds ? "That account is linked" : "You are signed in",
-        `<p>Go back to Octant.</p>${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
+        returned.adds ? "Almost done" : "You are signed in",
+        `<p>Go back to Octant${returned.adds ? " to finish" : ""}.</p>${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
         { back: returned.to.back },
       );
   }

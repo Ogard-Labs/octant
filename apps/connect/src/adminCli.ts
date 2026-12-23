@@ -53,7 +53,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     return restored.status === "refused"
       ? failed(restored.reason)
       : done(
-          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first.`,
+          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first. If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Octant Connect.`,
         );
   }
   let email: string;

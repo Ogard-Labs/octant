@@ -120,8 +120,9 @@ connect delete-account someone@example.com
 
 A code from `connect code` also shows Octant that it is really you. Octant asks
 for it, or for a passkey, before it starts your list of computers over while one
-of them is still signed in. A mailed code is not enough for that, since someone
-else may read your mail. Give the code to nobody.
+of them is still signed in, and before it puts an earlier list back. A mailed
+code is not enough for that, since someone else may read your mail. Give the
+code to nobody.
 
 Someone you add can publish pages under your domain, and Connect carries their
 connections. They see nothing of yours. You are the one answering for their
@@ -138,8 +139,11 @@ A backup holds email addresses, computer names and profiles.
 `connect restore <file>` puts it back without any app's key or anyone's passkey,
 so everyone signs in again and a device you signed out since stays out. Sign in
 on one of your own computers first: until one is signed in, someone who reads
-your mail could start your list over. Then add your passkeys again. After
-putting back a copy of the whole disk, run `connect sign-out-everyone` yourself.
+your mail could start your list over. Then add your passkeys again. A new
+server cannot know that someone signed out everywhere since the backup. Ask them
+to choose **Start over…** on one of their computers, in Settings › Octant
+Connect. After putting back a copy of the whole disk, run
+`connect sign-out-everyone` yourself.
 
 ## Without Docker
 

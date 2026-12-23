@@ -158,10 +158,19 @@ describe("what a mail says", () => {
     expect(mail.text).toContain("It is not the six digits a computer asks for.");
   });
 
-  test("sends whoever did not sign in to the computer that asks", () => {
+  test("tells whoever did not sign in how to end it, also when no computer asks", () => {
     const { text } = signedInMail({ ...about, platform: "macOS" });
     expect(text).toContain("It opens none of your computers until you accept it on one of them.");
-    expect(text).toContain("choose Not mine when a computer asks");
+    expect(text).toContain(
+      "choose Not mine if a computer asks, or sign it out in Octant under Settings › Octant Connect.",
+    );
+  });
+
+  test("says to remove a way in that was added, and only then", () => {
+    const says = (what: Parameters<typeof waysInMail>[0]["what"]) =>
+      waysInMail({ ...about, what }).text.includes("Remove it there, and sign out any computer");
+    expect([says("passkey-added"), says("provider-linked")]).toEqual([true, true]);
+    expect([says("passkey-removed"), says("provider-unlinked")]).toEqual([false, false]);
   });
 
   test("names the way in that changed and when, with no link to follow", () => {

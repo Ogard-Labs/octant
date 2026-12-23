@@ -24,6 +24,7 @@ import {
   connectComputerClaimText,
   connectJoinIsOpen,
   type ConnectListStanding,
+  connectListPutUpAgain,
   connectListStanding,
   connectMayStartOver,
   connectMemberLeft,
@@ -31,12 +32,19 @@ import {
   readConnectCircle,
   readConnectJoin,
 } from "@octant/domain/octant-connect-circle";
-import { connectProofIsTimely, connectRoleMay } from "@octant/domain/octant-connect-policy";
+import {
+  connectNameBeforeAccepted,
+  connectProofIsTimely,
+  connectRoleMay,
+} from "@octant/domain/octant-connect-policy";
 import { isP256PublicKey, keyFingerprint, sha256Hex, signatureHolds } from "./keys.ts";
-import type { Clock } from "./limits.ts";
-import type { ConnectStore, StoredEntry } from "./store.ts";
+import { type Clock, WindowCounter } from "./limits.ts";
+import type { WayInChange } from "./mail.ts";
+import { type ConnectStore, readStoredCircle, type StoredEntry } from "./store.ts";
 
 const JOINS_PER_ACCOUNT = 20;
+/** Every list stays until its account goes, so new ones without end would fill the disk. */
+const NEW_LISTS = { windowMs: 24 * 60 * 60 * 1000, limit: 10, capacity: 10_000 } as const;
 
 const crypto: ConnectCircleCrypto = {
   digest: (input) => ("text" in input ? sha256Hex(input.text) : keyFingerprint(input.key)),
@@ -56,7 +64,9 @@ export class Circles {
   readonly #clock: Clock;
   readonly #changed: (accountId: string) => void;
   readonly #proves: (entryId: string) => boolean;
-  readonly #passkeysRemoved: (email: string) => void;
+  readonly #tellWaysIn: (email: string, what: WayInChange) => void;
+  /** Counted apart for whoever proved to be the person, so somebody in their mail uses up nothing of theirs. */
+  readonly #newLists: WindowCounter;
   /** By the entry that asks, so each has one open. */
   readonly #joins = new Map<string, { readonly accountId: string; readonly join: ConnectJoin }>();
 
@@ -67,14 +77,15 @@ export class Circles {
     readonly changed: (accountId: string) => void;
     /** Whether a sign-in counts as the person themselves for now. */
     readonly proves: (entryId: string) => boolean;
-    /** Passkeys went with the computer that added them, so their person is told. */
-    readonly passkeysRemoved: (email: string) => void;
+    /** Mails the person that ways to sign in went, with a computer or as a list was put back. */
+    readonly tellWaysIn: (email: string, what: WayInChange) => void;
   }) {
     this.#store = options.store;
     this.#clock = options.clock;
     this.#changed = options.changed;
     this.#proves = options.proves;
-    this.#passkeysRemoved = options.passkeysRemoved;
+    this.#tellWaysIn = options.tellWaysIn;
+    this.#newLists = new WindowCounter({ clock: options.clock, ...NEW_LISTS });
   }
 
   /** How a sign-in stands to the list as it is stored now. */
@@ -147,7 +158,7 @@ export class Circles {
       return { status: "refused", kind: "bad-proof" };
     }
     const fingerprint = keyFingerprint(publicKey);
-    const entries = this.#store.circleNamed(circleId);
+    const entries = this.#store.circleNamed(circleId)?.entries ?? [];
     const seen = connectCircleUntil(entries, { publicKey, fingerprint });
     return seen === undefined
       ? { status: "refused", kind: "not-found" }
@@ -165,13 +176,31 @@ export class Circles {
     if (startOver ? write.after !== 0 : write.after !== held.length) {
       return startOver ? "invalid" : "circle-changed";
     }
-    const circle = await readConnectCircle([...(startOver ? [] : held), ...write.entries], crypto);
+    let circle = await readConnectCircle([...(startOver ? [] : held), ...write.entries], crypto);
     if (circle === undefined) return "invalid";
     const before = connectStoredMembers(held, keyFingerprint);
-    if (startOver) {
+    // Looked up after the last wait, so nothing signs everyone out in between.
+    const known = this.#store.circleNamed(circle.id);
+    // A computer that finds no list here puts its own up without asking to start over.
+    if (startOver || stored === undefined) {
       const own = asking.memberKey;
+      if (own === undefined) return "invalid";
+      const proven = this.#proves(asking.entryId);
+      if (known?.accountId === accountId) {
+        const list = connectListPutUpAgain({
+          last: readStoredCircle(known),
+          earlier: known.replacedAt !== undefined,
+          closed: known.closed,
+          put: circle,
+          own,
+          proven,
+        });
+        if (list === "ended") return "not-found";
+        if (list === "not-allowed") return list;
+        circle = list;
+      }
       // It has to be a computer on that list itself, so nobody puts up one it could not go on from.
-      if (own === undefined || !isComputerOf(circle, asking)) return "invalid";
+      if (!isComputerOf(circle, asking)) return "invalid";
       const may = connectMayStartOver({
         stored: stored === undefined ? undefined : { members: before, at: stored.updatedAt },
         own,
@@ -179,9 +208,14 @@ export class Circles {
         signedIn: new Set(
           this.#store.entries(accountId).flatMap(({ memberKey }) => memberKey ?? []),
         ),
-        proven: this.#proves(asking.entryId),
+        proven,
       });
       if (!may) return "not-allowed";
+      // The way back that takes the server itself is never used up by somebody else.
+      const isFree = proven && asking.signedInBy === "server";
+      if (known === undefined && !isFree) {
+        if (this.#newLists.take(`${accountId} ${String(proven)}`) > 0) return "too-many";
+      }
     }
     const written = this.#store.writeCircle(accountId, held, circle);
     if (written !== "written") return written === "changed" ? "circle-changed" : "not-allowed";
@@ -190,6 +224,7 @@ export class Circles {
       const isIn = circle.members.has(keyFingerprint(join.member.publicKey));
       if (isIn || startOver) this.#joins.delete(entryId);
     }
+    if (known?.replacedAt !== undefined) this.#removeWaysInSince(asking, known.replacedAt);
     if (!startOver) this.#removePasskeys(asking, before, circle);
     this.#changed(accountId);
     return undefined;
@@ -212,7 +247,19 @@ export class Circles {
         ? [key]
         : [],
     );
-    if (this.#store.removePasskeysAddedBy(accountId, takenOff) > 0) this.#passkeysRemoved(email);
+    if (this.#store.removePasskeysAddedBy(accountId, takenOff) > 0) {
+      this.#tellWaysIn(email, "passkey-removed");
+    }
+  }
+
+  /**
+   * Whoever had the other list in its place could add a way in of their own,
+   * and with a passkey count as the person later on.
+   */
+  #removeWaysInSince({ accountId, email }: StoredEntry, since: number): void {
+    const { passkeys, providers } = this.#store.removeWaysInSince(accountId, since);
+    if (passkeys > 0) this.#tellWaysIn(email, "passkey-removed");
+    if (providers > 0) this.#tellWaysIn(email, "provider-unlinked");
   }
 
   async step(asking: StoredEntry, step: ConnectJoinStep): Promise<Outcome> {
@@ -269,7 +316,7 @@ export class Circles {
       join: {
         joinId: randomUUID() as ConnectJoinId,
         entryId: entryId as ConnectEntryId,
-        name: asking.name,
+        name: connectNameBeforeAccepted(asking),
         platform: asking.platform,
         role: asking.role,
         member: step.member,

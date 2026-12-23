@@ -29,8 +29,10 @@ const refused = ({ kind }) =>
       );
 
 // Asked before the person presses anything, since a browser opens its prompt only from the press itself.
-let asked = await post("/sign-in/passkey/ask", { requestId });
-if (asked.status === "refused") refused(asked);
+let asked = await post("/sign-in/passkey/ask", { requestId }).catch(() => undefined);
+if (asked === undefined) {
+  show("Octant Connect did not answer", "Check your connection, then load this page again.");
+} else if (asked.status === "refused") refused(asked);
 else if (asked.does === "add") {
   const { name } = asked.options.user;
   show(
@@ -46,10 +48,18 @@ else if (asked.does === "add") {
   );
 }
 
-const failed = () =>
-  asked.does === "add"
-    ? show("That passkey was not added", "Try again, or go back to Octant.", "Try again")
-    : show("That passkey did not work", "Go back to Octant and use an email code.", "Try again");
+const failed = (error) => {
+  const [title, text] =
+    asked.does !== "add"
+      ? ["That passkey did not work", "Try again, or go back to Octant and sign in another way."]
+      : error?.name === "InvalidStateError"
+        ? [
+            "This device already has a passkey for this account",
+            "Go back to Octant, or try another place to save one.",
+          ]
+        : ["That passkey was not added", "Try again, or go back to Octant."];
+  show(title, text, "Try again");
+};
 
 const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
 
@@ -57,7 +67,12 @@ const make = (tag, properties) => Object.assign(document.createElement(tag), pro
 function backButton(back) {
   const textContent = "Go back to Octant";
   if (back.kind === "app") {
-    return make("a", { id: "back", className: "button", href: back.url, textContent });
+    // The link holds the code, and somebody could be asked to copy it.
+    const warning = "If someone sent you here, close this page and send its link to nobody.";
+    return [
+      make("a", { id: "back", className: "button", href: back.url, textContent }),
+      make("p", { textContent: warning }),
+    ];
   }
   const form = make("form", { id: "back", method: "post", action: back.action });
   form.append(
@@ -65,7 +80,7 @@ function backButton(back) {
     make("input", { type: "hidden", name: "code", value: back.code }),
     make("button", { type: "submit", textContent }),
   );
-  return form;
+  return [form];
 }
 
 go.onclick = async () => {
@@ -75,9 +90,12 @@ go.onclick = async () => {
     const credential = await (adds ? makePasskey : getPasskey)(asked.options);
     const done = await post("/sign-in/passkey/answer", { requestId, credential });
     if (done.status === "ok") {
-      show(adds ? "Passkey added" : "You are signed in", "Go back to Octant.");
-      go.replaceWith(backButton(done.back));
-      await import("./back.js");
+      // Nothing is added before the computer that asked comes back for it.
+      if (adds) show("Almost done", "Go back to Octant to finish.");
+      else show("You are signed in", "Go back to Octant.");
+      go.replaceWith(...backButton(done.back));
+      // It only presses the button, which stands when this cannot be loaded.
+      await import("./back.js").catch(() => undefined);
       return;
     }
     failed();
@@ -85,9 +103,9 @@ go.onclick = async () => {
     const again = await post("/sign-in/passkey/ask", { requestId });
     if (again.status === "refused") refused(again);
     else asked = again;
-  } catch {
+  } catch (error) {
     // The person closed the prompt, or the browser has no passkey for this address.
-    failed();
+    failed(error);
   } finally {
     go.disabled = false;
   }

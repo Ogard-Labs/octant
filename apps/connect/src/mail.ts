@@ -214,17 +214,22 @@ export function signedInMail(input: {
     text: [
       `An app on ${input.platform} signed in at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
       "",
-      "It opens none of your computers until you accept it on one of them. If this was not you, choose Not mine when a computer asks, and check who can read this mailbox.",
+      "It opens none of your computers until you accept it on one of them. If this was not you, choose Not mine if a computer asks, or sign it out in Octant under Settings › Octant Connect. Then check who can read this mailbox.",
       "",
     ].join("\r\n"),
   };
 }
 
+/** What was added stays until it is removed itself, so signing a computer out is not enough. */
+const AFTER_ADDING =
+  "open Settings › Octant Connect in Octant on a computer you trust. Remove it there, and sign out any computer you do not know.";
+const AFTER_REMOVING =
+  "look under Settings, Octant Connect, on a computer you trust, and sign out any you do not know.";
 const WAYS_IN = {
-  "passkey-added": "A passkey was added to your account",
-  "passkey-removed": "A passkey was removed from your account",
-  "provider-linked": "A sign-in provider was linked to your account",
-  "provider-unlinked": "A sign-in provider was unlinked from your account",
+  "passkey-added": ["A passkey was added to your account", AFTER_ADDING],
+  "passkey-removed": ["A passkey was removed from your account", AFTER_REMOVING],
+  "provider-linked": ["A sign-in provider was linked to your account", AFTER_ADDING],
+  "provider-unlinked": ["A sign-in provider was unlinked from your account", AFTER_REMOVING],
 } as const;
 export type WayInChange = keyof typeof WAYS_IN;
 
@@ -235,13 +240,14 @@ export function waysInMail(input: {
   readonly address: string;
   readonly at: number;
 }): Mail {
+  const [happened, advice] = WAYS_IN[input.what];
   return {
     to: input.to,
     subject: "A way to sign in to your Octant Connect changed",
     text: [
-      `${WAYS_IN[input.what]} at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
+      `${happened} at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
       "",
-      "It was done on one of the computers you have accepted. If it was not you, look under Settings, Octant Connect, on a computer you trust, and sign out any you do not know.",
+      `It was done on one of the computers you have accepted. If it was not you, ${advice}`,
       "",
     ].join("\r\n"),
   };

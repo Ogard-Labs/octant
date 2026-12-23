@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +20,7 @@ import {
   registration,
   signedList,
   TestAuthenticator,
+  TestBrowser,
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
@@ -41,6 +42,9 @@ let now = START;
 let mails: Mail[] = [];
 
 afterEach(() => {
+  browser?.close();
+  browser = undefined;
+  failing = undefined;
   service?.stop();
   service = undefined;
   if (folder !== "") rmSync(folder, { recursive: true, force: true });
@@ -220,6 +224,80 @@ async function begin(key: TestKey, back = LOOPBACK, role: ConnectRole = "device"
 async function use(authenticator: TestAuthenticator, requestId: string) {
   const { options } = await fromPage("ask", { requestId });
   return await fromPage("answer", { requestId, credential: authenticator.get(options) });
+}
+
+const buffer = (text: string) => Uint8Array.from(Buffer.from(text, "base64url")).buffer;
+const text = (data: Uint8Array) => Buffer.from(data).toString("base64url");
+
+/** What a page finds in its browser: buffers in, buffers out. */
+const credentialsOf = (authenticator: TestAuthenticator) => ({
+  create: async ({ publicKey }: any) => {
+    if (publicKey.excludeCredentials.some((held: any) => text(held.id) === authenticator.id)) {
+      throw new DOMException("It is here already.", "InvalidStateError");
+    }
+    const { algorithm, id, ...made } = authenticator.create({
+      challenge: text(publicKey.challenge),
+      rp: publicKey.rp,
+      user: { id: text(publicKey.user.id) },
+    });
+    return {
+      id,
+      response: {
+        clientDataJSON: buffer(made.clientDataJSON),
+        getAuthenticatorData: () => buffer(made.authenticatorData),
+        getPublicKey: () => buffer(made.publicKey),
+        getPublicKeyAlgorithm: () => algorithm,
+      },
+    };
+  },
+  get: async ({ publicKey }: any) => {
+    const { id, ...said } = authenticator.get({
+      challenge: text(publicKey.challenge),
+      rpId: publicKey.rpId,
+    });
+    const response = Object.fromEntries(
+      Object.entries(said).map(([name, value]) => [name, buffer(value)]),
+    );
+    return { id, response };
+  },
+});
+
+/** The connection is gone, or something in front of the service answers for it. */
+const FAILURES = {
+  offline: async (): Promise<Response> => {
+    throw new TypeError("Failed to fetch");
+  },
+  "a proxy answers": async () => new Response("<html>Bad gateway</html>", { status: 502 }),
+  "a proxy answers in JSON": async () => Response.json({ error: "bad gateway" }, { status: 502 }),
+} as const;
+/** What a page's own requests come to instead of reaching the service. */
+let failing: (() => Promise<Response>) | undefined;
+let browser: TestBrowser | undefined;
+let opened = 0;
+/** Opens a page of this service and runs its own script, against the service. */
+async function openPage(url: string, script: string, credentials: unknown, pages = "./page") {
+  const { address = "", listening = "" } = service ?? {};
+  const { fetch } = globalThis;
+  const page = url.replace(address, listening);
+  const html = await (await fetch(page)).text();
+  browser = new TestBrowser({
+    html,
+    url,
+    credentials,
+    fetch: async (path, init) => {
+      // The tests' own requests name the service in full.
+      if (path.startsWith("http")) return await fetch(path, init);
+      if (failing !== undefined) return await failing();
+      caller += 1;
+      const from = `10.1.${String((caller >> 8) & 255)}.${String(caller & 255)}`;
+      const headers = { ...init?.headers, origin: address, "x-forwarded-for": from };
+      return await fetch(`${listening}${path}`, { ...init, headers });
+    },
+  });
+  // Under a name of its own, since a script runs once for each.
+  opened += 1;
+  await import(`${pages}/${script}?opened=${String(opened)}`);
+  return browser;
 }
 
 const passkeysOf = async (key: TestKey) =>
@@ -420,38 +498,7 @@ describe("this service's own page", () => {
     const address = start();
     const studio = await studioIn();
     const authenticator = new TestAuthenticator(address);
-    const buffer = (text: string) => Uint8Array.from(Buffer.from(text, "base64url")).buffer;
-    const text = (data: Uint8Array) => Buffer.from(data).toString("base64url");
-    // As a browser answers: buffers in, buffers out.
-    const credentials = {
-      create: async ({ publicKey }: any) => {
-        expect(publicKey.excludeCredentials).toEqual([]);
-        const { algorithm, id, ...made } = authenticator.create({
-          challenge: text(publicKey.challenge),
-          rp: publicKey.rp,
-          user: { id: text(publicKey.user.id) },
-        });
-        return {
-          id,
-          response: {
-            clientDataJSON: buffer(made.clientDataJSON),
-            getAuthenticatorData: () => buffer(made.authenticatorData),
-            getPublicKey: () => buffer(made.publicKey),
-            getPublicKeyAlgorithm: () => algorithm,
-          },
-        };
-      },
-      get: async ({ publicKey }: any) => {
-        const { id, ...said } = authenticator.get({
-          challenge: text(publicKey.challenge),
-          rpId: publicKey.rpId,
-        });
-        const response = Object.fromEntries(
-          Object.entries(said).map(([name, value]) => [name, buffer(value)]),
-        );
-        return { id, response };
-      },
-    };
+    const credentials = credentialsOf(authenticator);
     const before = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     Object.defineProperty(globalThis, "navigator", { configurable: true, value: { credentials } });
     try {
@@ -469,6 +516,163 @@ describe("this service's own page", () => {
     } finally {
       if (before !== undefined) Object.defineProperty(globalThis, "navigator", before);
     }
+  });
+});
+
+describe("what its pages say", () => {
+  const PROMPT_CLOSED = {
+    get: async () => {
+      throw new DOMException("The prompt was closed.", "NotAllowedError");
+    },
+  };
+
+  test("adding is almost done until the computer comes back, and a second one here is told apart", async () => {
+    const address = start();
+    const studio = await studioIn();
+    const authenticator = new TestAuthenticator(address);
+    const open = async () => {
+      const add = { add: "passkey", back: LOOPBACK };
+      const { openUrl } = await ask("POST", "/v1/account/browser", add, studio.key);
+      return await openPage(openUrl, "passkey.js", credentialsOf(authenticator));
+    };
+    const page = await open();
+    expect(page.text).toContain("Add a passkey to Octant");
+    await page.at("go").onclick?.();
+    expect(page.text).toBe("Almost done\nGo back to Octant to finish.\nGo back to Octant");
+    expect(await passkeysOf(studio.key)).toEqual([]);
+    page.close();
+    expect((await finish(studio.key, await make(studio.key, authenticator))).status).toBe("done");
+    const again = await open();
+    await again.at("go").onclick?.();
+    expect(again.text).toBe(
+      "This device already has a passkey for this account\nGo back to Octant, or try another place to save one.\nTry again",
+    );
+    // The person chooses another place, with the same question still open.
+    Object.assign(navigator, { credentials: credentialsOf(new TestAuthenticator(address)) });
+    await again.at("go").onclick?.();
+    expect(again.text).toContain("Almost done");
+  });
+
+  test("one that did not work sends nobody to a mailed code, and the app's link comes with a warning", async () => {
+    const { authenticator } = await withPasskey();
+    const { openUrl, requestId } = await begin(testKey(), APP);
+    const page = await openPage(openUrl, "passkey.js", PROMPT_CLOSED);
+    await page.at("go").onclick?.();
+    expect(page.text).toBe(
+      "That passkey did not work\nTry again, or go back to Octant and sign in another way.\nTry again",
+    );
+    Object.assign(navigator, { credentials: credentialsOf(authenticator) });
+    await page.at("go").onclick?.();
+    expect(page.text).toBe(
+      "You are signed in\nGo back to Octant.\nGo back to Octant\nIf someone sent you here, close this page and send its link to nobody.",
+    );
+    expect(readConnectReturnLink(page.at("back").href)?.requestId).toBe(requestId as never);
+  });
+
+  test("a first question that gets no answer is said, not left as an empty page", async () => {
+    await withPasskey();
+    const { openUrl } = await begin(testKey());
+    failing = FAILURES.offline;
+    const page = await openPage(openUrl, "passkey.js", PROMPT_CLOSED);
+    expect(page.text).toBe(
+      "Octant Connect did not answer\nCheck your connection, then load this page again.",
+    );
+  });
+
+  test("one that worked is not called a failure when the way back cannot be loaded", async () => {
+    const { authenticator } = await withPasskey();
+    const { openUrl } = await begin(testKey());
+    const pages = join(folder, "page");
+    cpSync(join(import.meta.dirname, "page"), pages, {
+      recursive: true,
+      filter: (from) => !from.endsWith("back.js"),
+    });
+    const page = await openPage(openUrl, "passkey.js", credentialsOf(authenticator), pages);
+    await page.at("go").onclick?.();
+    expect(page.text).toBe("You are signed in\nGo back to Octant.\nGo back to Octant");
+  });
+
+  test("the account page says what signing out there leaves, and where to end that", async () => {
+    // The page signs its requests by the clock.
+    now = Date.now();
+    const { address, authenticator, studio } = await withPasskey();
+    await signIn("device", "Tablet");
+    const page = await openPage(`${address}/`, "page.js", credentialsOf(authenticator));
+    await page.at("passkey").onclick?.();
+    expect(page.text).toContain(`Signed in as ${ME}.`);
+    await page.at("Sign out Tablet").onclick?.();
+    expect(page.at("notice").textContent).toBe(
+      "Tablet is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Octant Connect.",
+    );
+    await page.at("all").onclick?.();
+    expect(page.at("notice").textContent).toBe(
+      "Everything is signed out here. Your computers may still accept your devices. To end that too, sign in to Octant on one of them and sign out everywhere there.",
+    );
+    expect((await ask("GET", "/v1/circle", undefined, studio.key)).kind).toBe("not-signed-in");
+  });
+
+  const NO_ANSWER = "Octant Connect did not answer. Check your connection, then try again.";
+  const parts = (page: TestBrowser) =>
+    ["ask", "numeric", "account", "again"].filter((id) => !page.at(id).hidden);
+
+  test.each(Object.entries(FAILURES))(
+    "the account page never stays empty or silent: %s",
+    async (_how, failure) => {
+      now = Date.now();
+      const { address, authenticator, studio } = await withPasskey();
+      failing = failure;
+      const first = await openPage(`${address}/`, "page.js", credentialsOf(authenticator));
+      expect([first.at("notice").textContent, parts(first)]).toEqual([NO_ANSWER, ["again"]]);
+      let loads = 0;
+      Object.assign(location, { reload: () => (loads += 1) });
+      first.at("again").onclick?.();
+      expect(loads).toBe(1);
+      first.close();
+
+      failing = undefined;
+      const page = await openPage(`${address}/`, "page.js", credentialsOf(authenticator));
+      const pressed = async (name: string) => {
+        page.at("notice").textContent = "";
+        await page.at(name).onclick?.();
+        return [page.at("notice").textContent, parts(page)];
+      };
+      failing = failure;
+      expect(await pressed("passkey")).toEqual([NO_ANSWER, ["ask"]]);
+      failing = undefined;
+      expect(await pressed("passkey")).toEqual(["", ["account"]]);
+      failing = failure;
+      expect(await pressed("Sign out Studio")).toEqual([NO_ANSWER, ["account"]]);
+      expect(await pressed("all")).toEqual([NO_ANSWER, ["account"]]);
+      expect((await ask("GET", "/v1/circle", undefined, studio.key)).status).toBe("ok");
+    },
+  );
+
+  test("what was signed out there is said, whatever becomes of the page's next question", async () => {
+    now = Date.now();
+    const { address, authenticator } = await withPasskey();
+    await signIn("device", "Tablet");
+    const page = await openPage(`${address}/`, "page.js", credentialsOf(authenticator));
+    await page.at("passkey").onclick?.();
+    const reach = globalThis.fetch;
+    /** The service does the first thing it is asked, and is not heard from after that. */
+    const press = async (name: string, isHeard = true) => {
+      failing = undefined;
+      const once = async (path: string, init?: RequestInit) => {
+        const answer = await reach(path, init);
+        failing = FAILURES.offline;
+        return isHeard ? answer : await failing();
+      };
+      Object.assign(globalThis, { fetch: once });
+      await page.at(name).onclick?.();
+      Object.assign(globalThis, { fetch: reach });
+      return page.at("notice").textContent;
+    };
+    expect(await press("Sign out Tablet", false)).toBe(NO_ANSWER);
+    expect(await press("Sign out Tablet")).toStartWith("Tablet is signed out here.");
+    expect(page.text).not.toContain("Tablet\n");
+    expect(await press("all")).toStartWith("Everything is signed out here.");
+    expect(parts(page)).toEqual(["ask"]);
+    expect(page.at("offered").hidden).toBe(false);
   });
 });
 
