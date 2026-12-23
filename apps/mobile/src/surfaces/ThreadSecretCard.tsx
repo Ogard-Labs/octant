@@ -180,7 +180,7 @@ function SecretCard(
   const { url } = card;
   return (
     <AskCard testID="mobile-thread-secret-card">
-      <AskCardHead kind="input" label={card.label} />
+      <AskCardHead kind="sign-in" label={card.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
       {card.purpose === "webhook-signing-secret" ? (
         // The host's words, not the agent's.
@@ -363,7 +363,7 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Readonly<
 }
 
 const styles = StyleSheet.create({
-  answered: { marginHorizontal: mobileSpacing.md, marginBottom: mobileSpacing.sm },
+  answered: { marginBottom: mobileSpacing.sm },
   choice: { minHeight: 44, justifyContent: "center" },
   field: { gap: mobileSpacing.xs },
   row: {

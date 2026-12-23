@@ -12,7 +12,9 @@ vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@expo/vector-icons", () => ({
+  Ionicons: (props: { readonly name: string }) => createElement("i", { "data-icon": props.name }),
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -130,6 +132,7 @@ describe("a secret's card on the phone", () => {
     const view = await show();
     expect(view.container.textContent).toContain("Deploy token");
     expect(view.container.textContent).toContain("Publish the preview build.");
+    expect(view.container.querySelector('[data-icon="key-outline"]')).not.toBeNull();
     expect(view.input()?.type).toBe("password");
     await view.type(" private value ");
     await view.press("This turn");
