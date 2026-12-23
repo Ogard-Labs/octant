@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
@@ -77,6 +78,7 @@ export interface MobileSessionContextValue {
         readonly scenarioId: MobileMockScenario["id"];
         readonly label: string;
         readonly offlineDemo: boolean;
+        readonly updateRequests?: MobileMockScenario["updateRequests"];
         /** Leaves the offline demo for the entry choice, as its banner's Leave demo does. */
         readonly leaveDemo?: () => void;
       };
@@ -495,12 +497,19 @@ function MockMobileSessionProvider(props: {
       scenarioId: props.scenario.id,
       label: props.scenario.label,
       offlineDemo: props.scenario.offlineDemo === true,
+      updateRequests: props.scenario.updateRequests,
       ...(props.onLeaveDemo === undefined ? {} : { leaveDemo: props.onLeaveDemo }),
     }),
-    [props.onLeaveDemo, props.scenario.id, props.scenario.label, props.scenario.offlineDemo],
+    [props.onLeaveDemo, props.scenario],
   );
   const mockRefreshHosts = useCallback(async () => undefined, []);
-  const mockResumeHost = useCallback(() => undefined, []);
+  const { connection } = props.scenario;
+  const health = useSyncExternalStore(
+    connection?.subscribe ?? subscribeToStaticMock,
+    connection?.health ?? (() => props.scenario.health),
+    () => props.scenario.health,
+  );
+  const mockResumeHost = useCallback((origin: string) => connection?.resume(origin), [connection]);
   const mockBridgeState = useMemo(() => bridge.getState(), [bridge]);
 
   const value = useMemo<MobileSessionContextValue>(
@@ -516,7 +525,7 @@ function MockMobileSessionProvider(props: {
       hosts: props.scenario.hosts,
       hostsLoaded: true,
       hostsError: undefined,
-      health: props.scenario.health,
+      health,
       transports: props.scenario.transports,
       transport,
       transportForHost,
@@ -540,7 +549,7 @@ function MockMobileSessionProvider(props: {
       mockRefreshHosts,
       mockResumeHost,
       placementHostId,
-      props.scenario.health,
+      health,
       props.scenario.hosts,
       props.scenario.transports,
       registry,
@@ -553,6 +562,10 @@ function MockMobileSessionProvider(props: {
   return (
     <MobileSessionContext.Provider value={value}>{props.children}</MobileSessionContext.Provider>
   );
+}
+
+function subscribeToStaticMock() {
+  return () => {};
 }
 
 export function MobileSessionProvider(props: {
