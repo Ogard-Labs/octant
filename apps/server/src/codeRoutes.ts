@@ -1,6 +1,7 @@
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
-import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
+import type { CheckWaitSession } from "./code/codeCheckWaits";
+import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
@@ -400,6 +401,10 @@ type BoardBranchRead<Query, Answer> = (
 ) => Promise<Answer>;
 
 export interface CodeRouteService {
+  readonly checkWaitSession?: (
+    windowId: WindowId,
+    device?: PullRequestPairedSession,
+  ) => CheckWaitSession | undefined;
   /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
   readonly startProjectThread?: CodeService["startProjectThread"];
   readonly settings: CodeService["settings"];
@@ -1078,10 +1083,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       return hubActRefusal(scope, projectId, action);
     };
 
-    const withCodeReadState = <T extends { readonly activity: ReadonlyArray<CodeThreadActivity> }>(
-      answer: T,
-    ): T => ({
-      ...answer,
+    const checkWaitSession = () =>
+      callerAuthority === "local-window" &&
+      !agentGrantSession &&
+      liveAdmissionCurrent() &&
+      admissionCurrent()
+        ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
+        : undefined;
+    const withCodeReadState = <T extends CodeNavigation>(answer: T): T => ({
+      ...(checkWaitSession()?.decorate(answer) ?? answer),
       activity: withReadStateForRequest(
         request,
         answer.activity,
@@ -1195,6 +1205,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const owner = callerAuthority === "local-window" && !agentGrantSession;
           const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
+          const checkWait = command?.kind === "snooze-code-thread-until-checks";
+          if (checkWait && !owner) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Only a person can snooze until checks finish.",
+              },
+              403,
+              origin,
+            );
+          }
           if (repositoryRequest && !owner) {
             return failureResponse(
               {
@@ -1519,13 +1540,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               await dependencies.service.execute(
                 authenticatedWindowId,
                 command,
-                repositoryRequest && principalAbortSignal !== undefined
+                (repositoryRequest || checkWait) && principalAbortSignal !== undefined
                   ? AbortSignal.any([request.signal, principalAbortSignal])
                   : request.signal,
                 {
                   actor: callerActor,
+                  ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
                   (repositoryRequest ||
+                    checkWait ||
                     command.kind === "create-code-thread" ||
                     command.kind === "prepare-code-project-checkout")
                     ? { ownerAdmissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }

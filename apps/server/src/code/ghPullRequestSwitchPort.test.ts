@@ -811,6 +811,63 @@ describe("forge switch port", () => {
     expect(observed.evidence?.workflowApprovals).toBeUndefined();
   });
 
+  it("uses a single head read for a snooze and refuses partial, stale or missing rollups", async () => {
+    const passed = { status: "COMPLETED", conclusion: "SUCCESS" };
+    const failed = { status: "COMPLETED", conclusion: "FAILURE" };
+    for (const [statusCheckRollup, expected] of [
+      [[failed, { status: "IN_PROGRESS" }], "pending"],
+      [[passed, { context: "deploy", state: "FAILURE" }], "failed"],
+      [[passed], "passed"],
+      [[], undefined],
+      [[passed, null], undefined],
+      [[passed, { ...passed, conclusion: "STALE" }], undefined],
+      [[{ ...passed, conclusion: "SKIPPED" }], undefined],
+      [Array.from({ length: 100 }, () => passed), undefined],
+    ] as const) {
+      const { port: forge, run } = port(() => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          ...openView({}),
+          url: "https://github.com/octant/octant/pull/12",
+          statusCheckRollup,
+        }),
+      }));
+      const result = await forge.observe(request, signal, {
+        failures: false,
+        activity: false,
+        checkSnooze: true,
+      });
+      expect(result.status).toBe("observed");
+      expect(result.status === "observed" && result.checkSnooze).toBe(expected);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0]?.[0].at(-1)).toContain("statusCheckRollup");
+    }
+  });
+
+  it("never accepts a check result on another host or request", async () => {
+    for (const url of [
+      undefined,
+      "https://other.example/octant/octant/pull/12",
+      "https://github.com/octant/octant/pull/42",
+    ]) {
+      const { port: forge } = port(() => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          ...openView({}),
+          url,
+          statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }],
+        }),
+      }));
+      expect(
+        await forge.observe(request, signal, {
+          failures: false,
+          activity: false,
+          checkSnooze: true,
+        }),
+      ).not.toHaveProperty("checkSnooze");
+    }
+  });
+
   it("keeps check waits pending if any rollup row is unreadable", async () => {
     for (const statusCheckRollup of [
       [null],

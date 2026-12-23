@@ -197,6 +197,19 @@
 
 ## Data lifecycle
 
+- **Code check snoozes.** The host writes an indefinite Code snooze and
+  `code.check-wait-recorded@1` in one journal transaction. The snooze's
+  optional `checkWaitGeneration` is a fresh identifier for that choice,
+  even for two choices at the same clock time. It selects the
+  `code-check-wait` aggregate. Its payload holds only generation, owning
+  thread, Project, forge, host, repository, request number, stable request
+  ID, head SHA and outcome. A confirmed result appends the outcome and
+  expires that same snooze together. The generation stays on the ended
+  snooze until it is cleared. A replacement drops the old pointer, so
+  replay can never reattach an earlier result. Purge removes all generations
+  by thread ID. No session, checks, logs or forge text are retained here.
+  Rebuilding the journal makes no network calls.
+
 - **Data lifecycle.** Reset, remove-all, delete-remote-host, and thread
   retention/purge operations are explicit, reported per scope, and never run
   implicitly. Removing a paired host or Project deletes what it owns and

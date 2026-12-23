@@ -256,6 +256,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     const labels = policies.some((rule) => rule?.requiredLabel !== undefined);
     let fields = reads.activity ? ACTIVITY_VIEW_FIELDS : VIEW_FIELDS;
     if (waitEvidence) fields += ",closedAt,mergedAt";
+    if (reads.checkSnooze && !reads.activity) fields += ",statusCheckRollup";
     if (babysitting) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
     if (labels) fields += ",labels";
     const viewArguments = [
@@ -355,8 +356,17 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       typeof pullRequest.url === "string"
         ? repositoryFromPullRequestUrl(pullRequest.url, host)
         : undefined;
+    const checkSnooze =
+      reads.checkSnooze &&
+      baseRepository !== undefined &&
+      typeof pullRequest.url === "string" &&
+      pullRequest.url.toLowerCase() ===
+        `https://${host}/${repository}/pull/${request.number}`.toLowerCase()
+        ? checkSnoozeRollup(pullRequest.statusCheckRollup)
+        : undefined;
     const base = {
       status: "observed" as const,
+      ...(checkSnooze && { checkSnooze }),
       state,
       ...(stateAt === undefined ? {} : { stateAt }),
       headSha,
@@ -1983,6 +1993,37 @@ function historyWindow(
     ids.add(node.id);
   }
   return { ids: [...ids], totalCount };
+}
+
+/** The list and watch tolerate missing rows. A snooze needs affirmative evidence.
+ * At the page bound gh cannot prove another pending check was not omitted. */
+function checkSnoozeRollup(rollup: unknown): "pending" | "passed" | "failed" | undefined {
+  if (!Array.isArray(rollup) || rollup.length === 0) return;
+  let failed = false;
+  let passed = false;
+  let incomplete = rollup.length >= 100;
+  for (const row of rollup) {
+    if (!isRecord(row)) {
+      incomplete = true;
+      continue;
+    }
+    if (row.__typename === "StatusContext" || typeof row.context === "string") {
+      if (row.state === "PENDING" || row.state === "EXPECTED") return "pending";
+      if (row.state === "SUCCESS") passed = true;
+      else if (row.state === "FAILURE" || row.state === "ERROR") failed = true;
+      else incomplete = true;
+      continue;
+    }
+    const conclusion =
+      typeof row.conclusion === "string" ? row.conclusion.toUpperCase() : undefined;
+    const result = classifyCheckRun(row.status, conclusion);
+    if (result === "pending") return "pending";
+    if (result === undefined || conclusion === "STALE" || conclusion === "CANCELLED")
+      incomplete = true;
+    else if (result === "failing") failed = true;
+    else if (conclusion === "SUCCESS") passed = true;
+  }
+  return incomplete ? undefined : failed ? "failed" : passed ? "passed" : undefined;
 }
 
 function pullRequestActivity(

@@ -1122,6 +1122,7 @@ export class CodeProjectPullRequestService {
   async authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestDetailQuery,
+    freshSignal?: AbortSignal,
   ): Promise<
     | {
         readonly status: "authorized";
@@ -1134,7 +1135,10 @@ export class CodeProjectPullRequestService {
     | { readonly status: "not-authorized" }
     | { readonly status: "disconnected" }
   > {
-    const projects = await this.#resolveProjects(windowId, { projectId: target.projectId });
+    const projects = await this.#resolveProjects(windowId, {
+      projectId: target.projectId,
+      ...(freshSignal && { freshRemotes: true, signal: freshSignal }),
+    });
     const authorized = this.#authorizedConnection(projects, target);
     if (authorized === undefined) return { status: "not-authorized" };
     if (this.connectionRevoked(this.repositoryHost(target.projectId))) {
@@ -2349,7 +2353,7 @@ export class CodeProjectPullRequestService {
           if (lookup === undefined) {
             lookup =
               options?.freshRemotes === true
-                ? this.#remotes.remotes(root)
+                ? this.#remotes.remotes(root, options.signal)
                 : this.#rememberedRemotes(root);
             remotesByRoot.set(root, lookup);
           }

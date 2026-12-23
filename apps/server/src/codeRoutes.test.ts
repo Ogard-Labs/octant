@@ -673,7 +673,7 @@ describe("Code routes", () => {
     expect(executeOperation).toHaveBeenCalledOnce();
   });
 
-  it("limits repository selection to the owner and keeps the paired device's request lifetime", async () => {
+  it("limits repository selection and check snoozes to the owner and keeps the paired device's request lifetime", async () => {
     const execute = vi.fn(async (..._args: Parameters<CodeRouteService["execute"]>) => ({
       kind: "thread-repositories",
     }));
@@ -743,8 +743,33 @@ describe("Code routes", () => {
         403,
       );
     }
+    const checkCommand = {
+      kind: "snooze-code-thread-until-checks",
+      target: {
+        projectId,
+        forge: "github",
+        host: "github.com",
+        repositoryOwner: "octant",
+        repositoryName: "app",
+        number: 1,
+        headSha: "a".repeat(40),
+      },
+    };
+    expect((await route(fromDevice("hub-roster", "full", undefined, checkCommand)))?.status).toBe(
+      403,
+    );
+    expect(
+      (await route(fromDevice("host-person", "read-only", undefined, checkCommand)))?.status,
+    ).toBe(403);
+    expect(
+      (await route(fromDevice("host-person", "full", AGENT_ACCESS_ORIGIN, checkCommand)))?.status,
+    ).toBe(403);
     expect(execute).not.toHaveBeenCalled();
     expect((await route(fromDevice("host-person", "full")))?.status).toBe(200);
+    expect((await route(fromDevice("host-person", "full", undefined, checkCommand)))?.status).toBe(
+      200,
+    );
+    expect(execute.mock.calls[1]?.[3]?.ownerAdmissionCurrent?.()).toBe(true);
     const invocation = execute.mock.calls[0];
     expect(invocation?.[3]?.actor).toMatchObject({ kind: "remote-device", deviceId });
     expect(invocation?.[3]?.ownerAdmissionCurrent?.()).toBe(true);

@@ -40,6 +40,16 @@ export function gitlabSwitchObservation(
         : mr.checks === "passing"
           ? "passed"
           : "none";
+  // An unavailable pipeline can carry a synthetic pending job. It proves no head.
+  const checkSnooze =
+    reads.checkSnooze &&
+    activity.checksComplete &&
+    jobs.length > 0 &&
+    !jobs.some((job) => job.required && job.state === "cancelled") &&
+    mr.checks !== undefined &&
+    checksState !== "none"
+      ? checksState
+      : undefined;
   const selected = jobs.filter((job) => job.required || reads.babysit?.checks === "all");
   const selectedPassed =
     activity.checksComplete &&
@@ -144,6 +154,7 @@ export function gitlabSwitchObservation(
     waitingOn: [],
     failures: failures.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES),
     activity: events,
+    ...(checkSnooze && { checkSnooze }),
     train: { queued: mr.queue?.kind === "merge-train", enqueues: activity.queueEnqueues ?? [] },
     ...(reads.babysit && { babysitReady: ready, ...(!ready && { babysitBlocker: blocker }) }),
   };

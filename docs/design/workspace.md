@@ -1146,8 +1146,11 @@ person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
 both in collapsed shelves below the Project groups and derives snooze
-visibility from the clock; no host timer wakes a snooze. The Work and Code
-boards leave out completed threads until they are reopened. A person sending a
+visibility from the clock. A timed snooze needs no host timer. For
+[Until checks finish](pull-requests.md#git-and-pull-requests), the host
+ends an indefinite Code snooze by setting its wake time to the time of the
+confirmed outcome. The Work and Code boards leave out completed threads
+until they are reopened. A person sending a
 thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.

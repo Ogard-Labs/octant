@@ -1,3 +1,5 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
 import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
@@ -4873,6 +4875,33 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // Merge when ready and Auto-fix reuse `pullRequestSwitchForge` created above.
     const pullRequestSwitchService = new CodeProjectPullRequestSwitchService({
+      ...(hostCodeService && {
+        checkWaitHost: {
+          journal: persistence.journal,
+          read: (id) => persistence.readCodeThread(id),
+          canRead: (windowId, thread) => {
+            const project = persistence.readProject(thread.projectId);
+            return (
+              !isRoutineHostScope(windowId) &&
+              !deps.isRestrictedDeviceScope(windowId) &&
+              enabledModes(
+                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+              ).includes("code") &&
+              project?.type === "code" &&
+              project.lifecycle === "active" &&
+              project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+              !threadMoveHeld(persistence.journal, thread.id) &&
+              (deps.isPairedDeviceScope(windowId)
+                ? codeProjectAccess.hasActiveCodeProject(thread.projectId)
+                : canAccessCodeProject(windowId, thread.projectId))
+            );
+          },
+          raisedHand: (thread) =>
+            !!thread.snooze &&
+            snoozeRaisedHand(thread.snooze, hostCodeService.threadActivity(thread.id)),
+          finish: (wait, outcome) => hostCodeService.finishCheckWait(wait, outcome),
+        },
+      }),
       localWindows: () => deps.windowAuthorityStore.listWindowIds(),
       onWaitResumed: () => machineChangeFeed.publish(["thread-follow-ups"]),
       limits: () => {
@@ -5220,6 +5249,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let checkingConflicts = false;
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
+      checkWaitSession: (windowId, device) =>
+        pullRequestSwitchService.checkWaits?.session(windowId, () =>
+          device
+            ? String(windowId) === device.deviceId &&
+              deps.isPairedDeviceSessionCurrent(device, device.sessionNow)
+            : deps.windowAuthorityStore.listWindowIds().includes(windowId),
+        ),
       previewBranches: (windowId, query, signal, admitted) =>
         previewBoardBranches(query, branchAccess(windowId, query.projectId, signal, admitted)),
       branchConflicts: async (windowId, query, signal, admitted) => {

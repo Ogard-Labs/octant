@@ -272,6 +272,27 @@ describe("CodeProjectPullRequestService", () => {
     expect(remoteLookup).toHaveBeenCalledTimes(4);
   });
 
+  it("rechecks a check snooze against the current remote even inside the board cache window", async () => {
+    let url = "https://github.com/octant/octant.git";
+    const { service, listActive } = serviceFixture({
+      remoteLookup: async () => [{ name: "origin", fetchUrl: url, pushUrl: url }],
+    });
+    const target = {
+      projectId: projectA,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+    };
+    expect(await service.authorizePullRequest(windowId, target)).toMatchObject({
+      status: "authorized",
+    });
+    url = "https://github.com/octant/other.git";
+    expect(
+      await service.authorizePullRequest(windowId, target, new AbortController().signal),
+    ).toMatchObject({ status: "not-authorized" });
+    expect(listActive).not.toHaveBeenCalled();
+  });
+
   it("shares an unreadable folder within one board read and picks up its pull requests on retry", async () => {
     const projects = Array.from({ length: 8 }, (_, index) =>
       codeProject({

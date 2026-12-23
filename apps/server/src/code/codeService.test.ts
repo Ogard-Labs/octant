@@ -1,3 +1,6 @@
+import { CodeCheckWaits } from "./codeCheckWaits";
+import type { PullRequestSwitchForge } from "./codeProjectPullRequestSwitchService";
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
 import { decodeCodeLineAttributionQuery } from "@octant/contracts/code-operations";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
@@ -11934,5 +11937,241 @@ describe("moving a Code thread to another account", () => {
       providerInstanceId: ids.provider,
       usageLimitHandoff: { last: { kind: "stopped", detail: "Personal is turned off." } },
     });
+  });
+});
+
+describe("a Code snooze until checks finish", () => {
+  const target = {
+    projectId: ids.project,
+    forge: "github",
+    host: "github.com",
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+    number: 12,
+    headSha: "a".repeat(40),
+  } as const;
+  const command = {
+    kind: "snooze-code-thread-until-checks",
+    threadId: ids.thread,
+    expectedVersion: 1,
+    target,
+  } as const;
+  const actor = decodeEventActor({ kind: "local-user", actorId: ids.window });
+  const signal = new AbortController().signal;
+  const pending = {
+    status: "observed",
+    state: "open",
+    pullRequestNodeId: "PR_12",
+    headSha: target.headSha,
+    headBranch: "branch",
+    baseBranch: "main",
+    autoMergeEnabled: false,
+    waitingOn: [],
+    failures: [],
+    checkSnooze: "pending",
+  } as const;
+
+  function open(path: string) {
+    const connection = openSqlite(path);
+    applyMigrations(connection, MIGRATIONS, () => now);
+    const registry = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: registry.events,
+      projections: registry.projections,
+      clock: () => now,
+    });
+    const fixture = serviceFixture({
+      project: approvalGatedProject,
+      uuid: randomUUID,
+      threads: [],
+    });
+    const { service } = fixture;
+    const read = (id: CodeThreadId) => readCodeThread(connection, id);
+    Object.assign(fixture.persistence, {
+      journal,
+      readCodeThread: read,
+      readCodeThreads: () => readCodeThreads(connection),
+      readListedCodeThreads: () => readListedCodeThreads(connection),
+    });
+    const observe = vi.fn<PullRequestSwitchForge["observe"]>(async () => pending);
+    const owner = vi.fn(() => true);
+    const waits = new CodeCheckWaits(
+      {
+        journal,
+        read,
+        canRead: () => true,
+        raisedHand: () => false,
+        finish: (wait, result) => service.finishCheckWait(wait, result),
+      },
+      {
+        authorizePullRequest: async () => ({
+          status: "authorized",
+          host: target.host,
+          linkedThreadIds: [ids.thread],
+        }),
+        connectionRevoked: () => false,
+        linkedPullRequests: async () => [],
+      },
+      { observe },
+      undefined,
+      randomUUID,
+    );
+    const session = waits.session(ids.window, owner);
+    const execute = (input: unknown) =>
+      service.execute(ids.window, input, signal, {
+        actor,
+        ownerAdmissionCurrent: owner,
+        checkWaits: session,
+      });
+    const navigation = async () =>
+      session.decorate(await service.navigation(ids.window)).runtime[0];
+    return {
+      service,
+      connection,
+      journal,
+      read,
+      waits,
+      observe,
+      owner,
+      execute,
+      navigation,
+      session,
+    };
+  }
+
+  it("rolls back both writes, replays offline, resumes with a person, and wakes exactly once", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-check-snooze-"));
+    const path = join(directory, "journal.sqlite3");
+    let host = open(path);
+    try {
+      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await expect(host.service.execute(ids.window, command)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      expect(host.observe).not.toHaveBeenCalled();
+      host.connection.exec(
+        "CREATE TRIGGER reject_update BEFORE INSERT ON event_journal WHEN NEW.event_name = 'code.thread-updated@1' BEGIN SELECT RAISE(ABORT, 'test rollback'); END;",
+      );
+      await expect(host.execute(command)).rejects.toThrow();
+      expect(
+        host.connection
+          .prepare("SELECT 1 FROM event_journal WHERE aggregate_type = 'code-check-wait'")
+          .all(),
+      ).toEqual([]);
+      expect(host.read(ids.thread)?.snooze).toBeUndefined();
+      host.connection.exec("DROP TRIGGER reject_update");
+      await expect(host.execute(command)).resolves.toMatchObject({
+        thread: { version: 2, snooze: { until: INDEFINITE_SNOOZE_UNTIL } },
+      });
+      const generation = host.read(ids.thread)?.snooze?.checkWaitGeneration;
+      expect(generation).toBeTruthy();
+      host.connection.close();
+      host = open(path);
+      expect(host.waits.reads()).toEqual([]);
+      host.owner.mockReturnValue(false);
+      expect(await host.navigation()).not.toHaveProperty("checkWait");
+      expect(host.waits.reads()).toEqual([]);
+      host.owner.mockReturnValue(true);
+      expect(await host.navigation()).toMatchObject({
+        checkWaitSupported: true,
+        checkWait: { target, outcome: "waiting" },
+      });
+      expect(host.observe).not.toHaveBeenCalled();
+      const [read] = host.waits.reads();
+      if (!read) throw new Error("Expected a resumed wait");
+      await read.deliver({ ...pending, checkSnooze: "passed" }, signal);
+      await read.deliver({ ...pending, checkSnooze: "failed" }, signal);
+      expect(host.read(ids.thread)).toMatchObject({
+        version: 3,
+        snooze: { until: now, checkWaitGeneration: generation },
+      });
+      expect(await host.navigation()).toMatchObject({ checkWait: { target, outcome: "passed" } });
+      expect(host.waits.pending).toBe(false);
+      expect(
+        host.connection
+          .prepare(
+            "SELECT actor_kind FROM event_journal WHERE aggregate_type = 'code-check-wait' ORDER BY global_sequence",
+          )
+          .all(),
+      ).toEqual([{ actor_kind: "local-user" }, { actor_kind: "system" }]);
+      await host.execute({ kind: "wake-code-thread", threadId: ids.thread, expectedVersion: 3 });
+      expect(await host.navigation()).not.toHaveProperty("checkWait");
+    } finally {
+      host.connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("prevents a caller from planting a wait on creation and fails closed when the forge rejects", async () => {
+    const host = open(":memory:");
+    try {
+      await expect(
+        host.execute({
+          kind: "create-code-thread",
+          thread: {
+            ...thread(),
+            snooze: { at: now, until: INDEFINITE_SNOOZE_UNTIL, checkWaitGeneration: randomUUID() },
+          },
+        }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      await host.execute({ kind: "create-code-thread", thread: thread() });
+      host.observe.mockRejectedValueOnce(new Error("unavailable"));
+      await expect(host.execute(command)).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(host.waits.pending).toBe(false);
+      expect(host.read(ids.thread)?.snooze).toBeUndefined();
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("honors manual Wake during a read and leaves a stale runtime snapshot without an outcome", async () => {
+    const host = open(":memory:");
+    try {
+      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute(command);
+      const oldNavigation = await host.service.navigation(ids.window);
+      const [read] = host.waits.reads();
+      if (!read) throw new Error("Expected an active wait");
+      expect(await read.authorize(signal)).toBe(true);
+      await host.execute({ kind: "wake-code-thread", threadId: ids.thread, expectedVersion: 2 });
+      await read.deliver({ ...pending, checkSnooze: "failed" }, signal);
+      expect(host.read(ids.thread)?.version).toBe(3);
+      expect(host.read(ids.thread)?.snooze).toBeUndefined();
+      expect(host.session.decorate(oldNavigation).runtime[0]).not.toHaveProperty("checkWait");
+      expect(await host.navigation()).not.toHaveProperty("checkWait");
+      expect(host.waits.pending).toBe(false);
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("discards in-flight results after a replacement, including two generations in one clock tick", async () => {
+    const host = open(":memory:");
+    try {
+      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute(command);
+      const [original] = host.waits.reads();
+      const first = host.read(ids.thread)?.snooze?.checkWaitGeneration;
+      const oldNavigation = await host.service.navigation(ids.window);
+      await host.execute({ ...command, expectedVersion: 2 });
+      expect(host.session.decorate(oldNavigation).runtime[0]).not.toHaveProperty("checkWait");
+      expect(host.read(ids.thread)?.snooze?.checkWaitGeneration).not.toBe(first);
+      await original?.deliver({ ...pending, checkSnooze: "failed" }, signal);
+      expect(await host.navigation()).toMatchObject({ checkWait: { outcome: "waiting" } });
+      const [next] = host.waits.reads();
+      await host.execute({
+        kind: "snooze-code-thread",
+        threadId: ids.thread,
+        expectedVersion: 3,
+        until: INDEFINITE_SNOOZE_UNTIL,
+      });
+      await next?.deliver({ ...pending, checkSnooze: "passed" }, signal);
+      expect(host.read(ids.thread)?.snooze).toEqual({ until: INDEFINITE_SNOOZE_UNTIL, at: now });
+      expect(await host.navigation()).not.toHaveProperty("checkWait");
+      expect(host.waits.reads()).toEqual([]);
+    } finally {
+      host.connection.close();
+    }
   });
 });

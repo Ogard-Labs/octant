@@ -10,8 +10,11 @@ import {
   decodeUtcTimestamp,
   decodeWindowId,
   type CodeProjectPullRequestMergeMethod,
+  type CodeProjectPullRequestForgeTarget,
 } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { CHECK_WAIT_EVENT, CHECK_WAIT_STREAM, type CheckWaitHost } from "./codeCheckWaits";
+import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
+import { decodeCodeThread, type CodeThread, decodeCodeThreadId } from "@octant/contracts/code";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { ScriptedTestHarness } from "../scriptedWorkflows/scriptedTestScript.test-support";
@@ -120,6 +123,7 @@ function observed(
 function fixture(
   options: {
     readonly journal?: Journal;
+    readonly checkWaitHost?: CheckWaitHost;
     readonly gitlab?: PullRequestSwitchGitlab;
     readonly authorizeGitlab?: PullRequestSwitchAuthority["authorizeGitlabSwitch"];
     readonly clock?: () => string;
@@ -129,7 +133,7 @@ function fixture(
     readonly authorize?: PullRequestSwitchAuthority["authorizePullRequest"];
     readonly limits?: () => PullRequestSwitchLimits;
     readonly localWindows?: () => ReadonlyArray<typeof windowId>;
-    readonly threadPullRequests?: ReadonlyArray<typeof target>;
+    readonly threadPullRequests?: ReadonlyArray<CodeProjectPullRequestForgeTarget>;
     readonly pullRequestLinks?: (journal: Journal) => PullRequestLinkOwner;
     readonly onWaitResumed?: () => void;
     readonly resolveRepositoryHost?: PullRequestSwitchAuthority["resolveRepositoryHost"];
@@ -191,6 +195,7 @@ function fixture(
   const create = () =>
     new CodeProjectPullRequestSwitchService({
       ...(pullRequestLinks && { pullRequestLinks }),
+      ...(options.checkWaitHost && { checkWaitHost: options.checkWaitHost }),
       ...(options.gitlab && { gitlab: options.gitlab }),
       ...(options.limits && { limits: options.limits }),
       ...(options.onWaitResumed && { onWaitResumed: options.onWaitResumed }),
@@ -2649,4 +2654,322 @@ describe("workflow observation demand", () => {
     expect(f.forge.observe).toHaveBeenCalledOnce();
     expect(onObservation).not.toHaveBeenCalled();
   });
+});
+
+describe("a person's check snooze on the shared observation pass", () => {
+  const headSha = "a".repeat(40);
+  const time = "2026-10-31T10:00:00.000Z";
+  const requestId = "1234";
+  const pending = observed({ headSha, pullRequestNodeId: requestId, checkSnooze: "pending" });
+  const passed = observed({ headSha, pullRequestNodeId: requestId, checkSnooze: "passed" });
+
+  function checks(forge: "github" | "gitlab" = "github") {
+    const journal = openJournal();
+    const host = forge === "gitlab" ? "gitlab.example" : "github.com";
+    const chosen = { ...target, host, forge, headSha };
+    const rows = new Map<string, CodeThread>();
+    const finish = vi.fn<CheckWaitHost["finish"]>();
+    const canRead = vi.fn(() => true);
+    const raisedHand = vi.fn(() => false);
+    const current = vi.fn(() => true);
+    const authorize = vi.fn<PullRequestSwitchAuthority["authorizePullRequest"]>(async () => ({
+      status: "authorized",
+      host,
+      linkedThreadIds: Array.from(rows.keys()),
+      pullRequestNodeId: requestId,
+    }));
+    const observeSwitch = vi.fn<NonNullable<PullRequestSwitchGitlab["observeSwitch"]>>(
+      async () => pending,
+    );
+    const f = fixture({
+      journal,
+      checkWaitHost: { journal, read: (id) => rows.get(id), canRead, raisedHand, finish },
+      threadPullRequests: [forge === "gitlab" ? { ...target, forge } : target],
+      authorize,
+      authorizeGitlab: authorize,
+      gitlab: {
+        observeSwitch,
+        setMergeWhenReady: async () => ({ status: "refused", reason: "not-authorized" }),
+      },
+    });
+    f.observe(pending);
+    const read = forge === "gitlab" ? observeSwitch : f.forge.observe;
+    const session = f.service.checkWaits?.session(windowId, current);
+    if (!session) throw new Error("Missing check wait service");
+    const makeThread = (id: typeof threadId) =>
+      decodeCodeThread({
+        id,
+        projectId: target.projectId,
+        bindingRevisionId: randomUUID(),
+        repositoryId: "repo_" + "a".repeat(64),
+        checkoutId: randomUUID(),
+        title: "Code",
+        lifecycle: "active",
+        providerInstanceId: randomUUID(),
+        modelId: "model",
+        executionPolicy: "approval-gated",
+        permissionPersistence: "current-session",
+        deliveryTarget: {
+          branchIntent: "feature/test",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "opened-pr",
+          confirmedAt: time,
+        },
+        version: 1,
+        createdAt: time,
+        updatedAt: time,
+      });
+    const enroll = async (id = threadId) => {
+      const thread = makeThread(id);
+      rows.set(id, thread);
+      const wait = await session.admit(thread, chosen, signal);
+      if (!wait) throw new Error("Expected a pending target");
+      journal.append({
+        aggregate: { aggregateType: CHECK_WAIT_STREAM, aggregateId: wait.generation },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: CHECK_WAIT_EVENT,
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor: { kind: "local-user", actorId: windowId },
+            occurredAt: time,
+            payload: wait,
+          },
+        ],
+      });
+      const asleep = decodeCodeThread({
+        ...thread,
+        snooze: { at: time, until: INDEFINITE_SNOOZE_UNTIL, checkWaitGeneration: wait.generation },
+      });
+      rows.set(id, asleep);
+      session.follow(wait);
+      return asleep;
+    };
+    return {
+      ...f,
+      chosen,
+      read,
+      rows,
+      finish,
+      canRead,
+      raisedHand,
+      current,
+      authorize,
+      session,
+      makeThread,
+      enroll,
+    };
+  }
+
+  for (const forge of ["github", "gitlab"] as const) {
+    it(
+      "shares one bounded " + forge + " read and wakes once per thread without dispatching",
+      async () => {
+        const f = checks(forge);
+        await f.enroll();
+        await f.enroll(bystanderThreadId);
+        f.read.mockClear();
+        f.read
+          .mockResolvedValueOnce({ status: "unavailable" })
+          .mockResolvedValueOnce(observed({ headSha, pullRequestNodeId: requestId }))
+          .mockResolvedValueOnce(
+            observed({ headSha, pullRequestNodeId: requestId, checkSnooze: "failed" }),
+          );
+        await f.service.tick(signal);
+        await f.service.tick(signal);
+        expect(f.finish).not.toHaveBeenCalled();
+        await f.service.tick(signal);
+        await f.service.tick(signal);
+        expect(f.finish).toHaveBeenCalledTimes(2);
+        expect(f.finish).toHaveBeenCalledWith(expect.objectContaining({ threadId }), "failed");
+        expect(f.read).toHaveBeenCalledTimes(3);
+        expect(f.read.mock.calls[0]?.[1]).not.toBe(signal);
+        expect(f.read.mock.calls[0]?.[2]).toEqual({
+          failures: false,
+          activity: false,
+          checkSnooze: true,
+        });
+        expect(f.service.watching).toBe(false);
+        expect(f.threads.startTurn).not.toHaveBeenCalled();
+        expect(f.forge.rerunCi).not.toHaveBeenCalled();
+        expect(f.forge.enableAutoMerge).not.toHaveBeenCalled();
+        expect(f.recorded("code.project-pull-request-watch-recorded@1")).toEqual([]);
+      },
+    );
+
+    it("keeps the wait through rejected " + forge + " reads or authorization", async () => {
+      const f = checks(forge);
+      await f.enroll();
+      f.authorize.mockRejectedValueOnce(new Error("request unavailable"));
+      f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(passed);
+      await f.service.tick(signal);
+      await f.service.tick(signal);
+      expect(f.finish).not.toHaveBeenCalled();
+      await f.service.tick(signal);
+      expect(f.finish).toHaveBeenCalledWith(expect.anything(), "passed");
+      expect(f.read).toHaveBeenCalledTimes(3);
+    });
+
+    it(
+      "refuses a changed or unlinked " +
+        forge +
+        " request and checks the same scope before delivery",
+      async () => {
+        const f = checks(forge);
+        const thread = f.makeThread(threadId);
+        f.rows.set(threadId, thread);
+        await expect(
+          f.session.admit(thread, { ...f.chosen, host: "other.example" }, signal),
+        ).resolves.toBeUndefined();
+        await expect(
+          f.session.admit(
+            thread,
+            {
+              ...f.chosen,
+              projectId: decodeCodeProjectPullRequestSwitchTarget({
+                ...target,
+                projectId: randomUUID(),
+              }).projectId,
+            },
+            signal,
+          ),
+        ).resolves.toBeUndefined();
+        expect(f.read).not.toHaveBeenCalled();
+        f.read.mockResolvedValueOnce(passed);
+        await expect(f.session.admit(thread, f.chosen, signal)).resolves.toBeUndefined();
+        await f.enroll();
+        f.read.mockImplementationOnce(async () => {
+          f.authorize.mockResolvedValue({
+            status: "authorized",
+            host: f.chosen.host,
+            linkedThreadIds: [],
+          });
+          return passed;
+        });
+        await f.service.tick(signal);
+        expect(f.finish).toHaveBeenCalledWith(expect.anything(), "link-lost");
+        expect(f.threads.startTurn).not.toHaveBeenCalled();
+      },
+    );
+  }
+
+  it("rotates the bounded batch across passes", async () => {
+    const f = checks();
+    const ids = Array.from({ length: 9 }, () => decodeCodeThreadId(randomUUID()));
+    for (const id of ids) await f.enroll(id);
+    f.read.mockClear();
+    await f.service.tick(signal);
+    expect(f.read).toHaveBeenCalledOnce();
+    f.read.mockResolvedValue(passed);
+    await f.service.tick(signal);
+    expect(f.finish).toHaveBeenCalledTimes(8);
+    expect(f.finish).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: ids.at(-1) }),
+      "passed",
+    );
+    await f.service.tick(signal);
+    expect(f.finish).toHaveBeenCalledTimes(9);
+  });
+
+  it.each(["wake", "replace", "settle", "revoke", "attention", "purge", "session"] as const)(
+    "drops a late success after %s",
+    async (change) => {
+      const f = checks();
+      const asleep = await f.enroll();
+      f.read.mockImplementationOnce(async () => {
+        switch (change) {
+          case "wake":
+            f.rows.set(threadId, f.makeThread(threadId));
+            break;
+          case "replace":
+            f.rows.set(
+              threadId,
+              decodeCodeThread({
+                ...asleep,
+                snooze: { ...asleep.snooze, checkWaitGeneration: randomUUID() },
+              }),
+            );
+            break;
+          case "settle":
+            f.rows.set(threadId, decodeCodeThread({ ...asleep, completedAt: time }));
+            break;
+          case "revoke":
+            f.canRead.mockReturnValue(false);
+            break;
+          case "session":
+            f.current.mockReturnValue(false);
+            break;
+          case "attention":
+            f.raisedHand.mockReturnValue(true);
+            break;
+          case "purge":
+            f.rows.delete(threadId);
+            break;
+        }
+        return passed;
+      });
+      await f.service.tick(signal);
+      await f.service.tick(signal);
+      expect(f.finish).not.toHaveBeenCalled();
+      expect(f.read).toHaveBeenCalledTimes(2);
+      expect(f.threads.startTurn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      "head-changed",
+      observed({ headSha: "b".repeat(40), pullRequestNodeId: requestId, checkSnooze: "passed" }),
+    ],
+    ["closed", observed({ headSha, pullRequestNodeId: requestId, state: "merged" })],
+    ["link-lost", observed({ headSha, pullRequestNodeId: "4321", checkSnooze: "passed" })],
+    ["passed", passed],
+  ] as const)(
+    "reports %s without turning a missing observation into success",
+    async (outcome, answer) => {
+      const f = checks();
+      await f.enroll();
+      f.read
+        .mockResolvedValueOnce({ status: "unavailable", waitRefusal: "unauthenticated" })
+        .mockResolvedValueOnce(answer);
+      await f.service.tick(signal);
+      expect(f.finish).not.toHaveBeenCalled();
+      await f.service.tick(signal);
+      expect(f.finish).toHaveBeenCalledWith(expect.anything(), outcome);
+      expect(f.threads.startTurn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["github", "gitlab"] as const)(
+    "shares the %s watch read without altering enrollment or spending an agent wake",
+    async (forge) => {
+      const f = checks(forge);
+      await f.enroll();
+      const activity = {
+        checks: "passed",
+        failedChecks: [],
+        conflicting: false,
+        reviews: [],
+        comments: [],
+      } as const;
+      f.read.mockResolvedValue(
+        observed({ headSha, pullRequestNodeId: requestId, activity, checkSnooze: "passed" }),
+      );
+      expect(
+        await f.service.watch({ windowId, threadId, providerInstanceId: randomUUID(), signal }),
+      ).toMatchObject({ status: "watching" });
+      f.read.mockClear();
+      await f.service.tick(signal);
+      expect(f.read).toHaveBeenCalledTimes(1);
+      expect(f.finish).toHaveBeenCalledWith(expect.anything(), "passed");
+      expect(f.threads.startTurn).not.toHaveBeenCalled();
+      expect(f.service.watching).toBe(true);
+      expect(f.read.mock.calls[0]?.[2]).toMatchObject({ activity: true, checkSnooze: true });
+      expect(f.service.threadWaits(threadId)).toEqual([expect.objectContaining({ kind: "watch" })]);
+    },
+  );
 });
