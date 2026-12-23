@@ -582,8 +582,8 @@ function AccessFields({
             }
           />
           <span className="connections-map__node-meta">
-            Choose a directly paired phone with Full access. Open Home on that phone to approve
-            incoming threads.
+            Choose a directly paired phone with Full access. Open Threads on that phone, or Overview
+            on an iPad, to approve incoming threads.
           </span>
         </div>
       )}

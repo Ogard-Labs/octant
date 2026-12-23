@@ -94,6 +94,29 @@ describe("the phone's Browser approval", () => {
     expect(labels(tool)).toEqual(["Cancel", "Call once"]);
   });
 
+  it("asks to fill a secret by its label, as the desktop does, and never as a request to open the site", () => {
+    const fill = approval({
+      secretInput: { label: "Vendor password" },
+      profile: { kind: "personal" },
+    });
+    const view = browserApprovalView(fill, { actsAsHostPerson: true });
+    expect(view).toMatchObject({
+      kind: "secret",
+      label: "Browser secret",
+      summary: "Let the agent fill “Vendor password” on https://example.com once?",
+      detail:
+        "Octant types the secret directly into the page field. The agent never sees the value, and this answer covers this field once",
+      profile: "Personal",
+    });
+    expect(view.answers).toEqual([
+      { id: "deny", label: "Cancel", decision: { decision: "denied" } },
+      { id: "once", label: "Fill secret", decision: { decision: "approved" } },
+    ]);
+    expect(browserApprovalNote("settled-elsewhere", view)).toBe(
+      "The agent's request to fill a secret on https://example.com had already been answered or ended, so nothing was typed.",
+    );
+  });
+
   it("says plainly when another client settled it first or the host refused", () => {
     const view = { kind: "upload", site: "https://example.com" } as const;
     expect(browserApprovalNote("accepted", view)).toBeUndefined();

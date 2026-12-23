@@ -391,7 +391,7 @@ function ConfirmMove({
         <span>
           {ask
             ? "This computer requires phone confirmation. Asking sends the thread title for review."
-            : "Open Home on the selected phone and approve this thread within five minutes. Then confirm the move here."}
+            : "Open Threads on the selected phone, or Overview on an iPad, and approve this thread within five minutes. Then confirm the move here."}
         </span>
       ) : null}
       {summary ? (

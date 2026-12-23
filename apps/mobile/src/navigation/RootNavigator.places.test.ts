@@ -3,6 +3,7 @@ import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { SHELL_SETTINGS_PATH } from "@octant/contracts";
+import { MOVE_PHONE_PATH } from "@octant/contracts/thread-move-requests";
 import type {
   MobileInboxRow,
   MobileRemoteTransport,
@@ -1238,6 +1239,46 @@ describe("the phone's navigation", () => {
       await resize(width);
     }
   });
+
+  // A phone opens on its list; a foldable opened and an iPad open on the overview.
+  it.each([
+    [390, "mobile-threads"],
+    [669, "mobile-stage-overview"],
+    [1024, "mobile-stage-overview"],
+  ])(
+    "shows a thread waiting to move to a computer once, where a %ipx screen opens",
+    async (size, place) => {
+      const width = document.documentElement.clientWidth;
+      const card = {
+        requestId: "33333333-3333-4333-8333-333333333333",
+        source: "Studio",
+        destination: "Laptop",
+        threadId: "44444444-4444-4444-8444-444444444444",
+        mode: "work",
+        title: "Quarterly report",
+        expiresAt: "2026-12-17T10:05:00.000Z",
+      };
+      context.session = {
+        ...session,
+        transports: [
+          transport(studio),
+          {
+            hostId: laptop,
+            authenticatedFetch: async ({ path }: { readonly path: string }) =>
+              Response.json(path === MOVE_PHONE_PATH ? [card] : {}),
+          },
+        ],
+      };
+      await resize(size);
+      try {
+        await render();
+        expect(seen(place)?.textContent).toContain("Quarterly report");
+        expect(container.querySelectorAll('[aria-label="Approve move"]')).toHaveLength(1);
+      } finally {
+        await resize(width);
+      }
+    },
+  );
 
   it("opens New thread as a page from every place, and Back returns to the place", async () => {
     await render();
