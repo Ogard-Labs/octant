@@ -4624,6 +4624,96 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     },
   );
 
+  it("previews an older editable deck by keyboard and blocks a mixed deck without sending it", async () => {
+    const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+    const schemaVersion = CANVAS_SCHEMA_VERSION;
+    const definition = decodeCanvasDefinition({
+      ...canvasFixture,
+      blocks: [
+        { schemaVersion, kind: "rich-text", blockId: "intro", text: "First slide" },
+        { schemaVersion, kind: "metric", blockId: "ratio", label: "Volume", value: 45 },
+        { schemaVersion, kind: "rich-text", blockId: "end", text: "Last slide" },
+        { schemaVersion, kind: "progress", blockId: "progress", label: "Tracker", value: 0.2 },
+        {
+          schemaVersion,
+          kind: "deck",
+          blockId: "mixed",
+          title: "Report",
+          slides: [
+            { slideId: "a", blockId: "end" },
+            { slideId: "b", blockId: "progress" },
+          ],
+        },
+        {
+          schemaVersion,
+          kind: "deck",
+          blockId: "review",
+          title: "Report",
+          slides: [
+            { slideId: "c", blockId: "intro", title: "Highlights", notes: "My own notes" },
+            { slideId: "d", blockId: "ratio", takeaway: "/private/details.txt" },
+          ],
+        },
+      ],
+    });
+    const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
+      kind: "refused",
+      code: "unauthorized",
+      message: "Access changed.",
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
+        selected === older
+          ? {
+              ...readyVersion,
+              version: { ...readyVersion.version, versionId: older, sequence: 1, definition },
+            }
+          : readyVersion,
+      ),
+      htmlFile,
+      prepareExport: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
+    const user = userEvent.setup();
+    await openCanvasTool("Save as PowerPoint (.pptx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
+    expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
+    const picker = dialog.getByRole("combobox", { name: "Deck" });
+    expect(picker).toHaveTextContent("1. Report");
+    const download = dialog.getByRole("button", { name: "Download PPTX" });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription(/Slide 2.*PDF/);
+    await waitFor(() => expect(picker).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "2. Report" });
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(picker).toHaveFocus());
+    const preview = dialog.getByRole("region", { name: "PowerPoint preview" });
+    expect(preview).toHaveTextContent("Highlights");
+    expect(preview).toHaveTextContent("First slide");
+    expect(preview).toHaveTextContent("45");
+    expect(preview).toHaveTextContent("[redacted]");
+    expect(preview).not.toHaveTextContent(/private|My own notes|Last slide/);
+    expect(htmlFile).not.toHaveBeenCalled();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(download).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId: quarterlyCanvasId,
+      versionId: older,
+      form: "pptx",
+      pptx: { blockId: "review" },
+    });
+    expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+      "Access changed.",
+    );
+    expect(client.prepareExport).not.toHaveBeenCalled();
+  });
+
   function historicalSpreadsheetDownload(format: "csv" | "xlsx") {
     const excel = format === "xlsx";
     const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");

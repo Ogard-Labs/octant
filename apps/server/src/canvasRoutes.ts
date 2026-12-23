@@ -4181,7 +4181,12 @@ async function renderCanvasHtmlFileForReader(
       base64: Buffer.from(drawn.bytes).toString("base64"),
     };
   }
-  if (input.form === "docx" || input.form === "xlsx" || input.form === "csv") {
+  if (
+    input.form === "docx" ||
+    input.form === "pptx" ||
+    input.form === "xlsx" ||
+    input.form === "csv"
+  ) {
     if (read.version.canvasId !== input.canvasId || read.version.versionId !== input.versionId) {
       return {
         kind: "refused",
