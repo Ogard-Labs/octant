@@ -250,7 +250,7 @@ describe("DraftThreadWorkspace", () => {
         await user.click(screen.getByRole("button", { name: "Create thread" }));
         expect(onCreateThread).toHaveBeenCalledOnce();
         expect(onCreateThread.mock.calls[0]?.[0]).toBe("Use @Com");
-        expect(onCreateThread.mock.calls[0]?.[7]).toBeUndefined();
+        expect(onCreateThread.mock.calls[0]?.[6]).toBeUndefined();
       } finally {
         if (descriptor === undefined) Reflect.deleteProperty(window, "octantHost");
         else Object.defineProperty(window, "octantHost", descriptor);
@@ -929,8 +929,8 @@ describe("DraftThreadWorkspace", () => {
     expect(onCreateThread).toHaveBeenCalledOnce();
     const forwarded = onCreateThread.mock.calls[0];
     expect(forwarded?.[0]).toBe("Plan this change");
-    expect(forwarded?.[9]).toBe("plan");
-    expect(forwarded?.[10]).toBe("current-session");
+    expect(forwarded?.[8]).toBe("plan");
+    expect(forwarded?.[9]).toBe("current-session");
   });
 
   it.each(["chat", "code", "work"] as const)(
@@ -1501,13 +1501,7 @@ describe("DraftThreadWorkspace", () => {
       "Prepare notes for Monday",
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateThread).toHaveBeenCalledWith(
-      "Prepare notes for Monday",
-      undefined,
-      undefined,
-      [],
-      [],
-    );
+    expect(onCreateThread).toHaveBeenCalledWith("Prepare notes for Monday", undefined, [], []);
   });
 
   /**
@@ -1616,7 +1610,7 @@ describe("DraftThreadWorkspace", () => {
     );
   });
 
-  it("uses a connected GitHub Project identity for the first Code delivery target", async () => {
+  it("uses a connected GitHub Project identity for the first Code thread", async () => {
     const user = userEvent.setup();
     const onCreateCodeThread = vi.fn();
     const connectedProjects = projects.map((candidate) =>
@@ -1844,7 +1838,7 @@ describe("DraftThreadWorkspace", () => {
     await user.type(screen.getByLabelText("Subfolder within working folder"), "資料 folder");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread.mock.calls[0]?.[0]).toBe("Draft brief");
-    expect(onCreateThread.mock.calls[0]?.[13]).toEqual({
+    expect(onCreateThread.mock.calls[0]?.[12]).toEqual({
       workingFolderId: extra,
       workingDirectory: "資料 folder",
     });
@@ -1866,7 +1860,7 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("option", { name: /Knowledge/ }));
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
-    expect(onCreateThread).toHaveBeenCalledWith("Draft brief", workProjectId, undefined, [], []);
+    expect(onCreateThread).toHaveBeenCalledWith("Draft brief", workProjectId, [], []);
   });
 
   it("returns from authenticated-web Add folder to the unchanged Code draft and settings", async () => {
@@ -2230,7 +2224,6 @@ describe("DraftThreadWorkspace", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       { id: "11111111-1111-4111-8111-111111111111" },
     );
   });
@@ -2261,7 +2254,6 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenCalledWith(
       "Start from Linear",
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -2313,7 +2305,6 @@ describe("DraftThreadWorkspace", () => {
       expect(onCreateThread).toHaveBeenCalledWith(
         "Continue where this session left off.",
         workProjectId,
-        undefined,
         [],
         [],
         undefined,
@@ -2388,7 +2379,6 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenCalledWith(
       "Keep the issue",
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -2468,7 +2458,7 @@ describe("Chat draft reasoning", () => {
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateThread.mock.calls[0]?.[11]).toEqual({ effort: "high" });
+    expect(onCreateThread.mock.calls[0]?.[10]).toEqual({ effort: "high" });
 
     onCreateThread.mockClear();
     rerender(
@@ -2523,7 +2513,7 @@ describe("Chat draft reasoning", () => {
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
     expect(onCreateThread.mock.calls[0]?.[0]).toBe("First chat question");
     expect(onCreateThread.mock.calls[0]?.[1]).toBe(chatProjectId);
-    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(onCreateThread.mock.calls[0]?.[13]).toMatchObject({ report: expect.any(Function) });
     expect(prompt).toHaveValue("");
     expect(screen.getByRole("button", { name: "Project: Audit Chat" })).toBeVisible();
     expect(await screen.findByText(/started\./)).toBeInTheDocument();
@@ -2572,14 +2562,14 @@ describe("Chat draft reasoning", () => {
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
     expect(onCreateThread.mock.calls[0]?.[0]).toBe("Work on ENG-42");
     expect(onCreateThread.mock.calls[0]?.[1]).toBe(workProjectId);
-    expect(onCreateThread.mock.calls[0]?.[6]).toEqual({ id: "lin-1" });
-    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(onCreateThread.mock.calls[0]?.[5]).toEqual({ id: "lin-1" });
+    expect(onCreateThread.mock.calls[0]?.[13]).toMatchObject({ report: expect.any(Function) });
     expect(prompt).toHaveValue("");
 
     await user.type(prompt, "Unrelated work task");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
-    expect(onCreateThread.mock.calls[1]?.[6]).toBeUndefined();
-    expect(onCreateThread.mock.calls[1]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(onCreateThread.mock.calls[1]?.[5]).toBeUndefined();
+    expect(onCreateThread.mock.calls[1]?.[13]).toMatchObject({ report: expect.any(Function) });
   });
 });

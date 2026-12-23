@@ -39,7 +39,7 @@ const MAX_TOOL_INPUT_BYTES = 16 * 1024;
 export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
   name: REPORT_FINISHED_TOOL_NAME,
   description:
-    "Octant runs checks and goal commands. All must pass. Include endToEnd for code changes. For UI, exercise the flow and take a screenshot. Reproduce bugs before fixing when possible. Never marks Done.",
+    "Octant runs checks and goal commands. All must pass. Include endToEnd for code changes. For UI, exercise the flow and take a screenshot. Reproduce bugs before fixing when possible. Leaves the thread open.",
   inputSchema: {
     type: "object",
     properties: {
@@ -546,7 +546,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           claimedCount: projected.claimedCount,
           unavailableCount: projected.unavailableCount,
           diff: projected.receipt.diff,
-          note: "Finished receipt recorded with host proof. Only the person or a met Code delivery target marks a thread Done.",
+          note: "Checks recorded. The thread stays open for review.",
         },
       };
     },

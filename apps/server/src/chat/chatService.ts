@@ -318,13 +318,14 @@ import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readAggregateVersion,
   readChatAttempt,
+  readChatBootstrapThreads,
   readChatThreadIdsWithRunningAttempts,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
 } from "../persistence/chatProjection";
 import { readUsageResumeState } from "../persistence/usageResumeProjection";
-import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { carryModelContextWindowFacts } from "../providers/modelContextWindowFacts";
 import {
   modelEvidenceFromObservedState,
@@ -356,7 +357,7 @@ import type {
 } from "../harness/nativeHarnessTurnObserver";
 import { restartContinuationId } from "../harness/restartContinuation";
 import type { RestartContinuationReadiness } from "../harness/threadRestartContinuation";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
@@ -1077,8 +1078,6 @@ export interface ChatServiceOptions {
     ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -1937,10 +1936,7 @@ export class ChatService {
     return {
       settings,
       webSearchReady: this.#webSearchReady(settings.searxngBaseUrl),
-      threads: this.#persistence
-        .readChatThreads()
-        .filter((thread) => thread.lifecycle === "active" && !hidden.has(String(thread.id)))
-        .map((thread) => this.#withAggregateHeadVersion(thread)),
+      threads: readChatBootstrapThreads(this.#persistence.connection, [...hidden]),
     };
   }
 
@@ -3218,7 +3214,7 @@ export class ChatService {
   /**
    * Refuses a turn no person sent on a thread whose provider's personal
    * sign-in does not cover it. The host's own sends (a restart continuation,
-   * a usage-limit retry, a routine, a benchmark, a child's result) carry no
+   * a usage-limit retry, a routine, a child's result) carry no
    * window or the host's scope, and another thread's message carries a
    * coordination depth; a person's send carries their window and neither.
    */
@@ -3383,11 +3379,12 @@ export class ChatService {
           message: "Configure a default Chat provider and model before enabling research.",
         });
       }
+      const webSearchReady = this.#webSearchReady(searxngBaseUrl);
       if (command.defaultResearchEnabled && selectedProbe !== undefined) {
         const route = this.#researchRouter.resolve({
           researchEnabled: true,
           routing: command.defaultResearchRouting,
-          webSearchReady: this.#webSearchReady(searxngBaseUrl),
+          webSearchReady,
           appManagedTools:
             selectedModelId !== undefined
               ? this.#effectiveAppManagedTools(selectedProbe, selectedModelId)
@@ -3466,7 +3463,7 @@ export class ChatService {
           ),
         ],
       });
-      return { kind: "settings-updated", settings };
+      return { kind: "settings-updated", settings, webSearchReady };
     }
 
     // A pin is admitted as Archive is: it adds no refusal of its own, so an
@@ -9205,13 +9202,7 @@ export class ChatService {
                 })),
               ],
               onTurnEnded: (ended) => {
-                endedTurn = withPromptDigest(
-                  ended,
-                  this.#nativeHarness?.promptDigest,
-                  input.prompt,
-                  // A branch carries earlier turns, so its own first turn is not sequence 1.
-                  { firstTurn: input.turn.sequence === 1 },
-                );
+                endedTurn = ended;
               },
               ...(this.#liveTurns === undefined
                 ? {}

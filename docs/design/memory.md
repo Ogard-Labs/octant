@@ -483,8 +483,7 @@ default and can be shared among the person's own computers.
     block and `octant_past_threads` under the thread's own participation rules
     (memory on, Project not kept out, thread not Leave no trace). A device known
     only through a hub's roster or paired below Full (and any subagent it spawns), a peer-delegated
-    Work turn (and any subagent it spawns), and a turn with no scope (such as a
-    benchmark runner's Chat turn) get neither.
+    Work turn (and any subagent it spawns), and a turn with no scope get neither.
   - A routine's run or another turn the host starts as itself (a delivered child
     result, a turn resumed after a usage limit, a goal round): gets the block
     and `octant_past_threads` under the thread's own participation rules, so a

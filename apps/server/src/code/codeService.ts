@@ -220,7 +220,7 @@ import {
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
-import { evaluateCodeDeliveryOutcomeProposal } from "@octant/domain/delivery-target-policy";
+
 import {
   completedThreadArchiveDue,
   inactiveSettleDue,
@@ -238,7 +238,6 @@ import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-pr
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
-import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import {
   ConcurrencyConflict,
   JournalWriteFailed,
@@ -434,13 +433,6 @@ function windowsTerminalShellSetting(shell: WindowsTerminalShell | undefined): {
   readonly windowsTerminalShell?: WindowsTerminalShell;
 } {
   return shell === undefined || shell === "powershell" ? {} : { windowsTerminalShell: shell };
-}
-
-function stripProposedOutcome(
-  deliveryTarget: CodeThread["deliveryTarget"],
-): Omit<CodeThread["deliveryTarget"], "proposedOutcome"> {
-  const { proposedOutcome: _resolved, ...rest } = deliveryTarget;
-  return rest;
 }
 
 /**
@@ -4674,7 +4666,7 @@ export class CodeService {
         return { kind: "thread-created", thread };
       }
 
-      // Done by hand is a person's override of the delivery target. A
+      // Only a person can restore a legacy mark. A
       // routine, a planner tool, or a child-run delivery acts as the host,
       // never as the person.
       if (command.kind === "mark-code-thread-done" && isRoutineHostScope(authenticatedWindowId)) {
@@ -4735,8 +4727,6 @@ export class CodeService {
         current.coordinator === true &&
         projectConversationId(this.#persistence.journal, current.projectId) === current.id &&
         [
-          "propose-code-delivery-outcome",
-          "confirm-code-delivery-outcome",
           "mark-code-thread-done",
           "change-code-thread-lifecycle",
           "complete-code-thread",
@@ -5212,21 +5202,6 @@ export class CodeService {
           "An archived Code thread cannot change how it delivers documents.",
         );
       }
-      if (command.kind === "propose-code-delivery-outcome") {
-        // An agent proposal is advisory: it records a pending proposal but must
-        // never redefine or lower the confirmed outcome. A no-op proposal has
-        // nothing to confirm and is rejected.
-        const proposal = evaluateCodeDeliveryOutcomeProposal(
-          current.deliveryTarget.outcomeKind,
-          command.outcomeKind,
-        );
-        if (!proposal.admissible) {
-          throw this.#failure(
-            "invalid",
-            "The proposed delivery outcome matches the confirmed outcome.",
-          );
-        }
-      }
       // Completing or snoozing hides the row, so the host decides from the
       // runtime work it projects — never from what the renderer believed a
       // moment ago — whether hiding it would hide work in flight.
@@ -5445,106 +5420,76 @@ export class CodeService {
                             version: command.expectedVersion + 1,
                             updatedAt,
                           }
-                        : command.kind === "propose-code-delivery-outcome"
+                        : command.kind === "change-code-thread-document-delivery"
                           ? {
                               ...current,
-                              deliveryTarget: {
-                                ...current.deliveryTarget,
-                                proposedOutcome: {
-                                  outcomeKind: command.outcomeKind,
-                                  ...(command.rationale === undefined
-                                    ? {}
-                                    : { rationale: command.rationale }),
-                                  proposedAt: updatedAt,
-                                },
-                              },
+                              documentDelivery: command.documentDelivery,
                               version: command.expectedVersion + 1,
                               updatedAt,
                             }
-                          : command.kind === "confirm-code-delivery-outcome"
+                          : command.kind === "change-code-thread-browser-profile"
                             ? {
                                 ...current,
-                                // The user confirms the outcome kind: the Git-level
-                                // delivery fields stay immutable and any pending agent
-                                // proposal is cleared once resolved.
-                                deliveryTarget: {
-                                  ...stripProposedOutcome(current.deliveryTarget),
-                                  outcomeKind: command.outcomeKind,
-                                  confirmedAt: updatedAt,
-                                },
+                                browserTaskProfile: command.browserTaskProfile,
                                 version: command.expectedVersion + 1,
                                 updatedAt,
                               }
-                            : command.kind === "change-code-thread-document-delivery"
+                            : command.kind === "unlink-code-thread-pull-request"
                               ? {
                                   ...current,
-                                  documentDelivery: command.documentDelivery,
+                                  unlinkedPullRequests: withUnlinkedPullRequest(
+                                    current.unlinkedPullRequests,
+                                    command,
+                                    updatedAt,
+                                  ),
                                   version: command.expectedVersion + 1,
                                   updatedAt,
                                 }
-                              : command.kind === "change-code-thread-browser-profile"
-                                ? {
-                                    ...current,
-                                    browserTaskProfile: command.browserTaskProfile,
-                                    version: command.expectedVersion + 1,
-                                    updatedAt,
-                                  }
-                                : command.kind === "unlink-code-thread-pull-request"
+                              : command.kind === "mark-code-thread-done"
+                                ? (() => {
+                                    const completionReceiptId = selectCompletionReceiptId(
+                                      this.#readLatestFinishedReceipt?.(String(current.id)),
+                                    );
+                                    // Marking Done also puts the thread away when Settings
+                                    // says so, unless a turn is still running or waits on
+                                    // the person: then the mark stands and the row stays.
+                                    const putAway =
+                                      this.#putAwayWhenDone() &&
+                                      current.autoSettle !== "never" &&
+                                      this.#holdsSettle(current) === undefined;
+                                    return {
+                                      ...(putAway
+                                        ? {
+                                            ...withoutPinned(withoutRest(current)),
+                                            completedAt: updatedAt,
+                                            settledBy: "marked-done" as const,
+                                          }
+                                        : current),
+                                      markedDoneAt: updatedAt,
+                                      ...(completionReceiptId === undefined
+                                        ? {}
+                                        : { completionReceiptId }),
+                                      version: command.expectedVersion + 1,
+                                      updatedAt,
+                                    };
+                                  })()
+                                : command.kind === "set-code-thread-auto-settle"
                                   ? {
-                                      ...current,
-                                      unlinkedPullRequests: withUnlinkedPullRequest(
-                                        current.unlinkedPullRequests,
-                                        command,
-                                        updatedAt,
-                                      ),
+                                      ...(command.autoSettle === "never"
+                                        ? { ...current, autoSettle: "never" as const }
+                                        : withoutAutoSettle(current)),
                                       version: command.expectedVersion + 1,
                                       updatedAt,
                                     }
-                                  : command.kind === "mark-code-thread-done"
-                                    ? (() => {
-                                        const completionReceiptId = selectCompletionReceiptId(
-                                          this.#readLatestFinishedReceipt?.(String(current.id)),
-                                        );
-                                        // Marking Done also puts the thread away when Settings
-                                        // says so, unless a turn is still running or waits on
-                                        // the person: then the mark stands and the row stays.
-                                        const putAway =
-                                          this.#putAwayWhenDone() &&
-                                          current.autoSettle !== "never" &&
-                                          this.#holdsSettle(current) === undefined;
-                                        return {
-                                          ...(putAway
-                                            ? {
-                                                ...withoutPinned(withoutRest(current)),
-                                                completedAt: updatedAt,
-                                                settledBy: "marked-done" as const,
-                                              }
-                                            : current),
-                                          markedDoneAt: updatedAt,
-                                          ...(completionReceiptId === undefined
-                                            ? {}
-                                            : { completionReceiptId }),
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        };
-                                      })()
-                                    : command.kind === "set-code-thread-auto-settle"
-                                      ? {
-                                          ...(command.autoSettle === "never"
-                                            ? { ...current, autoSettle: "never" as const }
-                                            : withoutAutoSettle(current)),
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        }
-                                      : {
-                                          ...current,
-                                          ...(command.workingFolderId === undefined
-                                            ? {}
-                                            : { workingFolderId: command.workingFolderId }),
-                                          workingDirectory: command.workingDirectory,
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        },
+                                  : {
+                                      ...current,
+                                      ...(command.workingFolderId === undefined
+                                        ? {}
+                                        : { workingFolderId: command.workingFolderId }),
+                                      workingDirectory: command.workingDirectory,
+                                      version: command.expectedVersion + 1,
+                                      updatedAt,
+                                    },
       );
       const next =
         command.kind === "change-code-thread-access"
@@ -5835,40 +5780,6 @@ export class CodeService {
       "system",
     );
     return alreadyPutAway ? { status: "recorded" } : { status: "put-away" };
-  }
-
-  /**
-   * Settle a thread on the host's behalf because the turn in which its agent
-   * filed a finished report completed. Re-reads the thread and decides from
-   * the authoritative record; a thread whose turn still runs or waits on the
-   * person answers busy, so the caller may try again shortly. Coordinators,
-   * child work and a pending decision are the caller's to rule out first.
-   */
-  settleFinishedThread(threadId: CodeThreadId): FinishedReportSettleOutcome {
-    const current = this.#persistence.readCodeThread(threadId);
-    if (current === undefined) return { status: "skipped", reason: "not-found" };
-    if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
-    if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
-    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
-    const held = this.#holdsHostSettle(current);
-    if (held !== undefined) return { status: "skipped", reason: held };
-    const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread({
-      ...withoutPinned(withoutRest(current)),
-      completedAt: updatedAt,
-      settledBy: "finished-report",
-      version: current.version + 1,
-      updatedAt,
-    });
-    this.#append(
-      "code-thread",
-      current.id,
-      current.version,
-      "code.thread-updated@1",
-      { kind: "thread-updated", thread: next },
-      "system",
-    );
-    return { status: "settled" };
   }
 
   /**

@@ -539,7 +539,7 @@ describe("CodeThreadBoard", () => {
     await user.click(screen.getByRole("button", { name: /Focus/ }));
     expect(await screen.findByRole("menuitemradio", { name: "Focus" })).toBeChecked();
     await user.click(screen.getByRole("menuitemradio", { name: "All columns" }));
-    expect(screen.getByRole("region", { name: "Done (1)" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Settled (1)" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: /All columns/ }));
     expect(await screen.findByRole("menuitemradio", { name: "All columns" })).toBeChecked();
     await user.click(screen.getByRole("menuitemradio", { name: "Focus" }));
@@ -550,9 +550,9 @@ describe("CodeThreadBoard", () => {
       "Ready (1)",
       "In progress (0)",
       "Waiting (0)",
-      "Done (1)",
+      "Settled (1)",
     ]);
-    const doneColumn = screen.getByRole("region", { name: "Done (1)" });
+    const doneColumn = screen.getByRole("region", { name: "Settled (1)" });
     expect(within(doneColumn).getByText("Done thread")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "View" }));
@@ -576,15 +576,15 @@ describe("CodeThreadBoard", () => {
     );
 
     await screen.findByText("Thread 01");
-    expect(screen.getByRole("region", { name: "Done (0)" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Waiting (0)" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Show empty groups" }));
-    expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
     first.unmount();
 
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={storage} />);
     await screen.findByText("Thread 01");
-    expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
   });
 
   it("keeps the loaded board when its host re-renders with a fresh callback", async () => {
@@ -671,15 +671,16 @@ describe("CodeThreadBoard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
+    expect(screen.queryByRole("checkbox", { name: "Settled" })).toBeNull();
     // Unchecking Ready leaves an explicit, summarized status filter.
     fireEvent.click(await screen.findByRole("checkbox", { name: "Ready" }));
     await waitFor(() =>
       expect(loadBoard).toHaveBeenLastCalledWith({
         version: 1,
-        statuses: ["in-progress", "waiting", "done"],
+        statuses: ["in-progress", "waiting"],
       }),
     );
-    expect(screen.getByText("3 statuses")).toBeVisible();
+    expect(screen.getByText("2 statuses")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
@@ -700,7 +701,7 @@ describe("CodeThreadBoard", () => {
     );
     expect(screen.getByRole("heading", { name: "In progress" })).toBeInTheDocument();
     const summary = document.querySelector(".board-empty-summary");
-    expect(summary?.textContent).toBe("Empty In progress · Done");
+    expect(summary?.textContent).toBe("Empty In progress");
   });
 
   it("keeps advanced filters in a Filters bar above the lanes and summarizes active choices", async () => {
@@ -1066,7 +1067,7 @@ describe("CodeThreadBoard", () => {
     expect(ready.querySelector(".board-status-mark__dot")).toHaveAttribute("data-fill", "hollow");
     const waiting = screen.getByRole("region", { name: "Waiting (0)" });
     expect(waiting.querySelector(".board-status-mark svg.octant-icon-circle-help")).not.toBeNull();
-    const done = screen.getByRole("region", { name: "Done (1)" });
+    const done = screen.getByRole("region", { name: "Settled (1)" });
     expect(done.querySelector(".board-status-mark svg")).not.toBeNull();
     unmount();
 
@@ -1130,10 +1131,10 @@ describe("CodeThreadBoard", () => {
     expect(empty).toHaveTextContent("Create a thread to see it here.");
     expect(empty).not.toHaveTextContent("adjust the filters");
 
-    // An empty board still shows its workflow, the same four columns the Work
+    // An empty board still shows its workflow, the same three columns the Work
     // board shows. The board's line already says it is empty, so no column
     // repeats "No threads" under it.
-    for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)", "Done (0)"]) {
+    for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)"]) {
       const region = screen.getByRole("region", { name: column });
       expect(region).toBeVisible();
       expect(within(region).queryByRole("status")).toBeNull();
@@ -1190,7 +1191,7 @@ describe("CodeThreadBoard", () => {
     );
   });
 
-  it("says a finished thread waits for the person to confirm it, whatever the host's note", async () => {
+  it("omits delivery confirmation requests on cards from older hosts", async () => {
     const loadBoard = vi.fn(async () =>
       view([
         {
@@ -1206,7 +1207,8 @@ describe("CodeThreadBoard", () => {
     );
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    expect(await screen.findByText("Finished, waiting for you to confirm")).toBeVisible();
+    expect(await screen.findByText("Finished thread")).toBeVisible();
+    expect(screen.queryByText(/waiting for you to confirm/i)).toBeNull();
     expect(screen.queryByText("Not confirmed finished yet.")).toBeNull();
   });
 
@@ -1261,7 +1263,7 @@ describe("CodeThreadBoard", () => {
     expect(screen.getByText("Kept")).toBeVisible();
   });
 
-  it("shows Project, checkout, branch, files, provider, child runs, PR, checks, review, delivery, follow-up, recovery, and activity", async () => {
+  it("shows Project, checkout, branch, files, provider, child runs, PR, checks, review, follow-up, recovery, and activity", async () => {
     const loadBoard = vi.fn(async () =>
       view([
         card({
@@ -1344,6 +1346,7 @@ describe("CodeThreadBoard", () => {
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(await screen.findByRole("button", { name: "List" }));
     const row = cardFor("Full card");
+    expect(row).not.toHaveTextContent(/Delivery|Opened PR|not finished/);
     expect(row.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");
     expect(row.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−3");
     expect(row.querySelector('.issuerow-meta span[data-forge-state="open"]')).toHaveTextContent(

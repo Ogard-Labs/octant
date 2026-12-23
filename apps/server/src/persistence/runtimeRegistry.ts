@@ -689,14 +689,12 @@ import {
 } from "./githubCloneProjection";
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
-import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
 import { registerBotIdentityEvents } from "../bots/botFoundation";
 import { registerBotAssignmentEvents } from "../bots/botAssignmentStore";
 import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
 import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
 import { registerPullRequestGuideEvents } from "../pullRequestGuides/pullRequestGuideService";
-import { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import {
   DesktopLeaseProjection,
   registerDesktopLeaseEvents,
@@ -723,7 +721,6 @@ export interface Phase1RuntimeRegistries {
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
   readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
-  readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
@@ -1320,7 +1317,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerReplicaMembershipEvents(events);
   registerReplicaStoreSettingsEvents(events);
   registerDesktopLeaseEvents(events);
-  registerBenchmarkEvents(events);
   registerScriptedWorkflowEvents(events);
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
@@ -1335,7 +1331,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   const imageJobProjection = new ImageJobProjection();
   const videoJobProjection = new VideoJobProjection();
   const scriptedWorkflowProjection = new ScriptedWorkflowProjection();
-  const benchmarkProjection = new BenchmarkProjection();
   const desktopLeaseProjection = new DesktopLeaseProjection();
   const replicaMembershipProjection = new ReplicaMembershipProjection();
   const replicaArtifactProjection = new ReplicaArtifactProjection();
@@ -1350,7 +1345,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     imageJobProjection,
     videoJobProjection,
     scriptedWorkflowProjection,
-    benchmarkProjection,
     desktopLeaseProjection,
     replicaMembershipProjection,
     replicaArtifactProjection,
@@ -1374,7 +1368,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(imageJobProjection)
       .register(videoJobProjection)
       .register(scriptedWorkflowProjection)
-      .register(benchmarkProjection)
       .register(desktopLeaseProjection)
       .register(new ZenProjection())
       .register(new AgentProfileProjection())

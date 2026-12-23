@@ -1378,7 +1378,7 @@ describe("RemoteShellView", () => {
     await user.click(opener);
     await user.type(
       await within(code).findByRole("textbox", { name: "First message" }),
-      "Fix the build",
+      "Review this PR, do not merge",
     );
     await user.click(within(code).getByRole("button", { name: "Send" }));
 
@@ -1393,7 +1393,7 @@ describe("RemoteShellView", () => {
           thread: expect.objectContaining({
             projectId: codeProjectId,
             checkoutId: preparedCheckout.id,
-            title: "Fix the build",
+            title: "Review this PR, do not merge",
             executionPolicy: "full-access",
             // The repository the Project is connected to, the remote the host
             // names as the repository's default, and the branch the checkout

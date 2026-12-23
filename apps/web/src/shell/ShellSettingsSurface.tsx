@@ -37,7 +37,6 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import type { BenchmarksClient, ChatClient } from "@octant/client-runtime";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
@@ -151,8 +150,6 @@ export interface ShellSettingsSurfaceProps {
     target: ProjectLinearTarget | null,
   ) => Promise<boolean>;
   readonly usageClient: UsageClient;
-  readonly benchmarksClient?: BenchmarksClient;
-  readonly chatClient?: Pick<ChatClient, "thread">;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
@@ -332,10 +329,6 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
               ? {}
               : { onProjectLinearTargetChange: props.onProjectLinearTargetChange })}
             usageClient={props.usageClient}
-            {...(props.benchmarksClient === undefined
-              ? {}
-              : { benchmarksClient: props.benchmarksClient })}
-            {...(props.chatClient === undefined ? {} : { chatClient: props.chatClient })}
             {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
             {...(props.providerUsageLimitsClient === undefined
               ? {}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
+import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
 
 const valid = {
   branchIntent: "feature/mobile-code",
@@ -8,22 +8,31 @@ const valid = {
   proposedBaseBranch: "main",
 };
 
-describe("Code delivery target validation", () => {
+describe("Code checkout validation", () => {
+  it("names the missing or malformed field before starting", () => {
+    expect(validateCodeCheckoutFields({ ...valid, proposedBaseBranch: "  " })).toBe(
+      "Base branch is required.",
+    );
+    expect(validateCodeCheckoutFields({ ...valid, remoteName: " origin " })).toBe(
+      "Remove spaces around the remote name.",
+    );
+  });
+
   it("reports an actionable branch length error before contract decoding", () => {
-    expect(validateCodeDeliveryTargetFields({ ...valid, branchIntent: "b".repeat(256) })).toBe(
-      "Delivery branch must be 255 characters or fewer.",
+    expect(validateCodeCheckoutFields({ ...valid, branchIntent: "b".repeat(256) })).toBe(
+      "Branch must be 255 characters or fewer.",
     );
   });
 
   it("reports an actionable remote length error before contract decoding", () => {
-    expect(validateCodeDeliveryTargetFields({ ...valid, remoteName: "r".repeat(256) })).toBe(
+    expect(validateCodeCheckoutFields({ ...valid, remoteName: "r".repeat(256) })).toBe(
       "Remote name must be 255 characters or fewer.",
     );
   });
 
   it("reports an actionable base repository length error before contract decoding", () => {
     expect(
-      validateCodeDeliveryTargetFields({
+      validateCodeCheckoutFields({
         ...valid,
         proposedBaseRepository: "r".repeat(513),
       }),
@@ -32,7 +41,7 @@ describe("Code delivery target validation", () => {
 
   it("accepts fields at the contract limits", () => {
     expect(
-      validateCodeDeliveryTargetFields({
+      validateCodeCheckoutFields({
         branchIntent: "b".repeat(255),
         remoteName: "r".repeat(255),
         proposedBaseRepository: "o".repeat(512),

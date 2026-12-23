@@ -51,6 +51,8 @@ export const ThreadListRow = Schema.Struct({
   /** A Chat the phone can only read. Absent on ordinary threads and older hosts. */
   toolsOff: Schema.optional(Schema.Literal(true)),
   ...ThreadRestFields,
+  /** A manual mark on an older Work or Code thread that still needs Reopen. */
+  legacyDone: Schema.optional(Schema.Literal(true)),
   ...ThreadActivityFields,
   pinned: Schema.optional(Schema.Literal(true)),
   coordinator: Schema.optional(Schema.Literal(true)),

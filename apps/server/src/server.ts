@@ -121,7 +121,6 @@ import {
   LOCAL_HOST_ID,
   decodeCanvasActor,
   decodeThreadMessageQueueScope,
-  isThreadPendingRequest,
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
@@ -257,7 +256,6 @@ import {
   scriptedWorkflowToolOffered,
   type ScriptedWorkflowToolSource,
 } from "./scriptedWorkflows/scriptedWorkflowTools";
-import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
 import { wireWorkRequests } from "./wiring/workRequests";
@@ -1091,7 +1089,6 @@ export function startOctantServer(
       beginGoogleCliChange,
       recoverGoogleCliCommands,
       credentialCommandProcess,
-      benchmarkCheckCommands,
       prepareCredentialCommand,
       personMemorySweep,
       decisionReviewModelPort,
@@ -2899,45 +2896,6 @@ export function startOctantServer(
         persistence.readCodeThreads().length > 0 ||
         workThreadProjection.list().length > 0,
     );
-    const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
-    const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
-      canAccessCodeProject,
-      awaitsPerson: (threadId) =>
-        codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true ||
-        threadAwaitsHarnessApproval(threadId),
-      // The oldest approval or question the thread's turn waits on: when it was
-      // asked, from the journal, so a restart keeps counting from then, and what
-      // it asks, for a cell that ends blocked.
-      pendingApproval: async (threadId) => {
-        const pending = await codeOperationRuntime?.pendingRequests?.(ROUTINE_HOST_SCOPE_ID);
-        const oldest = (pending ?? [])
-          .filter(isThreadPendingRequest)
-          .filter((request) => String(request.threadId) === threadId)
-          .sort((left, right) =>
-            String(left.requestedAt).localeCompare(String(right.requestedAt)),
-          )[0];
-        return oldest === undefined
-          ? undefined
-          : { since: String(oldest.requestedAt), summary: oldest.text };
-      },
-      codeEvidence,
-      benchmarkCheckCommands,
-      managedWorktreeReceipts,
-      managedWorktreeReclaim,
-      managedWorktreeService,
-      roots,
-      routeCodeService,
-      chatService,
-      personMemory,
-      persistence,
-      projectService,
-      threadPurge: benchmarkThreadPurge,
-      turnMetrics,
-      windowAuthorityStore,
-      ...(options.allowedRendererHttpOrigin === undefined
-        ? {}
-        : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
-    });
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
         chatHiddenThreadIds,
@@ -4010,7 +3968,6 @@ export function startOctantServer(
       artifactMirrorRoutes,
       automationNotificationRoutes,
       automationRoutes,
-      benchmarkRoutes,
       browserAutomationRoutes,
       canvasRoutes,
       chatRoutes,
@@ -4147,7 +4104,6 @@ export function startOctantServer(
       secretStoresRoutes,
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
-      threadRetention,
     } = wireRemote({
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
@@ -4421,23 +4377,6 @@ export function startOctantServer(
         );
       },
     });
-    benchmarkThreadPurge.purge = async (threadId, mode) => {
-      const outcome = await threadRetention.purge(
-        {
-          scope: {
-            kind: "thread",
-            mode,
-            threadId: decodeThreadRetentionThreadId(threadId),
-          },
-          confirm: true,
-        },
-        "local-window",
-      );
-      if ("reason" in outcome) {
-        return outcome.reason === "unknown-thread" ? "absent" : "failed";
-      }
-      return "purged";
-    };
 
     const agentWorkSources: Omit<DesktopAgentWorkRouteOptions, "desktopBridgeSecret"> = {
       keepAwakePolicy,
@@ -4470,7 +4409,6 @@ export function startOctantServer(
     // runtime alive on its idle lease with nothing left to close it.
     let warmingProviders: Promise<void> = Promise.resolve();
     let stopArtifactSync: () => void = () => undefined;
-    let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
     let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
     let codeThreadSweepsStart: ReturnType<typeof setTimeout> | undefined;
@@ -4626,7 +4564,6 @@ export function startOctantServer(
             connection: persistence.connection,
             busy: () => liveTurns.count() > 0,
           });
-          stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
           // The memory guard reads the last run's state before it overwrites
           // it, so the next-start notice survives a crash.
@@ -4738,12 +4675,6 @@ export function startOctantServer(
           try {
             // Aborts any background fetch or auto-pull still running.
             checkoutFetchCadence.stop();
-          } catch (error) {
-            shutdownFailure ??= error;
-          }
-          // Aborts any check command still running, which ends its process group.
-          try {
-            await stopBenchmarkRunner();
           } catch (error) {
             shutdownFailure ??= error;
           }

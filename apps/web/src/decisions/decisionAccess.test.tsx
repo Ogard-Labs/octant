@@ -4,6 +4,8 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
+import { NewThreadFoot } from "../shell/NewThreadFoot";
+import { HomeStatusLine } from "../home/HomeStatusLine";
 import {
   chatQuestion,
   decisionIds,
@@ -16,7 +18,7 @@ import {
   currentPendingRead,
   decisionCount,
   decisionWakeTimes,
-  inboxNeedsYouCount,
+  inboxWaitingThreadCount,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
@@ -48,17 +50,17 @@ describe("the window's decisions", () => {
     expect(decisionCount(read, decisions.now, { ...code, mode: "work" })).toBe(0);
     expect(decisionCount(read, decisions.now, work)).toBe(1);
     expect(
-      inboxNeedsYouCount(
+      inboxWaitingThreadCount(
         read,
         [{ ...code, title: "Parser", reason: "question-asked", source: "code" }],
         decisions.now,
       ),
     ).toBe(2);
     // The watched thread suppresses ordinary attention but its decisions stay in Inbox.
-    expect(inboxNeedsYouCount(read, [], decisions.now, [], work)).toBe(1);
-    expect(inboxNeedsYouCount(read, [], decisions.now, [], code)).toBe(2);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], work)).toBe(1);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], code)).toBe(2);
     expect(
-      inboxNeedsYouCount(
+      inboxWaitingThreadCount(
         read,
         [{ threadId: code.threadId, title: "Other", reason: "approval-required", source: "work" }],
         decisions.now,
@@ -67,6 +69,31 @@ describe("the window's decisions", () => {
     expect(decisionWakeTimes(read)).toEqual(["2026-10-06T12:00:00.000Z"]);
     expect(decisionCount(read, Date.parse("2026-10-06T12:00:00.000Z"), work)).toBe(2);
     expect(currentPendingRead({ ...shared, read }).read).toEqual(shared.read);
+  });
+
+  it("counts a paired request once at home and in a new thread even when the local list is empty", () => {
+    const { decisions } = decisionsFixture({ requests: [], suggestions: [] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const host = { hostId: "paired", computer: "Office", request: decision, readOnly: false };
+    const needYou = inboxWaitingThreadCount(read, [], decisions.now, [
+      host,
+      host,
+      { ...host, hostId: "offline", readOnly: true },
+    ]);
+    const counts = { needYou, working: 0 };
+    const status = (includesNonThreads: boolean) => (
+      <>
+        <HomeStatusLine counts={{ ...counts, includesNonThreads }} />
+        <NewThreadFoot {...counts} includesNonThreads={includesNonThreads} onOpenHome={vi.fn()} />
+      </>
+    );
+    const { container, rerender } = render(status(false));
+    expect(container.querySelector(".new-thread-foot")).toHaveTextContent("1 thread needs you");
+    expect(container.querySelector(".home-status")).toHaveTextContent("1 thread needs you");
+    rerender(status(true));
+    expect(container.querySelector(".new-thread-foot")).toHaveTextContent("1 in Inbox");
+    expect(container.querySelector(".home-status")).toHaveTextContent("1 in Inbox");
   });
 
   it("opens a title in its own thread and Project without jumping to a reply or opening Find", () => {
@@ -180,9 +207,9 @@ describe("the window's decisions", () => {
         paired.asks,
       ),
     ).toBe(0);
-    expect(inboxNeedsYouCount(shared.read, [], access.decisions.now, [...paired.asks, host])).toBe(
-      3,
-    );
+    expect(
+      inboxWaitingThreadCount(shared.read, [], access.decisions.now, [...paired.asks, host]),
+    ).toBe(3);
     const { rerender } = render(
       <DecisionsModule subject={subject} decisionAccess={{ ...access, paired }} />,
     );

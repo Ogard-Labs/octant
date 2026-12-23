@@ -89,13 +89,13 @@ describe("SidebarNavigation", () => {
       />,
     );
 
-    for (const label of ["New thread", "Board", "Issues", "Pull requests"]) {
+    for (const label of ["New thread", "Issues", "Pull requests"]) {
       await user.click(screen.getByRole("button", { name: label }));
     }
     expect(actions["new-code-thread"]).toHaveBeenCalledOnce();
     expect(actions.automations).not.toHaveBeenCalled();
     expect(actions.plugins).not.toHaveBeenCalled();
-    expect(actions["thread-board"]).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
     expect(actions["github-issues"]).toHaveBeenCalledOnce();
     expect(actions["pull-requests"]).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "New thread" })).toHaveClass("sidebar-item");

@@ -299,13 +299,15 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ putAwayThreadsWhenDone: false });
   });
 
-  it("starts the merge rule on and the closed and keep-open rules off, and turning one off saves only that rule", async () => {
+  it("starts the merge and close rules on and the keep-open rule off, and turning one off saves only that rule", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
+    expect(screen.queryByRole("switch", { name: "When you mark it Done" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "When its agent reports it finished" })).toBeNull();
     expect(screen.getByRole("switch", { name: "When its pull request merges" })).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "When its pull request closes without merging" }),
-    ).not.toBeChecked();
+    ).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "Keep threads that have an open pull request" }),
     ).not.toBeChecked();

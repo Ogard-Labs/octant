@@ -14,6 +14,7 @@ import * as composerStashStorage from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import {
   chatShellBootstrap,
+  openMoreDestination,
   chats,
   client,
   createdChatThreadId,
@@ -159,7 +160,7 @@ describe("starting a thread from a to-do", () => {
       // test runs first in its file, so each import is cold and can outlast
       // findBy's one-second wait on a loaded runner; under CPU load 13 of 30
       // runs failed that way. Wait for each import itself instead.
-      await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+      await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
@@ -209,7 +210,7 @@ describe("starting a thread from a to-do", () => {
         />,
       );
 
-      await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+      await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
@@ -263,7 +264,7 @@ describe("starting a thread from a to-do", () => {
       />,
     );
     const startIntoChat = async () => {
-      await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+      await openMoreDestination(user, "To-dos");
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
       return screen.findByRole("region", { name: "New thread" });
@@ -326,7 +327,7 @@ describe("starting a thread from a to-do", () => {
     await openUnfiledChatDraft(user);
     await screen.findByRole("region", { name: "New thread" });
 
-    await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+    await openMoreDestination(user, "To-dos");
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
     const draft = await screen.findByRole("region", { name: "New thread" });
@@ -357,7 +358,7 @@ describe("starting a thread from a to-do", () => {
     const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
-    await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+    await openMoreDestination(user, "To-dos");
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
@@ -420,7 +421,7 @@ describe("starting a thread from a to-do", () => {
         "Unsent notes",
       );
 
-      await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+      await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
@@ -472,7 +473,7 @@ describe("a list kept on another computer", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+    await openMoreDestination(user, "To-dos");
     expect(
       await screen.findByText("Studio Mac keeps the list, and this window is not paired with it."),
     ).toBeVisible();
@@ -502,7 +503,7 @@ describe("a list kept on another computer", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+    await openMoreDestination(user, "To-dos");
     expect(await screen.findByText(/Where the to-do list is kept could not be read/)).toBeVisible();
     expect(todos.read).not.toHaveBeenCalled();
   });

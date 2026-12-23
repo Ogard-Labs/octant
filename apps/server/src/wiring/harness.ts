@@ -88,7 +88,6 @@ import {
   type NativeHarnessCompositionOptions,
 } from "../harness/nativeHarnessComposition";
 import { createNativeHarnessSecondOpinionPort } from "../harness/nativeHarnessSecondOpinion";
-import { createBenchmarkCheckCommands } from "../benchmarks/benchmarkCheckCommand";
 import {
   createNativeHarnessShell,
   type NativeHarnessShellOptions,
@@ -132,7 +131,6 @@ import {
   NativeHarnessTurnObserver,
   type NativeHarnessTurnAdmission,
 } from "../harness/nativeHarnessTurnObserver";
-import { openPromptDigester } from "../metrics/promptDigest";
 import { toTurnMetricsRecord, type TurnEndSummary } from "../metrics/turnEnd";
 import { createTurnEndObservers } from "./turnEndObservers";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
@@ -1124,11 +1122,6 @@ export function wireHarness(deps: HarnessDependencies) {
   });
   const observeTurnEnded = turnEnds.observeSummarizedEnd;
   const observeEveryTurnEnd = turnEnds.observeEveryEnd;
-  // Keyed with a host-local key kept in the provider data folder; a host that
-  // cannot keep the key records turns without digests.
-  const promptDigest = openPromptDigester(
-    join(providerDataDirectory, "metrics", "prompt-digest.key"),
-  );
   const { toolEffectLedger } = deps;
   const resolveConfiguredDriver = (
     providerInstanceId: ProviderInstanceId,
@@ -1261,7 +1254,6 @@ export function wireHarness(deps: HarnessDependencies) {
     hostRequestedInput: (threadId: string) => nativeHarnessSessions.hostRequestedInput(threadId),
     toolEffects: (turn: Parameters<ToolEffectLedger["forTurn"]>[0]) =>
       toolEffectLedger.forTurn(turn),
-    ...(promptDigest === undefined ? {} : { promptDigest }),
     titleFirstTurn,
     answerQuestion: (threadId: string, questionId: string, answer: string) => {
       return nativeHarnessQuestions.answer(threadId, questionId, answer);
@@ -1921,15 +1913,6 @@ export function wireHarness(deps: HarnessDependencies) {
       await googleCliCommands.recover(() => harnessProcessPort.reconcile());
     },
     credentialCommandProcess: harnessFullAccessProcessPort,
-    // The Seatbelt-confined, network-less launcher for Benchmarks check commands:
-    // a port of its own that refuses setsid(), no cloud, SSH or Google
-    // credentials, and a fresh private home and temp folder per cell.
-    benchmarkCheckCommands: createBenchmarkCheckCommands({
-      root: join(providerDataDirectory, "benchmarks", "checks"),
-      scriptDirectory: harnessScriptDirectory,
-      // The harness receipts, so a restart reaps a group a crash left.
-      receiptDirectory: join(providerDataDirectory, "harness", "receipts"),
-    }),
     prepareCredentialCommand,
     personMemorySweep,
     decisionReviewModelPort,

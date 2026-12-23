@@ -87,7 +87,7 @@ function workflowAndThreadItems(
   return threads
     .filter((thread) => {
       if (String(thread.projectId) !== String(projectId)) return false;
-      if (thread.completionConfirmed === true) return false;
+      if (thread.completedAt !== undefined || thread.completionConfirmed === true) return false;
       const hasWorkflow =
         activeWorkflowByThread.has(String(thread.id)) ||
         hasActiveWorkflowForThread?.(String(thread.id)) === true;

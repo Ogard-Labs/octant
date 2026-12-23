@@ -68,13 +68,13 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.rows).toEqual([
       "new-code-thread",
       "inbox",
-      "thread-board",
       "github-issues",
       "pull-requests",
       "linear-issues",
       "projects",
     ]);
     expect(layout.menu.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -82,7 +82,37 @@ describe("layoutSidebarDestinations", () => {
     ]);
   });
 
-  it("removes a hidden primary destination from the rows", () => {
+  it.each(["chat", "work", "code"] as const)(
+    "keeps optional destinations reachable under More in %s until promoted or hidden",
+    (activeMode) => {
+      const input: SidebarNavigationInput = {
+        ...codeCapabilities,
+        activeMode,
+        decisions: "available",
+        todos: "available",
+      };
+      const base = { activeMode, input, moreEnabled: true };
+      const layout = layoutSidebarDestinations({ ...base, customization: untouched });
+      const destinations = ["decisions", "todos", "thread-board"];
+      expect(layout.more.map((row) => row.id).slice(0, 3)).toEqual(destinations);
+      expect(layout.rows.filter((id) => destinations.includes(id))).toEqual([]);
+      const customized = layoutSidebarDestinations({
+        ...base,
+        customization: {
+          order: ["board", "todos", "inbox"],
+          visibility: [
+            { id: "board", visibility: "shown" },
+            { id: "todos", visibility: "shown" },
+            { id: "decisions", visibility: "hidden" },
+          ],
+        },
+      });
+      expect(customized.rows.slice(0, 3)).toEqual(["thread-board", "todos", "inbox"]);
+      expect(customized.more.filter((row) => destinations.includes(row.id))).toEqual([]);
+    },
+  );
+
+  it("removes a hidden destination from rows and menu", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "code",
       input: codeCapabilities,
@@ -97,6 +127,7 @@ describe("layoutSidebarDestinations", () => {
       "linear-issues",
       "projects",
     ]);
+    expect(layout.menu.map((row) => row.id)).not.toContain("thread-board");
   });
 
   it("keeps Inbox in the rows where an older store hid it, in the place the person moved it to", () => {
@@ -106,7 +137,10 @@ describe("layoutSidebarDestinations", () => {
       moreEnabled: false,
       customization: {
         order: ["new-thread", "board", "inbox"],
-        visibility: [{ id: "inbox", visibility: "hidden" }],
+        visibility: [
+          { id: "inbox", visibility: "hidden" },
+          { id: "board", visibility: "shown" },
+        ],
       },
     });
     expect(layout.rows).toEqual([
@@ -136,7 +170,10 @@ describe("layoutSidebarDestinations", () => {
       activeMode: "code",
       input: codeCapabilities,
       moreEnabled: false,
-      customization: { order: ["board", "inbox"], visibility: [] },
+      customization: {
+        order: ["board", "inbox"],
+        visibility: [{ id: "board", visibility: "shown" }],
+      },
     });
     expect(layout.rows.slice(0, 2)).toEqual(["thread-board", "inbox"]);
     expect(layout.rows.slice(2)).toEqual([
@@ -210,6 +247,7 @@ describe("layoutSidebarDestinations", () => {
       customization: untouched,
     });
     expect(layout.more.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -226,6 +264,7 @@ describe("layoutSidebarDestinations", () => {
       customization: untouched,
     });
     expect(layout.more.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -257,7 +296,7 @@ describe("sidebar destination preference helpers", () => {
   it("records only deviations from the default visibility", () => {
     const hidden = setSidebarDestinationVisibility(untouched, "board", "hidden");
     expect(hidden.visibility).toEqual([{ id: "board", visibility: "hidden" }]);
-    expect(setSidebarDestinationVisibility(hidden, "board", "shown").visibility).toEqual([]);
+    expect(setSidebarDestinationVisibility(hidden, "board", "menu").visibility).toEqual([]);
 
     const promoted = setSidebarDestinationVisibility(untouched, "plugins", "shown");
     expect(promoted.visibility).toEqual([{ id: "plugins", visibility: "shown" }]);
@@ -338,17 +377,14 @@ describe("buildSidebarNavigation", () => {
 
     expect(descriptorIds({ activeMode: "chat", ...capabilities })).toEqual([
       "new-chat",
-      "thread-board",
       "projects",
     ]);
     expect(descriptorIds({ activeMode: "work", ...capabilities })).toEqual([
       "new-work-thread",
-      "thread-board",
       "projects",
     ]);
     expect(descriptorIds({ activeMode: "code", ...capabilities })).toEqual([
       "new-code-thread",
-      "thread-board",
       "github-issues",
       "pull-requests",
       "linear-issues",

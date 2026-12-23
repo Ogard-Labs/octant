@@ -3,16 +3,11 @@ import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import type {
-  ThreadPendingRequest,
   WaitingAsk,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
-import {
-  isFindOnlyPendingRequest,
-  pendingRequestKey,
-  waitingAskKey,
-} from "../pendingRequests/pendingRequests";
+import { pendingRequestKey, waitingAskKey } from "../pendingRequests/pendingRequests";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import { visibleModeOf, type VisibleMode } from "../shell/workKind";
 
@@ -368,20 +363,4 @@ export function groupInboxByProject(
 
 function isProposalAsk(ask: WaitingAsk): boolean {
   return ask.kind === "memory-proposal" || ask.kind === "routine-proposal";
-}
-
-/**
- * The threads the Inbox badge counts beyond its attention signals: one whose
- * subagent or lead waits in a find-only request, and one whose agent holds a
- * waiting ask. An ask raises no attention signal of its own, so without this
- * the badge read 0 while the Inbox listed the ask.
- */
-export function inboxWaitingThreadIds(
-  requests: ReadonlyArray<ThreadPendingRequest>,
-  asks: ReadonlyArray<WaitingAsk>,
-): ReadonlyArray<string> {
-  return [
-    ...requests.filter(isFindOnlyPendingRequest).map((request) => String(request.threadId)),
-    ...asks.map((ask) => String(ask.threadId)),
-  ];
 }

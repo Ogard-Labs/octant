@@ -57,7 +57,7 @@ export function RemoteTodoDraft(props: {
   readonly project?: ProjectSummary;
   readonly todo?: Todo;
   readonly todoListHostId?: string;
-  readonly canRestoreTodo?: (source: ComposerStashTodo) => boolean;
+  readonly canRestoreTodo?: (source: ComposerStashTodo) => boolean | Promise<boolean>;
   readonly thread?: TodoThreadLink;
   readonly onCreated: (link: TodoThreadLink) => Promise<void>;
   readonly onClose: () => void;
@@ -248,7 +248,6 @@ export function RemoteTodoDraft(props: {
   const create: DraftThreadWorkspaceProps["onCreateThread"] = async (
     prompt,
     selectedProjectId,
-    _outcome,
     images,
     _mentions,
     _issue,
@@ -490,7 +489,7 @@ export function RemoteTodoDraft(props: {
                           },
                     canRestore: (saved) =>
                       saved.todoId === String(props.todo?.id) &&
-                      props.canRestoreTodo?.(saved) === true,
+                      (props.canRestoreTodo?.(saved) ?? false),
                     change: (saved) => setSource(saved === undefined ? undefined : props.todo),
                   },
                 })}

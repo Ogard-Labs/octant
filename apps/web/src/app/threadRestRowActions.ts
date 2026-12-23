@@ -14,7 +14,6 @@ export type ThreadRestRowActions = Pick<
   | "onSnoozeThread"
   | "onWakeThread"
   | "onPinThread"
-  | "onMarkThreadDone"
   | "onSetAutoSettle"
   | "onArchiveThread"
 >;
@@ -22,7 +21,7 @@ export type ThreadRestRowActions = Pick<
 /** A sidebar state change, as the person asked for it or as its Undo sends it. */
 export type ThreadRestChange =
   | {
-      readonly kind: "pin" | "unpin" | "settle" | "mark-done" | "wake" | "archive" | "restore";
+      readonly kind: "pin" | "unpin" | "settle" | "wake" | "archive" | "restore";
     }
   /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
   | { readonly kind: "reopen"; readonly undoesSettle?: true }
@@ -119,7 +118,7 @@ export type ThreadRestShellActions = Pick<
   | "setChatThreadPin"
   | "setCodeThreadAutoSettle"
   | "setChatThreadAutoSettle"
-  | "markCodeThreadDone"
+  | "restoreCodeThreadDoneMark"
   | "tryWorkRestCommand"
   | "setWindowNotice"
   | "threadRestRow"
@@ -196,7 +195,7 @@ export function restoreArchivedThread(
 }
 
 /**
- * Settle, reopen, snooze, wake, pin, Mark done and Archive for each mode's
+ * Settle, reopen, snooze, wake, pin and Archive for each mode's
  * threads. The sidebar row menu, a row dragged within the sidebar and the
  * command palette all use these same handlers, so a host refusal reaches the
  * person the same way from each: none has anywhere of its own to report one,
@@ -206,8 +205,7 @@ export function restoreArchivedThread(
  *
  * Each change is numbered and its row read as it is made; sending it, and the
  * Undo, load with the first change (`threadRestRun`), so the window's first
- * load does not carry them. Every mode has the list pin and Archive; Mark done
- * from a row is Code-only.
+ * load does not carry them. Every mode has the list pin and Archive.
  */
 export function threadRestRowActions(
   actions: ThreadRestShellActions,
@@ -243,10 +241,7 @@ export function threadRestRowActions(
     onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });
   return {
-    code: {
-      ...rowActions("code"),
-      onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),
-    },
+    code: rowActions("code"),
     chat: rowActions("chat"),
     work: rowActions("work"),
   };

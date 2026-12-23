@@ -259,7 +259,6 @@ describe("database CLI runtime composition", () => {
         { name: "image-jobs", lastSequence: 1, lag: 0 },
         { name: "video-jobs", lastSequence: 1, lag: 0 },
         { name: "scripted-workflows", lastSequence: 1, lag: 0 },
-        { name: "benchmarks", lastSequence: 1, lag: 0 },
         { name: "desktop-leases", lastSequence: 1, lag: 0 },
         { name: "zen", lastSequence: 1, lag: 0 },
         { name: "agent-profiles", lastSequence: 1, lag: 0 },

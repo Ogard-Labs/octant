@@ -25,8 +25,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { BenchmarksClient, ChatClient } from "@octant/client-runtime";
-import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { settleSettingsRail } from "./settingsRailScroll";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
 import { ArrowLeft, Check, Menu, Search, X } from "../ui/icons";
@@ -114,7 +112,6 @@ import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
-import { BenchmarksWorkspace } from "../usage/benchmarks/BenchmarksWorkspace";
 import type { ProviderCliInstallDriverKind, ProviderInstance } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -362,8 +359,6 @@ export interface SettingsViewProps {
   readonly providerController?: ProviderController;
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
-  readonly benchmarksClient?: BenchmarksClient;
-  readonly chatClient?: Pick<ChatClient, "thread">;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
@@ -503,7 +498,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   code: "How new threads start and where files open.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   compaction: "How a long thread's history is summarized to make room.",
-  usage: "What your threads used, how turns went, and model benchmarks.",
+  usage: "What your threads used and how turns went.",
 };
 
 const SIDEBAR_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "sidebar")!;
@@ -1824,14 +1819,6 @@ function ActiveSectionContent({
       return props.usageClient !== undefined ? (
         <UsageSettingsSection
           client={props.usageClient}
-          {...(props.benchmarksClient === undefined
-            ? {}
-            : { benchmarksClient: props.benchmarksClient })}
-          {...(props.chatClient === undefined ? {} : { chatClient: props.chatClient })}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
-          {...(props.providerController?.snapshot === undefined
-            ? {}
-            : { providerSnapshot: props.providerController.snapshot })}
           {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
           focusedSetting={focusedSetting}
           settings={props.settings}
@@ -2876,25 +2863,11 @@ interface SectionProps {
 /** One switch for each rule that settles a thread on its own. */
 const SETTLE_RULE_ROWS = [
   {
-    settingId: "put-away-on-done",
-    key: "whenMarkedDone",
-    field: "markedDone",
-    label: "When you mark it Done",
-    description: "Marking a thread Done also settles it.",
-  },
-  {
-    settingId: "put-away-on-report",
-    key: "whenFinishedReport",
-    field: "finishedReport",
-    label: "When its agent reports it finished",
-    description: "Settles a thread when its agent files a finished report and that turn completes.",
-  },
-  {
     settingId: "put-away-on-merge",
     key: "whenPullRequestMerges",
     field: "merge",
     label: "When its pull request merges",
-    description: "Settles a thread once a pull request it delivers merges.",
+    description: "Settles a thread when a linked pull request merges.",
   },
   {
     settingId: "put-away-on-pr-closed",
@@ -2909,8 +2882,8 @@ const SETTLE_RULE_ROWS = [
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "Holds a finished report's settle while its pull request is open.",
-    more: "Marking the thread Done or settling it yourself still works.",
+    description: "Keeps a quiet thread from settling while its pull request is open.",
+    more: "You can still settle the thread yourself.",
   },
 ] as const;
 
@@ -4182,10 +4155,6 @@ interface MaintenanceSectionProps extends SectionProps {
  */
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
-  readonly benchmarksClient?: BenchmarksClient;
-  readonly chatClient?: Pick<ChatClient, "thread">;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-  readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly historyClient?: LocalUsageHistoryClient;
   readonly isNarrow?: boolean;
   readonly limits?: ReactNode;
@@ -4199,9 +4168,7 @@ function UsageSettingsSection(props: {
   // sit under Spending (under Requests where this host has no Spending), and a
   // search that lands on one opens that tab.
   const preferencesSource = props.historyClient === undefined ? "octant" : "provider";
-  const [source, setSource] = useState<"provider" | "octant" | "diagnostics" | "benchmarks">(
-    preferencesSource,
-  );
+  const [source, setSource] = useState<"provider" | "octant" | "diagnostics">(preferencesSource);
   const focusedPreference =
     props.focusedSetting !== undefined && USAGE_PREFERENCE_IDS.has(String(props.focusedSetting));
   useEffect(() => {
@@ -4209,7 +4176,7 @@ function UsageSettingsSection(props: {
   }, [focusedPreference, preferencesSource]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
   const sourceControl = (
-    <OctantToggleGroup<"provider" | "octant" | "diagnostics" | "benchmarks">
+    <OctantToggleGroup<"provider" | "octant" | "diagnostics">
       aria-label="Usage source"
       className="usage-source"
       value={[source]}
@@ -4223,9 +4190,6 @@ function UsageSettingsSection(props: {
       )}
       <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
       <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
-      {props.benchmarksClient === undefined ? null : (
-        <OctantToggleGroupItem value="benchmarks">Benchmarks</OctantToggleGroupItem>
-      )}
     </OctantToggleGroup>
   );
   return (
@@ -4236,20 +4200,6 @@ function UsageSettingsSection(props: {
           embedded
           sourceControl={sourceControl}
           {...(props.providers === undefined ? {} : { providers: props.providers })}
-          {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
-        />
-      ) : source === "benchmarks" && props.benchmarksClient !== undefined ? (
-        <BenchmarksWorkspace
-          client={props.benchmarksClient}
-          diagnosticsClient={props.client}
-          embedded
-          sourceControl={sourceControl}
-          {...(props.chatClient === undefined ? {} : { chatClient: props.chatClient })}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
-          {...(props.providers === undefined ? {} : { providers: props.providers })}
-          {...(props.providerSnapshot === undefined
-            ? {}
-            : { providerSnapshot: props.providerSnapshot })}
           {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
         />
       ) : source === "provider" && props.historyClient !== undefined ? (

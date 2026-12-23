@@ -213,7 +213,6 @@ import type { CanvasProjection } from "../canvas/canvasProjection";
 import type { GithubCloneProjection } from "./githubCloneProjection";
 import type { ImageJobProjection } from "../image/imageJobProjection";
 import type { VideoJobProjection } from "../video/videoJobProjection";
-import type { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
@@ -256,7 +255,6 @@ export interface PersistenceService {
   readonly videoJobProjection: VideoJobProjection;
   /** Workflow runs, read by every host path that asks whether a workflow owns a turn. */
   readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
-  readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
@@ -906,7 +904,6 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       imageJobProjection: runtime.imageJobProjection,
       videoJobProjection: runtime.videoJobProjection,
       scriptedWorkflowProjection: runtime.scriptedWorkflowProjection,
-      benchmarkProjection: runtime.benchmarkProjection,
       desktopLeaseProjection: runtime.desktopLeaseProjection,
       replicaMembershipProjection: runtime.replicaMembershipProjection,
       replicaArtifactProjection: runtime.replicaArtifactProjection,

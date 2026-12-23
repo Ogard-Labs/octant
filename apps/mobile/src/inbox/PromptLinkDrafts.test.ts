@@ -445,7 +445,7 @@ describe("prompt links in NewThreadContext", () => {
         projectId: projectAId,
         removedHiddenChars: 0,
       });
-      expect(draft.page.delivery?.workspace).toBe("current-checkout");
+      expect(draft.page.checkout?.workspace).toBe("current-checkout");
       await draft.loseReply();
       expect(createCodeMock.mock.calls[0]?.[0]).not.toHaveProperty("workspace");
       const projects = await codeProjects();
@@ -455,7 +455,7 @@ describe("prompt links in NewThreadContext", () => {
       const next = { ...hostTransport };
       mockSession.transportForHost = () => next;
       await draft.rerender();
-      expect(draft.page.delivery?.workspace).toBe("current-checkout");
+      expect(draft.page.checkout?.workspace).toBe("current-checkout");
       await draft.send();
       expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
         workspace: "current-checkout",
@@ -565,7 +565,7 @@ describe("prompt links in NewThreadContext", () => {
       removedHiddenChars: 0,
     });
     await act(async () => {
-      draft.page.delivery?.onSelectWorkspace("managed-worktree");
+      draft.page.checkout?.onSelectWorkspace("managed-worktree");
       draft.page.coordinator?.onToggle(true);
     });
     await draft.loseReply();
@@ -576,7 +576,7 @@ describe("prompt links in NewThreadContext", () => {
       removedHiddenChars: 0,
     });
     await act(async () => draft.page.pendingPromptLink?.onReplace());
-    await act(async () => draft.page.delivery?.onSelectWorkspace("current-checkout"));
+    await act(async () => draft.page.checkout?.onSelectWorkspace("current-checkout"));
     await act(async () => draft.page.savedDrafts[0]?.onRestore());
     await draft.reopen();
     expect(draft.page.linkedBranch).toBe("main");
@@ -1019,27 +1019,25 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadedItems.map((item) => item.displayName)).toEqual(["draft2.png"]);
   });
 
-  it("applies a valid Code branch hint to the delivery target and warns on an invalid branch", async () => {
+  it("applies a valid Code branch hint to the checkout and warns on an invalid branch", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
     let observedBaseBranch: string | undefined;
 
     createCodeMock.mockImplementation(
       async (input: {
-        readonly confirmDeliveryTarget: (proposal: {
+        readonly reviewCheckout: (proposal: {
           readonly branchIntent: string;
           readonly remoteName: string;
           readonly proposedBaseRepository: string;
           readonly proposedBaseBranch: string;
-          readonly suggestedOutcomeKind: "local-implementation";
         }) => Promise<{ readonly proposedBaseBranch: string } | undefined>;
       }) => {
-        const confirmed = await input.confirmDeliveryTarget({
+        const confirmed = await input.reviewCheckout({
           branchIntent: "feat/check",
           remoteName: "origin",
           proposedBaseRepository: "Ogard-Labs/alpha",
           proposedBaseBranch: "main",
-          suggestedOutcomeKind: "local-implementation",
         });
         observedBaseBranch = confirmed?.proposedBaseBranch;
         return {
@@ -1150,21 +1148,19 @@ describe("prompt links in NewThreadContext", () => {
       .mockImplementationOnce(
         async (input: {
           readonly retry?: unknown;
-          readonly confirmDeliveryTarget: (proposal: {
+          readonly reviewCheckout: (proposal: {
             readonly branchIntent: string;
             readonly remoteName: string;
             readonly proposedBaseRepository: string;
             readonly proposedBaseBranch: string;
-            readonly suggestedOutcomeKind: "local-implementation";
           }) => Promise<{ readonly proposedBaseBranch: string } | undefined>;
         }) => {
           seenRetries.push(input.retry);
-          const confirmed = await input.confirmDeliveryTarget({
+          const confirmed = await input.reviewCheckout({
             branchIntent: "feat/check",
             remoteName: "origin",
             proposedBaseRepository: "Ogard-Labs/alpha",
             proposedBaseBranch: "main",
-            suggestedOutcomeKind: "local-implementation",
           });
           observedBaseBranch = confirmed?.proposedBaseBranch;
           return {

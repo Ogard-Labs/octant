@@ -771,7 +771,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   <ComposerModelPicker
                     ariaLabel="Provider and model"
                     groups={props.providerGroups}
-                    draftScope={{ mode: "work", projectId: props.projectId }}
+                    projectScope={{ mode: "work", projectId: props.projectId }}
                     menuSide="bottom"
                     disabled={props.creating === true || submitting}
                     modelOptionValues={modelOptionValues}

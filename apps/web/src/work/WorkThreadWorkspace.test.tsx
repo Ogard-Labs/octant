@@ -1,3 +1,4 @@
+import { decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
@@ -1981,18 +1982,16 @@ describe("WorkThreadWorkspace", () => {
     );
   });
 
-  it("marks the task Done from the add menu with no confirmation, and Reopen undoes it in one click", async () => {
+  it("reopens a Work thread marked Done by an older client", async () => {
     const user = userEvent.setup();
-    const execute = vi.fn(async (command: { readonly kind: string }) =>
-      command.kind === "confirm-work-thread-completion"
-        ? {
-            kind: "thread-completion-confirmed" as const,
-            thread: workThread({ version: 2, completionConfirmed: true }),
-          }
-        : { kind: "thread-updated" as const, thread: workThread({ version: 3 }) },
-    );
+    const execute = vi.fn(async () => ({
+      kind: "thread-updated" as const,
+      thread: workThread({ version: 3 }),
+    }));
     const threadClient = {
-      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      bootstrap: vi.fn(async () => ({
+        threads: [workThread({ version: 2, completionConfirmed: true })],
+      })),
       execute,
     } as unknown as WorkThreadClient;
 
@@ -2006,16 +2005,6 @@ describe("WorkThreadWorkspace", () => {
     );
 
     await screen.findByLabelText("Bound provider and model");
-    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(execute).toHaveBeenCalledWith({
-      kind: "confirm-work-thread-completion",
-      threadId,
-      expectedVersion: 1,
-      deliveryTarget: "Draft brief",
-    });
     expect(await screen.findByText("This thread is marked Done.")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add attachment or thread action" }),
@@ -2876,16 +2865,13 @@ describe("WorkThreadWorkspace", () => {
     });
     const plain = approval("a1111111-1111-4111-8111-111111111111", "Save notes.md.", false);
     const withReason = approval("a2222222-2222-4222-8222-222222222222", "Save brief.md.", true);
-    function mount(
-      requests: () => ReadonlyArray<unknown>,
-      execute: (command: { readonly requestId: string }) => Promise<unknown>,
-    ) {
+    function mount() {
       const host = queueTestHost();
       const requestClient = {
-        list: vi.fn(async () => ({ requests: requests() })),
-        execute: vi.fn(execute),
+        list: vi.fn(async () => ({ requests: [withReason, plain] })),
+        execute: vi.fn(async () => ({ kind: "work-request-resolved", declineReason: "delivered" })),
       };
-      const view = render(
+      render(
         <WorkThreadWorkspace
           initialThread={workThread()}
           messageQueueClient={host}
@@ -2895,9 +2881,7 @@ describe("WorkThreadWorkspace", () => {
           title="Draft brief"
         />,
       );
-      const enqueued = () =>
-        host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
-      return { host, requestClient, enqueued, unmount: view.unmount };
+      return { host, requestClient };
     }
     async function send(user: ReturnType<typeof userEvent.setup>, text: string, button: string) {
       const composer = await screen.findByLabelText("Work prompt");
@@ -2909,101 +2893,65 @@ describe("WorkThreadWorkspace", () => {
       return composer;
     }
 
-    it("declines every waiting approval when a message is sent now, with the message as the first one's reason", async () => {
+    it("keeps a follow-up separate from feedback until the person chooses Deny", async () => {
       const user = userEvent.setup();
-      const { requestClient, enqueued } = mount(
-        () => [plain, withReason],
-        async () => ({ kind: "work-request-resolved", declineReason: "delivered" }),
-      );
+      const { requestClient, host } = mount();
+      await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+      const reason = screen.getByLabelText("Why you decline, for the agent");
+      await user.type(reason, "Do not overwrite brief.md.");
       const composer = await send(user, "Use the draft folder.", "Send into the running turn");
       await waitFor(() => expect(composer).toHaveValue(""));
-      expect(requestClient.execute.mock.calls.map(([command]) => command)).toEqual([
-        {
-          kind: "resolve-work-request",
-          requestId: plain.requestId,
-          expectedVersion: 1,
-          resolution: { kind: "approval", approved: false },
-        },
-        {
-          kind: "resolve-work-request",
-          requestId: withReason.requestId,
-          expectedVersion: 1,
-          resolution: { kind: "approval", approved: false },
-          declineReason: "Use the draft folder.",
-        },
-      ]);
-      expect(enqueued()).toHaveLength(0);
+      expect(requestClient.execute).not.toHaveBeenCalled();
+      expect(host.execute).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind: "enqueue",
+          payload: expect.objectContaining({ mode: "work", prompt: "Use the draft folder." }),
+        }),
+      );
+      expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+      expect(reason).toHaveValue("Do not overwrite brief.md.");
+
+      await user.click(screen.getByRole("button", { name: "Deny" }));
+      expect(requestClient.execute).toHaveBeenCalledExactlyOnceWith({
+        kind: "resolve-work-request",
+        requestId: withReason.requestId,
+        expectedVersion: 1,
+        resolution: { kind: "approval", approved: false },
+        declineReason: "Do not overwrite brief.md.",
+      });
+      expect(host.execute).toHaveBeenCalledOnce();
     });
 
-    it("sends the message after the declines when its reason was not delivered, and not again when it was", async () => {
-      const user = userEvent.setup();
-      for (const declineReason of ["not-delivered", "delivered"] as const) {
-        const { requestClient, enqueued, unmount } = mount(
-          () => [withReason],
-          async () => ({ kind: "work-request-resolved", declineReason }),
-        );
-        const composer = await send(user, "Not that file.", "Send into the running turn");
-        await waitFor(() => expect(composer).toHaveValue(""));
-        expect(requestClient.execute).toHaveBeenCalledOnce();
-        if (declineReason === "delivered") {
-          expect(enqueued()).toHaveLength(0);
-        } else {
-          expect(enqueued()).toHaveLength(1);
-          expect(enqueued()[0]?.[0]).toMatchObject({
-            payload: { mode: "work", prompt: "Not that file." },
-          });
-        }
-        unmount();
-      }
-    });
-
-    it("declines nothing for a message kept for the next turn", async () => {
+    it("keeps the queued message and approvals when the host refuses Send now", async () => {
       writeTurnSendPreference("queue");
       try {
         const user = userEvent.setup();
-        const { requestClient, enqueued } = mount(
-          () => [withReason],
-          async () => ({ kind: "work-request-resolved" }),
-        );
+        const { requestClient, host } = mount();
         await send(user, "Later.", "Queue for the next turn");
-        await waitFor(() => expect(enqueued()).toHaveLength(1));
-        expect(enqueued()[0]?.[0]).toMatchObject({ timing: "next-turn" });
+        const button = await screen.findByRole("button", { name: "Send queued message 1 now" });
+        expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
+        const queued = host.snapshot({
+          mode: "work",
+          threadId: decodeMentionableThreadId(threadId),
+        });
+        host.execute.mockImplementationOnce(async (command) => ({
+          status: "refused",
+          requestId: command.requestId,
+          reason: "not-editable",
+        }));
+        await user.click(button);
+        await screen.findByText(/refused this queue change/);
         expect(requestClient.execute).not.toHaveBeenCalled();
+        expect(host.execute).toHaveBeenCalledTimes(2);
+        expect(host.execute.mock.calls[1]?.[0]).toMatchObject({
+          kind: "send-now",
+          messageId: queued.items[0]?.messageId,
+          expectedVersion: queued.version,
+        });
+        expect(screen.getByText("Later.")).toBeVisible();
       } finally {
         writeTurnSendPreference("steer");
       }
-    });
-
-    it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
-      const user = userEvent.setup();
-      // A denial the host refuses.
-      const refused = mount(
-        () => [withReason],
-        async () => {
-          throw new Error("The request changed.");
-        },
-      );
-      let composer = await send(user, "Stop that.", "Send into the running turn");
-      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
-      expect(composer).toHaveValue("Stop that.");
-      expect(refused.enqueued()).toHaveLength(0);
-      refused.unmount();
-
-      // Another approval arrives while the message declines the first.
-      const arrived = approval("a3333333-3333-4333-8333-333333333333", "Delete build/.", false);
-      let waiting: ReadonlyArray<unknown> = [withReason];
-      const changed = mount(
-        () => waiting,
-        async () => {
-          waiting = [arrived];
-          await screen.findByText(/Delete build\//, undefined, { timeout: 3_000 });
-          return { kind: "work-request-resolved", declineReason: "not-delivered" };
-        },
-      );
-      composer = await send(user, "Stop that.", "Send into the running turn");
-      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
-      expect(composer).toHaveValue("Stop that.");
-      expect(changed.enqueued()).toHaveLength(0);
     });
   });
 

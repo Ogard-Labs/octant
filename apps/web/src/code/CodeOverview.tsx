@@ -186,7 +186,7 @@ export function CodeOverview(props: CodeOverviewProps) {
       <section aria-label="Thread status summary" className="code-overview__summary">
         <article className="code-overview__card code-overview__card--delivery">
           <div>
-            <span className="code-overview__eyebrow">Delivery</span>
+            <span className="code-overview__eyebrow">Branch</span>
             <h2>
               <GitBranch aria-hidden="true" size={16} />
               {thread.deliveryTarget.branchIntent}
@@ -230,7 +230,7 @@ export function CodeOverview(props: CodeOverviewProps) {
             <GitPullRequest aria-hidden="true" size={16} />
             <div>
               <span>Approvals</span>
-              <strong>Review before delivery</strong>
+              <strong>Review requests</strong>
               <p>Approval requests appear when the provider asks.</p>
             </div>
           </article>
@@ -273,7 +273,7 @@ export function CodeOverview(props: CodeOverviewProps) {
                 variant="secondary"
               >
                 <GitBranch aria-hidden="true" size={16} />
-                <span>Open Git delivery</span>
+                <span>Open Git</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
@@ -855,8 +855,7 @@ function threadAge(
 /**
  * The disclosure carries the facts that are true but rarely the reason to
  * glance at the board: the branch, the full change count, checks, review, why
- * a thread is blocked, paths, the confirmed delivery target and trailing
- * activity.
+ * a thread is blocked, paths and trailing activity.
  * Everything here is still host-reported, only tucked away.
  */
 function detailThreadFacts(
@@ -905,16 +904,12 @@ function detailThreadFacts(
   if (card.recovery.kind === "recovering") {
     facts.push({ label: "Recovery", value: card.recovery.reasons.join(", ") });
   }
-  if (card.blockingReason !== undefined) {
+  if (card.blockingReason !== undefined && card.statusReason !== "delivery-waiting") {
     facts.push({ label: "Blocked", value: card.blockingReason });
   }
   if (card.worktree.kind === "available") {
     facts.push({ label: "Worktree", value: String(card.worktree.path) });
   }
-  facts.push({
-    label: "Delivery",
-    value: `${deliveryOutcomeLabel(card.outcomeKind)} · ${capitalize(card.deliverySatisfaction)}`,
-  });
   if (card.childAgents.latestSummary !== undefined) {
     facts.push({ label: "Latest agent", value: card.childAgents.latestSummary });
   }
@@ -1088,20 +1083,7 @@ function boardStatusLabel(status: CodeBoardCard["status"]): string {
     case "waiting":
       return "Waiting";
     case "done":
-      return "Done";
-  }
-}
-
-function deliveryOutcomeLabel(kind: CodeBoardCard["outcomeKind"]): string {
-  switch (kind) {
-    case "investigation-result":
-      return "Investigation result";
-    case "local-implementation":
-      return "Local implementation";
-    case "opened-pr":
-      return "Opened pull request";
-    case "merged-pr":
-      return "Merged pull request";
+      return "Settled";
   }
 }
 

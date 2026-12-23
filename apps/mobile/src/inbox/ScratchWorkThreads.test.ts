@@ -351,7 +351,7 @@ describe("phone No project scratch folder start and Turn into project", () => {
     expect(page?.agentMentionScope).toEqual({ mode: "work", projectId: regularProjectId });
     await act(async () => page?.onSelectProject(NO_PROJECT_OPTION_ID));
     expect(page?.modelLabel).toBe("GPT-5");
-    expect(page?.delivery).toBeUndefined();
+    expect(page?.checkout).toBeUndefined();
     expect(page?.terminalSession).toBeUndefined();
     expect(createScratch).not.toHaveBeenCalled();
     await act(async () => page?.onSubmit());

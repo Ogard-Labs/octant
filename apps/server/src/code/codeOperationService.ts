@@ -1361,8 +1361,8 @@ export interface CodeOperationTurnPort {
     readonly routineRun?: AutomationRunReference;
     /**
      * Set only by local host-owned coordinator/worker starts, wakes, and
-     * continuations (never routines, peer-member thread actions, PR review
-     * wakes, or benchmarks).
+     * continuations (never routines, peer-member thread actions or PR review
+     * wakes).
      */
     readonly coordinatorHostTurn?: true;
     /**
@@ -1620,8 +1620,8 @@ export interface CodeOperationExecuteOptions {
   readonly routineRun?: CodeRoutineRun;
   /**
    * Set only by local host-owned coordinator/worker turn starts, wakes, and
-   * continuations (never routines, peer-member thread actions, PR review
-   * wakes, or benchmarks). Host-only: the wire command cannot carry it.
+   * continuations (never routines, peer-member thread actions or PR review
+   * wakes). Host-only: the wire command cannot carry it.
    */
   readonly coordinatorHostTurn?: true;
   /**
@@ -6799,7 +6799,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "invalid",
-        "The confirmed branch does not match this thread's delivery target.",
+        "The confirmed branch does not match this thread's branch.",
       );
     }
     // The merge is decided against a review the host takes now, not against the

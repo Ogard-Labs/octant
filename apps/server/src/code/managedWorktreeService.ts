@@ -28,7 +28,6 @@ import {
   type ManagedWorktreeSourceProvenance,
 } from "./managedWorktreeReceiptStore";
 import { forReceipt } from "./boundedGit";
-import { recognizedManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
 import type { DependencyCloneInput } from "./worktreeDependencyClones";
 import type { RepositoryIdentityObservation } from "./repositoryIdentity";
@@ -115,7 +114,7 @@ export interface ManagedWorktreeGitPort {
     input: Readonly<{
       repositoryRoot: string;
       targetPath: string;
-      /** Discards uncommitted changes (`git worktree remove --force`); only a discarding cleanup sets it. */
+      /** Allows the host to unwind an incomplete worktree creation or restore. */
       force?: boolean;
       /**
        * Also removes a worktree Git has locked (`--force --force`). Only the
@@ -162,10 +161,7 @@ export interface ManagedWorktreeGitPort {
     input: Readonly<{ targetPath: string; commit: string; descendant: string }>,
     signal: AbortSignal,
   ): Promise<Readonly<{ status: "observed"; included: boolean }> | Readonly<{ status: "failed" }>>;
-  /**
-   * Deletes one local branch by its exact name (`git branch -D`). Only a
-   * discarding cleanup calls it; a port without it cannot discard.
-   */
+  /** Removes a local branch after a failed worktree creation. */
   deleteBranch?(
     input: Readonly<{ repositoryRoot: string; branch: string }>,
     signal: AbortSignal,
@@ -328,13 +324,6 @@ export interface ManagedWorktreeReceiptPort {
     state: ManagedWorktreeReceiptState,
   ): Promise<ManagedWorktreeReceipt>;
 }
-
-/**
- * What a discarding cleanup may remove: a throwaway worktree of a Benchmarks
- * Code cell and the one local branch that cell made. Both names are fixed by
- * the run and the cell, so nothing else can match.
- */
-export const BENCHMARK_DISCARD_BRANCH = /^benchmark\/[a-f0-9]{8}\/[a-f0-9]{12}$/;
 
 export type ManagedWorktreeRefusalReason =
   | "active-thread"
@@ -1045,15 +1034,7 @@ export class ManagedWorktreeService {
     return this.#finishCreation(input, receipt, signal);
   }
 
-  /**
-   * Removes one owned worktree once its thread is archived. `discardChanges`
-   * is the only way past uncommitted changes, and it is narrow on purpose: it
-   * names the exact `benchmark/<run>/<cell>` branch, and the receipt must be
-   * the one made for that branch, on the checkout identity derived from its
-   * own thread. Any other worktree, or any branch outside that shape, is
-   * refused before anything is touched. It also deletes that one branch, and
-   * never one another worktree has checked out.
-   */
+  /** Removes a clean owned worktree once its thread is archived. */
   async cleanup(
     input: Readonly<{
       receiptId: string;
@@ -1067,26 +1048,12 @@ export class ManagedWorktreeService {
       onArchive?: true;
       /** How archive cleanup handles ignored files (`.env`, `node_modules`). Absent is `"keep"`. */
       ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
-      discardChanges?: Readonly<{ branch: string }>;
     }>,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeCleanupResult> {
     if (!input.confirmedByLocalUser && input.onArchive !== true) {
       return { status: "refused", reason: "confirmation-required" };
     }
-    if (input.onArchive === true && input.discardChanges !== undefined) {
-      return { status: "refused", reason: "mismatched" };
-    }
-    const discard = input.discardChanges?.branch;
-    if (
-      input.discardChanges !== undefined &&
-      (discard === undefined ||
-        !BENCHMARK_DISCARD_BRANCH.test(discard) ||
-        this.#git.deleteBranch === undefined)
-    ) {
-      return { status: "refused", reason: "mismatched" };
-    }
-
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
       receipt = await this.#receipts.load(input.receiptId);
@@ -1104,36 +1071,7 @@ export class ManagedWorktreeService {
     ) {
       return { status: "refused", reason: "mismatched" };
     }
-    if (
-      discard !== undefined &&
-      (receipt.branchIntent !== discard ||
-        !recognizedManagedWorktreeCheckoutId(
-          { repositoryId: receipt.repositoryId, threadId: receipt.threadId },
-          receipt.checkoutId,
-        ))
-    ) {
-      return { status: "refused", reason: "mismatched" };
-    }
-    if (receipt.state === "removed") {
-      if (discard === undefined) return { status: "removed", receipt };
-      // The worktree is gone but its branch may remain (a delete that failed
-      // before the receipt was closed elsewhere): the same guarded delete.
-      let current: RepositoryIdentityObservation;
-      try {
-        current = await this.#repository.observe(receipt.canonicalRepositoryPath, signal);
-      } catch {
-        return { status: "interrupted", receipt };
-      }
-      if (
-        current.status !== "available" ||
-        current.repositoryId !== receipt.repositoryId ||
-        current.repositoryRoot !== receipt.canonicalRepositoryPath
-      ) {
-        return { status: "waiting", receipt };
-      }
-      const deleted = await this.#deleteDiscardBranch(receipt, current, discard, signal);
-      return deleted ?? { status: "removed", receipt };
-    }
+    if (receipt.state === "removed") return { status: "removed", receipt };
 
     const authority = await this.#observeCleanupAuthority(receipt, signal);
     if (authority !== undefined) return authority;
@@ -1184,7 +1122,7 @@ export class ManagedWorktreeService {
       } catch {
         return { status: "interrupted", receipt };
       }
-      return this.#finishDiscardedReceipt(receipt, observation, discard, signal);
+      return this.#finishRemovedReceipt(receipt);
     }
     if (targets.length !== 1) {
       return { status: "refused", reason: "inventory-ambiguous" };
@@ -1193,24 +1131,9 @@ export class ManagedWorktreeService {
     if (target.detached || target.locked !== undefined || target.prunable !== undefined) {
       return { status: "refused", reason: "inventory-ambiguous" };
     }
-    // A clean reclamation accepts the verified current branch — `branchIntent`,
-    // or the branch a host-authorized switch landed on. A discarding cleanup
-    // deletes `branchIntent` itself, so it may only run while this worktree
-    // still holds that exact branch: a switch elsewhere refuses even when the
-    // switch was the host's own and another worktree now holds the original.
-    const expectedBranch =
-      discard === undefined ? (receipt.currentBranch ?? receipt.branchIntent) : discard;
+    const expectedBranch = receipt.currentBranch ?? receipt.branchIntent;
     if (target.branch !== branchRef(expectedBranch)) {
       return { status: "refused", reason: "mismatched" };
-    }
-    // The branch is deleted only when this worktree is the one holding it.
-    if (
-      discard !== undefined &&
-      observation.worktrees.filter(
-        (worktree) => worktree.status === "present" && worktree.branch === branchRef(discard),
-      ).length !== 1
-    ) {
-      return { status: "refused", reason: "inventory-ambiguous" };
     }
 
     // A worktree with an initialized submodule is never force-removed; every
@@ -1238,16 +1161,14 @@ export class ManagedWorktreeService {
       }
     }
 
-    if (discard === undefined) {
-      let dirty: Awaited<ReturnType<ManagedWorktreeGitPort["isDirty"]>>;
-      try {
-        dirty = await this.#git.isDirty(receipt.canonicalWorktreePath, signal);
-      } catch {
-        return { status: "interrupted", receipt };
-      }
-      if (dirty.status !== "observed") return { status: "waiting", receipt };
-      if (dirty.dirty) return { status: "refused", reason: "dirty" };
+    let dirty: Awaited<ReturnType<ManagedWorktreeGitPort["isDirty"]>>;
+    try {
+      dirty = await this.#git.isDirty(receipt.canonicalWorktreePath, signal);
+    } catch {
+      return { status: "interrupted", receipt };
     }
+    if (dirty.status !== "observed") return { status: "waiting", receipt };
+    if (dirty.dirty) return { status: "refused", reason: "dirty" };
     if (input.onArchive === true) {
       // Honor the person's ignored-files policy on archive cleanup just as
       // automatic sweep cleanup does: `"keep"` (default) preserves worktrees
@@ -1311,7 +1232,6 @@ export class ManagedWorktreeService {
         {
           repositoryRoot: observation.repositoryRoot,
           targetPath: receipt.canonicalWorktreePath,
-          ...(discard === undefined ? {} : { force: true }),
         },
         signal,
       );
@@ -1346,32 +1266,9 @@ export class ManagedWorktreeService {
     } catch {
       return { status: "interrupted", receipt };
     }
-    return this.#finishDiscardedReceipt(receipt, confirmation, discard, signal);
-  }
-
-  /**
-   * Finishes a cleanup. A discarding one first deletes its one local branch,
-   * which is already known to be the cell's and checked out nowhere else; a
-   * branch Git still refuses to delete leaves the receipt pending so a retry
-   * finds it.
-   */
-  async #finishDiscardedReceipt(
-    receipt: ManagedWorktreeReceipt,
-    observation: RepositoryIdentityObservation,
-    discard: string | undefined,
-    signal: AbortSignal,
-  ): Promise<ManagedWorktreeCleanupResult> {
-    if (discard !== undefined) {
-      const refused = await this.#deleteDiscardBranch(receipt, observation, discard, signal);
-      if (refused !== undefined) return refused;
-    }
     return this.#finishRemovedReceipt(receipt);
   }
 
-  /**
-   * Deletes the discard branch when this repository still has it and no
-   * worktree holds it. Undefined means it is gone or was deleted.
-   */
   /**
    * Deletes the branch a rolled-back creation made, so a retry under the same
    * derived name is not refused as a collision for good. Only while the branch
@@ -1410,34 +1307,6 @@ export class ManagedWorktreeService {
     } catch {
       // The branch stays; the next creation under its name is refused, not lost.
     }
-  }
-
-  async #deleteDiscardBranch(
-    receipt: ManagedWorktreeReceipt,
-    observation: RepositoryIdentityObservation,
-    branch: string,
-    signal: AbortSignal,
-  ): Promise<ManagedWorktreeCleanupResult | undefined> {
-    if (
-      observation.status !== "available" ||
-      observation.worktrees.some(
-        (worktree) => worktree.status === "present" && worktree.branch === branchRef(branch),
-      )
-    ) {
-      return { status: "waiting", receipt };
-    }
-    try {
-      if (await this.#git.branchExists(receipt.canonicalRepositoryPath, branch, signal)) {
-        const deleted = await this.#git.deleteBranch?.(
-          { repositoryRoot: receipt.canonicalRepositoryPath, branch },
-          signal,
-        );
-        if (deleted?.status !== "deleted") return { status: "waiting", receipt };
-      }
-    } catch {
-      return { status: "interrupted", receipt };
-    }
-    return undefined;
   }
 
   /**

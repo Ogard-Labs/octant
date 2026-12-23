@@ -158,7 +158,7 @@ describe("WorkThreadBoard", () => {
       screen
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((column) => column.getAttribute("aria-label")),
-    ).toEqual(["Ready (1)", "In progress (0)", "Waiting (0)", "Done (1)"]);
+    ).toEqual(["Ready (1)", "In progress (0)", "Waiting (0)", "Settled (1)"]);
     expect(cardFor("Ready thread").getAttribute("draggable")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ready thread" }));
     expect(onOpenThread).toHaveBeenCalledWith({
@@ -201,11 +201,11 @@ describe("WorkThreadBoard", () => {
     expect(await screen.findByText("Blocked thread")).toBeVisible();
     expect(screen.getByText("Waiting for a decision or answer.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Ready (0)" })).toBeNull();
-    expect(screen.getByText("Ready · In progress · Done")).toBeVisible();
+    expect(screen.getByText("Ready · In progress")).toBeVisible();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Focus/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
-    expect(screen.queryByText("Ready · In progress · Done")).toBeNull();
+    expect(screen.queryByText("Ready · In progress")).toBeNull();
     expect(screen.getByRole("region", { name: "Ready (0)" })).toHaveClass("code-board__list-group");
     expect(screen.getByText("Blocked thread")).toBeVisible();
   });
@@ -334,7 +334,7 @@ describe("WorkThreadBoard", () => {
     expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(meta.querySelector(".board-card-meta__branch")).toBeNull();
     expect(meta.querySelector(".board-card-meta__diff")).toBeNull();
-    // Folder, model, artifacts, citations, and delivery wait for the list view.
+    // Folder, model, artifacts and citations wait for the list view.
     expect(facts).not.toHaveTextContent("research/brief");
     expect(facts).not.toHaveTextContent("model-a");
     expect(facts).not.toHaveTextContent("Brief.md");
@@ -368,15 +368,15 @@ describe("WorkThreadBoard", () => {
     );
 
     await screen.findByText("Thread 01");
-    expect(screen.getByRole("region", { name: "Done (0)" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Waiting (0)" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Show empty groups" }));
-    expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
     first.unmount();
 
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={storage} />);
     await screen.findByText("Thread 01");
-    expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
   });
 
   it("keeps focus inside Filters when resetting a search disables Reset filters", async () => {
@@ -423,7 +423,7 @@ describe("WorkThreadBoard", () => {
     expect(empty).not.toHaveAttribute("data-slot");
     expect(empty).toHaveTextContent("Create a thread to see it here.");
     expect(empty).not.toHaveTextContent("adjust the filters");
-    for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)", "Done (0)"]) {
+    for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)"]) {
       const region = screen.getByRole("region", { name: column });
       expect(region).toBeVisible();
       expect(within(region).queryByRole("status")).toBeNull();
@@ -538,6 +538,7 @@ describe("WorkThreadBoard", () => {
 
     await screen.findByText("Narrow thread");
     const listGroup = screen.getByRole("region", { name: "Ready (1)" });
+    expect(listGroup).not.toHaveTextContent(/Delivery|Narrow thread · pending/);
     expect(listGroup.className).toContain("code-board__list-group");
     expect(document.querySelector(".board-col")).toBeNull();
   });

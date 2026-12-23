@@ -44,15 +44,9 @@ export function continueBadge(card: CodeBoardCard): ContinueBadge {
   if (card.executing) return withDetail({ label: "Running", tone: "running" });
   switch (card.status) {
     case "done":
-      return withDetail({ label: "Done", tone: "done" });
+      return withDetail({ label: "Settled", tone: "done" });
     case "waiting":
-      // A turn the agent finished and that waits for the person to confirm
-      // reads Finished, as the board's reason for it does; Waiting stays for
-      // a thread that waits on an answer or a decision.
-      return withDetail({
-        label: card.statusReason === "delivery-waiting" ? "Finished" : "Waiting",
-        tone: "waiting",
-      });
+      return withDetail({ label: "Waiting", tone: "waiting" });
     case "in-progress":
       return withDetail({ label: "In progress", tone: "open" });
     case "ready":

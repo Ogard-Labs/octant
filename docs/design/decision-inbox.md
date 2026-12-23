@@ -6,8 +6,9 @@ across all threads, alongside other requests for attention.
 
 ## Finding a decision
 
-- Offer **Decisions** after Inbox in the sidebar and rail when an existing
-  Chat, Work or Code thread is active. It can move or be hidden. Both the
+- Offer **Decisions** under More, or in the account menu if More is disabled,
+  when an existing Chat, Work or Code thread is active. The person can give
+  it a sidebar or rail shortcut or hide the destination. Both the
   shortcut and the command palette open the thread's Decisions side panel
   tool. Match the focused pane's computer, mode and thread. The panel never
   opens by itself. Count individual due Open and Suggested cards here.
@@ -19,8 +20,10 @@ across all threads, alongside other requests for attention.
   questions and suggestions. Keep snoozed cards under **Later** in All.
 - Opening either surface clears nothing. The Inbox badge counts each waiting
   thread once per computer, plus questions without a thread and unseen assigned
-  work. Keep the usual suppression of ordinary attention for the watched
-  thread. Open decisions and suggestions still count there. Within Inbox the
+  work. Home and New thread use this same count. When it includes items
+  outside threads the label is “in Inbox”. Keep the usual suppression of
+  ordinary attention for the watched thread. Open decisions and suggestions
+  still count there. Within Inbox the
   filters count individual items. A paired computer must be connected for
   its requests to count.
 - Read once for the window, with its enabled modes, Projects and host authority.

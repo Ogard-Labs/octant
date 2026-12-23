@@ -1,14 +1,4 @@
-/**
- * Shared Work and Code thread-board policy. Status is always derived from
- * authoritative runtime, recovery, and delivery-target evidence, and cards are
- * never dragged between columns. The one status a person sets is Done on a
- * Work thread: marking it Done satisfies its delivery target upstream.
- *
- * Unread and follow-up are deliberately excluded: they are independent of
- * runtime status. Unread is a client overlay; follow-up is a durable obligation
- * that may sit on a Done card.
- */
-
+/** Live work and unanswered requests take priority over historical marks. */
 export type ThreadBoardStatus = "ready" | "in-progress" | "waiting" | "done";
 
 /**
@@ -30,11 +20,7 @@ export interface ThreadBoardDerivation {
   readonly reason: ThreadBoardReason;
 }
 
-/**
- * Fixed column order for the Status grouping: configured/idle work first, then
- * active execution, then blocked/waiting work, then satisfied work. `Done` is a
- * first-class visible column and is never suppressed.
- */
+/** Clients show the legacy last column only when it contains cards. */
 export const THREAD_BOARD_STATUS_COLUMN_ORDER = [
   "ready",
   "in-progress",
@@ -60,13 +46,7 @@ export const THREAD_BOARD_PROJECT_STATUS_ORDER = [
  * because they are independent of runtime status.
  */
 export interface ThreadBoardStatusInput {
-  /**
-   * Server-authoritative delivery-target satisfaction. For Code, ambiguous or
-   * stale evidence has already been collapsed to `waiting` upstream, so this is
-   * only `done` when the confirmed target is objectively satisfied. For Work it
-   * is `done` once a person marked the thread Done. A completed model turn is
-   * never enough on its own.
-   */
+  /** Compatibility state for older threads with a manual completion mark. */
   readonly deliverySatisfaction: "pending" | "waiting" | "done";
   /** A provider turn, tool, or subagent is actively executing. */
   readonly executing: boolean;
@@ -88,17 +68,9 @@ export interface ThreadBoardStatusInput {
 }
 
 /**
- * Derive board status from authoritative evidence. Precedence is Done → In
- * Progress → Waiting → Ready. Waiting picks the most specific reason that still
- * applies: recovering, then awaiting input, then an open decision, then an
- * interrupted turn, then a waiting delivery target. A live provider request
- * outranks a decision because it holds an open turn; a decision never moves a
- * thread out of Done.
+ * Current work and requests for input take precedence over legacy Done marks.
  */
 export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBoardDerivation {
-  if (input.deliverySatisfaction === "done") {
-    return { status: "done", reason: "delivery-satisfied" };
-  }
   if (input.executing) {
     return { status: "in-progress", reason: "executing" };
   }
@@ -113,6 +85,9 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
   }
   if (input.interrupted) {
     return { status: "waiting", reason: "interrupted" };
+  }
+  if (input.deliverySatisfaction === "done") {
+    return { status: "done", reason: "delivery-satisfied" };
   }
   if (input.deliverySatisfaction === "waiting") {
     return { status: "waiting", reason: "delivery-waiting" };

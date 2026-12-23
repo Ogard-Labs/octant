@@ -23,12 +23,6 @@ import {
   type CodeThreadWorktreeMetadata,
   type WorktreeReceiptId,
 } from "@octant/contracts";
-import {
-  evaluateCodeDeliverySatisfaction,
-  type CodeDeliverySatisfaction,
-  type DeliveryPullRequestEvidence,
-  type DeliveryTargetEvidence,
-} from "@octant/domain/delivery-target-policy";
 import { latestCodeTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLinkService";
 
@@ -85,12 +79,8 @@ export interface CodeGitWorktreeSource {
 }
 
 /**
- * A live observation of the thread's linked pull request, checks, and review
- * state. `unavailable` means GitHub could not be refreshed; the projection then
- * labels the GitHub-derived metadata stale, and stale GitHub metadata can never
- * independently satisfy a delivery target. `freshness` is `stale` when the
- * observation was reconstructed from already-cached journal evidence rather
- * than a live GitHub read.
+ * Pull request, checks and review evidence. Reconstructed observations
+ * carry their freshness so that a cached result stays distinguishable.
  */
 export type CodeGithubMetadataObservation =
   | {
@@ -118,7 +108,8 @@ export interface CodeGithubMetadataSource {
 
 export interface CodeThreadMetadataServiceDependencies {
   readonly history: CodeThreadOperationHistorySource;
-  readonly git: CodeGitWorktreeSource;
+  /** Omit for journal-only reads such as the Board and paired lists. */
+  readonly git?: CodeGitWorktreeSource;
   /**
    * Live GitHub observation. Omit it to reconstruct PR evidence from already
    * journaled results only — board queries never call GitHub.
@@ -140,7 +131,7 @@ type PreviousProjection =
 
 export class CodeThreadMetadataService {
   readonly #history: CodeThreadOperationHistorySource;
-  readonly #git: CodeGitWorktreeSource;
+  readonly #git: CodeGitWorktreeSource | undefined;
   readonly #github: CodeGithubMetadataSource | undefined;
   readonly #pullRequestLinks:
     | Pick<PullRequestLinkReader, "resolveLink" | "areSameRepository">
@@ -244,22 +235,9 @@ export class CodeThreadMetadataService {
     const lastMeaningfulActivityAt = historyFresh
       ? (latestCodeTurnActivity(history.frames) ?? null)
       : (previous?.lastMeaningfulActivityAt ?? null);
-    const investigationDelivered = historyFresh ? hasCompletedProviderTurn(history.frames) : false;
-
-    // A person's mark is their override: it stands whatever the evidence
-    // for the delivery target says, including stale or missing evidence.
-    const satisfaction: CodeDeliverySatisfaction =
-      thread.markedDoneAt !== undefined
-        ? "done"
-        : this.#evaluateSatisfaction({
-            outcomeKind: deliveryTarget.outcomeKind,
-            changedFiles,
-            linkedPullRequest,
-            childAgents,
-            githubFreshness,
-            historyFresh,
-            investigationDelivered,
-          });
+    // Older clients can still read a person's historical mark. A turn ending,
+    // a Git snapshot and a PR state are evidence, never a completion signal.
+    const satisfaction = thread.markedDoneAt === undefined ? "pending" : "done";
 
     const recovery = buildRecovery({
       projectProjectionPresent: entry.projectProjectionPresent,
@@ -293,6 +271,7 @@ export class CodeThreadMetadataService {
   }
 
   async #observeGit(thread: CodeThread): Promise<CodeGitWorktreeObservation> {
+    if (this.#git === undefined) return { status: "unavailable" };
     try {
       return await this.#git.observe({
         threadId: thread.id,
@@ -319,57 +298,6 @@ export class CodeThreadMetadataService {
     } catch {
       return { status: "unavailable" };
     }
-  }
-
-  #evaluateSatisfaction(input: {
-    readonly outcomeKind: CodeThreadOperationalMetadata["outcomeKind"];
-    readonly changedFiles: CodeThreadChangedFileState;
-    readonly linkedPullRequest: CodeThreadLinkedPullRequest;
-    readonly childAgents: CodeThreadChildAgentSummary;
-    readonly githubFreshness: CodeMetadataFreshness;
-    readonly historyFresh: boolean;
-    readonly investigationDelivered: boolean;
-  }): CodeDeliverySatisfaction {
-    const evidence: DeliveryTargetEvidence = {
-      investigation: {
-        resultDelivered: input.investigationDelivered,
-        freshness: input.historyFresh ? "fresh" : "stale",
-      },
-      pullRequest: pullRequestEvidence(input.linkedPullRequest),
-      childAgents: {
-        active: input.childAgents.active,
-        unacknowledgedResults: input.childAgents.unacknowledgedResults,
-      },
-      ...(input.changedFiles.kind === "observed"
-        ? {
-            localChanges: {
-              committedAhead: input.changedFiles.committedAhead,
-              workingTreeClean: input.changedFiles.workingTreeClean,
-              freshness: input.changedFiles.freshness,
-            },
-          }
-        : {}),
-    };
-
-    const base = evaluateCodeDeliverySatisfaction(input.outcomeKind, evidence);
-
-    // Ambiguity is always resolved to `waiting`, never `done`. Stale or
-    // unrefreshable evidence for the target's own outcome dimension makes the
-    // target ambiguous even when the base policy would otherwise report
-    // `pending` because it cannot see the missing evidence.
-    if (
-      (input.outcomeKind === "opened-pr" || input.outcomeKind === "merged-pr") &&
-      input.githubFreshness === "stale"
-    ) {
-      return "waiting";
-    }
-    if (input.outcomeKind === "local-implementation" && input.changedFiles.kind === "unavailable") {
-      return "waiting";
-    }
-    if (input.outcomeKind === "investigation-result" && !input.historyFresh) {
-      return "waiting";
-    }
-    return base;
   }
 }
 
@@ -506,23 +434,6 @@ function buildReviewState(
   return { freshness: "stale", state: "unknown" };
 }
 
-function pullRequestEvidence(
-  linkedPullRequest: CodeThreadLinkedPullRequest,
-): DeliveryPullRequestEvidence {
-  if (linkedPullRequest.kind === "none") {
-    return {
-      presence: "none",
-      matchesDeliveryBranch: false,
-      freshness: linkedPullRequest.freshness,
-    };
-  }
-  return {
-    presence: linkedPullRequest.state,
-    matchesDeliveryBranch: linkedPullRequest.matchesDeliveryBranch,
-    freshness: linkedPullRequest.freshness,
-  };
-}
-
 type ChildActivityEvent = Extract<CodeOperationEventFrame["event"], { kind: "child-activity" }>;
 type ChildSummaryText = NonNullable<CodeThreadChildAgentSummary["latestSummary"]>;
 type ActivityTimestamp = CodeOperationEventFrame["occurredAt"];
@@ -609,43 +520,6 @@ export function runningProviderChild(
 
 function emptyChildAgents(): CodeThreadChildAgentSummary {
   return { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 };
-}
-
-/**
- * An `investigation-result` outcome is only delivered by a completed provider
- * conversation turn — never by a completed terminal/test/git operation. A
- * generic `operation-state: completed` frame is ambiguous (it can report a
- * terminal command, test run, or Git operation finishing), so it may only count
- * when it is correlated with a provider turn: the same `operationId` also
- * carries a `conversation-turn-started` event or a `provider-turn-state` result.
- */
-function hasCompletedProviderTurn(frames: readonly CodeOperationEventFrame[]): boolean {
-  const providerTurnOperations = new Set<string>();
-  for (const frame of frames) {
-    if (frame.event.kind === "conversation-turn-started") {
-      providerTurnOperations.add(String(frame.operationId));
-    } else if (
-      frame.event.kind === "operation-result" &&
-      frame.event.result.kind === "provider-turn-state"
-    ) {
-      providerTurnOperations.add(String(frame.event.result.operationId));
-    }
-  }
-
-  return frames.some((frame) => {
-    if (
-      frame.event.kind === "operation-result" &&
-      frame.event.result.kind === "provider-turn-state" &&
-      frame.event.result.state === "completed"
-    ) {
-      return true;
-    }
-    return (
-      frame.event.kind === "operation-state" &&
-      frame.event.state === "completed" &&
-      providerTurnOperations.has(String(frame.operationId))
-    );
-  });
 }
 
 function buildRecovery(input: {

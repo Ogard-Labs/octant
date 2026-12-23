@@ -3355,7 +3355,6 @@ describe("CodeService commands", () => {
       expect(readCodeThread(host.connection, ids.thread)?.coordinator).toBe(true);
       for (const command of [
         { kind: "mark-code-thread-done" },
-        { kind: "propose-code-delivery-outcome", outcomeKind: "opened-pr" },
         { kind: "change-code-thread-lifecycle", lifecycle: "archived" },
         { kind: "set-code-thread-coordinator", coordinator: false },
       ]) {
@@ -4173,111 +4172,6 @@ describe("CodeService commands", () => {
               thread: expect.objectContaining({
                 providerInstanceId: ids.provider,
                 modelId: "model-b",
-              }),
-            }),
-          }),
-        ],
-      }),
-    );
-  });
-
-  it("records an agent outcome proposal without redefining the confirmed outcome", async () => {
-    const existing = thread();
-    const fixture = serviceFixture({ threads: [existing] });
-
-    const result = await fixture.service.execute(ids.window, {
-      kind: "propose-code-delivery-outcome",
-      threadId: ids.thread,
-      expectedVersion: 1,
-      outcomeKind: "merged-pr",
-      rationale: "The pull request has been merged upstream.",
-    });
-
-    expect(result).toMatchObject({
-      kind: "thread-updated",
-      thread: {
-        version: 2,
-        deliveryTarget: {
-          // The confirmed outcome is unchanged: only a pending proposal is added.
-          outcomeKind: "opened-pr",
-          proposedOutcome: {
-            outcomeKind: "merged-pr",
-            rationale: "The pull request has been merged upstream.",
-            proposedAt: now,
-          },
-        },
-      },
-    });
-    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expectedVersion: 1,
-        events: [expect.objectContaining({ eventName: "code.thread-updated@1" })],
-      }),
-    );
-  });
-
-  it("rejects an outcome proposal that matches the confirmed outcome", async () => {
-    const fixture = serviceFixture({ threads: [thread()] });
-
-    await expect(
-      fixture.service.execute(ids.window, {
-        kind: "propose-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 1,
-        outcomeKind: "opened-pr",
-      }),
-    ).rejects.toMatchObject({ failure: { category: "invalid" } });
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-  });
-
-  it("confirms a user outcome change, keeps Git fields immutable, and clears the pending proposal", async () => {
-    const existing = thread({
-      deliveryTarget: {
-        branchIntent: "feature/phase-7",
-        remoteName: "origin",
-        proposedBaseRepository: "octant/octant",
-        proposedBaseBranch: "development",
-        outcomeKind: "opened-pr",
-        confirmedAt: now,
-        proposedOutcome: { outcomeKind: "merged-pr", proposedAt: now },
-      } as never,
-    });
-    const fixture = serviceFixture({ threads: [existing] });
-
-    const result = await fixture.service.execute(ids.window, {
-      kind: "confirm-code-delivery-outcome",
-      threadId: ids.thread,
-      expectedVersion: 1,
-      outcomeKind: "merged-pr",
-    });
-
-    expect(result).toMatchObject({
-      kind: "thread-updated",
-      thread: {
-        version: 2,
-        deliveryTarget: {
-          branchIntent: "feature/phase-7",
-          remoteName: "origin",
-          proposedBaseRepository: "octant/octant",
-          proposedBaseBranch: "development",
-          outcomeKind: "merged-pr",
-          confirmedAt: now,
-        },
-      },
-    });
-    if (result.kind === "thread-updated") {
-      expect(result.thread.deliveryTarget.proposedOutcome).toBeUndefined();
-    }
-    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expectedVersion: 1,
-        events: [
-          expect.objectContaining({
-            eventName: "code.thread-updated@1",
-            payload: expect.objectContaining({
-              kind: "thread-updated",
-              thread: expect.objectContaining({
-                deliveryTarget: expect.objectContaining({ outcomeKind: "merged-pr" }),
               }),
             }),
           }),
@@ -10239,24 +10133,7 @@ describe("completing and snoozing a Code thread", () => {
     expect(markedWithSettingOff.thread).not.toHaveProperty("completedAt");
   });
 
-  it("settles a thread whose agent finished, as the host, and not while its turn still runs", () => {
-    const fixture = serviceFixture();
-    expect(fixture.service.settleFinishedThread(ids.thread)).toEqual({ status: "settled" });
-    const append = fixture.persistence.journal.append.mock.calls.at(-1)?.[0] as {
-      events: Array<{ actor: unknown; payload: { thread: Record<string, unknown> } }>;
-    };
-    expect(append.events[0]?.payload.thread.completedAt).toBe(now);
-    expect(append.events[0]?.payload.thread).not.toHaveProperty("markedDoneAt");
-    expect(append.events[0]?.actor).toMatchObject({ kind: "system" });
-
-    const waiting = serviceFixture({ awaitsHarnessApproval: () => true });
-    expect(waiting.service.settleFinishedThread(ids.thread)).toEqual({
-      status: "skipped",
-      reason: "busy",
-    });
-  });
-
-  it("keeps a thread set to Never in the list when its pull request merges or its agent finishes, and still lets a person settle it", async () => {
+  it("keeps a thread set to Never in the list when its pull request merges, and still lets a person settle it", async () => {
     const pr42 = { baseRepository: "acme/app", number: 42 };
     const same = (left: typeof pr42, right: typeof pr42) => left.number === right.number;
     const never = serviceFixture({
@@ -10264,10 +10141,6 @@ describe("completing and snoozing a Code thread", () => {
       putAwayWhenDone: () => true,
     });
     expect(never.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
-      status: "skipped",
-      reason: "never",
-    });
-    expect(never.service.settleFinishedThread(ids.thread)).toEqual({
       status: "skipped",
       reason: "never",
     });
@@ -10344,9 +10217,6 @@ describe("completing and snoozing a Code thread", () => {
     closed.service.putAwayMergedThread(ids.thread, [{ ...pr42, outcome: "closed" }], same);
     expect(append(closed)?.settledBy).toBe("pull-request-closed");
     expect(append(closed)?.putAwayForPullRequests).toEqual([{ ...pr42, outcome: "closed" }]);
-    const finished = serviceFixture();
-    finished.service.settleFinishedThread(ids.thread);
-    expect(append(finished)?.settledBy).toBe("finished-report");
   });
 
   it("puts a thread away once for its merged pull request, as the host, and not again after the person takes it back", async () => {
@@ -10423,10 +10293,6 @@ describe("completing and snoozing a Code thread", () => {
         message: expect.stringMatching(/side task “Fix the docs” is still working/),
       },
     });
-    expect(held.service.settleFinishedThread(ids.thread)).toEqual({
-      status: "skipped",
-      reason: "child-work",
-    });
     expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
       status: "skipped",
       reason: "child-work",
@@ -10442,9 +10308,6 @@ describe("completing and snoozing a Code thread", () => {
     if (!("thread" in marked)) throw new Error("expected the marked thread");
     expect(marked.thread.markedDoneAt).toBe(now);
     expect(marked.thread).not.toHaveProperty("completedAt");
-
-    const done = serviceFixture({ unfinishedWork: () => undefined });
-    expect(done.service.settleFinishedThread(ids.thread)).toEqual({ status: "settled" });
   });
 
   it("does not settle a thread by itself while it holds an open follow-up suggestion, though Mark done does", async () => {
@@ -10452,10 +10315,6 @@ describe("completing and snoozing a Code thread", () => {
     const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
     let open = true;
     const held = serviceFixture({ putAwayWhenDone: () => true, openFollowUps: () => open });
-    expect(held.service.settleFinishedThread(ids.thread)).toEqual({
-      status: "skipped",
-      reason: "follow-ups-open",
-    });
     expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
       status: "skipped",
       reason: "follow-ups-open",

@@ -216,11 +216,6 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   // Your instructions for Octant; the route refuses a change from any
   // principal that does not act as the host's person.
   "/api/octant-instructions/commands",
-  "/api/benchmarks/suites/save",
-  "/api/benchmarks/suites/delete",
-  "/api/benchmarks/runs/start",
-  "/api/benchmarks/runs/cancel",
-  "/api/benchmarks/runs/purge",
   // Making a registered server an Octant computer over SSH; the route
   // refuses any principal that does not act as the host's person.
   "/api/shield/servers/member-install",
@@ -1657,18 +1652,6 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["GET"] as const,
     maxResponseBytes: 2 * 1_048_576,
   },
-  // Benchmark reads and the stars write. Saving or deleting a suite and starting,
-  // cancelling, or purging a run are forwarded with the person-paired device
-  // routes; the route refuses them for any other device session.
-  ...[
-    "/api/benchmarks/advice",
-    "/api/benchmarks/suites/list",
-    "/api/benchmarks/runs/list",
-    "/api/benchmarks/runs/read",
-    "/api/benchmarks/suites/history",
-    "/api/benchmarks/runs/export",
-    "/api/benchmarks/cells/rate",
-  ].map((path) => ({ kind: "exact" as const, path, methods: ["POST"] as const })),
   ...PERSON_PAIRED_DEVICE_ROUTES.map((path) => ({
     kind: "exact" as const,
     path,

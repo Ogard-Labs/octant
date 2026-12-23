@@ -93,7 +93,9 @@ const LAYOUT_STORAGE_KEY = "octant.code.board.layout";
 
 type CodeBoardLayout = "board" | "list";
 
-const ALL_STATUSES: readonly CodeBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER;
+const ALL_STATUSES: readonly CodeBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER.filter(
+  (status) => status !== "done",
+);
 
 export interface CodeThreadOpenTarget {
   readonly threadId: CodeThreadId;
@@ -307,8 +309,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     (filter) => filter.kind !== "search",
   ).length;
 
-  // A coordinator has no delivery target and is never Done, so it is
-  // never a card (docs/design/workspace.md#coordinators). The host
+  // A coordinator is never a card (docs/design/workspace.md#coordinators). The host
   // leaves it out; an older host may not, so the window does too.
   const visibleCards = (view: BoardRead) =>
     view.cards.filter((entry) => {
@@ -700,7 +701,9 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           );
         }}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
-        shownStatuses={filters.statuses}
+        {...(filters.statuses.size === ALL_STATUSES.length
+          ? {}
+          : { shownStatuses: filters.statuses })}
         showEmptyGroups={
           canSizeColumns
             ? showEmptyGroups || allColumns
@@ -987,8 +990,7 @@ function waitingReasonText(card: CodeBoardCard): string | undefined {
   if (card.recovery.kind === "recovering") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
-  // A finished thread waiting on the person's confirmation says so in the
-  // board's own words, whatever note the host keeps for it.
+  // Ignore older hosts’ requests for delivery confirmation.
   if (card.statusReason === "delivery-waiting") {
     return codeBoardStatusReasonLabel(card.statusReason);
   }
@@ -1154,10 +1156,6 @@ function cardFacts(
       text: `Review ${card.reviewState.state.replace("-", " ")}`,
     });
   }
-  facts.push({
-    key: "delivery",
-    text: `${deliveryTargetLabel(card.outcomeKind)}, ${DELIVERY_WORDS[card.deliverySatisfaction]}`,
-  });
   if (card.followUp) {
     facts.push({
       key: "follow-up",
@@ -1203,10 +1201,6 @@ function cardDetailRows(
     value: providerLabel === undefined ? String(card.providerInstanceId) : providerLabel,
   });
   rows.push({ label: "Model", value: card.modelId });
-  rows.push({
-    label: "Delivery",
-    value: `${deliveryTargetLabel(card.outcomeKind)} · ${card.deliverySatisfaction}`,
-  });
   rows.push({ label: "Reason", value: codeBoardStatusReasonLabel(card.statusReason) });
   if (card.worktree.kind === "available" && card.worktree.head.kind === "branch") {
     rows.push({ label: "Branch", value: card.worktree.head.name });
@@ -1361,26 +1355,6 @@ function activeFilterSummary(filters: FilterState): string {
   if (filters.followUp !== "any") active.push(`follow-up ${filters.followUp}`);
   if (filters.coordinatorThreadId !== "") active.push("one coordinator's workers");
   return active.length === 0 ? "No filters are active." : `Active filters: ${active.join("; ")}.`;
-}
-
-/** Where the thread's delivery stands, in words: Done is the person's to confirm. */
-const DELIVERY_WORDS: Readonly<Record<CodeBoardCard["deliverySatisfaction"], string>> = {
-  pending: "not finished",
-  waiting: "waiting for you to confirm",
-  done: "confirmed",
-};
-
-function deliveryTargetLabel(kind: CodeBoardCard["outcomeKind"]): string {
-  switch (kind) {
-    case "investigation-result":
-      return "Investigation result";
-    case "local-implementation":
-      return "Local implementation";
-    case "opened-pr":
-      return "Opened PR";
-    case "merged-pr":
-      return "Merged PR";
-  }
 }
 
 function recoveryReasonLabel(reason: CodeThreadMetadataRecoveryReason): string {

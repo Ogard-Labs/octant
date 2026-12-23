@@ -21,7 +21,8 @@ import {
   MobileInboxFailure,
   RESTRICTED_REMOTE_SESSION,
   type MobileCodeCreationRetry,
-  type MobileCodeDeliveryTargetProposal,
+  type MobileCodeCheckoutFields,
+  type MobileCodeCheckoutProposal,
   type MobileCodeProjectOption,
   type MobileInboxRow,
   type MobileProviderDirectoryEntry,
@@ -30,10 +31,7 @@ import {
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
-  decodeCodeDeliveryTarget,
   MAX_CODE_OPERATION_TEXT_BYTES,
-  type CodeDeliveryOutcomeKind,
-  type CodeDeliveryTarget,
   type CodeNewThreadWorkspace,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
@@ -57,8 +55,8 @@ import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { TerminalSessionPickerSheet } from "./TerminalSessionPickerSheet";
 import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
-import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
-import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
+import { CodeCheckoutSheet } from "./CodeCheckoutSheet";
+import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
 import type { MobileCreateMode } from "./createModePresentation";
 import type { KeptPairing } from "./keptThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
@@ -97,24 +95,14 @@ export interface NewThread {
   readonly staleReason: string | undefined;
 }
 
-/** The outcome a new Code thread works toward: one the person names, or one read from the message. */
-export type NewCodeOutcome = CodeDeliveryOutcomeKind | "from-message";
-
-/**
- * A new Code thread's delivery, chosen on the page before Send. It was asked
- * after Send in a sheet of five fields, one of them empty, so every Code
- * start from a phone meant typing a repository's owner and name (maintainer
- * request, 2026-11-30).
- */
-export interface NewCodeDelivery {
+/** The checkout a new Code thread uses, chosen before Send. */
+export interface NewCodeCheckout {
   readonly workspace: CodeNewThreadWorkspace;
   /** False for Server Projects, which run directly in their bound folder without local worktrees. */
   readonly allowsWorkspaceChoice: boolean;
-  readonly outcome: NewCodeOutcome;
   /** The branch and remote are shown for a check before the thread is made. */
   readonly checked: boolean;
   readonly onSelectWorkspace: (workspace: CodeNewThreadWorkspace) => void;
-  readonly onSelectOutcome: (outcome: NewCodeOutcome) => void;
   readonly onSelectChecked: (checked: boolean) => void;
 }
 
@@ -154,7 +142,6 @@ interface PendingCodeRetry {
   readonly modelOptionId: string;
   readonly modelOptionValues: ProviderModelOptionValues;
   readonly workspace: CodeNewThreadWorkspace | undefined;
-  readonly outcome: NewCodeOutcome;
   readonly checked: boolean;
   readonly coordinator: boolean;
   readonly terminalSession: SelectedTerminalSession | undefined;
@@ -237,8 +224,8 @@ export interface NewThreadPage {
     /** Opens the + sheet, which copies a prompt link even where no file is taken. */
     readonly onPressAttach: (() => void) | undefined;
   };
-  /** What a new Code thread delivers and where it starts; absent in the other modes. */
-  readonly delivery: NewCodeDelivery | undefined;
+  /** Where a new Code thread starts. */
+  readonly checkout: NewCodeCheckout | undefined;
   /** Terminal session handoff for local Work/Code Projects; absent on Server Projects or restricted pairings. */
   readonly terminalSession?: {
     readonly selectedTitle: string | undefined;
@@ -404,15 +391,14 @@ export function NewThreadProvider(props: {
   // The person's choices for the next Code thread; a Project's own habit
   // stands until they choose where it starts.
   const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
-  const [codeOutcome, setCodeOutcome] = useState<NewCodeOutcome>("from-message");
   const [codeChecked, setCodeChecked] = useState(false);
   const [startAsCoordinator, setStartAsCoordinator] = useState(false);
-  const [deliveryTargetProposal, setDeliveryTargetProposal] = useState<
-    MobileCodeDeliveryTargetProposal | undefined
+  const [checkoutProposal, setCheckoutProposal] = useState<
+    MobileCodeCheckoutProposal | undefined
   >();
   const projectRequestGuard = useRef(createRequestGuard()).current;
-  const deliveryTargetResolver = useRef<
-    ((target: CodeDeliveryTarget | undefined) => void) | undefined
+  const checkoutResolver = useRef<
+    ((fields: MobileCodeCheckoutFields | undefined) => void) | undefined
   >(undefined);
 
   const {
@@ -585,51 +571,25 @@ export function NewThreadProvider(props: {
       ? pendingRetry
       : undefined;
   const terminalForDraft = codeRetry?.terminalSession ?? selectedTerminalSession;
-  const requestDeliveryTarget = useCallback((proposal: MobileCodeDeliveryTargetProposal) => {
-    return new Promise<CodeDeliveryTarget | undefined>((resolve) => {
-      deliveryTargetResolver.current?.(undefined);
-      deliveryTargetResolver.current = resolve;
-      setDeliveryTargetProposal(proposal);
+  const requestCheckoutReview = useCallback((proposal: MobileCodeCheckoutProposal) => {
+    return new Promise<MobileCodeCheckoutFields | undefined>((resolve) => {
+      checkoutResolver.current?.(undefined);
+      checkoutResolver.current = resolve;
+      setCheckoutProposal(proposal);
     });
   }, []);
 
-  // A start that asks nothing more takes the host's own branch, remote and
-  // repository. Names the phone would refuse to send are the person's to
-  // correct, so those still open the sheet.
-  const confirmDeliveryAsShown = useCallback(
-    async (proposal: MobileCodeDeliveryTargetProposal) => {
-      const fields = {
-        branchIntent: proposal.branchIntent,
-        remoteName: proposal.remoteName,
-        proposedBaseRepository: proposal.proposedBaseRepository,
-        proposedBaseBranch: proposal.proposedBaseBranch,
-      };
-      if (validateCodeDeliveryTargetFields(fields) !== undefined)
-        return requestDeliveryTarget(proposal);
-      try {
-        return decodeCodeDeliveryTarget({
-          ...fields,
-          outcomeKind: proposal.suggestedOutcomeKind,
-          confirmedAt: new Date().toISOString(),
-        });
-      } catch {
-        return requestDeliveryTarget(proposal);
-      }
-    },
-    [requestDeliveryTarget],
-  );
-
-  const finishDeliveryTarget = useCallback((target: CodeDeliveryTarget | undefined) => {
-    const resolve = deliveryTargetResolver.current;
-    deliveryTargetResolver.current = undefined;
-    setDeliveryTargetProposal(undefined);
-    resolve?.(target);
+  const finishCheckoutReview = useCallback((fields: MobileCodeCheckoutFields | undefined) => {
+    const resolve = checkoutResolver.current;
+    checkoutResolver.current = undefined;
+    setCheckoutProposal(undefined);
+    resolve?.(fields);
   }, []);
 
   useEffect(
     () => () => {
-      deliveryTargetResolver.current?.(undefined);
-      deliveryTargetResolver.current = undefined;
+      checkoutResolver.current?.(undefined);
+      checkoutResolver.current = undefined;
     },
     [],
   );
@@ -905,7 +865,7 @@ export function NewThreadProvider(props: {
           setComposerError("Choose a model from your computer before starting a thread.");
           return;
         }
-        const withLinkedBranch = (proposal: MobileCodeDeliveryTargetProposal) =>
+        const withLinkedBranch = (proposal: MobileCodeCheckoutProposal) =>
           outgoingLinkedBranch === undefined
             ? proposal
             : { ...proposal, proposedBaseBranch: outgoingLinkedBranch };
@@ -923,9 +883,6 @@ export function NewThreadProvider(props: {
           ...(scratchCode !== undefined || requestedWorkspace === undefined
             ? {}
             : { workspace: requestedWorkspace }),
-          ...(scratchCode !== undefined || codeOutcome === "from-message"
-            ? {}
-            : { outcomeKind: codeOutcome }),
           ...(!isOwner ||
           scratchCode !== undefined ||
           terminalForDraft === undefined ||
@@ -935,13 +892,15 @@ export function NewThreadProvider(props: {
           ...(scratchCode === undefined && startAsCoordinator && isOwner
             ? { coordinator: true }
             : {}),
-          // What the page already shows is the person's confirmation; the
-          // sheet is for one who asked to check the branch first.
-          confirmDeliveryTarget: (proposal) => {
-            const target = withLinkedBranch(proposal);
-            return scratchCode === undefined && codeChecked
-              ? requestDeliveryTarget(target)
-              : confirmDeliveryAsShown(target);
+          reviewCheckout: async (proposal) => {
+            const checkout = withLinkedBranch(proposal);
+            if (
+              (scratchCode === undefined && codeChecked) ||
+              validateCodeCheckoutFields(checkout) !== undefined
+            ) {
+              return requestCheckoutReview(checkout);
+            }
+            return checkout;
           },
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
@@ -1044,7 +1003,6 @@ export function NewThreadProvider(props: {
           modelOptionId: outgoingSelectedModel.id,
           modelOptionValues: outgoingModelOptionValues,
           workspace: scratchCode === undefined ? effectiveWorkspace : undefined,
-          outcome: codeOutcome,
           checked: codeChecked,
           coordinator: startAsCoordinator,
           terminalSession: terminalForDraft,
@@ -1251,7 +1209,6 @@ export function NewThreadProvider(props: {
         target.codeRetry?.pairing === retryPairing(targetHost) ? target.codeRetry : undefined;
       if (retry !== undefined) {
         setCodeWorkspace(retry.workspace);
-        setCodeOutcome(retry.outcome);
         setCodeChecked(retry.checked);
       }
       setStartAsCoordinator(retry?.coordinator ?? false);
@@ -1465,20 +1422,15 @@ export function NewThreadProvider(props: {
       },
       onPressAttach: composerEditable ? () => setAttachOpen(true) : undefined,
     },
-    delivery:
+    checkout:
       composerMode !== "code" || selectedCodeProject === undefined
         ? undefined
         : {
             workspace: effectiveWorkspace ?? "current-checkout",
             allowsWorkspaceChoice: selectedCodeProject.onServer !== true,
-            outcome: codeOutcome,
             checked: codeChecked,
             onSelectWorkspace: (workspace) => {
               setCodeWorkspace(workspace);
-              setCodeRetry(undefined);
-            },
-            onSelectOutcome: (outcome) => {
-              setCodeOutcome(outcome);
               setCodeRetry(undefined);
             },
             onSelectChecked: (checked) => {
@@ -1647,10 +1599,10 @@ export function NewThreadProvider(props: {
         values={effectiveModelOptionValues}
         visible={modelOpen}
       />
-      <CodeDeliveryTargetSheet
-        onClose={() => finishDeliveryTarget(undefined)}
-        onConfirm={finishDeliveryTarget}
-        proposal={deliveryTargetProposal}
+      <CodeCheckoutSheet
+        onClose={() => finishCheckoutReview(undefined)}
+        onConfirm={finishCheckoutReview}
+        proposal={checkoutProposal}
       />
       <TerminalSessionPickerSheet
         onClose={() => setSessionPickerOpen(false)}

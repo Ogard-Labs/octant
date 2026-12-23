@@ -1488,10 +1488,6 @@ it.each([
           ).rejects.toMatchObject({ failure: { category: "unavailable" } });
           const result = await run({ kind: "retry", threadId });
           if (result.status !== "complete") throw new Error("Retry did not recover the receipt.");
-          expect(source.service.settleFinishedThread(threadId)).toEqual({
-            status: "skipped",
-            reason: "busy",
-          });
           expect(result).not.toHaveProperty("nextCode");
           expect(await run(confirm)).not.toHaveProperty("nextCode");
           expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextCode");

@@ -1,3 +1,4 @@
+import type { HomeThreadCounts } from "../home/HomeStatusLine";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -264,10 +265,7 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
-  /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
-  readonly threadsNeedingYou: number;
-  /** How many threads are working, for New thread's foot line. */
-  readonly threadsWorking: number;
+  readonly threadCounts: HomeThreadCounts;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -390,8 +388,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingRequestSettingsKey,
     pendingRequestWorkspaceKey,
     memoryRevision,
-    threadsNeedingYou,
-    threadsWorking,
+    threadCounts,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -525,8 +522,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // One object while the counts hold, so a quiet parent render leaves the
   // pane's inputs as they were.
   const newThreadFoot = useMemo(
-    () => ({ needYou: threadsNeedingYou, working: threadsWorking, onOpenHome: openHome }),
-    [threadsNeedingYou, threadsWorking, openHome],
+    () => ({ ...threadCounts, onOpenHome: openHome }),
+    [threadCounts, openHome],
   );
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).

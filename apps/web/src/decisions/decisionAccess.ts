@@ -77,7 +77,7 @@ export function decisionCount(
 }
 
 /** The rail counts waiting threads once, even when several decisions and a signal overlap. */
-export function inboxNeedsYouCount(
+export function inboxWaitingThreadCount(
   read: PendingRequestRead,
   signals: readonly ThreadAttentionSignal[],
   now: number,
@@ -112,8 +112,7 @@ export function inboxNeedsYouCount(
     if (!item.readOnly && due(item.request, now))
       threads.add(item.hostId + ":" + inboxThreadKey(item.request));
   }
-  // Workflow questions belong to runs, outside any thread.
-  return threads.size + (read.status === "ready" ? read.workflowQuestions.length : 0);
+  return threads.size;
 }
 
 export function decisionWakeTimes(

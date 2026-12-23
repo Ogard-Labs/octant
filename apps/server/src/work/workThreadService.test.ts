@@ -2551,10 +2551,6 @@ describe("WorkThreadService", () => {
     if (!("thread" in marked)) throw new Error("Expected the marked thread.");
     expect(marked.thread).toMatchObject({ completionConfirmed: true });
     expect(marked.thread).not.toHaveProperty("completedAt");
-    await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "skipped",
-      reason: "never",
-    });
 
     const settled = await serviceFixture({
       threads: [thread({ autoSettle: "never" })],
@@ -2565,26 +2561,6 @@ describe("WorkThreadService", () => {
     });
     expect(settled).toMatchObject({
       thread: { settledBy: "person", autoSettle: "never" },
-    });
-  });
-
-  it("settles a finished thread for the host, but not while its turn still runs", async () => {
-    const fixture = serviceFixture({ threads: [thread()] });
-    await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "settled",
-    });
-    await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "skipped",
-      reason: "already-settled",
-    });
-
-    const running = serviceFixture({
-      threads: [thread()],
-      observeRuntime: () => ({ executing: true, awaitingInput: false }) as never,
-    });
-    await expect(running.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "skipped",
-      reason: "busy",
     });
   });
 
@@ -2608,10 +2584,6 @@ describe("WorkThreadService", () => {
         category: "invalid",
         message: expect.stringMatching(/side task “Fix the docs” has a report/),
       },
-    });
-    await expect(held.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "skipped",
-      reason: "child-work",
     });
     expect(unfinishedWork).toHaveBeenCalledWith(String(ids.thread));
     const marked = await held.service.execute(ids.window, {
@@ -2650,7 +2622,13 @@ describe("WorkThreadService", () => {
       putAwayWhenDone: () => true,
       openFollowUps: () => true,
     });
-    await expect(held.service.settleFinishedThread(ids.thread)).resolves.toEqual({
+    await expect(
+      held.service.settleInactiveThread(ids.thread, {
+        afterDays: 1,
+        now: "2099-01-01T00:00:00.000Z",
+        readLastActivityAt: () => now,
+      }),
+    ).resolves.toEqual({
       status: "skipped",
       reason: "follow-ups-open",
     });
@@ -2784,7 +2762,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "invalid",
-        message: "Work completion must identify the current delivery target.",
+        message: "The thread title has changed. Refresh the thread and try again.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -4111,7 +4089,7 @@ describe("pinning a Work thread to the sidebar", () => {
     expect(deleting.persistence.journal.append).not.toHaveBeenCalled();
   });
 
-  it("drops the pin on every settle: the person's, Mark done when it settles, and the host's own", async () => {
+  it("drops the pin on explicit settlement and legacy completion", async () => {
     const settledByPerson = serviceFixture({ threads: [thread({ pinned: true })] });
     await settledByPerson.service.execute(ids.window, {
       kind: "complete-work-thread",
@@ -4148,12 +4126,6 @@ describe("pinning a Work thread to the sidebar", () => {
       completionConfirmed: true,
       pinned: true,
     });
-
-    const settledByHost = serviceFixture({ threads: [thread({ pinned: true })] });
-    await expect(settledByHost.service.settleFinishedThread(ids.thread)).resolves.toEqual({
-      status: "settled",
-    });
-    expect(settledByHost.projection.read(ids.thread)).not.toHaveProperty("pinned");
   });
 
   it("never settles a pinned thread for being quiet, and settles it once the pin is lifted", async () => {

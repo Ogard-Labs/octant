@@ -81,6 +81,7 @@ import {
   bootstrap,
   canvasFetchPassthrough,
   chatShellBootstrap,
+  openMoreDestination,
   chats,
   client,
   codeDraftShellBootstrap,
@@ -320,13 +321,6 @@ async function mixedProjects(): Promise<ProjectBootstrap> {
 }
 
 /** Tests that need the side panel show it as a person does, from the thread's header. */
-/** The Board place, a row in the sidebar's list or a face on the rail beside it. */
-async function boardButton(): Promise<HTMLElement> {
-  const [board] = await screen.findAllByRole("button", { name: "Board" });
-  if (board === undefined) throw new Error("No Board place is offered.");
-  return board;
-}
-
 async function showRightUtilityDock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   const toggle = await waitFor(() => paneHeaderButton(/^(Show|Hide) side panel$/));
   if (toggle.getAttribute("aria-expanded") === "true") return;
@@ -1444,7 +1438,7 @@ describe("App", () => {
     const initialCode = await codeApi.bootstrap();
     const checkout = initialCode.checkouts[0];
     if (checkout === undefined) throw new Error("Missing checkout fixture");
-    let codeSettings = initialCode.settings;
+    let codeSettings = { ...initialCode.settings, requireGitRepository: false };
     const execute = vi.fn<CodeClient["execute"]>(async (command) => {
       if (command.kind === "update-code-settings") {
         codeSettings = {
@@ -1505,11 +1499,9 @@ describe("App", () => {
     );
 
     const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await within(onboarding).findByRole("button", { name: "Change Model" }));
     await user.click(await screen.findByRole("option", { name: /Model A/ }));
-    await user.click(within(onboarding).getByRole("button", { name: "Back" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Back" }));
+    await user.click(within(onboarding).getByRole("button", { name: /^Providers / }));
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
     const account = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(account).getByRole("button", { name: "Cancel" }));
@@ -1523,11 +1515,16 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
-    // Back from provider settings, setup goes on at the Project step.
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    expect(within(returnedOnboarding).getByText("Step 2 of 5")).toBeVisible();
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    expect(within(returnedOnboarding).getByText("No project")).toBeVisible();
+    await user.click(within(returnedOnboarding).getByRole("button", { name: "Change Project" }));
+    const folderPicker = within(returnedOnboarding).queryByRole("combobox", {
+      name: "First thread folder",
+    });
+    if (folderPicker) await user.click(folderPicker);
+    await user.click(
+      await screen.findByRole(folderPicker ? "option" : "radio", { name: "Octant" }),
+    );
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(await screen.findByText("Check capabilities"));
     await user.click(screen.getByRole("button", { name: "Check now" }));
@@ -1720,8 +1717,7 @@ describe("App", () => {
     );
 
     const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await within(onboarding).findByRole("button", { name: "Change Model" }));
     expect(await screen.findByRole("option", { name: /Code default model/ })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -2015,6 +2011,40 @@ describe("App", () => {
     expect(within(picker).queryByRole("option", { name: /Strategy Docs|Planning/ })).toBeNull();
     await user.click(within(picker).getByText("Octant"));
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("offers a server Project directly in New thread and opens its bound draft", async () => {
+    const user = userEvent.setup();
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId("00000000-0000-4000-8000-0000000008a1"),
+        name: "Build box",
+        location: "devbox:/srv/app",
+        serverName: "devbox",
+        folder: "/srv/app",
+      },
+    ];
+    try {
+      render(
+        <App
+          codeClient={codes()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+      await user.click(await findComposeButton("New thread"));
+      const picker = await screen.findByRole("dialog", { name: "Start a thread in" });
+      const row = within(picker).getByRole("option", { name: /Build box/ });
+      expect(row).toHaveTextContent("devbox · app");
+      await user.click(row);
+      expect(await screen.findByRole("button", { name: "Project: Build box" })).toBeVisible();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
   });
 
   it("applies the coordinator filter to server Projects as well", async () => {
@@ -3139,6 +3169,25 @@ describe("App", () => {
     });
   }
 
+  it("shows the Inbox count under New thread when a suggestion is the only wait", async () => {
+    stubInboxRequests([otherThreadSuggestion]);
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await backFromLaunchHome();
+    expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector(".new-thread-foot")).toHaveTextContent("1 thread needs you"),
+    );
+  });
+
   it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
     const local = {
       ...otherThreadSuggestion,
@@ -3164,8 +3213,9 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
-    // The empty side panel also offers the tool. Only the sidebar counts this thread's cards.
-    await user.click(await screen.findByRole("button", { name: "Decisions, 1 waiting" }));
+    expect(await screen.findByRole("button", { name: "Inbox, 2 waiting" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Decisions,/ })).toBeNull();
+    await openMoreDestination(user, "Decisions");
     const tabs = await screen.findByRole("tablist", { name: "Side panel" }, { timeout: 5000 });
     expect(within(tabs).getByRole("tab", { name: "Decisions" })).toHaveAttribute(
       "aria-selected",
@@ -9089,8 +9139,9 @@ describe("App", () => {
     await user.click(within(sidebar).getByRole("button", { name: "More destinations" }));
     expect(await screen.findByRole("menuitem", { name: "Customize sidebar" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument();
-    // The Board is a place of its own, a row in the list.
-    expect(within(sidebar).getByRole("button", { name: "Board" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Board" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "To-dos" })).toBeVisible();
+    expect(within(sidebar).queryByRole("button", { name: "Board" })).toBeNull();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);
     // The directory loads on demand.
@@ -10179,7 +10230,7 @@ describe("App", () => {
 
     // The Board is a page about many threads; while it is up the dock steps
     // aside and the page has the pane.
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument(),
     );
@@ -10228,7 +10279,7 @@ describe("App", () => {
     // The Board is a page about many threads and shows none of them, so the
     // panel steps aside the way the dock does instead of keeping a quarter of
     // the viewport for one thread's terminal.
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument(),
     );

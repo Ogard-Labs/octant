@@ -1106,6 +1106,16 @@ describe("chat contracts", () => {
     expect(() => decodeChatCommandResult(frame.event)).toThrow();
   });
 
+  it("keeps web search readiness on the save response and out of the settings event", () => {
+    const event = { kind: "settings-updated", settings: settingsFixture };
+    const result = { ...event, webSearchReady: false };
+    expect(decodeChatCommandResult(event)).toEqual(event);
+    expect(decodeChatCommandResult(result)).toEqual(result);
+    expect(() => decodeChatCommandResult({ ...event, webSearchReady: "false" })).toThrow();
+    expect(decodeChatPublicEvent(event)).toEqual(event);
+    expect(() => decodeChatPublicEvent(result)).toThrow();
+  });
+
   it("decodes ChatCommandResult and ChatFailure with strict categories", () => {
     const result = {
       kind: "thread-created",

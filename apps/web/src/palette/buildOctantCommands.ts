@@ -143,6 +143,7 @@ export interface CommandFrontThread {
     | "pinned"
     | "completedAt"
     | "markedDone"
+    | "workDone"
     | "shelf"
     | "autoSettle"
   >;

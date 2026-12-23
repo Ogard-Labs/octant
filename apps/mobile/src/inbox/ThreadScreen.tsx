@@ -29,6 +29,7 @@ import {
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
+  mobileThreadHasDoneMark,
   readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
@@ -199,8 +200,8 @@ import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
 import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
+import { runMutation } from "./thread/runMutation";
 import { useTurnControl } from "./thread/useTurnControl";
-import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
 import { useThreadModelPicker } from "./thread/useThreadModelPicker";
@@ -1209,25 +1210,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
     onQueued: () => threadAttachments.attachmentsSent(),
     onStopped: () => void refresh({ quiet: true }),
-    ...(!mayAct || transport === undefined || threadId === undefined
-      ? {}
-      : mode === "code"
-        ? {
-            declineApprovals: (reason: string | undefined) =>
-              declineThreadApprovalsForMessage({ transport, mode: "code", threadId, reason }),
-          }
-        : mode === "work" && work.thread !== undefined
-          ? {
-              declineApprovals: (reason: string | undefined) =>
-                declineThreadApprovalsForMessage({
-                  transport,
-                  mode: "work",
-                  threadId,
-                  projectId: String(work.thread?.projectId),
-                  reason,
-                }),
-            }
-          : {}),
     unanswered: drafts.unanswered(draftKey),
     // The words too: without the queue, or with the files a reopened screen no
     // longer has, they would otherwise go another way as a new message.
@@ -2733,6 +2715,46 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
     });
   };
+  // Use the live version even when an older host omitted the mark from its list.
+  const reopenMarkedThread: ScreenHeaderAction | undefined =
+    mayAct &&
+    !unreachable &&
+    identity !== undefined &&
+    transport !== undefined &&
+    levelSubject !== undefined &&
+    levelSubject.thread.lifecycle !== "archived" &&
+    levelSubject.thread.completedAt === undefined &&
+    mobileThreadHasDoneMark(levelSubject.thread)
+      ? {
+          label: "Reopen",
+          icon: "arrow-undo-outline",
+          testID: "mobile-thread-reopen",
+          disabled: busy || loading,
+          onPress: () =>
+            void runMutation({
+              identity,
+              guard,
+              gate: staleGate,
+              ui,
+              failure: MOBILE_COPY.computerUnreached,
+              run: () =>
+                setMobileThreadRest({
+                  transport,
+                  row: {
+                    mode: levelSubject.mode,
+                    threadId: selected.threadId,
+                    version: levelSubject.thread.version,
+                  },
+                  action: { kind: "reopen" },
+                }),
+              onDone: (result) => {
+                if (result.status === "refused") setError(result.message);
+                void refresh({ quiet: true });
+                void refreshThreads();
+              },
+            }),
+        }
+      : undefined;
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     historyOnly || offlineDemo || transport === undefined
       ? []
@@ -2763,6 +2785,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   bar: true,
                 },
               ]),
+          ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
           ...(continueOnDesktop === undefined
             ? []
             : [

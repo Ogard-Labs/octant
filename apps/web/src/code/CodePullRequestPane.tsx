@@ -268,7 +268,7 @@ function ReviewWindow(
 
       {review.matchesDeliveryBranch ? null : (
         <p className="code-pr-review__notice" role="note">
-          This pull request does not match the confirmed delivery branch.
+          This pull request does not match the thread’s branch.
         </p>
       )}
 
@@ -937,7 +937,7 @@ function CreatePullRequest(
             ? `Merge request creation is ${result.state}. Confirm glab is installed and signed in to this Project's GitLab, then retry.`
             : result.state === "unavailable" && result.failureCode === "no-remote"
               ? "This checkout has no GitHub remote, so there is nowhere to open a pull request. Add a GitHub remote to the repository, then retry."
-              : `Pull request creation is ${result.state}. Confirm the GitHub CLI is installed and signed in and that this thread delivers to a GitHub repository.`}
+              : `Pull request creation is ${result.state}. Confirm the GitHub CLI is installed and signed in and that this thread uses a GitHub repository.`}
         </OctantAlert>
       ) : null}
       {failure === undefined ? null : (

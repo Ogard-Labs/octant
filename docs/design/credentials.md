@@ -392,8 +392,8 @@ narrow the provider's OAuth permission.
     paired at Full, in a local host-started turn on a coordinator or worker
     thread (worker starts, coordinator/worker wakes, child and side-task
     deliveries, plan/worktree/restart continuations, and usage-limit resumes —
-    never a routine run, peer-member thread action, automated PR
-    review/auto-merge wake, or benchmark), and in an attended Code or Work child
+    never a routine run, peer-member thread action or automated PR
+    review/auto-merge wake), and in an attended Code or Work child
     run outside
     Plan (where the card appears on the parent thread and Needs you labelled
     for the subagent, granted secrets stay isolated to the child's run id and

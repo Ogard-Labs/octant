@@ -1,3 +1,5 @@
+import { inboxWaitingThreadCount } from "../decisions/decisionAccess";
+import { decisionsFixture } from "../decisions/decisions.test-fixtures";
 import { describe, expect, it } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
@@ -17,7 +19,6 @@ import {
   inboxFilterCounts,
   inboxThreadProjectId,
   inboxWaitingItems,
-  inboxWaitingThreadIds,
   matchesInboxFilter,
   type InboxWaitingItem,
 } from "./inboxModel";
@@ -246,15 +247,14 @@ describe("inbox filters", () => {
   });
 
   it("counts the thread of every waiting ask toward the Inbox badge, beside find-only requests", () => {
-    // The badge counts threads, so a thread with two asks is one.
-    expect(
-      new Set(
-        inboxWaitingThreadIds(
-          [workChildApproval(), workDecision()],
-          [toolAsk, { ...toolAsk, kind: "image-offer" }],
-        ),
-      ),
-    ).toEqual(new Set([String(workChildApproval().threadId), String(toolAsk.threadId)]));
+    const { decisions } = decisionsFixture({
+      requests: [workChildApproval(), workDecision()],
+      asks: [toolAsk, { ...toolAsk, kind: "image-offer" }],
+      suggestions: [],
+    });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    expect(inboxWaitingThreadCount(read, [], decisions.now)).toBe(2);
   });
 
   it("leaves a due follow-up to All only", () => {

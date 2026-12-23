@@ -71,11 +71,10 @@ const action = (offered: ThreadRowAction): ThreadRowActionOffer => ({
 
 /**
  * What a thread row offers on the phone, in the desktop row menu's order:
- * Snooze or Wake, Settle or Un-settle, Pin or Unpin, (Code only) Mark done, Never
+ * Snooze or Wake, Settle or Un-settle, Pin or Unpin, Never
  * settle automatically (or back to the default), Rename, Mark as read or
  * unread, and Archive last under More. A session that may only watch is offered
  * the read marks alone, which change no thread.
- * Work has no Mark done here: its Done needs a delivery target a row does not carry.
  */
 export function threadRowActions(
   row: MobileInboxRow,
@@ -112,23 +111,13 @@ export function threadRowActions(
   if (options.watchOnly === true || row.toolsOff) return readMark;
   return [
     snoozeOffer(row, shelf, lifecycle, awaitingInput, now, options.snoozeTimes),
-    settleOffer(shelf, lifecycle, row.live === "working", awaitingInput),
+    settleOffer(row, shelf, lifecycle, awaitingInput),
     action({
       id: "pin",
       label: row.pinned === true ? "Unpin" : "Pin",
       icon: row.pinned === true ? "pin" : "pin-outline",
       run: { kind: "pin", pinned: row.pinned !== true },
     }),
-    ...(row.mode === "code"
-      ? [
-          action({
-            id: "mark-done",
-            label: "Mark done",
-            icon: "checkmark-circle-outline",
-            run: { kind: "mark-done" },
-          }),
-        ]
-      : []),
     action({
       id: "auto-settle",
       label:
@@ -209,6 +198,16 @@ export function threadSelectionActions(
         : common.filter((action) => actions.some((other) => other.id === action.id));
     if (common.length === 0) break;
   }
+  // A mixed selection can include older marks that never settled. Its
+  // action should have the same name whichever row appeared first.
+  if (
+    common?.some((action) => action.run.kind === "reopen") &&
+    rows.some((row) => row.completedAt === undefined)
+  ) {
+    return common.map((action) =>
+      action.run.kind === "reopen" ? { ...action, label: "Reopen" } : action,
+    );
+  }
   return common ?? [];
 }
 
@@ -220,7 +219,10 @@ export function settleableRows(
   rows: ReadonlyArray<MobileInboxRow>,
   standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
 ): ReadonlyArray<MobileInboxRow> {
-  return rows.filter((row) => !row.toolsOff && standingOf(row.hostId)?.accessLevel !== "read-only");
+  return rows.filter(
+    (row) =>
+      !row.toolsOff && !row.legacyDone && standingOf(row.hostId)?.accessLevel !== "read-only",
+  );
 }
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {
@@ -270,22 +272,26 @@ function snoozeOffer(
 }
 
 function settleOffer(
+  row: MobileInboxRow,
   shelf: string,
   lifecycle: RestingThreadLifecycle,
-  executing: boolean,
   awaitingInput: boolean,
 ): ThreadRowActionOffer {
-  if (shelf === "completed")
+  if (shelf === "completed" || (row.legacyDone && lifecycle !== "archived"))
     return {
       kind: "action",
       action: {
         id: "reopen",
-        label: "Un-settle",
+        label: shelf === "completed" ? "Un-settle" : "Reopen",
         icon: "arrow-undo-outline",
         run: { kind: "reopen" },
       },
     };
-  const complete = decideCompleteThread({ executing, awaitingInput, lifecycle });
+  const complete = decideCompleteThread({
+    executing: row.live === "working",
+    awaitingInput,
+    lifecycle,
+  });
   return complete.status === "refused"
     ? {
         kind: "refused",

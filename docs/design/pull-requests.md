@@ -81,7 +81,7 @@ hold for every action in it:
 - **Where.** Only the repository the thread's Project binds, and only a base
   inside that repository.
 - **Whose branch.** A thread owns the branch its checkout works on, the head
-  of its delivery target. It never acts on another thread's branch, and acts
+  of its Git binding. It never acts on another thread's branch, and acts
   on the default or a protected branch only through a merge under the rule below
   or a force-push the person asked for (the forge's own protection still
   applies); a stacked pull
@@ -918,7 +918,7 @@ hold for every action in it:
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft
   state, title, and body; the answer becomes a one-use approval bound to that
-  command and the delivery target. The prompt shows the whole title and body or
+  command and the Git binding. The prompt shows the whole title and body or
   none of it: text too long for the approval prompt (the 2 KB summary bound) is
   refused rather than shown cut, because an approval never covers text the
   person could not read.
@@ -2103,7 +2103,7 @@ activation.
 repository its Project delivers to through one read-only family, offered to
 Code threads on a provider that carries app-managed tools while the GitHub
 integration is effective and the thread's tool constraints allow it. The host
-fixes the repository to the thread's delivery target; no input names a
+fixes the repository to the thread's Git binding; no input names a
 repository, host, endpoint, or flag, and an input field an operation does not
 take is refused rather than ignored.
 

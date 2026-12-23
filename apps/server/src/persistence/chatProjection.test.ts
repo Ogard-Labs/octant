@@ -26,6 +26,7 @@ import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { searchThreads } from "./threadSearchProjection";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
+  readChatBootstrapThreads,
   readChatContent,
   readChatSettings,
   readChatThread,
@@ -265,6 +266,30 @@ describe("ChatProjection at scale", () => {
 });
 
 describe("ChatProjection", () => {
+  it("decodes only visible active threads at bootstrap and breaks update ties by id", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const hidden = thread({ id: "82000000-0000-4000-8000-000000000012" });
+    const archived = thread({ id: "82000000-0000-4000-8000-000000000013", lifecycle: "archived" });
+    const visible = [thread(), thread({ id: ids.threadB })];
+    for (const created of [hidden, archived, ...visible.toReversed()]) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      });
+    }
+    // Decoding either excluded row would reject the entire answer.
+    connection
+      .prepare("UPDATE chat_thread_projection SET schema_version = 2 WHERE thread_id IN (?, ?)")
+      .run(hidden.id, archived.id);
+    expect(readChatBootstrapThreads(connection, [hidden.id])).toEqual(visible);
+    expect(() => readChatBootstrapThreads(connection, [])).toThrow(
+      "unsupported Chat projection schema version",
+    );
+    connection.close();
+  });
+
   it("pages archived threads in the listing's order, each once, when they share an update time", () => {
     const connection = openConnection();
     const store = journal(connection);

@@ -43,13 +43,14 @@ export interface VisibleIntervalOptions {
  */
 export function scheduleVisibleInterval(
   tick: () => void,
-  intervalMs: number,
+  intervalMs: number | undefined,
   options: VisibleIntervalOptions = {},
 ): () => void {
   let timer: ReturnType<typeof setInterval> | undefined;
   const schedule = () => {
     if (timer !== undefined) clearInterval(timer);
-    timer = documentIsVisible() ? setInterval(tick, intervalMs) : undefined;
+    timer =
+      intervalMs !== undefined && documentIsVisible() ? setInterval(tick, intervalMs) : undefined;
   };
   const onVisibilityChange = () => {
     schedule();

@@ -69,18 +69,14 @@ describe("codeBoardStatusLabel", () => {
     expect(codeBoardStatusLabel("ready")).toBe("Ready");
     expect(codeBoardStatusLabel("in-progress")).toBe("In progress");
     expect(codeBoardStatusLabel("waiting")).toBe("Waiting");
-    expect(codeBoardStatusLabel("done")).toBe("Done");
+    expect(codeBoardStatusLabel("done")).toBe("Settled");
   });
 
   it("labels each specific board reason", () => {
     expect(codeBoardStatusReasonLabel("awaiting-input")).toBe("Waiting for a decision or answer");
     expect(codeBoardStatusReasonLabel("recovering")).toBe("Catching up after a restart");
-    expect(codeBoardStatusReasonLabel("delivery-waiting")).toBe(
-      "Finished, waiting for you to confirm",
-    );
-    expect(codeBoardStatusReasonLabel("delivery-satisfied")).toBe(
-      "Done: what you asked for is finished",
-    );
+    expect(codeBoardStatusReasonLabel("delivery-waiting")).toBe("Waiting");
+    expect(codeBoardStatusReasonLabel("delivery-satisfied")).toBe("Previously marked done");
   });
 });
 
@@ -98,7 +94,7 @@ describe("groupCodeBoardCards by status", () => {
       "Ready",
       "In progress",
       "Waiting",
-      "Done",
+      "Settled",
     ]);
     const waiting = columns.find((column) => column.status === "waiting")!;
     expect(waiting.cards.map((c) => c.threadId)).toEqual(["w-new", "w-old"]);

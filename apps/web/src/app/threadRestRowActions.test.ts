@@ -52,7 +52,7 @@ function shellActions() {
     ),
     setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    markCodeThreadDone: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
+    restoreCodeThreadDoneMark: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => accepted),
     setWindowNotice: vi.fn(),
     threadRestRow: vi.fn(
@@ -214,66 +214,30 @@ describe("Undo after a sidebar state change", () => {
     const now = new Date();
     expect(
       inverseThreadRestChange({ kind: "reopen" }, { title: "T", markedDone: true }, now),
-    ).toEqual([{ kind: "mark-done" }]);
+    ).toEqual([{ kind: "restore-done" }]);
     expect(inverseThreadRestChange({ kind: "reopen" }, { title: "T" }, now)).toEqual([
       { kind: "settle" },
     ]);
-    expect(inverseThreadRestChange({ kind: "mark-done" }, undefined, now)).toEqual([
-      { kind: "reopen" },
-    ]);
   });
 
-  it("keeps an earlier settlement when Mark done on a settled thread is undone", async () => {
+  it("only restores an older Code thread's Done mark on Undo of Reopen", async () => {
     const shell = shellActions();
-    shell.threadRestRow.mockReturnValue({
-      title: "Controller foundation",
-      completedAt: "2026-11-25T10:00:00.000Z",
-    });
-    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    shell.offered[0]?.undo();
-    // Reopen is the host's only way to clear the Done mark, and it clears the
-    // settlement too, so Undo settles the thread again after it.
-    await vi.waitFor(() => expect(shell.completeCodeThread).toHaveBeenCalledWith(CODE_ID, 4));
-    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { expectedVersion: 4 });
-    expect(shell.reopenCodeThread.mock.invocationCallOrder[0]).toBeLessThan(
-      shell.completeCodeThread.mock.invocationCallOrder[0] ?? 0,
-    );
-  });
-
-  it("restores the pin dropped by Mark done on an active Code thread at the reopen version", async () => {
-    const shell = shellActions();
-    shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
-    shell.markCodeThreadDone.mockResolvedValueOnce({
+    shell.threadRestRow.mockReturnValue({ title: "Draft", markedDone: true, pinned: true });
+    shell.reopenCodeThread.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(8),
     });
-    shell.reopenCodeThread.mockResolvedValueOnce({
+    shell.restoreCodeThreadDoneMark.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(9),
     });
-    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
+    threadRestRowActions(shell).code.onReopenThread?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.restoreCodeThreadDoneMark).not.toHaveBeenCalled();
     shell.offered[0]?.undo();
     await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true, 9));
-    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { expectedVersion: 8 });
+    expect(shell.restoreCodeThreadDoneMark).toHaveBeenCalledWith(CODE_ID, 8);
     expect(shell.completeCodeThread).not.toHaveBeenCalled();
-  });
-
-  it("does not write an extra pin if Mark done kept the thread active and pinned", async () => {
-    const shell = shellActions();
-    shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
-    shell.reopenCodeThread.mockResolvedValueOnce({
-      status: "ok",
-      version: decodeAggregateVersion(9),
-      pinned: true,
-    });
-    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledOnce());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(shell.setCodeThreadPin).not.toHaveBeenCalled();
   });
 
   it("restores the pin after undoing Reopen settles a pinned Chat thread", async () => {
@@ -321,36 +285,6 @@ describe("Undo after a sidebar state change", () => {
       kind: "complete-work-thread",
       expectedVersion: 7,
     });
-  });
-
-  it("puts back the pin of a settled, pinned thread when Mark done is undone", async () => {
-    const shell = shellActions();
-    shell.threadRestRow.mockReturnValue({
-      title: "T",
-      completedAt: "2026-11-25T10:00:00.000Z",
-      pinned: true,
-    });
-    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true, 4));
-    // Settle drops the pin, so the pin goes back only after it.
-    expect(shell.completeCodeThread.mock.invocationCallOrder[0]).toBeLessThan(
-      shell.setCodeThreadPin.mock.invocationCallOrder[0] ?? 0,
-    );
-  });
-
-  it("does not settle again after Undo's reopen is refused", async () => {
-    const shell = shellActions();
-    shell.threadRestRow.mockReturnValue({ title: "T", completedAt: "2026-11-25T10:00:00.000Z" });
-    shell.reopenCodeThread.mockResolvedValueOnce({ status: "refused", message: "Not now." });
-    threadRestRowActions(shell).code.onMarkThreadDone?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    shell.offered[0]?.undo();
-    await vi.waitFor(() =>
-      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Not now.")),
-    );
-    expect(shell.completeCodeThread).not.toHaveBeenCalled();
   });
 
   it("shows the host's sentence when a pin is refused, and offers no Undo", async () => {
@@ -724,10 +658,10 @@ describe("Archive and Restore", () => {
     // The host clears the Done mark on Restore, so it goes back after it.
     expect(inverseThreadRestChange({ kind: "archive" }, done, now)).toEqual([
       { kind: "restore" },
-      { kind: "mark-done" },
+      { kind: "restore-done" },
     ]);
     expect(inverseThreadRestChange({ kind: "restore" }, done, now)).toEqual([
-      { kind: "mark-done" },
+      { kind: "restore-done" },
       { kind: "archive" },
     ]);
     expect(inverseThreadRestChange({ kind: "archive" }, { title: "T" }, now)).toEqual([

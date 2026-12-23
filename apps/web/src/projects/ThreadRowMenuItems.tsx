@@ -10,7 +10,6 @@ import {
   Ban,
   BellRing,
   Check,
-  CircleCheck,
   Copy,
   Download,
   Ellipsis,
@@ -106,7 +105,6 @@ export function ThreadRowMenu(props: {
   const hasLifecycleActions =
     readStateAction !== undefined ||
     (closed ? props.actions.onReopenThread : props.actions.onCompleteThread) !== undefined ||
-    (props.thread.markedDone !== true && props.actions.onMarkThreadDone !== undefined) ||
     (snoozed ? props.actions.onWakeThread : props.actions.onSnoozeThread) !== undefined;
   // A waiting thread's answers lead its menu: they are on the row's hover card
   // for the pointer, and here for the keyboard.
@@ -252,15 +250,6 @@ export function ThreadRowMenu(props: {
               >
                 <MenuContent icon={Mail}>Mark as unread</MenuContent>
               </OctantContextMenuItem>
-            )}
-            {props.thread.markedDone === true ||
-            props.actions.onMarkThreadDone === undefined ? null : (
-              <DescribedMenuItem
-                detail="Done on the board"
-                icon={CircleCheck}
-                label="Mark done"
-                onClick={() => props.actions.onMarkThreadDone?.(threadId)}
-              />
             )}
             {closed ? (
               props.actions.onReopenThread === undefined ? null : (
@@ -559,12 +548,7 @@ async function copyText(value: string): Promise<void> {
   }
 }
 
-/**
- * A row with one line under its name. Mark done and Settle are different
- * actions (Done is the board's state; Settle puts the thread away under
- * Settled), and side by side with bare names they read as one; the line says
- * which is which. The name alone names the item, the line describes it.
- */
+/** The name identifies the menu item and the line below describes it. */
 function DescribedMenuItem(props: {
   readonly label: string;
   readonly detail: string;

@@ -257,7 +257,7 @@ import type {
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
 import type { TurnAcceptance } from "../hostDrain";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
@@ -1225,8 +1225,6 @@ export interface CodeOperationRuntimeOptions {
     readonly hostRequestedInput?: (threadId: string) => boolean | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -1719,8 +1717,7 @@ export interface CodeOperationRuntime {
   turnInProgress?(threadId: string): boolean;
   /**
    * True when the thread currently runs a host-scope turn that is NOT an
-   * admitted local coordinator/worker turn (e.g. a routine, peer-member action,
-   * or benchmark), so Browser's service layer keeps it unattended.
+   * admitted local coordinator/worker turn (e.g. a routine or peer-member action), so Browser's service layer keeps it unattended.
    */
   hasUnattendedHostTurn?(threadId: string): boolean;
   /**
@@ -4613,8 +4610,7 @@ interface ActiveTurn {
   readonly routineRun?: AutomationRunReference;
   /**
    * True only for local host-owned coordinator/worker turn starts, wakes, and
-   * continuations (never routines, peer-member actions, PR review wakes, or
-   * benchmarks).
+   * continuations (never routines, peer-member actions or PR review wakes).
    */
   readonly coordinatorHostTurn?: true;
   /**
@@ -9902,9 +9898,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             active.hostAsked = true;
           },
           onTurnEnded: (ended) => {
-            endedTurn = withPromptDigest(ended, this.#options.nativeHarness?.promptDigest, prompt, {
-              firstTurn: active.firstTurn,
-            });
+            endedTurn = ended;
           },
           ...(this.#options.liveTurns === undefined
             ? {}

@@ -197,7 +197,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                       );
                       if (deliveryTarget === undefined) {
                         setLocalError(
-                          "Approving needs a confirmed delivery on the Code Project you picked.",
+                          "Choose a Code Project with an available Git branch and remote.",
                         );
                         return;
                       }

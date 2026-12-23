@@ -70,6 +70,11 @@ export function settingsPastFirstRun(): ReturnType<typeof defaultShellSettings> 
   };
 }
 
+export async function openMoreDestination(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name: "More destinations" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}
+
 export const windowId = decodeWindowId("00000000-0000-4000-8000-000000000601");
 export const projectWindowCapability = "C".repeat(43);
 export const bindingReceipt = `${"R".repeat(42)}A`;

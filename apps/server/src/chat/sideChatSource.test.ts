@@ -85,7 +85,7 @@ function codePorts(turns: ReadonlyArray<never>) {
 }
 
 describe("Side Chat source state", () => {
-  it("describes a Code source's branch, diff stat, changed files, delivery target, and subagent results", async () => {
+  it("describes a Code source's branch, diff stat, changed files, Git base and subagent results", async () => {
     const reader = createSideChatSourceStateReader({
       code: codePorts([changedTurn(["src/old.ts"]), changedTurn(["src/picker.ts", "src/old.ts"])]),
       subagents: () => [
@@ -109,7 +109,8 @@ describe("Side Chat source state", () => {
     expect(text).toContain("Uncommitted files from Git (2):");
     expect(text).toContain("- README.md (modified, +1 -0)");
     expect(text).toContain("- NOTES.md (untracked)");
-    expect(text).toContain("Delivery target: opened-pr on branch feature/picker");
+    expect(text).toContain("Git branch: feature/picker");
+    expect(text).not.toContain("opened-pr");
     // Newest turn first, each path once.
     expect(text.indexOf("- src/picker.ts (+3 -1)")).toBeLessThan(text.indexOf("- src/old.ts"));
     expect(text.match(/- src\/old\.ts/g)).toHaveLength(1);

@@ -919,7 +919,7 @@ Project's connection, under the same levels, approvals, and journal.
   it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
   with Git on the server. The checkout bar offers **Create pull request**.
   The same approvals, levels, and merge rules as a local thread apply.
-- **Its repository.** When the thread's delivery target names the
+- **Its repository.** When the thread's Git binding names the
   composer's `local/…` placeholder (a composer reads no remote of a server),
   the pull request's repository is the GitHub repository of the delivery
   remote on the server, read when the pull request is made. A repository the

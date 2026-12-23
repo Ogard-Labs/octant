@@ -665,7 +665,7 @@ unknown time zone is refused. The report holds:
   question requests, rate-limit reports and turns that ran out, compactions,
   likely cache misses, and nearest-rank p50, p95 and maximum for
   time-to-first-token, decode speed, and wall time.
-- One benchmark row per provider instance and model with the same counts and
+- One row per provider instance and model with the same counts and
   percentiles, input and output tokens, and the prompt-cache read and write
   tokens over only the turns that reported a cache figure, so a hit rate is
   weighted by input and a provider that never reports its cache has no rate
@@ -680,16 +680,12 @@ unknown time zone is refused. The report holds:
   read none. It is a likelihood, not a provider fact; a changed system prompt
   or tool list also breaks a cache.
 - A trend by UTC hour or by calendar day in the reader's time zone.
-- A **Same prompt** list: prompts sent to two or more provider and model pairs.
-  Each turn frame may carry a `promptDigest`, a keyed HMAC-SHA-256 of the prompt
-  with its whitespace normalized, made by the host from the prompt text the
-  turn's service already holds and keyed with a random host-local key kept in a
-  private file under the data folder. Only a thread's first turn on a context of
-  its own is digested, because a short follow-up ("continue", "yes") is not a
-  task by itself and would group unrelated work. The prompt text and the key are never
-  journaled or reported, and a purge of the thread takes the digest with its
-  frame. Detail, and the benchmark suites built on it, are in
-  [Model benchmarks](model-benchmarks.md).
+
+Octant no longer runs model benchmarks or records a digest of the opening
+prompt for comparisons. Existing journals keep the suite and run events,
+including both suite versions, and turn metrics recorded with a digest.
+Replay accepts these events without resuming runs or rebuilding a leaderboard.
+The diagnostics response keeps `samePrompt` empty for older clients.
 
 Percentiles count only turns that measured the figure, so a provider that
 reports no timing has no speed rather than zero. A turn recorded before

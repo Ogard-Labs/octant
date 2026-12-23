@@ -141,7 +141,7 @@ export function workflowRunTriggerLabel(trigger: AutomationTrigger): string {
         MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
       );
     case "thread-finished":
-      return trigger.condition === "done" ? "Thread marked Done" : "Thread finished";
+      return trigger.condition === "done" ? "Thread settled" : "Turn finished";
   }
 }
 

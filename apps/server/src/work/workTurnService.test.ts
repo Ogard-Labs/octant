@@ -2526,7 +2526,7 @@ describe("WorkTurnService", () => {
     expect(turnEnded).toHaveBeenCalledWith(expect.objectContaining({ mode: "work" }), summary);
   });
 
-  it("digests the prompt of a thread's first turn and not its follow-ups", async () => {
+  it("records first turns and follow-ups without a benchmark prompt digest", async () => {
     const summary: TurnEndSummary = {
       stopReason: "end-of-turn",
       startedAt: "2026-07-29T12:00:00.000Z",
@@ -2545,7 +2545,6 @@ describe("WorkTurnService", () => {
         turnStarted: vi.fn(),
         turnCompleted: vi.fn(async () => undefined),
         turnEnded,
-        promptDigest: (text) => `digest:${text}`,
       },
     });
     const runTurn = async (n: number, prompt: string) => {
@@ -2564,9 +2563,7 @@ describe("WorkTurnService", () => {
     await runTurn(2, "continue");
 
     await vi.waitFor(() => expect(turnEnded).toHaveBeenCalledTimes(2));
-    expect(turnEnded.mock.calls[0]?.[1]).toMatchObject({
-      promptDigest: "digest:Summarize the brief",
-    });
+    expect(turnEnded.mock.calls[0]?.[1]).toEqual(summary);
     expect(turnEnded.mock.calls[1]?.[1]).toEqual(summary);
   });
 
