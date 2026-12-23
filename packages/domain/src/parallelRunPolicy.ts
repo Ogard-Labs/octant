@@ -3,7 +3,15 @@
  * several branches together. The host supplies all Git observations.
  */
 
-import type { CodeCheckoutId, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type {
+  CodeCheckoutId,
+  CodeCheckoutIdentity,
+  CodeDigest,
+  CodeThread,
+  CodeThreadId,
+  WorktreeReceiptId,
+} from "@octant/contracts/code";
+import type { CodeBranchPreview } from "@octant/contracts/code-branch-preview";
 import type { CodeOperationResult, CodeRunOutcome } from "@octant/contracts/code-operations";
 
 export type RunMergeRefusal =
@@ -238,6 +246,10 @@ function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boole
   );
 }
 
+function validObject(oid: string, width = oid.length): boolean {
+  return oid.length === width && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) && !/^0+$/.test(oid);
+}
+
 function validPin({ branch, commit }: BranchPin): boolean {
   // Match existing Code Git observations. Generated worktree names have narrower limits.
   return (
@@ -249,9 +261,24 @@ function validPin({ branch, commit }: BranchPin): boolean {
     branch
       .split("/")
       .every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock")) &&
-    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
-    !/^0+$/.test(commit)
+    validObject(commit)
   );
+}
+
+/** Shared by an explicit ordered review and the Board's idle conflict check. */
+export function branchIntegrationSourceRefusal(
+  base: BranchPin,
+  source: BranchPin,
+  worktree: BranchIntegrationSourceObservation["worktree"],
+) {
+  if (!validPin(base)) return "invalid-base";
+  if (!validPin(source) || source.commit.length !== base.commit.length) return "invalid-source";
+  if (worktree === undefined) return "worktree-unavailable";
+  const { head, status } = worktree;
+  if (head.kind !== "branch" || head.name !== source.branch || head.oid !== source.commit)
+    return "worktree-moved";
+  if (status.length !== 0) return "source-dirty";
+  return undefined;
 }
 
 /** Check fresh host facts against the review. A ready snapshot grants no authority to act. */
@@ -279,9 +306,6 @@ export function preflightBranchIntegration(
   const ordered: IntegrationSource[] = [];
   for (const [index, source] of sources.entries()) {
     const step = index + 1;
-    if (!validPin(source) || source.commit.length !== base.commit.length) {
-      return refuse("invalid-source", step);
-    }
     const { branch, commit, threadId, checkoutId } = source;
     if (ordered.some((prior) => prior.branch === branch || prior.checkoutId === checkoutId)) {
       return refuse("duplicate-source", step);
@@ -293,12 +317,8 @@ export function preflightBranchIntegration(
       return refuse("selection-changed", step);
     }
     if (commit !== live.commit) return refuse("source-moved", step);
-    if (live.worktree === undefined) return refuse("worktree-unavailable", step);
-    const { head, status } = live.worktree;
-    if (head.kind !== "branch" || head.name !== branch || head.oid !== commit) {
-      return refuse("worktree-moved", step);
-    }
-    if (status.length !== 0) return refuse("source-dirty", step);
+    const refusal = branchIntegrationSourceRefusal(base, source, live.worktree);
+    if (refusal) return refuse(refusal, step);
     ordered.push({ branch, commit, threadId, checkoutId });
   }
   return {
@@ -310,4 +330,131 @@ export function preflightBranchIntegration(
     acceptanceCriteria,
     sources: ordered,
   };
+}
+
+type IntegrationObservation = {
+  readonly threadId: CodeThreadId;
+} & (
+  | { readonly kind: "included" | "conflict" | "uncertain" }
+  | {
+      readonly kind: "merged";
+      readonly commit: string;
+      readonly parents: ReadonlyArray<string>;
+      readonly tree: string;
+      /** The simulated merge result or the person's explicitly reviewed conflict resolution. */
+      readonly reviewedTree: string;
+      readonly attempt: number;
+      readonly check:
+        | undefined
+        | {
+            readonly attempt: number;
+            readonly commit: string;
+            readonly revision: CodeDigest;
+            readonly result: "passed" | "failed" | "interrupted";
+          };
+    }
+);
+
+/** In-memory evidence for rehearsing recovery. No run, dispatch or persistence contract. */
+export interface BranchIntegrationProgress {
+  readonly revision: CodeDigest;
+  readonly destination: {
+    readonly checkoutId: CodeCheckoutId;
+    readonly receiptId: WorktreeReceiptId;
+    readonly branch: string;
+  };
+  readonly checkout: CodeCheckoutIdentity | undefined;
+  readonly clean: boolean;
+  readonly control: "active" | "paused" | "cancelled";
+  readonly steps: ReadonlyArray<IntegrationObservation>;
+}
+
+export type BranchIntegrationAssessment =
+  | { readonly kind: "refused"; readonly reason: "selection" | "destination" }
+  | { readonly kind: "refused"; readonly reason: "evidence"; readonly step: number }
+  | { readonly kind: "held"; readonly reason: "paused" | "cancelled" }
+  | {
+      readonly kind: "held";
+      readonly reason: "conflict" | "uncertain" | "failed" | "interrupted" | "unchecked";
+      readonly step: number;
+      readonly head: string;
+    }
+  | { readonly kind: "remaining"; readonly step: number; readonly head: string }
+  | { readonly kind: "verified" | "unchanged"; readonly head: string };
+
+/**
+ * Reconstruct a contiguous prefix from a fresh host Board recheck and observed
+ * results. A missing reply is uncertain, never a reason to repeat the operation.
+ * No result grants permission to act.
+ */
+export function assessBranchIntegrationProgress(
+  current: CodeBranchPreview,
+  progress: BranchIntegrationProgress,
+): BranchIntegrationAssessment {
+  const { revision, destination, checkout, control, steps } = progress;
+  if (current.kind !== "preview" || current.revision !== revision) {
+    return { kind: "refused", reason: "selection" };
+  }
+  if (control !== "active") return { kind: "held", reason: control };
+  const { base, sources } = current;
+  if (
+    checkout?.kind !== "managed-worktree" ||
+    checkout.availability !== "available" ||
+    checkout.id !== destination.checkoutId ||
+    checkout.ownershipReceiptId !== destination.receiptId ||
+    checkout.repositoryId !== current.repositoryId ||
+    checkout.head.kind !== "branch" ||
+    checkout.head.name !== destination.branch ||
+    !validPin({ branch: destination.branch, commit: checkout.head.oid }) ||
+    destination.branch === base.branch ||
+    sources.some(
+      (source) => source.checkoutId === checkout.id || source.branch === destination.branch,
+    )
+  ) {
+    return { kind: "refused", reason: "destination" };
+  }
+
+  let head = base.commit;
+  const seen = new Set([head, ...sources.map((source) => source.commit)]);
+  for (const [index, observation] of steps.entries()) {
+    const step = index + 1;
+    const invalid = { kind: "refused", reason: "evidence", step } as const;
+    const source = sources[index];
+    if (!source || source.threadId !== observation.threadId) return invalid;
+    if (source.state === "included") {
+      if (observation.kind !== "included") return invalid;
+      continue;
+    }
+    if (observation.kind === "included") return invalid;
+    if (observation.kind !== "merged") {
+      if (step !== steps.length || checkout.head.oid !== head) return invalid;
+      return { kind: "held", reason: observation.kind, step, head };
+    }
+    const { parents, commit, tree, reviewedTree, check, attempt } = observation;
+    if (
+      parents.length !== 2 ||
+      parents[0] !== head ||
+      parents[1] !== source.commit ||
+      seen.has(commit) ||
+      !validObject(commit, base.commit.length) ||
+      tree !== reviewedTree ||
+      !validObject(tree, base.commit.length) ||
+      !Number.isSafeInteger(attempt) ||
+      attempt < 1 ||
+      (check &&
+        (check.attempt !== attempt || check.commit !== commit || check.revision !== revision))
+    )
+      return invalid;
+    head = commit;
+    seen.add(head);
+    if (check?.result !== "passed") {
+      if (step !== steps.length || checkout.head.oid !== head) return invalid;
+      return { kind: "held", reason: check?.result ?? "unchecked", step, head };
+    }
+  }
+  if (!progress.clean || checkout.head.oid !== head) {
+    return { kind: "refused", reason: "destination" };
+  }
+  if (steps.length < sources.length) return { kind: "remaining", step: steps.length + 1, head };
+  return { kind: head === base.commit ? "unchanged" : "verified", head };
 }

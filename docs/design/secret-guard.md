@@ -436,8 +436,9 @@ preference, reveals, clipboard actions, host commands or saved data.
   source before rendering or highlighting and preserve line breaks in
   read-only source. Use a separate read-only editor model for masked host
   files. Suppress Markdown link targets and project HTML source before the
-  existing sandbox. Markup can split sensitive text. Extracted PDF text is
-  scanned per page, which can miss matches across pages. Structured Office
+  existing sandbox. Markup can split sensitive text. With file masking on,
+  omit the PDF source request and discard any existing drawing and selectable
+  layer. Scan extracted PDF text per page, which can miss matches across pages. Structured Office
   and table viewers project filenames only. Editable source, image pixels
   and embedded browser content are outside these scopes.
 - Project profile fields, connected account details, server logins and
@@ -447,6 +448,13 @@ preference, reveals, clipboard actions, host commands or saved data.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In [GitLab connection settings](../../apps/web/src/settings/GitLabConnectionSettings.tsx),
+  give each address a stable server number, including in the Copy button's
+  accessible name. Mask the entire sign-in command and status sentence,
+  which can name a login or another API host. Show a generic error on failure.
+  Keep the connection state and encryption warning visible, and copy the
+  original command for the selected address. These rules also cover rows
+  that stay mounted while Manage is closed.
 
 The [scope tests](../../apps/web/src/privacy/displayMask.test.tsx) check
 source bytes, split matches and profile drafts. The

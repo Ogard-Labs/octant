@@ -693,3 +693,21 @@ export function snoozeWakeLabel(until: string, now: string): string {
   if (hours < 24) return `${hours}h`;
   return `${Math.max(1, Math.round(remaining / MS_PER_DAY))}d`;
 }
+
+/** Only a fresh, identified request can end the person's check snooze. */
+export function codeCheckOutcome(
+  wait: { readonly requestId: string; readonly headSha: string },
+  observed: {
+    readonly requestId: string | undefined;
+    readonly headSha: string;
+    readonly state: "open" | "closed" | "merged";
+    readonly checks?: "pending" | "passed" | "failed" | undefined;
+  },
+) {
+  if (!observed.requestId) return;
+  if (wait.requestId !== observed.requestId) return "link-lost";
+  if (observed.state !== "open") return "closed";
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(observed.headSha)) return;
+  if (wait.headSha !== observed.headSha) return "head-changed";
+  return observed.checks === "pending" ? undefined : observed.checks;
+}

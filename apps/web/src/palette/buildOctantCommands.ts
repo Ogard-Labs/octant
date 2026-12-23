@@ -3,9 +3,9 @@ import type { ReplyDetailLevel } from "@octant/contracts/shell";
 import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
-import { threadRowRestState } from "../projects/threadRowRest";
+import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import type { SnoozeTarget } from "../projects/ThreadSnooze";
+import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
 import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
@@ -139,6 +139,7 @@ export interface CommandFrontThread {
     ChatThreadNavigationItem,
     | "threadId"
     | "navigationId"
+    | "codeVersion"
     | "title"
     | "pinned"
     | "completedAt"
@@ -149,7 +150,7 @@ export interface CommandFrontThread {
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
-  readonly onCustomSnooze?: ((target: SnoozeTarget) => void) | undefined;
+  readonly onCustomSnooze?: ((target: SnoozeRequest) => void) | undefined;
   /** Opens the same destination review as the Computer card. */
   readonly onReviewMove?: () => void;
 }
@@ -655,16 +656,28 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
           // time is worked out again. A time of day that has since stopped
           // being offered keeps the one listed, and the host decides.
           const now = threadSnoozeChoices(new Date()).find((entry) => entry.id === preset.id);
-          onSnoozeThread(threadId, (now ?? preset).until);
+          snoozeRow(thread, actions, (now ?? preset).until);
         },
         preset.whenLabel,
       );
     }
     const open = front.onCustomSnooze;
-    if (open !== undefined)
-      offer("snooze:custom", "Snooze · Custom…", () =>
-        open({ title: thread.title, onSnooze: (until) => onSnoozeThread(threadId, until) }),
-      );
+    if (open !== undefined) {
+      const checkChoices = actions.checkChoicesFor?.(threadId);
+      const request = {
+        title: thread.title,
+        checkChoices,
+        onSnooze: (until: string) => snoozeRow(thread, actions, until),
+      };
+      if (checkChoices !== undefined)
+        offer(
+          "snooze:choices",
+          "Snooze…",
+          () => open({ ...request, choosePreset: true }),
+          "Choose a time or pending checks",
+        );
+      offer("snooze:custom", "Snooze · Custom…", () => open(request));
+    }
   }
   // Last, as in the row menu; Undo takes it back.
   const { onArchiveThread } = actions;

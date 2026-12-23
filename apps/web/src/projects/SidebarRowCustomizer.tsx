@@ -65,6 +65,7 @@ export function useSidebarRowPreviewThreads(
       activity: threadRowActivity(thread),
       unread: thread.unread === true,
       woke: thread.woke === true,
+      checkWait: thread.checkWait,
       followUp: thread.followUp === true,
       startedAt: thread.turnStartedAt,
       waitingSince: thread.waitingSince,

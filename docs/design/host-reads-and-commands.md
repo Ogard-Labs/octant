@@ -238,6 +238,19 @@ Here and in the three archive routes, a cursor from a host that paged by
 for settled threads). Switching order partway could repeat a row the earlier
 host had already sent. A fresh read uses activity time.
 
+## Code check snooze
+
+Code navigation and bootstrap can advertise `checkWaitSupported` on the
+person's runtime rows. Only then offer `snooze-code-thread-until-checks`
+on the Code command route with the thread ID, expected version and exact
+[linked request and head](pull-requests.md#git-and-pull-requests). A
+runtime row's optional `checkWait` holds the generation, target and
+outcome. Show it only for the generation on the thread's current snooze.
+A previous client ignores these fields and can still use Wake on the
+ordinary indefinite snooze. Old journals need no migration. Hosts that
+predate the [wait event](thread-data.md#data-lifecycle) cannot replay a
+journal containing it.
+
 ## Thread pin and archive commands
 
 A row's Pin to sidebar, Unpin from sidebar, Archive and Restore go through the
@@ -606,6 +619,32 @@ read from their content stores when an event applies. A turn an edit
 superseded or a rewind removed leaves the index, a deleted Chat thread's rows
 go with it, and a thread purge sweeps its rows; the index's own tables are
 kept in step by triggers, so a data reset clears it through its content table.
+
+## Local PDF pages
+
+For [Document and its full tab](workspace.md#panes-and-content-navigation),
+an unmasked local window may request `includePdfSource: true` on the first
+`POST /api/preview/chunks` read of a PDF file. The host can include
+`sourceBase64` and `pageObjectNumbers` on page one only. The source holds
+the complete original bytes, including any embedded data. Never put those
+bytes in a manifest, diagnostic, parse cache, tab reference or journal.
+Mark the reply `no-store`.
+
+Use the same confined buffer checked against the requested SHA-256 and
+length, even on a parse cache hit. Recheck the window, Project, mode,
+thread, posture and file binding before delivery. A refused or stale read
+returns no content. A paired device, an artifact, a later batch or a
+request without the opt-in keeps the existing text response only.
+The object numbers identify the generation-zero pages used for extraction
+in quote order. Count their encoded list, the encoded source and all
+extracted page text together against the existing 4 MiB render limit.
+Omit the list and source if they do not fit, extraction was truncated,
+the catalog is missing or ambiguous, or the scan found redefined objects.
+Draw only a single complete revision with a classic cross-reference table
+and an unambiguous trailer. Keep the extracted text alone for incremental
+saves, hybrid references, object streams and cross-reference streams.
+A compressed update can replace a page's content without changing its
+number or object identity. The 8 MiB file limit still applies.
 
 ## Hand off
 

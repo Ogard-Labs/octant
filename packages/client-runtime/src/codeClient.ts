@@ -1,4 +1,6 @@
 import type {
+  CodeBranchConflictQuery,
+  CodeBranchConflicts,
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
@@ -71,6 +73,8 @@ import {
   type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestSwitchesView,
   CodeBootstrap,
+  type CodeCheckTarget,
+  isCodeCheckTarget,
   CodeArchivedThreads,
   CodeNavigation,
   type CodeCheckoutId,
@@ -204,6 +208,44 @@ export interface CodeFileSave {
   readonly text: string;
 }
 
+/** Choices from the thread's cached, authorized list. Admission rechecks the head on the host. */
+export function pendingCodeCheckTargets(
+  view: CodeProjectPullRequestView,
+  thread: Pick<CodeThread, "id" | "projectId">,
+): ReadonlyArray<CodeCheckTarget> {
+  const project = view.projects.find((entry) => entry.projectId === thread.projectId);
+  const freshness =
+    view.projectFreshness === undefined
+      ? view.freshness
+      : view.projectFreshness.find((entry) => entry.projectId === thread.projectId)?.freshness;
+  if (project?.kind !== "connected" || freshness?.status !== "fresh") return [];
+  const seen = new Set<number>();
+  return view.rows.flatMap((row) => {
+    if (
+      row.projectId !== thread.projectId ||
+      row.forge !== project.forge ||
+      row.state !== "open" ||
+      row.repositoryOwner.toLowerCase() !== project.repositoryOwner.toLowerCase() ||
+      row.repositoryName.toLowerCase() !== project.repositoryName.toLowerCase() ||
+      !row.linkedThreads.some((link) => link.threadId === thread.id) ||
+      (row.checks !== "pending" && !row.checkRuns?.some((run) => run.state === "pending"))
+    )
+      return [];
+    const target = {
+      projectId: row.projectId,
+      forge: row.forge ?? "github",
+      host: project.host ?? "github.com",
+      repositoryOwner: row.repositoryOwner,
+      repositoryName: row.repositoryName,
+      number: row.number,
+      headSha: row.headSha,
+    };
+    if (!isCodeCheckTarget(target) || seen.has(row.number)) return [];
+    seen.add(row.number);
+    return [target];
+  });
+}
+
 export interface CodeClient extends Partial<ProjectHookClient> {
   readonly repoLessonNotes?: true;
   /** `"poll"` when thread events are read without waiting; see `CodeClientOptions`. */
@@ -284,6 +326,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     request: CodeConversationTurnStepsRequest,
     signal?: AbortSignal,
   ): Promise<CodeConversationTurnSteps>;
+  branchConflicts?(
+    query: CodeBranchConflictQuery,
+    signal?: AbortSignal,
+  ): Promise<CodeBranchConflicts>;
   previewBranches?(query: CodeBranchPreviewQuery, signal?: AbortSignal): Promise<CodeBranchPreview>;
   queryBoard(query: CodeBoardQuery): Promise<CodeBoardView>;
   queryProjectPullRequests(query: CodeProjectPullRequestQuery): Promise<CodeProjectPullRequestView>;
@@ -748,6 +794,21 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
         validated.terminalId,
         signal,
+      );
+    },
+    async branchConflicts(query, signal) {
+      const { CodeBranchConflicts, decodeCodeBranchConflictQuery } =
+        await import("@octant/contracts/code-branch-preview");
+      return request(
+        fetch,
+        new URL("/api/code/board/branch-conflicts", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(decodeCodeBranchConflictQuery(query)),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CodeBranchConflicts),
       );
     },
     async previewBranches(query, signal) {

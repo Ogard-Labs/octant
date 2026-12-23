@@ -23,6 +23,7 @@ import {
   journalPullRequestMerge,
   type CodeProjectPullRequestAuthorizedProject,
   type CodeProjectPullRequestMergePort,
+  type CodeProjectPullRequestProjectSource,
   type PullRequestSnapshotListener,
 } from "./codeProjectPullRequestService";
 import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
@@ -76,6 +77,7 @@ function ghRow(overrides: Partial<ForgeActivePullRequestRow> = {}): ForgeActiveP
 
 function serviceFixture(options: {
   readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
+  readonly projectSource?: CodeProjectPullRequestProjectSource;
   readonly remotes?: Record<
     string,
     ReadonlyArray<{
@@ -162,7 +164,7 @@ function serviceFixture(options: {
       ],
   );
   const service = new CodeProjectPullRequestService({
-    projects: {
+    projects: options.projectSource ?? {
       bootstrap: async () => ({
         active: options.projects ?? [
           codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
@@ -270,6 +272,96 @@ describe("CodeProjectPullRequestService", () => {
     nowMs += 61_000;
     await service.query(windowId, { version: 1 });
     expect(remoteLookup).toHaveBeenCalledTimes(4);
+  });
+
+  describe("check snooze authorization", () => {
+    const root = "/repos/octant";
+    const project = codeProject({ id: projectA, name: "Octant", root });
+    const connectedRepository = { host: "github.com", owner: "octant", repository: "octant" };
+    const target = {
+      projectId: projectA,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+    };
+    const signal = new AbortController().signal;
+
+    it.each([
+      { cache: "board", active: [project] },
+      { cache: "bootstrap", active: [{ ...project, connectedRepository }] },
+    ])("rechecks the binding and remote inside the $cache cache window", async ({ active }) => {
+      let url = "https://github.com/octant/octant.git";
+      const remoteLookup = vi.fn(async () => [{ name: "origin", fetchUrl: url, pushUrl: url }]);
+      const validatedCodeRoot = vi.fn(async () => root);
+      const { service, listActive } = serviceFixture({
+        projectSource: { bootstrap: async () => ({ active }), validatedCodeRoot },
+        remoteLookup,
+      });
+
+      expect(await service.authorizePullRequest(windowId, target)).toMatchObject({
+        status: "authorized",
+      });
+      expect(validatedCodeRoot).not.toHaveBeenCalled();
+      expect(remoteLookup).toHaveBeenCalledTimes(active[0]?.connectedRepository ? 0 : 1);
+      remoteLookup.mockClear();
+
+      expect(await service.authorizePullRequest(windowId, target, signal)).toMatchObject({
+        status: "authorized",
+      });
+      url = "https://github.com/octant/other.git";
+      expect(await service.authorizePullRequest(windowId, target, signal)).toMatchObject({
+        status: "not-authorized",
+      });
+      expect(validatedCodeRoot).toHaveBeenCalledTimes(2);
+      expect(validatedCodeRoot).toHaveBeenCalledWith(projectA, signal);
+      expect(remoteLookup).toHaveBeenCalledTimes(2);
+      expect(listActive).not.toHaveBeenCalled();
+    });
+
+    it("keeps the freshly authorized host when a cached read runs during thread lookup", async () => {
+      const url = "https://github.example.com/octant/octant.git";
+      const { service, listThreads } = serviceFixture({
+        projectSource: {
+          bootstrap: async () => ({ active: [{ ...project, connectedRepository }] }),
+          validatedCodeRoot: async () => root,
+        },
+        remoteLookup: async () => [{ name: "origin", fetchUrl: url, pushUrl: url }],
+      });
+      listThreads.mockImplementationOnce(async () => {
+        await service.resolveRepository(projectA);
+        return [];
+      });
+      expect(await service.authorizePullRequest(windowId, target, signal)).toMatchObject({
+        status: "authorized",
+        host: "github.example.com",
+      });
+    });
+
+    it.each([
+      { status: "unavailable", liveRoot: root },
+      { status: "available", liveRoot: undefined },
+      { status: "available", liveRoot: "/repos/other" },
+    ] as const)(
+      "refuses a cached repository with binding $status and live root $liveRoot",
+      async ({ status, liveRoot }) => {
+        const remoteLookup = vi.fn(async () => []);
+        const { service, listThreads } = serviceFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active: [{ ...project, connectedRepository }],
+              availability: [{ projectId: projectA, status }],
+            }),
+            validatedCodeRoot: async () => liveRoot,
+          },
+          remoteLookup,
+        });
+        expect(await service.authorizePullRequest(windowId, target, signal)).toMatchObject({
+          status: "not-authorized",
+        });
+        expect(remoteLookup).not.toHaveBeenCalled();
+        expect(listThreads).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("shares an unreadable folder within one board read and picks up its pull requests on retry", async () => {

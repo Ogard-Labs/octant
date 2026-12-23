@@ -162,6 +162,38 @@ describe("usePreviewController", () => {
     );
   });
 
+  it.each([
+    { displayName: "brief", targetKind: "file", kind: "pdf", includeSource: true },
+    { displayName: "brief.bin", targetKind: "file", kind: "pdf", includeSource: true },
+    { displayName: "brief.pdf", targetKind: "file", kind: "image", includeSource: false },
+    { displayName: "brief.pdf", targetKind: "attachment", kind: "pdf", includeSource: false },
+  ] as const)(
+    "uses the host's $kind manifest for $targetKind $displayName to decide whether to request PDF source",
+    async ({ displayName, targetKind, kind, includeSource }) => {
+      const target = { ...stableTarget, kind: targetKind, displayName };
+      const base = makeManifest();
+      const manifest = {
+        ...base,
+        target,
+        kind,
+        sniffedMediaType: kind === "pdf" ? "application/pdf" : "image/png",
+        capabilities: { ...base.capabilities, canZoom: true },
+      };
+      const client = makeClient({
+        open: async () => decodePreviewOutcome({ kind: "ready", manifest }),
+      });
+      const { result } = renderHook(() => usePreviewController({ client, target, enabled: true }));
+      await waitFor(() => expect(result.current.model.status).toBe("ready"));
+      expect(client.readChunks).toHaveBeenCalledWith(
+        target,
+        manifest.sourceVersion,
+        0,
+        expect.any(AbortSignal),
+        ...(includeSource ? [true] : []),
+      );
+    },
+  );
+
   it("drops the prior view and partial replacement on a refused chunk", async () => {
     const readChunks = vi
       .fn<PreviewClient["readChunks"]>()

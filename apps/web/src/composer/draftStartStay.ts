@@ -1,12 +1,20 @@
 import { findPickerModel, type ModelPickerSelection, type PickerGroup } from "@octant/domain";
+import type { FirstSendReceipt } from "./firstSend";
 
 /** What one start reached, as the create path reports it to a composer that stays. */
 export type DraftStartOutcome =
   | { readonly status: "started"; readonly threadId?: string }
-  | { readonly status: "refused"; readonly reason: string; readonly threadId?: string };
+  | {
+      readonly status: "refused";
+      readonly reason: string;
+      readonly threadId?: string;
+      /** A durable first-send revision is already waiting for explicit recovery. */
+      readonly pendingRecovery?: true;
+    };
 
 /** Callback passed to a create path when the start composer stays on the draft. */
 export interface DraftStartStay {
+  readonly queued?: FirstSendReceipt;
   readonly report: (outcome: DraftStartOutcome) => void;
 }
 
@@ -67,7 +75,8 @@ export async function captureDraftStartOutcome(
 /**
  * True when every start in a batch was refused before creating any thread.
  * Only then should the composer restore the submitted draft onto an empty
- * next draft; a thread that already exists keeps its prompt in its own draft.
+ * next draft. Recovery already owns a submitted revision even when the
+ * host has not confirmed that the requested thread exists.
  */
 export function startBatchCreatedNothing(
   results: ReadonlyArray<{ readonly outcome: DraftStartOutcome }>,
@@ -75,7 +84,10 @@ export function startBatchCreatedNothing(
   return (
     results.length > 0 &&
     results.every(
-      (result) => result.outcome.status === "refused" && result.outcome.threadId === undefined,
+      (result) =>
+        result.outcome.status === "refused" &&
+        result.outcome.threadId === undefined &&
+        !result.outcome.pendingRecovery,
     )
   );
 }

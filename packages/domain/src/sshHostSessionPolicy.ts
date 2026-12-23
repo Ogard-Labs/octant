@@ -108,13 +108,12 @@ export function decideSshHostSessionOpen(input: {
     }
     if (
       input.expectedFingerprint !== undefined &&
-      existing.fingerprint !== undefined &&
       existing.fingerprint !== input.expectedFingerprint
     ) {
       return {
         allowed: false,
         reason: "identity-mismatch",
-        message: "Remote host key fingerprint changed; refusing to reconnect without re-review.",
+        message: "The host fingerprint changed or is unavailable. Inspect the computer again.",
       };
     }
     return { allowed: true, ownership: "pre-existing" };

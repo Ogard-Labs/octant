@@ -6100,16 +6100,25 @@ searches for sync clients nor infers accounts or sync status from names. The
 window returns an opaque candidate. The host resolves and checks the folder
 inside home unless the standing outside approval exists. It remembers the
 choice per Project, with a host fallback for a thread filed nowhere, in the
-existing `canvas.export-folder-changed@1` record. A refusal keeps the prior
-choice.
+existing `canvas.export-folder-changed@1` record. A Canvas refresh preserves
+the open picker's location. If the host refuses a pick, it keeps the prior
+setting. After a successful pick, the window reads back the folder at the
+returned settings version. A refusal, a failed confirmation or a review
+that names a different folder clears the active destination. The person
+chooses again so a copy cannot go to a previous folder or publisher by
+mistake. Refreshing destinations after a pick keeps the folder selected
+even if it has become unavailable and a publisher is ready.
 
 The card shows the version, format, size, destination and rendered text or
 picture file list. It explains when a copy carries only design titles, selected
 frames, device frames or deck slides, including which picture formats keep
 separate frames beside slides. People with access to that folder may see the copy.
 Saving grants no access and starts neither mirroring nor replica sync. The
-receipt says **Saved locally** and gives the path and **Copy path**. A sync
-client handles any later transfer. Edits to that file stay outside the
+receipt says **Saved locally** and gives the path and **Copy path**. Only
+a path matching the reviewed file confirms a folder save. A different path
+or another kind of receipt triggers the same history check as a lost reply
+or an unconfirmed result.
+A sync client handles any later transfer. Edits to that file stay outside the
 artifact.
 
 Each occupied name gets a numbered copy before approval, including additional

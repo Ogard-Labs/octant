@@ -399,12 +399,29 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
             origin,
           );
         }
+        const confirmPdfRead = async () => {
+          const latest = await resolvePreviewAuthority(
+            dependencies,
+            authenticatedWindowId,
+            body.target,
+          );
+          return (
+            latest.kind === "ok" &&
+            currentWindow() &&
+            latest.context.mode === authority.context.mode &&
+            latest.context.activeThreadId === authority.context.activeThreadId &&
+            latest.context.posture === authority.context.posture
+          );
+        };
         const reply: PreviewChunksReply = await dependencies.service.readChunks({
           authority: authority.context,
           target: body.target,
           sourceVersion: body.sourceVersion,
           afterSequence: body.afterSequence,
           ...(body.maxChunks === undefined ? {} : { maxChunks: body.maxChunks }),
+          ...(body.includePdfSource && authority.context.localWindowId !== undefined
+            ? { confirmPdfRead }
+            : {}),
           signal: request.signal,
         });
         if (!currentWindow())
@@ -413,7 +430,9 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
             200,
             origin,
           );
-        return jsonResponse(decodePreviewChunksReply(reply), 200, origin);
+        const response = jsonResponse(decodePreviewChunksReply(reply), 200, origin);
+        if (body.includePdfSource) response.headers.set("cache-control", "no-store");
+        return response;
       }
       if (route === "cancel") {
         const cancelBody = decodePreviewCancelRequest(decoded.value);

@@ -182,7 +182,9 @@ and **Check again**, which clears the caches. A paired device shows a note that
 the GitLab sign-in is read on the computer that runs Octant: the routes serve
 that computer's own windows only. It has no sign-in or log-out button and never runs `glab auth
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
-states and their rules are in
+opt-in [Settings display scope](secret-guard.md#file-previews-and-settings)
+uses numbered servers and hides account details, commands and error text.
+**Copy** still copies the original sign-in command. The states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
 steps and Octant's own limits (see below). The **Workflows** section and its
 search results appear only while [Workflows](workflows.md#settings) is on.
@@ -1725,7 +1727,10 @@ when it signs in with one, with quiet Change and Remove, and **Show key** for
 such a server. Show key opens a line under the row: "Add this line to
 `~/.ssh/authorized_keys` for <user> on <alias>.", the public key in the code
 font, wrapping, and a quiet Copy that reads Copied once it has; a refusal
-shows there in the alert role. An account server's row also offers **Make
+shows there in the alert role. An account server's row offers
+[**Connect over SSH**](hub-and-spokes.md#ssh-only-devbox-sessions) to inspect
+the destination and review reuse, temporary use or a permanent installation.
+The SSH action stays available on managed computers. An account server's row also offers **Make
 this an Octant computer**, which opens one dialog naming the server: it
 states what Octant read over SSH and will do there (server and `uname -sm`,
 version and signature check, install location, user service, the boot

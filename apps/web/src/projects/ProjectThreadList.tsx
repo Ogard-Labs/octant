@@ -15,7 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
-import { threadRowRestState } from "./threadRowRest";
+import { snoozeRow, threadRowRestState } from "./threadRowRest";
 import { pointerAtRest, watchPointerRest } from "./pointerRest";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
@@ -188,6 +188,7 @@ function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): s
 export function threadRowAgeFact(
   thread: {
     readonly wakeLabel?: string;
+    readonly checkWait?: ChatThreadNavigationItem["checkWait"];
     readonly snooze?: { readonly until: string };
     readonly updatedAt?: string;
   },
@@ -202,7 +203,7 @@ export function threadRowAgeFact(
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
-        : { title: threadWakeTitle(thread.snooze.until, format) }),
+        : { title: threadWakeTitle(thread.snooze.until, format, thread.checkWait) }),
       wakes: true,
     };
   }
@@ -484,7 +485,8 @@ export function ThreadRowActionsGutter(props: {
               openSnooze?.({
                 title: props.thread.title,
                 choosePreset: true,
-                onSnooze: (until) => props.actions.onSnoozeThread?.(threadId, until),
+                checkChoices: props.actions.checkChoicesFor?.(threadId),
+                onSnooze: (until) => snoozeRow(props.thread, props.actions, until),
               });
             if (value === "remove-folder") {
               props.actions.folderMove?.onRemoveFromFolder(threadId);
@@ -821,6 +823,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         activity,
         unread,
         woke: props.thread.woke === true,
+        checkWait: props.thread.checkWait,
         followUp: props.thread.followUp === true,
         startedAt: props.thread.turnStartedAt,
         waitingSince: props.thread.waitingSince,

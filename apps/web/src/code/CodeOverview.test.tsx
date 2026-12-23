@@ -1372,6 +1372,7 @@ function controller(): CodeController {
     restoreThreadDoneMark: vi.fn(async () => ({ status: "ok" }) as const),
     unlinkPullRequest: vi.fn(),
     reopenThread: vi.fn(async () => ({ status: "ok" }) as const),
+    loadPendingChecks: vi.fn(async () => []),
     snoozeThread: vi.fn(async () => ({ status: "ok" }) as const),
     wakeThread: vi.fn(async () => ({ status: "ok" }) as const),
     moveThread: vi.fn(async () => ({ status: "ok" }) as const),

@@ -9,7 +9,6 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { DraftStartStay } from "../composer/draftStartStay";
 import {
   createNewTaskDrafts,
   discardNewThreadDraft,
@@ -19,7 +18,7 @@ import {
 } from "../composer/useNewTaskPrompt";
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import { modelPickerGroups } from "../visualCheck/fixtures";
-import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
+import { DraftThreadWorkspace, type DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
 import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
@@ -2486,9 +2485,8 @@ describe("Chat draft reasoning", () => {
 
   it("⌘↩ on a Chat draft starts the thread with its Project and leaves a fresh draft in that Project", async () => {
     const user = userEvent.setup();
-    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
-      const stay = args[14] as DraftStartStay | undefined;
-      stay?.report({
+    const onCreateThread = vi.fn<DraftThreadWorkspaceProps["onCreateThread"]>((...args) => {
+      args[13]?.report({
         status: "started",
         threadId: `chat-${String(onCreateThread.mock.calls.length)}`,
       });
@@ -2527,9 +2525,8 @@ describe("Chat draft reasoning", () => {
 
   it("forwards startsInBackground on Work drafts and passes stay with the Create from source once", async () => {
     const user = userEvent.setup();
-    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
-      const stay = args[14] as DraftStartStay | undefined;
-      stay?.report({
+    const onCreateThread = vi.fn<DraftThreadWorkspaceProps["onCreateThread"]>((...args) => {
+      args[13]?.report({
         status: "started",
         threadId: `work-${String(onCreateThread.mock.calls.length)}`,
       });

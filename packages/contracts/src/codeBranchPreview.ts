@@ -1,5 +1,11 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeDigest, CodeRepositoryId, CodeThreadId } from "./code";
+import {
+  CodeCheckoutId,
+  CodeDigest,
+  CodeRelativePath,
+  CodeRepositoryId,
+  CodeThreadId,
+} from "./code";
 import { boundedNonEmptyText, GitBranchName, GitObjectId } from "./codeOperations";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -55,5 +61,29 @@ export const decodeCodeBranchPreviewQuery = Schema.decodeUnknownSync(
 );
 export const decodeCodeBranchPreview = Schema.decodeUnknownSync(
   CodeBranchPreview,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Board choices only. The host chooses a common local base from the two delivery targets. */
+export const CodeBranchConflictQuery = Schema.Struct({
+  projectId: ProjectId,
+  sources: Schema.Array(BranchChoice).check(Schema.isMinLength(2), Schema.isMaxLength(6)),
+});
+export type CodeBranchConflictQuery = typeof CodeBranchConflictQuery.Type;
+
+export const CodeBranchConflicts = Schema.Array(
+  Schema.Struct({
+    baseBranch: GitBranchName,
+    threads: Schema.Tuple([CodeThreadId, CodeThreadId]),
+    paths: Schema.Array(CodeRelativePath).check(Schema.isMaxLength(5)),
+  }),
+).check(Schema.isMaxLength(3));
+export type CodeBranchConflicts = typeof CodeBranchConflicts.Type;
+export const decodeCodeBranchConflictQuery = Schema.decodeUnknownSync(
+  CodeBranchConflictQuery,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeBranchConflicts = Schema.decodeUnknownSync(
+  CodeBranchConflicts,
   STRICT_DECODE_OPTIONS,
 );

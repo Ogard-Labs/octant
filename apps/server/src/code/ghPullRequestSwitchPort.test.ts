@@ -811,6 +811,151 @@ describe("forge switch port", () => {
     expect(observed.evidence?.workflowApprovals).toBeUndefined();
   });
 
+  const passed = { status: "COMPLETED", conclusion: "SUCCESS" };
+  const snoozeView = {
+    ...openView({ mergeStateStatus: "CLEAN" }),
+    url: "https://github.com/Octant/octant/pull/12",
+    number: request.number,
+    id: "PR_12",
+    headRefOid: "a".repeat(40),
+    isDraft: false,
+    statusCheckRollup: [passed],
+  };
+
+  it("uses a single head read for a snooze and refuses partial, stale or missing rollups", async () => {
+    const failed = { status: "COMPLETED", conclusion: "FAILURE" };
+    for (const [statusCheckRollup, expected] of [
+      [[failed, { status: "IN_PROGRESS" }], "pending"],
+      [[passed, { context: "deploy", state: "FAILURE" }], "failed"],
+      [[passed], "passed"],
+      [[], undefined],
+      [[passed, null], undefined],
+      [[passed, { ...passed, conclusion: "STALE" }], undefined],
+      [[{ ...passed, conclusion: "SKIPPED" }], undefined],
+      [Array.from({ length: 100 }, () => passed), undefined],
+    ] as const) {
+      const { port: forge, run } = port(() => ({
+        exitCode: 0,
+        stdout: JSON.stringify({ ...snoozeView, statusCheckRollup }),
+      }));
+      const result = await forge.observe(request, signal, {
+        failures: false,
+        activity: false,
+        checkSnooze: true,
+      });
+      expect(result.status).toBe("observed");
+      expect(result.status === "observed" && result.checkSnooze).toBe(expected);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0]?.[0].at(-1)?.split(",")).toEqual(
+        expect.arrayContaining(["number", "url", "id", "statusCheckRollup"]),
+      );
+    }
+  });
+
+  const invalidCoordinates = [
+    { url: undefined },
+    { url: "https://other.example/octant/octant/pull/12" },
+    { url: "https://github.com/elsewhere/octant/pull/12" },
+    { url: "https://github.com/octant/renamed/pull/12" },
+    { url: "https://github.com/octant/octant/pull/42" },
+    { number: 42 },
+    { number: undefined },
+    { id: undefined },
+  ];
+
+  it.each(invalidCoordinates)("rejects the entire snooze observation for %o", async (invalid) => {
+    for (const change of [
+      { statusCheckRollup: [{ status: "IN_PROGRESS" }] },
+      { state: "CLOSED" },
+      { headRefOid: "b".repeat(40) },
+      { id: "PR_other" },
+    ]) {
+      const { port: forge, run } = port(() => ({
+        exitCode: 0,
+        stdout: JSON.stringify({ ...snoozeView, ...change, ...invalid }),
+      }));
+      for (const activity of [false, true]) {
+        await expect(
+          forge.observe(request, signal, { failures: false, activity, checkSnooze: true }),
+        ).resolves.toEqual({ status: "unavailable" });
+      }
+      expect(run).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("keeps a confirmed closure at the requested coordinates without a check rollup", async () => {
+    const { port: forge } = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ ...snoozeView, state: "CLOSED", statusCheckRollup: undefined }),
+    }));
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: false, checkSnooze: true }),
+    ).resolves.toMatchObject({
+      status: "observed",
+      state: "closed",
+      pullRequestNodeId: snoozeView.id,
+      baseRepository: "Octant/octant",
+    });
+  });
+
+  async function sharedSnooze(final: Record<string, unknown>) {
+    let views = 0;
+    const { port: forge } = port((args) => {
+      if (args[1] === "view") {
+        views++;
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify(views === 1 ? snoozeView : { ...snoozeView, ...final }),
+        };
+      }
+      if (args[1] === "checks")
+        return { exitCode: 0, stdout: JSON.stringify([{ name: "test", bucket: "pass" }]) };
+      if (args.some((arg) => arg.includes("reviews(last:")))
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      if (args.some((arg) => arg.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")))
+        return { exitCode: 0, stdout: JSON.stringify(standing(snoozeView.headRefOid)) };
+      const reviewThreads = { nodes: [], pageInfo: { hasNextPage: false } };
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } }),
+      };
+    });
+    const result = await forge.observe(request, signal, {
+      failures: true,
+      activity: true,
+      babysit: { checks: "required" },
+      additionalBabysit: [{ checks: "all" }],
+      waitEvidence: true,
+      checkSnooze: true,
+    });
+    expect(views).toBe(2);
+    return result;
+  }
+
+  it("uses the final Babysit rollup for a shared snooze even when the head is unchanged", async () => {
+    for (const [statusCheckRollup, expected] of [
+      [[{ status: "IN_PROGRESS" }], "pending"],
+      [[{ ...passed, conclusion: "FAILURE" }], "failed"],
+      [[passed], "passed"],
+      [[passed, null], undefined],
+      [undefined, undefined],
+    ] as const) {
+      const result = await sharedSnooze({ statusCheckRollup });
+      if (result.status !== "observed") throw new Error("expected a shared observation");
+      expect(result.activity?.queueRemovals).toHaveLength(2);
+      expect(result.checkSnooze).toBe(expected);
+      expect(result.additionalBabysit).toHaveLength(1);
+      expect(result.additionalBabysit?.[0]?.checkSnooze).toBe(expected);
+    }
+  });
+
+  it.each([...invalidCoordinates, { id: "PR_other" }, { headRefOid: "b".repeat(40) }])(
+    "discards the shared snooze and wait snapshot when the final view changes identity or head %o",
+    async (change) => {
+      await expect(sharedSnooze(change)).resolves.toEqual({ status: "unavailable" });
+    },
+  );
+
   it("keeps check waits pending if any rollup row is unreadable", async () => {
     for (const statusCheckRollup of [
       [null],

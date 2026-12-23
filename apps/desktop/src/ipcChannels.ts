@@ -185,6 +185,8 @@ export const DESKTOP_IPC_CHANNELS = {
   pairedComputerRelaySigned: "octant:paired-computers:relay-signed",
   pairedBrowserChunk: "octant:paired-computers:browser-chunk",
   remoteServerPreview: "octant:remote-server-page:preview",
+  sshHostSessionBrowserOpen: "octant:ssh-host-session-browser:open",
+  sshHostSessionBrowserClose: "octant:ssh-host-session-browser:close",
   remoteServerPageOpen: "octant:remote-server-page:open",
   remoteServerPageSign: "octant:remote-server-page:sign",
   remoteServerPageSigned: "octant:remote-server-page:signed",
@@ -383,6 +385,33 @@ export const OPEN_IN_APPLICATION_IDS: ReadonlySet<string> = new Set([
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export interface SshHostSessionBrowserRequest {
+  readonly attachmentId: string;
+  readonly port: number;
+  readonly launchToken: string;
+}
+
+/** Both IPC ends reject extra fields. The main process checks the canonical token too. */
+export function sshHostSessionBrowserRequest(
+  value: unknown,
+): SshHostSessionBrowserRequest | undefined {
+  if (!isRecord(value) || !hasExactKeys(value, ["attachmentId", "port", "launchToken"])) return;
+  const { attachmentId, port, launchToken } = value;
+  if (
+    typeof attachmentId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(attachmentId) ||
+    typeof port !== "number" ||
+    !Number.isSafeInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    port === 80 ||
+    typeof launchToken !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(launchToken)
+  )
+    return;
+  return { attachmentId, port, launchToken };
 }
 
 function requireBridgeUuid(value: unknown): string {

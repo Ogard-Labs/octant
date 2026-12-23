@@ -4,7 +4,7 @@ import {
   threadRowPullRequestDestinations,
   type ThreadRowPullRequestDestination,
 } from "./threadRowPullRequests";
-import { threadRowRestState } from "./threadRowRest";
+import { snoozeRow, threadRowRestState } from "./threadRowRest";
 import {
   Archive,
   Ban,
@@ -281,8 +281,9 @@ export function ThreadRowMenu(props: {
               )
             ) : props.actions.onSnoozeThread === undefined ? null : (
               <ThreadSnoozeSubmenu
+                checkChoices={props.actions.checkChoicesFor?.(threadId)}
                 title={props.thread.title}
-                onSnooze={(until) => props.actions.onSnoozeThread?.(threadId, until)}
+                onSnooze={(until) => snoozeRow(props.thread, props.actions, until)}
               />
             )}
           </OctantContextMenuGroup>

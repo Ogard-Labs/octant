@@ -63,7 +63,7 @@ describe("GitObservationPort", () => {
     const refs = gitOutput(root, "show-ref");
     const linked = join(dirname(root), "parser");
     expect(await port.observeIntegrationSource(linked, "main", "parser", signal)).toMatchObject({
-      commonDirectory: join(root, ".git"),
+      commonDirectory: realpathSync(join(root, ".git")),
       base,
       commit: first,
       worktree: { status: [] },
@@ -96,6 +96,56 @@ describe("GitObservationPort", () => {
     expect(prepare).toHaveBeenCalled();
     for (const [launch] of prepare.mock.calls) expect(launch.networkEgress).toBe("none");
     expect(gitOutput(root, "status", "--porcelain")).toBe("");
+  });
+
+  it("distinguishes conflicting edits from compatible edits and base-only conflicts without touching the sources", async () => {
+    const root = createRepository();
+    const port = new GitObservationPort(confinedOptions());
+    const signal = new AbortController().signal;
+    const file = "shared file.txt";
+    const lines = ["one", "two", "three", "four", "five", "six", "seven"];
+    const change = (path: string, index: number, value: string) => {
+      writeFileSync(join(path, file), lines.with(index, value).join("\n"));
+      git(path, "add", "--", file);
+      git(path, "commit", "-m", value);
+      return gitOutput(path, "rev-parse", "HEAD").trim();
+    };
+    const base = change(root, 0, "one");
+    const trees = [root];
+    const branch = (name: string, index: number) => {
+      const path = join(dirname(root), name);
+      git(root, "worktree", "add", "-b", name, path, base);
+      trees.push(path);
+      return change(path, index, name);
+    };
+    const first = branch("first", 0);
+    const rival = branch("rival", 0);
+    const last = branch("last", 6);
+    const advanced = change(root, 6, "advanced");
+    const snapshot = () => ({
+      objects: allObjectNames(root),
+      refs: gitOutput(root, "show-ref"),
+      worktrees: gitOutput(root, "worktree", "list", "--porcelain"),
+      status: trees.map((path) =>
+        gitOutput(path, "status", "--porcelain", "--untracked-files=all"),
+      ),
+    });
+    const before = snapshot();
+    const check = (pin: string, a: string, b: string) =>
+      port.previewBranchOrder(root, pin, [a, b], signal, "pair");
+    for (const commit of [first, rival, last]) {
+      expect(await port.branchChangePaths(root, advanced, commit, signal)).toEqual([file]);
+    }
+    expect(await check(base, first, rival)).toEqual({ kind: "conflict", step: 2, paths: [file] });
+    expect(await check(base, first, last)).toMatchObject({ kind: "checked" });
+    // The ordinary order fails at step two even though only the base conflicts with last.
+    expect(await port.previewBranchOrder(root, advanced, [first, last], signal)).toEqual({
+      kind: "conflict",
+      step: 2,
+    });
+    expect(await check(advanced, first, last)).toBeUndefined();
+    expect(await check(advanced, last, first)).toBeUndefined();
+    expect(snapshot()).toEqual(before);
   });
 
   it.each(["--assume-unchanged", "--skip-worktree"])("refuses edits hidden by %s", async (flag) => {

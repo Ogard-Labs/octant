@@ -1,14 +1,21 @@
 import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";
+import { decodeAggregateVersion } from "@octant/contracts/events";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
+import { BoardBranchConflicts } from "../code/BoardBranchConflicts";
+import "../code/board-branch-preview.css";
 import { CodeMessageReview } from "../code/CodeMessageReview";
+import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { IconDefaults } from "../ui/IconDefaults";
 
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000001");
 const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
 const sinceOperationId = decodeCodeOperationId("20000000-0000-4000-8000-000000000003");
+const projectId = decodeProjectId("20000000-0000-4000-8000-000000000004");
 const readChangesSinceMessage = async () =>
   decodeCodeChangesSinceMessageResult({
     status: "ready",
@@ -27,7 +34,7 @@ host.className = "visual-check";
 host.dataset.returnProbe = "";
 document.body.append(host);
 const root = createRoot(host);
-type Step = "read" | "review" | "return";
+type Step = "read" | "review" | "return" | "snooze" | "conflicts";
 
 declare global {
   interface Window {
@@ -39,6 +46,98 @@ declare global {
 document.getElementById("root")?.setAttribute("hidden", "");
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
+  if (step === "conflicts") {
+    const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000005");
+    const first = {
+      projectId,
+      threadId,
+      checkoutId,
+      title: "Review release notes",
+      idle: true,
+      kind: "existing-worktree" as const,
+      branch: "feature/notes",
+      worktree: "/work/notes",
+      head: "a".repeat(40),
+    };
+    root.render(
+      <IconDefaults>
+        <BoardBranchConflicts
+          rows={[
+            first,
+            {
+              ...first,
+              threadId: other,
+              checkoutId: decodeCodeCheckoutId("20000000-0000-4000-8000-000000000006"),
+              title: "Prepare downloads",
+              branch: "feature/downloads",
+              worktree: "/work/downloads",
+              head: "b".repeat(40),
+            },
+          ]}
+          scope={{
+            projectId,
+            revision: key,
+            read: async () =>
+              decodeCodeBranchConflicts([
+                {
+                  baseBranch: "release",
+                  threads: [threadId, other],
+                  paths: ["src/releases/PreviousReleaseAndDownloadHistoryPanel.tsx"],
+                },
+                { baseBranch: "release", threads: [other, threadId], paths: ["src/index.ts"] },
+              ]),
+          }}
+          onPreview={({ baseBranch, sources }) => {
+            host.dataset.previewPair = [key, baseBranch, ...sources.map((row) => row.branch)].join(
+              " ",
+            );
+          }}
+        />
+      </IconDefaults>,
+    );
+    return;
+  }
+  if (step === "snooze") {
+    const expectedVersion = decodeAggregateVersion(4);
+    const repository = {
+      projectId,
+      forge: "gitlab" as const,
+      host: "git.example.test",
+      repositoryOwner: "example/mobile",
+      repositoryName: "continuousintegrationanddeliveryforapplications",
+    };
+    root.render(
+      <IconDefaults>
+        <SnoozeDialog
+          request={{
+            title: "Review release notes",
+            choosePreset: true,
+            onSnooze: () => {
+              throw new Error("Expected a check wait");
+            },
+            checkChoices: {
+              threadId,
+              load: async () => [
+                {
+                  expectedVersion,
+                  target: { ...repository, number: 14, headSha: "a".repeat(40) },
+                },
+                {
+                  expectedVersion,
+                  target: { ...repository, number: 27, headSha: "b".repeat(40) },
+                },
+              ],
+              choose: (_, { target, expectedVersion: version }) => {
+                host.dataset.checkWait = `${key}-${target.forge}-${target.number}-${version}`;
+              },
+            },
+          }}
+          onClose={() => root.render(null)}
+        />
+      </IconDefaults>,
+    );
+    return;
+  }
   root.render(
     <IconDefaults>
       <div className="flex h-full min-h-0 flex-col" style={{ paddingBottom: "var(--oct-space-8)" }}>

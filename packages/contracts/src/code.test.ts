@@ -828,13 +828,25 @@ describe("Code aggregate contracts", () => {
         checkouts: [checkout],
       }),
     ).toThrow();
+    const checkoutChip = {
+      checkoutKind: "existing-worktree",
+      label: "main",
+      headOid: "c".repeat(40),
+    };
     expect(
       codeContracts.decodeCodeNavigationRuntime({
         threadId: ids.thread,
         executing: true,
-        checkoutChip: { checkoutKind: "existing-worktree", label: "main" },
+        checkoutChip,
       }),
-    ).toMatchObject({ checkoutChip: { checkoutKind: "existing-worktree", label: "main" } });
+    ).toMatchObject({ checkoutChip });
+    expect(() =>
+      codeContracts.decodeCodeNavigationRuntime({
+        threadId: ids.thread,
+        executing: true,
+        checkoutChip: { ...checkoutChip, headOid: "invalid" },
+      }),
+    ).toThrow();
     expect(() =>
       codeContracts.decodeCodeNavigationRuntime({
         threadId: ids.thread,

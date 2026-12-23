@@ -1,3 +1,4 @@
+import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import type { TodoClient, TodoListHostClient } from "@octant/client-runtime/todo-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import {
@@ -18,6 +19,7 @@ import {
   chats,
   client,
   createdChatThreadId,
+  workThreadId,
   projectId,
   projectWindowCapability,
   projects,
@@ -25,6 +27,7 @@ import {
   windowId,
 } from "./App.test-fixtures";
 
+useFirstSendDisk(createdChatThreadId, workThreadId);
 const HOST = "11111111-1111-4111-8111-111111111111";
 const TODO = "00000000-0000-4000-8000-0000000000c1";
 const AT = "2026-11-14T10:00:00.000Z";

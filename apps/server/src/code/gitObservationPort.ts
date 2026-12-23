@@ -1267,6 +1267,45 @@ export class GitObservationPort {
     }
   }
 
+  /** Names alone narrow the pairs worth simulating. Never run a diff driver or fetch a blob. */
+  async branchChangePaths(root: string, base: string, commit: string, signal: AbortSignal) {
+    if (
+      this.#onServer ||
+      signal.aborted ||
+      ![base, commit].every((oid) => OBJECT_ID_PATTERN.test(oid))
+    )
+      return undefined;
+    const result = await this.#run(
+      [
+        "-C",
+        root,
+        "--no-replace-objects",
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--ignore-submodules=all",
+        "--merge-base",
+        base,
+        commit,
+        "--",
+      ],
+      signal,
+      { localOnly: true },
+    );
+    if (
+      result.exitCode !== 0 ||
+      result.utf8Valid === false ||
+      Buffer.byteLength(result.stdout) > 64 * 1024
+    )
+      return undefined;
+    const paths = result.stdout.split("\0");
+    if (paths.pop() !== "" || paths.length > 512) return undefined;
+    return paths;
+  }
+
   /** Simulate each step against its predecessors. Only the quarantine receives objects.
    * No refs, index, worktree or real commits are created or changed. */
   async previewBranchOrder(
@@ -1274,8 +1313,10 @@ export class GitObservationPort {
     base: string,
     commits: ReadonlyArray<string>,
     signal: AbortSignal,
+    mode: "ordered" | "pair" = "ordered",
   ) {
     if (
+      (mode === "pair" && commits.length !== 2) ||
       commits.length < 2 ||
       commits.length > 6 ||
       ![base, ...commits].every((oid) => OBJECT_ID_PATTERN.test(oid))
@@ -1332,10 +1373,38 @@ export class GitObservationPort {
           steps.push({ state: "included", dependsOn });
           continue;
         }
-        const merged = await run("merge-tree", "--write-tree", "--end-of-options", tip, source);
-        const tree = merged.stdout.split("\n")[0];
+        // Step one already checks the first source alone. Step two can only
+        // implicate the pair if the other source also fits the original base.
+        const pair = mode === "pair";
+        const merge = (onto: string) =>
+          run(
+            "merge-tree",
+            "--write-tree",
+            ...(pair ? ["--name-only", "-z", "--no-messages"] : []),
+            "--end-of-options",
+            onto,
+            source,
+          );
+        if (pair && step === 2) {
+          const alone = await merge(base);
+          if (alone.exitCode !== 0 || !OBJECT_ID_PATTERN.test(alone.stdout.split("\0")[0] ?? ""))
+            return undefined;
+        }
+        const merged = await merge(tip);
+        const [tree, ...names] = merged.stdout.split(pair ? "\0" : "\n");
         if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
-        if (merged.exitCode === 1) return { kind: "conflict" as const, step };
+        if (merged.exitCode === 1) {
+          if (!pair) return { kind: "conflict" as const, step };
+          if (
+            step !== 2 ||
+            signal.aborted ||
+            merged.truncatedStdout !== undefined ||
+            merged.utf8Valid === false ||
+            names.pop() !== ""
+          )
+            return undefined;
+          return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
+        }
         if (merged.exitCode !== 0) return undefined;
         steps.push({ state: "clean", dependsOn });
         if (step === commits.length) continue;

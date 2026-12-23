@@ -46,5 +46,128 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
     await page.keyboard.press("Enter");
     await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("conflicts"));
+    const warning = probe.getByRole("status", { name: "Branch conflicts" });
+    await warning.waitFor();
+    expect(await warning.getByRole("button").count()).toBe(1);
+    expect(await warning.innerText()).toContain("PreviousReleaseAndDownloadHistoryPanel.tsx");
+    expect(await warning.innerText()).toContain("src/index.ts");
+    const preview = warning.getByRole("button", {
+      name: "Preview branches for Review release notes and Prepare downloads",
+    });
+    await preview.focus();
+    expect(await warning.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: resolve(artifacts, `board-branch-conflicts-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-preview-pair")).toBe(
+      `return-${width} release feature/notes feature/downloads`,
+    );
+    await page.evaluate(() => window.showThreadReturn("snooze"));
+    const dialog = page.getByRole("dialog", { name: "Snooze" });
+    const request = dialog.getByRole("button", { name: /^Until checks finish GitLab !27/ });
+    await request.waitFor();
+    await expect
+      .poll(() =>
+        dialog
+          .getByRole("group", { name: "Snooze until" })
+          .evaluate((el) => el.firstElementChild === document.activeElement),
+      )
+      .toBe(true);
+    await dialog.getByRole("button", { name: "Custom…" }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await request.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: resolve(artifacts, `snooze-checks-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-check-wait")).toBe(`return-${width}-gitlab-27-4`);
+    await dialog.waitFor({ state: "hidden" });
+  }
+  await verifyInterruptedFirstSend(page, artifacts);
+}
+
+/** Reload only the disposable warm-up page. Its context owns the IndexedDB data. */
+async function verifyInterruptedFirstSend(page: Page, artifacts: string) {
+  const load = (target: Page) =>
+    target.addScriptTag({
+      type: "module",
+      url: "/src/visualCheck/firstSend.browser.test-support.tsx",
+    });
+  const read = (target = page) => target.evaluate(() => window.interruptedFirstSend.read());
+  await load(page);
+  const attempt = await page.evaluate(() => window.interruptedFirstSend.start());
+  expect((await read()).receipts).toEqual([]);
+  // A second renderer can read the shared store, but must not offer a live start.
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto(page.url(), { timeout: 60_000 });
+    await peer.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
+    await load(peer);
+    expect(await read(peer)).toMatchObject({ records: 1, receipts: [], saved: 0 });
+    await page.reload({ timeout: 60_000 });
+    await page.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
+    expect((await read(peer)).receipts).toMatchObject([{ ...attempt, phase: "sending" }]);
+  } finally {
+    await peer.close();
+  }
+  await load(page);
+  const reopened = await read();
+  expect(reopened).toMatchObject({
+    receipts: [{ ...attempt, mode: "code", hostId: "original-computer", phase: "sending" }],
+    hostCalls: 0,
+    records: 1,
+    saved: 0,
+    file: { name: "notes.md", type: "text/markdown", text: "private bytes" },
+  });
+  await page.evaluate(() => window.interruptedFirstSend.show());
+  const notice = page.getByRole("status").filter({ hasText: "Delivery is uncertain" });
+  const discard = notice.getByRole("button", { name: "Discard" });
+  const dialog = page.getByRole("dialog", { name: "Discard this draft?" });
+  for (const width of [WIDE.width, 320]) {
+    await page.setViewportSize({ width, height: WIDE.height });
+    await notice.getByRole("button", { name: "Check again" }).focus();
+    expect(await notice.getByRole("button", { name: "Restore draft" }).count()).toBe(0);
+    await page.keyboard.press("Tab");
+    expect(await discard.evaluate((el) => el === document.activeElement)).toBe(true);
+    const box = await discard.boundingBox();
+    if (!box) throw new Error("Missing recovery action");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: resolve(artifacts, `interrupted-first-send-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Enter");
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    await expect.poll(() => cancel.evaluate((el) => el === document.activeElement)).toBe(true);
+    if (width === WIDE.width) {
+      await page.keyboard.press("Enter");
+      await dialog.waitFor({ state: "hidden" });
+      expect(await read()).toEqual(reopened);
+    } else {
+      await page.keyboard.press("Tab");
+      expect(
+        await dialog
+          .getByRole("button", { name: "Discard" })
+          .evaluate((el) => el === document.activeElement),
+      ).toBe(true);
+      await page.keyboard.press("Enter");
+      await dialog.waitFor({ state: "hidden" });
+      await notice.waitFor({ state: "detached" });
+      expect(await read()).toEqual({
+        receipts: [],
+        hostCalls: 0,
+        records: 0,
+        saved: 0,
+        file: undefined,
+      });
+    }
   }
 }

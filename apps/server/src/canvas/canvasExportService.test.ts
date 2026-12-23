@@ -2576,7 +2576,7 @@ describe("canvas export service", () => {
   });
 
   it("keeps an interrupted save visible when the next copy is refused, including after replay", async () => {
-    const { registration } = exportFolder();
+    const { folder, registration } = exportFolder();
     const { service, eventStore, restart, connection } = harness(() =>
       canvasExportTargetBindings(registration, canvasId),
     );
@@ -2593,12 +2593,24 @@ describe("canvas export service", () => {
       actor: localActor,
     };
     try {
-      await service.decide({ ...decision, approvalId: first.card.approvalId });
+      expect(
+        await service.decide({ ...decision, approvalId: first.card.approvalId }),
+      ).toMatchObject({
+        kind: "unrecorded",
+        outcome: { kind: "receipt", receipt: { kind: "path", path: first.card.destinationPath } },
+      });
     } finally {
       logged.mockRestore();
     }
+    const saved = readdirSync(folder);
+    expect(saved).toHaveLength(1);
     const next = restart();
     next.settleUnconfirmed(localActor);
+    expect(await next.decide({ ...decision, approvalId: first.card.approvalId })).toMatchObject({
+      kind: "refused",
+      code: "approval-required",
+    });
+    expect(readdirSync(folder)).toEqual(saved);
     const second = await next.prepare(prepareRequest(FOLDER_EXPORT_TARGET_ID), true);
     if (second.kind !== "approval" || !second.card.destinationPath)
       throw new Error("Expected a path");

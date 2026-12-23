@@ -869,11 +869,20 @@ and after [simulating the order](code-worktrees.md#previewing-branches).
 It checks the caller, Project binding, repository, checkout and source
 threads throughout. A refusal names the affected step when known.
 **Recheck** compares the caller's reviewed revision, including the order,
-criteria and full commit IDs. Edits or moved commits require a fresh review.
+criteria, full commit IDs and resolved worktree identities. Replacing a
+managed checkout or moving the worktree requires a fresh review even when
+the commits are unchanged.
 
 This preview grants no authority, runs no checks from the criteria and
-creates no run or journal entry. A plan-run selection, **Integrate** and
-the execution and recovery steps below remain proposed.
+creates no run or journal entry. A [recovery simulation](../../packages/domain/src/branchIntegrationProgress.test.ts)
+pairs a fresh Board recheck with in-memory observations. It reconstructs
+the completed steps in order, checks the destination receipt, branch, head,
+parents and reviewed trees, and accepts checks only for the matching attempt,
+commit and selection. Included sources keep the same head. A conflict,
+uncertain outcome, failed or interrupted check, pause or cancellation stops
+progress. A replacement resolution must match the reviewed tree and pass
+its checks. A plan-run selection, **Integrate**, durable recovery and
+execution remain proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.

@@ -10,6 +10,7 @@ import { isWaitingForReview } from "../shell/runningNow";
 export interface ReviewEntry {
   readonly mode: OctantMode;
   readonly threadId: string;
+  readonly codeVersion?: ChatThreadNavigationItem["codeVersion"];
   readonly title: string;
   readonly projectId?: string;
   readonly projectName: string;
@@ -37,6 +38,7 @@ export function buildReviewEntries(input: {
     entries.push({
       mode,
       threadId: thread.threadId,
+      ...(thread.codeVersion === undefined ? {} : { codeVersion: thread.codeVersion }),
       title: thread.title,
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       projectName:
