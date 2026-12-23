@@ -619,6 +619,7 @@ p {
    in the recipes because the global rule above is unlayered and would
    otherwise win over a Tailwind focus utility. */
 .octant-checkbox:checked:focus-visible,
+.octant-checkbox:indeterminate:focus-visible,
 [data-slot="switch"][data-checked]:focus-visible {
   outline-color: var(--oct-focus-edge-on-accent);
 }

@@ -365,8 +365,10 @@ and the age of the conversation activity recorded at snooze time beneath it
 in quieter ink. Omit that line when the time is unknown. Keep state badges
 separate. Keep the hover card closed while the row's context menu is open
 so it cannot cover the submenu arrows; the row keeps the pointer's wash
-meanwhile, so a long list shows which thread the menu acts on. Keep it
-closed too while a notice shows, which
+meanwhile, so a long list shows which thread the menu acts on. Closing the menu
+hands focus back to the row without opening the card. One row's card shows at a
+time: with focus on one row and the pointer on another, the one reached last
+wins. Keep it closed too while a notice shows, which
 stands over everything at the window's top and would cover the card. The card
 names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
@@ -1849,7 +1851,13 @@ folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
 "partly included" when only some of it is staged). Ticking a file stages it and
 clearing it unstages it, each through the same `stage-git` and `unstage-git`
 operations and approvals the pane always used; a head checkbox includes or
-leaves out every file. **Discard changes** sits on a tracked file's row, over
+leaves out every file. A partly included file shows the checkbox's dash, and so
+does the head while some but not all of the list is included; pressing a dash
+includes the rest. The head's count ("3 included") is the rows with a tick or a
+dash, and Commit names the same number. A conflicted file is neither: Git
+refuses to commit it until it is settled, so its box is empty and the count
+leaves it out until the person ticks it, which marks it settled. **Discard
+changes** sits on a tracked file's row, over
 its state word at the row's trailing edge while the pointer or keyboard is on
 it, and asks before it discards: the words, the head's "None included" and the
 buttons above all end on one edge, where a column kept empty for Discard put
@@ -2140,7 +2148,14 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
 Waiting and Done. The lanes share the width evenly, each at least 240px, and
-the row scrolls sideways when they do not fit. **Focus** collects empty lanes
+the row scrolls sideways when they do not fit. Side by side they run from the
+toolbar to the foot of the page, whatever the window's height, and each scrolls
+inside itself under its heading. A lane's foot fades over 24px while more cards
+lie below and is clear once the lane fits or stands at its end. No lane has a
+height of its own: a fixed cap cut a card in half over a blank page. When less
+than 240px is left for the lanes the page scrolls. Under Project grouping, in
+the List layout and where the lanes stack, the page scrolls and every group is as
+tall as its cards. **Focus** collects empty lanes
 under one summary where the board is narrow. **All columns** shows all four,
 including any empty lanes hidden in View. Switching back
 restores the saved preference. The header shows the current choice and its
@@ -2153,11 +2168,12 @@ said nothing. Its popover sets the labels in one column and the switches in
 the next, so both switches start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
 the toolbar rather than leaving it; a chosen status in it is a filled chip
 and one left out is its outline. Its chips, selects and Reset filters are all
-28px, so Reset's words sit on the selects' line. The search is 20rem wide, as
-on the page tables.
+28px, so Reset's words sit on the selects' line. The search is up to 20rem wide,
+as on the page tables, and narrows to 10em before a button drops to a second line.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
-lane's card there (project and age, title, one line of status, the footer).
+lane's card there (project and age, title, one line of status, the footer),
+12px apart as in a lane.
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader: a Waiting card under Waiting said the word three
 times;

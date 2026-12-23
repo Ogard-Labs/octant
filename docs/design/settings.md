@@ -63,7 +63,9 @@ The fonts are set on Settings › Text alone: Appearance's **Fonts and sizes**
 is one row of the Color scheme group saying so, with an **Open Text** button at
 its end that opens that page (maintainer decision, 2026-12-17; Appearance held a
 second copy of the face and size pickers, so one choice had two places). As a
-section of its own, one pointer sentence in a box read as a setting missing. The Start-screen backdrop still takes one click to toggle. Sidebar's
+section of its own, one pointer sentence in a box read as a setting missing. The Start-screen backdrop still takes one click to toggle:
+**Plain** keeps the person's background with its tuning, and **Backdrop** brings it
+back ([Application ground](application-ground.md)). Sidebar's
 Thread rows editor is the sidebar dialog's editor drawn on the page, part for
 part and word for word: the view tabs, the preview with Sample and Your
 threads, the layout line with Compact/Default/Detailed and + Spacer, the four
@@ -365,7 +367,16 @@ reason code, and a limit with a unit ends at the field column's edge with its
 unit after it, so the limits stand in one column. Its buttons say only their
 action (**Save**, **Pause**, **Refresh**, **Disable**, **Stop**, **Restart**,
 **Reset**), the row's label naming what they act on and the spoken name
-keeping the whole phrase ("Save limits"). Maintenance's rows are **Pane
+keeping the whole phrase ("Save limits"). **Stop** is `destructive` and asks
+first, "Stop the background service?": running work is interrupted until Octant
+starts again, this window loses its connection, and threads and settings are
+kept. It names no number of threads, since the status counts open provider
+sessions as they were when the page was read. **Restart** stays `secondary` and
+asks nothing. On a connected computer **Revoke** is `destructive` and asks first,
+since this device must then pair again; **Remove** stays `secondary` and asks
+first while this device's key may still work, because it deletes that key. With a
+key that has expired, was revoked or lost, or whose computer changed identity,
+Remove only clears the entry and asks nothing. Maintenance's rows are **Pane
 layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
 threads, other layouts, sidebar and dock preferences.
@@ -623,7 +634,11 @@ page); without load balancing the row stands in a section of its own.
 Remote access says plainly what is not set up: while the remote listener is
 off and has no address, its facts are the listener group's first row, the one
 grey line "The remote listener is off. Enable it below to give paired devices
-an address to connect to.", not a table of dashes. Every empty line on the page
+an address to connect to.", not a table of dashes. While it is on, **Disable
+listener** is `destructive` and asks first, "Disable remote listener?": the paired
+devices, counted once the list has been read, stay paired but cannot reach this
+computer until the listener is enabled again, and work on this computer goes on.
+Every empty line on the page
 is that one line ending on a period (Access activity, Paired devices,
 Connections, Agent access): a bold title over a sentence, a box with and
 without a period and a plain row read as four empty styles on one page. **What do you want to do remotely?** is one grey group.
@@ -879,6 +894,11 @@ older hosts cannot replay settings they do not understand.
 - [Codex background compaction](automatic-compaction.md#background-compaction)
   follows the shared default on Compaction (initially off). An account can
   override it here. **Use default** removes only that override.
+- With no account of the kind set up, the Claude Code Mode and Codex background
+  compaction rows say which one to add and hold **Open Providers & Models**, a
+  secondary button, where the switch would stand. The section's heading stays
+  the row's printed name. While the accounts are loading or this computer is out
+  of reach the switch stays, disabled, with that reason.
 - [Public entrance](hub-and-spokes.md#public-entrance) starts closed.
   Opening it reveals the controls for **Visitor links**, **Webhook endpoints**
   and **Device relay**. These keep their own permissions and grants. Pairing
@@ -1248,6 +1268,11 @@ Work, and Code threads. Each model-backed source remembers its model. With no
 eligible endpoint connected, its model row opens Model endpoints for setup.
 The row says what leaves the host and names the selected endpoint.
 See [Thread titles](model-endpoints.md#thread-titles) for routing and fallback.
+
+A row that chooses a provider and model (Navigator, text conversations and their
+fallback, older folder threads, general threads) holds **Set up a provider** at
+its end while no provider is ready. It is a secondary button, because one page
+can hold three, and it opens Providers & Models.
 
 ### Provider channels
 

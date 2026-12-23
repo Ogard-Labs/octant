@@ -652,6 +652,53 @@ describe("ProjectThreadRows", () => {
     await waitFor(() => expect(preview).not.toBeInTheDocument());
   });
 
+  it("shows one thread's details at a time when focus is on one row and the pointer on another", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[thread, { threadId: "thread-two", title: "Release notes" }]}
+      />,
+    );
+    await user.tab();
+    expect(screen.getByRole("button", { name: /Controller foundation/ })).toHaveFocus();
+    expect(await findThreadDetails()).toHaveTextContent("Controller foundation");
+
+    await user.hover(screen.getByRole("button", { name: /Release notes/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Thread details" })).toHaveTextContent(
+        "Release notes",
+      ),
+    );
+  });
+
+  it("opens no details card for the focus a closed row menu hands back, and opens it when the keyboard returns", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        actions={{ onPinThread: vi.fn() }}
+        onSelectThread={vi.fn()}
+        threads={[thread]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    await user.tab();
+    expect(row).toHaveFocus();
+    expect(await findThreadDetails()).toBeVisible();
+    fireEvent.contextMenu(row);
+    await waitFor(() => expect(screen.getByRole("menu")).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(row).toHaveFocus());
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(row).toHaveFocus();
+    expect(await findThreadDetails()).toBeVisible();
+  });
+
   it("steps the card aside when the window crosses the narrow line while it is open", async () => {
     const user = userEvent.setup();
     const listeners = new Set<() => void>();

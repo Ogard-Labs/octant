@@ -44,6 +44,8 @@ export function WorkSettingsView(props: {
   readonly controller: WorkSettingsController;
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly focusedSetting?: string | undefined;
+  /** Opens Providers & Models, for a model row when no provider is ready. */
+  readonly onOpenProviders?: (() => void) | undefined;
 }) {
   const hostPlatform = useHostPlatform();
   const settings = props.controller.settings;
@@ -104,6 +106,7 @@ export function WorkSettingsView(props: {
             disabled={props.controller.busy}
             groups={groups}
             menuSide="bottom"
+            onOpenSettings={props.onOpenProviders}
             onSelect={(selection) =>
               void props.controller.update({
                 defaultModel: {
@@ -115,6 +118,7 @@ export function WorkSettingsView(props: {
             rememberChoice={false}
             selectedModelId={settings.defaultModelId}
             selectedProviderInstanceId={settings.defaultProviderInstanceId}
+            setupVariant="secondary"
             unselectedLabel="First available"
           />
         </SettingRow>

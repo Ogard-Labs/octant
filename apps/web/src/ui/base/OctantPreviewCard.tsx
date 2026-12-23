@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   PreviewCard,
   PreviewCardPopup,
@@ -28,11 +28,32 @@ export interface OctantPreviewCardProps {
    * delay has run: the moment to start loading content that loads on demand.
    */
   readonly onApproach?: () => void;
-  /**
-   * While true the card stays closed and does not open: the trigger's own
-   * menu is open, or has just handed focus back to it.
-   */
+  /** While true the card stays closed and does not open. */
   readonly held?: boolean;
+  /**
+   * The trigger's own menu is open. The card closes and stays closed meanwhile,
+   * and the focus the closing menu hands back to the trigger does not open it:
+   * nobody asked to see the card by closing a menu.
+   */
+  readonly menuOpen?: boolean;
+}
+
+/**
+ * Closes the card that opened last. Focus can rest on one trigger while the
+ * pointer rests on another, and each asks for its own card: the later one
+ * opens and the earlier one closes, so two never cover each other. One shared
+ * Base UI handle would also hold them to one, but it opens the next trigger's
+ * card with no delay while one shows, so a pointer crossing a neighbouring row
+ * on its way to a card would swap the card it was going to.
+ */
+let closeLastCard: (() => void) | undefined;
+
+/**
+ * Whether focus arrived from a menu: from inside one that is still closing, or
+ * from nowhere, which is where the browser leaves it once the menu is gone.
+ */
+function handedBackByMenu(from: EventTarget | null): boolean {
+  return from === null || (from instanceof Element && from.closest('[role="menu"]') !== null);
 }
 
 function beside(trigger: Element | null) {
@@ -55,17 +76,41 @@ function beside(trigger: Element | null) {
  * control placed inside one can never be reached; a preview card stays open
  * while the pointer crosses to it and carries no tooltip role, which is what
  * lets it hold actions. Content that only describes belongs in a tooltip.
+ *
+ * One card is open in a window at a time.
  */
 export function OctantPreviewCard(props: OctantPreviewCardProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLAnchorElement>(null);
-  const held = props.held === true;
+  const menuOpen = props.menuOpen === true;
+  const held = props.held === true || menuOpen;
+  // Closed for good rather than hidden, or it would come back with the menu's end.
+  if (menuOpen && open) setOpen(false);
+  const menuClosed = useRef(false);
+  useEffect(() => {
+    if (menuOpen) menuClosed.current = true;
+  }, [menuOpen]);
   return (
-    <PreviewCard open={open && !held} onOpenChange={(next) => setOpen(next && !held)}>
+    <PreviewCard
+      open={open && !held}
+      onOpenChange={(next) => {
+        const opens = next && !held;
+        if (opens) {
+          closeLastCard?.();
+          closeLastCard = () => setOpen(false);
+        }
+        setOpen(opens);
+      }}
+    >
       <PreviewCardTrigger
         closeDelay={150}
         delay={props.delay ?? 350}
-        onFocus={props.onApproach}
+        onFocus={(event) => {
+          const returned = menuClosed.current && handedBackByMenu(event.relatedTarget);
+          menuClosed.current = false;
+          if (returned) event.preventBaseUIHandler();
+          else props.onApproach?.();
+        }}
         onPointerEnter={props.onApproach}
         ref={trigger}
         render={props.children}

@@ -28,6 +28,8 @@ type Accounts = Pick<
 /** Each switch writes the account's existing preference on this computer. */
 export function ExperimentalProviderSettings(props: {
   readonly focusedSetting: SettingsSettingId | undefined;
+  /** Opens Providers & Models, where the missing account is added. */
+  readonly onOpenProviders: () => void;
   readonly providerController: Accounts | undefined;
   readonly settings: ShellSettings;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => unknown;
@@ -61,6 +63,7 @@ export function ExperimentalProviderSettings(props: {
               focused={claudeFocused}
               id="claude-code-mode"
               label="Claude Code Mode"
+              onOpenProviders={unavailable === undefined ? props.onOpenProviders : undefined}
             />
           ) : (
             <>
@@ -106,6 +109,7 @@ export function ExperimentalProviderSettings(props: {
               focused={codexFocused}
               id="codex-background-compaction"
               label="Codex background compaction"
+              onOpenProviders={unavailable === undefined ? props.onOpenProviders : undefined}
             />
           ) : (
             codex.map((instance, index) => {
@@ -177,11 +181,18 @@ export function ExperimentalProviderSettings(props: {
   );
 }
 
+/**
+ * No account to switch: the row says which one is missing and goes to the page
+ * that adds it. While the accounts are loading or out of reach none is known to
+ * be missing, so the switch waits there instead. The section's heading is the
+ * row's printed name either way.
+ */
 function MissingAccount(props: {
   readonly description: string;
   readonly focused: boolean;
   readonly id: string;
   readonly label: string;
+  readonly onOpenProviders: (() => void) | undefined;
 }) {
   return (
     <SettingRow
@@ -192,13 +203,19 @@ function MissingAccount(props: {
       scope="host"
       settingId={props.id}
     >
-      <OctantSwitch
-        checked={false}
-        disabled
-        disabledReason={props.description}
-        label={props.label}
-        onCheckedChange={() => {}}
-      />
+      {props.onOpenProviders === undefined ? (
+        <OctantSwitch
+          checked={false}
+          disabled
+          disabledReason={props.description}
+          label={props.label}
+          onCheckedChange={() => {}}
+        />
+      ) : (
+        <OctantButton onClick={props.onOpenProviders} size="sm" type="button" variant="secondary">
+          Open Providers &amp; Models
+        </OctantButton>
+      )}
     </SettingRow>
   );
 }

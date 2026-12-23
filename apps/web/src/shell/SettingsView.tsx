@@ -1125,6 +1125,8 @@ function ActiveSectionContent({
   // which is on Providers & Models with every other provider.
   const openModelEndpoints = () =>
     onApplyDeepLink({ section: "providers", setting: settingId("model-endpoints") });
+  // A row that needs a provider or an account nobody has set up leads there.
+  const openProviders = () => onApplyDeepLink({ section: "providers" });
   // Add provider stands at the top of the page and opens the one setup flow,
   // which the Model endpoints section hosts because it alone holds an added
   // endpoint's state between the flow's steps.
@@ -1210,6 +1212,7 @@ function ActiveSectionContent({
                 ? {}
                 : { message: props.chatController.settingsMessage })}
               focusedSetting={focusedSetting}
+              onOpenProviders={openProviders}
               onUpdate={props.chatController.updateSettings}
               {...(props.providerController?.snapshot === undefined
                 ? {}
@@ -1225,6 +1228,7 @@ function ActiveSectionContent({
             <WorkSettingsView
               controller={props.workSettings}
               focusedSetting={focusedSetting}
+              onOpenProviders={openProviders}
               providerSnapshot={props.providerController?.snapshot}
             />
           )}
@@ -1255,6 +1259,7 @@ function ActiveSectionContent({
             <CodeSettingsView
               providerSnapshot={props.providerController?.snapshot}
               focusedSetting={focusedSetting}
+              onOpenProviders={openProviders}
               onUpdate={props.codeController.updateSettings}
               settings={props.codeController.bootstrap.settings}
             />
@@ -1791,6 +1796,7 @@ function ActiveSectionContent({
               <div className="settings-section-stack" hidden={harnessEndpointOpen}>
                 <NavigatorAssistantSettingsView
                   focusedSetting={focusedSetting}
+                  onOpenProviders={openProviders}
                   onSettingsChange={props.onSettingsChange}
                   {...(props.providerController?.snapshot === undefined
                     ? {}
@@ -1895,6 +1901,7 @@ function ActiveSectionContent({
           />
           <ExperimentalProviderSettings
             focusedSetting={focusedSetting}
+            onOpenProviders={openProviders}
             providerController={props.providerController}
             settings={props.settings}
             onSettingsChange={props.onSettingsChange}

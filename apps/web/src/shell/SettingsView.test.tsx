@@ -44,6 +44,24 @@ function chatControllerFixture(): ChatController {
   } as unknown as ChatController;
 }
 
+function codeControllerFixture(): CodeController {
+  return {
+    bootstrap: {
+      settings: {
+        defaultExecutionPolicy: "approval-gated",
+        defaultPermissionPersistence: "current-session",
+        version: 1,
+        updatedAt: now,
+      },
+      threads: [],
+      checkouts: [],
+      activity: [],
+    },
+    client: {},
+    updateSettings: vi.fn(async () => true),
+  } as unknown as CodeController;
+}
+
 function providerControllerFixture(): ProviderController {
   const controller = {
     status: "ready",
@@ -868,6 +886,54 @@ describe("SettingsView", () => {
     ).toEqual(["Instructions", "Text conversations", "Older folder threads", "Replies"]);
   });
 
+  it.each([
+    ["Instructions & replies", 3],
+    ["Threads & files", 1],
+    ["Octant Harness", 1],
+  ] as const)(
+    "offers a quiet way to Providers & Models from every model row on %s while no provider is ready",
+    async (page, rows) => {
+      const user = userEvent.setup();
+      renderSettings({
+        chatController: chatControllerFixture(),
+        codeController: codeControllerFixture(),
+        workSettings: {
+          busy: false,
+          message: undefined,
+          settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
+          update: vi.fn(async () => true),
+        } as never,
+        providerController: providerControllerFixture(),
+        discoveryController: discoveryControllerFixture(),
+      });
+      navigateTo(page);
+      const setups = screen.getAllByRole("button", { name: "Set up a provider" });
+      expect(setups).toHaveLength(rows);
+      for (const setup of setups) {
+        expect(setup).toBeEnabled();
+        expect(setup).toHaveAttribute("data-variant", "secondary");
+      }
+      expect(screen.queryByText("No provider ready")).toBeNull();
+
+      const last = setups.at(-1);
+      if (last === undefined) throw new Error("Expected a setup button");
+      await user.click(last);
+      expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
+    },
+  );
+
+  it("opens Providers & Models from an experimental switch whose account is missing", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      providerController: providerControllerFixture(),
+      discoveryController: discoveryControllerFixture(),
+      initialDeepLink: { section: "experimental" },
+    });
+    const row = screen.getByRole("group", { name: "Claude Code Mode setting" });
+    await user.click(within(row).getByRole("button", { name: "Open Providers & Models" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
+  });
+
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
       chatController: chatControllerFixture(),
@@ -1594,22 +1660,8 @@ describe("SettingsView", () => {
   });
 
   it("integrates authoritative Code defaults as a searchable section", () => {
-    const codeController = {
-      bootstrap: {
-        settings: {
-          defaultExecutionPolicy: "approval-gated",
-          defaultPermissionPersistence: "current-session",
-          version: 1,
-          updatedAt: now,
-        },
-        threads: [],
-        checkouts: [],
-        activity: [],
-      },
-      updateSettings: vi.fn(async () => true),
-    } as unknown as CodeController;
     renderSettings({
-      codeController,
+      codeController: codeControllerFixture(),
       initialDeepLink: { section: "code", setting: "code-require-git" },
     });
     expect(screen.getByRole("heading", { name: "General thread settings" })).toBeVisible();
