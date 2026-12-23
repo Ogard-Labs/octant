@@ -41,6 +41,7 @@ import {
   defaultWorkspaceFrameTheme,
 } from "@octant/domain";
 import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import * as powerPointImport from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
@@ -1696,6 +1697,7 @@ describe("canvas export service", () => {
       {
         doc: {
           ...document(),
+          createdAt: decodeUtcTimestamp(now),
           definition: deckDefinition(blocks),
           blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
         },
@@ -1703,14 +1705,32 @@ describe("canvas export service", () => {
       },
     );
 
+    const folderOffer = (await service.offers(canvasId))?.targets.find(
+      (candidate) => candidate.targetId === FOLDER_EXPORT_TARGET_ID,
+    );
+    expect(folderOffer?.formats).toContain("pptx");
+    expect(folderOffer?.editableDecks).toMatchObject([
+      { blockId: "deck", unavailable: expect.stringMatching(/Slide 1.*PDF/) },
+    ]);
     expect(
-      (await service.offers(canvasId))?.targets.find(
-        (candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID,
-      )?.formats,
-    ).toContain("pptx");
+      await service.prepare(
+        {
+          ...pictureRequest("pptx"),
+          editableDeck: { blockId: decodeCanvasBlockId("deck") },
+        },
+        true,
+      ),
+    ).toMatchObject({
+      kind: "refused",
+      code: "unavailable",
+      message: expect.stringMatching(/Slide 1.*PDF/),
+    });
+    expect(requests).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
     const prepared = await service.prepare(pictureRequest("pptx"), true);
     if (prepared.kind !== "approval") throw new Error("expected an approval");
     expect(prepared.card.destinationNote).toContain("Only the deck slides");
+    expect(prepared.card.editableDeck).toBeUndefined();
     // The slides are drawn as PNGs, without the design the deck does not place.
     expect(requests[0]?.format).toBe("png");
     expect(requests[0]?.subject).not.toHaveProperty("frames");
@@ -1732,6 +1752,144 @@ describe("canvas export service", () => {
     expect(text).toContain("<a:t>Signups doubled</a:t>");
     expect(text).toContain("ppt/media/slide2.png");
     expect(text).not.toContain("ppt/slides/slide3.xml");
+    connection.close();
+  });
+
+  it("keeps editable slide fields separate while redacting credentials inside a multiline field", async () => {
+    const { registration } = exportFolder();
+    const definition = deckDefinition([
+      { blockId: "intro", schemaVersion: 1, kind: "rich-text", text: "Research highlights" },
+      { blockId: "other", schemaVersion: 1, kind: "rich-text", text: "Basic\ndGVzdGluZw==" },
+      {
+        blockId: "deck",
+        schemaVersion: 37,
+        kind: "deck",
+        title: "Review",
+        slides: [
+          { slideId: "a", blockId: "intro", title: "Basic" },
+          { slideId: "b", blockId: "other", title: "Notes" },
+        ],
+      },
+    ]);
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      {
+        doc: {
+          ...document(),
+          definition,
+          createdAt: decodeUtcTimestamp(now),
+          blocks: definition.blocks,
+        },
+      },
+    );
+    try {
+      const result = await service.prepare(
+        { ...pictureRequest("pptx"), editableDeck: { blockId: decodeCanvasBlockId("deck") } },
+        true,
+      );
+      if (result.kind !== "approval") throw new Error(result.message);
+      expect(result.card.editableDeck?.preview).toContain("Basic\nResearch highlights");
+      expect(result.card.editableDeck?.preview).toContain("Notes\n[redacted]");
+      expect(result.card.editableDeck?.preview).not.toContain("dGVzdGluZw==");
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("holds only a verified editable file, rechecks authority and replays the result without its preview", async () => {
+    const { folder, registration } = exportFolder();
+    const definition = deckDefinition([
+      { blockId: "text", schemaVersion: 1, kind: "rich-text", text: "Only in the slides" },
+      { blockId: "metric", schemaVersion: 1, kind: "metric", label: "Signups", value: 25 },
+      {
+        blockId: "deck",
+        schemaVersion: 37,
+        kind: "deck",
+        title: "/private/title.txt",
+        slides: [
+          { slideId: "a", blockId: "text" },
+          { slideId: "b", blockId: "metric" },
+        ],
+      },
+    ]);
+    let plan = false;
+    const { service, restart, envelopes, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      {
+        doc: {
+          ...document(),
+          definition,
+          createdAt: decodeUtcTimestamp(now),
+          blocks: definition.blocks,
+        },
+        planMode: () => plan,
+      },
+    );
+    const request = {
+      ...pictureRequest("pptx"),
+      editableDeck: { blockId: decodeCanvasBlockId("deck") },
+    };
+    expect(await service.prepare(request, false, "remote-device")).toMatchObject({
+      code: "unauthorized",
+    });
+    expect(await service.prepare({ ...request, expectedSequence: 2 }, true)).toMatchObject({
+      code: "malformed",
+    });
+    const read = vi.spyOn(powerPointImport, "readCanvasPowerPointImport").mockReturnValueOnce({
+      ok: false,
+      reason: "empty",
+      message: "Missing slides",
+    });
+    try {
+      expect(await service.prepare(request, true)).toMatchObject({
+        kind: "refused",
+        code: "unavailable",
+        message: expect.stringMatching(/verified.*PDF/),
+      });
+    } finally {
+      read.mockRestore();
+    }
+    const review = async () => {
+      const result = await service.prepare(request, true);
+      if (result.kind !== "approval") throw new Error(result.message);
+      expect(result.card.editableDeck?.title).toBe("[redacted]");
+      return { canvasId, approvalId: result.card.approvalId, permitted: true, actor: localActor };
+    };
+    expect(await service.decide({ ...(await review()), decision: "denied" })).toMatchObject({
+      kind: "denied",
+    });
+    const stale = await review();
+    plan = true;
+    expect(await service.decide({ ...stale, decision: "approved" })).toMatchObject({
+      code: "unauthorized",
+    });
+    expect(await service.prepare(request, true)).toMatchObject({ code: "unauthorized" });
+    expect(envelopes()).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
+    plan = false;
+    const collision = await review();
+    const taken = join(folder, "Launch plan.pptx");
+    writeFileSync(taken, "Previous content");
+    expect(await service.decide({ ...collision, decision: "approved" })).toMatchObject({
+      kind: "exported",
+      record: { outcome: { kind: "refused" } },
+    });
+    expect(readFileSync(taken, "utf8")).toBe("Previous content");
+    const saved = await review();
+    expect(await service.decide({ ...saved, decision: "approved" })).toMatchObject({
+      kind: "exported",
+      record: { format: "pptx", outcome: { kind: "receipt" } },
+    });
+    expect(JSON.stringify(envelopes())).not.toMatch(
+      /Only in the slides|editableDeck|private\/title/,
+    );
+    const replay = restart();
+    replay.settleUnconfirmed(localActor);
+    expect(replay.history(canvasId, "folder")).toEqual(service.history(canvasId, "folder"));
+    expect(await replay.decide({ ...saved, decision: "approved" })).toMatchObject({
+      code: "approval-required",
+    });
+    expect(readdirSync(folder)).toHaveLength(2);
     connection.close();
   });
 

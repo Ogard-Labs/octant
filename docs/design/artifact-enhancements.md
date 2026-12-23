@@ -633,18 +633,17 @@ helps rather than decorates, and a check before it is shown:
     second pixel budget rather than by the GPU. Present therefore promises no
     smoothness for a full-slide scene, and the kit's guide tells agents to keep
     what moves small ([threat model F6](../security/canvas-html-frames-threat-model.md)).
-- **PowerPoint and PDF export.** A `.pptx` export written without a
+- **PowerPoint and PDF export.** The slide-picture `.pptx` export written without a
   dependency, as the `.docx` export is, holds one picture per slide (the
   existing PNG) with the slide's title as the slide title, so its outline and
   screen-reader name stay correct. A picture per slide is enough for the first
-  version (maintainer decision, 2026-12-19). The separate
-  [editable download](canvas.md#canvas-export-destinations) writes native
-  shapes and tables from supported typed slides. It never translates HTML
-  or CSS. The deck's PDF is one 16:9 page per slide. Like every export, both
-  leave the notes out. _Built in phase 8_
+  version (maintainer decision, 2026-12-19). _Built in phase 8_
   ([Canvas: Deck blocks](canvas.md#deck-blocks)), labelled "PowerPoint (slide
   pictures, not editable)" with a note on the card and in the file's
-  description.
+  description. The [editable download and folder copy](canvas.md#canvas-export-destinations)
+  write native shapes and tables from one supported deck at the selected
+  version. They never translate HTML or CSS. The deck's PDF is one 16:9 page
+  per slide. All forms leave the notes out.
 
 _Rationale:_ slide frameworks (reveal.js, Slidev, Marp, and similar) were
 rejected as the deck format. They own the whole page as Markdown or scripted
