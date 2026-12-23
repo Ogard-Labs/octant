@@ -1,10 +1,12 @@
 import {
   CONNECT_CARRY_WINDOW_BYTES,
   CONNECT_NAME_MAX_CHARACTERS,
+  type ConnectRole,
   type UserProfile,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  CONNECT_RETURN_CODE,
   ConnectReceiveWindow,
   ConnectSendWindow,
   connectAddressFromTyped,
@@ -16,9 +18,11 @@ import {
   connectPageIsOwn,
   connectProofIsTimely,
   connectProofPayload,
+  connectReturnLink,
   connectRoleMay,
   connectServerCode,
   connectSharePassIsTimely,
+  connectSignInMay,
   decideConnectProfileStep,
   decideConnectProviderSignIn,
   formatConnectProof,
@@ -26,8 +30,10 @@ import {
   parseConnectDevicePayload,
   parseConnectProof,
   parseConnectSharePass,
+  readConnectReturnLink,
   readConnectTypedCode,
   tryConnectCode,
+  type ConnectAct,
 } from "./octantConnectPolicy";
 
 const HOST = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
@@ -158,6 +164,50 @@ describe("what a sign-in may do", () => {
     expect(connectRoleMay("desktop", "be-listed")).toBe(true);
   });
 
+  it("changes the ways to sign in from a window on a computer alone", () => {
+    expect(connectRoleMay("desktop", "change-ways-in")).toBe(true);
+    expect(connectRoleMay("device", "change-ways-in")).toBe(false);
+    expect(connectRoleMay("computer", "change-ways-in")).toBe(false);
+  });
+
+  // Who may: each role by its own letter, in each column.
+  const LISTED = "desktop computer";
+  const PERSON = "desktop device";
+  const NOBODY = "";
+  const rows: ReadonlyArray<
+    readonly [
+      act: ConnectAct,
+      noList: string,
+      isIn: string,
+      waiting: string,
+      waitingAndProven: string,
+    ]
+  > = [
+    ["be-listed", LISTED, LISTED, LISTED, LISTED],
+    ["open-connection", PERSON, PERSON, PERSON, PERSON],
+    ["read-account", PERSON, PERSON, NOBODY, PERSON],
+    ["sign-others-out", PERSON, PERSON, NOBODY, PERSON],
+    ["change-ways-in", NOBODY, "desktop", NOBODY, NOBODY],
+    ["sync-profile", "desktop device computer", "desktop device computer", NOBODY, NOBODY],
+    ["ask-share-pass", LISTED, LISTED, NOBODY, NOBODY],
+  ];
+  it.each(rows)(
+    "%s: only what its role may, and next to nothing while it waits",
+    (act, noList, isIn, waiting, waitingAndProven) => {
+      const who = (standing: "no-list" | "in" | "waiting", proven: boolean) =>
+        (["desktop", "device", "computer"] satisfies ReadonlyArray<ConnectRole>)
+          .filter((role) => connectSignInMay({ role, standing, proven, act }))
+          .join(" ");
+      expect(who("no-list", false)).toBe(noList);
+      expect(who("in", false)).toBe(isIn);
+      expect(who("waiting", false)).toBe(waiting);
+      expect(who("waiting", true)).toBe(waitingAndProven);
+      // Showing who they are adds nothing where nobody has to wait.
+      expect(who("no-list", true)).toBe(noList);
+      expect(who("in", true)).toBe(isIn);
+    },
+  );
+
   it("asks again after 90 days unused", () => {
     const day = 86_400_000;
     expect(connectEntryIsIdle(0, 90 * day)).toBe(false);
@@ -240,6 +290,37 @@ describe("a page a service asks to have opened", () => {
       `${address}/${"a".repeat(3_000)}`,
     ]) {
       expect(connectPageIsOwn(address, wrong)).toBe(false);
+    }
+  });
+});
+
+describe("the link that brings the browser's answer to the phone", () => {
+  const answer = { requestId: HOST, code: "aB3_-".repeat(6) + "xy" };
+
+  it("reads back what it was made from", () => {
+    const link = connectReturnLink(answer);
+    expect(link).toBe(`octant://connect/return?request=${HOST}&code=${answer.code}`);
+    expect(CONNECT_RETURN_CODE.test(answer.code)).toBe(true);
+    expect(readConnectReturnLink(link)).toEqual(answer);
+  });
+
+  it("is no other link the app opens on, and none with anything added", () => {
+    const link = connectReturnLink(answer);
+    for (const wrong of [
+      "",
+      "octant://new-chat",
+      `octant://connect/return?code=${answer.code}&request=${HOST}`,
+      `${link}&more=1`,
+      `${link}#x`,
+      `${link}\n`,
+      ` ${link}`,
+      link.slice(0, -1),
+      link.replace("octant:", "https:"),
+      link.replace("connect/return", "connect/return/"),
+      link.replace(HOST, "one"),
+      connectReturnLink({ ...answer, code: "42".repeat(4) }),
+    ]) {
+      expect(readConnectReturnLink(wrong)).toBeUndefined();
     }
   });
 });

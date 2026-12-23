@@ -1,10 +1,12 @@
 // Pure rules of the circle: the list of a person's own computers and devices
 // that their computers sign and Octant Connect only keeps. The texts each key
-// signs, how a list is checked and one list meets another, and how the short
-// code two screens show is made. Hashing and signing happen where the keys
-// are; docs/design/octant-connect.md, "Accept once", owns the rules.
+// signs, how a list is checked and one list meets another, who may put another
+// in its place, and how the short code a new device shows is made. Hashing and
+// signing happen where the keys are; docs/design/octant-connect.md, "Accept
+// once", owns the rules.
 
 import type { UtcTimestamp } from "@octant/contracts/events";
+import { CONNECT_CODES_SHOWN } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_MAX_ACCEPTED,
   CONNECT_INTRODUCTION_WINDOW_MS,
@@ -117,6 +119,19 @@ export async function readConnectCircle(
   return { id: digests[0] ?? FIRST, entries, digests, members };
 }
 
+/** Who is on a list that was checked when it was stored: the same reading, without the signatures. */
+export function connectStoredMembers(
+  entries: ReadonlyArray<ConnectCircleEntry>,
+  digestKey: (publicKey: string) => string,
+): ReadonlyMap<string, ConnectCircleMember> {
+  const members = new Map<string, ConnectCircleMember>();
+  for (const entry of entries) {
+    if (entry.kind === "remove") members.delete(entry.member);
+    else members.set(digestKey(entry.member.publicKey), entry.member);
+  }
+  return members;
+}
+
 const acceptedIn = (entries: ReadonlyArray<ConnectCircleEntry>): number =>
   entries.filter(({ kind }) => kind !== "remove").length;
 
@@ -133,14 +148,31 @@ export function connectMemberLeft(circle: Pick<ConnectCircle, "entries">, member
   return last?.by === member;
 }
 
-/** When a member was let in, by whoever signed it. */
-export function connectAcceptedAt(
+/** Where a member was last let in: one that was taken out and accepted again counts from the second time. */
+const lastAccepted = ({ entries }: Pick<ConnectCircle, "entries">, publicKey: string): number =>
+  entries.findLastIndex((entry) => entry.kind !== "remove" && entry.member.publicKey === publicKey);
+
+/** When a member was let in, and whose key signed it; the first computer signed itself. */
+export function connectAcceptance(
   circle: Pick<ConnectCircle, "entries">,
-  { publicKey }: ConnectCircleMember,
-): UtcTimestamp | undefined {
-  return circle.entries.findLast(
-    (entry) => entry.kind !== "remove" && entry.member.publicKey === publicKey,
-  )?.at;
+  publicKey: string,
+): { readonly at: UtcTimestamp; readonly by: string } | undefined {
+  const entry = circle.entries[lastAccepted(circle, publicKey)];
+  return entry === undefined ? undefined : { at: entry.at, by: entry.by };
+}
+
+/**
+ * Whether `later` was let in after `earlier` was, by the last time each was.
+ * The order on the list says it, since the times are what each signer's clock
+ * said. Never so for a key that was not let in at all.
+ */
+export function connectCameAfter(
+  circle: Pick<ConnectCircle, "entries">,
+  later: string,
+  earlier: string,
+): boolean {
+  const before = lastAccepted(circle, earlier);
+  return before >= 0 && lastAccepted(circle, later) > before;
 }
 
 /**
@@ -203,9 +235,50 @@ export function compareConnectCircles(
   return other.digests.length > held.digests.length ? "newer" : "older";
 }
 
+const computerKeys = (members: ReadonlyMap<string, ConnectCircleMember>): ReadonlyArray<string> =>
+  [...members].flatMap(([key, { role }]) => (role === "computer" ? [key] : []));
+
 /** A circle without a computer has nobody to accept anyone, so the next computer starts another. */
 export function connectCircleIsLive(circle: ConnectCircle | undefined): circle is ConnectCircle {
-  return [...(circle?.members.values() ?? [])].some(({ role }) => role === "computer");
+  return circle !== undefined && computerKeys(circle.members).length > 0;
+}
+
+/** `no-list`: no computer is on it, so there is nobody to wait for. */
+export type ConnectListStanding = "no-list" | "in" | "waiting";
+
+/** How a sign-in stands to the list, by the key it has shown to be its own. */
+export function connectListStanding(
+  members: ReadonlyMap<string, ConnectCircleMember>,
+  memberKey: string | undefined,
+): ConnectListStanding {
+  if (computerKeys(members).length === 0) return "no-list";
+  return memberKey !== undefined && members.has(memberKey) ? "in" : "waiting";
+}
+
+/**
+ * Whether a sign-in may put another list in place of the one stored. Someone in
+ * the person's mail can sign in, so while a listed computer is still signed in
+ * that takes a passkey or the server's own code.
+ */
+export function connectMayStartOver(input: {
+  /** The list stored now, and when it was last written; undefined when there is none. */
+  readonly stored:
+    | { readonly members: ReadonlyMap<string, ConnectCircleMember>; readonly at: number }
+    | undefined;
+  /** The asker's own proven key, and when it signed in. */
+  readonly own: string;
+  readonly signedInAt: number;
+  /** The proven keys of every live sign-in on the account. */
+  readonly signedIn: ReadonlySet<string>;
+  /** It signed in with a passkey or the server's code a short while ago. */
+  readonly proven: boolean;
+}): boolean {
+  const { own, proven, signedIn, signedInAt, stored } = input;
+  if (proven || stored === undefined) return true;
+  const computers = computerKeys(stored.members);
+  // A sign-in parked before everyone was signed out must not take over what is left.
+  if (computers.length === 0) return signedInAt >= stored.at;
+  return !computers.some((key) => key !== own && signedIn.has(key));
 }
 
 /**
@@ -228,8 +301,9 @@ export function connectCircleComputers(
 //
 // The newcomer commits to its random half first, a computer answers with its
 // own, and only then does the newcomer show what it committed to. The code is
-// made from both, so a service in the middle that swaps a key has one guess
-// in a million and no way to try first.
+// made from both, so a service in the middle that swaps a key cannot try first.
+// It gets as many chances in a million as there are answers it may choose
+// among: see `CONNECT_CODES_SHOWN`.
 
 /** What a newcomer hides in its commitment. */
 export function connectJoinCommitmentText(input: {
@@ -258,7 +332,7 @@ export function connectJoinAnswerText(input: {
   ].join("|");
 }
 
-/** Six digits, the same on both screens only when both saw the same keys and circle. */
+/** Six digits, the same on both sides only when both saw the same keys and circle. */
 export async function connectJoinCode(
   input: {
     readonly circleId: string;
@@ -287,6 +361,18 @@ const isFresh = (at: string, now: number, lifetime: number): boolean =>
 
 export function connectJoinIsOpen(askedAt: string, now: number): boolean {
   return isFresh(askedAt, now, CONNECT_JOIN_LIFETIME_MS);
+}
+
+/**
+ * The times to keep once one more code is shown, or nothing when it must wait.
+ * A time ahead of the clock counts, so setting the clock back gives no more.
+ */
+export function nextConnectCodesShown(
+  shown: ReadonlyArray<number>,
+  now: number,
+): ReadonlyArray<number> | undefined {
+  const recent = shown.filter((at) => now - at < CONNECT_JOIN_LIFETIME_MS);
+  return recent.length >= CONNECT_CODES_SHOWN ? undefined : [...recent, now];
 }
 
 export type ConnectJoinReading =

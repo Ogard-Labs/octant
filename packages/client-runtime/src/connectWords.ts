@@ -44,6 +44,12 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "no-sign-in": "Nothing is waiting for a code, or it ran out. Start again.",
   "list-full":
     "The list of your computers and devices is full. Sign out everywhere, then sign in again.",
+  "wrong-code": "That is not the code on its screen.",
+  "needs-proof":
+    "Another of your computers may still be signed in, so show that this is you first.",
+  "still-accepted": "Your other computers may still accept it. Sign it out on one of them too.",
+  "service-older":
+    "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {
@@ -73,28 +79,61 @@ export function connectAddressName(address: string): string {
 
 /**
  * Why a code did not sign the person in. The address is named, since a code
- * made for another one is refused in the same way.
+ * made for another one is refused in the same way. After a browser that hands
+ * its answer back there is no code the person could check.
  */
 export function connectCodeRefusalWords(
   kind: ConnectHostRefusalKind,
-  { via }: Pick<ConnectHostSignIn, "via">,
+  { returns, via }: Pick<ConnectHostSignIn, "returns" | "via">,
 ): string {
-  return kind === "code-refused" && via.kind === "email"
+  if (kind !== "code-refused") return REFUSALS[kind];
+  if (via.kind === "passkey" || returns === true) return "That did not work. Start again.";
+  return via.kind === "email"
     ? `That code did not work. It must be the newest one for ${via.email}.`
     : REFUSALS[kind];
 }
 
-/** Where the person finds the code a sign-in waits for. */
-export function connectCodeWords({ address, linking, via }: ConnectHostSignIn): string {
+/** Where the person finds the code a sign-in waits for, or that there is none to type. */
+export function connectCodeWords({ address, linking, returns, via }: ConnectHostSignIn): string {
+  if (via.kind === "passkey" || returns === true) {
+    return "Octant goes on by itself when you are done.";
+  }
   if (via.kind === "provider") {
     return `${linking === true ? "Choose the account to link" : "Sign in"} with ${via.name} in your browser, then type the code it shows.`;
   }
   switch (via.delivery) {
+    // Its length is named, so nobody takes it for the six digits a computer asks for.
     case "mail":
-      return `If ${via.email} may sign in to ${connectAddressName(address)}, a code is on its way to it.`;
+      return `If ${via.email} may sign in to ${connectAddressName(address)}, an eight-digit code is on its way to it.`;
     case "too-many":
       return `Too many codes were asked for ${via.email}. Wait an hour, or print one where Octant Connect runs.`;
     case "not-set-up":
       return `Print a code for ${via.email} where Octant Connect runs.`;
   }
+}
+
+/** "just now", "1 minute ago", "12 minutes ago", for a request that lasts half an hour. */
+export function connectAskedAgo(askedAt: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(askedAt)) / 60_000);
+  if (minutes < 1) return "just now";
+  return minutes === 1 ? "1 minute ago" : `${String(minutes)} minutes ago`;
+}
+
+const withoutBreaks = (typed: string): string => typed.replace(/[\s-]/g, "");
+
+/** Why a typed six-digit code cannot be one, or nothing. Eight digits are the code from the mail. */
+export function connectJoinCodeProblem(typed: string): string | undefined {
+  const bare = withoutBreaks(typed);
+  if (/^\d{6}$/.test(bare)) return undefined;
+  if (/^\d{0,5}$/.test(bare)) return "Type the six digits.";
+  if (/^\d{8}$/.test(bare)) {
+    return "That is the code from the mail. Type the six digits on the new device's screen.";
+  }
+  return "A code has six digits.";
+}
+
+/** `482915`, `482-915` or `482 915` as `482 915`. */
+export function connectJoinCodeFrom(typed: string): string | undefined {
+  const bare = withoutBreaks(typed);
+  return /^\d{6}$/.test(bare) ? `${bare.slice(0, 3)} ${bare.slice(3)}` : undefined;
 }

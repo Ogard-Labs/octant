@@ -3,6 +3,7 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   CONNECT_CIRCLE_MAX_ACCEPTED,
   CONNECT_CIRCLE_MAX_ENTRIES,
+  CONNECT_JOIN_LIFETIME_MS,
   type ConnectCircleEntry,
   type ConnectCircleMember,
   type ConnectJoin,
@@ -11,6 +12,8 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { describe, expect, it } from "vitest";
 import {
   compareConnectCircles,
+  connectAcceptance,
+  connectCameAfter,
   connectCircleComputers,
   connectCircleEntryText,
   connectCircleIsFull,
@@ -19,8 +22,12 @@ import {
   connectJoinAnswerText,
   connectJoinCode,
   connectJoinCommitmentText,
+  connectListStanding,
+  connectMayStartOver,
   connectMemberLeft,
+  connectStoredMembers,
   nextConnectCircleEntry,
+  nextConnectCodesShown,
   readConnectCircle,
   readConnectJoin,
   type ConnectCircle,
@@ -90,15 +97,21 @@ async function add(
   circle: ConnectCircle | undefined,
   signer: Party,
   change: Change,
+  when = at,
 ): Promise<ConnectCircle> {
-  const next = signed(circle, signer, change);
+  const next = signed(circle, signer, change, when);
   const read = await readConnectCircle([...(circle?.entries ?? []), next], crypto);
   if (read === undefined) throw new Error("The entry did not hold.");
   return read;
 }
 
-function signed(circle: Pick<ConnectCircle, "digests"> | undefined, signer: Party, change: Change) {
-  const entry = nextConnectCircleEntry({ circle, by: signer.key, change, at });
+function signed(
+  circle: Pick<ConnectCircle, "digests"> | undefined,
+  signer: Party,
+  change: Change,
+  when = at,
+) {
+  const entry = nextConnectCircleEntry({ circle, by: signer.key, change, at: when });
   return {
     ...entry,
     signature: signer.sign(connectCircleEntryText(entry)),
@@ -177,6 +190,150 @@ describe("the circle", () => {
     expect(connectCircleIsLive(alone)).toBe(false);
     expect(connectCircleIsLive(back)).toBe(true);
     expect(connectCircleIsLive(undefined)).toBe(false);
+  });
+});
+
+describe("a list the service stored", () => {
+  const digestKey = (publicKey: string) =>
+    createHash("sha256").update(Buffer.from(publicKey, "base64url")).digest("hex");
+  const members = (circle: ConnectCircle) => connectStoredMembers(circle.entries, digestKey);
+
+  it("reads the same members without the signatures as with them", async () => {
+    const both = await add(await withPhone(), studio, { kind: "accept", member: mini.member });
+    const out = await add(both, mini, { kind: "remove", member: phone.key });
+    const without = await add(out, mini, { kind: "remove", member: studio.key });
+    const back = await add(without, mini, { kind: "accept", member: phone.member });
+    for (const circle of [both, out, without, back]) {
+      expect([...members(circle)]).toEqual([...circle.members]);
+    }
+    expect([...members(back).keys()]).toEqual([mini.key, phone.key]);
+    expect(connectStoredMembers([], digestKey).size).toBe(0);
+  });
+
+  it("has a sign-in in, waiting, or with nobody on it to wait for", async () => {
+    const circle = await withPhone();
+    expect(connectListStanding(members(circle), studio.key)).toBe("in");
+    expect(connectListStanding(members(circle), phone.key)).toBe("in");
+    expect(connectListStanding(members(circle), mini.key)).toBe("waiting");
+    // One that only says which computer it is has shown no key.
+    expect(connectListStanding(members(circle), undefined)).toBe("waiting");
+    const alone = await add(circle, studio, { kind: "remove", member: studio.key });
+    for (const key of [phone.key, mini.key, undefined]) {
+      expect(connectListStanding(members(alone), key)).toBe("no-list");
+      expect(connectListStanding(new Map(), key)).toBe("no-list");
+    }
+  });
+
+  describe("replaced by another", () => {
+    const listed = async () => {
+      const both = await add(await withPhone(), studio, { kind: "accept", member: mini.member });
+      return { members: both.members, at: NOW };
+    };
+    const newcomer = party("66666666-6666-4666-8666-666666666666");
+    const asks = {
+      own: newcomer.key,
+      signedInAt: NOW + 1,
+      signedIn: new Set([newcomer.key, studio.key]),
+      proven: false,
+    };
+
+    it("takes more than a mailed code while a listed computer is signed in", async () => {
+      const stored = await listed();
+      expect(connectMayStartOver({ ...asks, stored })).toBe(false);
+      // Being on the list does not make one computer of the person's outrank another.
+      const own = { own: mini.key, signedIn: new Set([mini.key, studio.key]) };
+      expect(connectMayStartOver({ ...asks, ...own, stored })).toBe(false);
+      expect(connectMayStartOver({ ...asks, stored, proven: true })).toBe(true);
+    });
+
+    it("works as before once no listed computer but the asking one has a sign-in left", async () => {
+      const stored = await listed();
+      const signedIn = new Set([newcomer.key]);
+      expect(connectMayStartOver({ ...asks, signedIn, stored })).toBe(true);
+      expect(
+        connectMayStartOver({ ...asks, own: mini.key, signedIn: new Set([mini.key]), stored }),
+      ).toBe(true);
+      // A phone cannot accept anyone, so it stands in nobody's way.
+      const phoneToo = new Set([newcomer.key, phone.key]);
+      expect(connectMayStartOver({ ...asks, signedIn: phoneToo, stored })).toBe(true);
+    });
+
+    it("with nobody's computer on it, takes a sign-in made after it was written", async () => {
+      const emptied = await add(await withPhone(), studio, { kind: "remove", member: studio.key });
+      const stored = { members: emptied.members, at: NOW };
+      expect(connectMayStartOver({ ...asks, stored })).toBe(true);
+      const parked = { ...asks, stored, signedInAt: NOW - 1 };
+      expect(connectMayStartOver(parked)).toBe(false);
+      expect(connectMayStartOver({ ...parked, signedIn: new Set([newcomer.key]) })).toBe(false);
+      expect(connectMayStartOver({ ...parked, proven: true })).toBe(true);
+    });
+
+    it("needs nothing where there is none", () => {
+      expect(connectMayStartOver({ ...asks, stored: undefined, signedInAt: 0 })).toBe(true);
+    });
+  });
+});
+
+describe("when a member was let in", () => {
+  const minutes = (count: number) =>
+    decodeUtcTimestamp(new Date(NOW + count * 60_000).toISOString());
+
+  it("counts from the last time, by whoever signed then", async () => {
+    const both = await add(await withPhone(), studio, { kind: "accept", member: mini.member });
+    expect(connectAcceptance(both, studio.member.publicKey)).toEqual({ at, by: studio.key });
+    expect(connectAcceptance(both, phone.member.publicKey)).toEqual({ at, by: studio.key });
+    const out = await add(both, studio, { kind: "remove", member: phone.key }, minutes(1));
+    const back = await add(out, mini, { kind: "accept", member: phone.member }, minutes(2));
+    expect(connectAcceptance(back, phone.member.publicKey)).toEqual({
+      at: minutes(2),
+      by: mini.key,
+    });
+    expect(connectAcceptance(back, party().member.publicKey)).toBeUndefined();
+  });
+
+  it("goes by the order on the list, whatever each signer's clock said", async () => {
+    const [first, second, ada] = [studio, mini, phone].map(({ member }) => member.publicKey) as [
+      string,
+      string,
+      string,
+    ];
+    const accepted = await withPhone();
+    // This computer's clock is an hour behind.
+    const both = await add(accepted, studio, { kind: "accept", member: mini.member }, minutes(-60));
+    expect(connectCameAfter(both, second, ada)).toBe(true);
+    expect(connectCameAfter(both, ada, second)).toBe(false);
+    expect(connectCameAfter(both, ada, first)).toBe(true);
+    expect(connectCameAfter(both, ada, ada)).toBe(false);
+    const out = await add(both, studio, { kind: "remove", member: phone.key });
+    const back = await add(out, studio, { kind: "accept", member: phone.member });
+    expect(connectCameAfter(back, ada, second)).toBe(true);
+    const stranger = party().member.publicKey;
+    expect(connectCameAfter(back, stranger, first)).toBe(false);
+    expect(connectCameAfter(back, ada, stranger)).toBe(false);
+  });
+});
+
+describe("how many codes a new device shows", () => {
+  const minute = 60_000;
+
+  it("stops at the fourth within the time one request lasts", () => {
+    let shown: ReadonlyArray<number> = [];
+    for (const now of [NOW, NOW + minute, NOW + 2 * minute]) {
+      shown = nextConnectCodesShown(shown, now) ?? [];
+    }
+    expect(shown).toEqual([NOW, NOW + minute, NOW + 2 * minute]);
+    expect(nextConnectCodesShown(shown, NOW + 3 * minute)).toBeUndefined();
+    expect(nextConnectCodesShown(shown, NOW + CONNECT_JOIN_LIFETIME_MS - 1)).toBeUndefined();
+    // The oldest is that old now, and only it makes room.
+    const later = NOW + CONNECT_JOIN_LIFETIME_MS;
+    const next = nextConnectCodesShown(shown, later);
+    expect(next).toEqual([NOW + minute, NOW + 2 * minute, later]);
+    expect(nextConnectCodesShown(next ?? [], later)).toBeUndefined();
+  });
+
+  it("gives no more when the clock is set back", () => {
+    const shown = [NOW, NOW + minute, NOW + 2 * minute];
+    expect(nextConnectCodesShown(shown, NOW - 24 * 60 * minute)).toBeUndefined();
   });
 });
 
@@ -272,7 +429,7 @@ describe("asking to be accepted", () => {
     };
   }
 
-  it("shows one code on both screens, once the newcomer showed what it committed to", async () => {
+  it("gives the computer the newcomer's code, once that one showed what it committed to", async () => {
     const circle = await started();
     const { answer: _, ...unanswered } = asked(phone, circle);
     const read = (join: ConnectJoin) => readConnectJoin({ circle, join, now: NOW }, crypto);
