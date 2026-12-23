@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { Schema } from "effect";
 import {
+  MAX_PREVIEW_PDF_BASE64,
   PreviewChunkSequence,
   decodePreviewChunk,
   type PreviewChunk,
@@ -32,6 +33,8 @@ export interface ProducePdfChunksInput {
   readonly budget: PdfChunkBudget;
   /** Pre-verified parsed document from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedPdf;
+  /** Only the buffer already read and version-checked for this request. Never cached. */
+  readonly verifiedSource?: Buffer;
 }
 
 export interface ParsedPdf {
@@ -460,6 +463,17 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
   }
 
   const renderCap = input.budget.maxRenderBytes;
+  // Never displace the text fallback or send the source of a truncated preview.
+  let sourceBase64: string | undefined;
+  if (input.verifiedSource && !parsed.truncated && renderCap !== undefined) {
+    const encodedSize = 4 * Math.ceil(input.verifiedSource.byteLength / 3);
+    let remaining = Math.min(MAX_PREVIEW_PDF_BASE64, renderCap) - encodedSize;
+    for (const text of parsed.pages) {
+      if (remaining < 0) break;
+      remaining -= Buffer.byteLength(text, "utf8");
+    }
+    if (remaining >= 0) sourceBase64 = input.verifiedSource.toString("base64");
+  }
   let renderedBytes = 0;
   let sequence = 0;
   for (let pageIndex = 0; pageIndex < parsed.pages.length; pageIndex += 1) {
@@ -490,7 +504,11 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
       kind: "pdf",
       sequence: decodeSequence(sequence),
       descriptor: { kind: "pdf", page: pageNumber },
-      payload: { kind: "pdf", pageText },
+      payload: {
+        kind: "pdf",
+        pageText,
+        ...(pageIndex === 0 && sourceBase64 ? { sourceBase64 } : {}),
+      },
       isFinal,
     });
     yield chunk;

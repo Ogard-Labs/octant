@@ -605,6 +605,24 @@ superseded or a rewind removed leaves the index, a deleted Chat thread's rows
 go with it, and a thread purge sweeps its rows; the index's own tables are
 kept in step by triggers, so a data reset clears it through its content table.
 
+## Local PDF pages
+
+For [Document and its full tab](workspace.md#panes-and-content-navigation),
+an unmasked local window may request `includePdfSource: true` on the first
+`POST /api/preview/chunks` read of a PDF file. The host can include
+`sourceBase64` on page one only. These are the complete original bytes,
+including any embedded data. Never put them in a manifest, diagnostic,
+parse cache, tab reference or journal. Mark the reply `no-store`.
+
+Use the same confined buffer checked against the requested SHA-256 and
+length, even on a parse cache hit. Recheck the window, Project, mode,
+thread, posture and file binding before delivery. A refused or stale read
+returns no content. A paired device, an artifact, a later batch or a
+request without the opt-in keeps the existing text response only.
+Count the encoded source and all extracted page text together against
+the existing 4 MiB render limit. Omit the source if they do not fit or
+extraction was truncated. The 8 MiB file limit still applies.
+
 ## Hand off
 
 Hand off is `POST /api/threads/hand-off`. The behavior rule is in

@@ -308,9 +308,17 @@ const ImagePayload = Schema.Struct({
   ),
 });
 
+/** Encoded source and extracted text share the local preview's 4 MiB render budget. */
+export const MAX_PREVIEW_PDF_BASE64 = 4 * 1024 * 1024;
 const PdfPayload = Schema.Struct({
   kind: Schema.Literal("pdf"),
   pageText: Schema.String,
+  sourceBase64: Schema.optional(
+    Schema.String.check(
+      Schema.isMaxLength(MAX_PREVIEW_PDF_BASE64),
+      Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/),
+    ),
+  ),
   renderedRef: Schema.optional(NonEmptyTrimmedString),
 });
 
@@ -688,6 +696,8 @@ export const PreviewChunksRequest = Schema.Struct({
   sourceVersion: PreviewSourceVersion,
   afterSequence: PreviewChunkSequence,
   maxChunks: Schema.optional(PositiveInt),
+  /** First local file chunk only. An omitted source always leaves the text preview usable. */
+  includePdfSource: Schema.optional(Schema.Literal(true)),
 });
 export type PreviewChunksRequest = typeof PreviewChunksRequest.Type;
 

@@ -754,6 +754,19 @@ describe("PreviewChunksReply", () => {
     expect(decodePreviewChunksReply(reply)).toEqual(reply);
   });
 
+  it("accepts an optional bounded PDF source and refuses a URL or oversized field", () => {
+    const pdf = (sourceBase64: string) =>
+      decodePreviewChunk({
+        ...textChunk,
+        kind: "pdf",
+        descriptor: { kind: "pdf", page: 1 },
+        payload: { kind: "pdf", pageText: "First", sourceBase64 },
+      });
+    expect(pdf("JVBERi0=")).toMatchObject({ payload: { sourceBase64: "JVBERi0=" } });
+    expect(() => pdf("https://example.test/document.pdf")).toThrow();
+    expect(() => pdf("A".repeat(4 * 1024 * 1024 + 4))).toThrow();
+  });
+
   it("decodes an unauthorized reply that discloses only the target id", () => {
     const reply = { kind: "unauthorized", targetId: ids.target };
     expect(decodePreviewChunksReply(reply)).toEqual(reply);

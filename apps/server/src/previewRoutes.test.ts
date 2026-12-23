@@ -25,6 +25,7 @@ import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createPreviewRouteHandler, resolvePreviewActiveContext } from "./previewRoutes";
 import { PreviewService } from "./preview/previewService";
+import { buildPdfFixture } from "./preview/previewTestFixtures";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
@@ -58,7 +59,7 @@ function makeService(
       async resolve({ opaqueRef }) {
         const record = records.get(opaqueRef);
         if (record === undefined) return { ok: false, code: "not-found" };
-        return { ok: true, ...record };
+        return { ok: true, ...record, current: () => records.get(opaqueRef) === record };
       },
     },
     projectRootResolver: {
@@ -245,6 +246,52 @@ describe("Preview routes", () => {
     expect(body.kind).toBe("ready");
     expect(body.manifest.kind).toBe("markdown");
     expect(JSON.stringify(body)).not.toContain(root);
+  });
+
+  it("delivers the verified Work PDF only with the requested first batch and within the render budget", async () => {
+    const target = makeTarget({ displayName: "brief.pdf" });
+    records.set(target.opaqueRef, {
+      relativePath: target.displayName,
+      displayName: target.displayName,
+    });
+    const source = Buffer.from(buildPdfFixture([["First"], ["Second"]]));
+    const file = join(root, target.displayName);
+    writeFileSync(file, source);
+    const send = async (path: string, fields: object = {}) => {
+      const response = await route(
+        new Request("http://127.0.0.1/api/preview/" + path, {
+          method: "POST",
+          headers: { "x-octant-window-capability": capability },
+          body: JSON.stringify({ target, ...fields }),
+        }),
+      );
+      if (!response) throw Error("Missing preview response");
+      if ("includePdfSource" in fields)
+        expect(response.headers.get("cache-control")).toBe("no-store");
+      return response.json();
+    };
+    const { manifest } = await send("open");
+    const request = { sourceVersion: manifest.sourceVersion, afterSequence: 0, maxChunks: 1 };
+    const read = (fields: object) => send("chunks", { ...request, ...fields });
+    const include = { includePdfSource: true };
+    expect((await read({})).chunks[0].payload).toEqual({ kind: "pdf", pageText: "First" });
+    expect((await read(include)).chunks[0].payload).toEqual({
+      kind: "pdf",
+      pageText: "First",
+      sourceBase64: source.toString("base64"),
+    });
+    expect((await read({ ...include, afterSequence: 1 })).chunks[0].payload).toEqual({
+      kind: "pdf",
+      pageText: "Second",
+    });
+    writeFileSync(file, Buffer.concat([source, Buffer.alloc(800_000)]));
+    expect(await read(include)).toMatchObject({ kind: "stale" });
+    const large = await send("open");
+    expect(
+      (await read({ ...include, sourceVersion: large.manifest.sourceVersion })).chunks[0].payload,
+    ).toEqual({ kind: "pdf", pageText: "First" });
+    records.clear();
+    expect(await read(include)).toEqual({ kind: "unauthorized", targetId });
   });
 
   it("streams text chunks through the authenticated chunks route", async () => {
@@ -738,6 +785,23 @@ describe("Preview routes", () => {
         )
       )?.status,
     ).toBe(403);
+    const pdfTarget = makeTarget({ displayName: "brief.pdf", opaqueRef: "pdf" });
+    records.set("pdf", { relativePath: "brief.pdf", displayName: "brief.pdf" });
+    writeFileSync(join(root, "brief.pdf"), buildPdfFixture([["Paired text"]]));
+    const pdf = await (await sendAs("open", { target: pdfTarget }, "host-person"))?.json();
+    const preview = await (
+      await sendAs(
+        "chunks",
+        {
+          target: pdfTarget,
+          sourceVersion: pdf.manifest.sourceVersion,
+          afterSequence: 0,
+          includePdfSource: true,
+        },
+        "host-person",
+      )
+    )?.json();
+    expect(preview.chunks[0].payload).toEqual({ kind: "pdf", pageText: "Paired text" });
     // Person-paired device reads and edits a Work file without any desktop workspace.
     const opened = await (await sendAs("open", { target: makeTarget() }, "host-person"))?.json();
     expect(opened).toMatchObject({ kind: "ready" });
