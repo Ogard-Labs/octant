@@ -238,6 +238,19 @@ Here and in the three archive routes, a cursor from a host that paged by
 for settled threads). Switching order partway could repeat a row the earlier
 host had already sent. A fresh read uses activity time.
 
+## Code check snooze
+
+Code navigation and bootstrap can advertise `checkWaitSupported` on the
+person's runtime rows. Only then offer `snooze-code-thread-until-checks`
+on the Code command route with the thread ID, expected version and exact
+[linked request and head](pull-requests.md#git-and-pull-requests). A
+runtime row's optional `checkWait` holds the generation, target and
+outcome. Show it only for the generation on the thread's current snooze.
+A previous client ignores these fields and can still use Wake on the
+ordinary indefinite snooze. Old journals need no migration. Hosts that
+predate the [wait event](thread-data.md#data-lifecycle) cannot replay a
+journal containing it.
+
 ## Thread pin and archive commands
 
 A row's Pin to sidebar, Unpin from sidebar, Archive and Restore go through the

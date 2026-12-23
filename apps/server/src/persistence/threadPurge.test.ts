@@ -175,11 +175,18 @@ describe("thread purge sweep", () => {
     ]);
   });
 
-  it("purges repository selections and saved file metadata only for their owning thread", async () => {
+  it("purges check waits, repository selections and saved file metadata only for their owning thread", async () => {
     const harness = openHarness();
     seedCodeProjection(harness, threads.code.id);
     seedControlThread(harness);
     for (const threadId of [threads.code.id, controlThreadId]) {
+      insertEvent(
+        harness.connection,
+        "code-check-wait",
+        uuidFor(threadId, "wait"),
+        { threadId, generation: uuidFor(threadId, "wait"), outcome: "waiting" },
+        "code.check-wait-recorded@1",
+      );
       insertEvent(
         harness.connection,
         "code-thread-repositories",
@@ -199,10 +206,11 @@ describe("thread purge sweep", () => {
     expect(
       harness.connection
         .prepare(
-          "SELECT aggregate_id FROM event_journal WHERE aggregate_type IN ('code-thread-repositories','code-file') ORDER BY aggregate_type",
+          "SELECT aggregate_id FROM event_journal WHERE aggregate_type IN ('code-check-wait','code-thread-repositories','code-file') ORDER BY aggregate_type",
         )
         .all(),
     ).toEqual([
+      { aggregate_id: uuidFor(controlThreadId, "wait") },
       { aggregate_id: uuidFor(controlThreadId, "file") },
       { aggregate_id: controlThreadId },
     ]);

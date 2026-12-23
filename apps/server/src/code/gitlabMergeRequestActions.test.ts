@@ -16,6 +16,7 @@ import {
 } from "@octant/contracts";
 import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
+import type { ForgeObservation } from "@octant/plugin-api/forge";
 import type { ForgeRequestCredential } from "../forges/forgeHostPort";
 import {
   createForgeRouter,
@@ -768,6 +769,253 @@ const gitlabRepository = {
   path: "Group/Sub/App",
 };
 
+const gitlabMr = {
+  id: 9012,
+  iid: 12,
+  web_url: "https://gitlab.example/Group/Sub/App/-/merge_requests/12",
+  title: "Add search",
+  state: "opened",
+  draft: false,
+  author: { username: "ada" },
+  target_branch: "main",
+  source_branch: "search",
+  source_project_id: 5,
+  target_project_id: 5,
+  updated_at: "2026-12-16T10:00:00.000Z",
+  sha: headSha,
+  detailed_merge_status: "mergeable",
+  merge_when_pipeline_succeeds: false,
+  reviewers: [],
+  has_conflicts: false,
+};
+
+function gitlabActionsOver(fetch: (request: Request) => Promise<Response>) {
+  const credential: ForgeRequestCredential = {
+    origin: "https://gitlab.example",
+    prefix: "",
+    apiPaths: ["/api/v4/", "/api/graphql"],
+    graphqlReads: GITLAB_GRAPHQL_READS,
+    writes: GITLAB_WRITES,
+    authorization: () => "Bearer test",
+    renew: async () => false,
+    release: () => undefined,
+  };
+  const entry = {
+    pluginId: "octant.gitlab",
+    adapter: {
+      ...gitlabForgeAdapter(),
+      hosts: { claims: () => true, segments: { min: 2, max: 22 } },
+    },
+    facts: { installed: true, trusted: true, enabled: true },
+  };
+  const router = createForgeRouter({
+    github: { claims: (host) => host === "github.com" },
+    adapters: () => [entry],
+    fetch,
+    signIn: async () => ({ status: "signed-in", credential }),
+  });
+  return new GitlabMergeRequestActions({
+    writes: router.forgeWrites,
+    repository: async () => resolved,
+    record: () => undefined,
+    agentStanding: async () => ({
+      projectId,
+      posture: "approval-gated",
+      projectAllowsComments: true,
+      readOutsideContent: false,
+    }),
+    standingMergeAllowance: () => ["project"],
+  });
+}
+
+describe("GitLab check snoozes", () => {
+  const target = { ...resolved, number: 12 };
+  const snooze = { failures: false, activity: false, checkSnooze: true } as const;
+  const project = "/api/v4/projects/Group%2FSub%2FApp";
+  const mr = `${project}/merge_requests/12`;
+  const jobs = `${project}/pipelines/77/jobs`;
+  const triggers = `${project}/pipelines/77/trigger_jobs`;
+  const pipeline = { id: 77, sha: headSha, status: "success", project_id: 5 };
+  const job = { id: 34, name: "test", status: "success", allow_failure: false };
+
+  function observeFixture(
+    mergeRequest: () => Record<string, unknown>,
+    extra: Readonly<Record<string, () => Response>> = {},
+  ) {
+    const paths: string[] = [];
+    const routes: Readonly<Record<string, () => Response>> = {
+      [mr]: () => Response.json(mergeRequest()),
+      [jobs]: () => Response.json([job]),
+      [triggers]: () => Response.json([]),
+      ...extra,
+    };
+    const actions = gitlabActionsOver(async (request) => {
+      const path = new URL(request.url).pathname;
+      paths.push(path);
+      return routes[path]?.() ?? new Response(null, { status: 401 });
+    });
+    return { actions, paths };
+  }
+
+  it("reads just the merge request and current pipeline, including pending triggers beside a failure", async () => {
+    const { actions, paths } = observeFixture(
+      () => ({ ...gitlabMr, head_pipeline: { ...pipeline, status: "failed" } }),
+      {
+        [jobs]: () => Response.json([{ ...job, status: "failed" }]),
+        [triggers]: () => Response.json([{ ...job, id: 35, name: "deploy", status: "running" }]),
+      },
+    );
+    const result = await actions.observeSwitch(target, signal, snooze);
+    expect(paths).toEqual([mr, jobs, triggers, mr]);
+    expect(result).toMatchObject({
+      status: "observed",
+      state: "open",
+      headSha,
+      pullRequestNodeId: "9012",
+      checkSnooze: "pending",
+    });
+    expect(result).not.toHaveProperty("activity");
+    expect(result).not.toHaveProperty("train");
+  });
+
+  it("keeps a concurrent snooze separate while the watch and Auto-fix share one full read", async () => {
+    const { actions, paths } = observeFixture(() => ({ ...gitlabMr, head_pipeline: pipeline }), {
+      [project]: () => Response.json({ id: 5, path_with_namespace: resolved.path }),
+      "/api/graphql": () =>
+        Response.json({
+          data: {
+            project: {
+              mergeRequest: {
+                iid: "12",
+                reviewers: { nodes: [] },
+                approvedBy: { nodes: [{ username: "lee" }] },
+              },
+            },
+          },
+        }),
+      [`${mr}/discussions`]: () => Response.json([]),
+      [`${mr}/notes`]: () => Response.json([]),
+    });
+    const [alone, watch, fix] = await Promise.all([
+      actions.observeSwitch(target, signal, snooze),
+      actions.observeSwitch(target, signal, { ...snooze, activity: true }),
+      actions.observeSwitch(target, signal, { ...snooze, failures: true }),
+    ]);
+    expect(alone).toMatchObject({ checkSnooze: "passed" });
+    expect(alone).not.toHaveProperty("activity");
+    for (const shared of [watch, fix]) {
+      expect(shared).toMatchObject({
+        status: "observed",
+        checkSnooze: "passed",
+        activity: { checks: "passed", reviewDecision: "approved" },
+      });
+    }
+    expect(paths.filter((path) => path === jobs)).toHaveLength(2);
+    expect(paths.filter((path) => path === "/api/graphql")).toHaveLength(1);
+    expect(paths).toContain(`${mr}/discussions`);
+    expect(paths).toContain(`${mr}/notes`);
+  });
+
+  it("retires an expired read immediately and ignores its late rate limit during a retry", async () => {
+    const expired = Promise.withResolvers<ForgeObservation>();
+    const fresh = Promise.withResolvers<ForgeObservation>();
+    const observeActivity = vi
+      .fn<NonNullable<ForgeRouterWrites["observeActivity"]>>()
+      .mockReturnValueOnce(expired.promise)
+      .mockReturnValue(fresh.promise);
+    const { actions } = mergeFixture({ observeActivity });
+    const deadline = new AbortController();
+    const first = actions.observeSwitch(target, deadline.signal, snooze);
+    const sharing = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(1);
+    deadline.abort();
+    const retry = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(2);
+    for (const wait of [first, sharing])
+      await expect(wait).resolves.toEqual({ status: "unavailable" });
+    expired.resolve({ status: "unavailable", reason: "rate-limited" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const joining = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(2);
+    fresh.resolve({ status: "unavailable", reason: "signed-out" });
+    for (const wait of [retry, joining])
+      await expect(wait).resolves.toEqual({ status: "unavailable", disconnected: true });
+  });
+
+  it("lets a joining caller leave without cancelling or evicting a live shared read", async () => {
+    const live = Promise.withResolvers<ForgeObservation>();
+    const observeActivity = vi
+      .fn<NonNullable<ForgeRouterWrites["observeActivity"]>>()
+      .mockReturnValue(live.promise);
+    const { actions } = mergeFixture({ observeActivity });
+    const first = actions.observeSwitch(target, signal, snooze);
+    const deadline = new AbortController();
+    const leaving = actions.observeSwitch(target, deadline.signal, snooze);
+    deadline.abort();
+    await expect(leaving).resolves.toEqual({ status: "unavailable" });
+    const joining = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(1);
+    live.resolve({ status: "unavailable", reason: "signed-out" });
+    for (const wait of [first, joining])
+      await expect(wait).resolves.toEqual({ status: "unavailable", disconnected: true });
+  });
+
+  it("reports a closed request without reading jobs or requiring merge settings", async () => {
+    const { actions, paths } = observeFixture(() => ({
+      ...gitlabMr,
+      state: "closed",
+      merge_when_pipeline_succeeds: undefined,
+      head_pipeline: pipeline,
+    }));
+    await expect(actions.observeSwitch(target, signal, snooze)).resolves.toMatchObject({
+      status: "observed",
+      state: "closed",
+      pullRequestNodeId: "9012",
+    });
+    expect(paths).toEqual([mr]);
+  });
+
+  it("rejects the wrong host, repository, request number or identity and a replaced pipeline", async () => {
+    for (const change of [
+      { web_url: "https://other.example/Group/Sub/App/-/merge_requests/12" },
+      { web_url: "https://gitlab.example/Group/Sub/Other/-/merge_requests/12" },
+      { web_url: "https://gitlab.example/Group/Sub/App/-/merge_requests/13" },
+      { iid: 13 },
+      { id: undefined },
+      { project_id: 6 },
+    ]) {
+      const { actions } = observeFixture(() => ({
+        ...gitlabMr,
+        head_pipeline: pipeline,
+        ...change,
+      }));
+      await expect(actions.observeSwitch(target, signal, snooze)).resolves.toMatchObject({
+        status: "unavailable",
+      });
+    }
+    let first = true;
+    const { actions } = observeFixture(() => {
+      const current = first ? pipeline : { ...pipeline, id: 78 };
+      first = false;
+      return { ...gitlabMr, head_pipeline: current };
+    });
+    await expect(actions.observeSwitch(target, signal, snooze)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+  });
+
+  it("withholds the rollup for stale and incomplete pipeline reads", async () => {
+    for (const head_pipeline of [pipeline, { ...pipeline, sha: movedSha }]) {
+      const { actions } = observeFixture(() => ({ ...gitlabMr, head_pipeline }), {
+        [triggers]: () => new Response(null, { status: 503 }),
+      });
+      const result = await actions.observeSwitch(target, signal, snooze);
+      expect(result).toMatchObject({ status: "observed", headSha });
+      expect(result).not.toHaveProperty("checkSnooze");
+    }
+  });
+});
+
 describe("GitLab merges through the Project's authority", () => {
   it("an agent merge in Plan is refused on the host even without the tool", async () => {
     const { actions, calls, repository, merges } = mergeFixture({
@@ -908,21 +1156,7 @@ describe("GitLab merges through the Project's authority", () => {
       }
       if (request.method === "GET" && url.pathname === `${project}/merge_requests/12`) {
         return Response.json({
-          id: 9012,
-          iid: 12,
-          web_url: "https://gitlab.example/Group/Sub/App/-/merge_requests/12",
-          title: "Add search",
-          state: "opened",
-          draft: false,
-          author: { username: "ada" },
-          target_branch: "main",
-          source_branch: "search",
-          source_project_id: 5,
-          target_project_id: 5,
-          updated_at: "2026-12-16T10:00:00.000Z",
-          sha: headSha,
-          detailed_merge_status: "mergeable",
-          merge_when_pipeline_succeeds: false,
+          ...gitlabMr,
           // GitLab's green pipeline ran on an earlier commit, not on the head.
           head_pipeline: { id: 77, sha: earlier, status: "success", project_id: 5 },
         });
@@ -932,42 +1166,7 @@ describe("GitLab merges through the Project's authority", () => {
       }
       return new Response(null, { status: 404 });
     });
-    const credential: ForgeRequestCredential = {
-      origin: "https://gitlab.example",
-      prefix: "",
-      apiPaths: ["/api/v4/", "/api/graphql"],
-      graphqlReads: GITLAB_GRAPHQL_READS,
-      writes: GITLAB_WRITES,
-      authorization: () => "Bearer test",
-      renew: async () => false,
-      release: () => undefined,
-    };
-    const entry = {
-      pluginId: "octant.gitlab",
-      adapter: {
-        ...gitlabForgeAdapter(),
-        hosts: { claims: () => true, segments: { min: 2, max: 22 } },
-      },
-      facts: { installed: true, trusted: true, enabled: true },
-    };
-    const router = createForgeRouter({
-      github: { claims: (host) => host === "github.com" },
-      adapters: () => [entry],
-      fetch,
-      signIn: async () => ({ status: "signed-in", credential }),
-    });
-    const actions = new GitlabMergeRequestActions({
-      writes: router.forgeWrites,
-      repository: async () => resolved,
-      record: () => undefined,
-      agentStanding: async () => ({
-        projectId,
-        posture: "approval-gated",
-        projectAllowsComments: true,
-        readOutsideContent: false,
-      }),
-      standingMergeAllowance: () => ["project"],
-    });
+    const actions = gitlabActionsOver(fetch);
     await expect(actions.agentMerge(windowId, threadId, agentMerge(), signal)).resolves.toEqual({
       status: "refused",
       reason: "checks-not-passing",

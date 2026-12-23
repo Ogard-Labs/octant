@@ -1,11 +1,12 @@
 import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
+import * as mentions from "../../chat/useThreadMentions";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { WorkComposerAdapter, type WorkDraftStartStay } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -246,7 +247,6 @@ describe("WorkComposerAdapter", () => {
 });
 
 import { createRoot } from "react-dom/client";
-import { act } from "react";
 import type { ComposerInputElement } from "../../composer/ComposerInput";
 
 describe("WorkComposerAdapter interactions", () => {
@@ -367,7 +367,7 @@ describe("WorkComposerAdapter interactions", () => {
     );
   });
 
-  it("waits for an image still being scaled down and sends the scaled file", async () => {
+  it("waits for scaling and sends the current words and scaled file only once", async () => {
     let finishScaling: (file: File) => void = () => {};
     vi.mocked(fitAttachmentImage).mockImplementation(
       () =>
@@ -397,13 +397,63 @@ describe("WorkComposerAdapter interactions", () => {
     );
     await user.type(screen.getByLabelText("First message"), "What is wrong here?");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await user.clear(screen.getByLabelText("First message"));
+    await user.type(screen.getByLabelText("First message"), "Check the revised layout.{Enter}");
     expect(onCreateThread).not.toHaveBeenCalled();
 
     const scaled = new File([new Uint8Array([137, 80])], "screenshot.png", { type: "image/png" });
     finishScaling(scaled);
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("Check the revised layout.");
     expect(onCreateThread.mock.calls[0]?.[1]).toEqual([scaled]);
     expect(onCreateThread.mock.calls[0]?.[1]?.[0]).toBe(scaled);
+  });
+
+  it("retains the submitted generation and newer edits while mentions resolve", async ({
+    onTestFinished,
+  }) => {
+    const user = userEvent.setup();
+    const scope = "work:new-thread";
+    const drafts = createNewTaskDrafts();
+    const first = new File(["first"], "first.txt");
+    const next = new File(["next"], "next.txt");
+    drafts.write(scope, "Read the first file");
+    drafts.writeImages(scope, [first]);
+    const pending = Promise.withResolvers<readonly []>();
+    const resolveForSend = vi.fn(() => pending.promise);
+    const useMentions = mentions.useThreadMentions;
+    const spy = vi.spyOn(mentions, "useThreadMentions").mockImplementation((options) => ({
+      ...useMentions(options),
+      resolveForSend,
+    }));
+    onTestFinished(() => spy.mockRestore());
+    const onCreateThread = vi.fn();
+    render(
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value={scope}>
+          <WorkComposerAdapter
+            {...baseProps}
+            projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+            onCreateThread={onCreateThread}
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>,
+    );
+    const generation = drafts.generation(scope);
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(resolveForSend).toHaveBeenCalledOnce();
+    expect(onCreateThread).not.toHaveBeenCalled();
+    const prompt = screen.getByLabelText("First message");
+    await user.clear(prompt);
+    await user.type(prompt, "Keep for later");
+    await act(async () => drafts.writeImages(scope, [next]));
+    await act(async () => pending.resolve([]));
+    expect(onCreateThread).toHaveBeenCalledOnce();
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("Read the first file");
+    expect(onCreateThread.mock.calls[0]?.[1]?.[0]).toBe(first);
+    expect(onCreateThread.mock.calls[0]?.[7]).toBe(generation);
+    expect(prompt).toHaveValue("Keep for later");
+    expect(drafts.readImages(scope)[0]).toBe(next);
   });
 
   it("says a text-only model cannot take the image instead of attaching it", async () => {

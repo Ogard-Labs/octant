@@ -1,3 +1,4 @@
+import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -208,6 +209,126 @@ describe("Undo after a sidebar state change", () => {
     ]);
     const passed = { title: "T", snooze: { until: "2026-11-26T09:00:00.000Z", at: "x" } };
     expect(inverseThreadRestChange({ kind: "wake" }, passed, now)).toMatchObject({ kind: "none" });
+  });
+
+  it.each(["wake", "snooze"] as const)(
+    "does not undo a timed Code %s against another window’s replacement",
+    async (change) => {
+      const shell = shellActions();
+      const version = decodeAggregateVersion(8);
+      const until = "2099-01-01T00:00:00.000Z";
+      const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => ({
+        status: "ok",
+        version,
+      }));
+      const snoozeCodeThread = vi.fn<ShellActions["snoozeCodeThread"]>(async () => ({
+        status: "ok",
+        version,
+      }));
+      const actions = threadRestRowActions({
+        ...shell,
+        wakeCodeThread,
+        snoozeCodeThread,
+        threadRestRow: () => ({
+          title: "Release",
+          snooze: { at: "2026-11-26T09:00:00.000Z", until },
+        }),
+      }).code;
+      if (change === "wake") actions.onWakeThread?.(CODE_ID);
+      else actions.onSnoozeThread?.(CODE_ID, until);
+      await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+      shell.offered[0]?.undo();
+      await vi.waitFor(() => {
+        if (change === "wake")
+          expect(snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, until, version);
+        else expect(wakeCodeThread).toHaveBeenCalledWith(CODE_ID, version);
+      });
+    },
+  );
+
+  it("sends each selected Wake against the row version gathered before the batch", async () => {
+    const shell = shellActions();
+    const version = decodeAggregateVersion(7);
+    const other = "00000000-0000-4000-8000-0000000000c2";
+    let observed = version;
+    const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => {
+      observed = decodeAggregateVersion(8);
+      return { status: "ok", version: observed };
+    });
+    const actions = threadRestRowActions({
+      ...shell,
+      wakeCodeThread,
+      threadRestRow: () => ({ title: "Build", codeVersion: observed }),
+    }).code;
+    runAsOneThreadRestBatch(() => {
+      actions.onWakeThread?.(CODE_ID);
+      actions.onWakeThread?.(other);
+    });
+    await vi.waitFor(() => expect(wakeCodeThread).toHaveBeenCalledTimes(2));
+    expect(wakeCodeThread.mock.calls).toEqual([
+      [CODE_ID, version],
+      [other, version],
+    ]);
+  });
+
+  it("binds Undo to the accepted version and restores a check wait only for the original head", async () => {
+    const target = {
+      projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+      forge: "github",
+      host: "github.com",
+      repositoryOwner: "example",
+      repositoryName: "app",
+      number: 12,
+      headSha: "a".repeat(40),
+    } as const;
+    const version = decodeAggregateVersion(8);
+    const shell = shellActions();
+    const before = {
+      title: "Release",
+      snooze: {
+        at: "2026-11-26T09:00:00.000Z",
+        until: INDEFINITE_SNOOZE_UNTIL,
+        checkWaitGeneration: "generation",
+      },
+      checkWaitSupported: true,
+      checkWait: { generation: "generation", outcome: "waiting", target },
+    } as const;
+    const actions = threadRestRowActions({
+      ...shell,
+      loadPendingChecks: async () => [{ target, expectedVersion: version }],
+      threadRestRow: () => before,
+      wakeCodeThread: async () => ({ status: "ok", version }),
+    });
+    actions.code.onWakeThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, target, version),
+    );
+    const stale = { ...before, checkWait: { ...before.checkWait, generation: "older" } };
+    expect(inverseThreadRestChange({ kind: "wake" }, stale, new Date())).toMatchObject({
+      kind: "none",
+    });
+    const timed = { ...stale, snooze: { at: before.snooze.at, until: "2099-01-01T00:00:00.000Z" } };
+    expect(inverseThreadRestChange({ kind: "wake" }, timed, new Date())).toEqual([
+      { kind: "snooze", until: timed.snooze.until },
+    ]);
+    expect(actions.chat.checkChoicesFor).toBeUndefined();
+    expect(actions.work.checkChoicesFor).toBeUndefined();
+    expect(
+      inverseThreadRestChange(
+        { kind: "wake" },
+        { title: before.title, snooze: before.snooze },
+        new Date(),
+      ),
+    ).toMatchObject({ kind: "none" });
+    expect(
+      inverseThreadRestChange(
+        { kind: "wake" },
+        { ...before, checkWait: { generation: "generation", target, outcome: "closed" } },
+        new Date(),
+      ),
+    ).toMatchObject({ kind: "none" });
   });
 
   it("marks a reopened thread Done again when it was marked Done", () => {

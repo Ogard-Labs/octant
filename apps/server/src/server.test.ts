@@ -1920,12 +1920,34 @@ describe("startOctantServer", () => {
       head: { kind: "detached", oid: "b".repeat(40) },
     } as never;
 
+    const boardProbe = new AbortController();
+    const bootstrap = vi.fn(options.projects.bootstrap);
+    const validatedCodeRoot = vi.fn(async () => root);
+    const board = createExistingWorktreeCodeFileRootAuthority({
+      ...options,
+      projects: { bootstrap, validatedCodeRoot },
+      statIdentity: async () => ({ device: "7", inode: "8" }),
+    });
+    const boardResolving = board.resolveForBoard(
+      windowId,
+      { ...(thread as object), checkoutId } as never,
+      existing,
+      "src/file.ts" as never,
+      boardProbe.signal,
+    );
+    await vi.waitFor(() => expect(observeSignal).toBe(boardProbe.signal));
+    expect(validatedCodeRoot).toHaveBeenCalledExactlyOnceWith(projectId, boardProbe.signal);
+    expect(bootstrap).not.toHaveBeenCalled();
+    boardProbe.abort();
+    await expect(boardResolving).resolves.toBeUndefined();
+    observe.mockClear();
+
     const gitProbe = new AbortController();
     const resolving = createExistingWorktreeCodeFileRootAuthority({
       ...options,
       statIdentity: async () => ({ device: "7", inode: "8" }),
     }).resolve(windowId, thread, existing, "src/file.ts" as never, gitProbe.signal);
-    await vi.waitFor(() => expect(observeSignal).toBeDefined());
+    await vi.waitFor(() => expect(observeSignal).toBe(gitProbe.signal));
     gitProbe.abort();
     expect(observeSignal?.aborted).toBe(true);
     await expect(resolving).resolves.toBeUndefined();

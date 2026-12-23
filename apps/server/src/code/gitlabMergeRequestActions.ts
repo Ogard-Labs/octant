@@ -105,7 +105,7 @@ import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CodeProjectPullRequestCaller } from "./codeProjectPullRequestActionService";
 import type { ForgeObservation } from "@octant/plugin-api/forge";
-import { gitlabSwitchObservation } from "./gitlabSwitchObservation";
+import { gitlabCheckSnoozeOnly, gitlabSwitchObservation } from "./gitlabSwitchObservation";
 import type {
   ForgePullRequestSwitchObservation,
   ForgePullRequestSwitchReads,
@@ -895,39 +895,58 @@ export class GitlabMergeRequestActions {
   readonly #retryAt = new Map<string, number>();
   readonly #reading = new Map<string, Promise<ForgeObservation>>();
 
-  /** Calls for the same request share the in-flight read, never a previous head. */
-  async #activity(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation> {
+  /** Share only matching reads. A snooze alone cannot supply a watch's activity. */
+  async #activity(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+    checksOnly?: true,
+  ): Promise<ForgeObservation> {
     const unavailable = { status: "unavailable", reason: "failed" } as const;
     if (!this.#writes.observeActivity || signal.aborted) return unavailable;
     if ((this.#retryAt.get(target.host) ?? 0) > Date.parse(this.#clock()))
       return { status: "unavailable", reason: "rate-limited" };
-    const key = JSON.stringify([target.host, asciiLowerCase(target.path), target.number]);
+    const key = JSON.stringify([
+      target.host,
+      asciiLowerCase(target.path),
+      target.number,
+      checksOnly,
+    ]);
     const pending = this.#reading.get(key);
-    if (pending) {
-      const shared = await pending;
-      return signal.aborted ? unavailable : shared;
-    }
-    const current = this.#writes
-      .observeActivity(target, signal)
-      .then((result) =>
-        result.status === "observed" && result.changeRequest.number !== target.number
-          ? unavailable
-          : result,
-      )
-      .catch(() => unavailable);
-    this.#reading.set(key, current);
+    const source =
+      pending ?? this.#writes.observeActivity(target, signal, checksOnly).catch(() => unavailable);
+    const stopped = Promise.withResolvers<ForgeObservation>();
+    const current = Promise.race([source, stopped.promise]).then((result) =>
+      signal.aborted ||
+      (result.status === "observed" && result.changeRequest.number !== target.number)
+        ? unavailable
+        : result,
+    );
+    // Only the caller that started the router read owns its lifetime. Retire
+    // it synchronously on abort, even if the router never answers. A joiner
+    // can stop waiting without affecting that read or a replacement.
+    if (!pending) this.#reading.set(key, current);
+    const retire = () => {
+      if (this.#reading.get(key) === current) this.#reading.delete(key);
+    };
+    const abort = () => {
+      retire();
+      stopped.resolve(unavailable);
+    };
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
     try {
       const result = await current;
-      if (result.status === "unavailable" && result.reason === "rate-limited") {
+      if (signal.aborted) return unavailable;
+      if (!pending && result.status === "unavailable" && result.reason === "rate-limited") {
         this.#retryAt.set(
           target.host,
           Date.parse(this.#clock()) + Math.max(60, result.retryAfterSeconds ?? 120) * 1000,
         );
       }
-      if (signal.aborted) return unavailable;
       return result;
     } finally {
-      this.#reading.delete(key);
+      signal.removeEventListener("abort", abort);
+      retire();
     }
   }
 
@@ -991,7 +1010,8 @@ export class GitlabMergeRequestActions {
     signal: AbortSignal,
     reads: ForgePullRequestSwitchReads,
   ): Promise<ForgePullRequestSwitchObservation> {
-    return gitlabSwitchObservation(await this.#activity(target, signal), reads);
+    const checksOnly = gitlabCheckSnoozeOnly(reads) ? true : undefined;
+    return gitlabSwitchObservation(await this.#activity(target, signal, checksOnly), reads);
   }
 
   currentMergeWhenReady(target: CodeProjectPullRequestForgeTarget) {

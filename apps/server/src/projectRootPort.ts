@@ -32,10 +32,14 @@ export class ProjectRootPort {
   async validate(
     _projectType: BoundProjectType,
     candidate: string,
+    signal?: AbortSignal,
   ): Promise<CanonicalProjectBinding> {
     try {
+      signal?.throwIfAborted();
       const canonicalRoot = await this.#dependencies.realpath(candidate);
+      signal?.throwIfAborted();
       const details = await this.#dependencies.stat(canonicalRoot);
+      signal?.throwIfAborted();
       if (!details.isDirectory()) throw new ProjectRootError();
       return { canonicalRoot };
     } catch {

@@ -2528,6 +2528,21 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
      window's. */
   pointer-events: none;
 }
+/* A narrow window has no rail. Let the shadow extend past the viewport
+   before taking room from recovery actions and their keyboard focus rings. */
+@media (max-width: 680px) {
+  .toast-stack {
+    width: min(calc(420px + 2 * var(--oct-space-12)), 100vw);
+    padding-inline: clamp(var(--oct-space-3), calc((100vw - 420px) / 2), var(--oct-space-12));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toast-stack .toast-title {
+    overflow-wrap: anywhere;
+  }
+  .toast__actions .toast__action {
+    min-width: 0;
+  }
+}
 /* During guarded shutdown the window is inert. Its confirmation is the
    only control that can answer, including when notices are still stacked. */
 [data-octant-window-ask] {

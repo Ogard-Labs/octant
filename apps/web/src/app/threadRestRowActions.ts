@@ -4,13 +4,14 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
 import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeThreadId, type CodeCheckTarget } from "@octant/contracts/code";
 import { couldNotDo, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
   ThreadRowActions,
   | "onCompleteThread"
   | "onReopenThread"
+  | "checkChoicesFor"
   | "onSnoozeThread"
   | "onWakeThread"
   | "onPinThread"
@@ -26,7 +27,16 @@ export type ThreadRestChange =
     }
   /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
   | { readonly kind: "reopen"; readonly undoesSettle?: true }
-  | { readonly kind: "snooze"; readonly until: string };
+  | {
+      readonly kind: "snooze";
+      readonly until: string;
+      readonly expectedVersion?: AggregateVersion | undefined;
+    }
+  | {
+      readonly kind: "snooze-checks";
+      readonly target: CodeCheckTarget;
+      readonly expectedVersion?: AggregateVersion;
+    };
 
 /** What the host did with one change: accepted it, or refused it in its own words. */
 export type ThreadRestOutcome =
@@ -43,7 +53,15 @@ export type ThreadRestOutcome =
 /** The row a change was made from, read before the change is sent. */
 export type ThreadRestRow = Pick<
   ChatThreadNavigationItem,
-  "title" | "markedDone" | "workDone" | "completedAt" | "snooze" | "pinned"
+  | "title"
+  | "markedDone"
+  | "workDone"
+  | "completedAt"
+  | "snooze"
+  | "checkWait"
+  | "checkWaitSupported"
+  | "codeVersion"
+  | "pinned"
 >;
 
 /** A five-second offer to take back the change the host just accepted. */
@@ -113,6 +131,7 @@ export type ThreadRestShellActions = Pick<
   | "wakeChatThread"
   | "completeCodeThread"
   | "reopenCodeThread"
+  | "loadPendingChecks"
   | "snoozeCodeThread"
   | "wakeCodeThread"
   | "setCodeThreadPin"
@@ -238,13 +257,31 @@ export function threadRestRowActions(
     onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),
     onReopenThread: (threadId) => run(mode, threadId, { kind: "reopen" }),
-    onSnoozeThread: (threadId, until) => run(mode, threadId, { kind: "snooze", until }),
+    onSnoozeThread: (threadId, until, expectedVersion) =>
+      run(mode, threadId, { kind: "snooze", until, expectedVersion }),
     onWakeThread: (threadId) => run(mode, threadId, { kind: "wake" }),
     onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });
   return {
     code: {
       ...rowActions("code"),
+      checkChoicesFor: (threadId) => {
+        const load = actions.loadPendingChecks;
+        const row = actions.threadRestRow("code", threadId);
+        if (!load || row?.checkWaitSupported !== true) return undefined;
+        return {
+          threadId,
+          load,
+          // Custom → Back reloads the request. Keep the version that opened
+          // the chooser even if another window has since replaced the snooze.
+          choose: (id, choice) =>
+            run("code", id, {
+              kind: "snooze-checks",
+              target: choice.target,
+              expectedVersion: row.codeVersion ?? choice.expectedVersion,
+            }),
+        };
+      },
       onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),
     },
     chat: rowActions("chat"),

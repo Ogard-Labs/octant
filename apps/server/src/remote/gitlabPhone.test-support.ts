@@ -93,6 +93,8 @@ export function gitlabPhoneProject(
   const projects = new CodeProjectPullRequestService({
     clock,
     projects: {
+      validatedCodeRoot: async (id, signal) =>
+        id === projectId && !signal.aborted ? "/repos/app" : undefined,
       bootstrap: async () => ({
         active: [
           {

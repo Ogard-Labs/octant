@@ -1751,9 +1751,13 @@ does not open it, and the composer is the next draft at once, keeping its
 Project (and, in Work, its working folder; in Code, its workspace and base
 branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
 composer stays on run one after another, and each adds its outcome to the list
-above the composer, with **Open** once the window lists the thread; a start
-that created nothing puts the prompt and its files back while the next draft has
-not begun, while a thread that exists keeps its prompt in its own draft. A
+above the composer, with **Open** once the window lists the thread. Before
+clearing the composer or joining the queue, each start reserves its submitted
+text and files in [local recovery](start-screen.md#interrupted-first-messages).
+All models in a batch reserve together. If that write fails, the draft stays
+open. Closing the window while a start is waiting leaves it available to
+restore to Saved drafts. Reopening never runs the queue. Edits made during
+branch naming or mention resolution belong to the newer draft. A
 refused coordinator start does not open the thread either. Only the window's own
 Chat, Work and Code start screens offer this (and several models in Code,
 below), because only their create paths start a thread without opening it; the
@@ -1776,9 +1780,9 @@ same provider family, since both were made for the chosen model, and a model
 that cannot take the attached images is refused for itself by the host.
 Start and stay sends the plugin and connector chips and the **Create from**
 issue or terminal session with that start, to every model it starts on, and
-clears them from the next draft; a start that created nothing gives them back,
-the source only while the next draft has no prompt or source of its own. Several
-models need a chosen model to start beside. The host admits each one as it would any other, and the composer stays
+clears them from the next draft. If the local reservation fails, those
+choices stay in the composer with the message. Several models need a
+chosen model to start beside. The host admits each one as it would any other, and the composer stays
 on the draft and lists each model's outcome: a refused model shows its reason
 and leaves the threads that started running. A reviewed planner proposal is one
 exact thread and starts on one model.
@@ -2685,9 +2689,9 @@ A refused binding keeps the prior authorized Project and draft. A new Chat's
 first-run composer stages chosen or captured files as removable chips before the
 thread exists; they upload to the thread once it is created and leave with the
 first message, as a Work draft's images do, and the server's attachment checks
-apply to them unchanged. If first-turn startup fails after the task opens, the
-provisional prompt is withdrawn and its text returns to the composer with the
-refusal reason. Cross-Project
+apply to them unchanged. If first-turn startup fails after the task opens,
+withdraw the provisional prompt and offer [first-message recovery](start-screen.md#interrupted-first-messages).
+Only a confirmed unsent prompt can return to the composer. Cross-Project
 notices appear once beside the active draft composer, with a separate-window
 action when available, as one of the composer's notice cards above the box; with
 no composer in the active pane (a Browser or Canvas tab, or no pane) they are a

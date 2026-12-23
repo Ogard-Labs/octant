@@ -111,3 +111,17 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+.board-branch-conflicts {
+  margin-bottom: var(--oct-space-3);
+  overflow-wrap: anywhere;
+}
+
+.board-branch-conflicts code {
+  font-size: var(--oct-text-sm);
+  white-space: normal;
+}
+
+.board-branch-conflicts button {
+  margin-inline-start: var(--oct-space-2);
+}

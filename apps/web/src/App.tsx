@@ -1,3 +1,5 @@
+import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
+import type { FirstSendIdentity } from "./composer/firstSend";
 import { CodeTurnAttributionRevealContext } from "./code/codeTurnAttributionReveal";
 import {
   ComposerArtifactHostContext,
@@ -98,13 +100,20 @@ import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
-import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import {
+  findWorkThread,
+  WorkThreadClientFailure,
+  type WorkThreadClient,
+} from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
 import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./code/GuardrailLevelIndicator";
 import { useAppUpdateReadyNotice } from "./settings/useAppUpdateReadyNotice";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import {
+  WorkTurnClientFailure,
+  type WorkTurnClient,
+} from "@octant/client-runtime/work-turn-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
@@ -192,6 +201,7 @@ import { WindowChromeContainer } from "./app/WindowChromeContainer";
 import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
+  decodeChatSubmissionId,
   decodeChatAttachmentId,
   decodeChatThreadId,
   decodeChatTurnId,
@@ -915,6 +925,9 @@ export interface AppProps {
   readonly zenClient?: ZenClient;
 }
 
+const FirstSendNotices = lazy(async () => ({
+  default: (await import("./composer/FirstSendNotices")).FirstSendNotices,
+}));
 const NO_PROJECT_EXTRA_FOLDERS: ReadonlyArray<string> = [];
 const NO_PROJECT_ACTIONS: ReadonlyArray<ProjectAction> = [];
 const NO_PROVIDER_INSTANCES: ReadonlyArray<ProviderInstance> = [];
@@ -1519,8 +1532,13 @@ function LaunchedShell(
   const [draftResetRevisions, setDraftResetRevisions] = useState<Readonly<Record<string, number>>>(
     {},
   );
+  const firstSendHostRef = useRef(readFirstSendHost);
+  firstSendHostRef.current = readFirstSendHost;
   const newTaskDrafts = useMemo(
-    () => createNewTaskDrafts(String(props.launch.windowId)),
+    () => ({
+      ...createNewTaskDrafts(String(props.launch.windowId)),
+      firstSendHost: () => firstSendHostRef.current(),
+    }),
     [props.launch.serverUrl, props.launch.windowId],
   );
   /**
@@ -7777,6 +7795,9 @@ function LaunchedShell(
             ...(thread.limited === undefined ? {} : { limited: thread.limited }),
             ...(thread.waitingSince === undefined ? {} : { waitingSince: thread.waitingSince }),
             ...(thread.checkoutChip === undefined ? {} : { checkoutChip: thread.checkoutChip }),
+            ...(thread.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(thread.codeVersion === undefined ? {} : { codeVersion: thread.codeVersion }),
+            ...(thread.checkWait === undefined ? {} : { checkWait: thread.checkWait }),
             ...(thread.pullRequestSummaries === undefined
               ? {}
               : { pullRequests: thread.pullRequestSummaries }),
@@ -8537,6 +8558,7 @@ function LaunchedShell(
       setChatThreadRestartContinuation: chatController.setThreadRestartContinuation,
       snoozeChatThread: chatController.snoozeThread,
       snoozeCodeThread: codeController.snoozeThread,
+      loadPendingChecks: codeController.loadPendingChecks,
       spendRevealTurn,
       splitPane: controller.splitPane,
       startNewThread,
@@ -11034,6 +11056,70 @@ function LaunchedShell(
     closeWorkspaceReaders();
     setReviewOpen(true);
   }
+  async function readFirstSendHost() {
+    const { firstSendHost } = await import("./composer/firstSendStore");
+    return firstSendHost(launchedClients.todoListHostClient);
+  }
+
+  async function reserveFirstSend(
+    source: FirstSendSource,
+    identity: FirstSendIdentity,
+    projectId: string | undefined,
+    providerInstanceId: string | undefined,
+    scratch = false,
+    binding?: string,
+    threadId?: string,
+  ) {
+    const { beginFirstSend, FIRST_SEND_STORAGE_ERROR, FirstSendPaused, newFirstSendThreadId } =
+      await import("./composer/firstSendStore");
+    try {
+      const attempt = await beginFirstSend({
+        source,
+        identity,
+        projectId,
+        providerInstanceId,
+        host: readFirstSendHost,
+        onWriteFailure: () =>
+          setWindowNotice({
+            title: "First message",
+            detail: FIRST_SEND_STORAGE_ERROR,
+            tone: "warning",
+          }),
+        scratch,
+        threadId: threadId ?? source.queued?.threadId ?? newFirstSendThreadId(identity.mode),
+        ...(binding === undefined ? {} : { binding }),
+      });
+      // Once the receipt owns this revision, a navigation or a second Send
+      // must not turn it back into an ordinary, independently sendable draft.
+      if (
+        !source.background &&
+        source.scope === newThreadDraftScope(identity.mode) &&
+        source.generation === source.drafts.generation(source.scope)
+      ) {
+        discardNewThreadDraft(source.drafts, identity.mode, "replace");
+        const cleared = source.drafts.generation(source.scope);
+        return {
+          ...attempt,
+          finish: () => {
+            attempt.finish();
+            // The managed-worktree progress belongs to the mounted composer.
+            // Reset its local controls only after that progress has moved.
+            if (cleared === source.drafts.generation(source.scope))
+              setDraftResetRevisions((current) => ({
+                ...current,
+                [source.scope]: (current[source.scope] ?? 0) + 1,
+              }));
+          },
+        };
+      }
+      return attempt;
+    } catch (error) {
+      const detail = error instanceof FirstSendPaused ? error.message : FIRST_SEND_STORAGE_ERROR;
+      setWindowNotice({ title: "First message", detail, tone: "warning" });
+      throw new Error(detail);
+    }
+  }
+
   async function handleCreateWorkThread(
     projectId: ProjectId,
     prompt: string,
@@ -11041,102 +11127,20 @@ function LaunchedShell(
     threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
   ): Promise<boolean> {
-    // Read before the first await: the claim lasts only for the call that handed the prompt over.
-    const typedClaim = typedSendClaim(prompt);
-    const destinationHostId = refuseUnlessCreatableDestination({
-      action: "create-work-thread",
-      requiredCapability: "work",
-      onRefuse: () => undefined,
-    });
-    if (destinationHostId === undefined) return false;
     const project = projectController.allProjects.find(
-      (
-        candidate,
-      ): candidate is Extract<(typeof projectController.allProjects)[number], { type: "work" }> =>
-        candidate.type === "work" &&
-        candidate.lifecycle === "active" &&
-        String(candidate.id) === String(projectId),
+      (candidate) =>
+        candidate.type === "work" && candidate.lifecycle === "active" && candidate.id === projectId,
     );
-    if (
-      project === undefined ||
-      projectController.availabilityByProject.get(project.id)?.status !== "available"
-    ) {
+    if (!project || projectController.availabilityByProject.get(project.id)?.status !== "available")
       return false;
-    }
-    const bindingRevisionId = project.bindingRevisionId;
-    const providerInstanceId = workProviderChoice?.instanceId;
-    const modelId = workProviderChoice?.modelId;
-    if (providerInstanceId === undefined || modelId === undefined) return false;
-    let created;
-    try {
-      created = await workThreadClient.execute({
-        kind: "create-work-thread",
-        threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
-        projectId: project.id,
-        title: prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt,
-        providerInstanceId,
-        modelId,
-        ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
-        hostId: destinationHostId,
-        bindingRevisionId,
-        workingDirectory: decodeThreadWorkingDirectory("."),
-      });
-    } catch {
-      return false;
-    }
-    if (!("kind" in created) || created.kind !== "thread-created") return false;
-    // A successful create is durable even if the first turn fails. Open the
-    // exact thread before starting the turn so the user can see recovery UI.
-    // Return true so the overview does not restore a prompt that already
-    // created a thread.
-    let firstTurnFailed = false;
-    try {
-      await controller.openWorkThread(
-        created.thread.id,
-        created.thread.title,
-        undefined,
-        created.thread.projectId,
-      );
-      await workNavigation.refresh();
-      const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
-      const started = await workTurnClient.startFirstTurn({
-        kind: "start-work-thread-turn",
-        requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
-        threadId: created.thread.id,
-        turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
-        prompt,
-        ...typedClaim,
-        authority: {
-          hostId: destinationHostId,
-          projectId: project.id,
-          bindingRevisionId,
-          ...(created.thread.workingFolderId === undefined
-            ? {}
-            : { workingFolderId: created.thread.workingFolderId }),
-          workingDirectory: created.thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
-          confinementPosture: "project-root-confined",
-          providerInstanceId,
-          modelId,
-        },
-        ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
-        ...(threadMentionIds === undefined || threadMentionIds.length === 0
-          ? {}
-          : { threadMentionIds }),
-      });
-      firstTurnFailed = started.kind !== "accepted";
-    } catch {
-      firstTurnFailed = true;
-    }
-    if (firstTurnFailed) {
-      seedOpenedComposerDraft(
-        "work",
-        String(created.thread.id),
-        prompt,
-        (images ?? []).length > 0,
-        typedClaim.typedByPerson === true,
-      );
-    }
-    return true;
+    return handleDraftCreateThread(
+      { fromProject: "work", modelOptionValues },
+      prompt,
+      projectId,
+      undefined,
+      images,
+      threadMentionIds,
+    );
   }
 
   async function stageWorkImages(
@@ -11164,7 +11168,6 @@ function LaunchedShell(
     prompt: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
   ): Promise<boolean> {
-    const typedClaim = typedSendClaim(prompt);
     const project = projectController.allProjects.find(
       (candidate) =>
         candidate.type === "chat" &&
@@ -11172,95 +11175,7 @@ function LaunchedShell(
         String(candidate.id) === String(projectId),
     );
     if (project === undefined) return false;
-    const selection = preferredChatSelection;
-    if (selection === undefined && chatProviderGroups.length > 0) {
-      setDraftError("No model is visible for this thread. Re-enable a model in Settings first.");
-      return false;
-    }
-    const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
-    const created = await chatController.execute({
-      kind: "create-chat-thread",
-      title,
-      projectId: project.id,
-    });
-    if (created?.kind !== "thread-created") return false;
-    let thread = created.thread;
-    // A successful create is durable even if provider selection or the first
-    // turn fails. Open its exact thread before either follow-up command so the
-    // user can see the failure and retry instead of creating a duplicate.
-    if (
-      !(await openCreatedChatThread(
-        thread.id,
-        thread.title,
-        prompt,
-        project.id,
-        typedClaim.typedByPerson === true,
-      ))
-    ) {
-      return true;
-    }
-    try {
-      if (
-        selection !== undefined &&
-        (thread.providerInstanceId !== selection.providerInstanceId ||
-          thread.modelId !== selection.modelId ||
-          modelOptionValues !== undefined)
-      ) {
-        const changed = await chatController.execute({
-          kind: "change-chat-provider",
-          threadId: thread.id,
-          expectedVersion: thread.version,
-          providerInstanceId: selection.providerInstanceId,
-          modelId: selection.modelId,
-          ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
-        });
-        if (changed?.kind !== "thread-updated") {
-          chatController.reportError(
-            "The selected provider and model could not be applied. Retry from the open thread.",
-          );
-          seedOpenedComposerDraft(
-            "chat",
-            String(thread.id),
-            prompt,
-            false,
-            typedClaim.typedByPerson === true,
-          );
-          return true;
-        }
-        thread = changed.thread;
-      }
-      const sent = await chatController.execute({
-        kind: "send-chat-turn",
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt,
-        ...typedClaim,
-      });
-      if (sent === undefined) {
-        chatController.reportError(
-          "The first message could not be sent. Retry from the open thread.",
-        );
-        seedOpenedComposerDraft(
-          "chat",
-          String(thread.id),
-          prompt,
-          false,
-          typedClaim.typedByPerson === true,
-        );
-      }
-    } catch {
-      chatController.reportError(
-        "The first message could not be sent. Retry from the open thread.",
-      );
-      seedOpenedComposerDraft(
-        "chat",
-        String(thread.id),
-        prompt,
-        false,
-        typedClaim.typedByPerson === true,
-      );
-    }
-    return true;
+    return handleDraftCreateThread({ fromProject: "chat", modelOptionValues }, prompt, projectId);
   }
 
   async function startToolsOffThread(
@@ -11371,6 +11286,25 @@ function LaunchedShell(
     }
   }
 
+  async function stageCodeImages(
+    threadId: import("@octant/contracts").CodeThreadId,
+    files: ReadonlyArray<File>,
+  ) {
+    const attachmentIds: import("@octant/contracts").CodeAttachmentId[] = [];
+    for (const file of files) {
+      const attachmentId = decodeCodeAttachmentId(globalThis.crypto.randomUUID());
+      await codeClient.putAttachment({
+        threadId,
+        attachmentId,
+        displayName: pastedImageName(file),
+        mediaType: decodeCodeAttachmentMediaType(attachmentMediaType(file)),
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      });
+      attachmentIds.push(attachmentId);
+    }
+    return attachmentIds;
+  }
+
   async function handleDraftCreateCodeThread(
     input: CodeComposerSubmitInput,
     draftProjectId?: ProjectId,
@@ -11381,6 +11315,24 @@ function LaunchedShell(
     // leaves the window on the draft: the thread is not opened, and a refusal
     // goes to that composer, which is already the next draft.
     const stay = input.stay;
+    // An inline Project composer uses the stash's unscoped Code key. It
+    // cannot consume a separate draft from the window’s New thread pane.
+    const scope = input.draftScope ?? "code";
+    const source: FirstSendSource = {
+      drafts: newTaskDrafts,
+      scope,
+      generation: input.draftGeneration ?? newTaskDrafts.generation(scope),
+      queued: stay?.queued,
+      prompt: input.prompt,
+      images: input.images,
+      background: stay !== undefined,
+      ...(input.typedByPerson ? { typedByPerson: true } : {}),
+    };
+    const operationId = decodeCodeOperationId(
+      stay?.queued?.mode === "code" ? stay.queued.operationId : crypto.randomUUID(),
+    );
+    const identity = { mode: "code", operationId } as const;
+    let attempt: FirstSendAttempt | undefined;
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
       if (stay === undefined) setDraftError(message);
@@ -11389,6 +11341,7 @@ function LaunchedShell(
           status: "refused",
           reason: message,
           ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
+          ...(attempt === undefined ? {} : { pendingRecovery: true }),
         });
     };
     if (stay === undefined) {
@@ -11509,6 +11462,7 @@ function LaunchedShell(
           showDraftError("Choose a model that can use tools or turn tools off.");
           return false;
         }
+        attempt = await reserveFirstSend(source, identity, undefined, providerInstanceId, true);
         const scratch = await projectController.createCodeScratch(title, destinationHostId);
         if (scratch.status === "refused") {
           showDraftError(scratch.message);
@@ -11516,6 +11470,7 @@ function LaunchedShell(
         }
         // The host checks the persisted window binding before preparing any
         // checkout. A private working folder is subject to that same check.
+        await attempt.preparing(scratch.project.id);
         if (!(await controller.openDraftThread("code", scratch.project.id))) {
           showDraftError("This window could not open the thread’s private folder.");
           return false;
@@ -11540,13 +11495,14 @@ function LaunchedShell(
       // The Project's remembered habit — overridable for this one thread
       // in the composer — decides which journaled create command runs. Both
       // still go through the same server checkout and approval path.
+      const threadId = attempt?.threadId ?? stay?.queued?.threadId ?? crypto.randomUUID();
       const plan = planCodeThreadCreate({
         composer: input,
         modelId,
         prepared,
         projectId: project.id,
         providerInstanceId,
-        threadId: globalThis.crypto.randomUUID(),
+        threadId,
         timestamp,
         title,
       });
@@ -11555,6 +11511,18 @@ function LaunchedShell(
         return false;
       }
       const command = plan.command;
+      const binding = command.kind === "create-code-thread" ? command.thread.checkoutId : undefined;
+      if (attempt) await attempt.creating(project.id, binding);
+      else if (plannerReview === undefined)
+        attempt = await reserveFirstSend(
+          source,
+          identity,
+          project.id,
+          providerInstanceId,
+          false,
+          binding,
+          threadId,
+        );
       let created: Awaited<ReturnType<typeof codeController.execute>>;
       if (
         serverProject === undefined &&
@@ -11572,8 +11540,11 @@ function LaunchedShell(
           setWorktreeLaunches,
         );
       }
+      let creationRefused = false;
       if (plannerReview === undefined)
-        created = await codeController.execute(command, undefined, worktreeLaunch?.update);
+        created = await codeController.execute(command, undefined, worktreeLaunch?.update, () => {
+          creationRefused = true;
+        });
       else {
         if (
           command.kind !== "create-code-thread" &&
@@ -11604,10 +11575,11 @@ function LaunchedShell(
         void codeController.refreshNavigation();
       }
       if (created?.kind !== "managed-thread-created" && created?.kind !== "thread-created") {
+        if (attempt && creationRefused) await attempt.notCreated();
         showDraftError(
           codeController.lastExecuteError.current?.message ?? "The thread could not be created.",
         );
-        return false;
+        return attempt !== undefined;
       }
       if (
         created.kind === "managed-thread-created" &&
@@ -11625,6 +11597,9 @@ function LaunchedShell(
         });
       }
       createdThreadId = String(created.thread.id);
+      const checkoutId =
+        created.kind === "managed-thread-created" ? created.checkout.id : created.thread.checkoutId;
+      await attempt?.created(createdThreadId, checkoutId);
       await linkStartedTodo(sentFromTodo, "code", String(created.thread.id));
       // The branch Start a fix handed in now belongs to this thread; the next
       // draft must not open on it.
@@ -11666,14 +11641,15 @@ function LaunchedShell(
               created.thread.projectId,
             );
           }
-          codeThreadControllers.restoreDraft(
-            created.thread.id,
-            input.prompt,
-            refusal,
-            input.typedByPerson === true,
-          );
+          if (!attempt)
+            codeThreadControllers.restoreDraft(
+              created.thread.id,
+              input.prompt,
+              refusal,
+              input.typedByPerson === true,
+            );
           showDraftError(refusal);
-          return false;
+          return attempt !== undefined;
         }
       }
       // The thread opens before its first turn starts, so tell its own
@@ -11691,22 +11667,12 @@ function LaunchedShell(
           created.thread.projectId,
         );
       }
-      const checkoutId =
-        created.kind === "managed-thread-created" ? created.checkout.id : created.thread.checkoutId;
-      const attachmentIds: import("@octant/contracts").CodeAttachmentId[] = [];
-      for (const file of input.images ?? []) {
-        const attachmentId = decodeCodeAttachmentId(globalThis.crypto.randomUUID());
-        await codeClient.putAttachment({
-          threadId: created.thread.id,
-          attachmentId,
-          displayName: pastedImageName(file),
-          mediaType: decodeCodeAttachmentMediaType(attachmentMediaType(file)),
-          bytes: new Uint8Array(await file.arrayBuffer()),
-        });
-        attachmentIds.push(attachmentId);
-      }
+      const attachmentIds = await stageCodeImages(created.thread.id, input.images ?? []);
       worktreeLaunch?.update({ turn: "starting" });
       const firstTurnStarted = await codeController.startThreadTurn({
+        ...(attempt === undefined
+          ? {}
+          : { firstSend: { operationId, dispatch: attempt.dispatch, refused: attempt.refused } }),
         threadId: created.thread.id,
         checkoutId,
         prompt: input.prompt,
@@ -11727,19 +11693,17 @@ function LaunchedShell(
         showDraftError(
           refusal ?? "The thread was created, but its first provider turn could not be started.",
         );
-        // The prompt was not sent after all; it goes back to the composer below
-        // rather than staying in the transcript as a message.
+        // Withdraw the provisional prompt while the host outcome is checked.
         codeThreadControllers.announceFirstPrompt(created.thread.id, undefined);
-        // The thread is already open on a different controller than the one
-        // that started the turn, so restore the prompt onto that transcript.
-        // Restore the reason with the draft after initial loading settles.
-        codeThreadControllers.restoreDraft(
-          created.thread.id,
-          input.prompt,
-          refusal,
-          input.typedByPerson === true,
-        );
-        return false;
+        // Only planner confirmations still use the planner’s own retry flow.
+        if (!attempt)
+          codeThreadControllers.restoreDraft(
+            created.thread.id,
+            input.prompt,
+            refusal,
+            input.typedByPerson === true,
+          );
+        return attempt !== undefined;
       }
       // The window-level create controller owns the command, while the open
       // thread's transcript belongs to its per-thread controller. Opening the
@@ -11747,39 +11711,45 @@ function LaunchedShell(
       // honestly empty journal. Notify that exact controller after the
       // operation is durable; the registry queues the refresh if React has not
       // published the controller slot yet.
+      await attempt?.accept();
       worktreeLaunch?.update({ turn: "started" });
       codeThreadControllers.refreshConversation(created.thread.id);
       stay?.report({ status: "started", threadId: String(created.thread.id) });
       return true;
     } catch (error) {
-      // A staged image or the turn itself threw after the prompt was announced,
-      // so it was never sent and must not stay in the transcript as a message.
+      // A failed acknowledgement cannot establish that the prompt was unsent.
       if (firstPromptAnnouncedFor !== undefined) {
         codeThreadControllers.announceFirstPrompt(firstPromptAnnouncedFor, undefined);
-        // The thread is already open, so the words go back into its composer,
-        // as they do when the first turn is refused. Withdrawn from the
-        // transcript and restored nowhere, the person's prompt was simply gone.
-        codeThreadControllers.restoreDraft(
-          firstPromptAnnouncedFor,
-          input.prompt,
-          undefined,
-          input.typedByPerson === true,
-        );
+        if (!attempt)
+          codeThreadControllers.restoreDraft(
+            firstPromptAnnouncedFor,
+            input.prompt,
+            undefined,
+            input.typedByPerson === true,
+          );
       }
       showDraftError(
         error instanceof Error && error.message !== ""
           ? error.message
           : "The thread could not be created.",
       );
-      return false;
+      return attempt !== undefined;
     } finally {
+      attempt?.finish();
       worktreeLaunch?.finish();
       if (stay === undefined) setDraftCreating(false);
     }
   }
 
   async function handleDraftCreateThread(
-    mode: string,
+    start:
+      | string
+      | {
+          readonly fromProject: "chat" | "work";
+          readonly modelOptionValues:
+            | import("@octant/contracts/providers").ProviderModelOptionValues
+            | undefined;
+        },
     prompt: string,
     draftProjectId?: ProjectId,
     // The confirmed delivery outcome from the composer. It is only ever set by
@@ -11797,19 +11767,45 @@ function LaunchedShell(
     // a posture the user explicitly changed.
     executionPolicy?: import("@octant/contracts/providers").ProviderExecutionPolicy,
     permissionPersistence?: import("@octant/contracts/providers").PermissionPersistence,
-    modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
+    draftModelOptions?: import("@octant/contracts/providers").ProviderModelOptionValues,
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
     stay?: import("./composer/draftStartStay").DraftStartStay,
+    draftGeneration?: number,
   ): Promise<boolean> {
+    const overview = typeof start !== "string";
+    const mode = overview ? start.fromProject : start;
+    const modelOptionValues = overview ? start.modelOptionValues : draftModelOptions;
     const typedClaim = typedSendClaim(prompt);
-    const sentFromTodo = todoStartOfSentDraft(mode);
+    const sentFromTodo = overview ? undefined : todoStartOfSentDraft(mode);
     const paneToReset =
       initiatingPaneId ??
       (mode === "chat" || mode === "work" || mode === "code"
         ? controller.workspace?.activePaneIds[mode]
         : undefined);
+    const fromWelcome =
+      mode === "chat" &&
+      paneToReset !== undefined &&
+      controller.workspace !== undefined &&
+      findWorkspacePane(controller.workspace.layouts.chat, paneToReset)?.surface.kind !==
+        "draft-thread";
+    const scope = overview
+      ? `${mode}-overview:${draftProjectId}`
+      : fromWelcome
+        ? `chat-welcome:${paneToReset}`
+        : `${mode}:new-thread`;
+    const source: FirstSendSource = {
+      drafts: newTaskDrafts,
+      scope,
+      generation: draftGeneration ?? newTaskDrafts.generation(scope),
+      queued: stay?.queued,
+      prompt,
+      images,
+      ...typedClaim,
+      background: stay !== undefined,
+    };
+    let attempt: FirstSendAttempt | undefined;
     // A start the composer stays on (⌘↩) leaves the window on the draft: the
     // thread is not opened, and a refusal goes to that composer, which is
     // already the next draft.
@@ -11821,6 +11817,7 @@ function LaunchedShell(
           status: "refused",
           reason: message,
           ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
+          ...(attempt === undefined ? {} : { pendingRecovery: true }),
         });
     };
     if (stay === undefined) {
@@ -11845,11 +11842,37 @@ function LaunchedShell(
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
             : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
-        const submittedChatDraftGeneration = newTaskDrafts.generation(newThreadDraftScope("chat"));
-        const chatExecuteOptions = stay === undefined ? undefined : { silent: true as const };
+        const submissionId = decodeChatSubmissionId(
+          stay?.queued?.mode === "chat" ? stay.queued.submissionId : crypto.randomUUID(),
+        );
+        attempt = await reserveFirstSend(
+          source,
+          { mode: "chat", submissionId },
+          chatDraftProjectId,
+          draftSelection?.providerInstanceId,
+        );
+        // A welcome belongs to its pane. Move only the generation that issued
+        // this command, including when the create response never arrives.
+        if (
+          fromWelcome &&
+          !overview &&
+          stay === undefined &&
+          paneToReset !== undefined &&
+          source.generation === newTaskDrafts.generation(scope)
+        ) {
+          discardNewTaskDraftForPane(newTaskDrafts, "chat", String(paneToReset));
+        }
+        let refused = false;
+        const chatExecuteOptions = {
+          silent: stay !== undefined,
+          onFailure: (category: string) => {
+            refused = ["invalid", "unsupported", "stale", "tools-changed"].includes(category);
+          },
+        };
         const result = await chatController.execute(
           {
             kind: "create-chat-thread",
+            threadId: decodeChatThreadId(attempt.threadId),
             title,
             ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
             ...(issueContext === undefined ? {} : { issueContext }),
@@ -11858,29 +11881,23 @@ function LaunchedShell(
           chatExecuteOptions,
         );
         if (result?.kind !== "thread-created") {
+          if (refused) await attempt.notCreated();
           showDraftError(
             chatController.lastExecuteError.current ??
               chatController.errorMessage ??
               "The thread could not be created.",
           );
-          return false;
+          return true;
         }
         createdThreadId = String(result.thread.id);
+        await attempt.created(createdThreadId);
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
-        // Clear the pane that submitted this create. Welcome panes cannot
-        // become active, and another Chat pane can be current by the time
-        // create finishes, so the caller passes the submitting pane. A start
-        // the composer stays on already cleared it for the next draft.
-        if (stay === undefined) {
-          void resetNewTaskDraft(
-            "chat",
-            paneToReset,
-            "sent",
-            undefined,
-            submittedChatDraftGeneration,
-          );
-        }
         let thread = result.thread;
+        if (
+          overview &&
+          !(await openCreatedChatThread(thread.id, thread.title, "", chatDraftProjectId))
+        )
+          return true;
         if (
           draftSelection !== undefined &&
           (thread.providerInstanceId !== draftSelection.providerInstanceId ||
@@ -11899,53 +11916,18 @@ function LaunchedShell(
             chatExecuteOptions,
           );
           if (changed?.kind !== "thread-updated") {
-            if (stay === undefined) {
-              if (
-                await openCreatedChatThread(
-                  thread.id,
-                  thread.title,
-                  prompt,
-                  undefined,
-                  typedClaim.typedByPerson === true,
-                )
-              ) {
-                chatController.reportError(
-                  "The selected provider and model could not be applied. Retry from the open thread.",
-                );
-                seedOpenedComposerDraft(
-                  "chat",
-                  String(thread.id),
-                  prompt,
-                  false,
-                  typedClaim.typedByPerson === true,
-                );
-              }
-              return true;
-            }
-            seedOpenedComposerDraft(
-              "chat",
-              String(thread.id),
-              prompt,
-              (images ?? []).length > 0,
-              typedClaim.typedByPerson === true,
-            );
             showDraftError(
               chatController.lastExecuteError.current ??
-                "The selected provider and model could not be applied. Open the thread to retry.",
+                "The selected provider and model could not be applied.",
             );
-            return false;
+            return true;
           }
           thread = changed.thread;
         }
         if (
           stay === undefined &&
-          !(await openCreatedChatThread(
-            thread.id,
-            thread.title,
-            prompt,
-            undefined,
-            typedClaim.typedByPerson === true,
-          ))
+          !overview &&
+          !(await openCreatedChatThread(thread.id, thread.title, ""))
         ) {
           return true;
         }
@@ -11973,9 +11955,11 @@ function LaunchedShell(
             attachmentIds.length === 0 || chatClient === undefined
               ? thread.version
               : (await chatClient.thread(thread.id)).thread.version;
+          await attempt.dispatch();
           const sent = await chatController.execute(
             {
               kind: "send-chat-turn",
+              submissionId,
               ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
               ...(draftExtensionSelections.length === 0
                 ? {}
@@ -11987,48 +11971,22 @@ function LaunchedShell(
             },
             chatExecuteOptions,
           );
-          if (sent === undefined) {
-            seedOpenedComposerDraft(
-              "chat",
-              String(thread.id),
-              prompt,
-              stay !== undefined && (images ?? []).length > 0,
-              typedClaim.typedByPerson === true,
-            );
-            if (stay === undefined) {
-              chatController.reportError(
-                "The first message could not be sent. Retry from the open thread.",
-              );
-            } else {
+          if (
+            sent?.kind !== "turn-created" ||
+            sent.turn.threadId !== thread.id ||
+            sent.turn.submissionId !== submissionId
+          ) {
+            if (refused) await attempt.refused();
+            if (stay)
               showDraftError(
-                chatController.lastExecuteError.current ??
-                  "The thread was created, but its first message could not be sent.",
+                chatController.lastExecuteError.current ?? "Check the first message in its thread.",
               );
-            }
-            // False keeps the files the welcome composer staged, so a failed
-            // first send does not drop them along with the message.
-            return false;
+            return true;
           }
-        } catch (error) {
-          seedOpenedComposerDraft(
-            "chat",
-            String(thread.id),
-            prompt,
-            stay !== undefined && (images ?? []).length > 0,
-            typedClaim.typedByPerson === true,
-          );
-          if (stay === undefined) {
-            chatController.reportError(
-              "The first message could not be sent. Retry from the open thread.",
-            );
-          } else {
-            showDraftError(
-              error instanceof Error && error.message !== ""
-                ? error.message
-                : "The thread was created, but its first message could not be sent.",
-            );
-          }
-          return false;
+          await attempt.accept();
+        } catch {
+          if (stay) showDraftError("Check the first message in its thread.");
+          return true;
         }
         stay?.report({ status: "started", threadId: String(thread.id) });
       } else if (mode === "code") {
@@ -12111,8 +12069,17 @@ function LaunchedShell(
         }
         const timestamp = new Date().toISOString();
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const operationId = decodeCodeOperationId(crypto.randomUUID());
+        attempt = await reserveFirstSend(
+          source,
+          { mode: "code", operationId },
+          project.id,
+          providerInstanceId,
+          false,
+          prepared.checkout.id,
+        );
         const thread = decodeCodeThread({
-          id: globalThis.crypto.randomUUID(),
+          id: attempt.threadId,
           projectId: project.id,
           bindingRevisionId: prepared.bindingRevisionId,
           repositoryId: prepared.checkout.repositoryId,
@@ -12142,15 +12109,25 @@ function LaunchedShell(
           createdAt: timestamp,
           updatedAt: timestamp,
         });
-        const created = await codeController.execute({
-          kind: "create-code-thread",
-          thread,
-          ...(terminalSession === undefined ? {} : { terminalSession }),
-        });
+        let creationRefused = false;
+        const created = await codeController.execute(
+          {
+            kind: "create-code-thread",
+            thread,
+            ...(terminalSession === undefined ? {} : { terminalSession }),
+          },
+          undefined,
+          undefined,
+          () => {
+            creationRefused = true;
+          },
+        );
         if (created?.kind !== "thread-created") {
+          if (creationRefused) await attempt.notCreated();
           setDraftError("The thread could not be created.");
-          return false;
+          return true;
         }
+        await attempt.created(created.thread.id, created.thread.checkoutId);
         await linkStartedTodo(sentFromTodo, "code", String(created.thread.id));
         firstPromptAnnouncedFor = created.thread.id;
         codeThreadControllers.announceFirstPrompt(created.thread.id, prompt);
@@ -12160,7 +12137,10 @@ function LaunchedShell(
           undefined,
           created.thread.projectId,
         );
+        const attachmentIds = await stageCodeImages(created.thread.id, images ?? []);
         const firstTurnStarted = await codeController.startThreadTurn({
+          ...(attachmentIds.length ? { attachmentIds } : {}),
+          firstSend: { operationId, dispatch: attempt.dispatch, refused: attempt.refused },
           threadId: created.thread.id,
           checkoutId: created.thread.checkoutId,
           prompt,
@@ -12170,17 +12150,14 @@ function LaunchedShell(
         if (!firstTurnStarted) {
           codeThreadControllers.announceFirstPrompt(created.thread.id, undefined);
           const refusal = codeController.lastStartRefusal.current;
-          codeThreadControllers.restoreDraft(
-            created.thread.id,
-            prompt,
-            refusal,
-            typedClaim.typedByPerson === true,
-          );
           setDraftError(
             refusal ?? "The thread was created, but its first provider turn could not be started.",
           );
         }
-        if (firstTurnStarted) codeThreadControllers.refreshConversation(created.thread.id);
+        if (firstTurnStarted) {
+          await attempt.accept();
+          codeThreadControllers.refreshConversation(created.thread.id);
+        }
       } else if (mode === "work") {
         const destinationHostId = refuseUnlessCreatableDestination({
           action: "create-work-thread",
@@ -12200,6 +12177,15 @@ function LaunchedShell(
           | undefined;
         let onServer = false;
         let scratchWarning: string | undefined;
+        const queued = stay?.queued?.mode === "work" ? stay.queued : undefined;
+        const requestId = decodeWorkTurnRequestId(queued?.requestId ?? crypto.randomUUID());
+        const turnId = decodeWorkTurnId(queued?.turnId ?? crypto.randomUUID());
+        const identity = {
+          mode: "work",
+          requestId,
+          turnId,
+          authorityHostId: destinationHostId,
+        } as const;
         if (useScratchFolder) {
           // Verify a provider is ready before making a folder on disk so a
           // refused start never leaves an empty scratch folder behind.
@@ -12209,6 +12195,7 @@ function LaunchedShell(
             );
             return false;
           }
+          attempt = await reserveFirstSend(source, identity, undefined, providerInstanceId, true);
           const createdScratch = await projectController.createScratch(title, destinationHostId);
           if (createdScratch.status === "refused") {
             showDraftError(createdScratch.message);
@@ -12271,9 +12258,19 @@ function LaunchedShell(
           }
         }
         const bindingRevisionId = project.bindingRevisionId;
+        if (attempt) await attempt.creating(project.id, bindingRevisionId);
+        else
+          attempt = await reserveFirstSend(
+            source,
+            identity,
+            project.id,
+            providerInstanceId,
+            false,
+            bindingRevisionId,
+          );
         const created = await workThreadClient.execute({
           kind: "create-work-thread",
-          threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
+          threadId: decodeWorkThreadId(attempt.threadId),
           projectId: project.id,
           title,
           providerInstanceId,
@@ -12288,9 +12285,10 @@ function LaunchedShell(
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
           showDraftError("The thread could not be created.");
-          return false;
+          return true;
         }
         createdThreadId = String(created.thread.id);
+        await attempt.created(created.thread.id, created.thread.bindingRevisionId);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
         if (stay === undefined) {
           await controller.openWorkThread(
@@ -12307,19 +12305,19 @@ function LaunchedShell(
           });
         }
         await workNavigation.refresh();
-        let firstTurnFailed = false;
-        let firstTurnFailureReason: string | undefined;
+
         try {
           const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
+          await attempt.dispatch();
           const started = await workTurnClient.startFirstTurn({
             kind: "start-work-thread-turn",
             ...(computerUseSelection === undefined || onServer ? {} : { computerUseSelection }),
             ...(extensionSelections === undefined || extensionSelections.length === 0
               ? {}
               : { extensionSelections }),
-            requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+            requestId,
             threadId: created.thread.id,
-            turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+            turnId,
             prompt,
             ...typedClaim,
             authority: {
@@ -12340,53 +12338,60 @@ function LaunchedShell(
               ? {}
               : { threadMentionIds }),
           });
-          firstTurnFailed = started.kind !== "accepted";
-          if (started.kind !== "accepted" && started.message !== "") {
-            firstTurnFailureReason = started.message;
+          if (
+            started.kind !== "accepted" ||
+            started.turn.threadId !== created.thread.id ||
+            started.turn.projectId !== created.thread.projectId ||
+            started.turn.requestId !== requestId ||
+            started.turn.turnId !== turnId
+          ) {
+            if (started.kind === "not-created" && started.requestId === requestId)
+              await attempt.refused();
+            if (stay)
+              showDraftError(
+                started.kind === "accepted"
+                  ? "Check the first message in its thread."
+                  : started.message,
+              );
+            return true;
           }
+          await attempt.accept();
         } catch (error) {
-          firstTurnFailed = true;
-          firstTurnFailureReason =
-            error instanceof Error && error.message !== "" ? error.message : undefined;
+          if (
+            error instanceof WorkTurnClientFailure &&
+            error.category !== undefined &&
+            ["invalid", "unsupported", "stale", "tools-changed"].includes(error.category)
+          )
+            await attempt.refused();
+          if (stay) showDraftError("Check the first message in its thread.");
+          return true;
         }
-        if (firstTurnFailed) {
-          seedOpenedComposerDraft(
-            "work",
-            String(created.thread.id),
-            prompt,
-            (images ?? []).length > 0,
-            typedClaim.typedByPerson === true,
-          );
-          if (stay !== undefined) {
-            showDraftError(
-              firstTurnFailureReason ??
-                "The thread was created, but its first turn could not be started.",
-            );
-            return false;
-          }
-        } else if (stay !== undefined) {
+        if (stay !== undefined) {
           void workNavigation.refresh();
           stay.report({ status: "started", threadId: String(created.thread.id) });
         }
       }
       return true;
     } catch (error) {
-      if (firstPromptAnnouncedFor !== undefined) {
+      if (firstPromptAnnouncedFor !== undefined)
         codeThreadControllers.announceFirstPrompt(firstPromptAnnouncedFor, undefined);
-        codeThreadControllers.restoreDraft(
-          firstPromptAnnouncedFor,
-          prompt,
-          undefined,
-          typedClaim.typedByPerson === true,
-        );
-      }
       const detail =
         error instanceof Error && error.message.trim() !== ""
           ? error.message
           : "Review the provider and project status.";
-      showDraftError(`The thread could not be created. ${detail}`);
-      return false;
+      if (
+        attempt &&
+        !createdThreadId &&
+        error instanceof WorkThreadClientFailure &&
+        (error.status === 400 || error.status === 409)
+      )
+        await attempt.notCreated();
+      showDraftError(
+        attempt ? `${detail} Check the first message in recovery before trying again.` : detail,
+      );
+      return attempt !== undefined;
     } finally {
+      attempt?.finish();
       if (stay === undefined) {
         setDraftCreating(false);
         setDraftPendingMessage(undefined);
@@ -13210,6 +13215,9 @@ function LaunchedShell(
                           threadBoardAvailable={threadBoardAvailable}
                           boardProjects={boardProjects}
                           codeNavigationRows={codeController.navigation}
+                          boardCheckouts={
+                            threadBoardOpen ? codeController.bootstrap?.checkouts : undefined
+                          }
                           {...(codeController.bootstrap?.settings === undefined
                             ? {}
                             : { codeWorkerListingSettings: codeController.bootstrap.settings })}
@@ -14133,6 +14141,39 @@ function LaunchedShell(
           notices={hostNotices}
           onDismiss={(id) => setHostNotices((current) => removeHostNotice(current, id))}
         />
+        <LazyPartBoundary what="first message recovery">
+          <Suspense fallback={null}>
+            <FirstSendNotices
+              clients={{
+                host: readFirstSendHost,
+                chat: chatClient,
+                work: workThreadClient,
+                turns: workTurnClient,
+                code: codeClient,
+              }}
+              offline={hostConnection.lost}
+              open={async ({ threadId, mode, projectId }, title) => {
+                closeWorkspaceReaders();
+                const project = projectId === null ? undefined : decodeProjectId(projectId);
+                if (mode === "chat")
+                  return controller.openChatThread(decodeChatThreadId(threadId), title, project);
+                if (mode === "work")
+                  return controller.openWorkThread(
+                    decodeWorkThreadId(threadId),
+                    title,
+                    undefined,
+                    project,
+                  );
+                return controller.openCodeThread(
+                  decodeCodeThreadId(threadId),
+                  title,
+                  undefined,
+                  project,
+                );
+              }}
+            />
+          </Suspense>
+        </LazyPartBoundary>
         {windowNotice === undefined ? null : (
           <OctantToast
             {...(windowNotice.action === undefined ? {} : { action: windowNotice.action })}

@@ -731,7 +731,7 @@ async function readPipelineJobs(
   if (triggerJobs.status !== "read") return triggerJobs;
   const checks = [...jobs.value, ...latestAttempts(triggerJobs.value)].map((job) => {
     const check = restJobCheck(job, webUrl);
-    if (request.activity !== true || check === undefined) return check;
+    if ((!request.activity && !request.checksOnly) || check === undefined) return check;
     if (!positiveId(job.id) || (isRecord(job.pipeline) && job.pipeline.id !== pipelineId))
       return undefined;
     return { ...check, jobId: String(job.id), runId: String(pipelineId) };
@@ -2203,8 +2203,8 @@ function activityReview(
   return reviewDecisionOf(node);
 }
 
-/** A push, retarget, pipeline replacement or gate change invalidates this pass. */
-function sameActivityTarget(
+/** A push or replacement pipeline invalidates even a checks-only read. */
+function samePipelineTarget(
   before: Readonly<Record<string, unknown>>,
   after: Readonly<Record<string, unknown>>,
 ): boolean {
@@ -2218,13 +2218,21 @@ function sameActivityTarget(
         ]
       : mr.head_pipeline;
   return (
+    ["id", "iid", "web_url", "project_id", "target_project_id", "sha", "state"].every(
+      (key) => before[key] === after[key],
+    ) && JSON.stringify(pipeline(before)) === JSON.stringify(pipeline(after))
+  );
+}
+
+/** A watch must also hold the same branches and merge gates across its reads. */
+function sameActivityTarget(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    samePipelineTarget(before, after) &&
     [
-      "id",
-      "iid",
-      "target_project_id",
       "source_project_id",
-      "sha",
-      "state",
       "target_branch",
       "source_branch",
       "merge_when_pipeline_succeeds",
@@ -2236,7 +2244,6 @@ function sameActivityTarget(
       "merge_commit_sha",
       "squash_commit_sha",
     ].every((key) => before[key] === after[key]) &&
-    JSON.stringify(pipeline(before)) === JSON.stringify(pipeline(after)) &&
     JSON.stringify(before.labels) === JSON.stringify(after.labels) &&
     JSON.stringify(before.reviewers) === JSON.stringify(after.reviewers)
   );
@@ -2259,28 +2266,28 @@ async function observeActivity(
     (request.changeRequest.forgeId !== undefined &&
       String(request.changeRequest.forgeId) !== listed.forgeId) ||
     !positiveId(mr.target_project_id) ||
-    typeof mr.merge_when_pipeline_succeeds !== "boolean"
+    (mr.project_id !== undefined && mr.project_id !== mr.target_project_id) ||
+    (!request.checksOnly && typeof mr.merge_when_pipeline_succeeds !== "boolean")
   )
     return malformed;
-  const project = await readProject(request, port, signal);
-  if (project.status !== "read") return project;
+  const project = request.checksOnly ? undefined : await readProject(request, port, signal);
+  if (project && project.status !== "read") return project;
   if (
-    project.value.id !== mr.target_project_id ||
-    (typeof project.value.path_with_namespace === "string" &&
-      asciiLowerCase(project.value.path_with_namespace) !==
-        asciiLowerCase(String(request.repository.path)))
+    project &&
+    (project.value.id !== mr.target_project_id ||
+      (typeof project.value.path_with_namespace === "string" &&
+        asciiLowerCase(project.value.path_with_namespace) !==
+          asciiLowerCase(String(request.repository.path))))
   )
     return malformed;
-  const queue = queueOf(project.value, mr);
-  const base = mergeRequestBase(request);
   const head = headPipelineOf(mr);
   let checks: ReadonlyArray<ForgeCheck> | undefined;
   let summary: ForgeChangeRequest["checks"];
-  if (head.status === "none" && project.value.only_allow_merge_if_pipeline_succeeds === false) {
+  if (head.status === "none" && project?.value.only_allow_merge_if_pipeline_succeeds === false) {
     checks = [];
   } else if (head.status === "older") {
     summary = "pending";
-  } else if (head.status === "head") {
+  } else if (head.status === "head" && (!request.checksOnly || listed.state === "open")) {
     const pipeline = head.pipeline;
     summary = pipelineSummary(pipeline.status);
     if (positiveId(pipeline.id) && pipeline.project_id === mr.target_project_id) {
@@ -2298,6 +2305,35 @@ async function observeActivity(
     }
   }
   const checksComplete = checks !== undefined && (head.status === "none" || summary !== undefined);
+  const workflowApproval =
+    checks?.some((job) => job.required && job.state === "awaiting-approval") ?? false;
+  if (request.checksOnly) {
+    if (checksComplete) {
+      const latest = await readMergeRequest(request, port, signal);
+      if (latest.status !== "read") return latest;
+      if (!samePipelineTarget(mr, latest.value)) return { status: "unavailable", reason: "failed" };
+    }
+    return {
+      status: "observed",
+      changeRequest: { ...listed, ...(summary === undefined ? {} : { checks: summary }) },
+      checks: checks ?? [],
+      reviewDecision: "pending",
+      unresolvedThreads: [],
+      autoMerge: mr.merge_when_pipeline_succeeds === true,
+      activity: {
+        complete: false,
+        checksComplete,
+        reviewComplete: false,
+        discussionsComplete: false,
+        workflowApproval,
+        comments: [],
+        queueRemovals: [],
+        behind: false,
+      },
+    };
+  }
+  const queue = queueOf(project?.value, mr);
+  const base = mergeRequestBase(request);
   const review = await graphql(
     port,
     detailQuery(false),
@@ -2360,14 +2396,13 @@ async function observeActivity(
     checks: checks ?? [CURRENT_HEAD_PENDING],
     reviewDecision: decision ?? "pending",
     unresolvedThreads: feedback.unresolvedThreads,
-    autoMerge: mr.merge_when_pipeline_succeeds,
+    autoMerge: mr.merge_when_pipeline_succeeds === true,
     activity: {
       complete,
       checksComplete,
       reviewComplete: decision !== undefined,
       discussionsComplete,
-      workflowApproval:
-        checks?.some((job) => job.required && job.state === "awaiting-approval") ?? false,
+      workflowApproval,
       comments: feedback.comments,
       queueEnqueues: feedback.queueEnqueues,
       queueRemovals: feedback.queueRemovals,
@@ -2389,7 +2424,7 @@ async function observeMergeRequest(
   port: ForgeHostPort,
   signal: AbortSignal,
 ): Promise<ForgeObservation> {
-  if (request.activity === true) return observeActivity(request, port, signal);
+  if (request.activity || request.checksOnly) return observeActivity(request, port, signal);
   const detail = await readDetail(
     { ...request, sections: ["checks", "reviews", "threads"], maxDiffBytes: 0 },
     port,

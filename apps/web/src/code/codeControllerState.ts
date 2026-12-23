@@ -487,7 +487,11 @@ export function applyEvent(current: CodeBootstrap | undefined, frame: CodeEventF
   return current === undefined ? current : applyResult(current, frame.event);
 }
 
-export function applyResult(current: CodeBootstrap | undefined, result: CodeCommandResult) {
+export function applyResult(
+  current: CodeBootstrap | undefined,
+  result: CodeCommandResult,
+  command?: CodeCommand,
+): CodeBootstrap | undefined {
   if (current === undefined) return current;
   switch (result.kind) {
     case "checkout-prepared":
@@ -503,8 +507,37 @@ export function applyResult(current: CodeBootstrap | undefined, result: CodeComm
         ],
       };
     case "thread-created":
-    case "thread-updated":
-      return { ...current, threads: replaceById(current.threads, result.thread) };
+    case "thread-updated": {
+      const { thread } = result;
+      const previous = current.threads.find((item) => item.id === thread.id);
+      if (previous && previous.version > thread.version) return current;
+      const generation = thread.snooze?.checkWaitGeneration;
+      // The command can return before the next navigation snapshot. Join
+      // only the wait that still belongs to this exact snooze.
+      if (
+        !current.runtime?.length ||
+        (generation === undefined && !previous?.snooze?.checkWaitGeneration)
+      )
+        return { ...current, threads: replaceById(current.threads, thread) };
+      const runtime = current.runtime.map((entry) => {
+        if (entry.threadId !== thread.id) return entry;
+        if (
+          generation !== undefined &&
+          command?.kind === "snooze-code-thread-until-checks" &&
+          command.threadId === thread.id
+        ) {
+          return {
+            ...entry,
+            checkWait: { generation, target: command.target, outcome: "waiting" as const },
+          };
+        }
+        if (entry.checkWait === undefined || entry.checkWait.generation === generation)
+          return entry;
+        const { checkWait: _old, ...rest } = entry;
+        return rest;
+      });
+      return { ...current, runtime, threads: replaceById(current.threads, thread) };
+    }
     case "thread-lifecycle-changed":
       return {
         ...current,

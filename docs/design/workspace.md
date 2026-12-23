@@ -1146,8 +1146,11 @@ person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
 both in collapsed shelves below the Project groups and derives snooze
-visibility from the clock; no host timer wakes a snooze. The Work and Code
-boards leave out completed threads until they are reopened. A person sending a
+visibility from the clock. A timed snooze needs no host timer. For
+[Until checks finish](pull-requests.md#git-and-pull-requests), the host
+ends an indefinite Code snooze by setting its wake time to the time of the
+confirmed outcome. The Work and Code boards leave out completed threads
+until they are reopened. A person sending a
 thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
@@ -1321,8 +1324,9 @@ supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
-`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
-journals and paired clients can keep their required timestamp. Show
+`9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
+existing journals and paired clients. Check waits use the same time with
+a separate record identifying the request. For an ordinary snooze, show
 **Indefinitely** in place of a countdown. Usage-limit resets keep their
 own rules.
 
@@ -1343,6 +1347,23 @@ target and focuses **Custom…**, even when opened directly. Keep both fields
 until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
+
+**Until checks finish.** On a supporting computer, opening the snooze
+choices for one Code thread reads its linked requests. The row menu,
+compact chooser, Review and the palette’s **Snooze…** action use the same
+choices. Show one action per open request with fresh evidence of pending
+checks and a known head. Identify the forge, number, repository and any
+self-managed site. With unavailable or stale results the time choices
+still work. A selection of threads offers time choices only.
+
+While a request is pending, the Snoozed shelf says **Checks**. The row
+names the request and explains a return after checks pass or fail, a new
+commit replaces the chosen head, the request closes or its link is lost.
+Opening the returned thread clears the explanation. **Wake** ends the
+wait. Undoing Wake asks the computer to revalidate that same request and
+commit. If it cannot do so, leave the thread awake. A change in another
+window takes precedence over Undo. A check snooze does not start an agent,
+retry checks, merge a request or change a watch.
 
 **Selecting threads on the phone.** In Threads, Inbox, a counted list or
 Activity, **Select** offers only what every checked row allows. The choices
@@ -2961,6 +2982,17 @@ the layout without changing a card's status. The card keeps its original
 Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
+
+While the Board is visible, idle Code branches in the active, open Project
+get a [local conflict check](code-worktrees.md#previewing-branches). A
+warning groups the results below the controls. It names both threads and
+shows the conflicting paths Git could confirm. **Preview branches** in a
+warning opens the same dialog with that pair and its common local base
+selected. Their order is the one checked, with no recommendation. Enter
+acceptance criteria to check the current branches. The Board forgets
+warnings on refresh, a change of selection or access, or when hidden.
+A warning expires after one minute. Refresh to check again. Silence
+provides no assurance that all branches fit together.
 
 **Preview branches** appears when the visible Code cards offer at least
 two different local branches in one Project. Choose a Project, enter its

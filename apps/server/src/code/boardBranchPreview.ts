@@ -13,7 +13,7 @@ import type { GitObservationPort } from "./gitObservationPort";
 
 type Root = Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current">;
 
-interface BoardBranchAccess {
+export interface BoardBranchAccess {
   readonly windowId: WindowId;
   readonly signal: AbortSignal;
   readonly current: () => boolean;
@@ -37,6 +37,61 @@ function refused(message: string, step?: number): Extract<CodeBranchPreview, { k
 const unavailable =
   "This selection is no longer available. Refresh the Board and select the branches again.";
 
+export function boardBranchEntry(
+  projectId: CodeThread["projectId"],
+  source: CodeBranchPreviewQuery["sources"][number],
+  thread: CodeThread | undefined,
+  access: BoardBranchAccess,
+) {
+  if (
+    !thread ||
+    thread.projectId !== projectId ||
+    thread.checkoutId !== source.checkoutId ||
+    thread.lifecycle !== "active" ||
+    thread.completedAt ||
+    thread.markedDoneAt ||
+    thread.snooze ||
+    thread.linkedCheckouts ||
+    thread.coordinator ||
+    !access.currentThread(thread)
+  )
+    return undefined;
+  const checkout = access.checkout(thread);
+  if (
+    !checkout ||
+    checkout.id !== thread.checkoutId ||
+    checkout.repositoryId !== thread.repositoryId ||
+    checkout.availability !== "available" ||
+    checkout.kind === "plain-folder" ||
+    checkout.kind === "remote-root" ||
+    checkout.head.kind !== "branch" ||
+    checkout.head.name !== source.branch
+  )
+    return undefined;
+  return { thread, checkout, branch: source.branch };
+}
+
+export function boardBranchCurrent(
+  { thread, checkout }: { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity },
+  access: BoardBranchAccess,
+) {
+  if (!access.currentThread(thread)) return false;
+  const live = access.checkout(thread);
+  return (
+    live?.id === checkout.id &&
+    live.kind === checkout.kind &&
+    live.repositoryId === checkout.repositoryId &&
+    live.availability === "available" &&
+    live.head.kind === "branch" &&
+    checkout.head.kind === "branch" &&
+    live.head.name === checkout.head.name &&
+    live.head.oid === checkout.head.oid &&
+    (live.kind !== "managed-worktree" ||
+      (checkout.kind === "managed-worktree" &&
+        live.ownershipReceiptId === checkout.ownershipReceiptId))
+  );
+}
+
 /** Board cards supply choices only. Check access to the whole set before probing any checkout. */
 export async function previewBoardBranches(
   query: CodeBranchPreviewQuery,
@@ -58,20 +113,9 @@ export async function previewBoardBranches(
     readonly branch: string;
   }> = [];
   for (const [index, source] of sources.entries()) {
-    const thread = listed.get(source.threadId);
-    if (
-      !thread ||
-      thread.projectId !== projectId ||
-      thread.checkoutId !== source.checkoutId ||
-      thread.lifecycle !== "active" ||
-      thread.completedAt ||
-      thread.markedDoneAt ||
-      thread.snooze ||
-      thread.linkedCheckouts ||
-      thread.coordinator ||
-      !access.currentThread(thread)
-    )
-      return refused(unavailable, index + 1);
+    const entry = boardBranchEntry(projectId, source, listed.get(source.threadId), access);
+    if (!entry) return refused(unavailable, index + 1);
+    const { thread } = entry;
     const first = entries[0]?.thread;
     if (
       first &&
@@ -91,19 +135,7 @@ export async function previewBoardBranches(
         index + 1,
       );
     }
-    const checkout = access.checkout(thread);
-    if (
-      !checkout ||
-      checkout.id !== thread.checkoutId ||
-      checkout.repositoryId !== thread.repositoryId ||
-      checkout.availability !== "available" ||
-      checkout.kind === "plain-folder" ||
-      checkout.kind === "remote-root" ||
-      checkout.head.kind !== "branch" ||
-      checkout.head.name !== source.branch
-    )
-      return refused(unavailable, index + 1);
-    entries.push({ thread, checkout, branch: source.branch });
+    entries.push(entry);
   }
   const first = entries[0]?.thread;
   if (!first || entries.length < 2 || entries.length > 6)
@@ -119,22 +151,7 @@ export async function previewBoardBranches(
     access.current() &&
     access.canAccessProject() &&
     roots.every((root) => root.current?.() !== false) &&
-    entries.every(({ thread, checkout }) => {
-      if (!access.currentThread(thread)) return false;
-      const live = access.checkout(thread);
-      return (
-        live?.id === checkout.id &&
-        live.kind === checkout.kind &&
-        live.repositoryId === checkout.repositoryId &&
-        live.availability === "available" &&
-        live.head.kind === "branch" &&
-        checkout.head.kind === "branch" &&
-        live.head.name === checkout.head.name &&
-        (live.kind !== "managed-worktree" ||
-          (checkout.kind === "managed-worktree" &&
-            live.ownershipReceiptId === checkout.ownershipReceiptId))
-      );
-    });
+    entries.every((entry) => boardBranchCurrent(entry, access));
   for (const { thread, checkout } of entries) {
     if (!current()) return refused(unavailable);
     const root = await access.resolve(thread, checkout);

@@ -8,7 +8,7 @@ import {
   CodeClientSnapshotRequiredError,
   type CodeClient,
 } from "@octant/client-runtime/code-client";
-import type { CodeOperationCommand } from "@octant/contracts";
+import { decodeUtcTimestamp, type CodeOperationCommand } from "@octant/contracts";
 import type {
   CodeBootstrap,
   CodeCommand,
@@ -5401,6 +5401,77 @@ describe("useCodeController", () => {
     act(() => result.current.markThreadRead(ids.thread));
 
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+  });
+
+  it("shows the accepted check wait immediately and ignores details for another generation", async () => {
+    const target = {
+      projectId: ids.project,
+      forge: "github",
+      host: "github.com",
+      repositoryOwner: "example",
+      repositoryName: "web",
+      number: 42,
+      headSha: "a".repeat(40),
+    } as const;
+    const generation = "50000000-0000-4000-8000-000000000005";
+    const snooze = {
+      at: decodeUtcTimestamp(now),
+      until: decodeUtcTimestamp("9999-12-31T23:59:59.999Z"),
+      checkWaitGeneration: generation,
+    };
+    const execute = vi
+      .fn<CodeClient["execute"]>()
+      .mockResolvedValueOnce({ kind: "thread-updated", thread: { ...thread(8), snooze } })
+      .mockResolvedValueOnce({
+        kind: "thread-updated",
+        thread: {
+          ...thread(9),
+          snooze: { at: snooze.at, until: decodeUtcTimestamp("2099-02-01T12:00:00.000Z") },
+        },
+      });
+    const client = fakeClient({
+      execute,
+      bootstrap: async () => ({
+        ...bootstrap(7),
+        threads: [
+          {
+            ...thread(7),
+            snooze: { ...snooze, checkWaitGeneration: "40000000-0000-4000-8000-000000000004" },
+          },
+        ],
+        runtime: [
+          {
+            threadId: ids.thread,
+            executing: false,
+            checkWaitSupported: true,
+            checkWait: {
+              target: { ...target, number: 1 },
+              generation: "30000000-0000-4000-8000-000000000003",
+              outcome: "waiting",
+            },
+          },
+        ],
+      }),
+    });
+    const { result } = renderHook(() => useCodeController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation[0]?.checkWait).toBeUndefined();
+    await act(async () => {
+      expect(
+        await result.current.snoozeThread(ids.thread, target, thread(7).version),
+      ).toMatchObject({ status: "ok", version: 8 });
+    });
+    expect(result.current.navigation[0]?.checkWait).toEqual({
+      generation,
+      target,
+      outcome: "waiting",
+    });
+    await act(async () => {
+      expect(
+        await result.current.snoozeThread(ids.thread, "2099-02-01T12:00:00.000Z"),
+      ).toMatchObject({ status: "ok", version: 9 });
+    });
+    expect(result.current.navigation[0]?.checkWait).toBeUndefined();
   });
 
   it("completes, reopens, snoozes, and wakes a thread with the version it last saw", async () => {

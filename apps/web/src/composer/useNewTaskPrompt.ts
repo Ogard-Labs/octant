@@ -105,6 +105,8 @@ export interface ToolsOffDraft {
 }
 
 export interface NewTaskDrafts {
+  /** The window supplies the authority for durable background starts. */
+  readonly firstSendHost?: () => Promise<string>;
   readonly readToolsOff: (scope: string) => ToolsOffDraft | undefined;
   readonly writeToolsOff: (scope: string, draft: ToolsOffDraft | undefined) => void;
   /** Drafts' + uses the active composer so it saves linked selections too. */

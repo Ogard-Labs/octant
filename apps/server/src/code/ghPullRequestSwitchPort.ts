@@ -256,6 +256,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     const labels = policies.some((rule) => rule?.requiredLabel !== undefined);
     let fields = reads.activity ? ACTIVITY_VIEW_FIELDS : VIEW_FIELDS;
     if (waitEvidence) fields += ",closedAt,mergedAt";
+    if (reads.checkSnooze) fields += reads.activity ? ",number" : ",number,statusCheckRollup";
     if (babysitting) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
     if (labels) fields += ",labels";
     const viewArguments = [
@@ -289,6 +290,25 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }
     const pullRequest = parseJson(view.stdout);
     if (!isRecord(pullRequest)) return { status: "unavailable" };
+    const pullRequestNodeId =
+      typeof pullRequest.id === "string" && /^[A-Za-z0-9+/=_-]{1,128}$/.test(pullRequest.id)
+        ? pullRequest.id
+        : undefined;
+    // A snooze can also end on the link, state or head, even without a rollup.
+    const observedRepository = (row: Record<string, unknown>) => {
+      if (typeof row.url !== "string") return;
+      if (
+        reads.checkSnooze &&
+        (row.number !== request.number ||
+          row.url.toLowerCase() !==
+            `https://${host}/${repository}/pull/${request.number}`.toLowerCase())
+      )
+        return;
+      return repositoryFromPullRequestUrl(row.url, host);
+    };
+    const baseRepository = observedRepository(pullRequest);
+    if (reads.checkSnooze && (!pullRequestNodeId || !baseRepository))
+      return { status: "unavailable" };
     const state = normalizeState(pullRequest.state);
     const headSha = typeof pullRequest.headRefOid === "string" ? pullRequest.headRefOid : "";
     if (state === undefined || headSha === "") return { status: "unavailable" };
@@ -347,14 +367,6 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       parseTimestampMs(terminalTime) !== undefined
         ? terminalTime
         : undefined;
-    const pullRequestNodeId =
-      typeof pullRequest.id === "string" && /^[A-Za-z0-9+/=_-]{1,128}$/.test(pullRequest.id)
-        ? pullRequest.id
-        : undefined;
-    const baseRepository =
-      typeof pullRequest.url === "string"
-        ? repositoryFromPullRequestUrl(pullRequest.url, host)
-        : undefined;
     const base = {
       status: "observed" as const,
       state,
@@ -368,13 +380,16 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ...(activity === undefined ? {} : { activity }),
       ...(evidence === undefined ? {} : { evidence }),
     };
-    const snapshot = { ...base, waitingOn: [], failures: [] };
+    const snapshot = (row: Record<string, unknown>) => {
+      const checkSnooze = reads.checkSnooze && checkSnoozeRollup(row.statusCheckRollup);
+      return { ...base, ...(checkSnooze && { checkSnooze }), waitingOn: [], failures: [] };
+    };
     const unavailable = (keepWaitSnapshot = waitEvidence): ForgePullRequestSwitchObservation => ({
       status: "unavailable",
-      ...(keepWaitSnapshot ? { waitSnapshot: snapshot } : {}),
+      ...(keepWaitSnapshot ? { waitSnapshot: snapshot(pullRequest) } : {}),
     });
     if (switchActivityUnavailable) return unavailable();
-    if (state !== "open" || !reads.failures) return snapshot;
+    if (state !== "open" || !reads.failures) return snapshot(pullRequest);
 
     // A policy selects a view of the same head. Read each scope once, and
     // keep the ordinary discussion separate from trusted babysitter feedback.
@@ -511,7 +526,6 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       if (reviewsPending || threads.length > 0) waitingOn.push("reviews");
       if (conflicting) waitingOn.push("conflicts");
       return {
-        ...base,
         waitingOn,
         failures: failures.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES),
         ...(babysitBlockerDetail && !babysitReady ? { babysitBlockerDetail } : {}),
@@ -527,6 +541,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       if (extra === undefined) return unavailable();
       additionalBabysit.push(extra);
     }
+    let verifiedView = pullRequest;
     if (babysitting) {
       // Checks and discussions were read separately. A push during that work
       // invalidates both a repair prompt and a ready notification.
@@ -534,6 +549,8 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       const finalView = latest?.exitCode === 0 ? parseJson(latest.stdout) : undefined;
       if (
         !isRecord(finalView) ||
+        (reads.checkSnooze &&
+          (!observedRepository(finalView) || finalView.id !== pullRequestNodeId)) ||
         finalView.headRefOid !== headSha ||
         finalView.baseRefName !== pullRequest.baseRefName ||
         finalView.state !== pullRequest.state ||
@@ -545,8 +562,17 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ) {
         return unavailable(false);
       }
+      // A rerun may have replaced the first rollup without changing the head.
+      verifiedView = finalView;
     }
-    return additionalBabysit.length === 0 ? first : { ...first, additionalBabysit };
+    const verified = snapshot(verifiedView);
+    return {
+      ...verified,
+      ...first,
+      ...(additionalBabysit.length > 0 && {
+        additionalBabysit: additionalBabysit.map((extra) => ({ ...verified, ...extra })),
+      }),
+    };
   }
 
   /** Only forge identity and merge facts cross into a scheduled continuation. */
@@ -1983,6 +2009,37 @@ function historyWindow(
     ids.add(node.id);
   }
   return { ids: [...ids], totalCount };
+}
+
+/** The list and watch tolerate missing rows. A snooze needs affirmative evidence.
+ * At the page bound gh cannot prove another pending check was not omitted. */
+function checkSnoozeRollup(rollup: unknown): "pending" | "passed" | "failed" | undefined {
+  if (!Array.isArray(rollup) || rollup.length === 0) return;
+  let failed = false;
+  let passed = false;
+  let incomplete = rollup.length >= 100;
+  for (const row of rollup) {
+    if (!isRecord(row)) {
+      incomplete = true;
+      continue;
+    }
+    if (row.__typename === "StatusContext" || typeof row.context === "string") {
+      if (row.state === "PENDING" || row.state === "EXPECTED") return "pending";
+      if (row.state === "SUCCESS") passed = true;
+      else if (row.state === "FAILURE" || row.state === "ERROR") failed = true;
+      else incomplete = true;
+      continue;
+    }
+    const conclusion =
+      typeof row.conclusion === "string" ? row.conclusion.toUpperCase() : undefined;
+    const result = classifyCheckRun(row.status, conclusion);
+    if (result === "pending") return "pending";
+    if (result === undefined || conclusion === "STALE" || conclusion === "CANCELLED")
+      incomplete = true;
+    else if (result === "failing") failed = true;
+    else if (conclusion === "SUCCESS") passed = true;
+  }
+  return incomplete ? undefined : failed ? "failed" : passed ? "passed" : undefined;
 }
 
 function pullRequestActivity(

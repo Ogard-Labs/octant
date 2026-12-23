@@ -339,6 +339,17 @@ export class ProjectService implements ProjectServiceApi {
     return () => this.#archiveListeners.delete(listener);
   }
 
+  /** Read one live binding without bootstrapping the catalog or observing any repositories. */
+  async validatedCodeRoot(projectId: ProjectId, signal: AbortSignal): Promise<string | undefined> {
+    if (signal.aborted) return undefined;
+    this.#assertReady();
+    const project = this.#persistence.readProject(projectId);
+    if (project?.type !== "code" || project.lifecycle !== "active") return undefined;
+    const root = project.binding.canonicalRoot;
+    const binding = await this.#roots.validate("code", root, signal).catch(() => undefined);
+    return !signal.aborted && binding?.canonicalRoot === root ? root : undefined;
+  }
+
   async bootstrap(_authenticatedWindowId: WindowId): Promise<ProjectBootstrap> {
     this.#assertReady();
     const nowMs = this.#now();
