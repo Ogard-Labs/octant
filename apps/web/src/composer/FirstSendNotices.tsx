@@ -90,7 +90,7 @@ function FirstSendNotice({
       const confirmed = await checkFirstSend(receipt, latest.current);
       setOutcome(confirmed);
       if (confirmed.kind !== outcome.kind || confirmed.kind === "unknown") return;
-      if (confirmed.kind === "unstarted") {
+      if (confirmed.kind === "unstarted" || confirmed.kind === "saved-only") {
         await restoreFirstSend(receipt, undefined, () => true);
         return;
       }
@@ -129,7 +129,9 @@ function FirstSendNotice({
               ? `Your first message reached “${outcome.title}”.`
               : outcome.kind === "unstarted"
                 ? "The message wasn’t sent. Restore it to Saved drafts."
-                : `The first message wasn’t sent. Restore it in “${outcome.title}”.`)
+                : outcome.kind === "saved-only"
+                  ? `“${outcome.title}” uses a different account. The message wasn’t sent. Restore it to Saved drafts.`
+                  : `The first message wasn’t sent. Restore it in “${outcome.title}”.`)
         }
         tone={accepted ? "success" : "warning"}
         action={[

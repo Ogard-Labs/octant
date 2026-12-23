@@ -10,13 +10,13 @@ import {
   type ComposerDraftRecovery,
 } from "./composerStashStore";
 import type { FirstSendIdentity, FirstSendReceipt } from "./firstSend";
+import { canRecoverFirstSend, holdFirstSend } from "./firstSendLock";
 import { newThreadDraftScope, type NewTaskDrafts } from "./useNewTaskPrompt";
 
 export class FirstSendPaused extends Error {}
 export const FIRST_SEND_STORAGE_ERROR =
   "Send paused to avoid a duplicate message. This device couldn’t save recovery details. Check local storage and try again.";
 const MAX_PENDING = 16;
-const active = new Set<string>();
 const claims = new WeakMap<NewTaskDrafts, Map<string, number>>();
 
 // The local alias and loopback port are not stable across launches. This is
@@ -25,12 +25,15 @@ export async function firstSendHost(client: TodoListHostClient): Promise<string>
   return (await client.readListHost()).thisHostId;
 }
 
-export function pendingFirstSends(): Promise<ReadonlyArray<FirstSendReceipt>> {
-  return withFirstSendDrafts(async (records) =>
-    (await records.pending()).flatMap(({ firstSend }) =>
-      firstSend === undefined || active.has(firstSend.threadId) ? [] : [firstSend],
-    ),
+export async function pendingFirstSends(): Promise<ReadonlyArray<FirstSendReceipt>> {
+  const pending = await withFirstSendDrafts(async (records) =>
+    (await records.pending()).flatMap(({ firstSend }) => (firstSend ? [firstSend] : [])),
   );
+  // Web Locks run outside the IndexedDB transaction, which can settle between tasks.
+  const available = await Promise.all(
+    pending.map(({ threadId }) => canRecoverFirstSend(threadId).catch(() => false)),
+  );
+  return pending.filter((_, index) => available[index]);
 }
 
 export interface FirstSendSource {
@@ -118,13 +121,15 @@ export async function beginFirstSend(input: {
       throw new FirstSendPaused("This draft is already sending.");
     claimed.set(scope, generation);
   }
+  let unlock: (() => void) | undefined;
   const release = () => {
-    active.delete(threadId);
+    unlock?.();
     if (!source.background && claimed.get(scope) === generation) claimed.delete(scope);
   };
-  active.add(threadId);
   let receipt: FirstSendReceipt;
   try {
+    unlock = await holdFirstSend(threadId);
+    if (!unlock) throw new FirstSendPaused("This draft is already sending.");
     receipt = await withFirstSendDrafts(async (records) => {
       const pending = await records.pending();
       if (pending.length >= MAX_PENDING)
@@ -229,7 +234,7 @@ export async function beginFirstSend(input: {
       if (receipt.phase === "sending") await advance("refused");
     },
     accept: async () => {
-      await discardFirstSend(receipt);
+      await removeFirstSend(receipt);
       resolved = true;
     },
     finish: () => {
@@ -241,6 +246,10 @@ export async function beginFirstSend(input: {
 export type FirstSendAttempt = Awaited<ReturnType<typeof beginFirstSend>>;
 
 export async function discardFirstSend(receipt: FirstSendReceipt) {
+  if (await canRecoverFirstSend(receipt.threadId)) await removeFirstSend(receipt);
+}
+
+async function removeFirstSend(receipt: FirstSendReceipt) {
   await withFirstSendDrafts(async (records) => {
     if (owns(await records.read(key(receipt)), receipt)) records.remove(key(receipt));
   });
@@ -267,11 +276,16 @@ export async function restoreFirstSend(
   destination: ComposerStashLocation | undefined,
   empty: () => boolean,
 ) {
+  if (!(await canRecoverFirstSend(receipt.threadId))) return false;
   const moved = await withFirstSendDrafts(async (records) => {
     const record = await records.read(key(receipt));
     if (!owns(record, receipt) || receipt.phase === "sending") return false;
     if (destination === undefined) {
-      if (receipt.phase !== "preparing") return false;
+      if (
+        receipt.phase !== "preparing" &&
+        !(receipt.mode === "chat" && receipt.phase === "created")
+      )
+        return false;
       records.save({
         id: crypto.randomUUID(),
         source: {

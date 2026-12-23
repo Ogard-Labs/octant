@@ -41,6 +41,7 @@ export interface FirstSendClients {
 export type FirstSendOutcome =
   | { readonly kind: "unknown" }
   | { readonly kind: "unstarted" }
+  | { readonly kind: "saved-only"; readonly title: string }
   | {
       readonly kind: "accepted" | "unsent";
       readonly title: string;
@@ -89,8 +90,13 @@ export async function checkFirstSend(
       if (
         receipt.providerInstanceId !== undefined &&
         thread.providerInstanceId !== receipt.providerInstanceId
-      )
+      ) {
+        // Chat creates under the default account before applying a selection.
+        // If that step stopped, the original private draft is still unsent.
+        if (mode === "chat" && phase === "created")
+          return { kind: "saved-only", title: thread.title };
         return unknown;
+      }
       return { kind: phase === "sending" ? "accepted" : "unsent", title: thread.title, location };
     };
     switch (receipt.mode) {

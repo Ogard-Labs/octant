@@ -61,6 +61,52 @@ function fixture() {
   } as const;
 }
 describe("private first-send recovery", () => {
+  it.each(["native", "missing"])(
+    "keeps a live start out of recovery with %s Web Locks",
+    async (support) => {
+      if (support === "missing") vi.stubGlobal("navigator", {});
+      try {
+        const { input } = fixture();
+        const attempt = await beginFirstSend(input);
+        await attempt.created(threadId, checkoutId);
+        const record = [...disk.values()][0];
+        if (!record?.firstSend) throw new Error("missing receipt");
+        expect(await pendingFirstSends()).toEqual([]);
+        expect(await restoreFirstSend(record.firstSend, destination, () => true)).toBe(false);
+        await discardFirstSend(record.firstSend);
+        await attempt.dispatch();
+        attempt.finish();
+        expect(await pendingFirstSends()).toMatchObject([{ phase: "sending", threadId }]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it("retains an old uncertain send through a lock failure and pauses before moving another draft", async () => {
+    const { input } = fixture();
+    const attempt = await beginFirstSend(input);
+    await attempt.created(threadId, checkoutId);
+    await attempt.dispatch();
+    attempt.finish();
+    const record = [...disk.values()][0];
+    if (!record?.firstSend) throw new Error("missing receipt");
+    disk.set(composerStashRecoveryKey(record.location), { ...record, updatedAt: 1 });
+    const next = fixture();
+    vi.stubGlobal("navigator", {
+      locks: { request: vi.fn().mockRejectedValue(new Error("blocked")) },
+    });
+    try {
+      expect(await pendingFirstSends()).toEqual([]);
+      await expect(discardFirstSend(record.firstSend)).rejects.toThrow("blocked");
+      await expect(
+        beginFirstSend({ ...next.input, threadId: crypto.randomUUID() }),
+      ).rejects.toThrow("blocked");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await pendingFirstSends()).toEqual([record.firstSend]);
+    expect(disk.get(composerStashRecoveryKey(origin))?.revision).toBe(next.revision);
+  });
   it("moves the submitted revision before creation, retains its files until restore, and never restores twice", async () => {
     const { revision, input } = fixture();
     const attempt = await beginFirstSend(input);

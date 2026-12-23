@@ -415,8 +415,10 @@ never sends a message automatically.
 - **Open thread** takes you to the exact accepted message's thread.
 - **Restore draft** is available after a definite refusal or a stop before
   dispatch. Reuse the same thread and worktree, even if the thread is empty.
-  If creation never began or was refused, restore to Saved drafts. Keep
-  newer edits and attachments intact.
+  If creation never began or was refused, restore to Saved drafts. If a
+  Chat thread was created but switching to the selected account stopped
+  before dispatch, name that thread and restore only to Saved drafts.
+  Keep newer edits and attachments intact.
 - **Check again** repeats the read when delivery is uncertain or the host
   is unavailable. Dismissing the notice leaves the draft on this device.
   **Discard** asks before removing the draft and cannot cancel a turn.

@@ -410,8 +410,9 @@
   including threads purged while the client was closed. The client reads
   the owning host's tombstones through its existing retention permissions,
   which a device paired at Full has. Archiving a thread or Project keeps
-  its saved drafts. Recovery waits for host acceptance before clearing a
-  submitted draft.
+  its saved drafts. Desktop and web drafts have no age-based expiry. Their
+  timestamps order the list. Recovery waits for host acceptance before
+  clearing a submitted draft.
 
 - **Interrupted first messages.** Ordinary New thread and Project starts in
   Chat, Work and Code move the submitted revision into private draft recovery
@@ -425,6 +426,10 @@
   saved, pause before dispatch, even with Strict off. Losing the only way
   to check an uncertain start could cause a duplicate provider run or
   worktree. Never evict another unresolved draft to make room.
+
+  Where Web Locks are available, a window holds a lock for each live start.
+  Other windows wait to offer recovery until the attempt finishes or the
+  renderer closes or reloads. A failed lock check leaves the receipt intact.
 
   Record the transition to sending after staging attachments and evidence,
   before requesting a turn. On relaunch or reconnect, check the original

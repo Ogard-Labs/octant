@@ -3191,6 +3191,7 @@ export function useCodeController(options: CodeControllerOptions) {
       command: CodeCommand,
       signal?: AbortSignal,
       onWorktreeProgress?: (progress: CodeWorktreeCreationProgress) => void,
+      onDefiniteRefusal?: () => void,
     ): Promise<CodeCommandResult | undefined> => {
       // Branch-name reads and Settings › Worktrees helpers handle their own
       // fallback or inline message, so none of them shows a global failure
@@ -3229,6 +3230,10 @@ export function useCodeController(options: CodeControllerOptions) {
         if (quietCommand) return undefined;
         const failure = codeFailure(error);
         lastExecuteError.current = failure;
+        // Capture this command's refusal before a conflict reload or another
+        // command changes lastExecuteError. A lost connection is ambiguous.
+        if (["invalid", "unsupported", "stale", "conflict"].includes(failure.category))
+          onDefiniteRefusal?.();
         if (failure.category === "stale" || failure.category === "conflict") {
           const loaded = await loadBootstrap("conflict");
           const currentThreadId = activeThreadId.current;

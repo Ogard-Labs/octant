@@ -11532,8 +11532,11 @@ function LaunchedShell(
           setWorktreeLaunches,
         );
       }
+      let creationRefused = false;
       if (plannerReview === undefined)
-        created = await codeController.execute(command, undefined, worktreeLaunch?.update);
+        created = await codeController.execute(command, undefined, worktreeLaunch?.update, () => {
+          creationRefused = true;
+        });
       else {
         if (
           command.kind !== "create-code-thread" &&
@@ -11564,14 +11567,7 @@ function LaunchedShell(
         void codeController.refreshNavigation();
       }
       if (created?.kind !== "managed-thread-created" && created?.kind !== "thread-created") {
-        if (attempt) {
-          if (
-            ["invalid", "unsupported", "stale"].includes(
-              codeController.lastExecuteError.current?.category ?? "",
-            )
-          )
-            await attempt.notCreated();
-        }
+        if (attempt && creationRefused) await attempt.notCreated();
         showDraftError(
           codeController.lastExecuteError.current?.message ?? "The thread could not be created.",
         );
@@ -12101,18 +12097,21 @@ function LaunchedShell(
           createdAt: timestamp,
           updatedAt: timestamp,
         });
-        const created = await codeController.execute({
-          kind: "create-code-thread",
-          thread,
-          ...(terminalSession === undefined ? {} : { terminalSession }),
-        });
+        let creationRefused = false;
+        const created = await codeController.execute(
+          {
+            kind: "create-code-thread",
+            thread,
+            ...(terminalSession === undefined ? {} : { terminalSession }),
+          },
+          undefined,
+          undefined,
+          () => {
+            creationRefused = true;
+          },
+        );
         if (created?.kind !== "thread-created") {
-          if (
-            ["invalid", "unsupported", "stale"].includes(
-              codeController.lastExecuteError.current?.category ?? "",
-            )
-          )
-            await attempt.notCreated();
+          if (creationRefused) await attempt.notCreated();
           setDraftError("The thread could not be created.");
           return true;
         }
@@ -12371,7 +12370,7 @@ function LaunchedShell(
         attempt &&
         !createdThreadId &&
         error instanceof WorkThreadClientFailure &&
-        error.status === 400
+        (error.status === 400 || error.status === 409)
       )
         await attempt.notCreated();
       showDraftError(
