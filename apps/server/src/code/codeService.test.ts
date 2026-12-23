@@ -202,6 +202,12 @@ const checkout = decodeCodeCheckoutIdentity({
   observedAt: now,
 });
 
+const expectedCheckoutChip = {
+  checkoutKind: "existing-worktree",
+  label: "feature/phase-7",
+  headOid: "c".repeat(40),
+};
+
 const rememberedFullAccessProject = {
   id: ids.project,
   type: "code",
@@ -232,10 +238,7 @@ const approvalGatedProject = {
 
 describe("codeNavigationCheckoutChip", () => {
   it("names the branch for both existing and managed worktrees", () => {
-    expect(codeNavigationCheckoutChip(checkout)).toEqual({
-      checkoutKind: "existing-worktree",
-      label: "feature/phase-7",
-    });
+    expect(codeNavigationCheckoutChip(checkout)).toEqual(expectedCheckoutChip);
     expect(
       codeNavigationCheckoutChip(
         decodeCodeCheckoutIdentity({
@@ -248,7 +251,7 @@ describe("codeNavigationCheckoutChip", () => {
           observedAt: now,
         }),
       ),
-    ).toEqual({ checkoutKind: "managed-worktree", label: "feature/x" });
+    ).toEqual({ checkoutKind: "managed-worktree", label: "feature/x", headOid: "c".repeat(40) });
     expect(
       codeNavigationCheckoutChip(
         decodeCodeCheckoutIdentity({
@@ -261,7 +264,11 @@ describe("codeNavigationCheckoutChip", () => {
           observedAt: now,
         }),
       ),
-    ).toEqual({ checkoutKind: "managed-worktree", label: "Detached HEAD" });
+    ).toEqual({
+      checkoutKind: "managed-worktree",
+      label: "Detached HEAD",
+      headOid: "c".repeat(40),
+    });
   });
 });
 
@@ -344,12 +351,12 @@ describe("CodeService reads", () => {
         {
           threadId: allowed.id,
           executing: false,
-          checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+          checkoutChip: expectedCheckoutChip,
         },
         {
           threadId: otherProject.id,
           executing: false,
-          checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+          checkoutChip: expectedCheckoutChip,
         },
       ],
     });
@@ -616,17 +623,34 @@ describe("CodeService reads", () => {
         {
           threadId: allowed.id,
           executing: false,
-          checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+          checkoutChip: expectedCheckoutChip,
         },
         {
           threadId: hidden.id,
           executing: false,
-          checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+          checkoutChip: expectedCheckoutChip,
         },
       ],
     });
     expect(fixture.checkouts.observe).not.toHaveBeenCalled();
     expect(fixture.roots.resolve).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("reports a persisted commit on the same branch without observing the checkout", async () => {
+    const fixture = serviceFixture();
+    const latest = async () =>
+      (await fixture.service.navigation(ids.window)).runtime[0]?.checkoutChip;
+    expect(await latest()).toEqual(expectedCheckoutChip);
+    const headOid = "f".repeat(40);
+    fixture.persistence.readCodeCheckout.mockReturnValue(
+      decodeCodeCheckoutIdentity({
+        ...checkout,
+        head: { kind: "branch", name: expectedCheckoutChip.label, oid: headOid },
+      }),
+    );
+    expect(await latest()).toEqual({ ...expectedCheckoutChip, headOid });
+    expect(fixture.checkouts.observe).not.toHaveBeenCalled();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
@@ -791,7 +815,7 @@ describe("CodeService reads", () => {
       {
         threadId: linked.id,
         executing: false,
-        checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+        checkoutChip: expectedCheckoutChip,
         pullRequestSummaries: {
           items: [
             {
@@ -836,7 +860,7 @@ describe("CodeService reads", () => {
       {
         threadId: quiet.id,
         executing: false,
-        checkoutChip: { checkoutKind: "existing-worktree", label: "feature/phase-7" },
+        checkoutChip: expectedCheckoutChip,
       },
     ]);
   });

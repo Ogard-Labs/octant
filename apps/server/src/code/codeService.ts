@@ -566,7 +566,11 @@ export function codeNavigationCheckoutChip(
     return undefined;
   }
   const label = checkout.head.kind === "branch" ? checkout.head.name : "Detached HEAD";
-  return { checkoutKind: checkout.kind, label };
+  return {
+    checkoutKind: checkout.kind,
+    label,
+    ...(checkout.head.kind === "none" ? {} : { headOid: checkout.head.oid }),
+  };
 }
 
 /** The broader of two postures, by the authority each one carries. */

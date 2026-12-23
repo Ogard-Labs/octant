@@ -29,6 +29,7 @@ export interface ConflictScope {
         | "id"
         | "projectId"
         | "checkoutId"
+        | "linkedCheckouts"
         | "version"
         | "lifecycle"
         | "snooze"
@@ -51,6 +52,23 @@ export function boardBranchActivity(scope?: ConflictScope) {
   const { navigation, threads, checkouts } = scope.current;
   const listed = new Map(threads.map((thread) => [thread.id, thread]));
   const byCheckout = new Map(checkouts.map((checkout) => [checkout.id, checkout]));
+  // Match the host's idle check before filtering to cards. A sibling or a
+  // coordinator with no visible branch can occupy a primary or linked checkout.
+  const busy = new Set<Choice["checkoutId"]>();
+  for (const row of navigation) {
+    if (row.projectId !== scope.projectId) continue;
+    if (
+      !row.executing &&
+      !row.awaitingInput &&
+      !row.runningSubagentCount &&
+      !row.runningTerminalCount
+    )
+      continue;
+    const thread = listed.get(row.threadId);
+    if (!thread || thread.projectId !== scope.projectId) continue;
+    busy.add(thread.checkoutId);
+    for (const linked of thread.linkedCheckouts ?? []) busy.add(linked.checkoutId);
+  }
   const activity = new Map<
     Choice["threadId"],
     {
@@ -79,13 +97,10 @@ export function boardBranchActivity(scope?: ConflictScope) {
       branch,
       // Keep both observations in the invalidation key. Either may change
       // first, and neither can replace the Board's own pinned source.
-      checkoutRevision: JSON.stringify([checkout?.kind, checkout?.head, row.checkoutChip]),
+      checkoutRevision: JSON.stringify([checkout?.kind, checkout?.head, row.checkoutChip?.headOid]),
       version: thread.version,
       idle:
-        !row.executing &&
-        !row.awaitingInput &&
-        !row.runningSubagentCount &&
-        !row.runningTerminalCount &&
+        !busy.has(thread.checkoutId) &&
         !thread.completedAt &&
         !thread.markedDoneAt &&
         !thread.snooze,

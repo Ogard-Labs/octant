@@ -2598,6 +2598,9 @@ export const CodeNavigationRuntime = Schema.Struct({
     Schema.Struct({
       checkoutKind: Schema.Literals(["existing-worktree", "managed-worktree"]),
       label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
+      /** Persisted HEAD, so a new commit invalidates a preview even on the
+       * same branch. Absent on older hosts or when the checkout has no HEAD. */
+      headOid: Schema.optional(GitObjectId),
     }),
   ),
   pullRequestSummaries: Schema.optional(ThreadBoardPullRequestSummaries),

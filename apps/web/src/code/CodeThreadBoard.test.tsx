@@ -1,4 +1,5 @@
 import { decodeAggregateVersion } from "@octant/contracts";
+import { decodeCodeRepositoryId } from "@octant/contracts/code";
 import type {
   CodeBoardCard,
   CodeBoardQuery,
@@ -26,6 +27,7 @@ import {
   codeDecisionRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
+import type { ConflictScope } from "./BoardBranchConflicts";
 import { CodeThreadBoard } from "./CodeThreadBoard";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -248,6 +250,7 @@ describe("CodeThreadBoard", () => {
     change: {
       readonly busy?: boolean;
       readonly oid?: string;
+      readonly navigationOid?: string;
       readonly branch?: string;
       readonly checkoutId?: CodeBoardCard["checkoutId"];
     } = {},
@@ -260,6 +263,7 @@ describe("CodeThreadBoard", () => {
         checkoutChip: {
           checkoutKind: "existing-worktree" as const,
           label: index === 0 ? "one" : (change.branch ?? "two"),
+          headOid: index === 1 && change.navigationOid ? change.navigationOid : "0".repeat(40),
         },
       })),
       threads: rows.map((row, index) => ({
@@ -333,6 +337,76 @@ describe("CodeThreadBoard", () => {
     expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
   });
 
+  it.each(["shared", "linked"])(
+    "retires a warning when a thread outside the Board starts using a %s checkout",
+    async (kind) => {
+      const first = branchCard("one", 1);
+      const second = branchCard("two", 2);
+      const rows = [first, second];
+      const sibling = branchCard("coordinator", 3);
+      const loadBoard = vi.fn(async () => view(rows));
+      const previewBranches = vi.fn();
+      const read = vi.fn(
+        async (
+          _query: CodeBranchConflictQuery,
+          _signal: AbortSignal,
+        ): Promise<CodeBranchConflicts> => [
+          { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+        ],
+      );
+      const current = activity(rows);
+      const board = (busy: boolean) => {
+        const snapshot: ConflictScope["current"] = {
+          ...current,
+          // The coordinator isn't a card and has no checkout chip of its own.
+          navigation: [
+            ...current.navigation,
+            { projectId: projectA, threadId: sibling.threadId, runningTerminalCount: busy ? 1 : 0 },
+          ],
+          threads: [
+            ...current.threads,
+            {
+              id: sibling.threadId,
+              projectId: projectA,
+              checkoutId: kind === "shared" ? second.checkoutId : sibling.checkoutId,
+              lifecycle: "active",
+              version: decodeAggregateVersion(1),
+              ...(kind === "linked"
+                ? {
+                    linkedCheckouts: [
+                      {
+                        checkoutId: second.checkoutId,
+                        repositoryId: decodeCodeRepositoryId(`repo_${"d".repeat(64)}`),
+                        label: "secondary",
+                      },
+                    ],
+                  }
+                : {}),
+            },
+          ],
+        };
+        return (
+          <CodeThreadBoard
+            projects={projects}
+            loadBoard={loadBoard}
+            previewBranches={previewBranches}
+            conflicts={{ projectId: projectA, revision: "one", read, current: snapshot }}
+          />
+        );
+      };
+      const { rerender } = render(board(false));
+      const warning = { name: "Branch conflicts" };
+      await screen.findByRole("status", warning);
+      rerender(board(true));
+      expect(screen.queryByRole("status", warning)).toBeNull();
+      expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+      rerender(board(false));
+      await screen.findByRole("status", warning);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(loadBoard).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("forgets warning evidence when only the head, branch or checkout changes", async () => {
     const first = branchCard("one", 1);
     const second = branchCard("two", 2);
@@ -358,9 +432,15 @@ describe("CodeThreadBoard", () => {
     const { rerender } = render(board(activity(rows)));
     const warning = { name: "Branch conflicts" };
     await screen.findByRole("status", warning);
-    rerender(board(activity(rows, { oid: "b".repeat(40) })));
+    // Another window persisted a new commit. Navigation sees it before bootstrap.
+    const navigationOid = "b".repeat(40);
+    rerender(board(activity(rows, { navigationOid })));
     expect(screen.queryByRole("status", warning)).toBeNull();
     expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+    await screen.findByRole("status", warning);
+    rerender(board(activity(rows, { navigationOid, oid: "c".repeat(40) })));
+    expect(screen.queryByRole("status", warning)).toBeNull();
+    expect(read.mock.calls[1]?.[1].aborted).toBe(true);
     await screen.findByRole("status", warning);
     rerender(board(activity(rows, { branch: "elsewhere" })));
     expect(screen.queryByRole("status", warning)).toBeNull();

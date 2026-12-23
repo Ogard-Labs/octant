@@ -40,6 +40,7 @@ import {
 import type {
   CodeBootstrap,
   CodeNavigation,
+  CodeNavigationRuntime,
   CodeCheckWait,
   CodeCheckTarget,
   CodeCommand,
@@ -2878,10 +2879,7 @@ export function useCodeController(options: CodeControllerOptions) {
       {
         readonly executing: boolean;
         readonly awaitingKind?: "approval" | "user-input";
-        readonly checkoutChip?: {
-          readonly checkoutKind: "existing-worktree" | "managed-worktree";
-          readonly label: string;
-        };
+        readonly checkoutChip?: NonNullable<CodeNavigationRuntime["checkoutChip"]>;
         readonly checkWaitSupported?: true;
         readonly checkWait?: CodeCheckWait;
         readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
