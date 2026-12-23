@@ -413,6 +413,32 @@
   its saved drafts. Recovery waits for host acceptance before clearing a
   submitted draft.
 
+- **Interrupted first messages.** Ordinary New thread and Project starts in
+  Chat, Work and Code move the submitted revision into private draft recovery
+  before creating a thread, scratch folder or managed worktree. The receipt
+  contains only the revision, computer, mode, provider account when known,
+  Project or scratch destination, requested thread, Work binding or Code
+  checkout when known, dispatch phase and exact submission identifiers.
+  Prompt and files stay in the existing client draft store. The receipt
+  adds no journal event, sync, diagnostics, permissions or retention period.
+  At most 16 unresolved starts share the profile. If the record cannot be
+  saved, pause before dispatch, even with Strict off. Losing the only way
+  to check an uncertain start could cause a duplicate provider run or
+  worktree. Never evict another unresolved draft to make room.
+
+  Record the transition to sending after staging attachments and evidence,
+  before requesting a turn. On relaunch or reconnect, check the original
+  authorized computer and thread. Match Chat by submission ID, Work by
+  request and turn IDs through `lookupFirstTurn`, and Code by operation ID
+  through an anchored `conversationWindow`. A missing Work request can
+  still be in flight, and a missing Code anchor can follow a rewind.
+  A failed read, changed authority or incomplete history cannot prove
+  non-delivery. Never infer acceptance from text, title or timing.
+  [Recovery actions](start-screen.md#interrupted-first-messages) consume
+  only the submitted revision. Acceptance, explicit discard, deletion and
+  purge remove its recovery. Older drafts and Tools off keep their existing
+  handling.
+
 - **Accepted message queue.** Chat, Work, and Code share a host-owned ordered
   queue for messages the user submits while a turn runs. A successful enqueue
   acknowledges durable storage; the renderer then relinquishes the submitted

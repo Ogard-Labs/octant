@@ -3242,9 +3242,15 @@ export function useCodeController(options: CodeControllerOptions) {
     [activateThread, clearFailure, client, failCommand, loadBootstrap],
   );
 
+  interface FirstSendOperation {
+    readonly operationId: CodeOperationId;
+    readonly dispatch: () => Promise<void>;
+    readonly refused: () => Promise<void>;
+  }
   const beginProviderTurn = useCallback(
     async (input: {
       readonly contextInputPolicy?: ConversationInputPolicy;
+      readonly firstSend?: FirstSendOperation;
       readonly threadId: CodeThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly prompt: string;
@@ -3282,8 +3288,12 @@ export function useCodeController(options: CodeControllerOptions) {
       if (input.signal?.aborted === true) {
         throw new DOMException("Provider turn was interrupted.", "AbortError");
       }
-      const operationId = decodeCodeOperationId(globalThis.crypto.randomUUID());
+      const operationId =
+        input.firstSend?.operationId ?? decodeCodeOperationId(globalThis.crypto.randomUUID());
       const sessionId = decodeProviderSessionId(globalThis.crypto.randomUUID());
+      // Evidence is only staging. Persist the uncertain phase at the last
+      // boundary before the host can actually admit a provider turn.
+      await input.firstSend?.dispatch();
       const started = await client.executeOperation({
         kind: "start-provider-turn",
         ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
@@ -3333,6 +3343,7 @@ export function useCodeController(options: CodeControllerOptions) {
 
   const startThreadTurn = useCallback(
     async (input: {
+      readonly firstSend?: FirstSendOperation;
       readonly threadId: CodeThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly prompt: string;
@@ -3356,11 +3367,13 @@ export function useCodeController(options: CodeControllerOptions) {
       setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const failFirstTurn = (message: string) => {
-        firstTurnFailures.current.set(String(input.threadId), { prompt, message });
         lastStartRefusal.current = message;
         activeTurnOperations.current.delete(String(input.threadId));
         setTurnStatus("failed");
         setTurnError(message);
+        // An unresolved first send stays private until its outcome is known.
+        if (input.firstSend) return;
+        firstTurnFailures.current.set(String(input.threadId), { prompt, message });
         // Activation is what usually restores this prompt, but a first turn can
         // fail on a thread that is already open — the New Code composer opens
         // the thread before starting — so put it back now or the composer stays
@@ -3378,6 +3391,17 @@ export function useCodeController(options: CodeControllerOptions) {
           ...input,
           prompt,
         });
+        if (input.firstSend) {
+          if (started.operationId !== operationId) {
+            failFirstTurn("The computer returned a different operation.");
+            return false;
+          }
+          if (
+            (started.kind === "operation-failed" || started.kind === "provider-turn-state") &&
+            started.admission === "refused"
+          )
+            await input.firstSend.refused();
+        }
         if (started.kind === "operation-failed") {
           failFirstTurn(started.failure.message);
           if (started.failure.usageLimit !== undefined) {

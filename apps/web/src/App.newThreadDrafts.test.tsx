@@ -1,3 +1,4 @@
+import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChatClientFailure } from "@octant/client-runtime/chat-client";
@@ -27,6 +28,7 @@ import {
   backFromLaunchHome,
   bootstrap,
   chatShellBootstrap,
+  createdChatThreadId,
   chats,
   client,
   codeDraftShellBootstrap,
@@ -79,6 +81,7 @@ const disk = {
 // Parallel lazy imports could bypass a module mock and try to open IndexedDB
 // in jsdom, leaving the sent text in the test store. Spy on the exports
 // shared by the sidebar, composer and all three cleanup calls.
+useFirstSendDisk(createdChatThreadId, workThreadId, disk.recovered, disk.saved);
 beforeAll(() => {
   const changed = <Value,>(value: Value): Value => {
     for (const listener of disk.listeners) listener();
@@ -206,6 +209,7 @@ beforeAll(() => {
     removePurgedThreads: async () => undefined,
   };
   vi.spyOn(stashStorage, "createComposerStashStore").mockReturnValue(store);
+  vi.spyOn(stashStorage, "notifyDraftChange").mockImplementation(() => changed(undefined));
   vi.spyOn(stashStorage, "subscribeSavedComposerDrafts").mockImplementation((listener) => {
     disk.listeners.add(listener);
     return () => {
@@ -536,11 +540,14 @@ describe("New thread's drafts", () => {
     expect(disk.saved.size).toBe(0);
   });
 
-  it("keeps the draft when Chat refuses to create its thread, so it can be sent again", async () => {
+  it("keeps an interrupted Chat create in recovery without offering a second send", async () => {
     const user = userEvent.setup();
     const base = chats();
     const chatApi = {
       ...base,
+      thread: vi.fn(async () => {
+        throw new Error("Computer unavailable");
+      }),
       execute: vi.fn<typeof base.execute>(async (command) => {
         if (command.kind === "create-chat-thread") {
           throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
@@ -571,17 +578,141 @@ describe("New thread's drafts", () => {
       ).toBe(true),
     );
 
-    // No thread was made, so the words, their row and their record all stay.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the offsite");
-    expect(
-      within(screen.getByRole("region", { name: "Saved drafts" })).getByRole("button", {
-        name: "Draft: Plan the offsite",
-      }),
-    ).toBeVisible();
-    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual([
-      "Plan the offsite",
+    // A transport failure does not tell us whether a thread was made.
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
+    expect([...disk.recovered.values()]).toMatchObject([
+      { draft: { text: "Plan the offsite" }, firstSend: { phase: "creating" } },
     ]);
+  });
+
+  it("pauses before creating anything when the private first-send transaction fails", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatDraftShellBootstrap())}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Keep this private");
+    await waitFor(() =>
+      expect([...disk.recovered.values()].at(0)?.draft.text).toBe("Keep this private"),
+    );
+    vi.mocked(stashStorage.withFirstSendDrafts).mockRejectedValueOnce(new Error("quota"));
+    await user.keyboard("{Enter}");
+    expect((await screen.findAllByText(/Send paused/)).length).toBeGreaterThan(0);
+    expect(prompt).toHaveValue("Keep this private");
+    expect(chatApi.execute).not.toHaveBeenCalled();
+  });
+
+  it("recognizes an accepted first Chat after reload by submission id and never sends it twice", async () => {
+    const user = userEvent.setup();
+    const base = chats();
+    let available = false;
+    let result: Awaited<ReturnType<typeof base.execute>> | undefined;
+    const chatApi = {
+      ...base,
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind !== "send-chat-turn") return base.execute(command);
+        result = await base.execute(command);
+        throw new Error("Connection lost");
+      }),
+      thread: vi.fn<typeof base.thread>(async (id) => {
+        const view = await base.thread(id);
+        return available && result?.kind === "turn-created"
+          ? { ...view, turns: [result.turn] }
+          : view;
+      }),
+    };
+    const show = () =>
+      render(
+        <App
+          chatClient={chatApi}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(chatDraftShellBootstrap())}
+        />,
+      );
+    const app = show();
+    await backFromLaunchHome(user);
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Once only{Enter}",
+    );
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+    expect([...disk.recovered.values()]).toMatchObject([
+      { firstSend: { phase: "sending", submissionId: expect.any(String) } },
+    ]);
+    app.unmount();
+    available = true;
+    show();
+    const open = await screen.findByRole("button", { name: "Open thread" });
+    await user.click(open);
+    await waitFor(() =>
+      expect([...disk.recovered.values()].some((record) => record.firstSend)).toBe(false),
+    );
+    expect(
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === "create-chat-thread"),
+    ).toHaveLength(1);
+    expect(
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+    ).toHaveLength(1);
+  });
+
+  it("restores a refused first message to its exact empty thread only on request", async () => {
+    const user = userEvent.setup();
+    const base = chats();
+    const chatApi = {
+      ...base,
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind === "send-chat-turn")
+          throw new ChatClientFailure({ category: "invalid", message: "Refused by host." }, 400);
+        return base.execute(command);
+      }),
+    };
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatDraftShellBootstrap())}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Original words{Enter}",
+    );
+    const restore = await screen.findByRole("button", { name: "Restore draft" });
+    // The notice can arrive before the new thread’s lazy composer.
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "Message" }, { timeout: 8000 });
+    expect(prompt).toHaveValue("");
+    await user.type(prompt, "Newer words");
+    await user.click(restore);
+    expect(await screen.findByText(/Your current draft is safe/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Newer words");
+    await user.clear(screen.getByRole("textbox", { name: "Message" }));
+    await user.click(screen.getByRole("button", { name: "Restore draft" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Original words"),
+    );
+    expect(
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+    ).toHaveLength(1);
   });
 
   it("keeps a newer draft started while an earlier Chat send is still in flight", async () => {
@@ -1608,7 +1739,12 @@ describe("Work scratch folders and Turn into project", () => {
       searchTranscript: vi.fn(async () => ({ hits: [], truncated: false })),
     };
     const workTurnClient = {
-      startFirstTurn: vi.fn(async () => ({ kind: "accepted", turn: { status: "accepted" } })),
+      startFirstTurn: vi.fn(
+        async (command: import("@octant/contracts").StartWorkThreadTurnCommand) => ({
+          kind: "accepted",
+          turn: { ...command, projectId: command.authority.projectId, status: "accepted" },
+        }),
+      ),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
       transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
@@ -1702,6 +1838,7 @@ describe("Work scratch folders and Turn into project", () => {
 
     // Leave the folder from a Work draft so this still exercises Work's scratch path.
     await user.click(await screen.findByRole("button", { name: "New thread in Strategy Docs" }));
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Project: Strategy Docs" }));
     const options = await screen.findByRole("listbox", { name: "Project options" });
     await user.click(within(options).getByRole("option", { name: /No project/ }));
@@ -1717,17 +1854,24 @@ describe("Work scratch folders and Turn into project", () => {
     expect(projectClient.executeProject).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "ensure-default-project" }),
     );
-    expect(workThreadClient.execute).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: "create-work-thread",
-        projectId: scratchArg?.projectId,
-        bindingRevisionId: scratchBindingRevisionId,
-        title: "Plan offsite agenda",
-      }),
+    await waitFor(() =>
+      expect(workThreadClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-work-thread",
+          projectId: scratchArg?.projectId,
+          bindingRevisionId: scratchBindingRevisionId,
+          title: "Plan offsite agenda",
+        }),
+      ),
+    );
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect([...disk.recovered.values()].some((record) => record.firstSend)).toBe(false),
     );
 
-    // Non-blocking warning surfaces in the opened thread notice without blocking start.
-    expect(await screen.findByText(scratchWarning)).toBeVisible();
+    // The first Work thread loads its composer on demand.
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByText(scratchWarning, {}, { timeout: 8000 })).toBeVisible();
 
     // The scratch Project stays hidden from New thread's Project picker.
     await pressCompose(user, "New thread");

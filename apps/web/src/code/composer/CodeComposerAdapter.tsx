@@ -310,6 +310,7 @@ export interface CodeComposerSuggestion {
 }
 
 export interface CodeComposerSubmitInput {
+  readonly draftScope?: string;
   /** Request a fresh folder for this thread instead of using a selected Project. */
   readonly scratch?: true;
   /** The person typed this prompt into the composer; the host believes it only on their own routes. */
@@ -1253,6 +1254,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         branchIntent: string = worktreeBranch,
       ): CodeComposerSubmitInput => ({
         prompt: sentPrompt,
+        ...(draftScope === undefined ? {} : { draftScope }),
         ...typedClaim,
         modelOptionValues,
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
@@ -1287,7 +1289,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         void Promise.all([threadMentions.resolveForSend(), resolveSemanticBranch()])
           .then(async ([threadMentionIds, branchIntent]) => {
             const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
-            if (created !== false) images.clearAfterAccepted();
+            if (created !== false) images.consume(staged);
             // A refused creation may be because the name was taken meanwhile; the
             // names are read again so the name shown is the one that would be tried.
             else loadBranchNames();
@@ -1388,6 +1390,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     },
     [
       artifactRequest,
+      draftScope,
       extensionDraft,
       canSubmit,
       trimmed,

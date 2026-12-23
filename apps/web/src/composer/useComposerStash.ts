@@ -25,6 +25,7 @@ import {
   type ComposerStashStore,
   type SavedComposerDraft,
 } from "./composerStashStore";
+import { subscribeFirstSendRestore } from "./firstSendStore";
 import type { NewThreadDraftBinding } from "./newThreadDrafts";
 
 export type PreparedComposerStash =
@@ -134,6 +135,19 @@ export function useComposerStash(
   const locationKey = composerStashRecoveryKey(binding.target.location);
   const scopeKey = composerStashLocationKey(binding.target.location);
   const extensionScope = binding.target.location.extensionScope;
+  const [restoreRevision, setRestoreRevision] = useState(0);
+  useEffect(
+    () =>
+      subscribeFirstSendRestore({
+        key: locationKey,
+        empty: () => !hasComposerStashContent(latest.current.draft),
+        reload: () => {
+          hydrated.current = false;
+          setRestoreRevision((current) => current + 1);
+        },
+      }),
+    [locationKey],
+  );
 
   function report(text: string, tone: ComposerStashNotice["tone"] = "warning") {
     if (mounted.current) setNotice({ text, tone });
@@ -282,7 +296,7 @@ export function useComposerStash(
       observing = false;
       mounted.current = false;
     };
-  }, [extensionScope, locationKey, scopeKey, store]);
+  }, [extensionScope, locationKey, scopeKey, store, restoreRevision]);
 
   const followsFromFirstWord = binding.newThreadDraft !== undefined;
   useEffect(() => {
