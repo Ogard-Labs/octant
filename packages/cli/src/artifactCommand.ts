@@ -261,9 +261,9 @@ export async function runHeadlessArtifactCliCommand(
         installRoot: command.installRoot,
         runtime: options.runtime,
         signature: signaturePolicy(command.selfBuilt),
-        onInstalled: () =>
+        onInstalled: (operation) =>
           recordInstalledOwnership({
-            installRoot: command.installRoot,
+            installRoot: operation.installRoot,
             artifactRoot: command.artifactRoot,
             selfBuilt: command.selfBuilt,
             origin:
@@ -322,7 +322,7 @@ export async function runHeadlessArtifactCliCommand(
           ports: options.ports,
           onUpgraded: async (report, operation) => {
             await recordInstalledOwnership({
-              installRoot: command.installRoot,
+              installRoot: operation.installRoot,
               artifactRoot: command.artifactRoot,
               selfBuilt: effectiveSignature.kind === "self-built",
               origin:

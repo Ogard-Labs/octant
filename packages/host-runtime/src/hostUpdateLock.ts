@@ -28,13 +28,15 @@ export interface InstallOperation {
   readonly installRoot: string;
 }
 
-function checkLockFile(scope: LockScope, path: string): void {
+function checkLockFile(scope: LockScope, path: string, existingOnly: boolean): void {
   // Create once. Never open and close a second ordinary descriptor on a held
   // file, which can release this process's POSIX advisory locks.
-  try {
-    closeSync(openSync(path, "wx", 0o600));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  if (!existingOnly) {
+    try {
+      closeSync(openSync(path, "wx", 0o600));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
   const entry = lstatSync(path);
   if (
@@ -61,7 +63,7 @@ async function lockPath(scope: LockScope, target: string): Promise<string> {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     return join(await realpath(directory), ".host-update-policy.lock");
   }
-  const root = await realpath(target);
+  const root = target;
   const key = process.platform === "linux" ? root : root.normalize("NFC").toLowerCase();
   return join(
     dirname(root),
@@ -69,16 +71,18 @@ async function lockPath(scope: LockScope, target: string): Promise<string> {
   );
 }
 
-async function acquireLock(scope: LockScope, target: string) {
+async function acquireLock(scope: LockScope, target: string, existingOnly: boolean) {
   try {
     // Both supported runtimes provide DatabaseSync. No app database is opened.
     const { DatabaseSync } = await import("node:sqlite");
-    const path = await lockPath(scope, target);
-    checkLockFile(scope, path);
+    // Resolve once. A caller's alias may point elsewhere before the operation ends.
+    const canonical = scope === "installation" ? await realpath(target) : target;
+    const path = await lockPath(scope, canonical);
+    checkLockFile(scope, path, existingOnly);
     const lock = new DatabaseSync(path);
     try {
       lock.exec("PRAGMA busy_timeout=0; PRAGMA journal_mode=MEMORY; BEGIN EXCLUSIVE");
-      return lock;
+      return { lock, canonical };
     } catch (error) {
       lock.close();
       throw error;
@@ -90,10 +94,15 @@ async function acquireLock(scope: LockScope, target: string) {
   }
 }
 
-async function withLock<T>(scope: LockScope, target: string, run: () => Promise<T>): Promise<T> {
-  const lock = await acquireLock(scope, target);
+async function withLock<T>(
+  scope: LockScope,
+  target: string,
+  run: (canonical: string) => Promise<T>,
+  existingOnly = false,
+): Promise<T> {
+  const { lock, canonical } = await acquireLock(scope, target, existingOnly);
   try {
-    return await run();
+    return await run(canonical);
   } finally {
     lock.close();
   }
@@ -113,6 +122,12 @@ export function withHostUpdatePolicyLock<T>(policyPath: string, run: () => Promi
 export async function withInstallOperation<T>(
   installRoot: string,
   run: (operation: InstallOperation) => Promise<T>,
+  options?: { readonly existingOnly: boolean },
 ): Promise<T> {
-  return withLock("installation", installRoot, () => run({ [held]: true, installRoot }));
+  return withLock(
+    "installation",
+    installRoot,
+    (canonical) => run({ [held]: true, installRoot: canonical }),
+    options?.existingOnly,
+  );
 }

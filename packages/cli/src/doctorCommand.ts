@@ -11,6 +11,7 @@ import {
   probeLinuxReadiness,
   type LinuxReadinessReport,
 } from "./linuxReadiness";
+import { isOwnedStagingDirectory } from "./installStaging";
 import { installedUserServiceIsDesktop } from "./serviceManager";
 
 export const DOCTOR_SWITCHES: ReadonlyArray<string> = ["fix", "yes", "dry-run", "json", "help"];
@@ -333,7 +334,9 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
   }
 
   const stagingDir = join(command.installRoot, "staging");
-  const stagingEntries = await readdir(stagingDir, { withFileTypes: true }).catch(() => []);
+  const stagingEntries = (await isOwnedStagingDirectory(stagingDir))
+    ? await readdir(stagingDir, { withFileTypes: true }).catch(() => [])
+    : [];
   const staleStaging = stagingEntries.filter((e) => !e.isSymbolicLink() && !e.name.startsWith("."));
   if (staleStaging.length > 0) {
     checks.push({
@@ -345,6 +348,7 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
       description: `Remove ${staleStaging.length} leftover staging entr${staleStaging.length === 1 ? "y" : "ies"} under ${stagingDir}.`,
       apply: async () => {
         for (const entry of staleStaging) {
+          if (!(await isOwnedStagingDirectory(stagingDir))) return;
           await rm(join(stagingDir, entry.name), { recursive: true, force: true });
         }
       },

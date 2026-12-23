@@ -4,12 +4,14 @@ import { join, resolve, sep } from "node:path";
 import {
   decodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  HostUpdateLockError,
   hostUpdatePolicyPath,
   HostUpdatePolicyStore,
   readInstallationRecord,
   withInstallOperation,
   type InstallOperation,
 } from "@octant/host-runtime";
+import { inspectPrivateCopy, isOwnedStagingDirectory } from "./installStaging";
 
 /**
  * Confined retention planner and explicit cleanup for headless update storage:
@@ -34,11 +36,14 @@ export interface RetainedVersionInfo {
   readonly keepReason?: string;
 }
 
+// Local review evidence only. Keep filesystem identities out of the CLI JSON.
+const copyIdentity = Symbol("reviewed installation copy");
 export interface UpdateStorageCleanupEntry {
   readonly category: "version" | "staging" | "cached-build";
   readonly path: string;
   readonly label: string;
   readonly bytes: number;
+  readonly [copyIdentity]?: string;
 }
 
 export interface UpdateStorageCleanupPlan {
@@ -58,8 +63,15 @@ export interface PlanUpdateStorageCleanupOptions {
 }
 
 export async function planUpdateStorageCleanup(
-  options: PlanUpdateStorageCleanupOptions,
+  requested: PlanUpdateStorageCleanupOptions,
+  operation?: InstallOperation,
 ): Promise<UpdateStorageCleanupPlan> {
+  const options = {
+    ...requested,
+    installRoot:
+      operation?.installRoot ??
+      (await realpath(requested.installRoot).catch(() => requested.installRoot)),
+  };
   const keepFallbackCount = Math.max(1, options.keepFallbackCount ?? 1);
   const versionsDir = join(options.installRoot, "versions");
   const stagingDir = join(options.installRoot, "staging");
@@ -172,7 +184,40 @@ export async function planUpdateStorageCleanup(
     }
   });
 
-  const stagingEntries = await safeReadDir(stagingDir);
+  const stagingEntries = (await isOwnedStagingDirectory(stagingDir))
+    ? await safeReadDir(stagingDir)
+    : [];
+  const copies = stagingEntries.filter(
+    (entry) =>
+      entry.isDirectory() &&
+      entry.name.startsWith(".install-") &&
+      !options.inFlightStagingNames?.has(entry.name),
+  );
+  if (copies.length > 0) {
+    const inspect = async (held: InstallOperation) => {
+      if (held.installRoot !== options.installRoot) return;
+      for (const { name } of copies) {
+        const copy = await inspectPrivateCopy(stagingDir, name);
+        if (!copy) continue;
+        removals.push({
+          category: "staging",
+          path: join(stagingDir, name),
+          label: name,
+          bytes: copy.bytes,
+          [copyIdentity]: copy.identity,
+        });
+      }
+    };
+    if (operation) await inspect(operation);
+    else {
+      // Dry runs cannot create a lock. A busy or missing lock proves nothing about a copy.
+      await withInstallOperation(options.installRoot, inspect, { existingOnly: true }).catch(
+        (error) => {
+          if (!(error instanceof HostUpdateLockError)) throw error;
+        },
+      );
+    }
+  }
   for (const entry of stagingEntries) {
     if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
     if (options.inFlightStagingNames?.has(entry.name) === true) continue;
@@ -223,20 +268,27 @@ export async function applyUpdateStorageCleanup(
   policyStore: HostUpdatePolicyStore,
 ): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
   if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
-  return withInstallOperation(plan.installRoot, async () => {
+  return withInstallOperation(plan.installRoot, async (operation) => {
+    if (operation.installRoot !== plan.installRoot) return { removedCount: 0, reclaimedBytes: 0 };
     // Never extend a reviewed cleanup to new paths or remove a selection or
     // fallback which became protected while the command was awaiting consent.
     const { pinnedVersion } = await policyStore.read();
-    const current = await planUpdateStorageCleanup({
-      installRoot: plan.installRoot,
-      cacheDirectory: plan.cacheDirectory,
-      ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
-    });
-    const reviewed = new Set(plan.removals.map((entry) => entry.path));
+    const current = await planUpdateStorageCleanup(
+      {
+        installRoot: plan.installRoot,
+        cacheDirectory: plan.cacheDirectory,
+        ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
+      },
+      operation,
+    );
+    const reviewed = new Map(plan.removals.map((entry) => [entry.path, entry]));
     return removePlannedEntries(
       {
         ...current,
-        removals: current.removals.filter((entry) => reviewed.has(entry.path)),
+        removals: current.removals.filter((entry) => {
+          const previous = reviewed.get(entry.path);
+          return previous !== undefined && previous[copyIdentity] === entry[copyIdentity];
+        }),
       },
       policyStore,
     );
@@ -273,6 +325,14 @@ async function removeUnpinnedEntries(
     const resolved = resolve(entry.path);
     const confined = allowedRoots.some((root) => resolved.startsWith(`${root}${sep}`));
     if (!confined) continue;
+    if (entry.category === "staging") {
+      const staging = join(plan.installRoot, "staging");
+      if (!(await isOwnedStagingDirectory(staging))) continue;
+      if (entry[copyIdentity] !== undefined) {
+        const current = await inspectPrivateCopy(staging, entry.label);
+        if (!current || current.identity !== entry[copyIdentity]) continue;
+      }
+    }
     const stats = await lstat(resolved).catch(() => undefined);
     if (stats === undefined || stats.isSymbolicLink()) continue;
     await rm(resolved, { recursive: entry.category !== "cached-build", force: true });
@@ -297,12 +357,15 @@ export async function pruneUpdateStorageAfterUpgrade(options: {
   // An unreadable policy aborts this best-effort cleanup.
   const policyStore = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(options) });
   const { pinnedVersion } = await policyStore.read();
-  const plan = await planUpdateStorageCleanup({
-    installRoot: options.operation.installRoot,
-    cacheDirectory: join(options.dataDirectory, "headless-builds"),
-    keepFallbackCount: options.keepFallbackCount ?? 1,
-    ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
-  });
+  const plan = await planUpdateStorageCleanup(
+    {
+      installRoot: options.operation.installRoot,
+      cacheDirectory: join(options.dataDirectory, "headless-builds"),
+      keepFallbackCount: options.keepFallbackCount ?? 1,
+      ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
+    },
+    options.operation,
+  );
   return await removePlannedEntries(plan, policyStore);
 }
 

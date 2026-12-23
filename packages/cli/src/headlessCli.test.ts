@@ -8,6 +8,7 @@ import {
   readdirSync,
   readlinkSync,
   rmSync,
+  realpathSync,
   statSync,
   symlinkSync,
   utimesSync,
@@ -73,7 +74,7 @@ afterEach(() => {
 });
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "octant-cli-hl-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "octant-cli-hl-"));
   tempDirs.push(dir);
   return dir;
 }

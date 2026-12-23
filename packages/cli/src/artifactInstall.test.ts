@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -8,6 +10,8 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -16,12 +20,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   createReleaseFeedVerifier,
+  decodeHeadlessArtifactManifest,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   signHeadlessArtifactManifest,
   writeInstallationRecord,
+  withInstallOperation,
   HostUpdatePolicyStore,
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
@@ -42,6 +48,7 @@ import {
 import {
   applyUpdateStorageCleanup,
   planUpdateStorageCleanup,
+  pruneUpdateStorageAfterUpgrade,
   type UpdateStorageCleanupPlan,
 } from "./updateStorageCleanup";
 
@@ -52,7 +59,7 @@ afterEach(() => {
 });
 
 function temporaryRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   roots.push(root);
   return root;
 }
@@ -323,6 +330,188 @@ describe("installHeadlessArtifact", () => {
   });
 });
 
+describe("interrupted installation cleanup", () => {
+  async function interruptedInstall() {
+    const home = temporaryRoot("octant-interrupted-");
+    const installRoot = join(home, "install");
+    const options = { installRoot, cacheDirectory: join(home, "headless-builds") };
+    const policyStore = new HostUpdatePolicyStore({ path: join(home, "policy.json") });
+    const active = writeArtifact({ version: "1.0.0", storeVersion: 1 });
+    await installHeadlessArtifact({ installRoot, artifactRoot: active, runtime, signature });
+    const artifactRoot = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+    // Exit after verification but before promotion. No JS finally block runs.
+    execFileSync(
+      "bun",
+      [
+        "--eval",
+        `
+          import { upgradeHeadlessArtifact } from "./artifactInstall.ts";
+          await upgradeHeadlessArtifact({
+            ...${JSON.stringify({ installRoot, artifactRoot, runtime })},
+            signature: { kind: "self-built" },
+            ports: { requestOwnerStop: async () => process.exit(0) },
+          });
+          process.exit(1);
+        `,
+      ],
+      { cwd: import.meta.dirname, timeout: 10000 },
+    );
+    const staging = join(installRoot, "staging");
+    const entries = readdirSync(staging);
+    expect(entries).toHaveLength(1);
+    const copy = join(staging, entries[0]!);
+    return { home, installRoot, options, policyStore, staging, copy, artifactRoot };
+  }
+
+  it("previews abandoned copies, excludes a live owner and reclaims only the reviewed copy", async () => {
+    const { installRoot, options, policyStore, staging, copy } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ category: "staging", path: copy }]);
+    expect(plan.reclaimableBytes).toBeGreaterThan(0);
+    expect(existsSync(copy)).toBe(true);
+    await withInstallOperation(installRoot, async () => {
+      expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+      await expect(
+        stageHeadlessArtifact({ installRoot, artifactRoot: copy, runtime, signature }),
+      ).rejects.toMatchObject({ code: "operation-busy" });
+      await expect(applyUpdateStorageCleanup(plan, policyStore)).rejects.toMatchObject({
+        code: "operation-busy",
+      });
+      expect(existsSync(copy)).toBe(true);
+    });
+    const later = join(staging, ".install-1.1.0-111111111111");
+    cpSync(copy, later, { recursive: true });
+    expect(await applyUpdateStorageCleanup(plan, policyStore)).toEqual({
+      removedCount: 1,
+      reclaimedBytes: plan.reclaimableBytes,
+    });
+    expect(existsSync(copy)).toBe(false);
+    expect(existsSync(later)).toBe(true);
+    expect(existsSync(join(installRoot, "current", "bin", "octant"))).toBe(true);
+  });
+
+  it("leaves a preview read-only when the installation has no lock", async () => {
+    const home = temporaryRoot("octant-preview-");
+    const installRoot = join(home, "install");
+    const path = join(installRoot, "staging", ".install-1.1.0-111111111111");
+    cpSync(writeArtifact({ version: "1.1.0", storeVersion: 1 }), path, { recursive: true });
+    const plan = await planUpdateStorageCleanup({
+      installRoot,
+      cacheDirectory: join(home, "cache"),
+    });
+    expect(plan.removals).toEqual([]);
+    expect(readdirSync(home)).toEqual(["install"]);
+  });
+
+  it("preserves a copy selected for recovery after the scan", async () => {
+    const { installRoot, copy, options, policyStore } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ path: copy }]);
+    const current = join(installRoot, "current");
+    rmSync(current);
+    symlinkSync(copy, current, "junction");
+    expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+    expect((await applyUpdateStorageCleanup(plan, policyStore)).removedCount).toBe(0);
+    expect(existsSync(join(current, "bin", "octant"))).toBe(true);
+  });
+
+  it("keeps pruning bound to the locked installation if an alias changes", async () => {
+    const { home, installRoot, copy } = await interruptedInstall();
+    const other = join(home, "other");
+    const alias = join(home, "alias");
+    mkdirSync(other);
+    symlinkSync(other, alias, "junction");
+    await withInstallOperation(installRoot, async () => {
+      await withInstallOperation(alias, async (operation) => {
+        rmSync(alias);
+        symlinkSync(installRoot, alias, "junction");
+        const result = await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: home,
+          configDirectory: home,
+        });
+        expect(result.removedCount).toBe(0);
+        expect(existsSync(copy)).toBe(true);
+      });
+    });
+  });
+
+  it("automatically prunes an incomplete copy and preserves other private entries", async () => {
+    const { home, installRoot, staging, copy, artifactRoot } = await interruptedInstall();
+    rmSync(join(copy, "bin", "octant"));
+    const malformed = join(staging, ".install-1.1.0-not-a-nonce");
+    const wrongVersion = join(staging, ".install-2.0.0-222222222222");
+    const unrelated = join(staging, ".install-1.1.0-333333333333");
+    const linked = join(staging, ".install-1.1.0-444444444444");
+    const unrecognized = join(staging, ".install-1.1.0-555555555555");
+    cpSync(copy, malformed, { recursive: true });
+    cpSync(copy, wrongVersion, { recursive: true });
+    mkdirSync(unrelated);
+    writeFileSync(join(unrelated, "note"), "keep");
+    symlinkSync(artifactRoot, linked, "junction");
+    cpSync(copy, unrecognized, { recursive: true });
+    writeFileSync(join(unrecognized, "note"), "keep");
+    await upgradeHeadlessArtifact({
+      installRoot,
+      artifactRoot,
+      runtime,
+      signature,
+      ports: upgradeFixture().ports,
+      onUpgraded: async (_report, operation) => {
+        const result = await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: home,
+          configDirectory: home,
+        });
+        expect(result.removedCount).toBe(1);
+      },
+    });
+    expect(existsSync(copy)).toBe(false);
+    for (const item of [malformed, wrongVersion, unrelated, linked, unrecognized]) {
+      expect(existsSync(item)).toBe(true);
+    }
+  });
+
+  it.each(["copy", "staging"])("rejects a replaced %s after cleanup review", async (target) => {
+    const { home, staging, copy, options, policyStore } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ path: copy }]);
+    const original = join(home, "original");
+    if (target === "copy") {
+      renameSync(copy, original);
+      cpSync(original, copy, { recursive: true });
+    } else {
+      renameSync(staging, original);
+      symlinkSync(original, staging, "junction");
+      expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+    }
+    expect((await applyUpdateStorageCleanup(plan, policyStore)).removedCount).toBe(0);
+    expect(existsSync(copy)).toBe(true);
+  });
+
+  it("rechecks the staging parent after acquiring the policy lock", async () => {
+    const { home, staging, copy, options } = await interruptedInstall();
+    const visible = join(staging, "visible");
+    writeFileSync(visible, "keep");
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toHaveLength(2);
+    class InterleavedPolicyStore extends HostUpdatePolicyStore {
+      override async withStablePin<T>(remove: (version: string | undefined) => Promise<T>) {
+        return super.withStablePin(async (pin) => {
+          const original = join(home, "original");
+          renameSync(staging, original);
+          symlinkSync(original, staging, "junction");
+          return remove(pin);
+        });
+      }
+    }
+    const policy = new InterleavedPolicyStore({ path: join(home, "policy.json") });
+    expect((await applyUpdateStorageCleanup(plan, policy)).removedCount).toBe(0);
+    expect(existsSync(copy)).toBe(true);
+    expect(readFileSync(visible, "utf8")).toBe("keep");
+  });
+});
+
 describe("upgradeHeadlessArtifact", () => {
   async function installedRoot(version: string, storeVersion: number): Promise<string> {
     const installRoot = join(temporaryRoot("octant-install-"), "install");
@@ -333,10 +522,14 @@ describe("upgradeHeadlessArtifact", () => {
 
   // Stand in for an older installer that does not participate in the operation lock.
   async function selectExternally(installRoot: string, artifactRoot: string) {
-    const staged = await stageHeadlessArtifact({ artifactRoot, installRoot, runtime, signature });
+    const { artifactVersion } = decodeHeadlessArtifactManifest(
+      readFileSync(join(artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
+    );
+    const versionRoot = join(installRoot, "versions", artifactVersion);
+    cpSync(artifactRoot, versionRoot, { recursive: true });
     const link = join(installRoot, "current");
     rmSync(link, { force: true });
-    symlinkSync(staged.versionRoot, link, "junction");
+    symlinkSync(versionRoot, link, "junction");
   }
 
   it.each(["before-staging", "during-staging", "already-stopped"])(

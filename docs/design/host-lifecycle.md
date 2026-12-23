@@ -1212,8 +1212,11 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   review, downloads afterwards and rechecks owner absence before switching.
   A changed source, missing download or changed archive needs a fresh review.
   The runner verifies the source before staging and again under the
-  maintenance lock. A new copy stays in a private staging directory that
-  cleanup and doctor skip until the runner promotes or discards it.
+  maintenance lock. Every installer holds the installation lock before
+  making a private copy in `staging/.install-<version>-<nonce>`. A version
+  must be a single safe path component so a copy cannot leave staging.
+  The installer copies the manifest before the payload, then verifies the
+  staged bytes before promotion. Doctor skips these private directories.
   If the update stopped a running service, it can resume the original after a
   promotion conflict or a failed switch with an intact selection. After a
   failed switch it checks the original manifest and components under the
@@ -1224,7 +1227,9 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   before restoring a backup or switching back. A later selection takes
   precedence and its files and store stay intact.
 - **Installation lock:** Install, upgrade, rollback and cleanup share a
-  nonblocking lock for the canonical install root. The runner holds it through
+  nonblocking lock for the canonical install root. Resolve the root once
+  for both locking and file operations so a redirected alias cannot move
+  cleanup to another installation. The runner holds the lock through
   service startup, health observation, recovery, ownership recording and
   automatic cleanup. The shorter host maintenance lock still releases before
   service startup. A competing operation must retry after the first finishes.
@@ -1242,6 +1247,14 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   runs the same confined planner on demand with `--dry-run`. Explicit cleanup
   limits deletion to reviewed entries that remain eligible. If the active
   version cannot be established, every installed version stays in place.
+  After an interrupted install, both cleanup paths can reclaim a private
+  copy while holding the installation lock. A preview only checks an
+  existing lock and skips private copies if the lock is missing or busy.
+  Require the matching version and manifest, owned plain directories and
+  files, and no entries beyond the manifest inventory and signature.
+  Missing or partial components are expected. Preserve unrecognized
+  directories, linked staging paths, copies selected by `current` and
+  copies replaced after review.
   After scanning, cleanup takes the policy lock, rereads the pin and protects
   both that version and its archive through deletion. An unreadable policy
   prevents cleanup. The private empty `.host-update-policy.lock` file stays

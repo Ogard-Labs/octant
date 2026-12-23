@@ -32,6 +32,7 @@ import {
   withInstallOperation,
   type InstallOperation,
 } from "@octant/host-runtime";
+import { isOwnedStagingDirectory } from "./installStaging";
 
 // Coordinates headless install, upgrade, rollback, uninstall, and data
 // removal. Every destructive step is preceded by a verified precondition:
@@ -230,6 +231,15 @@ export function isManagedInstallRootEntry(name: string): boolean {
 export async function stageHeadlessArtifact(
   options: StageHeadlessArtifactOptions,
 ): Promise<StagedHeadlessArtifact> {
+  await mkdir(options.installRoot, { recursive: true, mode: 0o700 });
+  return withInstallOperation(options.installRoot, ({ installRoot }) =>
+    stageUnderLock({ ...options, installRoot }),
+  );
+}
+
+async function stageUnderLock(
+  options: StageHeadlessArtifactOptions,
+): Promise<StagedHeadlessArtifact> {
   const copy = await prepareArtifactCopy(options);
   try {
     await promoteArtifactCopy(copy.stagingRoot, copy.versionRoot);
@@ -240,8 +250,8 @@ export async function stageHeadlessArtifact(
 }
 
 async function discardArtifactCopy(stagingRoot: string): Promise<void> {
+  if (!(await isOwnedStagingDirectory(dirname(stagingRoot)))) return;
   await rm(stagingRoot, { force: true, recursive: true }).catch(() => undefined);
-  // Another upgrade may have a sibling copy in progress.
   await rmdir(dirname(stagingRoot)).catch(() => undefined);
 }
 
@@ -254,6 +264,9 @@ async function prepareArtifactCopy(
   options: StageHeadlessArtifactOptions,
 ): Promise<StagedHeadlessArtifact & { readonly stagingRoot: string }> {
   const manifest = await inspectOrReject(options.artifactRoot, options.runtime, options.signature);
+  if (!/^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(manifest.artifactVersion)) {
+    throw new HeadlessInstallError("artifact-rejected", "Invalid installation version name.");
+  }
   const versionRoot = join(options.installRoot, VERSIONS_DIRECTORY, manifest.artifactVersion);
   if (await pathExists(versionRoot)) {
     throw new HeadlessInstallError(
@@ -261,14 +274,23 @@ async function prepareArtifactCopy(
       `Octant version ${manifest.artifactVersion} is already installed; refusing to overwrite it.`,
     );
   }
+  const staging = join(options.installRoot, STAGING_DIRECTORY);
+  await mkdir(staging, { recursive: true, mode: 0o700 });
+  if (!(await isOwnedStagingDirectory(staging))) {
+    throw new HeadlessInstallError("data-confinement", "Octant cannot safely stage this build.");
+  }
   const stagingRoot = join(
-    options.installRoot,
-    STAGING_DIRECTORY,
-    // Cleanup and doctor reserve hidden names for in-flight work.
+    staging,
     `.install-${manifest.artifactVersion}-${randomBytes(6).toString("hex")}`,
   );
-  await mkdir(stagingRoot, { recursive: true });
+  await mkdir(stagingRoot, { mode: 0o700 });
   try {
+    // Copy the inventory first so cleanup can recognize even an interrupted payload.
+    await cp(
+      join(options.artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+      join(stagingRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+      { dereference: false },
+    );
     for (const component of manifest.components) {
       const destination = join(stagingRoot, component.path);
       await mkdir(dirname(destination), { recursive: true });
@@ -276,11 +298,6 @@ async function prepareArtifactCopy(
         dereference: false,
       });
     }
-    await cp(
-      join(options.artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
-      join(stagingRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
-      { dereference: false },
-    );
     if (options.signature.kind === "release-keys") {
       await cp(
         join(options.artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME),
@@ -300,16 +317,19 @@ async function prepareArtifactCopy(
 
 /** Stages the artifact and atomically points the `current` link at it. */
 export async function installHeadlessArtifact(
-  options: StageHeadlessArtifactOptions & { readonly onInstalled?: () => Promise<void> },
+  options: StageHeadlessArtifactOptions & {
+    readonly onInstalled?: (operation: InstallOperation) => Promise<void>;
+  },
 ): Promise<HeadlessInstallReport> {
   await mkdir(options.installRoot, { recursive: true, mode: 0o700 });
-  return withInstallOperation(options.installRoot, async () => {
-    const staged = await stageHeadlessArtifact(options);
-    await switchCurrentLink(options.installRoot, staged.versionRoot);
+  return withInstallOperation(options.installRoot, async (operation) => {
+    const { installRoot } = operation;
+    const staged = await stageUnderLock({ ...options, installRoot });
+    await switchCurrentLink(installRoot, staged.versionRoot);
     if (process.platform !== "win32") {
-      await chmod(options.installRoot, 0o700).catch(() => undefined);
+      await chmod(installRoot, 0o700).catch(() => undefined);
     }
-    await options.onInstalled?.();
+    await options.onInstalled?.(operation);
     return { outcome: "installed", version: staged.manifest.artifactVersion };
   });
 }
@@ -324,7 +344,7 @@ export async function upgradeHeadlessArtifact(
   options: UpgradeHeadlessArtifactOptions,
 ): Promise<HeadlessUpgradeReport> {
   return withInstallOperation(options.installRoot, async (operation) => {
-    const report = await upgradeUnderLock(options);
+    const report = await upgradeUnderLock({ ...options, installRoot: operation.installRoot });
     if (report.outcome === "upgraded") await options.onUpgraded?.(report, operation);
     return report;
   });
@@ -510,7 +530,9 @@ export async function rollbackHeadlessArtifact(
       `Refusing invalid rollback version name: ${options.targetVersion}.`,
     );
   }
-  return withInstallOperation(options.installRoot, () => rollbackUnderLock(options));
+  return withInstallOperation(options.installRoot, ({ installRoot }) =>
+    rollbackUnderLock({ ...options, installRoot }),
+  );
 }
 
 async function rollbackUnderLock(

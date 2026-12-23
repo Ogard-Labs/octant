@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 function temporaryRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   roots.push(root);
   return root;
 }
