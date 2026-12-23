@@ -91,6 +91,20 @@ describe("interrupted first sends", () => {
       expect((await check({ ...receipt, phase: "refused" }, api)).kind).toBe("unsent");
     },
   );
+  it("offers Saved drafts for a verified Chat created under the default account before dispatch", async () => {
+    const receipt = { ...chat, providerInstanceId: crypto.randomUUID() };
+    for (const phase of ["creating", "created"] as const) {
+      expect(await check({ ...receipt, phase }, clients(false))).toEqual({
+        kind: "saved-only",
+        title: "Same title",
+      });
+      expect(
+        (await check({ ...receipt, phase, threadId: crypto.randomUUID() }, clients())).kind,
+      ).toBe("unknown");
+    }
+    expect((await check(receipt, clients(false))).kind).toBe("unknown");
+  });
+
   it("does not follow a different computer or treat lost access as non-delivery", async () => {
     const api = clients();
     api.host.mockResolvedValueOnce("other");

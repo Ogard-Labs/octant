@@ -10,7 +10,7 @@ import {
   withFirstSendDrafts,
   type ComposerDraftRecovery,
 } from "./composerStashStore";
-import type { FirstSendIdentity, FirstSendReceipt } from "./firstSend";
+import { chatBeforeDispatch, type FirstSendIdentity, type FirstSendReceipt } from "./firstSend";
 import { canRecoverFirstSend, holdFirstSend } from "./firstSendLock";
 import { newThreadDraftScope, type NewTaskDrafts } from "./useNewTaskPrompt";
 
@@ -411,11 +411,7 @@ export async function restoreFirstSend(
     const record = await records.read(key(receipt));
     if (!owns(record, receipt) || receipt.phase === "sending") return false;
     if (destination === undefined) {
-      if (
-        receipt.phase !== "preparing" &&
-        !(receipt.mode === "chat" && receipt.phase === "created")
-      )
-        return false;
+      if (receipt.phase !== "preparing" && !chatBeforeDispatch(receipt)) return false;
       records.save({
         id: crypto.randomUUID(),
         source: {

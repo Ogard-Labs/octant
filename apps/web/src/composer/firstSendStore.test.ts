@@ -277,6 +277,24 @@ describe("private first-send recovery", () => {
     expect(await pendingFirstSends()).toEqual([]);
     expect(await restoreFirstSend(record.firstSend, destination, () => true)).toBe(false);
   });
+  it("can save the original Chat after creation succeeded but its reply was lost", async () => {
+    const { input } = fixture();
+    const attempt = await beginFirstSend({
+      ...input,
+      source: { ...input.source, scope: newThreadDraftScope("chat") },
+      identity: { mode: "chat", submissionId: crypto.randomUUID() },
+    });
+    attempt.finish();
+    const [pending] = await pendingFirstSends();
+    if (!pending) throw new Error("missing receipt");
+    expect(pending.phase).toBe("creating");
+    expect(await restoreFirstSend(pending, undefined, () => true)).toBe(true);
+    expect([...saved.values()]).toMatchObject([
+      { draft: { text: input.source.prompt, files: input.source.images } },
+    ]);
+    expect(await pendingFirstSends()).toEqual([]);
+  });
+
   it("keeps a stopped scratch preparation in Saved drafts without replacing a newer composer", async () => {
     const { input } = fixture();
     const attempt = await beginFirstSend({ ...input, projectId: undefined, scratch: true });

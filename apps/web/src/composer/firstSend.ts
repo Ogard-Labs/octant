@@ -50,6 +50,12 @@ export type FirstSendOutcome =
 
 const unknown = { kind: "unknown" } as const;
 
+/** A lost create reply and a failed account switch both precede dispatch.
+ * Only the original host can confirm the default account's thread exists. */
+export function chatBeforeDispatch(receipt: FirstSendReceipt): boolean {
+  return receipt.mode === "chat" && (receipt.phase === "creating" || receipt.phase === "created");
+}
+
 /** Only a positive read on the original authorized host can recover an existing thread.
  * In particular, a Work lookup can race admission, and Code can lose an anchor to rewind. */
 export async function checkFirstSend(
@@ -93,8 +99,7 @@ export async function checkFirstSend(
       ) {
         // Chat creates under the default account before applying a selection.
         // If that step stopped, the original private draft is still unsent.
-        if (mode === "chat" && phase === "created")
-          return { kind: "saved-only", title: thread.title };
+        if (chatBeforeDispatch(receipt)) return { kind: "saved-only", title: thread.title };
         return unknown;
       }
       return { kind: phase === "sending" ? "accepted" : "unsent", title: thread.title, location };
