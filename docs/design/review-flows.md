@@ -1,55 +1,65 @@
 # Review flows
 
-Status: Proposed, not built. The maintainer chose guidance over a host gate
-(2026-12-23); the choices under [Open decisions](#open-decisions) wait for him.
-Size: Medium. One settings document, one context block, one `octant_agents`
-parameter, a name on a model role, and a Settings section.
+Status: Proposed, not built. Maintainer decisions of 2026-12-23 are marked in
+place; the choices under [Open decisions](#open-decisions) wait for him.
+Size: Medium. One settings document, one context block, one input each on
+`start` and `delegate`, a name on a model role, a coordinator's own model
+choices, and two Settings sections.
 Owner: maintainer · Started: 2026-12-23
 
 This topic specification owns review flows: the stages a person wants a kind of
 change to go through, which model role does each stage, and how that reaches a
-thread as guidance. It changes no rule by itself. The owning specifications keep
-authority until a slice is built, and each built slice moves its rules into
-them: [Model endpoints](model-endpoints.md#model-roles) for model roles,
+thread as guidance. It also proposes where model roles and flows apply, and the
+choices a coordinator keeps for itself. It changes no rule by itself. The owning
+specifications keep authority until a slice is built, and each built slice
+moves its rules into them:
+[Model endpoints](model-endpoints.md#model-roles) for model roles,
 [Managed agent runs](agent-runs.md#delegation-and-managed-child-runs) for
-helpers, [Coordinator threads](coordinator-threads.md) for workers,
-[Octant instructions](octant-instructions.md) for the texts a person writes,
-and [Settings](settings.md) for the page.
+helpers, [Coordinator threads](coordinator-threads.md) for coordinators and
+workers, [Octant instructions](octant-instructions.md) for the texts a person
+writes, and [Settings](settings.md) for the pages.
 
 ## Why
 
 [Model roles](model-endpoints.md#model-roles) say which model does a job.
 Nothing says which jobs a change gets. A person who wants a second reviewer
 from another provider on anything that touches money, or a browser check on
-anything visible, writes that as prose in Orchestration, in their instructions,
-or in a provider's instruction file, and the lead reads it as prose. The rule
-cannot be seen at a glance, it is not tied to the roles it names, and it has to
-be written again for each provider.
+anything visible, writes that as prose in Orchestration or in an instruction
+file, and the coordinator reads it as prose. The rule cannot be seen at a
+glance, and it is not tied to the roles it names.
 
 A flow states the same rule as structure: a name, when it applies, and an
 ordered list of stages that each name a role. The roles stay where they are, so
 one role serves several flows and a change to its models reaches all of them.
 
-Guidance comes first (maintainer decision, 2026-12-23). The host tells the lead
-what the person wants and checks nothing. A gate was considered and left for
-later: the host cannot tell a trivial change from a sensitive one, so either
-the agent classifies its own work and can pick the lightest flow, or the person
-classifies every request. A gate would also be a new restriction with Strict
-off. Guidance needs neither and already gives the person the visible, editable
-structure.
+Three decisions shape the design (maintainer, 2026-12-23):
+
+- **Guidance first.** The host tells the thread what the person wants and
+  checks nothing. A gate was considered and left for later: the host cannot
+  tell a trivial change from a sensitive one, so either the agent classifies
+  its own work and can pick the lightest flow, or the person classifies every
+  request. A gate would also be a new restriction with Strict off.
+- **Roles and flows belong to coordinators.** A thread a person starts works
+  as its provider works: its helpers run on the thread's model unless the
+  person or an instruction file names another. A person who asks one thread
+  for a change did not ask Octant to pick other models for it. Roles and flows
+  apply where the person asked for orchestration.
+- **The person's instruction files come first.** A repository that says how its
+  changes are reviewed keeps saying so. Flows apply where the files are silent.
 
 ## Beside what exists
 
-| Feature                                       | What it is                                              | Who drives it           | Enforced by the host |
-| --------------------------------------------- | ------------------------------------------------------- | ----------------------- | -------------------- |
-| [Model roles](model-endpoints.md#model-roles) | Which model does which job                              | The host, at a start    | Yes                  |
-| Review flows                                  | Which stages a kind of change gets, and each one's role | The lead's agent        | No                   |
-| [Orchestration](octant-instructions.md)       | Free text for a coordinator                             | The coordinator's agent | No                   |
-| [Playbooks](coordinator-threads.md#playbooks) | A saved plan with typed step results, per Project       | The coordinator's agent | Results and order    |
-| [Workflows](workflows.md)                     | A script of steps                                       | The host                | Yes                  |
+| Feature                                       | What it is                                              | Who drives it            | Enforced by the host |
+| --------------------------------------------- | ------------------------------------------------------- | ------------------------ | -------------------- |
+| [Model roles](model-endpoints.md#model-roles) | Which model does which job                              | The host, at a start     | Yes                  |
+| Review flows                                  | Which stages a kind of change gets, and each one's role | The agent that builds it | No                   |
+| [Orchestration](octant-instructions.md)       | Free text for a coordinator                             | The coordinator's agent  | No                   |
+| [Playbooks](coordinator-threads.md#playbooks) | A saved plan with typed step results, per Project       | The coordinator's agent  | Results and order    |
+| [Workflows](workflows.md)                     | A script of steps                                       | The host                 | Yes                  |
 
-A flow is neither a playbook nor a Workflow, and makes neither. It has no run,
-no state and no journal of its own beyond its settings.
+A flow is neither a playbook nor a Workflow, and makes neither. It has no run
+and no state: only its settings, and the name of the flow a worker was started
+with.
 
 Rationale for the name: "Flows" alone reads as Workflows, which is another
 feature. Each flow is mostly the review a change gets, so the section is
@@ -59,7 +69,7 @@ feature. Each flow is mostly the review a change gets, so the section is
 
 - **A flow** has a name, one line saying when it applies, and one to eight
   steps in order. Names are unique without regard to case, because the person
-  and the lead both name a flow in words.
+  and an agent both name a flow in words.
 - **A step** holds one to three stages that run side by side. A step with more
   than one stage is how two reviews run at once.
 - **A stage** is one of three kinds:
@@ -69,13 +79,14 @@ feature. Each flow is mostly the review a change gets, so the section is
     what to check. It may name any role that does agent work: Scout, Quick
     edit, Builder, Hard problems, Reviewer, or one of the person's other
     roles. Sees images and Advisor are not offered, since they do other jobs.
-  - **A check by the lead**: a name and an optional note. The lead thread does
-    it itself.
+  - **A check by the lead**: a name and an optional note. The thread the
+    person talks to does it itself: the coordinator, not its worker.
 - **The default flow.** One flow is the default, used when no other clearly
   fits. The first flow made is the default; deleting the default makes the
   first remaining flow the default.
 - **Other checks** stand outside the flows: a name, one line saying when to use
-  it, and a role. The lead uses one when its line applies, whatever the flow.
+  it, and a role. The builder uses one when its line applies, whatever the
+  flow.
 - **No flows, no guidance.** A host with no flow sends nothing and behaves as it
   does today. Octant ships none; Settings offers examples the person may accept
   ([Settings](#settings)).
@@ -85,7 +96,7 @@ journaled with every save and what every session then carries:
 
 | What                                    | Limit            | Reason                                                           |
 | --------------------------------------- | ---------------- | ---------------------------------------------------------------- |
-| Flows                                   | 12               | The lead chooses among them from one line each                   |
+| Flows                                   | 12               | An agent chooses among them from one line each                   |
 | Steps in a flow                         | 8                | The strip stays readable in Settings                             |
 | Stages in a step                        | 3                | A step is one column of the strip                                |
 | Other checks                            | 8                | As for flows                                                     |
@@ -101,106 +112,145 @@ block's size beside the section's title once it passes half the limit.
 
 - **A flow holds no models.** A stage names a model role by the id Settings
   stores it under. The role's models, their order, the reasoning level and the
-  role's two choices stay in
-  [Model roles](model-endpoints.md#model-roles), with a Project's own choice
-  for the role first, as for every other use of the role.
+  role's two choices stay in [Model roles](model-endpoints.md#model-roles).
 - **One role, several flows.** Changing a role's models changes every stage
   that names it. Settings says so wherever a role is edited from a stage.
 - **An empty role** resolves as it does today: it uses Builder's list.
 - **A role that is gone.** Flows and model roles are separate records, so a
   role can be removed while a stage names it. Such a stage is then a check
-  with no role: Settings marks it "Choose a role", and the block tells the lead
-  to delegate it without a role, which routes as any helper does. Removing a
-  role in Model roles names the flows that use it in its confirmation.
+  with no role: Settings marks it "Choose a role", and the block tells the
+  builder to delegate it without one. Removing a role in Model roles names the
+  flows that use it in its confirmation.
 - **New roles.** A person makes a role from a stage's role select
   ([Settings](#settings)). Today a role outside the built-in ones can be saved
   only from the CLI, and shows under its id. A role gains an optional name of
   at most 40 characters (`label` on the slot, absent reads as the id), so
   "Live QA" does not read as `live-qa`. Stored settings decode unchanged.
 
-## Who leads
+## Where roles and flows apply
 
-The lead is the thread a person talks to. It reads the flows and runs the
-stages; nothing else does.
+- **A coordinator and its workers.** Model roles and flows apply to every
+  thread that reads as a coordinator (a named coordinator, the
+  [Project conversation](coordinator-threads.md#project-owned-conversation),
+  and a designated planner), to the workers it starts, and to the helpers of
+  both. A worker's model comes from the roles as it does today. A helper
+  started with no named model is routed by the role for its job, and a check
+  by the role its stage names.
+- **A thread a person starts.** By default neither applies (maintainer
+  decision, 2026-12-23). The thread runs on the model picked in its composer,
+  and a helper started with no named model runs on that same provider, model
+  and options. It gets no flows. The person steers a helper in their own words
+  or by tagging a model, a provider or a computer in the message
+  ([Thread view: Choosing a subagent model in a prompt](thread-view.md#choosing-a-subagent-model-in-a-prompt)),
+  and their instruction files and the provider's own subagent definitions
+  apply as they do in the provider's own app.
+- **Two settings open them to those threads.** In Model roles, **Helpers of
+  threads you start** is **Use the thread's model** (the default) or **Use
+  model roles**. In Review flows, **Use flows in** is **Coordinator threads**
+  (the default) or **Every Code thread**; the second can be chosen only while
+  helpers of those threads use model roles, since a check needs its role. Both
+  are a person's choices with no authority, read at each start.
+- **What does not change.** A provider's own subagents are never routed by
+  roles. Octant Harness's own model calls (a summary, an image description,
+  the Advisor) keep their roles in every thread, since they are not helpers.
+  With no roles set up nothing here applies and a helper inherits its thread's
+  model, as today.
 
-- **A coordinator.** Build is a worker. The coordinator starts it with `start`
-  and the stage's role as `role`, with the flow's name in `why`
-  ([Coordinator threads: Starting workers](coordinator-threads.md#starting-workers)).
-  With no model roles set up `start` takes no `role`, and the block leaves it
-  out. Checks are the coordinator's own helpers.
-- **An ordinary Code thread.** Build is the thread's own work, on the model the
-  person picked in its composer. A flow never moves a thread to another model:
-  the rule that a thread a person started never moves on its own stands, and
-  the Build stage's role is not used there. Checks are the thread's helpers.
-- **Workers, helpers and a provider's own subagents get nothing.** A worker's
-  coordinator runs the flow, and a check that started its own checks would
-  never end. A worker is still an ordinary Code thread in every other way.
-- **Chat and Work threads get nothing** in this design
-  ([Not in this design](#not-in-this-design)).
+This changes built behavior. Today a helper of any thread follows model roles
+once they are set up. After this, a host that set up roles keeps them for its
+coordinators, and helpers of threads the person starts return to the thread's
+model until the person chooses **Use model roles**. A stored setting with no
+value reads as the default, and the release that lands the change says so.
 
-A setting, **Use flows in**, says which leads read them: **Every Code thread**
-(the default) or **Coordinator threads only**. It is a person's choice with no
-authority, read at each turn.
+Rationale: model roles and a person's instruction files can name different
+models for the same job, and a provider's own subagents never follow roles, so
+in an ordinary thread two systems answered one question. Giving ordinary
+threads to the provider and coordinators to Octant leaves one answer in each.
 
-Rationale: model roles already serve the helpers of every thread, and most work
-happens in ordinary threads, so flows that reached coordinators alone would be
-unseen in most work. The person wrote the flows, which is their consent to the
-checks; the select is for a person who wants the checks only where they asked
-for orchestration.
+## Who runs a flow
 
-## What the lead is told
+- **The coordinator chooses.** For each task that changes files it picks the
+  flow that fits, or the one the person names, or the default, and passes the
+  flow's name to `start` ([Naming a flow and a role](#naming-a-flow-and-a-role)).
+  The worker's model comes from the flow's Build role.
+- **The worker runs it.** The worker builds, then runs the checks through its
+  own helpers, each on the role its stage names. It reads only the flow it was
+  started with.
+- **A check by the lead is the coordinator's.** The worker does not wait for
+  it: it carries on with the later stages and names the check in its report as
+  waiting for its coordinator, which does it when the worker reports.
+- **A coordinator that changes files itself** runs the flow for that change
+  as a worker would.
+- **An ordinary Code thread**, where **Use flows in** includes it, chooses the
+  flow and runs it itself: it builds on its own model, runs the checks through
+  its helpers, and does a check by the lead itself.
+- **Helpers and a provider's own subagents get nothing.** A check that started
+  its own checks would never end.
+
+Rationale for the worker running its own flow: the coordinator running every
+check for every worker put all reviews in one thread. Each finding then cost a
+coordinator turn and a message to the worker, under the coordinator's wake and
+round bounds, and every review's reply landed in the coordinator's context
+though only the worker acts on it. A worker has its change in its own
+worktree, so its helpers start from the commit to check with nothing to
+describe. The tradeoff is that a check by the lead no longer holds its place in
+the order.
+
+## Beside the person's instruction files
+
+A Project's instruction files, the person's own, and the provider's subagent
+definitions are read by the provider as they are outside Octant
+([Octant instructions: Beside the provider's own files](octant-instructions.md#beside-the-providers-own-files)).
+They can already say how a change is reviewed. The block therefore tells every
+thread that reads a flow (maintainer decision, 2026-12-23):
+
+- **The files win.** Where an instruction file says how to review, or which
+  subagents or models to use, the thread follows the file. A flow applies where
+  the files are silent.
+- **Once.** A stage that a file's own check already covers counts as run. The
+  thread does it once, the file's way, and says so in its closing summary. It
+  does not also start the stage's helper.
+- **A Project can turn flows off.** A repository that defines its whole process
+  needs no flow ([A Project's choice](#a-projects-choice)).
+
+Rationale: a person whose file says "use the reviewer subagent before
+finishing" and whose Normal flow says "Diff review by Reviewer" would otherwise
+get two reviews and two bills, or one chosen at random. A rule written for one
+repository is more specific than a host-wide flow, and Octant supplements a
+provider's files without replacing them.
+
+## What a thread is told
 
 One context block, `review-flows`, written by the host from the settings
 document. It holds the host's own fixed sentences, the names, lines and notes
 the person wrote, and role names and ids. No agent wrote any of it, so it never
 marks a thread as having read outside content.
 
-The fixed sentences say, in this order:
-
-1. The flows are the person's settings, they are guidance, and they grant
-   nothing.
-2. Flows are for requests that change files. A question or conversation is
-   answered without one. Rationale: an unconditional rule made a model run its
-   closing step after a one-word greeting
-   ([Project status files](octant-instructions.md#project-status-files)).
-3. Choose the flow that fits, or the one the person names; when none clearly
-   fits, use the default. Say which flow was chosen before starting.
-4. Do the steps in order. Stages on one line run side by side.
-5. When a check finds a problem, return to Build, then run that check once
-   more. Report what a second failure leaves open rather than looping.
-6. At the end say which stages ran, and name any that were skipped or could
-   not run, with the reason.
-7. How to run each kind of stage for this lead (below).
-
-For an ordinary thread the block reads like this. A coordinator's differs in
-the Build sentence and the Build lines.
+It has three framings. A worker's carries only the flow it was started with:
 
 ```text
 Review flows, written by Octant from the person's settings. They are
 guidance and grant nothing.
-Use a flow only for a request that changes files. Choose the one that fits,
-or the one the person names; when none clearly fits, use the default. Say
-which flow you chose before you start. Do its steps in order; stages on one
-line run side by side. If a check finds a problem, fix it and run that check
-once more, then report what is still open. When you finish, say which stages
-ran and name any you skipped or could not run, with the reason.
+Your coordinator chose the flow "Security" for this task. Do its steps in
+order; stages on one line run side by side.
+Where the Project's or the person's instruction files say how to review, or
+which subagents or models to use, follow them. A stage such a check already
+covers counts as run: do it once, their way, and say so.
+If a check finds a problem, fix it and run that check once more, then report
+what is still open. When you finish, say which stages ran and name any you
+skipped or could not run, with the reason.
 Build is your own work in this thread.
 A stage with a role is a helper: delegate it through octant_agents with role
 review and modelRole set to the id shown, and give it the stage's name and
 note as its task. A helper starts from committed work, so commit first.
-A stage marked "you" is yours to do.
+A stage marked "coordinator" is your coordinator's. Carry on with the later
+stages and name it in your report as waiting for your coordinator.
 
-Trivial: The builder checks the change.
-1. Build
-Normal (default): Live QA for visible behavior.
-1. Build
-2. Diff review [Reviewer, modelRole slow]
-3. Live QA [Live QA, modelRole live-qa]
 Security: For rights, money or data.
 1. Design review [Design review, modelRole design-review]
 2. Build
 3. Diff review [Reviewer, modelRole slow] | Second review [Second review, modelRole second-review]
-4. Fact check [you]
+4. Fact check [coordinator]
 5. Live QA [Live QA, modelRole live-qa]
 
 Other checks, to use when one applies:
@@ -208,25 +258,39 @@ Need check [Need check, modelRole need-check]: When it is unclear whether
 something is needed at all.
 ```
 
-A coordinator's Build sentence says Build is a worker, to start it with the
-role shown and the flow's name in `why`, and to name the worker's branch or
-pull request in each check's task, since the change is on the worker's
-worktree. Its Build lines read `Build [worker, role builder]`.
+- **A coordinator's** lists every flow, each with its "when" line, its Build
+  role and its steps, and "(default)" after the default. Its sentences say: use
+  a flow only for a task that changes files; choose the one that fits, or the
+  one the person names, or the default; pass its name to `start` as `flow`; the
+  worker runs the stages; a stage marked "you" is the coordinator's, done when
+  the worker reports; and a change the coordinator makes itself takes the flow
+  as a worker would. It carries the same sentences about instruction files.
+- **An ordinary thread's** is the worker's with the choosing sentences of the
+  coordinator's in place of "Your coordinator chose", every flow listed, and
+  a check by the lead marked "you".
 
+Common to all three:
+
+- **Not for questions.** A flow is for work that changes files. A question or
+  conversation is answered without one. Rationale: an unconditional rule made
+  a model run its closing step after a one-word greeting
+  ([Project status files](octant-instructions.md#project-status-files)).
+- **One more try.** A failed check returns to Build once. A second failure is
+  reported, not looped.
 - **Committed work.** A Code helper starts from the thread's committed revision
   unless the person chose a current-edits snapshot
   ([Managed agent runs](agent-runs.md#delegation-and-managed-child-runs)), which
-  is why the block tells an ordinary thread to commit before a check. Whether
-  that commit asks the person is the thread's level, as for any commit.
+  is why the block says to commit before a check. Whether that commit asks the
+  person is the thread's level, as for any commit.
 - **Helpers off.** While helper agents are off on the host, a check by a role
-  cannot run. The block then says so in one more line and tells the lead to
-  report those checks as not run. It does not ask the lead to stand in for a
-  check: a lead reviewing its own build as the "Second review" is not one.
+  cannot run. The block then says so in one more line and tells the thread to
+  report those checks as not run. It does not ask the builder to stand in: a
+  builder reviewing its own change as the "Second review" is not one.
 - **Plan.** A thread in Plan gets the block as text and names the flow in its
   plan. Plan stays read-only and starts no helper.
 - **A role the Project cannot use.** A stage whose role has no model the
   Project's policy allows is refused at the delegation, with the reasons
-  delegation already gives. The lead reports the stage as not run.
+  delegation already gives, and is reported as not run.
 
 ## How a turn receives it
 
@@ -240,24 +304,54 @@ The block follows the rules the person's texts follow
   [Held standing context](provider-sessions.md#held-standing-context). A
   session that holds it is not sent it again, so a provider's prompt cache
   keeps its prefix. A change reaches a running session once, at its next turn,
-  as a keyed revision. Deleting every flow, or narrowing **Use flows in** so
-  the thread no longer reads them, withdraws it by restating the standing
-  context without it.
+  as a keyed revision. Deleting every flow, turning flows off for the Project
+  or the coordinator, or narrowing **Use flows in** withdraws it by restating
+  the standing context without it.
 - **Stable text.** The block names roles, never models, a model's state or a
   worker. A change to a role's models, a usage limit or a provider outage
   therefore sends nothing. Only a change to the flows, to a named role's name
   or existence, to the thread's role (Make coordinator, Stop coordinating), or
   to helper agents being on changes the text.
+- **A worker's flow** is the name recorded on it at its start. Its block is
+  built from the flow of that name as Settings has it now, so an edit to the
+  flow reaches the worker. A flow renamed or deleted after the start leaves
+  the worker with none, and its block is withdrawn at its next turn.
+- **After Stop coordinating** a worker keeps its flow, as it keeps its lineage.
+  Its helpers then take roles from the Project's and Settings' choices, since
+  the coordinator's own went with the role.
 - **Octant Harness.** The harness adds it to its system prompt after the
   person's texts, as it does for them.
-- **Turns Octant starts.** A routine, a wake-up, a message wake or an
-  automation's turn in a lead thread gets it, as those turns get the person's
-  texts. A coordinator's worker's first turn does not.
+- **Turns Octant starts.** A wake-up, a message wake, a routine's or an
+  automation's turn in a thread that reads flows gets it, as those turns get
+  the person's texts.
 - **Inspector.** The context inspector lists it as **Review flows** with its
   size. A Code window, counted by part, counts it with Octant's instructions,
   as it counts the person's texts.
 
-## Naming a role when delegating
+## Naming a flow and a role
+
+### `flow` on `start`
+
+`octant_threads` `start` gains one optional input, the name of a flow.
+
+- **It sets the Build role.** Where a `start` names a flow, the flow's Build
+  role stands in for the role `size` picks, in
+  [the worker's model choice](coordinator-threads.md#choosing-the-workers-model).
+  It is the person's setting, so it needs no `why`. A `retries` start still
+  climbs one tier from there and never goes down, and an explicit `role` or
+  `model` still overrides with its `why`.
+- **It is recorded.** The host journals the name on the worker with the model
+  choice, and the worker's block is built from it. A proposal carries it, and
+  its card names it. The Workers panel shows it on the worker's row. It is a
+  name the person chose, so it marks nothing.
+- **Refusals.** A name that matches no flow is refused and lists the flows.
+  `flow` is refused where flows are off for the Project or the coordinator,
+  where there are none, and on a
+  [linked worker](coordinator-threads.md#workers-on-linked-computers), because
+  flows are kept on this host.
+- **Left out,** the worker gets no flow and no block, as today.
+
+### `modelRole` on `delegate`
 
 A check needs its own role's model, and `octant_agents` `delegate` reaches
 models today only by the helper's role (research, implementation, review,
@@ -265,28 +359,67 @@ custom) or by an explicit provider and model. `delegate` gains one optional
 input:
 
 - **`modelRole`**: the id of a model role. The host resolves that role's list
-  with the resolver every role uses: the Project's choice for the role before
-  Settings', the main model first, a fallback when the main one is not ready,
-  the role's breaker and cooldowns, and a journaled route decision naming the
-  role. The agent decides nothing about the model.
+  with the resolver every role uses: the coordinator's choice for the role,
+  then the Project's, then Settings'; the main model first; a fallback when
+  the main one is not ready; the role's breaker and cooldowns; and a journaled
+  route decision naming the role. The agent decides nothing about the model.
 - **It only picks the model.** The helper's `role` still decides what the
   helper may do, the mode still decides which roles it admits, and admission,
   level, worktree, limits and the outside-content rules are unchanged. A role
   holds only models the person listed, and an explicit target can already name
   any eligible model, so `modelRole` reaches nothing new.
+- **In a thread a person starts,** the tool's help says to pass `modelRole`
+  only when the person names the role, as it passes a model only when the
+  person tags one.
 - **Refusals.** `modelRole` with an explicit provider or model is refused as
   malformed. An id that names no role is refused and lists the role ids. A
   role with **Ask before using** is refused as it is today when a helper would
-  route into it, and the lead tells the person; no approval card is added in
+  route into it, and the thread tells the person; no approval card is added in
   this design. `modelRole` with a linked computer (`member`) is refused,
   because a computer's model roles never cross a link.
 - **`capabilities`** lists the roles a helper may name: id, name, and whether a
   model in it is ready now.
-- **Any thread.** `modelRole` is part of `delegate`, not of flows. A thread
-  with no flows may use it, in any mode.
 
-`start` is unchanged. A coordinator names a worker role there as it does
-today.
+## A coordinator's own choices
+
+A coordinator keeps its own choice of models and flows, over the Project's and
+Settings' (maintainer decision, 2026-12-23). **Model routing…** in its
+**Coordinator** menu, which today opens Model roles in Settings, opens a dialog
+for this coordinator instead:
+
+- **The role card, for the person.** The worker roles (Builder, Quick edit,
+  Hard problems, Reviewer) and every role a flow's stage names, each with its
+  models in order and their state as the model tags show it (ready, at a usage
+  limit until a time, not signed in). It is the picture the coordinator's agent
+  gets each turn, with the person's controls.
+- **Per role.** Each role is **Use the Project's** (the default; the row shows
+  the list in force, read-only, and whether it comes from the Project or from
+  Settings) or **Choose for this coordinator**, which starts from that list
+  and lets the person remove and reorder models, set the reasoning level, and
+  set the role's two choices. A coordinator may keep only models Settings lists
+  for the role, as a Project may: anything else is refused, and the dialog
+  offers **Add in Settings too**.
+- **Flows.** **Review flows** is **Use the Project's** or **Off**, and
+  **Default flow** is Settings' default or one named flow. A coordinator for a
+  security backlog can default to the Security flow.
+- **Edit in Settings** at the dialog's foot opens Model roles.
+- **Resolution.** A worker's start, a helper of the coordinator and a helper of
+  its workers read the coordinator's choice for a role first, then the
+  Project's, then Settings'. Project policy still applies on top.
+- **Journal and authority.** The choices are fields on the coordinator's own
+  thread record, journaled as `code.thread-updated@1` under the thread's
+  expected version, and changed only by a person at a local window or a device
+  the host's own person paired, as the coordinator's bounds are. **Stop
+  coordinating** drops them with the role. A new thread's creation command may
+  not carry them.
+
+## A Project's choice
+
+A Code Project's overview, under **Models**, gains **Review flows**: **Use
+Settings** (the default) or **Off**. Off sends no block to any thread of the
+Project and refuses `flow` on a `start` there. Model roles are unaffected, and
+a Project's choice per role stays as it is. Only a person changes it, and the
+change is journaled with its principal, as the Project's start setting is.
 
 ## Authority
 
@@ -295,8 +428,8 @@ today.
   past its bounds, or answer an approval. Done, delivery, a pull request and a
   merge do not read whether a stage ran. Every start a flow suggests is checked
   as any start is: helper agents on or off, the helper limits per thread and on
-  the host, the coordinator's start setting and bounds, the Project's provider
-  policy, spend ceilings, and Strict.
+  the host, the computer's resource limits, the coordinator's start setting and
+  bounds, the Project's provider policy, spend ceilings, and Strict.
 - **Who changes them.** Only a person, from a local window on the host or a
   device the host's own person paired, as for model roles and the person's
   texts. No agent, routine, peer, hub or spoke changes them, and no tool
@@ -318,10 +451,20 @@ today.
 
 ## Settings
 
+### Model roles
+
+The section's line under its title says what uses the roles: coordinators,
+their workers and the helpers of both. It gains one row, **Helpers of threads
+you start**, with the select **Use the thread's model** or **Use model
+roles**. Its sentence says a helper there otherwise runs on the model picked
+in the thread, and that a model tagged in a message always wins.
+
+### Review flows
+
 Settings › Octant Harness gains **Review flows**, after Model roles, since a
 stage names a role. Its note says what it is and that it is not enforced:
-"Which checks a change gets, and which role does each. The lead thread follows
-them as guidance." The page's contents and controls follow
+"Which checks a change gets, and which role does each. Coordinators and their
+workers follow them as guidance." The page's contents and controls follow
 [DESIGN.md: Settings page](../../DESIGN.md#settings-page).
 
 - **A flow.** Each flow is one block in the section's group, divided from the
@@ -355,9 +498,10 @@ them as guidance." The page's contents and controls follow
 - **Outside the flows.** A second group under the flows, with the line "Used
   when one applies, whatever the flow." Each check is a stage box with its
   "when" line beside it, and opens as a stage does.
-- **Use flows in.** A row with the select **Every Code thread** or
-  **Coordinator threads only**. Its sentence says that checks run as helper
-  agents and use model requests.
+- **Use flows in.** A row with the select **Coordinator threads** or **Every
+  Code thread**. While helpers of threads the person starts use the thread's
+  model, the select is held at Coordinator threads with that reason under it.
+  Its sentence says that checks run as helper agents and use model requests.
 - **Empty.** With no flow the group's first row is the grey line "No flows
   yet.", with **Add flow** and **Start from examples**. The examples are a
   preview the person accepts or cancels, as Suggest all is for model roles;
@@ -389,24 +533,31 @@ Each slice lands on its own:
 
 1. The contract, the journal event, the route, and the domain policy:
    validation, limits, and the block's text as a pure function of the document,
-   the role names and the kind of lead.
-2. The `review-flows` block in a coordinator's turns, the inspector label and
-   Export my data.
-3. The block in ordinary Code threads, under **Use flows in**.
+   the role names and the framing.
+2. Where roles apply: **Helpers of threads you start**, and a helper of such a
+   thread on the thread's model. This is the slice that changes built
+   behavior.
+3. `flow` on `start`, recorded on the worker; the coordinator's and the
+   worker's blocks; the Project's **Review flows** choice; the inspector label
+   and Export my data.
 4. `modelRole` on `delegate` and in `capabilities`, and a role's name.
-5. The Settings section, its examples and the role edited from a stage.
+5. The Review flows section in Settings, its examples and the role edited from
+   a stage.
+6. A coordinator's own choices: the Model routing dialog and the resolution
+   order.
+7. Flows in ordinary Code threads, under **Use flows in**.
 
-Slices 2 and 3 are useful before 4 only for stages that name Reviewer or
-Builder, which a Code helper's own role already reaches; the block names
-`modelRole` only once slice 4 has landed.
+Slice 3 is useful before 4 only for stages that name Reviewer or Builder, which
+a Code helper's own role already reaches; the block names `modelRole` only once
+slice 4 has landed.
 
 ## Not in this design
 
 - **A gate.** A stage that must pass before Done, a pull request or a merge,
-  and any host record of which flow a turn used. See [Why](#why).
-- **The host choosing the flow.** The lead chooses, or the person names one.
-- **Flows per Project.** Project instructions can already say which flow a
-  Project's work takes.
+  and any host record of which stages ran. See [Why](#why).
+- **The host choosing the flow.** An agent chooses, or the person names one.
+- **A Project's own flows.** A Project turns flows off or uses Settings'.
+  Project instructions can say which flow its work takes.
 - **Work and Chat threads.** Chat offers research helpers only and builds
   nothing. A Work thread could run checks, but the same flows would not suit
   it: its changes have no diff or branch, and a person would want other stages.
@@ -416,9 +567,11 @@ Builder, which a Code helper's own role already reaches; the block names
   (Standard or Fast), a choice that follows the newest model of a family, and
   running a role on another linked computer belong to
   [Model roles](model-endpoints.md#model-roles) and are not part of flows.
-- **In the thread.** A flow picker in the composer, a strip of stages in the
-  transcript, and a stage label on a helper's card. The lead says which flow
-  it uses, and helpers show in the Agents dock as they do today.
+- **A role tag.** A person tags a model, a provider or a computer in a message
+  today. A tag that names a model role is not added.
+- **In the thread.** A flow picker in the composer and a strip of stages in the
+  transcript. The thread says which flow it uses, and helpers show in the
+  Agents dock as they do today.
 - **Playbooks and Workflows from a flow.** A flow makes neither.
 - **The phone.** Flows are edited in Settings at a window or a paired browser.
 
@@ -426,14 +579,13 @@ Builder, which a Code helper's own role already reaches; the block names
 
 For the maintainer. The design above takes the first option in each.
 
-1. **Where flows apply by default.** Every Code thread, with the select to
-   narrow it to coordinators; or coordinators only, with the select to widen
-   it. The first makes saved flows cost helper requests in every thread; the
-   second leaves most work without them.
-2. **The name.** Review flows, or another.
-3. **New roles from the flows editor.** A named role made from a stage, saved
+1. **The name.** Review flows, or another.
+2. **New roles from the flows editor.** A named role made from a stage, saved
    in model roles; or flows limited to the built-in roles until Model roles
    gets its own way to add one.
+3. **Hosts that already set up roles.** Their ordinary threads' helpers return
+   to the thread's model when slice 2 lands; or such a host starts at **Use
+   model roles** and only a new host starts at the thread's model.
 
 ## Verification
 
@@ -441,23 +593,36 @@ When built:
 
 - Domain and contracts: the document decodes; each limit, a missing or second
   Build, a duplicate name and a stale version are refused; the block's text is
-  fixed for a coordinator and for an ordinary thread, with and without helper
-  agents, with a role that is gone, and with no model roles set up.
-- Server: the block reaches a new Code session of a coordinator and of an
-  ordinary thread on a provider that keeps its own conversation and on Octant
-  Harness, in its place; a worker, a helper and a Chat or Work thread get none;
-  a held session is not sent it again; an edit reaches a running session once
-  as a keyed revision; **Coordinator threads only** withdraws it from an
-  ordinary thread at its next turn; no flows sends nothing; a change to a
+  fixed for a coordinator, a worker and an ordinary thread, with and without
+  helper agents, with a role that is gone, and with no model roles set up.
+- Where roles apply: a helper of a thread the person starts runs on the
+  thread's provider, model and options with roles set up, and on the role
+  under **Use model roles**; a helper of a coordinator and of its worker runs
+  on the role in both; a tagged model wins in each; a harness summary keeps
+  its role.
+- Server: the block reaches a new Code session of a coordinator and of a
+  worker started with a flow, on a provider that keeps its own conversation
+  and on Octant Harness, in its place; a worker started without one, a helper,
+  and a Chat or Work thread get none; an ordinary thread gets it only under
+  **Every Code thread**; a held session is not sent it again; an edit reaches a
+  running session once as a keyed revision; a deleted flow, the Project's Off
+  and the coordinator's Off each withdraw it at the next turn; a change to a
   role's models sends nothing.
+- `start`: `flow` sets the Build role, is journaled on the worker and carried
+  by a proposal; an unknown name, flows off, and a linked worker are refused
+  with their reasons; a retry still climbs.
+- `delegate`: `modelRole` starts the role's main model, falls back, reads the
+  coordinator's choice before the Project's and Settings', and journals the
+  route with the role; an unknown id, an explicit target beside it, a linked
+  computer and an ask-first role are refused with their reasons.
 - Authority: an agent tool, a routine and a remote client that is not the
-  host's paired person are refused a change, and an agent grant's session a
-  read.
-- `delegate`: `modelRole` starts the role's main model, falls back, follows
-  the Project's choice, and journals the route with the role; an unknown id,
-  an explicit target beside it, a linked computer and an ask-first role are
-  refused with their reasons.
-- Web: the section renders the strip, opens a stage, saves each edit, rereads
-  on a stale version, edits a role through the model roles' command, shows the
-  examples as a preview, and reads read-only where the window cannot change
-  it. Render it at desktop and narrow widths, with a keyboard-only pass.
+  host's paired person are refused a change to the flows, to a Project's
+  choice and to a coordinator's choices, and an agent grant's session a read
+  of the flows.
+- Web: the Review flows section renders the strip, opens a stage, saves each
+  edit, rereads on a stale version, edits a role through the model roles'
+  command, shows the examples as a preview, holds **Use flows in** with its
+  reason, and reads read-only where the window cannot change it. The Model
+  routing dialog shows the role card, saves a coordinator's choice, refuses a
+  model Settings does not list, and is gone after Stop coordinating. Render
+  both at desktop and narrow widths, with a keyboard-only pass.
