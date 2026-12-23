@@ -107,7 +107,13 @@ export interface ComposerModelPickerProps {
    */
   readonly onShiftSelect?: (selection: ModelPickerSelection) => void;
   readonly alsoSelected?: ReadonlyArray<ModelPickerSelection>;
-  readonly onOpenSettings?: () => void;
+  readonly onOpenSettings?: (() => void) | undefined;
+  /**
+   * How the setup button is drawn when no provider is ready. A composer has
+   * the one filled action; a Settings page can hold several model rows, so
+   * there the button is `secondary` and stands on the row like any other.
+   */
+  readonly setupVariant?: "default" | "secondary";
   /**
    * Empty `groups` can mean no instance is ready, or a Project policy hid
    * every ready one. Setup is only the first of those; pass true when ready
@@ -495,23 +501,25 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         </div>
       );
     }
-    return (
-      <div className="composer-model-picker composer-model-picker--empty">
-        <OctantButton
-          aria-label="Set up a provider"
-          variant="default"
-          className="window-no-drag composer-model-picker__setup"
-          disabled={controlsDisabled}
-          onClick={props.onOpenSettings}
-          size="sm"
-          type="button"
-        >
-          <span className="composer-model-picker__trigger-label">
-            Set up<span className="composer-model-picker__setup-detail"> a provider</span>
-          </span>
-        </OctantButton>
-      </div>
+    const { setupVariant = "default" } = props;
+    const setup = (
+      <OctantButton
+        aria-label="Set up a provider"
+        variant={setupVariant}
+        // A row that also holds a note is a grid, which would stretch it.
+        className="window-no-drag composer-model-picker__setup justify-self-end"
+        disabled={controlsDisabled}
+        onClick={props.onOpenSettings}
+        size="sm"
+        type="button"
+      >
+        <span className="composer-model-picker__trigger-label">
+          Set up<span className="composer-model-picker__setup-detail"> a provider</span>
+        </span>
+      </OctantButton>
     );
+    if (setupVariant === "secondary") return setup;
+    return <div className="composer-model-picker composer-model-picker--empty">{setup}</div>;
   }
 
   const trimmedQuery = query.trim().toLowerCase();

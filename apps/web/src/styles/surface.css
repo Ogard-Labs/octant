@@ -1664,50 +1664,69 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    gradient band (maintainer request, 2026-12-07). */
 
 /* With Glass off the window lays the opaque pane fill under the thread's
-   column (Glass clears it), and the workspace layer is a stacking context of
-   its own (its clip), so that fill sat over a ground that runs
-   behind everything: the plate above had nothing to be a plate over, and a
-   thread showed no ground at all. While a thread is in the stage, and no
-   destination page covers it and no tool pane (a browser, files, a diff)
-   shares it, the fill goes clear the way it does for a start screen, so the
-   ground stands beside the plate in either material; a tool pane in a split
-   keeps the solid fill under it. A start screen goes clear the same way when
-   the ground runs behind everything: the start-only clearing above holds only
-   for the Start screens setting, so with Everything chosen Code Home showed
-   no ground at all, less than with Start screens. Reduced transparency and
-   increased contrast keep the fill, and a stage with no ground behind it is
-   not touched. */
+   column, and the workspace layer is a stacking context of its own (its clip),
+   so that fill sat over a ground that runs behind everything: the veil above
+   had nothing to be a veil over, and a thread showed no ground at all. While
+   every pane in the stage is one a person reads (a start screen, a thread, a
+   Project's page), the fill goes clear in either material, so each pane's one
+   veil lies on the ground itself. The kinds are the ones the contract writes
+   (WorkspaceTab in shell.ts); a rule keyed on a "thread" kind that no pane has
+   matched nothing, and the ground was missing behind every conversation. A
+   tool pane (a file, a browser, a terminal, a diff) is never on the ground,
+   and one fill lies under the whole column, so a tool in the stage keeps it
+   solid. A stage a page has hidden is not counted: what covers it decides
+   (below). Reduced transparency and increased contrast keep the fill, and a
+   stage with no ground behind it is not touched. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell-frame:has(
-      .workspace-pane:is(
-        [data-surface-kind="thread"],
-        [data-surface-kind="side-chat"],
-        [data-surface-kind="welcome"],
-        [data-surface-kind="draft-thread"]
-      )
+      :where(main.workspace:not([hidden]))
+        .workspace-pane:is(
+          [data-surface-kind="welcome"],
+          [data-surface-kind="draft-thread"],
+          [data-surface-kind="chat-thread"],
+          [data-surface-kind="work-thread"],
+          [data-surface-kind="code-overview"],
+          [data-surface-kind="side-chat"],
+          [data-surface-kind="agent-run"],
+          [data-surface-kind="project"],
+          [data-surface-kind="settings"]
+        )
     ):not(
-      :has(
-        .primary-workspace-layer
-          > :is(
-            .inbox-layer,
-            .code-board-layer,
-            .archive-layer,
-            .review-layer,
-            .projects-page-layer,
-            .agents-center-layer,
-            .automation-center-layer,
-            .artifact-library-layer
-          )
-      ),
       :has(
         .workspace-pane:not(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="thread"],
-          [data-surface-kind="side-chat"]
+          [data-surface-kind="chat-thread"],
+          [data-surface-kind="work-thread"],
+          [data-surface-kind="code-overview"],
+          [data-surface-kind="side-chat"],
+          [data-surface-kind="agent-run"],
+          [data-surface-kind="project"],
+          [data-surface-kind="settings"]
         )
       )
+    )
+    > .workspace-layer::before {
+    background: transparent;
+  }
+
+  /* A destination page covers every pane, whatever they hold, and its column
+     lays the one veil, so the fill goes clear under it too: the ground shows
+     through a page as it does through a thread. */
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell--app-backdrop.shell-frame:has(
+      .primary-workspace-layer
+        > :is(
+          .inbox-layer,
+          .code-board-layer,
+          .archive-layer,
+          .review-layer,
+          .projects-page-layer,
+          .agents-center-layer,
+          .automation-center-layer,
+          .artifact-library-layer
+        )
     )
     > .workspace-layer::before {
     background: transparent;

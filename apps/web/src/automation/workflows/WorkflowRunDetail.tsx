@@ -76,12 +76,19 @@ const POSITION_WORDS = {
   ended: "Ended",
 } as const;
 
-/** Buttons that ask first, because what they start may repeat work. */
+/**
+ * Buttons that ask first: Stop run, because an ended run cannot go on, and the
+ * two whose work may repeat.
+ */
 function needsConfirmation(
   button: ScriptedWorkflowRouteButton,
   pause: ScriptedWorkflowRouteRunSummary["pause"],
 ): boolean {
-  return button === "run-again" || (button === "retry" && pause?.reason === "cut-off");
+  return (
+    button === "cancel" ||
+    button === "run-again" ||
+    (button === "retry" && pause?.reason === "cut-off")
+  );
 }
 
 const PULL_REQUEST_CONDITIONS = {
@@ -156,10 +163,16 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
     const note = workflowButtonNote(button, pause);
     return note === undefined ? [] : [{ button, note }];
   });
-  const onlyCancel = admits.length === 1 && admits[0] === "cancel";
-  // The host lists a pause's buttons in the order its table gives, so the first
-  // one that is not Cancel is the one filled button; Cancel is never filled.
-  const primaryButton = admits.find((button) => button !== "cancel");
+  // Stop run ends what the others go on with, so it stands last, quiet and
+  // apart from them. The host lists the rest in the order its table gives, so
+  // the first of those is the one filled button.
+  const answers = admits.filter((button) => button !== "cancel");
+  const canStop = answers.length < admits.length;
+  const primaryButton = answers[0];
+  const onlyStop = canStop && primaryButton === undefined;
+  const orderedButtons: ReadonlyArray<ScriptedWorkflowRouteButton> = canStop
+    ? [...answers, "cancel"]
+    : answers;
 
   const press = async (button: ScriptedWorkflowRouteButton): Promise<void> => {
     setConfirming(undefined);
@@ -188,10 +201,10 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
               <p>Continues at {formatAutomationInstant(pause.scheduledAt)}.</p>
             )}
             {pause.reason === "limit" && pause.limit !== undefined ? (
-              onlyCancel ? (
+              onlyStop ? (
                 <p>
-                  The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Cancel is
-                  left.
+                  The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Stop run
+                  is left.
                 </p>
               ) : (
                 <p>
@@ -206,8 +219,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         )}
         {admits.length === 0 ? null : (
           <div aria-label="Run actions" className="workflow-detail__buttons" role="group">
-            {admits.map((button) => (
+            {orderedButtons.map((button) => (
               <OctantButton
+                className={button === "cancel" ? "workflow-detail__stop" : undefined}
                 disabled={pending}
                 key={button}
                 onClick={() => {
@@ -215,7 +229,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                   else void press(button);
                 }}
                 type="button"
-                variant={button === primaryButton ? "default" : "outline"}
+                variant={
+                  button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
+                }
               >
                 {WORKFLOW_BUTTON_WORDS[button].label}
               </OctantButton>
@@ -235,7 +251,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
       {confirming === undefined ? null : (
         <OctantConfirmDialog
           confirmLabel={WORKFLOW_BUTTON_WORDS[confirming].label}
-          destructive={false}
+          destructive={confirming === "cancel"}
           onCancel={() => setConfirming(undefined)}
           onConfirm={() => void press(confirming)}
           title={`${WORKFLOW_BUTTON_WORDS[confirming].label}?`}

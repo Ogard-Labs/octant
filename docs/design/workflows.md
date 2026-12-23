@@ -1038,7 +1038,8 @@ its lookup as `read-failed`.
 No launch that was accepted, or may have been, is sent again without a person's
 button. Revoked and Suspended are states over a run, not pauses: a pause the run
 had stays underneath with its reason and frozen time, and its buttons return when
-the state lifts.
+the state lifts. The button for Cancel reads **Stop run**, as a playbook's does;
+the command and its journal records keep the name `cancel`.
 
 | Pause reason              | Cause                                                                                                | Buttons                                                        |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -1829,18 +1830,21 @@ workflow client over `/api/workflows`.
 - **Run detail.** It shows the pause's words and the log, and the steps with
   their agent position and thread. Buttons are drawn only from the run's
   `admits`; the page never decides one. A button that answers a pause sends the
-  pause's `version` as `pausedAt`; Cancel sends none. Run again, and Retry on a
-  cut-off turn, ask first, because what they start may repeat work. Reauthorize
-  opens the sheet below. A paused run's card fills exactly one button, the first
-  action the table above lists for its reason (Continue where it is offered), and
-  outlines the rest; Cancel is never filled, so a pause that offers Cancel alone
-  fills none. An open question is answered in place with one of its
+  pause's `version` as `pausedAt`; Stop run (the `cancel` command) sends none. Run
+  again, and Retry on a cut-off turn, ask first, because what they start may
+  repeat work. Stop run asks first too, because an ended run cannot go on: "Stop
+  run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
+  and **Cancel**. Reauthorize opens the sheet below. A paused run's card fills
+  exactly one button, the first action the table above lists for its reason
+  (Continue where it is offered), and outlines the rest. Stop run stands last,
+  apart from them and a `ghost`, whatever order the host lists; it is never
+  filled, so a pause that offers it alone fills none. An open question is answered in place with one of its
   choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A pull-request wait names its condition and
   links to its pinned PR when resolved. A `limit` pause links to the limit in
-  Settings, and offers Cancel alone at the maximum.
+  Settings, and offers Stop run alone at the maximum.
 - **Definitions.** A file Octant cannot use reads Invalid with a short reason on
   one line: "Invalid: file missing", "Invalid: file is a link" (a link, which
   Octant does not follow), "Invalid: file too large" (past the size Octant

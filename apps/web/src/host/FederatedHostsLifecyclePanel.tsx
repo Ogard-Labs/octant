@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
   FederatedHostLifecycleSnapshot,
   HostFederationLifecycle,
 } from "@octant/client-runtime/host-federation-lifecycle";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { SettingsSection } from "../settings/primitives";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
@@ -49,6 +51,21 @@ export function hostConnectionGuidance(
     return "Session ended. Reconnect renews from this browser's device key without pairing again.";
   }
   return undefined;
+}
+
+/**
+ * Whether this device's key for that computer may still open it. Remove deletes
+ * the key, so it asks first here; with a key that is already dead it only
+ * clears the entry from the list.
+ */
+function keyMayStillWork(snapshot: FederatedHostLifecycleSnapshot): boolean {
+  return (
+    snapshot.expiry?.expired !== true &&
+    snapshot.reasonCode !== "expired" &&
+    snapshot.reasonCode !== "revoked" &&
+    snapshot.reasonCode !== "lost-key" &&
+    snapshot.reasonCode !== "host-changed"
+  );
 }
 
 export function DisconnectComputer({ host }: { readonly host: FederatedHostLifecycleSnapshot }) {
@@ -101,6 +118,12 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
   const snapshots = useLifecycleSnapshots(props.lifecycle);
   const [busyHostId, setBusyHostId] = useState<string>();
   const [message, setMessage] = useState<string>();
+  const [asking, setAsking] = useState<{
+    readonly action: "revoke" | "remove";
+    readonly hostId: string;
+    readonly displayName: string;
+  }>();
+  const askOpener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     void props.lifecycle.sync().catch((error: unknown) => {
@@ -236,11 +259,19 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 ) : null}
                 {snapshot.actions.canRevoke ? (
                   <OctantButton
+                    aria-haspopup="dialog"
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "revoke")}
+                    onClick={(event) => {
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "revoke",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant="destructive"
                   >
                     Revoke
                   </OctantButton>
@@ -248,7 +279,18 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 {snapshot.actions.canRemove && !isLocal ? (
                   <OctantButton
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "remove")}
+                    onClick={(event) => {
+                      if (!keyMayStillWork(snapshot)) {
+                        void runAction(snapshot.hostId, "remove");
+                        return;
+                      }
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "remove",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
                     variant="secondary"
@@ -261,6 +303,29 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
           );
         })}
       </ul>
+      <OctantDialogPresence>
+        {asking === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel={asking.action === "revoke" ? "Revoke access" : "Remove computer"}
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined);
+              void runAction(asking.hostId, asking.action);
+            }}
+            restoreFocus={askOpener}
+            title={
+              asking.action === "revoke"
+                ? `Revoke access to ${asking.displayName}?`
+                : `Remove ${asking.displayName}?`
+            }
+          >
+            {asking.action === "revoke"
+              ? `This device loses access to ${asking.displayName} immediately and must pair again to return. Other devices paired with ${asking.displayName} keep their access.`
+              : `This device forgets its key for ${asking.displayName} and must pair again to return. ${asking.displayName} keeps listing this device until you revoke it there.`}
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
       {message !== undefined ? (
         <p className="settings-section-line" role="status">
           {message}

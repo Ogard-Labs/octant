@@ -623,7 +623,8 @@ transparent desktop window can skip that blur.
 - **Home** keeps work lists flat. Needs you leads with decisions on the
   theme's decision surface. Empty Working now takes no space. Recent work
   comes before pull requests and issues. Usage, Today and the selected period
-  form a flat summary with fine dividers. Headings lead to their lists.
+  form a flat summary with fine dividers. A heading whose list has a page
+  leads to it. Recent work has none, so its heading is plain text.
   Usage spells out an exhausted limit and the reset time when known.
   Today marks the current hour and gives readings on focus. An empty page
   offers one available next step. Saved boards and Customize retain
@@ -1889,12 +1890,20 @@ float follows [Translucency](#translucency).
 - **Purpose.** A checkbox as a styled native input.
 - **Tokens.** 14px square, `--oct-radius-sm` less its size step (4px), 1px
   `--octant-divider-strong` edge; checked fills with the primary and draws a
-  2.5-stroke tick in the primary foreground.
-- **States.** Checked, disabled 0.75, `aria-invalid`; checked focus takes the
-  on-accent edge.
-- **Accessibility.** Native semantics; Space toggles. **Do** put it inside its
-  label. **Don't** use it for two to seven exclusive choices
-  (`OctantToggleGroup`).
+  2.5-stroke tick in the primary foreground. Mixed keeps the fill and draws an
+  8px by 2px dash in the tick's place.
+- **States.** Checked, mixed (`indeterminate`), disabled 0.75, `aria-invalid`;
+  checked and mixed focus take the on-accent edge.
+- **Mixed.** Some but not all of what the box stands for is chosen: a file only
+  part of which is staged, or a list's head box over a list partly chosen. Pass
+  `checked={false}` with it, so pressing the box asks for the rest. A press
+  never clears the dash by itself; the box shows what its owner says. A count
+  beside a list and the marks in it agree: a row counted as in shows a tick or
+  a dash.
+- **Accessibility.** Native semantics; Space toggles; mixed is
+  `aria-checked="mixed"`. **Do** put it inside its label. **Don't** use it for
+  two to seven exclusive choices (`OctantToggleGroup`), or leave a box empty
+  where some of its choices are made.
 
 ### OctantCollapsible
 
@@ -2192,9 +2201,15 @@ is costly to render mounts only while open.
 - **Tokens.** At most 320px, 12px padding, `--oct-radius-lg`, the float and
   `--octant-shadow-pop`, 8px from its trigger, at `--oct-z-popup`; opens after
   350ms, closes 150ms after the pointer leaves.
-- **States.** Glass: dense float (it
-  opens on every row crossing, so it never cuts or re-composites the page).
+- **States.** One card is open in a window at a time: focus can rest on one
+  trigger and the pointer on another, so the card asked for last closes the
+  other. A second card still waits its own delay, so a pointer crossing a
+  neighbouring row on its way to a card reaches that card. Glass: dense float
+  (it opens on every row crossing, so it never cuts or re-composites the page).
 - **Accessibility.** `role="group"` named by `label`; no focus edge on the card.
+  Keyboard focus opens it after the same delay as the pointer. A trigger with a
+  menu passes `menuOpen`: the card stays closed while the menu is open, and the
+  focus the closing menu hands back does not open it.
 
 ### OctantSelectField
 
@@ -2849,7 +2864,10 @@ narrowest pane's width.
   - In a narrow composer, shorten the model name before moving Send. Keep
     the effort bars in place of the level name when space is tight. The
     provider setup label can shorten to **Set up** while its accessible name
-    stays **Set up a provider**. Wrap controls when their targets no longer fit.
+    stays **Set up a provider**. It is a filled button in a composer. A model row
+    in Settings offers the same words as a `secondary` button at the row's end
+    (`setupVariant`), since one page can hold several. Wrap controls when their
+    targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
     when selectable, and "Create from…"). The model, approval mode, voice,

@@ -29,26 +29,45 @@ const LazyCodeSubmodulesSection = lazy(() =>
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "pull" | "push";
 
+interface GitStatusCode {
+  readonly index: string;
+  readonly worktree: string;
+}
+
+/** Both sides of a merge changed the file and nobody has settled it yet. */
+function isConflict({ index, worktree }: GitStatusCode): boolean {
+  if (index === "U" || worktree === "U") return true;
+  return index === worktree && (index === "A" || index === "D");
+}
+
 /**
  * Git reports a two-character porcelain code. A person reads one plain word
  * for what happened to the file; the code itself ("??", " M") is not shown.
  */
 function gitStatusWord(index: string, worktree: string): string {
-  if (index === "U" || worktree === "U" || (index === "A" && worktree === "A")) return "Conflict";
-  if (index === "D" && worktree === "D") return "Conflict";
+  if (isConflict({ index, worktree })) return "Conflict";
   if (index === "?" || worktree === "?" || index === "A") return "New";
   if (index === "R" || index === "C") return "Renamed";
   if (index === "D" || worktree === "D") return "Deleted";
   return "Changed";
 }
 
-/** In the index: part or all of the file's change goes into the next commit. */
-function isStaged(entry: { readonly index: string }): boolean {
+/** Git lists the path in the index. The host checks a commit against exactly these. */
+function isInIndex(entry: GitStatusCode): boolean {
   return entry.index !== " " && entry.index !== "?";
 }
 
+/**
+ * Part or all of the file's change goes into the next commit. A conflict does
+ * not: Git holds both sides of it in the index and refuses to commit either,
+ * until ticking the file says it is settled.
+ */
+function isStaged(entry: GitStatusCode): boolean {
+  return isInIndex(entry) && !isConflict(entry);
+}
+
 /** All of the file's change is in the index, none left in the working folder. */
-function isFullyStaged(entry: { readonly index: string; readonly worktree: string }): boolean {
+function isFullyStaged(entry: GitStatusCode): boolean {
   return isStaged(entry) && entry.worktree === " ";
 }
 
@@ -232,7 +251,8 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   };
   // A checkbox is the file's place in the next commit: ticking it stages the
   // file and clearing it unstages it, through the same operations and
-  // approvals the separate Stage and Unstage buttons used.
+  // approvals the separate Stage and Unstage buttons used. A dash is a file
+  // only part of which is staged; pressing it stages the rest.
   const include = (entries: ReadonlyArray<StatusEntry>) => {
     const paths = entries.map((entry) => entry.path);
     if (paths.length === 0) return;
@@ -383,7 +403,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       operationId: props.createOperationId(),
                       gitOperationId: props.createGitOperationId(),
                       message: commitMessage,
-                      stagedSummary: staged as never,
+                      stagedSummary: props.observation.status.filter(isInIndex) as never,
                       expectedStateToken: props.observation.stateToken,
                       ...props.scope,
                     },
@@ -439,6 +459,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                 aria-label={everyIncluded ? "Leave every file out" : "Include every file"}
                 checked={everyIncluded}
                 disabled={busy}
+                indeterminate={staged.length > 0 && !everyIncluded}
                 onChange={() =>
                   everyIncluded
                     ? leaveOut(status)
@@ -476,6 +497,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       aria-label={`Include ${path}`}
                       checked={isFullyStaged(entry)}
                       disabled={busy}
+                      indeterminate={partly}
                       onChange={(event) =>
                         event.target.checked ? include([entry]) : leaveOut([entry])
                       }

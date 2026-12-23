@@ -193,6 +193,8 @@ interface CodeSettingsDraft {
 export interface CodeSettingsViewProps {
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
+  /** Opens Providers & Models, for a model row when no provider is ready. */
+  readonly onOpenProviders?: (() => void) | undefined;
   readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
   readonly settings: CodeSettings;
 }
@@ -632,7 +634,9 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               rememberChoice={false}
               selectedModelId={props.settings.defaultModel?.modelId}
               selectedProviderInstanceId={props.settings.defaultModel?.providerInstanceId}
+              setupVariant="secondary"
               unselectedLabel="Choose per thread"
+              onOpenSettings={props.onOpenProviders}
               onSelect={async (selection) => {
                 setModelBusy(true);
                 try {

@@ -1846,10 +1846,18 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .octant-checkbox:checked::after {
   opacity: 1;
 }
+/* Some but not all: the tick's stroke laid flat as a dash. */
+.octant-checkbox:indeterminate::after {
+  inline-size: 8px;
+  block-size: 0;
+  border-width: 0 0 2px;
+  transform: none;
+  opacity: 1;
+}
 /* Behind another window the accent steps down to the control hover, which in
    dark is a dialog's own ground: a ticked box drew its tick alone beside
    outlined empty ones. It keeps the empty box's edge. */
-html[data-octant-window-inactive="true"] .octant-checkbox:checked {
+html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterminate) {
   border-color: var(--octant-divider-strong);
 }
 
@@ -1912,7 +1920,7 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
     border: 1px solid ButtonText;
     background: Field;
   }
-  .octant-checkbox:checked {
+  .octant-checkbox:is(:checked, :indeterminate) {
     border-color: Highlight;
     background: Highlight;
   }

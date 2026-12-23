@@ -66,8 +66,6 @@ export function homeReadSeeAll(
       case "pull-requests":
       case "failing-checks":
         return sources.pullRequests.onOpenAll;
-      case "recent-threads":
-        return sources.recentWork.onOpenList;
       case "open-issues":
       case "new-issues":
         return sources.issues?.onOpenAll;
@@ -83,8 +81,6 @@ export function homeReadSeeAll(
           sources.branchesToPush.read !== undefined
           ? openOnHome
           : undefined;
-      case "pinned-threads":
-        return sources.pinnedThreads.onOpenList;
       case "plan-usage":
       case "turns-by-hour":
         return sources.onOpenUsage;
@@ -92,6 +88,10 @@ export function homeReadSeeAll(
         return sources.handovers ? openOnHome : undefined;
       case "activity":
       case "local-servers":
+      // No page lists what these two list. Closing Home, as their headings once
+      // did, left the person on whatever was open under it.
+      case "recent-threads":
+      case "pinned-threads":
         return undefined;
     }
   })();

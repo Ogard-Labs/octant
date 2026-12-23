@@ -253,6 +253,7 @@ export function RemoteAccessSettingsSection({
   const [listenerBusy, setListenerBusy] = useState(false);
   const [draft, setDraft] = useState<ListenerDraft>(EMPTY_DRAFT);
   const [confirming, setConfirming] = useState<PrivateListenerEnableRequest>();
+  const [confirmingDisable, setConfirmingDisable] = useState(false);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [devices, setDevices] = useState<ReadonlyArray<RemoteDeviceInventoryEntry>>([]);
   const [inventoryMessage, setInventoryMessage] = useState<string>();
@@ -281,6 +282,7 @@ export function RemoteAccessSettingsSection({
     setHubRevision((current) => current + 1);
   }, []);
   const listenerOpener = useRef<HTMLButtonElement>(null);
+  const disableOpener = useRef<HTMLButtonElement>(null);
   const revokeAllOpener = useRef<HTMLButtonElement>(null);
   const hostnameId = useId();
   const [hostnameLeft, setHostnameLeft] = useState(false);
@@ -435,6 +437,7 @@ export function RemoteAccessSettingsSection({
     } catch (error) {
       setListenerMessage(failureMessage(error, "The remote listener could not be disabled."));
     } finally {
+      setConfirmingDisable(false);
       setListenerBusy(false);
     }
   };
@@ -847,11 +850,14 @@ export function RemoteAccessSettingsSection({
               </OctantButton>
               {status?.enabled === true ? (
                 <OctantButton
+                  aria-expanded={confirmingDisable}
+                  aria-haspopup="dialog"
                   disabled={listenerBusy}
-                  onClick={() => void disableListener()}
+                  onClick={() => setConfirmingDisable(true)}
+                  ref={disableOpener}
                   size="sm"
                   type="button"
-                  variant="secondary"
+                  variant="destructive"
                 >
                   Disable listener
                 </OctantButton>
@@ -905,6 +911,21 @@ export function RemoteAccessSettingsSection({
               private addresses. Pairing still needs your approval here for every device.
             </OctantConfirmDialog>
           )}
+        </OctantDialogPresence>
+        <OctantDialogPresence>
+          {confirmingDisable ? (
+            <OctantConfirmDialog
+              confirmLabel="Disable listener"
+              destructive
+              onCancel={() => setConfirmingDisable(false)}
+              onConfirm={() => void disableListener()}
+              pending={listenerBusy}
+              restoreFocus={disableOpener}
+              title="Disable remote listener?"
+            >
+              {disableListenerCost(activeDevices.length)} Work on this computer goes on.
+            </OctantConfirmDialog>
+          ) : null}
         </OctantDialogPresence>
         {listenerMessage === undefined ? null : (
           <SettingsState kind="error">{listenerMessage}</SettingsState>
@@ -1344,6 +1365,18 @@ export function RemoteAccessSettingsSection({
       )}
     </section>
   );
+}
+
+/**
+ * What turning the listener off costs the devices that connect through it.
+ * With none read yet, or none paired, the sentence names no number.
+ */
+function disableListenerCost(pairedDevices: number): string {
+  if (pairedDevices === 1) {
+    return "1 paired device stays paired but cannot reach this computer until you enable the listener again.";
+  }
+  const devices = pairedDevices === 0 ? "Paired devices" : `${pairedDevices} paired devices`;
+  return `${devices} stay paired but cannot reach this computer until you enable the listener again.`;
 }
 
 /** How often a shown pairing code re-reads the listener it names. */

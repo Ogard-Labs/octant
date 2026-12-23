@@ -1419,6 +1419,42 @@ describe("CodeThreadBoard", () => {
     expect(body.className).toContain("code-board__body");
   });
 
+  it("runs lanes side by side to the foot of the page at any window height, each scrolling inside itself", () => {
+    const rules = boardCss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    // No lane has a height of its own: a cap cut a card in half over a blank page.
+    expect(rules).not.toMatch(/\.board-col(-body)? \{[^}]*max-height: (?!none|100%)/);
+    expect(rules).toMatch(
+      /\.code-board \.surface__body > \.surface__inner \{[^}]*display: flex; flex: 1 0 auto; flex-direction: column;/,
+    );
+    const abreast = rules.slice(
+      rules.indexOf("@container thread-board (width >= max(640px, 42em + 48px))"),
+      rules.indexOf("@keyframes board-lane-fade-bottom"),
+    );
+    expect(abreast).toMatch(
+      /\.code-board__body\[data-grouping="status"\]\[data-layout="columns"\] \{ display: flex; flex: 1 1 0px;/,
+    );
+    expect(abreast).toMatch(
+      /\.board\[data-grouping="status"\] \{ flex: 1 1 0px; min-height: 0; \}/,
+    );
+    // The lane's foot fades while more cards lie below and is clear at its end.
+    expect(abreast).toMatch(
+      /\.board-col-body \{[^}]*mask-image: linear-gradient\([^}]*--board-lane-fade-bottom[^}]*animation-timeline: scroll\(self block\);/,
+    );
+    expect(rules).toMatch(
+      /@keyframes board-lane-fade-bottom \{ from \{ --board-lane-fade-bottom: var\(--oct-space-6\); \} to \{ --board-lane-fade-bottom: 0px; \} \}/,
+    );
+    // Project sections are as tall as their cards, and the page scrolls them.
+    expect(rules).toMatch(
+      /\.code-board__body\[data-grouping="project"\] \{ overflow-x: clip; overflow-y: visible; \}/,
+    );
+  });
+
+  it("narrows the search before Refresh drops to a line of its own", () => {
+    expect(boardCss).toMatch(
+      /\.code-board \.code-board__search \{\s*flex: 1 1 0px;\s*min-width: min\(100%, max\(160px, 10em\)\);\s*max-width: 20rem;\s*\}/,
+    );
+  });
+
   it("truncates long card titles and wraps facts instead of letting metadata overlap", async () => {
     expect(octantCss).toMatch(/\.board-card\s*\{[^}]*border:\s*1px solid var\(--oct-border\)/s);
     expect(octantCss).not.toMatch(/\.board-card\s*\{[^}]*box-shadow/s);
@@ -1475,6 +1511,14 @@ describe("CodeThreadBoard", () => {
     // Each lane's card keeps its lane form; the full facts are the List view's.
     expect(within(listGroup).getByRole("article")).toHaveClass("board-card");
     expect(document.querySelector(".issuerow")).toBeNull();
+    // The stacked cards keep the gap they have in a lane, outside the List layout's one frame.
+    const cards = cardFor("Narrow thread").closest("ul");
+    expect(cards).toHaveClass("code-board__list-cards");
+    expect(cards).not.toHaveClass("issuelist");
+    expect(boardCss).toMatch(/\.board-col-body\s*\{\s*gap:\s*var\(--oct-space-3\)/);
+    expect(boardCss).toMatch(
+      /\.code-board__list-cards\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--oct-space-3\)/,
+    );
   });
 });
 

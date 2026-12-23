@@ -643,6 +643,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         grouping={grouping}
         isNarrow={props.isNarrow === true || layout === "list"}
         layout={props.isNarrow === true || layout === "list" ? "list" : "columns"}
+        narrowCardLayout={layout === "list" ? "list" : "card"}
         onClearFilters={() => {
           setFilters(DEFAULT_FILTERS);
           searchRef.current?.focus();
@@ -650,10 +651,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         renderCard={(entry, presentation) => {
           const { card } = entry;
           const common = {
-            layout:
-              props.isNarrow === true && layout !== "list"
-                ? ("card" as const)
-                : presentation.layout,
+            layout: presentation.layout,
             statusPresentation: presentation.statusPresentation,
             request: pending.forCard(entry),
           };

@@ -645,6 +645,32 @@ describe("application background contracts", () => {
     expect(() => decodeAppBackground({ kind: "pixels", backgroundId: "x" })).toThrow();
   });
 
+  it("keeps which ground a plain page replaced, and reads a plain page saved without one", () => {
+    expect(decodeAppBackground({ kind: "none" })).toEqual({ kind: "none", ...tuning });
+    for (const previous of [
+      { kind: "photo", backgroundId: "00000000-0000-4000-8000-000000000b01" },
+      { kind: "builtin", presetId: "nordic-fjord-aurora" },
+      { kind: "characters" },
+      { kind: "pixels" },
+      { kind: "pixels", backgroundId: "00000000-0000-4000-8000-000000000b01" },
+      { kind: "flowing" },
+    ]) {
+      const event = decodeThemeSettingsUpdated({
+        settings: { ...validSettings, appBackground: { kind: "none", previous } },
+        version: 3,
+        updatedAt: "2026-09-06T10:00:00.000Z",
+      });
+      expect(event.settings.appBackground).toEqual({ kind: "none", previous, ...tuning });
+    }
+    for (const previous of [{ kind: "none" }, { kind: "theme" }, { kind: "photo" }]) {
+      expect(() => decodeAppBackground({ kind: "none", previous })).toThrow();
+    }
+    // Only the plain page replaces a ground.
+    expect(() =>
+      decodeAppBackground({ kind: "flowing", previous: { kind: "characters" } }),
+    ).toThrow();
+  });
+
   it("replays settings written before the application background existed as the plain page", () => {
     expect(decodeThemeSettings(validSettings).appBackground).toEqual({ kind: "none", ...tuning });
     // A fresh install opens on the Ridges pixel ground on welcome screens.

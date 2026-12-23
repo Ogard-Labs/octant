@@ -28,6 +28,8 @@ export interface ChatSettingsViewProps {
   readonly onUpdate: (command: UpdateChatSettingsCommand) => Promise<boolean> | boolean;
   /** The row a link named, which takes focus and comes into view. */
   readonly focusedSetting?: string | undefined;
+  /** Opens Providers & Models, for a model row when no provider is ready. */
+  readonly onOpenProviders?: (() => void) | undefined;
 }
 
 const characterCount = new Intl.NumberFormat("en-US");
@@ -233,6 +235,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             unselectedLabel="Choose model"
             ariaLabel="Default provider and model for text conversations"
             groups={groups}
+            onOpenSettings={props.onOpenProviders}
             onSelect={(selection) => {
               const change = {
                 defaultProviderInstanceId: String(selection.providerInstanceId),
@@ -244,6 +247,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             }}
             selectedModelId={selectedModelId}
             selectedProviderInstanceId={selectedProviderInstanceId}
+            setupVariant="secondary"
           />
         </SettingRow>
         {/* The server already routes a turn to this model when the default
@@ -262,6 +266,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
               unselectedLabel="None"
               ariaLabel="Fallback provider and model for text conversations"
               groups={fallbackGroups}
+              onOpenSettings={props.onOpenProviders}
               onSelect={(selection) => {
                 const change = {
                   fallbackProviderInstanceId: String(selection.providerInstanceId),
@@ -280,6 +285,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
                   ? undefined
                   : (draft.fallbackProviderInstanceId as ProviderInstanceId)
               }
+              setupVariant="secondary"
             />
             {draft.fallbackModelId === "" ? null : (
               <OctantButton

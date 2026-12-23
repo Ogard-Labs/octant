@@ -38,6 +38,8 @@ import { THREAD_TYPE_LABELS, THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabe
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -193,6 +195,8 @@ export function HostSettingsSection({
   const [refreshMessage, setRefreshMessage] = useState<string>();
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleMessage, setLifecycleMessage] = useState<LifecycleMessage>();
+  const [confirmingStop, setConfirmingStop] = useState(false);
+  const stopOpener = useRef<HTMLButtonElement>(null);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -244,6 +248,7 @@ export function HostSettingsSection({
       });
     } finally {
       setLifecycleBusy(false);
+      setConfirmingStop(false);
     }
   };
 
@@ -483,13 +488,17 @@ export function HostSettingsSection({
             settingId="host-lifecycle"
           >
             <div className="host-settings__controls">
+              {/* Restart brings the work back by itself, so only Stop asks. */}
               <OctantButton
+                aria-expanded={confirmingStop}
+                aria-haspopup="dialog"
                 aria-label="Stop service"
                 disabled={lifecycleBusy || status.lifecycle.stop.kind === "unavailable"}
-                onClick={() => void runLifecycle("stop")}
+                onClick={() => setConfirmingStop(true)}
+                ref={stopOpener}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="destructive"
               >
                 Stop
               </OctantButton>
@@ -511,6 +520,24 @@ export function HostSettingsSection({
         ) : (
           <SettingsState kind="error">{lifecycleMessage.text}</SettingsState>
         )}
+        {/* No count: the status holds open provider sessions, not running
+            threads, and only as they were when the page was read. */}
+        <OctantDialogPresence>
+          {confirmingStop ? (
+            <OctantConfirmDialog
+              confirmLabel="Stop service"
+              destructive
+              onCancel={() => setConfirmingStop(false)}
+              onConfirm={() => void runLifecycle("stop")}
+              pending={lifecycleBusy}
+              restoreFocus={stopOpener}
+              title="Stop the background service?"
+            >
+              Running work is interrupted until Octant starts again, and this window loses its
+              connection. Your threads and settings are kept.
+            </OctantConfirmDialog>
+          ) : null}
+        </OctantDialogPresence>
       </SettingsSection>
 
       {automationNotifications === undefined ? null : (

@@ -22,6 +22,11 @@ when the person comes back first run continues at Project, never on the step
 they left from, and the host still records no outcome until the person
 finishes or skips.
 
+The Project step offers the Projects the person already has in one shared
+select, under its label and sentence and as wide as its row. It takes one
+Project or thirty, and a long name ends in an ellipsis, without taking any
+width from the sentence. A Project added from the step becomes the chosen one.
+
 The readiness view is drawn in Settings' grouped rows. What a thread needs
 is one group of rows, each ending in **Ready** or a **Set up** button (the
 ordinary 28px button with 12px sides, so every Set up in the list is as
@@ -483,7 +488,8 @@ two show the same rows as **Your pull requests** and **New issues** in a saved g
 Usage, Today and the activity timeframe form a flat summary with fine dividers
 beside the work list when the board is at least 608px and 40rem wide, and
 below it otherwise. Reading and keyboard order stay the same. List counts
-sit in their headings. Each heading with a destination opens it, with a
+sit in their headings, except on Recent work, which no page lists in full and
+whose heading is plain text. Each heading with a destination opens it, with a
 chevron and the full section name on the button. On narrow
 tiles a pull request's review state and actions move below its title and
 metadata. A work list with a confirmed empty result takes no space, including
@@ -509,8 +515,9 @@ height jump when data arrives. On the **Usage** tile, healthy meters fill in the
 accent ink matching **Today** below it, critically low windows shift to a danger
 tint, and a reached limit (`limit reached`) outlines the empty track in danger
 ink. In both layouts the fill and the announced value measure capacity left. Home paints no page colour of its own: it
-stands on the page's ground every other page stands on, in light and dark, and its
-tiles are the in-page card on it.
+stands on the page's ground every other page stands on, in light and dark, so an
+application ground behind everything shows through it as it does through them. Its
+tiles are the in-page card.
 
 A grid tile's box follows from its size and the board's width alone, never from
 what it holds: it is the same while it loads, when it is empty, partly filled
@@ -549,7 +556,10 @@ A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
 hairline that takes no room, the large radius, no frost and no shadow.
 Its 36px head holds the widget's glyph, name and measured list count, one
 neutral chip; a list with no rows shows no count, since its sentence already
-says so, and a bare "0" beside another tile's chip read as two kinds of count. A
+says so, and a bare "0" beside another tile's chip read as two kinds of count.
+**Recent work** and **Pinned threads** show no count and their headings are
+plain text: no page lists the rest, so "3 of 11" and a chevron promised rows
+the heading could not open. The sidebar lists every thread. A
 plugin's widget adds " · {plugin}" after its name so its controls never pass
 as Octant's. The heading opens the place that owns the list when it has
 rows. A reason and a useful next step can wrap into
@@ -625,26 +635,26 @@ gallery. A widget's sizes follow from what its rows need. A Small tile is about
 buttons, a review chip, a failing check's two actions, a Clone or Push button
 or a computer's meters, nor for 24 bars or the activity figures.
 
-| Widget                     | Sizes              | Heading destination           |
-| -------------------------- | ------------------ | ----------------------------- |
-| Needs you                  | Wide, Large        | Inbox                         |
-| Working now                | Small, Wide, Large | Running                       |
-| Usage                      | Small, Wide        | Settings › Usage              |
-| Your pull requests         | Wide, Large        | Pull requests                 |
-| Today                      | Wide, Large        | Settings › Usage              |
-| Recent work                | Small, Wide, Large | The workspace and its sidebar |
-| New issues                 | Small, Wide, Large | Issues                        |
-| This week                  | Wide, Large        | None                          |
-| Handovers                  | Small, Wide, Large | Every handover, over Home     |
-| Local servers              | Small, Wide, Large | None                          |
-| Computers                  | Wide, Large        | Running                       |
-| Automations                | Small, Wide, Large | Automations                   |
-| Open issues                | Small, Wide, Large | Issues                        |
-| CI failures                | Wide, Large        | Pull requests                 |
-| Your repositories          | Wide, Large        | Clone repositories            |
-| Branches with work to push | Wide, Large        | Every branch, over Home       |
-| Routines due today         | Small, Wide, Large | Automations                   |
-| Pinned threads             | Small, Wide, Large | The workspace and its sidebar |
+| Widget                     | Sizes              | Heading destination       |
+| -------------------------- | ------------------ | ------------------------- |
+| Needs you                  | Wide, Large        | Inbox                     |
+| Working now                | Small, Wide, Large | Running                   |
+| Usage                      | Small, Wide        | Settings › Usage          |
+| Your pull requests         | Wide, Large        | Pull requests             |
+| Today                      | Wide, Large        | Settings › Usage          |
+| Recent work                | Small, Wide, Large | None                      |
+| New issues                 | Small, Wide, Large | Issues                    |
+| This week                  | Wide, Large        | None                      |
+| Handovers                  | Small, Wide, Large | Every handover, over Home |
+| Local servers              | Small, Wide, Large | None                      |
+| Computers                  | Wide, Large        | Running                   |
+| Automations                | Small, Wide, Large | Automations               |
+| Open issues                | Small, Wide, Large | Issues                    |
+| CI failures                | Wide, Large        | Pull requests             |
+| Your repositories          | Wide, Large        | Clone repositories        |
+| Branches with work to push | Wide, Large        | Every branch, over Home   |
+| Routines due today         | Small, Wide, Large | Automations               |
+| Pinned threads             | Small, Wide, Large | None                      |
 
 #### Needs you
 
@@ -849,7 +859,7 @@ A delayed or refused card read leaves the other rows available.
 Threads running or waiting on the person are left out because they appear on
 Home already. The overview also checks the local requests in Needs you,
 since a finished turn can leave a decision after its thread goes idle.
-A row opens its thread.
+A row opens its thread. The heading opens nothing and shows no count.
 
 **Open issues** lists open issues nobody has been assigned, from the recent
 repositories and then Linear, the most recently updated first. **New issues**
@@ -1138,8 +1148,8 @@ regardless of the selected mode. It excludes archived threads and Project
 conversations. Each row shows the thread's live state glyph, title and last
 activity age, plus its Project and branch when present. A Code thread the
 board has read uses the same row and status chip as Recent work. One press
-closes Home and opens the thread in its own mode. The heading returns to the
-workspace and its sidebar.
+closes Home and opens the thread in its own mode. The heading opens nothing and
+shows no count; the sidebar's Pinned section holds every pin.
 
 ### Customize Home
 
@@ -1326,7 +1336,9 @@ technology when it truncates. Fresh installs open welcome screens on the
 Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
 respecting Reduced Motion and Increased Contrast) with a one-click **Plain**
-toggle on Settings › Appearance and Settings › Background. On start screens the
+toggle on Settings › Appearance and Settings › Background. **Backdrop** beside it
+brings back the background Plain replaced
+([Application ground](application-ground.md)). On start screens the
 composer holds destination controls (host, Project, branch, worktree, Create
 from…) in a hairline-divided top context strip inside the card, above the prompt
 and bottom toolbar (attach, model with a 4-bar reasoning effort signal indicator,

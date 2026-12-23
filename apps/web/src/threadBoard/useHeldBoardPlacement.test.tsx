@@ -11,12 +11,16 @@ interface Column {
   readonly cards: ReadonlyArray<Card>;
 }
 
-function Board(props: { readonly columns: ReadonlyArray<Column> }) {
+function Board(props: { readonly columns: ReadonlyArray<Column>; readonly listClass?: string }) {
   const held = useHeldBoardPlacement<Card, Column>(props.columns);
   return (
     <div data-testid="board" {...held.pointerHandlers}>
       {held.columns.map((column) => (
-        <ul aria-label={column.key} className="board-col-body" key={column.key}>
+        <ul
+          aria-label={column.key}
+          className={props.listClass ?? "board-col-body"}
+          key={column.key}
+        >
           {column.cards.map((card) => (
             <li key={card.threadId}>{`${card.threadId}: ${card.line}`}</li>
           ))}
@@ -69,7 +73,11 @@ describe("useHeldBoardPlacement", () => {
     expect(listed("waiting")).toEqual(["b: asking"]);
   });
 
-  it("keeps each card at least as tall as it was while the pointer is on the board", () => {
+  it.each([
+    ["a lane", "board-col-body"],
+    ["a narrow board's stacked cards", "code-board__list-cards"],
+    ["the List layout", "issuelist"],
+  ])("keeps each card of %s at least as tall as it was while pointed at", (_name, listClass) => {
     // jsdom lays nothing out, so give every slot the height a real card had.
     const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
@@ -77,7 +85,7 @@ describe("useHeldBoardPlacement", () => {
       get: () => 120,
     });
     try {
-      render(<Board columns={[waiting(card("a"), card("b"))]} />);
+      render(<Board columns={[waiting(card("a"), card("b"))]} listClass={listClass} />);
       const slots = () =>
         Array.from(screen.getByRole("list", { name: "waiting" }).querySelectorAll("li"));
 

@@ -185,12 +185,23 @@ const OCTANT_THEME_FORMAT = "octant-theme";
 const OCTANT_THEME_VERSION = 1;
 
 export function serializeOctantTheme(settings: ThemeSettings): string {
-  const validated = decodeThemeSettings(settings);
+  const validated = withoutPreviousGround(decodeThemeSettings(settings));
   return JSON.stringify(
     { format: OCTANT_THEME_FORMAT, version: OCTANT_THEME_VERSION, settings: validated },
     null,
     2,
   );
+}
+
+/**
+ * A theme file says what the window shows. What a plain page replaced is a
+ * memory of these settings: in a file it would name a photo nobody is shown, and
+ * an Octant from before it was kept would refuse the whole theme.
+ */
+function withoutPreviousGround(settings: ThemeSettings): ThemeSettings {
+  if (settings.appBackground.kind !== "none") return settings;
+  const { previous: _previous, ...plain } = settings.appBackground;
+  return { ...settings, appBackground: plain };
 }
 
 /** A photo a theme file names that this computer's library does not hold. */

@@ -140,6 +140,11 @@
   gap: var(--oct-space-2);
 }
 
+/* Stop run stands apart from the buttons that let the run go on. */
+.workflow-detail__stop:not(:first-child) {
+  margin-inline-start: var(--oct-space-4);
+}
+
 .workflow-detail__effects {
   margin: 0;
   padding-inline-start: var(--oct-space-4);

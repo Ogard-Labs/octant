@@ -391,19 +391,6 @@ describe("Home's board", () => {
         }),
     },
     {
-      widget: "recent-work",
-      name: "Recent work",
-      owner: "the sidebar's threads",
-      sources: (open) =>
-        boardSources({
-          recentWork: {
-            ...boardSources().recentWork,
-            threads: [listedThread(1)],
-            onOpenList: open,
-          },
-        }),
-    },
-    {
       widget: "new-issues",
       name: "New issues",
       owner: "Issues",
@@ -488,27 +475,6 @@ describe("Home's board", () => {
         }),
     },
     {
-      widget: "pinned-threads",
-      name: "Pinned threads",
-      owner: "the sidebar's threads",
-      sources: (open) =>
-        boardSources({
-          pinnedThreads: {
-            ...boardSources().pinnedThreads,
-            threads: [
-              {
-                threadId: "thread-1",
-                title: "Draft",
-                projectId: "project",
-                pinned: true,
-                lifecycle: "active",
-              },
-            ],
-            onOpenList: open,
-          },
-        }),
-    },
-    {
       widget: "usage",
       name: "Usage",
       owner: "Settings › Usage",
@@ -539,6 +505,35 @@ describe("Home's board", () => {
     renderBoard([{ id: "running-services", size: "small" }], boardSources());
 
     expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
+  });
+
+  it.each([
+    { widget: "recent-work", name: "Recent work" },
+    { widget: "pinned-threads", name: "Pinned threads" },
+  ])("names $name without a link or a count, since no page lists the rest", async (entry) => {
+    const many = [1, 2, 3, 4, 5].map((index) => listedThread(index));
+    renderBoard(
+      [{ id: entry.widget, size: "wide" }],
+      boardSources({
+        recentWork: { ...boardSources().recentWork, threads: many },
+        pinnedThreads: {
+          ...boardSources().pinnedThreads,
+          threads: many.map(({ thread }) => ({
+            threadId: thread.threadId,
+            title: thread.title,
+            pinned: true,
+            lifecycle: "active",
+          })),
+        },
+      }),
+    );
+
+    const region = await screen.findByRole("region", { name: entry.name });
+    expect(within(region).getAllByRole("listitem")).toHaveLength(3);
+    const heading = within(region).getByRole("heading", { name: entry.name });
+    expect(heading).toHaveTextContent(new RegExp(`^${entry.name}$`));
+    expect(within(heading).queryByRole("button")).toBeNull();
+    expect(heading.querySelector("svg")).toBeNull();
   });
 
   it("keeps the saved order of the default widgets when another window resets Home", () => {

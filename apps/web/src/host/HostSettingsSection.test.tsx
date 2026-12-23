@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -539,7 +539,51 @@ describe("HostSettingsSection", () => {
     await waitFor(() => expect(window).toHaveTextContent("Keep forever"));
   });
 
-  it("sends a stop request and renders the accepted outcome", async () => {
+  it("asks before it stops the service, and stops nothing when I cancel", async () => {
+    const user = userEvent.setup();
+    const lifecycle = vi.fn(
+      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+        kind: "accepted",
+        action,
+        message: "Accepted.",
+      }),
+    );
+    render(<HostSettingsSection client={makeClient({ lifecycle })} />);
+
+    const stop = await screen.findByRole("button", { name: "Stop service" });
+    expect(stop).toHaveAttribute("data-variant", "destructive");
+    await user.click(stop);
+    const dialog = screen.getByRole("dialog", { name: "Stop the background service?" });
+    expect(dialog).toHaveTextContent(
+      "Running work is interrupted until Octant starts again, and this window loses its connection.",
+    );
+    // The status counts open provider sessions, so no number of threads is claimed.
+    expect(dialog.textContent).not.toMatch(/\d/u);
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(lifecycle).not.toHaveBeenCalled();
+    await waitFor(() => expect(stop).toHaveFocus());
+  });
+
+  it("restarts the service without asking", async () => {
+    const lifecycle = vi.fn(
+      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+        kind: "accepted",
+        action,
+        message: "Restart requested.",
+      }),
+    );
+    render(<HostSettingsSection client={makeClient({ lifecycle })} />);
+
+    const restart = await screen.findByRole("button", { name: "Restart service" });
+    expect(restart).toHaveAttribute("data-variant", "secondary");
+    fireEvent.click(restart);
+    expect(await screen.findByText("Restart requested.")).toBeInTheDocument();
+    expect(lifecycle).toHaveBeenCalledExactlyOnceWith("restart");
+  });
+
+  it("sends a confirmed stop request and renders the accepted outcome", async () => {
     const lifecycle = vi.fn(
       async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
         kind: "accepted",
@@ -551,9 +595,13 @@ describe("HostSettingsSection", () => {
 
     await screen.findByText("Managed service");
     fireEvent.click(screen.getByRole("button", { name: "Stop service" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Stop service" }),
+    );
 
     expect(await screen.findByText("The host is draining and will stop.")).toBeInTheDocument();
-    expect(lifecycle).toHaveBeenCalledWith("stop");
+    expect(lifecycle).toHaveBeenCalledExactlyOnceWith("stop");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("renders a refused lifecycle outcome with its guidance instead of pretending success", async () => {

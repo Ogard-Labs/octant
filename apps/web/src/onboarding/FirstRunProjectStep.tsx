@@ -14,7 +14,7 @@ import { FolderPlus } from "../ui/icons";
 import { SettingRow } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FirstRunHandoffProject, FirstRunTaskMode } from "./firstRunHandoffModel";
 
@@ -371,26 +371,21 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
               scope="app"
               settingId="first-run-task-project"
             >
-              <OctantRadioGroup
-                appearance="segmented"
+              <OctantSelectField
                 aria-label="First thread folder"
                 disabled={importing}
                 onValueChange={(next) => {
                   const selected = props.projects.find((project) => String(project.id) === next);
                   if (selected !== undefined) props.onSelectProject(selected.id);
                 }}
+                options={props.projects.map((project) => ({
+                  id: String(project.id),
+                  label: project.name,
+                }))}
+                placeholder="Choose a folder"
+                popupAlign="start"
                 value={props.selectedProjectId === undefined ? "" : String(props.selectedProjectId)}
-              >
-                {props.projects.map((project) => (
-                  <OctantRadioGroupItem
-                    appearance="segmented"
-                    key={String(project.id)}
-                    value={String(project.id)}
-                  >
-                    {project.name}
-                  </OctantRadioGroupItem>
-                ))}
-              </OctantRadioGroup>
+              />
             </SettingRow>
           </div>
         </section>

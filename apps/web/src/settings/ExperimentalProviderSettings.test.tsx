@@ -4,7 +4,7 @@ import {
   type ShellSettings,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { observedProvider } from "../App.test-fixtures";
@@ -61,6 +61,7 @@ function show(
   render(
     <ExperimentalProviderSettings
       focusedSetting={settingId("codex-background-compaction")}
+      onOpenProviders={vi.fn()}
       providerController={providerController}
       onSettingsChange={onSettingsChange}
       settings={{ ...defaultShellSettings(), ...settings }}
@@ -73,20 +74,56 @@ const codexSwitch = () =>
   screen.getByRole("switch", { name: "Codex background compaction for Codex work" });
 
 describe("Experimental provider switches", () => {
-  it("keeps both preferences off until there is a configured account", () => {
+  it("offers Providers & Models instead of a switch until there is a configured account", async () => {
+    const onOpenProviders = vi.fn();
     render(
       <ExperimentalProviderSettings
         focusedSetting={undefined}
+        onOpenProviders={onOpenProviders}
         providerController={undefined}
         onSettingsChange={vi.fn()}
         settings={defaultShellSettings()}
       />,
     );
+    expect(screen.queryByRole("switch")).toBeNull();
+    for (const [name, reason] of [
+      ["Claude Code Mode setting", "Add a Claude Code account in Providers & Models."],
+      ["Codex background compaction setting", "Add a Codex account in Providers & Models."],
+    ] as const) {
+      const row = screen.getByRole("group", { name });
+      expect(within(row).getByText(reason)).toBeVisible();
+      await userEvent.click(within(row).getByRole("button", { name: "Open Providers & Models" }));
+    }
+    expect(onOpenProviders).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps both switches off, and says why, while the accounts are out of reach", () => {
+    render(
+      <ExperimentalProviderSettings
+        focusedSetting={undefined}
+        onOpenProviders={vi.fn()}
+        providerController={{
+          instances: [],
+          observedByInstance: new Map(),
+          busy: false,
+          probingIds: new Set(),
+          updatingIds: new Set(),
+          status: "disconnected",
+          setClaudeCodeMode: vi.fn(async () => true),
+        }}
+        onSettingsChange={vi.fn()}
+        settings={defaultShellSettings()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Open Providers & Models" })).toBeNull();
     for (const name of ["Claude Code Mode", "Codex background compaction"]) {
       const control = screen.getByRole("switch", { name });
       expect(control).not.toBeChecked();
       expect(control).toHaveAttribute("aria-disabled", "true");
     }
+    expect(
+      screen.getAllByText("Reconnect to this computer to manage provider accounts."),
+    ).toHaveLength(2);
   });
 
   it("requires the Code Mode warning and confirmation before changing just the Claude account", async () => {

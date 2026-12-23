@@ -604,7 +604,6 @@ function buildHomeBoardSources(
       projectNames: workingNowProjectNames,
       onOpenCard: (card) => input.onOpenContinueCard?.(card),
       onOpenThread: ({ mode, thread }) => openThread(mode, thread.threadId),
-      onOpenList: actions.closeWorkspaceReaders,
     },
     issues: input.issues,
     services:
@@ -705,7 +704,6 @@ function buildHomeBoardSources(
       threads: [...pinnedCodeThreads, ...pinnedModeThreads],
       projectNames: allProjectNames,
       onOpenThread: (threadId, mode) => openThread(mode, threadId),
-      onOpenList: actions.closeWorkspaceReaders,
     },
     failingChecks: {
       availability: pullRequests,

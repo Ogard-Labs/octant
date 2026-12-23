@@ -267,6 +267,111 @@ describe("CodeGitPane", () => {
     );
   });
 
+  it("marks a partly staged file and the list's head as mixed, and includes the rest when either is pressed", async () => {
+    const client = codeClient();
+    const status = [
+      { path: "src/part.ts", index: "M", worktree: "M" },
+      { path: "src/staged.ts", index: "M", worktree: " " },
+      { path: "src/changed.ts", index: " ", worktree: "M" },
+    ];
+    const pane = (entries: ReadonlyArray<unknown>) => (
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: entries } as never}
+        scope={scope}
+      />
+    );
+    const { rerender } = render(pane(status));
+
+    expect(screen.getByText("2 included")).toBeVisible();
+    expect(screen.getByText("Changed, partly included")).toBeVisible();
+    const part = screen.getByRole("checkbox", { name: "Include src/part.ts" });
+    const head = screen.getByRole("checkbox", { name: "Include every file" });
+    expect(part).toBePartiallyChecked();
+    expect(head).toBePartiallyChecked();
+    expect(screen.getByRole("checkbox", { name: "Include src/staged.ts" })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Include src/changed.ts" }),
+    ).not.toBePartiallyChecked();
+
+    fireEvent.click(part);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/part.ts"] }),
+      ),
+    );
+    await waitFor(() => expect(head).toBeEnabled());
+    fireEvent.click(head);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/part.ts", "src/changed.ts"] }),
+      ),
+    );
+
+    rerender(pane(status.map((entry) => ({ ...entry, index: "M", worktree: " " }))));
+    expect(screen.getByRole("checkbox", { name: "Leave every file out" })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Leave every file out" }),
+    ).not.toBePartiallyChecked();
+    rerender(pane(status.map((entry) => ({ ...entry, index: " ", worktree: "M" }))));
+    expect(screen.getByText("None included")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Include every file" })).not.toBePartiallyChecked();
+  });
+
+  it("leaves a conflicted file out of the count and unticked until it is ticked as settled", async () => {
+    const client = codeClient();
+    const conflict = { path: "src/both.ts", index: "U", worktree: "U" };
+    const { rerender } = render(
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: [conflict] } as never}
+        scope={scope}
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Include src/both.ts" });
+    expect(screen.getByText("Conflict")).toBeVisible();
+    expect(screen.getByText("None included")).toBeVisible();
+    expect(box).not.toBeChecked();
+    expect(box).not.toBePartiallyChecked();
+    expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
+
+    // The host compares a commit with everything Git lists in its index, so
+    // Git's own refusal is what the person reads while a conflict stands.
+    const staged = { path: "src/staged.ts", index: "M", worktree: " " };
+    rerender(
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: [conflict, staged] } as never}
+        scope={scope}
+      />,
+    );
+    expect(screen.getByText("1 included")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Merge" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "commit-git", stagedSummary: [conflict, staged] }),
+      ),
+    );
+
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/both.ts"] }),
+      ),
+    );
+  });
+
   it("sends both halves of a staged rename so the rename cannot half-apply", async () => {
     const client = codeClient();
     const renamed: typeof gitObservation = {

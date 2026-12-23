@@ -501,6 +501,48 @@ describe("RemoteAccessSettingsSection", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("disables the listener only after saying what it costs the paired devices", async () => {
+    const user = userEvent.setup();
+    const phone = { ...device, deviceId: ticketId, deviceLabel: "Phone" };
+    const host = bridge(listening, { getRemoteDeviceInventory: async () => [device, phone] });
+    render(<RemoteAccessSettingsSection bridge={host} />);
+
+    await screen.findByText("Phone");
+    const disable = screen.getByRole("button", { name: "Disable listener" });
+    expect(disable).toHaveAttribute("data-variant", "destructive");
+    await user.click(disable);
+    const confirm = screen.getByRole("dialog", { name: "Disable remote listener?" });
+    expect(confirm).toHaveTextContent(
+      "2 paired devices stay paired but cannot reach this computer until you enable the listener again. Work on this computer goes on.",
+    );
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(disable).toHaveFocus());
+    expect(host.calls()).not.toContain("disable");
+
+    await user.click(disable);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Disable listener" }),
+    );
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(host.calls().filter((call) => call === "disable")).toHaveLength(1);
+  });
+
+  it("names no number of devices when they could not be read", async () => {
+    const user = userEvent.setup();
+    const host = bridge(listening, {
+      getRemoteDeviceInventory: async () => {
+        throw new Error("Paired devices could not be read.");
+      },
+    });
+    render(<RemoteAccessSettingsSection bridge={host} />);
+
+    await user.click(await screen.findByRole("button", { name: "Disable listener" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Paired devices stay paired but cannot reach this computer until you enable the listener again.",
+    );
+  });
+
   it("keeps paired devices after dismissal and revokes all only on explicit confirmation", async () => {
     const user = userEvent.setup();
     const host = bridge(listening);

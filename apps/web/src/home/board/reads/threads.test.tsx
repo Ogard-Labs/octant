@@ -311,7 +311,6 @@ describe("Pinned threads on Home", () => {
   it("lists the pinned active threads of every mode, whichever mode is in front, without reading mode-filtered working threads", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
-    const onOpenList = vi.fn();
     const sources = boardSources({
       mode: "chat",
       workingNow: { ...boardSources().workingNow, modes: ["chat", "work"], threads: [] },
@@ -387,7 +386,6 @@ describe("Pinned threads on Home", () => {
           ["proj-2", "Docs"],
         ]),
         onOpenThread,
-        onOpenList,
       },
     });
 
@@ -428,9 +426,6 @@ describe("Pinned threads on Home", () => {
     await user.click(within(tile).getByRole("button", { name: /Naming ideas/ }));
     expect(onOpenThread).toHaveBeenNthCalledWith(2, "code-1", "work");
     expect(onOpenThread).toHaveBeenNthCalledWith(3, "code-1", "chat");
-
-    await user.click(within(tile).getByRole("button", { name: "See all of Pinned threads" }));
-    expect(onOpenList).toHaveBeenCalledTimes(1);
   });
 
   it("draws a pinned Code thread the board has read as Recent work draws it, with its state at the row's end", async () => {
@@ -468,7 +463,6 @@ describe("Pinned threads on Home", () => {
         ],
         projectNames: new Map([["proj-1", "Octant"]]),
         onOpenThread: vi.fn(),
-        onOpenList: vi.fn(),
       },
     };
 
@@ -533,7 +527,6 @@ describe("Pinned threads on Home", () => {
         ],
         projectNames: new Map([["proj-1", "Octant"]]),
         onOpenThread: vi.fn(),
-        onOpenList: vi.fn(),
       },
     };
     render(

@@ -284,7 +284,8 @@ export function ThreadRowInfoPopup(props: {
       align="start"
       besideSidebar={!underRow}
       delay={400}
-      held={props.menuOpen === true || underNotice || resting}
+      held={underNotice || resting}
+      menuOpen={props.menuOpen === true}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard

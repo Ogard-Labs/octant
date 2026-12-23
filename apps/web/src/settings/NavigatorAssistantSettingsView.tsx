@@ -16,6 +16,8 @@ export interface NavigatorAssistantSettingsViewProps {
   readonly settings: NavigatorAssistantSettings;
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
+  /** Opens Providers & Models, for a model row when no provider is ready. */
+  readonly onOpenProviders?: (() => void) | undefined;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
 }
 
@@ -70,6 +72,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
               unselectedLabel="Choose model"
               ariaLabel="Navigator default model"
               groups={groups}
+              onOpenSettings={props.onOpenProviders}
               onSelect={(selection) =>
                 apply({
                   ...props.settings,
@@ -78,6 +81,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
               }
               selectedModelId={props.settings.defaultProvider?.modelId}
               selectedProviderInstanceId={props.settings.defaultProvider?.providerInstanceId}
+              setupVariant="secondary"
             />
             {props.settings.defaultProvider === undefined ? (
               <p className="settings-view__effective-note" role="status">

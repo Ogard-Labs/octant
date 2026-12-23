@@ -803,7 +803,6 @@ function homeBoardSources(): HomeBoardSources {
       projectNames: HOME_PROJECT_NAMES,
       onOpenCard: noop,
       onOpenThread: noop,
-      onOpenList: noop,
     },
     issues: {
       loadOpenLinearIssues: async () => ({ rows: HOME_LINEAR_ISSUES as never }),
@@ -849,7 +848,6 @@ function homeBoardSources(): HomeBoardSources {
       threads: [],
       projectNames: HOME_PROJECT_NAMES,
       onOpenThread: noop,
-      onOpenList: noop,
     },
     turns: { client: { diagnostics: homeTurnsRead } },
     activity: {
@@ -1213,7 +1211,6 @@ function HomeMoreWidgetsScene() {
       ],
       projectNames: HOME_PROJECT_NAMES,
       onOpenThread: noop,
-      onOpenList: noop,
     },
   };
   return (
