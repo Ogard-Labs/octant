@@ -3879,6 +3879,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
+              isMessage={(row) => row.kind === "message"}
               items={transcriptRows}
               outlineMarks={opensWorkTurn}
               outlinePreview={workTurnPreview}
