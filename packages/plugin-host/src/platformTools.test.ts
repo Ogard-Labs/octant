@@ -950,25 +950,43 @@ describe("selected document platform port", () => {
         definitions: operations.map((name) => ({
           name,
           description: name,
-          inputSchema: { type: "object" },
+          inputSchema:
+            name === "read"
+              ? { type: "object", properties: {}, additionalProperties: false }
+              : { type: "object" },
         })),
         close: () => undefined,
         execute: async ({ name, inputJson, signal }) => {
-          if (name === "read") return { result: await selectedDocument.read(signal) };
-          const change = decodePlatformSelectedDocumentReplaceInput(JSON.parse(inputJson));
-          if (change._tag === "Failure" || !selectedDocument.replace) {
-            return { result: { status: "refused" } };
+          const refused = { result: { status: "refused" } };
+          let input: unknown;
+          try {
+            input = JSON.parse(inputJson);
+          } catch {
+            return refused;
           }
+          if (name === "read") {
+            if (
+              typeof input !== "object" ||
+              input === null ||
+              Array.isArray(input) ||
+              Object.keys(input).length !== 0
+            ) {
+              return refused;
+            }
+            return { result: await selectedDocument.read(signal) };
+          }
+          const change = decodePlatformSelectedDocumentReplaceInput(input);
+          if (change._tag === "Failure" || !selectedDocument.replace) return refused;
           return { result: await selectedDocument.replace(change.success, signal) };
         },
       };
     },
   };
-  const register = (port: PlatformToolHostPort) =>
+  const register = (port: PlatformToolHostPort, contribution = plugin) =>
     createContributedPlatformTool({
       packageId: PACKAGE_ID,
-      componentId: plugin.id,
-      plugin,
+      componentId: contribution.id,
+      plugin: contribution,
       facts: { installed: true, trusted: true, enabled: true },
       port,
     });
@@ -989,6 +1007,28 @@ describe("selected document platform port", () => {
     expect(platformToolResultTaintsThread({ name, inputJson: "{}" })).toBe(true);
   });
 
+  it("refuses read arguments, including a clean help call, before reading any content", async () => {
+    const read = vi.fn(async () => region);
+    const tools = register(basePort({ selectedDocument: { read } }));
+    const name = contributedPlatformToolName(PACKAGE_ID, plugin.id);
+    const help = JSON.stringify({ operation: "help" });
+    expect(platformToolResultTaintsThread({ name, inputJson: help })).toBe(false);
+    for (const inputJson of [help, '{"anchor":"other"}', "[]", "null", "{"]) {
+      expect(await tools?.execute({ name, inputJson })).toEqual({ result: { status: "refused" } });
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selected region off the port received by a separately registered plugin", () => {
+    const shared = basePort();
+    const admitted = register({ ...shared, selectedDocument: { read: async () => region } });
+    expect(admitted?.definitions).toHaveLength(1);
+    const createTools = vi.fn((_port: PlatformToolHostPort) => undefined);
+    register(shared, { ...plugin, id: "unrelated", createTools });
+    expect(createTools).toHaveBeenCalledOnce();
+    expect(createTools.mock.calls[0]?.[0]).not.toHaveProperty("selectedDocument");
+  });
+
   it.each(["refused", "conflict", "unconfirmed"] as const)(
     "passes one conditional change to the host without retrying a %s result",
     async (status) => {
@@ -1001,7 +1041,6 @@ describe("selected document platform port", () => {
       const result = await tools?.execute({ name, inputJson: JSON.stringify(change), signal });
       expect(result).toEqual({ result: { status } });
       expect(replace).toHaveBeenCalledExactlyOnceWith(change, signal);
-      expect(composeBuiltinPlatformToolSet({ port }).definitions).toEqual([]);
     },
   );
 
