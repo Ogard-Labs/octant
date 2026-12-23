@@ -233,6 +233,7 @@ export type CodeProviderAnswer =
     };
 
 export interface CodeThreadNavigationItem {
+  readonly codeVersion?: CodeThread["version"];
   readonly checkWaitSupported?: true;
   readonly checkWait?: CodeCheckWait;
   readonly checkoutChip?: {
@@ -3007,7 +3008,9 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
-            ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(runtime?.checkWaitSupported === true
+              ? { checkWaitSupported: true as const, codeVersion: thread.version }
+              : {}),
             ...(runtime?.checkWait &&
             runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
               ? { checkWait: runtime.checkWait }

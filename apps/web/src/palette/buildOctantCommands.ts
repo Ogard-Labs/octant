@@ -3,7 +3,7 @@ import type { ReplyDetailLevel } from "@octant/contracts/shell";
 import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
-import { threadRowRestState } from "../projects/threadRowRest";
+import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
@@ -139,6 +139,7 @@ export interface CommandFrontThread {
     ChatThreadNavigationItem,
     | "threadId"
     | "navigationId"
+    | "codeVersion"
     | "title"
     | "pinned"
     | "completedAt"
@@ -654,7 +655,7 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
           // time is worked out again. A time of day that has since stopped
           // being offered keeps the one listed, and the host decides.
           const now = threadSnoozeChoices(new Date()).find((entry) => entry.id === preset.id);
-          onSnoozeThread(threadId, (now ?? preset).until);
+          snoozeRow(thread, actions, (now ?? preset).until);
         },
         preset.whenLabel,
       );
@@ -665,7 +666,7 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       const request = {
         title: thread.title,
         checkChoices,
-        onSnooze: (until: string) => onSnoozeThread(threadId, until),
+        onSnooze: (until: string) => snoozeRow(thread, actions, until),
       };
       if (checkChoices !== undefined)
         offer(

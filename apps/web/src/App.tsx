@@ -7778,6 +7778,7 @@ function LaunchedShell(
             ...(thread.waitingSince === undefined ? {} : { waitingSince: thread.waitingSince }),
             ...(thread.checkoutChip === undefined ? {} : { checkoutChip: thread.checkoutChip }),
             ...(thread.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(thread.codeVersion === undefined ? {} : { codeVersion: thread.codeVersion }),
             ...(thread.checkWait === undefined ? {} : { checkWait: thread.checkWait }),
             ...(thread.pullRequestSummaries === undefined
               ? {}

@@ -246,6 +246,31 @@ describe("Undo after a sidebar state change", () => {
     },
   );
 
+  it("sends each selected Wake against the row version gathered before the batch", async () => {
+    const shell = shellActions();
+    const version = decodeAggregateVersion(7);
+    const other = "00000000-0000-4000-8000-0000000000c2";
+    let observed = version;
+    const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => {
+      observed = decodeAggregateVersion(8);
+      return { status: "ok", version: observed };
+    });
+    const actions = threadRestRowActions({
+      ...shell,
+      wakeCodeThread,
+      threadRestRow: () => ({ title: "Build", codeVersion: observed }),
+    }).code;
+    runAsOneThreadRestBatch(() => {
+      actions.onWakeThread?.(CODE_ID);
+      actions.onWakeThread?.(other);
+    });
+    await vi.waitFor(() => expect(wakeCodeThread).toHaveBeenCalledTimes(2));
+    expect(wakeCodeThread.mock.calls).toEqual([
+      [CODE_ID, version],
+      [other, version],
+    ]);
+  });
+
   it("binds Undo to the accepted version and restores a check wait only for the original head", async () => {
     const target = {
       projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),

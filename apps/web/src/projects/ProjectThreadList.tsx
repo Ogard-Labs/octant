@@ -15,7 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
-import { threadRowRestState } from "./threadRowRest";
+import { snoozeRow, threadRowRestState } from "./threadRowRest";
 import { pointerAtRest, watchPointerRest } from "./pointerRest";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
@@ -498,7 +498,7 @@ export function ThreadRowActionsGutter(props: {
                 title: props.thread.title,
                 choosePreset: true,
                 checkChoices: props.actions.checkChoicesFor?.(threadId),
-                onSnooze: (until) => props.actions.onSnoozeThread?.(threadId, until),
+                onSnooze: (until) => snoozeRow(props.thread, props.actions, until),
               });
             if (value === "remove-folder") {
               props.actions.folderMove?.onRemoveFromFolder(threadId);

@@ -27,7 +27,11 @@ export type ThreadRestChange =
     }
   /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
   | { readonly kind: "reopen"; readonly undoesSettle?: true }
-  | { readonly kind: "snooze"; readonly until: string }
+  | {
+      readonly kind: "snooze";
+      readonly until: string;
+      readonly expectedVersion?: AggregateVersion | undefined;
+    }
   | {
       readonly kind: "snooze-checks";
       readonly target: CodeCheckTarget;
@@ -56,6 +60,7 @@ export type ThreadRestRow = Pick<
   | "snooze"
   | "checkWait"
   | "checkWaitSupported"
+  | "codeVersion"
   | "pinned"
 >;
 
@@ -252,7 +257,8 @@ export function threadRestRowActions(
     onSetAutoSettle: (threadId, autoSettle) => setAutoSettle(mode, threadId, autoSettle),
     onCompleteThread: (threadId) => run(mode, threadId, { kind: "settle" }),
     onReopenThread: (threadId) => run(mode, threadId, { kind: "reopen" }),
-    onSnoozeThread: (threadId, until) => run(mode, threadId, { kind: "snooze", until }),
+    onSnoozeThread: (threadId, until, expectedVersion) =>
+      run(mode, threadId, { kind: "snooze", until, expectedVersion }),
     onWakeThread: (threadId) => run(mode, threadId, { kind: "wake" }),
     onArchiveThread: (threadId) => run(mode, threadId, { kind: "archive" }),
   });

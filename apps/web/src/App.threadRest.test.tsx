@@ -244,68 +244,70 @@ describe("thread rest from the sidebar", () => {
     },
   );
 
-  it("keeps a newer snooze when a check choice opened on an older row is refused", async () => {
-    const { api, other } = await pendingChecks("github", "github.com");
-    const changed = Promise.withResolvers<void>();
-    const feed = vi.spyOn(machineChanges, "createMachineChangeClient").mockReturnValue({
-      async *subscribe(_cursor, signal) {
-        await changed.promise;
-        if (signal.aborted) return;
-        yield { kind: "changed", sequence: 1, topics: ["code-navigation"] } as const;
-        if (!signal.aborted) {
-          await new Promise<void>((resolve) =>
-            signal.addEventListener("abort", () => resolve(), { once: true }),
-          );
-        }
-      },
-    });
-    onTestFinished(() => feed.mockRestore());
-    render(shell(api));
-    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
-    const row = await within(sidebar).findByRole("button", { name: /Check the build/ });
-    await userEvent.click(
-      within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
-    const choice = await screen.findByRole(
-      "button",
-      { name: /^Until checks finish/ },
-      snoozeDialogWait,
-    );
+  it.each([
+    ["checks", /^Until checks finish/, "snooze-code-thread-until-checks"],
+    ["time", /^In 1 hour/, "snooze-code-thread"],
+  ] as const)(
+    "keeps a newer snooze when an older %s choice is refused",
+    async (_label, name, kind) => {
+      const { api, other } = await pendingChecks("github", "github.com");
+      const changed = Promise.withResolvers<void>();
+      const feed = vi.spyOn(machineChanges, "createMachineChangeClient").mockReturnValue({
+        async *subscribe(_cursor, signal) {
+          await changed.promise;
+          if (signal.aborted) return;
+          yield { kind: "changed", sequence: 1, topics: ["code-navigation"] } as const;
+          if (!signal.aborted) {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+          }
+        },
+      });
+      onTestFinished(() => feed.mockRestore());
+      render(shell(api));
+      const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+      const row = await within(sidebar).findByRole("button", { name: /Check the build/ });
+      await userEvent.click(
+        within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
+      );
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+      const choice = await screen.findByRole("button", { name }, snoozeDialogWait);
 
-    // Another window snoozes the same thread after this chooser loaded its head.
-    const replacement = decodeCodeThread({
-      ...other,
-      version: 8,
-      snooze: { until: "2099-05-01T00:00:00.000Z", at: "2026-07-21T12:00:00.000Z" },
-    });
-    const bootstrap = await api.bootstrap();
-    const navigation = await api.navigation();
-    const threads = bootstrap.threads.map((thread) =>
-      thread.id === other.id ? replacement : thread,
-    );
-    vi.mocked(api.navigation).mockResolvedValue({ ...navigation, threads });
-    vi.mocked(api.bootstrap).mockResolvedValue({ ...bootstrap, threads });
-    vi.mocked(api.execute).mockRejectedValue({
-      category: "stale",
-      message: "This thread changed in another window.",
-    });
-    await act(async () => changed.resolve());
-    await within(sidebar).findByText("Snoozed");
-    await userEvent.click(choice);
-    expect(await screen.findByText("This thread changed in another window.")).toBeVisible();
-    expect(api.execute).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        kind: "snooze-code-thread-until-checks",
-        threadId: other.id,
-        expectedVersion: other.version,
-      }),
-    );
-    await userEvent.click(within(sidebar).getByText("Snoozed"));
-    expect(
-      within(sidebar).getByRole("button", { name: /Check the build.*Wakes.*2099/ }),
-    ).toBeVisible();
-  });
+      // Another window snoozes the same thread after this chooser loaded its head.
+      const replacement = decodeCodeThread({
+        ...other,
+        version: 8,
+        snooze: { until: "2099-05-01T00:00:00.000Z", at: "2026-07-21T12:00:00.000Z" },
+      });
+      const bootstrap = await api.bootstrap();
+      const navigation = await api.navigation();
+      const threads = bootstrap.threads.map((thread) =>
+        thread.id === other.id ? replacement : thread,
+      );
+      vi.mocked(api.navigation).mockResolvedValue({ ...navigation, threads });
+      vi.mocked(api.bootstrap).mockResolvedValue({ ...bootstrap, threads });
+      vi.mocked(api.execute).mockRejectedValue({
+        category: "stale",
+        message: "This thread changed in another window.",
+      });
+      await act(async () => changed.resolve());
+      await within(sidebar).findByText("Snoozed");
+      await userEvent.click(choice);
+      expect(await screen.findByText("This thread changed in another window.")).toBeVisible();
+      expect(api.execute).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind,
+          threadId: other.id,
+          expectedVersion: other.version,
+        }),
+      );
+      await userEvent.click(within(sidebar).getByText("Snoozed"));
+      expect(
+        within(sidebar).getByRole("button", { name: /Check the build.*Wakes.*2099/ }),
+      ).toBeVisible();
+    },
+  );
 
   it("says why the host refused to snooze a Code thread from its sidebar row", async () => {
     const codeApi: CodeClient = {

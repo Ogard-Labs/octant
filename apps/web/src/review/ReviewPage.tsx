@@ -249,7 +249,9 @@ export function ReviewPage(props: ReviewPageProps) {
   const [composing, setComposing] = useState(false);
   const [followUp, setFollowUp] = useState("");
   const openSnooze = useSnoozeDialog();
-  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const [snoozeEntry, setSnoozeEntry] = useState<ReviewEntry>();
+  const snoozeOpen = snoozeEntry !== undefined && reviewEntryKey(snoozeEntry) === selectedEntryKey;
+  const setSnoozeOpen = (open: boolean) => setSnoozeEntry(open ? selected : undefined);
   const rootRef = useRef<HTMLElement>(null);
   const followUpRef = useRef<HTMLInputElement>(null);
 
@@ -395,7 +397,7 @@ export function ReviewPage(props: ReviewPageProps) {
         return;
       case "review-snooze":
         setComposing(false);
-        setSnoozeOpen((open) => !open);
+        setSnoozeOpen(!snoozeOpen);
         return;
       case "review-mark-seen":
         props.onMarkSeen(selected);
@@ -656,7 +658,7 @@ export function ReviewPage(props: ReviewPageProps) {
                       checkChoices={checkChoices}
                       onSnooze={(until) => {
                         setSnoozeOpen(false);
-                        void run(selected, () => props.onSnooze(selected, until));
+                        void run(selected, () => props.onSnooze(snoozeEntry ?? selected, until));
                       }}
                       onCustom={() => {
                         setSnoozeOpen(false);
@@ -664,7 +666,9 @@ export function ReviewPage(props: ReviewPageProps) {
                           checkChoices,
                           title: selected.title,
                           onSnooze: (until) =>
-                            void run(selected, () => props.onSnooze(selected, until)),
+                            void run(selected, () =>
+                              props.onSnooze(snoozeEntry ?? selected, until),
+                            ),
                         });
                       }}
                     />

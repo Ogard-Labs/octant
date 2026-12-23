@@ -707,7 +707,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               if (entry.mode === "code") {
                 const id = decodeCodeThreadId(entry.threadId);
                 return typeof until === "string"
-                  ? actions.snoozeCodeThread(id, until)
+                  ? entry.codeVersion === undefined
+                    ? actions.snoozeCodeThread(id, until)
+                    : actions.snoozeCodeThread(id, until, entry.codeVersion)
                   : actions.snoozeCodeThread(id, until.target, until.expectedVersion);
               }
               if (typeof until !== "string")

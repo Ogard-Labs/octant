@@ -1,4 +1,5 @@
 import type {
+  AggregateVersion,
   CoordinatorWorkerChoice,
   ThreadBoardPullRequestSummaries,
   ThreadLinkedIssue,
@@ -249,6 +250,7 @@ export interface ChatThreadNavigationItem {
    */
   readonly pullRequests?: ThreadBoardPullRequestSummaries;
   /** A Code host can accept a snooze for the current checks on a linked request. */
+  readonly codeVersion?: AggregateVersion;
   readonly checkWaitSupported?: true;
   /** What the thread is waiting for, or why it came back, until the snooze is cleared. */
   readonly checkWait?: CodeCheckWait;

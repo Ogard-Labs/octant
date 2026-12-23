@@ -50,7 +50,11 @@ export interface ThreadRowActions {
    * {@link onWakeThread} the same way. Absent when the host cannot snooze.
    */
   readonly checkChoicesFor?: (threadId: string) => SnoozeTarget["checkChoices"];
-  readonly onSnoozeThread?: (threadId: string, until: string) => void;
+  readonly onSnoozeThread?: (
+    threadId: string,
+    until: string,
+    expectedVersion?: ChatThreadNavigationItem["codeVersion"],
+  ) => void;
   readonly onWakeThread?: (threadId: string) => void;
   /**
    * Clears the thread's open follow-up. Paired with {@link onMarkFollowUp}: a

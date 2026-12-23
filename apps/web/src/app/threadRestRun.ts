@@ -101,6 +101,14 @@ export function inverseThreadRestChange(
   }
 }
 
+// A window can replace a snooze while a chooser is open, or while the
+// first item in a selection is still awaiting its reply.
+function openingVersion(change: ThreadRestChange, before: ThreadRestRow | undefined) {
+  if (change.kind === "snooze") return change.expectedVersion ?? before?.codeVersion;
+  if (change.kind === "wake") return before?.codeVersion;
+  return undefined;
+}
+
 function senders(actions: ThreadRestShellActions) {
   const sendCode = async (
     threadId: string,
@@ -346,7 +354,7 @@ export function runThreadRestChange(input: {
   };
   if (threadRestUndoStore.retired(input.sequence))
     return Promise.resolve({ status: "refused", message: "The window changed computers." });
-  return send(threadId, change).then((outcome) => {
+  return send(threadId, change, openingVersion(change, before)).then((outcome) => {
     if (threadRestUndoStore.retired(input.sequence)) return outcome;
     noteRefusal(outcome);
     if (outcome.status !== "ok" || pinUnchanged(change, outcome)) return outcome;
@@ -383,7 +391,11 @@ export async function runThreadRestBatch(input: {
   const refused: Array<{ readonly title: string; readonly message: string }> = [];
   for (const item of input.items) {
     if (threadRestUndoStore.retired(input.sequence)) return;
-    const outcome = await senders(item.actions)[item.mode](item.threadId, item.change);
+    const outcome = await senders(item.actions)[item.mode](
+      item.threadId,
+      item.change,
+      openingVersion(item.change, item.before),
+    );
     if (outcome.status === "ok") {
       if (!pinUnchanged(item.change, outcome)) accepted.push({ item, outcome });
     } else refused.push({ title: item.before?.title ?? "A thread", message: outcome.message });
