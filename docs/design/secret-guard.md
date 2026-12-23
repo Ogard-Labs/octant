@@ -485,7 +485,7 @@ page or a fleet record cannot turn it on or supply identity matches.
 
 - For a [native banner](../../apps/desktop/src/attentionNotifications.ts),
   mask the complete thread title and detail before shortening either one.
-  Check again if folding whitespace brings parts of a name together. Keep
+  Combine matches from original and folded whitespace before masking. Keep
   the reason, sound, badge count and click destination. A foreground
   [notice](../../apps/web/src/notifications/AttentionNotices.tsx) takes its
   own optional display scope. Open thread still receives the original item.
@@ -494,7 +494,8 @@ page or a fleet record cannot turn it on or supply identity matches.
   display copies. The original roster, thread IDs, offer windows and
   transitions to Done stay intact.
 - Keep the native product title in local, Project, paired and Nightly
-  windows. Give a remote server window the generic title Octant. Prevent
+  windows and the Present title in an audience window. Give a remote
+  server window the generic title Octant. Prevent
   later page titles, including those derived from file URLs, from replacing
   these titles. Do not change page content or the server's routing name.
 

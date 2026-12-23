@@ -4,7 +4,7 @@ import type {
   FleetActivityThread,
 } from "@octant/contracts/fleet-activity";
 import { canRunHostAction, type HostAction, type LocalHostSnapshot } from "./hostLifecycle";
-import { displayText } from "@octant/domain/display-masking-policy";
+import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { desktopDisplayMask } from "./desktopDisplayMask";
 
 export type MenuBarThreadMode = FleetActivityThread["mode"];
@@ -251,10 +251,10 @@ export function buildMenuBarItems(
         const thread = mask.enabled
           ? {
               ...source,
-              title: displayText(source.title, mask),
+              title: displayLabelText(source.title, mask),
               ...(source.projectName === undefined
                 ? {}
-                : { projectName: displayText(source.projectName, mask) }),
+                : { projectName: displayLabelText(source.projectName, mask) }),
             }
           : source;
         taskItems.push({

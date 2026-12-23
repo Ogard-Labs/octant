@@ -6,7 +6,7 @@
  * sides stay pure so the policy is testable without Electron.
  */
 
-import { displayText } from "@octant/domain/display-masking-policy";
+import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { desktopDisplayMask, type DesktopDisplayMask } from "./desktopDisplayMask";
 
 export const ATTENTION_NOTIFICATION_TITLE_LIMIT = 120;
@@ -72,11 +72,7 @@ function isAttentionReason(value: unknown): value is AttentionReason {
 }
 
 function clamp(value: string, limit: number, mask?: DesktopDisplayMask): string {
-  // Detect multi-line secrets before flattening. Check newly joined words
-  // (for example a person's name) before clipping can split a match.
-  const projected = displayText(value, mask);
-  const line = projected.replace(/\s+/g, " ").trim();
-  const collapsed = line === projected ? line : displayText(line, mask);
+  const collapsed = displayLabelText(value, mask).replace(/\s+/g, " ").trim();
   if (collapsed.length <= limit) return collapsed;
   return `${collapsed.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }

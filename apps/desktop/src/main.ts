@@ -6334,6 +6334,7 @@ function rendererNavigationWebContents(window: BrowserWindow): RendererNavigatio
         ),
       onChildWindow: (listener) => {
         window.webContents.on("did-create-window", (child) => {
+          protectWindowTitle(child);
           // The audience's slides are Canvas frames too, held by the same
           // frame and WebRTC guards as the app window's.
           installCanvasFrameGuards(canvasFrameGuardWebContents(child), {

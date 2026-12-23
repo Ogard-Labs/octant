@@ -44,7 +44,7 @@ describe("attention notifications", () => {
     expect(
       decodeAttentionNotificationRequest(
         { ...request, threadTitle: "x".repeat(132_000), detail: "Ada   Smith" },
-        { enabled: true, identities: ["Ada Smith"] },
+        { enabled: true, identities: ["Ada", "Ada Smith"] },
       ),
     ).toMatchObject({ threadTitle: "••••", detail: "••••" });
   });

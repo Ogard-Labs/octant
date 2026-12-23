@@ -18,9 +18,9 @@ describe("native window titles", () => {
     protectWindowTitle({ on }, mask);
     expect(on).toHaveBeenCalledExactlyOnceWith("page-title-updated", expect.any(Function));
     const preventDefault = vi.fn();
-    const listener = on.mock.calls[0]![1];
-    listener({ preventDefault });
-    listener({ preventDefault });
+    const listener = on.mock.calls[0]?.[1];
+    listener?.({ preventDefault });
+    listener?.({ preventDefault });
     expect(preventDefault).toHaveBeenCalledTimes(2);
   });
 });

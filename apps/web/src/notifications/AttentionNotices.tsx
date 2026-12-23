@@ -1,4 +1,4 @@
-import { displayText, type DisplayMaskOptions } from "@octant/domain/display-masking-policy";
+import { displayLabelText, type DisplayMaskOptions } from "@octant/domain/display-masking-policy";
 import { OctantToast } from "../ui/base/OctantToast";
 import { ATTENTION_BANNER_TITLES } from "./browserAttentionNotification";
 import type { ThreadAnnouncement } from "./threadAttention";
@@ -40,7 +40,7 @@ export function AttentionNotices(props: {
               props.onOpenThread(item);
             },
           }}
-          detail={displayText(
+          detail={displayLabelText(
             item.detail === undefined ? item.title : `${item.title} — ${item.detail}`,
             props.displayMask,
           )}
