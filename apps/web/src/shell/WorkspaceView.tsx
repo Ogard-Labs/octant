@@ -3321,16 +3321,20 @@ function renderNonCodeTab(
   }
   if (tab.kind === "preview") {
     // A file can be a PDF regardless of its name. Drop its contents before reauthorization.
-    const key =
+    const bindingKey =
       tab.targetKind === "file"
-        ? JSON.stringify([
-            tab.id,
+        ? JSON.stringify(
             localDocumentBinding(props.projects.find((project) => project.id === tab.projectId)),
-          ])
-        : tab.id;
+          )
+        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading preview" />}>
-        <PreviewWorkspaceTab key={key} tab={tab} client={props.previewClient} />
+        <PreviewWorkspaceTab
+          key={tab.id}
+          bindingKey={bindingKey}
+          tab={tab}
+          client={props.previewClient}
+        />
       </Suspense>
     );
   }
