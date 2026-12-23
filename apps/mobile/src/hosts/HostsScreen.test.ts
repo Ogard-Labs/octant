@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from "react";
+import { act, createElement, useState, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppState, type AppStateStatus } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -321,7 +321,9 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
     });
   const demo = withHostUpdates(createOfflineMobileDemo());
   const session = demoSession(demo);
-  context.session = session;
+  const connection = demo.connection;
+  if (!connection) throw new Error("Missing simulated connection");
+  const { subscribe, health: readHealth, resume } = connection;
   const transport = session.transportForHost(studio.hostId);
   const store = transport && demo.updateRequests?.get(transport);
   if (!transport || !store) throw new Error("Missing simulated Linux host");
@@ -334,6 +336,8 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
     );
   function Settings() {
     const [page, onOpenPage] = useState<SettingsPage>();
+    const health = useSyncExternalStore(subscribe, readHealth);
+    context.session = { ...session, health, resumeHost: resume };
     return createElement(HostsScreen, {
       entryMode: "manage",
       onPaired: () => undefined,
@@ -377,6 +381,13 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(fetch).toHaveBeenCalledTimes(before);
     await change("active");
+    expect(panel()).toContain(
+      `Reconnect to check the update to ${target}. No new update will start.`,
+    );
+    expect(await store.read(studio.hostId)).toEqual(saved);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetch).toHaveBeenCalledTimes(before);
+    await tap(`host-reconnect-${studio.hostId}`);
     expect(panel()).toContain(`Updating to ${target}…`);
     await act(async () => vi.advanceTimersByTimeAsync(3000));
     expect(panel()).toContain(`Installing to ${target}…`);

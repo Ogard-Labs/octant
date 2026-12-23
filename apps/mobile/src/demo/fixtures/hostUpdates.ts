@@ -15,14 +15,39 @@ export function withHostUpdates(demo: MobileMockScenario): MobileMockScenario {
   const studio = demo.hosts.find((host) => host.label === "Studio Mac");
   const original = demo.transports.find((entry) => entry.hostId === studio?.hostId);
   if (!studio || !original || !demo.offlineDemo) throw new Error("Missing offline Studio");
-  const linux = simulatedLinux(original, studio.origin);
+  const health = demo.health.map((entry) =>
+    entry.hostId === studio.hostId ? { ...entry, label: "Linux Studio" } : entry,
+  );
+  const offline = health.map((entry) =>
+    entry.hostId === studio.hostId ? { ...entry, kind: "unavailable" as const } : entry,
+  );
+  const listeners = new Set<() => void>();
+  let current = health;
+  function change(next: typeof health) {
+    current = next;
+    listeners.forEach((notify) => notify());
+  }
+  const linux = simulatedLinux(
+    original,
+    studio.origin,
+    () => change(offline),
+    () => current === health,
+  );
   const store = createHostUpdateRequestStore(createInMemoryMobileHostRegistryStorage());
   return {
     ...demo,
     hosts: demo.hosts.map((host) => (host === studio ? { ...host, label: "Linux Studio" } : host)),
-    health: demo.health.map((entry) =>
-      entry.hostId === studio.hostId ? { ...entry, label: "Linux Studio" } : entry,
-    ),
+    health,
+    connection: {
+      health: () => current,
+      subscribe: (notify) => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
+      },
+      resume: (origin) => {
+        if (origin === studio.origin && current === offline) change(health);
+      },
+    },
     transports: demo.transports.map((entry) => (entry === original ? linux : entry)),
     updateRequests: new Map([[linux, store]]),
   };
@@ -33,11 +58,16 @@ function reply(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 }
 
-function simulatedLinux(original: MobileRemoteTransport, origin: string): MobileRemoteTransport {
+function simulatedLinux(
+  original: MobileRemoteTransport,
+  origin: string,
+  loseConnection: () => void,
+  connected: () => boolean,
+): MobileRemoteTransport {
   const now = decodeUtcTimestamp(new Date().toISOString());
   const initial = { hostKind: "headless", fromVersion: "1.0.0", ring: "stable" } as const;
   let status: HostUpdateStatus = { ...initial, state: "idle" };
-  let disconnected = false;
+  let restarting = false;
 
   function inspect(): HostUpdateManagementSnapshot {
     return {
@@ -96,7 +126,7 @@ function simulatedLinux(original: MobileRemoteTransport, origin: string): Mobile
       if (request.path !== "/api/host-control/update") return original.authenticatedFetch(request);
       if (request.method !== "POST") return new Response(null, { status: 405 });
       const command = decodeHostUpdateRequest(JSON.parse(String(request.body)));
-      if (disconnected) throw new Error("Linux Studio is restarting");
+      if (restarting || !connected()) throw new Error("Linux Studio is restarting");
       if (command.action === "inspect") return reply(inspect());
       if (
         command.action === "prepare" &&
@@ -124,11 +154,14 @@ function simulatedLinux(original: MobileRemoteTransport, origin: string): Mobile
         // The host accepted the request but its reply was lost. No amount of
         // foreground polling can substitute for actually backgrounding iOS.
         status = { ...status, state: "running" };
-        disconnected = true;
+        restarting = true;
         const subscription = AppState.addEventListener("change", (state) => {
           if (state !== "background") return;
           subscription.remove();
-          disconnected = false;
+          // Stay offline when the phone returns. Only the real Reconnect
+          // action on this computer can make the same request observable.
+          loseConnection();
+          restarting = false;
         });
         throw new Error("Lost the start reply");
       }

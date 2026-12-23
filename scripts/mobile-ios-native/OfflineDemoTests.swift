@@ -391,8 +391,13 @@ final class OfflineDemoTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(phone.wait(for: .runningBackground, timeout: 5) || phone.state == .runningBackgroundSuspended)
             phone.activate()
-            XCTAssertTrue(phone.staticTexts["Installing to \(target)…"].waitForExistence(timeout: 15))
-            XCTAssertTrue(phone.staticTexts[result].waitForExistence(timeout: 15))
+            let prompt = "Reconnect to check the update to \(target). No new update will start."
+            XCTAssertTrue(phone.staticTexts[prompt].waitForExistence(timeout: 15))
+            XCTAssertFalse(apply.exists)
+            tap(element("mobile-host-reconnect-\(host)"))
+            // The two intermediate progress messages are checked with a
+            // controlled clock. A slow Simulator may skip either one.
+            XCTAssertTrue(phone.staticTexts[result].waitForExistence(timeout: 30))
             XCTAssertTrue(phone.staticTexts.matching(
                 NSPredicate(format: "label BEGINSWITH %@", "Octant \(running) ·")
             ).firstMatch.exists)

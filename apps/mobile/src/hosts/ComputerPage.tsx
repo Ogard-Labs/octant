@@ -73,8 +73,8 @@ export function ComputerPage(props: ComputerPageProps) {
     onPairAgain: props.onPairAgain,
   };
   const sampleStore =
-    environment.kind === "mock" && environment.offlineDemo && ready
-      ? environment.updateRequests?.get(ready)
+    environment.kind === "mock" && environment.offlineDemo && known
+      ? environment.updateRequests?.get(known)
       : undefined;
   if (environment.kind === "mock") {
     if (sampleStore && section === undefined) {

@@ -17,6 +17,12 @@ export interface MobileMockScenario {
   readonly transports: ReadonlyArray<MobileRemoteTransport>;
   /** Only a simulated update transport can supply its own in-memory request store. */
   readonly updateRequests?: ReadonlyMap<MobileRemoteTransport, HostUpdateRequestStore>;
+  /** Optional in-memory connection changes in the packaged acceptance scenario. */
+  readonly connection?: {
+    readonly subscribe: (notify: () => void) => () => void;
+    readonly health: () => ReadonlyArray<MobileHostHealth>;
+    readonly resume: (origin: string) => void;
+  };
 }
 
 export function resolveMobileMockScenario(
