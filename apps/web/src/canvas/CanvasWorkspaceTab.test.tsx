@@ -34,6 +34,10 @@ import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAs
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
+// Keep the fixture's code excerpt in plain text. Monaco's theme service
+// reads matchMedia from a timer after render, which jsdom doesn't provide.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 const canvasTab = {
