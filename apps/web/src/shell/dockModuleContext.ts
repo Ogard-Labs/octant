@@ -85,6 +85,7 @@ export interface ThreadUtilityDockContentProps {
   /** A file a reply cited, for the Files tool to open; a new object asks again. */
   readonly requestedCitedFile?: { readonly file: CitedFile };
   readonly onAgentReviewBack?: () => void;
+  readonly onFullReview?: () => void;
   readonly onReviewAgentChanges?: (request: AgentResultReviewRequest) => void;
   readonly nativeHarnessClient?: NativeHarnessClient;
   readonly appleProjectPath?: string;

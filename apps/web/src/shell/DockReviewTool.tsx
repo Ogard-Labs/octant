@@ -48,6 +48,7 @@ type CodeGitApprovalRequest = (
 
 export interface DockReviewToolProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
+  readonly onFullReview?: () => void;
   /** The thread's Code client; without one the tool only says it is loading. */
   readonly client?: CodeClient;
   /** The thread as its own controller last read it. */
@@ -98,7 +99,7 @@ export function DockReviewTool({
         request={request}
         client={props.client}
         view={props.view}
-        onFullReview={() => setDismissed(request)}
+        onFullReview={props.onFullReview ?? (() => setDismissed(request))}
       />
     );
   }

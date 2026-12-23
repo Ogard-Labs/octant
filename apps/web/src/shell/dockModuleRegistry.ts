@@ -110,6 +110,7 @@ export const dockModuleInputs = {
     "requestedAgentReview",
     "requestedCodeReviewFile",
     "onAgentReviewBack",
+    "onFullReview",
     "codeClient",
     "codeController",
     "codeDiffLayout",
