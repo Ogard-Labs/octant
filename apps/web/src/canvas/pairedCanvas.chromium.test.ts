@@ -1,13 +1,70 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { chromium, type BrowserServer } from "playwright-core";
+import { chromium, type BrowserServer, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 
+async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
+  const path = "/home/example/Studio sync/Reports/Earlier report (2).md";
+  for (const mode of ["light", "dark"]) {
+    for (const width of [340, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?folder-copy=${mode}`);
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const capture = async (stage: string) => {
+        const dialog = page.getByRole("dialog").last();
+        const file = `folder-${stage}-${mode}-${width}.png`;
+        await page.screenshot({ path: resolve(artifacts, file) });
+        expect(
+          await dialog.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return (
+              box.left >= -1 &&
+              box.right <= innerWidth + 1 &&
+              box.top >= -1 &&
+              box.bottom <= innerHeight + 1 &&
+              element.scrollWidth <= element.clientWidth + 1
+            );
+          }),
+          file,
+        ).toBe(true);
+      };
+      await button("Choose folder…").click();
+      await button("Studio sync").click();
+      await button("Reports").waitFor();
+      expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
+      const picker = page.getByRole("dialog", { name: "Export folder" });
+      expect(await picker.innerText()).toContain("Custom locations work too.");
+      await capture("picker");
+      await button("Select").click();
+      await button("Review copy").click();
+      expect(await page.getByTestId("canvas-export-destination").innerText()).toBe(
+        `Writes ${path}`,
+      );
+      await page.getByText(/Version 1 · Markdown · 16 bytes/).waitFor();
+      await capture("review");
+      await button("Save a copy").click();
+      await button("Copy path").click();
+      await button("Path copied").waitFor();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(path);
+      expect(
+        await page.getByTestId("canvas-export-panel").getByRole("status").innerText(),
+      ).toContain("Saved locally · Version 1 · Markdown");
+      await capture("receipt");
+      await button("Done").click();
+      await button("Save a copy…").click();
+      await page.getByText("Export history", { exact: true }).click();
+      await page.getByText("Version 2 is newer.").waitFor();
+      await page.getByText(path, { exact: true }).waitFor();
+      await capture("history");
+    }
+  }
+}
+
 // Hosted, isolated rendered QA; ordinary local unit runs do not launch an app.
 it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
-  "reads and copies public links at desktop and narrow widths without owner actions",
+  "checks paired public links and a local folder copy through receipt history",
   async () => {
     const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE ?? "/usr/bin/google-chrome";
     expect(process.env.CI).toBe("true");
@@ -43,10 +100,9 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
     };
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
-    // Cold Vite dependency optimization on CI plus three renders crossed 60 s and
-    // triggered this guard mid-navigation as a closed browser; stay well ahead of
-    // a normal CI run while still bounding a hung browser ahead of the test timeout.
-    const lifetime = setTimeout(stop, 150_000);
+    // Allow for cold Vite optimization and all seven navigations. Bound a
+    // hung browser ahead of the test timeout so its owner can close it.
+    const lifetime = setTimeout(stop, 210_000);
     try {
       await server.listen();
       const address = server.httpServer?.address();
@@ -116,6 +172,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       await page.screenshot({
         path: resolve(artifacts, "public-links-unavailable.png"),
       });
+      await checkFolderCopy(page, origin, artifacts);
       expect(failures).toEqual([]);
       await context.close();
     } finally {
@@ -129,5 +186,5 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       );
     }
   },
-  165_000,
+  225_000,
 );
