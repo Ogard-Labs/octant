@@ -2667,8 +2667,9 @@ or remove this condition. No phone is required by default.
 
 **Ask phone** sends the title and selection metadata to the receiving
 computer. No conversation bodies or files travel while confirmation is
-outstanding. Open Home on the selected phone to check the two computers,
-thread, mode and expiry. The phone asks for local authentication to approve.
+outstanding. The selected phone shows the request above the list in Threads,
+and an iPad on its overview. It names the two computers, thread, mode and
+expiry. The phone asks for local authentication to approve.
 Declining needs no unlock. For a batch, each thread has its own decision.
 
 The approval expires after five minutes. It covers a single move ID, both
