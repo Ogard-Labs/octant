@@ -377,13 +377,12 @@ export interface CodeOperationAuthorityPort {
     checkout: CodeCheckoutIdentity,
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
   /**
-   * Keeps the running request's admission for a held stream, which must prove
-   * its window may still read after that request has returned. Called inside
-   * the request; absent where nothing outlives a request.
+   * Keeps the running request's principal for live Project rechecks during
+   * a queued comparison or a held stream. Each call checks access afresh.
    */
   readonly retainProjectAccess?: (
     windowId: WindowId,
-  ) => ((projectId: CodeThread["projectId"]) => Awaitable<boolean>) | undefined;
+  ) => ((projectId: CodeThread["projectId"]) => boolean) | undefined;
   readonly approvalContextDigest?: (
     windowId: WindowId,
     command: CodeOperationCommand,
@@ -4817,6 +4816,9 @@ export class CodeOperationService {
     const changedCheckout = "This message belongs to a different or unavailable checkout.";
     const admitted = () => !call.signal.aborted && call.admissionCurrent();
     if (!admitted()) throw new CodeOperationServiceError("unauthorized");
+    // A paired device has no standing window binding. Keep this request's
+    // live Project check across the checkout queue, only for this read.
+    const requestAccess = this.#options.authority.retainProjectAccess?.(windowId);
     const scope = await this.#scope(windowId, query);
     if (!admitted()) throw new CodeOperationServiceError("unauthorized");
     if ("failure" in scope) {
@@ -4844,7 +4846,14 @@ export class CodeOperationService {
       call.signal,
     );
     if (root?.rootIdentity === undefined) return unavailable(changedCheckout);
-    const current = this.#checkoutCurrent(windowId, thread, checkout, root, admitted);
+    const current = this.#checkoutCurrent(
+      windowId,
+      thread,
+      checkout,
+      root,
+      admitted,
+      requestAccess,
+    );
     const baseline = source.checkpoint.worktree;
     const captureCurrent = () => {
       if (!current()) return false;
@@ -7182,6 +7191,7 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     admissionCurrent?: () => boolean,
+    requestAccess?: (projectId: CodeThread["projectId"]) => boolean,
   ): () => boolean {
     const threadProof = JSON.stringify(thread);
     const checkoutProof = JSON.stringify(checkout);
@@ -7194,7 +7204,9 @@ export class CodeOperationService {
             : (this.#options.authority.effectiveThread?.(windowId, stored) ?? stored);
         return (
           admissionCurrent?.() === true &&
-          this.#options.authority.currentProjectAccess?.(windowId, thread.projectId) === true &&
+          (requestAccess === undefined
+            ? this.#options.authority.currentProjectAccess?.(windowId, thread.projectId)
+            : requestAccess(thread.projectId)) === true &&
           JSON.stringify(effective) === threadProof &&
           JSON.stringify(this.#options.authority.readCheckout(checkout.id)) === checkoutProof &&
           root.rootCurrent?.() === true &&

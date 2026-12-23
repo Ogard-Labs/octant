@@ -18537,6 +18537,7 @@ function runtimeFixture(options: {
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
     windowAccess: {
       canAccessProject: access,
+      retainProjectAccess: (scope) => hostAccess?.retain(scope),
       currentProjectAccess: (scope, project) => {
         if (options.hunkCurrent !== undefined) return options.hunkCurrent();
         if (hostAccess !== undefined)
@@ -24052,6 +24053,93 @@ describe("changes since a Code message", () => {
   const call = { signal: new AbortController().signal, admissionCurrent: () => true };
   const checkpoint = { worktree: "2".repeat(40), index: "e".repeat(40), head: "a".repeat(40) };
   const completed = { kind: "operation-state", state: "completed" };
+
+  it("uses a Full paired device's request for the comparison and rechecks its Project", async () => {
+    let active = true;
+    let revoke = false;
+    const access = new CodeProjectAccess({
+      readWorkspace: () => undefined,
+      isWindowLive: () => false,
+      hasActiveCodeProject: (id) => active && id === thread().projectId,
+    });
+    const f = runtimeFixture({
+      codeProjectAccess: access,
+      resolveCheckoutRoot: async () => ({
+        checkoutRoot: "/private/exact",
+        rootIdentity: { device: "1", inode: "1" },
+        rootCurrent: () => true,
+        shell: "/bin/sh",
+        credentialReferences: [],
+        environment: {},
+      }),
+      gitTreeChanges: [],
+      gitTreeDiff: async () => {
+        if (revoke) active = false;
+        return { status: "ready", paths: [], diff: { text: "", byteLength: 0, truncated: false } };
+      },
+    });
+    const unused = () => {
+      throw new Error("Unused route");
+    };
+    const route = createCodeRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      service: withCodeOperationRuntime(
+        {
+          bootstrap: unused,
+          navigation: unused,
+          settings: unused,
+          read: unused,
+          execute: unused,
+          subscribe: unused,
+          readContent: unused,
+          saveFile: unused,
+          openFile: unused,
+        },
+        f.runtime,
+      ),
+    });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request, context) => access.run(context, () => route(request)),
+    });
+    const read = () =>
+      dispatch({
+        request: new Request("https://octant.example/api/code/git/changes-since-message", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(query),
+        }),
+        principal: createRemoteDevicePrincipal({
+          hostId: Schema.decodeUnknownSync(StableHostId)(operationId(80)),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(String(windowId)),
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(operationId(82)),
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          admittedBy: "host-person",
+          accessLevel: "full",
+        }),
+        abortSignal: new AbortController().signal,
+      });
+    try {
+      journalTurn(f, query.turnOperationId, [
+        { ...turnStarted(f), checkoutId, checkpoint },
+        completed,
+      ]);
+      const result = await read();
+      expect(result?.status).toBe(200);
+      expect(await result?.json()).toMatchObject({
+        status: "ready",
+        baseline: checkpoint.worktree,
+      });
+      expect(access.canAccessProject(windowId, thread().projectId)).toBe(false);
+      revoke = true;
+      expect((await read())?.status).toBe(401);
+      expect(f.releasedCheckpoints()).toBe(2);
+    } finally {
+      f.close();
+    }
+  });
 
   it("uses the selected start and a fresh tree without replacing single-turn evidence", async () => {
     const gitIncoming = vi.fn();
