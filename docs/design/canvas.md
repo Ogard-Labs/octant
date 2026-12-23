@@ -1283,8 +1283,7 @@ are typed values — a clipped label, callouts drawn over each other, a legend
 over its row, an empty series, and ink below its contrast target — so a
 build reports them whether or not a browser rendered the picture. The picture is
 a screenshot of the web app's own Canvas renderer: the host's headless Chromium,
-found through the same executable list the browser runtime and the Canvas
-browser smokes use, loads the Canvas preview page built with the web assets
+shared with the Browser runtime, loads the Canvas preview page built with the web assets
 (`apps/web/canvas-preview.html`, built into `dist/canvas-preview/`), which draws
 the version with the same blocks and stylesheet the thread uses, in the chosen
 theme and at the chosen width. The host writes the document into that page as
@@ -1363,9 +1362,11 @@ nothing arrives. Whether a model
 accepts images is read from its own input modalities, the same signal the
 computer-use screenshots use; there is no separate provider capability for
 images in a tool result.
-The signed desktop app bundles the `playwright-core` driver but no browser
-binary, so it resolves Chromium from the host's installed browsers. On a host
-with none, `preview` is warnings-only, and the user guide says so.
+The desktop app and headless host bundle the Playwright driver. Preview,
+visual publication and picture export use the same
+[on-demand Chromium setup](browser-agent-tool.md#headless-chromium-setup)
+as headless tabs. The host finishes setup before starting the drawing timer.
+If Chromium is unavailable, `preview` still returns layout warnings.
 
 `read` and `preview` reach any Canvas of the reader's Project by id, so both
 carry its outside-content mark to the reader. After the Canvas is read or the

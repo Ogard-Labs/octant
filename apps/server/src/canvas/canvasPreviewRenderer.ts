@@ -1,5 +1,4 @@
-import { constants } from "node:fs";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import type {
@@ -20,7 +19,7 @@ import {
   canvasPdfOnePageFit,
   type CanvasPdfLayout,
 } from "@octant/domain/canvas-pdf-layout";
-import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
+import { chromiumFor, type HostChromiumOptions } from "../browser/hostChromium";
 import {
   CANVAS_DECK_PRINT_SLIDE_SELECTOR,
   deckPrintFramesSettled,
@@ -139,7 +138,7 @@ export type StandaloneHtmlPreviewOutcome =
   | { readonly kind: "unavailable"; readonly reason: "no-browser" | "failed" };
 
 export interface CanvasPreviewRenderer {
-  /** Whether a Chromium executable the host may drive was found. */
+  /** Whether the host can use or provision Chromium. This check never downloads it. */
   available(): Promise<boolean>;
   render(request: CanvasPreviewRenderRequest): Promise<CanvasPreviewRenderOutcome>;
   previewStandaloneHtml?(input: {
@@ -323,11 +322,9 @@ export const CANVAS_PREVIEW_BROWSER_ARGS: ReadonlyArray<string> = [
   "--webrtc-ip-handling-policy=disable_non_proxied_udp",
 ];
 
-export interface PlaywrightCanvasPreviewRendererOptions {
+export interface PlaywrightCanvasPreviewRendererOptions extends HostChromiumOptions {
   /** The built web assets folder (`apps/web/dist`). */
   readonly webAssetsPath: string;
-  readonly executableCandidates?: ReadonlyArray<string>;
-  readonly executable?: (path: string) => Promise<boolean>;
   /** Starts the headless browser; injectable so a test can make it fail. */
   readonly launch?: (executablePath: string) => Promise<Browser>;
 }
@@ -365,21 +362,7 @@ export function standaloneHtmlPreviewDocument(html: string, appearance: "dark" |
 export function createPlaywrightCanvasPreviewRenderer(
   options: PlaywrightCanvasPreviewRendererOptions,
 ): CanvasPreviewRenderer & CanvasExportRenderer {
-  const candidates =
-    options.executableCandidates ??
-    (process.env.OCTANT_BROWSER_EXECUTABLE === undefined
-      ? DEFAULT_BROWSER_EXECUTABLE_CANDIDATES
-      : [process.env.OCTANT_BROWSER_EXECUTABLE, ...DEFAULT_BROWSER_EXECUTABLE_CANDIDATES]);
-  const isExecutable =
-    options.executable ??
-    (async (path: string) => {
-      try {
-        await access(path, constants.X_OK);
-        return true;
-      } catch {
-        return false;
-      }
-    });
+  const chromiumSource = chromiumFor(options);
   const previewRoot = resolve(options.webAssetsPath, CANVAS_PREVIEW_ASSET_FOLDER);
   const launch =
     options.launch ??
@@ -398,7 +381,7 @@ export function createPlaywrightCanvasPreviewRenderer(
   let drawingPicture = false;
   const waitingPictures: Array<() => void> = [];
   async function oneDrawingAtATime(
-    draw: (drawing: PictureDrawing) => Promise<CanvasExportPictureOutcome>,
+    request: CanvasExportPictureRequest,
   ): Promise<CanvasExportPictureOutcome> {
     if (drawingPicture) {
       if (waitingPictures.length >= CANVAS_PICTURE_DRAWINGS_WAITING) {
@@ -420,8 +403,12 @@ export function createPlaywrightCanvasPreviewRenderer(
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      // Keep the queue bounded while the browser installs. Only drawing
+      // uses the export deadline.
+      const executable = await chromiumSource.resolve();
+      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
       return await Promise.race([
-        draw(drawing),
+        drawPictures(request, drawing, executable),
         new Promise<CanvasExportPictureOutcome>((resolvePromise) => {
           timer = setTimeout(() => {
             overdue = true;
@@ -440,13 +427,6 @@ export function createPlaywrightCanvasPreviewRenderer(
       if (next === undefined) drawingPicture = false;
       else next();
     }
-  }
-
-  async function resolveExecutable(): Promise<string | undefined> {
-    for (const candidate of candidates) {
-      if (await isExecutable(candidate)) return candidate;
-    }
-    return undefined;
   }
 
   /**
@@ -835,9 +815,8 @@ export function createPlaywrightCanvasPreviewRenderer(
   async function drawPictures(
     request: CanvasExportPictureRequest,
     drawing: PictureDrawing,
+    executable: string,
   ): Promise<CanvasExportPictureOutcome> {
-    const executable = await resolveExecutable();
-    if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
     const subject = request.subject;
     // What is opened: a design's frames on sheets of their own size, or the
     // preview page at the width the picture is drawn at.
@@ -1014,10 +993,8 @@ export function createPlaywrightCanvasPreviewRenderer(
   }
 
   return {
-    available: async () => (await resolveExecutable()) !== undefined,
+    available: () => chromiumSource.available(),
     render: async (request) => {
-      const executable = await resolveExecutable();
-      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
       const designPages = request.designPages ?? [];
       const page = await previewPage({
         definition: request.definition,
@@ -1028,6 +1005,8 @@ export function createPlaywrightCanvasPreviewRenderer(
         lookFonts: request.lookFonts,
       });
       if (page === undefined) return { kind: "unavailable", reason: "no-renderer" };
+      const executable = await chromiumSource.resolve();
+      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
 
       const width = Math.min(
         CANVAS_PREVIEW_MAX_IMAGE_WIDTH,
@@ -1077,8 +1056,9 @@ export function createPlaywrightCanvasPreviewRenderer(
     },
     previewStandaloneHtml: async (input) => {
       if (input.signal?.aborted) return { kind: "unavailable", reason: "failed" };
-      const executable = await resolveExecutable();
-      if (executable === undefined && (options.executableCandidates || options.launch)) {
+      const executable = await chromiumSource.resolve(input.signal);
+      if (input.signal?.aborted) return { kind: "unavailable", reason: "failed" };
+      if (executable === undefined) {
         return { kind: "unavailable", reason: "no-browser" };
       }
       const width = Math.min(
@@ -1107,17 +1087,7 @@ export function createPlaywrightCanvasPreviewRenderer(
         void browser?.close().catch(() => undefined);
       };
       try {
-        if (executable !== undefined) {
-          browser = await launch(executable);
-        } else {
-          // Playwright can also use a locally installed headless shell.
-          // Launch only looks for existing binaries, never downloads one.
-          const { chromium } = await import("playwright-core");
-          browser = await chromium
-            .launch({ headless: true, args: [...CANVAS_PREVIEW_BROWSER_ARGS] })
-            .catch(() => undefined);
-          if (browser === undefined) return { kind: "unavailable", reason: "no-browser" };
-        }
+        browser = await launch(executable);
         if (input.signal?.aborted) return { kind: "unavailable", reason: "failed" };
         input.signal?.addEventListener("abort", stop, { once: true });
         deadline = setTimeout(stop, SETTLE_TIMEOUT_MS);
@@ -1239,7 +1209,7 @@ export function createPlaywrightCanvasPreviewRenderer(
         await browser?.close().catch(() => undefined);
       }
     },
-    renderPictures: (request) => oneDrawingAtATime((drawing) => drawPictures(request, drawing)),
+    renderPictures: oneDrawingAtATime,
   };
 }
 

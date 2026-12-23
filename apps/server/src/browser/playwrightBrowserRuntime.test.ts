@@ -296,8 +296,10 @@ describe("PlaywrightBrowserRuntime", () => {
   it("detects a host executable and creates one isolated context per id", async () => {
     const { browser, launch, runtime } = harness();
     expect(await runtime.available()).toBe(true);
-    await runtime.createContext(firstId, policy, new AbortController().signal);
-    await runtime.createContext(secondId, policy, new AbortController().signal);
+    await Promise.all([
+      runtime.createContext(firstId, policy, new AbortController().signal),
+      runtime.createContext(secondId, policy, new AbortController().signal),
+    ]);
     expect(launch).toHaveBeenCalledOnce();
     expect(browser.newContext).toHaveBeenCalledTimes(2);
   });

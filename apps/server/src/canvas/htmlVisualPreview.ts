@@ -87,7 +87,7 @@ export function previewHtmlForThread(options: {
     if (rendered === undefined || rendered.kind !== "rendered") {
       return unavailable(
         rendered?.kind === "unavailable" && rendered.reason === "no-browser"
-          ? "No headless Chromium executable was found on this host to preview HTML."
+          ? "Chromium is unavailable. Check the host’s network access or set OCTANT_BROWSER_EXECUTABLE to an installed browser."
           : "HTML preview failed to render.",
       );
     }
