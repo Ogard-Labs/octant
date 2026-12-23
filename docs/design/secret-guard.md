@@ -448,6 +448,11 @@ preference, reveals, clipboard actions, host commands or saved data.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In the [provider computer picker](../../apps/web/src/settings/ProviderComputerPicker.tsx),
+  use the local platform label and number paired computers. Use the same
+  number in the selected heading, connection and access notices, and provider
+  sign-in prompts. A paired browser managing a single host shows “Paired
+  computer”. Changing the display never changes which host receives an action.
 - In [GitLab connection settings](../../apps/web/src/settings/GitLabConnectionSettings.tsx),
   give each address a stable server number, including in the Copy button's
   accessible name. Mask the entire sign-in command and status sentence,
