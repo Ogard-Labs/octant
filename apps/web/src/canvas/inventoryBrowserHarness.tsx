@@ -265,7 +265,13 @@ function PairedCanvasHarness() {
 }
 
 function FolderCopyHarness() {
-  const client = useMemo(() => ({ ...createHarnessCanvasClient(), ...folderCopyFixture() }), []);
+  const client = useMemo(
+    () => ({
+      ...createHarnessCanvasClient(),
+      ...folderCopyFixture(params.has("decks") ? "decks" : "report"),
+    }),
+    [],
+  );
   const folder = useCanvasExportFolder({ client, canvasId: quarterlyCanvasId });
   const [open, setOpen] = useState(true);
   const close = () => setOpen(false);

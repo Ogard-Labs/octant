@@ -1,6 +1,7 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasVersionId } from "@octant/contracts/canvas";
 import {
+  type CanvasExportPrepareRequest,
   decodeCanvasExportHistory,
   decodeCanvasExportOfferList,
   decodeCanvasExportPrepareResult,
@@ -27,9 +28,15 @@ const copy = {
   format: "markdown",
 };
 
+const deck = { blockId: "sales", title: "Quarterly review" };
+const deckFile = { name: "Quarterly review.pptx", byteLength: 24576 };
+
 /** The same synthetic host replies for the DOM and rendered picker checks. */
-export function folderCopyFixture() {
-  let chosen = false;
+export function folderCopyFixture(scenario: "report" | "decks" = "report") {
+  const decks = scenario === "decks";
+  const destinationPath = decks ? `${folder}/${deckFile.name}` : copyPath;
+  const details = decks ? { ...copy, format: "pptx" } : copy;
+  let chosen = decks;
   let saved = false;
   const settings = () => ({
     kind: "canvas-export-folder-settings",
@@ -87,7 +94,19 @@ export function folderCopyFixture() {
           {
             targetId: copy.targetId,
             label: copy.destinationLabel,
-            formats: ["markdown"],
+            formats: decks ? ["markdown", "pdf", "pptx"] : ["markdown"],
+            ...(decks
+              ? {
+                  editableDecks: [
+                    {
+                      blockId: "charts",
+                      title: deck.title,
+                      unavailable: "Slide 2 cannot be made editable. Use PDF for a fixed copy.",
+                    },
+                    deck,
+                  ],
+                }
+              : {}),
             status: chosen ? "ready" : "not-connected",
           },
           {
@@ -98,23 +117,41 @@ export function folderCopyFixture() {
           },
         ],
       }),
-    prepareExport: async () =>
-      decodeCanvasExportPrepareResult({
+    prepareExport: async (request?: CanvasExportPrepareRequest) => {
+      if (
+        decks &&
+        (request?.format !== "pptx" ||
+          request.editableDeck?.blockId !== deck.blockId ||
+          request.versionId !== earlierVersionId)
+      ) {
+        throw new Error("Expected the second deck from the reviewed version.");
+      }
+      return decodeCanvasExportPrepareResult({
         kind: "approval",
         card: {
-          ...copy,
+          ...details,
           schemaVersion: 1,
           kind: "canvas-export-approval",
           canvasId: quarterlyCanvasId,
           title: "Earlier report",
-          payload: "# Earlier report",
-          byteLength: 16,
+          ...(decks
+            ? {
+                files: [deckFile],
+                byteLength: deckFile.byteLength,
+                editableDeck: {
+                  ...deck,
+                  slideCount: 2,
+                  preview: "Sales\n[redacted]\n\nGrowth\n45%",
+                },
+              }
+            : { payload: "# Earlier report", byteLength: 16 }),
           payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
           expiresAt: "2026-08-01T21:10:00.000Z",
-          destinationPath: copyPath,
+          destinationPath,
           replacesExisting: false,
         },
-      }),
+      });
+    },
     decideExport: async ({ approvalId, decision }) => {
       saved = approvalId === copy.approvalId && decision === "approved";
       throw new Error("Lost reply");
@@ -129,10 +166,10 @@ export function folderCopyFixture() {
         entries: saved
           ? [
               {
-                ...copy,
+                ...details,
                 exportId: "55555555-5555-4555-8555-555555555555",
                 recordedAt: now,
-                outcome: { kind: "saved", path: copyPath },
+                outcome: { kind: "saved", path: destinationPath },
               },
             ]
           : [],

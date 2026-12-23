@@ -61,6 +61,31 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
       // The folder chooser should wrap before it squeezes the path into a narrow column.
       const folder = page.getByTestId("canvas-export-folder");
       expect(await folder.evaluate((element) => element.clientWidth)).toBeGreaterThan(130);
+
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?folder-copy=${mode}&decks`);
+      await page.getByRole("combobox", { name: "Format" }).click();
+      await page.getByRole("option", { name: "PowerPoint (editable)", exact: true }).click();
+      await page.getByText(/Slide 2 cannot be made editable/).waitFor();
+      expect(await button("Review copy").isDisabled()).toBe(true);
+      await capture("unsupported-deck");
+      const deck = page.getByRole("combobox", { name: "Deck" });
+      await deck.press("Enter");
+      await page.getByRole("option", { name: "2. Quarterly review" }).waitFor();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      expect(await deck.innerText()).toContain("2. Quarterly review");
+      await button("Review copy").click();
+      const preview = page.getByRole("region", { name: "PowerPoint preview" });
+      expect(await preview.innerText()).toContain("[redacted]");
+      expect(await page.getByTestId("canvas-export-pptx-pictures").count()).toBe(0);
+      await capture("editable-deck");
+      await button("Save a copy").click();
+      await button("Copy path").waitFor();
+      const receipt = await page.getByTestId("canvas-export-panel").getByRole("status").innerText();
+      expect(receipt).toContain("Saved locally · Version 1 · PowerPoint");
+      expect(receipt).toContain("/Studio sync/Reports/Quarterly review.pptx");
+      expect(receipt).not.toContain("slide pictures");
+      await capture("editable-receipt");
     }
   }
 }
@@ -103,7 +128,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
     };
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
-    // Allow for cold Vite optimization and all seven navigations. Bound a
+    // Allow for cold Vite optimization and all fixture navigations. Bound a
     // hung browser ahead of the test timeout so its owner can close it.
     const lifetime = setTimeout(stop, 210_000);
     try {
