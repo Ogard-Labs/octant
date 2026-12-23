@@ -1755,6 +1755,47 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("keeps editable slide fields separate while redacting credentials inside a multiline field", async () => {
+    const { registration } = exportFolder();
+    const definition = deckDefinition([
+      { blockId: "intro", schemaVersion: 1, kind: "rich-text", text: "Research highlights" },
+      { blockId: "other", schemaVersion: 1, kind: "rich-text", text: "Basic\ndGVzdGluZw==" },
+      {
+        blockId: "deck",
+        schemaVersion: 37,
+        kind: "deck",
+        title: "Review",
+        slides: [
+          { slideId: "a", blockId: "intro", title: "Basic" },
+          { slideId: "b", blockId: "other", title: "Notes" },
+        ],
+      },
+    ]);
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      {
+        doc: {
+          ...document(),
+          definition,
+          createdAt: decodeUtcTimestamp(now),
+          blocks: definition.blocks,
+        },
+      },
+    );
+    try {
+      const result = await service.prepare(
+        { ...pictureRequest("pptx"), editableDeck: { blockId: decodeCanvasBlockId("deck") } },
+        true,
+      );
+      if (result.kind !== "approval") throw new Error(result.message);
+      expect(result.card.editableDeck?.preview).toContain("Basic\nResearch highlights");
+      expect(result.card.editableDeck?.preview).toContain("Notes\n[redacted]");
+      expect(result.card.editableDeck?.preview).not.toContain("dGVzdGluZw==");
+    } finally {
+      connection.close();
+    }
+  });
+
   it("holds only a verified editable file, rechecks authority and replays the result without its preview", async () => {
     const { folder, registration } = exportFolder();
     const definition = deckDefinition([

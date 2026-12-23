@@ -97,7 +97,7 @@ describe("canvas export contracts", () => {
       editableDeck: {
         ...editableDeck,
         title: "Review",
-        preview: "Sales and support",
+        preview: "Basic\nResearch highlights",
         slideCount: 2,
       },
       payloadDigest: digest,
@@ -118,7 +118,11 @@ describe("canvas export contracts", () => {
       { destinationVisibility: "public" },
       { byteLength: 19 },
       { drawsDesignFrames: true },
-      { editableDeck: { ...card.editableDeck, preview: "/private/notes.txt" } },
+      { editableDeck: { ...card.editableDeck, preview: "Notes\n/private/notes.txt" } },
+      { editableDeck: { ...card.editableDeck, preview: "Notes\nBasic dGVzdGluZw==" } },
+      {
+        editableDeck: { ...card.editableDeck, preview: "Notes\nhttps://example.test/?token=test" },
+      },
     ]) {
       expect(() => decodeCanvasExportApprovalCard({ ...card, ...invalid })).toThrow();
     }

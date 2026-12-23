@@ -606,7 +606,12 @@ export const CanvasExportApprovalCard = Schema.Struct({
       slideCount: Schema.Int.check(
         Schema.isBetween({ minimum: 2, maximum: CANVAS_MAX_DECK_SLIDES }),
       ),
-      preview: exportBody.check(Schema.makeFilter(isCanvasShareSafeText)),
+      // The writer scans each complete source field before laying it out.
+      // Recheck each displayed line without reading a title like “Basic”
+      // and the following body as one credential.
+      preview: exportBody.check(
+        Schema.makeFilter((preview) => preview.split("\n").every(isCanvasShareSafeText)),
+      ),
     }),
   ),
   /**
