@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import { useFileChoice } from "../shell/useFileChoice";
 import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
@@ -95,6 +96,7 @@ export interface CodeFilesViewerProps {
  * the next click replaces. A double click or an edit keeps the tab.
  */
 export function CodeFilesViewer(props: CodeFilesViewerProps) {
+  const display = useFileDisplay();
   const [files, setFiles] = useState<ReadonlyArray<OpenFile>>([]);
   const [active, setActive] = useState<CodeRelativePath>();
   const [hostFiles, setHostFiles] = useState<ReadonlyArray<HostTab>>([]);
@@ -344,7 +346,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     names.add(name);
   }
   const tabLabel = (path: string) =>
-    duplicates.has(pathBasename(path)) ? path : pathBasename(path);
+    duplicates.has(pathBasename(path)) ? display.text(path) : pathBasename(display.text(path));
   const tabs =
     files.length === 0 && hostFiles.length === 0 ? null : (
       <PanelTabStrip
@@ -352,10 +354,10 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         label="Open files"
         selectedId={selectedTab}
       >
-        {files.map((file) => (
+        {files.map((file, index) => (
           <PanelTab
             dirty={dirtyMarks.has(String(file.path))}
-            id={String(file.path)}
+            id={display.enabled ? `file-${index}` : String(file.path)}
             key={file.path}
             label={tabLabel(file.path)}
             onClose={() => {
@@ -372,14 +374,14 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             preview={file.preview}
             roving={file.path === rovingTab}
             selected={file.path === selectedTab}
-            title={file.path}
+            title={display.text(file.path)}
           />
         ))}
-        {hostFiles.map((tab) => {
+        {hostFiles.map((tab, index) => {
           const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
           return (
             <PanelTab
-              id={id}
+              id={display.enabled ? `host-${index}` : id}
               key={id}
               label={tabLabel(tab.answer.path)}
               onClose={() => {
@@ -393,7 +395,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               }}
               roving={id === rovingTab}
               selected={id === selectedTab}
-              title={tab.answer.path}
+              title={display.text(tab.answer.path)}
             />
           );
         })}
@@ -427,7 +429,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       )}
       {citeNotice === undefined ? null : (
         <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
-          {citeNotice}
+          {display.text(citeNotice)}
         </OctantAlert>
       )}
       <div className="code-files-viewer__frame" data-tree={treeShown ? "open" : "closed"}>
@@ -542,10 +544,11 @@ function ActiveFile(props: {
       : view.checkout.head.kind === "detached"
         ? "Detached checkout"
         : "Project folder";
+  const display = useFileDisplay();
   const openExternal = props.hostBridge?.openCodeExternalEditor;
   const placeholder = (
     <p className="code-files-viewer__empty" role="status">
-      Opening {pathBasename(props.path)}…
+      Opening {pathBasename(display.text(props.path))}…
     </p>
   );
   if (file === undefined) {
@@ -556,7 +559,7 @@ function ActiveFile(props: {
     ) : (
       /* ui-boundary-exception: compact-status */
       <p className="code-files-viewer__empty" role="alert">
-        {editorFile.openError}
+        {display.text(editorFile.openError)}
       </p>
     );
   }

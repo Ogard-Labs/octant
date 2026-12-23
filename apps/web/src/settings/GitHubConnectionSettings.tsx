@@ -1,3 +1,4 @@
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
@@ -56,6 +57,7 @@ export function GitHubConnectionSettings({
   client,
   focusedSetting,
 }: GitHubConnectionSettingsProps) {
+  const display = useSettingsDisplay();
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
   const [connectedProfiles, setConnectedProfiles] = useState<ReadonlyArray<GithubConnectedProfile>>(
     [],
@@ -142,7 +144,7 @@ export function GitHubConnectionSettings({
   if (snapshotState.kind === "error") {
     return (
       <section aria-label="GitHub" className="github-settings" id="settings-github">
-        <SettingsState kind="error">{snapshotState.message}</SettingsState>
+        <SettingsState kind="error">{display.text(snapshotState.message)}</SettingsState>
         <OctantButton
           onClick={() => {
             setSnapshotState({ kind: "loading" });
@@ -262,14 +264,20 @@ export function GitHubConnectionSettings({
               // The login stays out of the spoken name and the id, so a
               // masked identity never reaches the page.
               accessibleLabel={
-                profile.host === "github.com" ? "Profile" : `Profile on ${profile.host}`
+                profile.host === "github.com"
+                  ? "Profile"
+                  : `Profile on ${display.text(profile.host, "host")}`
               }
-              description={profile.remediation}
+              description={
+                profile.remediation === undefined ? undefined : display.text(profile.remediation)
+              }
               key={`${profile.host}:${profile.login}`}
               label={
                 <span className="oct-meta--mono">
-                  <MaskedIdentity kind="username" value={profile.login} />
-                  {profile.host === "github.com" ? null : ` · ${profile.host}`}
+                  <MaskedIdentity kind="username" value={display.text(profile.login, "account")} />
+                  {profile.host === "github.com"
+                    ? null
+                    : ` · ${display.text(profile.host, "host")}`}
                 </span>
               }
               scope="host"
@@ -418,7 +426,7 @@ export function GitHubConnectionSettings({
     <IntegrationServiceCard
       account={
         connected && account !== undefined ? (
-          <MaskedIdentity kind="username" value={account.login} />
+          <MaskedIdentity kind="username" value={display.text(account.login, "account")} />
         ) : (
           STATE_LABELS[snapshot.state]
         )

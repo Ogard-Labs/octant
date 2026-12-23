@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildDocumentViewModel, type DocumentViewModel } from "./previewChunkModel";
 
@@ -71,6 +72,7 @@ export function DocumentViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const title = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildDocumentViewModel(props.chunks), [props.chunks]);
 
   if (model.blocks.length === 0) {
@@ -88,8 +90,8 @@ export function DocumentViewer(props: {
     <section className="preview-viewer" aria-label="Document preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
         </h2>
         <div className="preview-viewer__meta">
           <span>
