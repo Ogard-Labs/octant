@@ -1,3 +1,7 @@
+import { Schema, Struct } from "effect";
+import { decodeHostAnswer } from "./hostAnswer";
+import { ThreadSnooze } from "./threadRest";
+import { CodeNavigationRuntime } from "./code";
 import { describe, expect, it } from "vitest";
 import { decodeChatNavigationThread } from "./chat";
 import { decodeCodeNavigationRuntime, decodeCodeCommand } from "./code";
@@ -90,13 +94,36 @@ describe("a Code check snooze", () => {
     }
   });
 
+  it("lets a previous client read the ordinary snooze and Wake without knowing check waits", () => {
+    const previous = Schema.Struct({
+      snooze: Schema.Struct(Struct.omit(ThreadSnooze.fields, ["checkWaitGeneration"])),
+      runtime: Schema.Struct(
+        Struct.omit(CodeNavigationRuntime.fields, ["checkWait", "checkWaitSupported"]),
+      ),
+    });
+    const snooze = { at, until: "9999-12-31T23:59:59.999Z" };
+    const runtime = { threadId, executing: false };
+    expect(
+      decodeHostAnswer(previous)({
+        snooze: { ...snooze, checkWaitGeneration: threadId },
+        runtime: {
+          ...runtime,
+          checkWaitSupported: true,
+          checkWait: { generation: threadId, target, outcome: "waiting" },
+        },
+      }),
+    ).toEqual({ snooze, runtime });
+    const wake = { kind: "wake-code-thread", threadId, expectedVersion: 2 };
+    expect(decodeCodeCommand(wake)).toEqual(wake);
+  });
+
   it("leaves support absent on older hosts and exposes only the display state", () => {
     const legacy = { threadId, executing: false };
     expect(decodeCodeNavigationRuntime(legacy)).toEqual(legacy);
     const row = {
       ...legacy,
       checkWaitSupported: true,
-      checkWait: { target, outcome: "head-changed" },
+      checkWait: { generation: threadId, target, outcome: "head-changed" },
     };
     expect(decodeCodeNavigationRuntime(row)).toEqual(row);
   });

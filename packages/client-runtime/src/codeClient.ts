@@ -217,6 +217,7 @@ export function pendingCodeCheckTargets(
       ? view.freshness
       : view.projectFreshness.find((entry) => entry.projectId === thread.projectId)?.freshness;
   if (project?.kind !== "connected" || freshness?.status !== "fresh") return [];
+  const seen = new Set<number>();
   return view.rows.flatMap((row) => {
     if (
       row.projectId !== thread.projectId ||
@@ -237,7 +238,9 @@ export function pendingCodeCheckTargets(
       number: row.number,
       headSha: row.headSha,
     };
-    return isCodeCheckTarget(target) ? [target] : [];
+    if (!isCodeCheckTarget(target) || seen.has(row.number)) return [];
+    seen.add(row.number);
+    return [target];
   });
 }
 

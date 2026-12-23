@@ -2123,6 +2123,7 @@ describe("pending Code check targets", () => {
       { ...row, number: 4, state: "closed" },
       { ...row, number: 5, linkedThreads: [] },
       { ...row, number: 6, headSha: "" },
+      row,
     ],
   } as const;
 

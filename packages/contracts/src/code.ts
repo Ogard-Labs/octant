@@ -99,6 +99,7 @@ export type CodeCheckTarget = typeof CodeCheckTarget.Type;
 export const isCodeCheckTarget = Schema.is(CodeCheckTarget);
 
 const checkWaitFields = {
+  generation: GuidString,
   target: CodeCheckTarget,
   outcome: Schema.Literals(["waiting", "passed", "failed", "head-changed", "closed", "link-lost"]),
 } as const;
@@ -108,7 +109,6 @@ export type CodeCheckWait = typeof CodeCheckWait.Type;
 /** Private companion to the ordinary Code snooze. Owned and purged by threadId. */
 export const CodeCheckWaitRecorded = Schema.Struct({
   threadId: CodeThreadId,
-  generation: GuidString,
   requestId: ChangeRequestForgeId,
   ...checkWaitFields,
 });
