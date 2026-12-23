@@ -184,6 +184,11 @@ export interface ThreadBoardListViewProps<
   readonly columns: ReadonlyArray<TColumn>;
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
   /**
+   * "card" stacks the lanes' own cards, as a narrow window does; rows of facts
+   * otherwise, the List layout.
+   */
+  readonly cardLayout?: ThreadBoardCardPresentation["layout"];
+  /**
    * False while the whole board is empty and says so once above the lanes; an
    * empty lane then draws no "No threads" of its own beside it.
    */
@@ -199,6 +204,7 @@ export function ThreadBoardListView<
     readonly cards: ReadonlyArray<TCard>;
   },
 >(props: ThreadBoardListViewProps<TCard, TColumn>) {
+  const layout = props.cardLayout ?? "list";
   return (
     <div className="code-board__list">
       {props.columns.map((column) => (
@@ -226,10 +232,10 @@ export function ThreadBoardListView<
           ) : (
             <ThreadBoardCardSlots
               cards={column.cards}
-              className="issuelist"
+              className={layout === "card" ? "code-board__list-cards" : "issuelist"}
               renderCard={(card) =>
                 props.renderCard(card, {
-                  layout: "list",
+                  layout,
                   // As in a lane: under a status heading the card's own word
                   // only repeated it ("Waiting" over a card saying Waiting).
                   statusPresentation:
@@ -343,6 +349,8 @@ export interface ThreadBoardBodyProps<
   /** Status boards keep their mode when they narrow into a grouped list. */
   readonly columnMode: "focus" | "all" | undefined;
   readonly isNarrow: boolean;
+  /** What a narrow board stacks; see {@link ThreadBoardListViewProps}. */
+  readonly narrowCardLayout?: ThreadBoardCardPresentation["layout"];
   readonly layout: "list" | "columns";
   readonly grouping: string;
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
@@ -452,6 +460,7 @@ export function ThreadBoardBody<
           }
           laneEmptyShown={!boardEmpty}
           renderCard={props.renderCard}
+          {...(props.narrowCardLayout === undefined ? {} : { cardLayout: props.narrowCardLayout })}
         />
       ) : (
         <div className="board" data-grouping={props.grouping} data-columns={props.columnMode}>

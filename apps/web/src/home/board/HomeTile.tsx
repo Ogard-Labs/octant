@@ -211,7 +211,8 @@ function tileState(props: HomeTileProps): TileState {
  * and a chart draw their places from the first frame and only their values
  * arrive. A read that could not be made says why in one sentence. A list's
  * count is the read's whole total, so a list longer than the slots says how
- * many it shows of how many the full list holds ("3 of 24").
+ * many it shows of how many the full list holds ("3 of 24"). A read whose
+ * whole list no page holds is not counted.
  */
 /**
  * How many rows a list shows. A Small tile on a board shows two, each tall enough for a
@@ -236,7 +237,10 @@ export function HomeTile(props: HomeTileProps) {
   // An empty list shows no count: its sentence already says there is nothing,
   // and a bare "0" beside another tile's chipped "1" read as two kinds of count.
   const count =
-    reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
+    reading.status === "ready" &&
+    reading.uncounted !== true &&
+    props.view?.piece === "list" &&
+    reading.rows.length > 0
       ? reading.rows.length
       : undefined;
   // A list longer than its slots says how many it shows of how many: "24"

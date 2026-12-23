@@ -775,8 +775,35 @@ button.first-run__fact-action {
   scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
 }
 
+/* A person has any number of Projects with names of any length, so the choice
+   stands under its label and sentence, the row's full width: beside them its
+   width came out of the sentence's. */
+.first-run__step .setrow[data-setting-id="first-run-task-project"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.first-run__step .setrow[data-setting-id="first-run-task-project"] > .setrow-control {
+  grid-column: 1;
+  grid-row: auto;
+  justify-self: stretch;
+  margin-block-start: var(--oct-space-3);
+}
+
+.first-run__step
+  .setrow[data-setting-id="first-run-task-project"]
+  > .setrow-control
+  > .contents
+  > [data-slot="select-trigger"] {
+  width: 100%;
+}
+
+/* A signed-in address is one long word: it breaks only when it has a line of
+   its own and still does not fit. */
+.first-run__step .setrow-hint {
+  overflow-wrap: break-word;
+}
+
 .first-run__optional,
-.first-run__step .setrow-hint,
 .first-run__provider .setrow-hint {
   overflow-wrap: anywhere;
 }

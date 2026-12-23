@@ -1,5 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
@@ -11,7 +13,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
-import type { FirstRunTaskMode } from "./firstRunHandoffModel";
+import type { FirstRunHandoffProject, FirstRunTaskMode } from "./firstRunHandoffModel";
 
 const FOLDER_A = decodeDiscoveredProviderFolderId("11111111-1111-4111-8111-111111111111");
 const FOLDER_B = decodeDiscoveredProviderFolderId("22222222-2222-4222-8222-222222222222");
@@ -44,6 +46,76 @@ describe("FirstRunProjectStep folder choice", () => {
     render(<Step initial="code" />);
     expect(screen.queryByRole("radiogroup", { name: "First thread workspace" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
+  });
+
+  function projectNamed(index: number, name: string): FirstRunHandoffProject {
+    const hex = index.toString(16).padStart(12, "0");
+    return {
+      id: decodeProjectId(`aaaaaaaa-aaaa-4aaa-8aaa-${hex}`),
+      name,
+      type: "code",
+      lifecycle: "active",
+    };
+  }
+
+  function mountWith(projects: ReadonlyArray<FirstRunHandoffProject>) {
+    const onSelectProject = vi.fn();
+    render(
+      <FirstRunProjectStep
+        mode="code"
+        onChooseFolder={() => {}}
+        onSelectProject={onSelectProject}
+        projects={projects}
+        selectedProjectId={projects[0]?.id}
+      />,
+    );
+    return { onSelectProject };
+  }
+
+  it.each([1, 2, 30])(
+    "keeps %i Projects behind one control that shows only the chosen one, and lists them all when opened",
+    async (count) => {
+      const user = userEvent.setup();
+      const projects = Array.from({ length: count }, (_, index) =>
+        projectNamed(index, `Project ${String(index + 1)} with a name long enough to fill the row`),
+      );
+      mountWith(projects);
+
+      const row = screen.getByRole("group", { name: "Folder setting" });
+      const select = within(row).getByRole("combobox", { name: "First thread folder" });
+      expect(select).toHaveTextContent(projects[0]?.name ?? "");
+      expect(within(row).getByText("The Project your first thread starts in.")).toBeVisible();
+      if (count > 1) expect(within(row).queryByText(projects[1]?.name ?? "")).toBeNull();
+
+      await user.click(select);
+      expect(await screen.findAllByRole("option")).toHaveLength(count);
+    },
+  );
+
+  it("chooses a Project from the keyboard", async () => {
+    const user = userEvent.setup();
+    const projects = [projectNamed(0, "Storefront"), projectNamed(1, "Atlas")];
+    const { onSelectProject } = mountWith(projects);
+
+    await user.tab();
+    expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Atlas" });
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    await waitFor(() => expect(onSelectProject).toHaveBeenCalledExactlyOnceWith(projects[1]?.id));
+  });
+
+  it("stands the choice under its sentence, so no Project's name takes the sentence's width", () => {
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/onboarding/first-run.css"),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    const row = '.first-run__step .setrow[data-setting-id="first-run-task-project"]';
+    expect(styles).toContain(`${row} { grid-template-columns: minmax(0, 1fr); }`);
+    expect(styles).toContain(`${row} > .setrow-control { grid-column: 1; grid-row: auto;`);
+    // The sentence never breaks inside a word that would fit on its own line.
+    expect(styles).toMatch(/\.first-run__step \.setrow-hint \{ overflow-wrap: break-word; \}/);
   });
 });
 

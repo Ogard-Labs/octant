@@ -5,12 +5,15 @@
    times as wide as its empty neighbours read as a different kind of column. */
 .code-board .surface__body > .surface__inner {
   container: thread-board / inline-size;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding-bottom: 0;
   font-size: var(--octant-ui-font-size);
 }
 
 .code-board .board[data-grouping="status"] {
   display: flex;
-  align-items: flex-start;
   gap: var(--oct-space-4);
   /* The lanes' shadow room reaches a space-1 past each side; the row holds
      it, so it scrolls only when the lanes themselves do not fit. */
@@ -64,13 +67,11 @@
 @container thread-board (width < max(640px, 42em + 48px)) {
   .code-board .board[data-grouping="status"] {
     flex-direction: column;
-    align-items: stretch;
   }
 
   .code-board .board[data-grouping="status"] .board-col {
     flex-basis: auto;
     min-width: 0;
-    max-height: none;
   }
 
   .code-board
@@ -88,14 +89,9 @@
   }
 }
 
-.code-board .board-col {
-  max-height: min(calc(100vh - 230px), 720px);
-  overflow: hidden;
-}
-
 .code-board .board-col-body {
   gap: var(--oct-space-3);
-  max-height: 100%;
+  max-height: none;
   padding: 0;
 }
 
@@ -103,6 +99,56 @@
 .code-board .board[data-grouping="status"] .board-col-body {
   padding: var(--oct-space-3) var(--oct-space-1) var(--oct-space-2);
   margin-inline: calc(-1 * var(--oct-space-1));
+}
+
+@property --board-lane-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Lanes side by side run to the foot of the page, whatever the window's
+   height, and each scrolls inside itself: capped at a height of their own they
+   cut a card in half over a blank page. The foot of a lane fades while more
+   cards lie below it, by a scroll timeline, and is clear once the lane fits or
+   stands at its end. A page too short for a readable lane (the Filters bar
+   open in a low window) scrolls instead. */
+@container thread-board (width >= max(640px, 42em + 48px)) {
+  .code-board .code-board__body[data-grouping="status"][data-layout="columns"] {
+    display: flex;
+    flex: 1 1 0px;
+    flex-direction: column;
+    min-height: 240px;
+    padding-bottom: 0;
+  }
+
+  .code-board .board[data-grouping="status"] {
+    flex: 1 1 0px;
+    min-height: 0;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col-body {
+    padding-bottom: var(--oct-space-6);
+    scroll-padding-block-end: var(--oct-space-6);
+    mask-image: linear-gradient(
+      to bottom,
+      var(--oct-fg) calc(100% - var(--board-lane-fade-bottom)),
+      transparent
+    );
+    animation: board-lane-fade-bottom linear both;
+    animation-range: calc(100% - var(--oct-space-6)) 100%;
+    animation-timeline: scroll(self block);
+  }
+}
+
+@keyframes board-lane-fade-bottom {
+  from {
+    --board-lane-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --board-lane-fade-bottom: 0px;
+  }
 }
 
 .code-board .board-col-body > li {
@@ -312,6 +358,11 @@ ul.board-col-body {
   overflow: visible;
 }
 
+/* The page is the sections' one scroller, so a section's head stays with it. */
+.code-board .board[data-grouping="project"] .board-col-head {
+  position: static;
+}
+
 /* the visible status chip must not compress against a long title */
 .board-card-top .badge {
   flex: 0 0 auto;
@@ -512,10 +563,12 @@ ul.board-col-body {
 }
 
 /* 20rem, as on the page tables, so the search ends at one x on Projects,
-   Artifacts and the Board. */
+   Artifacts and the Board. It starts at its least width and grows, so on a
+   narrow page the search gives way before Refresh drops to a line alone. */
 .code-board .code-board__search {
-  flex: 0 1 20rem;
+  flex: 1 1 0px;
   min-width: min(100%, max(160px, 10em));
+  max-width: 20rem;
 }
 
 .code-board__filters {
@@ -769,24 +822,22 @@ ul.board-col-body {
   margin: 0 0 var(--oct-space-3);
 }
 
-/* Keep overflow inside the pane, even for a long branch or a large diff. */
+/* Keep overflow inside the pane, even for a long branch or a large diff. The
+   outside edges keep the shadow inset of the lanes and the stacked cards:
+   without it the last lane alone made the whole board scroll sideways. */
 .code-board__body {
-  padding: 0 0 var(--oct-space-6);
+  flex: none;
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1) calc(var(--oct-space-12) + var(--oct-space-4));
   overflow-x: auto;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
-/* Leave the same space on the outside edges as the shadow inset in each
-   lane. Otherwise the last lane alone makes the whole board scroll sideways. */
-.code-board__body[data-grouping="status"]:not([data-layout="list"]) {
-  margin-inline: calc(-1 * var(--oct-space-1));
-  padding-inline: var(--oct-space-1);
-}
-
+/* The sections flow down the page, which scrolls them. */
 .code-board__body[data-grouping="project"] {
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .code-board .code-board__card-details {
@@ -908,6 +959,20 @@ ul.board-col-body {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* A narrow board stacks the lanes' cards at the gap they keep in a lane. */
+.code-board__list-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-board__list-cards > li {
+  min-width: 0;
 }
 
 .code-board__list .issuerow {

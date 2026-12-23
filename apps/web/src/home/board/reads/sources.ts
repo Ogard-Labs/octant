@@ -97,8 +97,6 @@ export interface RecentWorkReadSource {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenCard: (card: CodeBoardCard) => void;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
-  /** Back to the workspace, where the sidebar lists every thread. */
-  readonly onOpenList: () => void;
 }
 
 export interface IssuesReadSource {
@@ -174,8 +172,6 @@ export interface PinnedThreadsReadSource {
   readonly threads: ReadonlyArray<PinnedThreadEntry>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (threadId: string, mode: OctantMode) => void;
-  /** Back to the workspace, where the sidebar lists every thread. */
-  readonly onOpenList: () => void;
 }
 
 /**

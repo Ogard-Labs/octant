@@ -157,6 +157,11 @@ export type HomeWidgetReading =
       readonly status: "ready";
       /** Every row the read has, in its order; a tile draws as many as its slots hold. */
       readonly rows: ReadonlyArray<HomeBoardRow>;
+      /**
+       * Its tile shows no count: the read is the newest of a list that no page
+       * holds in full, so "3 of 11" would name rows the person cannot reach.
+       */
+      readonly uncounted?: true;
       /** A figures read's facts, in its order; a tile shows those its widget names. */
       readonly figures?: ReadonlyArray<HomeFigure>;
       readonly chart?: HomeChart;

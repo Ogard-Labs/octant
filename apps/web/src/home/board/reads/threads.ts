@@ -124,9 +124,11 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
         ? LOADING
         : { status: "failed", sentence: "Octant could not read your recent threads." };
     }
-    return readyReading(
-      rows.toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
-    );
+    return {
+      status: "ready",
+      uncounted: true,
+      rows: rows.toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
+    };
   }, [now, source]);
 }
 
@@ -186,8 +188,10 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") ||
           left.title.localeCompare(right.title),
       );
-    return readyReading(
-      pinned.map((entry): HomeBoardRow => {
+    return {
+      status: "ready",
+      uncounted: true,
+      rows: pinned.map((entry): HomeBoardRow => {
         const card = entry.mode === undefined ? boardCards.get(entry.threadId) : undefined;
         if (card !== undefined) {
           // The age stays the thread's own last change, as the sidebar's row
@@ -225,6 +229,6 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           onOpen: () => source.onOpenThread(entry.threadId, entry.mode ?? "code"),
         };
       }),
-    );
+    };
   }, [continueCards, now, onOpenCard, source]);
 }

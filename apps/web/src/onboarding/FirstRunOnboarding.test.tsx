@@ -707,7 +707,8 @@ describe("FirstRunOnboarding", () => {
       workModelGroups: groupsFor([readyModel()]),
     });
     await user.click(railStep("Project"));
-    await user.click(screen.getByRole("radio", { name: "Notes" }));
+    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
+    await user.click(await screen.findByRole("option", { name: "Notes" }));
     await user.click(railStep("Model"));
     await user.click(screen.getByRole("option", { name: /Llama Test/ }));
     expect(props.onSelectModel).toHaveBeenCalledWith("work", {
@@ -721,6 +722,20 @@ describe("FirstRunOnboarding", () => {
     );
   });
 
+  it("closes the open folder list on Escape and stays in setup", async () => {
+    const user = userEvent.setup();
+    const props = mount(readyHandoff());
+    await user.click(railStep("Project"));
+    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
+    await screen.findByRole("option", { name: codeProject.name });
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    expect(screen.getByRole("combobox", { name: "First thread folder" })).toBeVisible();
+    expect(props.controller.skip).not.toHaveBeenCalled();
+  });
+
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
@@ -730,7 +745,8 @@ describe("FirstRunOnboarding", () => {
 
     await user.click(railStep("Project"));
 
-    expect(screen.queryByRole("radio", { name: "Notes" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "First thread folder" })).toBeNull();
+    expect(screen.queryByText("Notes")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
   });
@@ -746,7 +762,7 @@ describe("FirstRunOnboarding", () => {
     // arrives as one more row from the host.
     props.rerender({ projects: [codeProject, { ...codeProject, id: chosenId, name: "site" }] });
 
-    expect(screen.getByRole("radio", { name: "site" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveTextContent("site");
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
