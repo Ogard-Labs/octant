@@ -76,12 +76,13 @@ export function inverseThreadRestChange(
       }
       // Revalidate the same request and head. Restoring just the sentinel
       // would leave the thread hidden forever with nothing to wake it.
-      if (before?.checkWait !== undefined) {
+      const generation = before?.snooze?.checkWaitGeneration;
+      if (generation !== undefined && before?.checkWait?.generation === generation) {
         return before.checkWait.outcome === "waiting"
           ? [{ kind: "snooze-checks", target: before.checkWait.target }]
           : { kind: "none", reason: "The wait for checks has already ended." };
       }
-      if (before?.snooze?.checkWaitGeneration !== undefined) {
+      if (generation !== undefined) {
         return {
           kind: "none",
           reason: "The linked request is unavailable. Choose another snooze.",
@@ -129,11 +130,15 @@ function senders(actions: ThreadRestShellActions) {
               ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
             });
       case "snooze":
-        return actions.snoozeCodeThread(id, change.until);
-      case "snooze-checks":
         return version === undefined
-          ? actions.snoozeCodeThread(id, change.target)
-          : actions.snoozeCodeThread(id, change.target, version);
+          ? actions.snoozeCodeThread(id, change.until)
+          : actions.snoozeCodeThread(id, change.until, version);
+      case "snooze-checks": {
+        const expectedVersion = version ?? change.expectedVersion;
+        return expectedVersion === undefined
+          ? { status: "refused", message: "Reopen Snooze to check the current request." }
+          : actions.snoozeCodeThread(id, change.target, expectedVersion);
+      }
       case "wake":
         return version === undefined
           ? actions.wakeCodeThread(id)
@@ -294,8 +299,10 @@ async function undoChange(
         change.kind === "unpin" ||
         change.kind === "settle" ||
         change.kind === "reopen" ||
-        change.kind === "snooze-checks" ||
-        step.kind === "snooze-checks" ||
+        (mode === "code" &&
+          (change.kind === "snooze" ||
+            change.kind === "wake" ||
+            change.kind === "snooze-checks")) ||
         change.kind === "mark-done")
     ) {
       return {

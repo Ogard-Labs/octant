@@ -67,7 +67,7 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
       animations: "disabled",
     });
     await page.keyboard.press("Enter");
-    expect(await probe.getAttribute("data-check-wait")).toBe(`return-${width}-gitlab`);
+    expect(await probe.getAttribute("data-check-wait")).toBe(`return-${width}-gitlab-27-4`);
     await dialog.waitFor({ state: "hidden" });
   }
 }

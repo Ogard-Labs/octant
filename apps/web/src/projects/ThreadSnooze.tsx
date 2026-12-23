@@ -1,5 +1,5 @@
-import type { CodeCheckTarget } from "@octant/contracts/code";
 import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from "react";
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
@@ -9,8 +9,8 @@ const SnoozeDialog = lazy(() =>
 
 export interface SnoozeCheckChoices {
   readonly threadId: string;
-  readonly load: (threadId: string) => Promise<readonly CodeCheckTarget[]>;
-  readonly choose: (threadId: string, target: CodeCheckTarget) => void;
+  readonly load: (threadId: string) => Promise<readonly CodeCheckChoice[]>;
+  readonly choose: (threadId: string, choice: CodeCheckChoice) => void;
 }
 export interface SnoozeTarget {
   readonly title: string;

@@ -211,6 +211,41 @@ describe("Undo after a sidebar state change", () => {
     expect(inverseThreadRestChange({ kind: "wake" }, passed, now)).toMatchObject({ kind: "none" });
   });
 
+  it.each(["wake", "snooze"] as const)(
+    "does not undo a timed Code %s against another window’s replacement",
+    async (change) => {
+      const shell = shellActions();
+      const version = decodeAggregateVersion(8);
+      const until = "2099-01-01T00:00:00.000Z";
+      const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => ({
+        status: "ok",
+        version,
+      }));
+      const snoozeCodeThread = vi.fn<ShellActions["snoozeCodeThread"]>(async () => ({
+        status: "ok",
+        version,
+      }));
+      const actions = threadRestRowActions({
+        ...shell,
+        wakeCodeThread,
+        snoozeCodeThread,
+        threadRestRow: () => ({
+          title: "Release",
+          snooze: { at: "2026-11-26T09:00:00.000Z", until },
+        }),
+      }).code;
+      if (change === "wake") actions.onWakeThread?.(CODE_ID);
+      else actions.onSnoozeThread?.(CODE_ID, until);
+      await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+      shell.offered[0]?.undo();
+      await vi.waitFor(() => {
+        if (change === "wake")
+          expect(snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, until, version);
+        else expect(wakeCodeThread).toHaveBeenCalledWith(CODE_ID, version);
+      });
+    },
+  );
+
   it("binds Undo to the accepted version and restores a check wait only for the original head", async () => {
     const target = {
       projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
@@ -231,11 +266,11 @@ describe("Undo after a sidebar state change", () => {
         checkWaitGeneration: "generation",
       },
       checkWaitSupported: true,
-      checkWait: { outcome: "waiting", target },
+      checkWait: { generation: "generation", outcome: "waiting", target },
     } as const;
     const actions = threadRestRowActions({
       ...shell,
-      loadPendingChecks: async () => [target],
+      loadPendingChecks: async () => [{ target, expectedVersion: version }],
       threadRestRow: () => before,
       wakeCodeThread: async () => ({ status: "ok", version }),
     });
@@ -245,6 +280,14 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() =>
       expect(shell.snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, target, version),
     );
+    const stale = { ...before, checkWait: { ...before.checkWait, generation: "older" } };
+    expect(inverseThreadRestChange({ kind: "wake" }, stale, new Date())).toMatchObject({
+      kind: "none",
+    });
+    const timed = { ...stale, snooze: { at: before.snooze.at, until: "2099-01-01T00:00:00.000Z" } };
+    expect(inverseThreadRestChange({ kind: "wake" }, timed, new Date())).toEqual([
+      { kind: "snooze", until: timed.snooze.until },
+    ]);
     expect(actions.chat.checkChoicesFor).toBeUndefined();
     expect(actions.work.checkChoicesFor).toBeUndefined();
     expect(
@@ -257,7 +300,7 @@ describe("Undo after a sidebar state change", () => {
     expect(
       inverseThreadRestChange(
         { kind: "wake" },
-        { ...before, checkWait: { target, outcome: "closed" } },
+        { ...before, checkWait: { generation: "generation", target, outcome: "closed" } },
         new Date(),
       ),
     ).toMatchObject({ kind: "none" });

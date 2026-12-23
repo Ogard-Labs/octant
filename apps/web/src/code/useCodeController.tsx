@@ -3008,7 +3008,10 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
-            ...(runtime?.checkWait === undefined ? {} : { checkWait: runtime.checkWait }),
+            ...(runtime?.checkWait &&
+            runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
+              ? { checkWait: runtime.checkWait }
+              : {}),
             ...(runtime?.pullRequestSummaries === undefined
               ? {}
               : { pullRequestSummaries: runtime.pullRequestSummaries }),
@@ -3215,8 +3218,8 @@ export function useCodeController(options: CodeControllerOptions) {
         // Update the ref immediately so a sequential command awaited right
         // after this one (such as saving bounds and done-when in one dialog
         // click) reads the committed thread version before React re-renders.
-        bootstrapRef.current = applyResult(bootstrapRef.current, result);
-        setBootstrap((current) => applyResult(current, result));
+        bootstrapRef.current = applyResult(bootstrapRef.current, result, command);
+        setBootstrap((current) => applyResult(current, result, command));
         setActiveView((current) => withUpdatedThread(current, result));
         const currentThreadId = activeThreadId.current;
         if (currentThreadId !== undefined && commandReloadsThread(command, currentThreadId)) {
@@ -3565,7 +3568,8 @@ export function useCodeController(options: CodeControllerOptions) {
         request.kind === "mark-code-thread-done";
       const result = await execute(request);
       if (
-        (request.kind === "snooze-code-thread-until-checks" ||
+        (request.kind === "snooze-code-thread" ||
+          request.kind === "snooze-code-thread-until-checks" ||
           request.kind === "wake-code-thread") &&
         result?.kind === "thread-updated"
       ) {
@@ -3678,7 +3682,10 @@ export function useCodeController(options: CodeControllerOptions) {
         threadId,
         forges: ["gitlab"],
       });
-      return pendingCodeCheckTargets(view, thread);
+      return pendingCodeCheckTargets(view, thread).map((target) => ({
+        target,
+        expectedVersion: thread.version,
+      }));
     },
     [client],
   );
@@ -3690,7 +3697,7 @@ export function useCodeController(options: CodeControllerOptions) {
     ) =>
       restCommand(threadId, (thread) =>
         typeof until === "string"
-          ? snoozeCodeThread(thread, decodeUtcTimestamp(until))
+          ? snoozeCodeThread(thread, decodeUtcTimestamp(until), expectedVersion)
           : snoozeCodeThreadUntilChecks(thread, until, expectedVersion),
       ),
     [restCommand],

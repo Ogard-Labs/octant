@@ -1,3 +1,4 @@
+import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { resolveSnoozePresets } from "@octant/domain";
@@ -495,7 +496,8 @@ describe("ReviewPage", () => {
       headSha: "a".repeat(40),
     } as const;
     const user = userEvent.setup();
-    const page = props({ loadPendingChecks: vi.fn(async () => [target]) });
+    const choice = { target, expectedVersion: decodeAggregateVersion(4) };
+    const page = props({ loadPendingChecks: vi.fn(async () => [choice]) });
     render(
       <ThreadSnoozeProvider>
         <ThreadSnoozeHost />
@@ -514,7 +516,7 @@ describe("ReviewPage", () => {
     await user.click(
       await within(dialog).findByRole("button", { name: /Until checks finish.*GitHub #12/ }),
     );
-    expect(page.onSnooze).toHaveBeenCalledWith(first, target);
+    expect(page.onSnooze).toHaveBeenCalledWith(first, choice);
   });
 
   it("keeps the reviewed thread as the target while a custom snooze is open", async () => {

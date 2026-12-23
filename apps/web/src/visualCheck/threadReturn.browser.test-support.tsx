@@ -1,6 +1,7 @@
 import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";
+import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
 import { CodeMessageReview } from "../code/CodeMessageReview";
@@ -42,7 +43,14 @@ document.getElementById("root")?.setAttribute("hidden", "");
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
   if (step === "snooze") {
-    const projectId = decodeProjectId("20000000-0000-4000-8000-000000000004");
+    const expectedVersion = decodeAggregateVersion(4);
+    const repository = {
+      projectId: decodeProjectId("20000000-0000-4000-8000-000000000004"),
+      forge: "gitlab" as const,
+      host: "git.example.test",
+      repositoryOwner: "example/mobile",
+      repositoryName: "continuousintegrationanddeliveryforapplications",
+    };
     root.render(
       <IconDefaults>
         <SnoozeDialog
@@ -56,26 +64,16 @@ window.showThreadReturn = (step) => {
               threadId,
               load: async () => [
                 {
-                  projectId,
-                  forge: "github",
-                  host: "github.com",
-                  repositoryOwner: "example",
-                  repositoryName: "web",
-                  number: 14,
-                  headSha: "a".repeat(40),
+                  expectedVersion,
+                  target: { ...repository, number: 14, headSha: "a".repeat(40) },
                 },
                 {
-                  projectId,
-                  forge: "gitlab",
-                  host: "git.example.test",
-                  repositoryOwner: "example/mobile",
-                  repositoryName: "continuousintegrationanddeliveryforapplications",
-                  number: 27,
-                  headSha: "b".repeat(40),
+                  expectedVersion,
+                  target: { ...repository, number: 27, headSha: "b".repeat(40) },
                 },
               ],
-              choose: (_, target) => {
-                host.dataset.checkWait = `${key}-${target.forge}`;
+              choose: (_, { target, expectedVersion: version }) => {
+                host.dataset.checkWait = `${key}-${target.forge}-${target.number}-${version}`;
               },
             },
           }}

@@ -122,9 +122,9 @@ export function SnoozeDialog({
           checkChoices={
             request.checkChoices && {
               ...request.checkChoices,
-              choose: (threadId, target) => {
+              choose: (threadId, choice) => {
                 onClose();
-                request.checkChoices?.choose(threadId, target);
+                request.checkChoices?.choose(threadId, choice);
               },
             }
           }

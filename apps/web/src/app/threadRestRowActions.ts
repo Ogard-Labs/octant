@@ -28,7 +28,11 @@ export type ThreadRestChange =
   /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
   | { readonly kind: "reopen"; readonly undoesSettle?: true }
   | { readonly kind: "snooze"; readonly until: string }
-  | { readonly kind: "snooze-checks"; readonly target: CodeCheckTarget };
+  | {
+      readonly kind: "snooze-checks";
+      readonly target: CodeCheckTarget;
+      readonly expectedVersion?: AggregateVersion;
+    };
 
 /** What the host did with one change: accepted it, or refused it in its own words. */
 export type ThreadRestOutcome =
@@ -262,7 +266,7 @@ export function threadRestRowActions(
         return {
           threadId,
           load,
-          choose: (id, target) => run("code", id, { kind: "snooze-checks", target }),
+          choose: (id, choice) => run("code", id, { kind: "snooze-checks", ...choice }),
         };
       },
       onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),

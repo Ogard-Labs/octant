@@ -7,7 +7,8 @@ import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeCheckTarget, type CodeThread } from "@octant/contracts/code";
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
 import {
   decodeUtcTimestamp,
   decodeWorkThreadId,
@@ -700,10 +701,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             loadPendingChecks: actions.loadPendingChecks,
             onSnooze: (
               entry: ReviewEntry,
-              until: string | CodeCheckTarget,
+              until: string | CodeCheckChoice,
             ): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.snoozeCodeThread(decodeCodeThreadId(entry.threadId), until);
+                const id = decodeCodeThreadId(entry.threadId);
+                return typeof until === "string"
+                  ? actions.snoozeCodeThread(id, until)
+                  : actions.snoozeCodeThread(id, until.target, until.expectedVersion);
               }
               if (typeof until !== "string")
                 return Promise.resolve({

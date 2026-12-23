@@ -1,4 +1,4 @@
-import type { CodeCheckTarget } from "@octant/contracts/code";
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
 import { useSnoozeDialog, type SnoozeTarget } from "../projects/ThreadSnooze";
@@ -78,11 +78,11 @@ export interface ReviewPageProps {
   readonly onOpen: (entry: ReviewEntry) => void;
   readonly onComplete: (entry: ReviewEntry) => Promise<ReviewActionOutcome>;
   readonly loadPendingChecks?:
-    | ((threadId: string) => Promise<readonly CodeCheckTarget[]>)
+    | ((threadId: string) => Promise<readonly CodeCheckChoice[]>)
     | undefined;
   readonly onSnooze: (
     entry: ReviewEntry,
-    until: string | CodeCheckTarget,
+    until: string | CodeCheckChoice,
   ) => Promise<ReviewActionOutcome>;
   readonly onSendBack: (entry: ReviewEntry, prompt: string) => Promise<ReviewActionOutcome>;
   readonly onMarkSeen: (entry: ReviewEntry) => void;

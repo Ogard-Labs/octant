@@ -135,11 +135,21 @@ export function unlinkCodeThreadPullRequest(
   };
 }
 
-export function snoozeCodeThread(thread: CodeThread, until: UtcTimestamp): CodeCommand {
+/** Read together so a chooser cannot replace a newer decision from another window. */
+export interface CodeCheckChoice {
+  readonly target: CodeCheckTarget;
+  readonly expectedVersion: CodeThread["version"];
+}
+
+export function snoozeCodeThread(
+  thread: CodeThread,
+  until: UtcTimestamp,
+  expectedVersion = thread.version,
+): CodeCommand {
   return {
     kind: "snooze-code-thread",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
     until,
   };
 }

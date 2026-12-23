@@ -1,5 +1,6 @@
 import type { CodeCheckTarget } from "@octant/contracts/code";
 import { useEffect, useEffectEvent, useState } from "react";
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenuItem, OctantContextMenuSeparator } from "../ui/base/OctantContextMenu";
 import { checkRequestReference } from "./threadRowShortAge";
@@ -20,7 +21,7 @@ export function ThreadSnoozeChecks({
   readonly choices: SnoozeCheckChoices;
   readonly menu?: boolean;
 }) {
-  const [targets, setTargets] = useState<readonly CodeCheckTarget[]>([]);
+  const [pending, setPending] = useState<readonly CodeCheckChoice[]>([]);
   const load = useEffectEvent(async () => choices.load(choices.threadId));
   useEffect(() => {
     let live = true;
@@ -28,19 +29,19 @@ export function ThreadSnoozeChecks({
     void load()
       .catch(() => [])
       .then((requests) => {
-        if (live) setTargets(requests);
+        if (live) setPending(requests);
       });
     return () => {
       live = false;
     };
   }, []);
 
-  if (targets.length === 0) return null;
+  if (pending.length === 0) return null;
   return (
     <>
       {menu ? <OctantContextMenuSeparator /> : <div className="thread-snooze__divider" />}
-      {targets.map((target) => {
-        const detail = requestDetail(target);
+      {pending.map((choice) => {
+        const detail = requestDetail(choice.target);
         const label = `Until checks finish ${detail}`;
         const content = (
           <span className="thread-snooze__request">
@@ -49,7 +50,7 @@ export function ThreadSnoozeChecks({
           </span>
         );
         function choose() {
-          choices.choose(choices.threadId, target);
+          choices.choose(choices.threadId, choice);
         }
         return menu ? (
           <OctantContextMenuItem

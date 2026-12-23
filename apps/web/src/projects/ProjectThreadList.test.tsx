@@ -2242,6 +2242,7 @@ describe("completing and snoozing from a thread row", () => {
       ...thread,
       snooze: { until: INDEFINITE_SNOOZE_UNTIL, at: "2026-12-11T12:00:00.000Z" },
       checkWait: {
+        generation: "40000000-0000-4000-8000-000000000004",
         target: { ...identity12, forge: "gitlab", host: "gitlab.com", headSha: "a".repeat(40) },
         outcome: "waiting",
       },
@@ -2279,6 +2280,7 @@ describe("completing and snoozing from a thread row", () => {
       ...thread,
       snooze: { at: "2026-12-11T12:00:00.000Z", until: "2026-12-12T09:00:00.000Z" },
       checkWait: {
+        generation: "40000000-0000-4000-8000-000000000004",
         target: { ...identity12, forge: "github", host: "github.com", headSha: "b".repeat(40) },
         outcome,
       },
