@@ -3965,6 +3965,10 @@ start-up: the card and comment schemas the window decodes at start-up live in
 modules of their own, and the host export's schemas and assembly load with the
 first export. `bun run renderer:check` fails when the contract is in
 the first load (maintainer decision, 2026-12-20).
+The same check keeps the full automation contract off the first load. Browser
+grants and thread receipts read the routine id, name limit and scheduled
+triggers from `automationSchedule.ts`. The command, run and event schemas load
+with the clients and views that use them.
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
