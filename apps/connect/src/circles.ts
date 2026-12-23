@@ -88,6 +88,18 @@ export class Circles {
     this.#newLists = new WindowCounter({ clock: options.clock, ...NEW_LISTS });
   }
 
+  /** Only an accepted computer with a current proof may share thread settings. */
+  async acceptedComputer(asking: StoredEntry): Promise<ConnectCircle | undefined> {
+    const entries = this.#store.circle(asking.accountId);
+    const circle = await readConnectCircle(entries, crypto);
+    if (circle === undefined || !isComputerOf(circle, asking)) return undefined;
+    const current = this.#store.entry(asking.entryId);
+    if (current?.memberKey !== asking.memberKey) return undefined;
+    if (JSON.stringify(this.#store.circle(asking.accountId)) !== JSON.stringify(entries))
+      return undefined;
+    return circle;
+  }
+
   /** How a sign-in stands to the list as it is stored now. */
   standing({ accountId, memberKey }: StoredEntry): ConnectListStanding {
     return connectListStanding(

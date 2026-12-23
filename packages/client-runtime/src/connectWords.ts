@@ -30,6 +30,10 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "provider-not-linked":
     "That address already has an account here. Sign in with an email code, then link the account on a computer, in Settings › Octant Connect.",
   "too-many": "Too many tries. Wait a while and try again.",
+  "thread-settings-unverified":
+    "The copy on Connect could not be verified against your accepted computers. Check the list before deleting that copy and starting again.",
+  "thread-settings-unsupported": "Update your Octant Connect service to sync thread settings.",
+  "thread-settings-changed": "Thread settings changed. Review both copies again.",
   "profile-changed": "The profile changed on another computer. Look at it again and choose.",
   "circle-changed": "Another of your computers changed this just now. Look again.",
   "not-found": "That is no longer there.",

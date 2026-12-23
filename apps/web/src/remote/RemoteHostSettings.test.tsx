@@ -17,6 +17,10 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RemoteHostSettings } from "./RemoteHostSettings";
+// These sections render through Suspense. Load their modules during test
+// collection so a cold transform cannot outlast the first query.
+import "../shell/SettingsView";
+import "./RemoteHostDesktopRecipes";
 
 const codeProjectId = "65000000-0000-4000-8000-000000000001";
 const workProjectId = "65000000-0000-4000-8000-000000000002";

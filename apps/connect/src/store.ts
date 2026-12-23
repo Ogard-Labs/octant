@@ -9,6 +9,7 @@ import {
   type ConnectRegistration,
   type ConnectRole,
   type ConnectSignInMethod,
+  type ConnectThreadSettingsCopy,
 } from "@octant/contracts/octant-connect";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
@@ -63,6 +64,10 @@ const TABLES = `
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     revision INTEGER NOT NULL, profile TEXT, updated_at INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS thread_settings (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, settings TEXT
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS circles (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     circle_id TEXT NOT NULL, entries TEXT NOT NULL, updated_at INTEGER NOT NULL
@@ -87,8 +92,8 @@ const TABLES = `
 
 /** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
-/** A backup from an earlier version has none of these, and its computers put their list back. */
-const RESTORED_IF_THERE = ["circles", "past_circles"] as const;
+/** A backup from before one of these has no such table. Without a list, its computers put theirs back. */
+const RESTORED_IF_THERE = ["circles", "past_circles", "thread_settings"] as const;
 const ALL_DATA_TABLES = [
   "passkeys",
   "entries",
@@ -801,6 +806,36 @@ export class ConnectStore {
           profile === undefined ? null : JSON.stringify(profile),
           this.#clock(),
         );
+      return true;
+    })();
+  }
+
+  /** Keep the raw copy available for a revision check even if this build cannot read it. */
+  threadSettings(accountId: string): {
+    readonly revision: number;
+    readonly settings: string | null;
+  } {
+    const row = this.#db
+      .query<{ revision: number; settings: string | null }, [string]>(
+        "SELECT revision, settings FROM thread_settings WHERE account_id = ?",
+      )
+      .get(accountId);
+    return row ?? { revision: 0, settings: null };
+  }
+
+  /** Keep a deletion's revision so an offline edit cannot bring the copy back. */
+  writeThreadSettings(
+    accountId: string,
+    baseRevision: number,
+    settings: ConnectThreadSettingsCopy | undefined,
+  ): boolean {
+    return this.#db.transaction(() => {
+      if (this.threadSettings(accountId).revision !== baseRevision) return false;
+      this.#db
+        .query(
+          "INSERT OR REPLACE INTO thread_settings (account_id, revision, settings) VALUES (?, ?, ?)",
+        )
+        .run(accountId, baseRevision + 1, settings === undefined ? null : JSON.stringify(settings));
       return true;
     })();
   }

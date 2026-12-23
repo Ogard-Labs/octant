@@ -15,12 +15,16 @@ import {
   type ConnectSignOutRequest,
   decodeConnectBrowserAddRequest,
   decodeConnectBrowserSignInRequest,
+  type ConnectThreadGroup,
   decodeConnectCompleteRequest,
   decodeConnectEmailSignInRequest,
   decodeConnectOwnEntryUpdate,
   decodeConnectPasskeyRemoveRequest,
   decodeConnectProfileCopy,
   decodeConnectProfileWrite,
+  decodeConnectThreadGroups,
+  decodeConnectThreadSettingsCopy,
+  decodeConnectThreadSettingsWrite,
   decodeConnectProviderSignInRequest,
   decodeConnectProviderUnlinkRequest,
   decodeConnectSharePassRequest,
@@ -39,6 +43,7 @@ import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
   type ConnectAct,
   connectRoleMay,
+  connectThreadSettingsText,
   connectSharePassPayload,
   connectSignInMay,
   formatConnectSharePass,
@@ -46,7 +51,7 @@ import {
 import { answer, refusal } from "./answers.ts";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
-import { hmacBase64Url, isP256PublicKey } from "./keys.ts";
+import { hmacBase64Url, isP256PublicKey, signatureHolds } from "./keys.ts";
 import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
 import { passkeyHost } from "./passkeys.ts";
 import type { Proofs } from "./proofs.ts";
@@ -93,6 +98,32 @@ function read<A>(decode: (value: unknown) => A, body: string): A {
   } catch {
     throw new Refused("invalid");
   }
+}
+
+/** A bare read asks only whether a copy exists and which revision a deletion must name. */
+function requestedThreadGroups(url: URL): readonly ConnectThreadGroup[] {
+  if (url.search === "") return [];
+  const groups = url.searchParams.get("groups");
+  if (groups === null || url.searchParams.size !== 1) throw new Refused("invalid");
+  try {
+    return decodeConnectThreadGroups(groups.split(","));
+  } catch {
+    throw new Refused("invalid");
+  }
+}
+
+/** Never overwrite a copy from a different format, even when only one group changed. */
+function storedThreadSettings(revision: number, settings: string) {
+  const copy = read(decodeConnectThreadSettingsCopy, settings);
+  const { signed, deletedAtRevision = 0 } = copy;
+  if (
+    copy.revision !== revision ||
+    !signed?.some((part) => part.revision === revision) ||
+    signed.some((part) => part.revision <= deletedAtRevision || part.revision > revision)
+  ) {
+    throw new Refused("invalid");
+  }
+  return { ...copy, signed };
 }
 
 export function about(context: ApiContext): ConnectAbout {
@@ -368,6 +399,72 @@ async function route(
         store.writeProfile(entry.accountId, held.revision, undefined);
       }
       return answer(profileOf(store, entry));
+    }
+
+    case `GET ${CONNECT_ROUTES.threadSettings}`:
+    case `PUT ${CONNECT_ROUTES.threadSettings}`:
+    case `DELETE ${CONNECT_ROUTES.threadSettings}`: {
+      const entry = signedBy("sync-thread-settings");
+      const { accountId } = entry;
+      const circle = await context.circles.acceptedComputer(entry);
+      if (circle === undefined) throw new Refused("not-allowed");
+      const held = store.threadSettings(accountId);
+      const copy = { status: "ok", revision: held.revision } as const;
+      if (method === "GET") {
+        const groups = requestedThreadGroups(url);
+        if (held.settings === null) return answer(copy);
+        if (groups.length === 0) return answer({ ...copy, signed: [] });
+        const stored = storedThreadSettings(held.revision, held.settings);
+        const signed = groups.flatMap((group) =>
+          stored.signed.filter((part) => part.settings.group === group),
+        );
+        // The reader may still have an older list of accepted computers.
+        if (signed.some((part) => circle.members.get(part.by)?.role !== "computer")) {
+          throw new Refused("invalid");
+        }
+        return answer({ ...stored, signed });
+      }
+      if (method === "DELETE") {
+        if (url.search !== `?revision=${held.revision}`)
+          throw new Refused("thread-settings-changed");
+        if (held.settings === null) return answer(copy);
+        if (!store.writeThreadSettings(accountId, held.revision, undefined)) {
+          throw new Refused("thread-settings-changed");
+        }
+        return answer({ status: "ok", revision: held.revision + 1 });
+      }
+      if (url.search !== "") throw new Refused("invalid");
+      const { baseRevision, signed } = read(decodeConnectThreadSettingsWrite, body);
+      if (baseRevision !== held.revision) throw new Refused("thread-settings-changed");
+      const revision = baseRevision + 1;
+      for (const part of signed) {
+        if (part.revision !== revision) throw new Refused("invalid");
+        const member = circle.members.get(part.by);
+        const payload = connectThreadSettingsText(circle.id, revision, part.settings);
+        if (
+          member === undefined ||
+          part.by !== entry.memberKey ||
+          !signatureHolds({ payload, signature: part.signature, publicKey: member.publicKey })
+        ) {
+          throw new Refused("bad-proof");
+        }
+      }
+      const changed = new Set(signed.map((part) => part.settings.group));
+      const previous =
+        held.settings === null ? undefined : storedThreadSettings(held.revision, held.settings);
+      const kept = previous?.signed.filter((part) => !changed.has(part.settings.group)) ?? [];
+      // A computer may have missed a deletion and the creation of a fresh copy while offline.
+      const deletedAtRevision = previous === undefined ? held.revision : previous.deletedAtRevision;
+      const next = {
+        status: "ok",
+        revision,
+        ...(deletedAtRevision ? { deletedAtRevision } : {}),
+        signed: [...kept, ...signed],
+      } as const;
+      if (!store.writeThreadSettings(accountId, baseRevision, next)) {
+        throw new Refused("thread-settings-changed");
+      }
+      return answer({ ...next, signed });
     }
 
     case `POST ${CONNECT_ROUTES.sharePass}`: {

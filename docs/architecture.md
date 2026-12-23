@@ -292,7 +292,8 @@ silently across boundaries:
   and shares the same guardrail, tool, coordinator, and routine authority model
   as Code without requiring Git.
 - **Code** binds a Git checkout (single-repository or multi-repository worktree
-  set) with Git observation, diffs, managed worktrees, language services,
+  set), or a plain folder without Git features unless **Require a Git
+  repository** is on, with Git observation, diffs, managed worktrees, language services,
   debugger (`launch` and `attach`), pull-request creation/review/merge, Ship
   `git-branch` delivery, and Work/Code coordinator threads. Multi-repository
   Projects list committed submodules read-only; committing, pushing, and file
@@ -690,11 +691,13 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   use, and it then has all their computers. Those computers sign who is accepted
   between them. The service keeps that list, the names of what is signed in and
   the public keys of passkeys. It carries a device's encrypted connection to a
-  computer while away and keeps one copy of their profile. An email code or a
-  provider alone shows no name and changes nothing on the account until the new
-  device is accepted. Whoever runs the service can read what it keeps. It cannot
-  accept, pair, approve or open a computer. Without it Octant has no account and
-  everything works as before. See [Octant Connect](design/octant-connect.md).
+  computer while away and optionally keeps their profile and [signed thread
+  settings](design/octant-connect.md#thread-settings) separately. An email code
+  or a provider alone shows no name and changes nothing on the account until the
+  new device is accepted. Whoever runs the service can read what it keeps. It
+  cannot accept, pair, approve or open a computer. Without it Octant has no
+  account and everything works as before. See [Octant
+  Connect](design/octant-connect.md).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login
@@ -773,7 +776,7 @@ desktop and paired browser.
 | `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
 | `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                    | client-runtime, contracts, domain                                 |
 | `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and one profile copy                                                    | contracts, domain                                                 |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                           | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -861,7 +864,7 @@ Windows:
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
   Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in and one
   accept for each device to have all the person's computers, at home and away, and
-  carry the profile).
+  optionally sync the profile and thread settings).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop

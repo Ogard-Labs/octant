@@ -13,6 +13,7 @@ import { ShieldServersSettings } from "../settings/ShieldServersSettings";
 import { XcodeBuildDataSettings } from "../settings/XcodeBuildDataSettings";
 import { SettingsSection } from "../settings/primitives";
 import { ProjectSpendCeilingSection } from "../usage/ProjectSpendCeilingSection";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { createRemotePermissionClients } from "./remotePersonClients";
@@ -85,7 +86,12 @@ export function RemoteHostPermissions(props: RemoteHostPermissionsProps) {
         />
       )}
       {shellSettings.error === undefined ? null : (
-        <OctantAlert tone="warning">{shellSettings.error}</OctantAlert>
+        <OctantAlert tone="warning">
+          {shellSettings.error}{" "}
+          <OctantButton type="button" size="sm" variant="secondary" onClick={shellSettings.retry}>
+            Reload settings
+          </OctantButton>
+        </OctantAlert>
       )}
       <BrowserDownloadPermissionsSection client={browserClient} profiles={browserProfiles} />
       <ProtectedFilesSettings client={clients.protectedFiles} />

@@ -1,4 +1,8 @@
-import { WorkspaceViewStateContext, type WorkspaceViewStore } from "../shell/workspaceViewState";
+import {
+  createWorkspaceViewStore,
+  WorkspaceViewStateContext,
+  type WorkspaceViewStore,
+} from "../shell/workspaceViewState";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1043,14 +1047,283 @@ describe("TranscriptWindow", () => {
     expect(screen.queryByRole("button", { name: "Row 50" })).not.toBeInTheDocument();
   });
 
-  it("follows the new end when a following snapshot is restored onto a grown thread", async () => {
-    const first = renderWindow(rows(8), { restoreKey: "grown" });
-    first.unmount();
-    renderWindow(rows(40), { restoreKey: "grown" });
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Row 0" })).toBeInTheDocument();
+  describe("returning to a thread", () => {
+    function transcript(
+      thread: string,
+      items: ReadonlyArray<Row>,
+      revealKey?: string,
+      detached = false,
+    ) {
+      return (
+        <TranscriptWindow
+          estimateSize={80}
+          followOutput={!detached}
+          isMessage={(row) => row.id !== "status"}
+          itemKey={(item) => item.id}
+          items={items}
+          renderItem={(item) => <div data-row-height={item.height}>{item.label}</div>}
+          restoreKey={thread}
+          {...(revealKey === undefined ? {} : { revealKey })}
+        />
+      );
+    }
+
+    function topOf(label: string): number {
+      const row = screen.getByText(label).closest("[data-transcript-row]");
+      if (!(row instanceof HTMLElement)) throw new Error("Expected a transcript row");
+      return translateY(row) - scroller().scrollTop;
+    }
+
+    it("returns to the first unseen row after a switch, a delayed page and a different page boundary", async () => {
+      const view = render(transcript("first", rows(15).slice(5)));
+      view.rerender(transcript("other", rows(4)));
+      view.rerender(transcript("first", []));
+      view.rerender(transcript("first", rows(100).slice(2)));
+      fireEvent.scroll(scroller());
+      await waitFor(() => expect(topOf("Row 15")).toBe(16));
+      expect(scroller().scrollTop).toBe(13 * 80 - 16);
+      view.rerender(transcript("first", rows(110)));
+      fireEvent.scroll(scroller());
+      expect(topOf("Row 15")).toBe(16);
+      fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+      view.rerender(transcript("first", rows(120)));
+      expect(scroller().scrollTop).toBe(scroller().scrollHeight - scroller().clientHeight);
     });
-    expect(scroller().scrollTop).toBeGreaterThanOrEqual(0);
+
+    it("saves even a short streaming row and resumes within it when more than a screen arrived", async () => {
+      const store = createWorkspaceViewStore("stream");
+      const reply = (height: number) =>
+        transcript("answer", [{ id: "reply", label: "Answer", height }]);
+      render(
+        <WorkspaceViewStateContext.Provider value={store}>
+          {reply(180)}
+        </WorkspaceViewStateContext.Provider>,
+      ).unmount();
+      store.flush();
+      const reopened = createWorkspaceViewStore("stream");
+      const view = render(
+        <WorkspaceViewStateContext.Provider value={reopened}>
+          {reply(1050)}
+        </WorkspaceViewStateContext.Provider>,
+      );
+      await waitFor(() => expect(topOf("Answer") + 180).toBe(16));
+      fireEvent.scroll(scroller());
+      view.rerender(
+        <WorkspaceViewStateContext.Provider value={reopened}>
+          {transcript("answer", [{ id: "reply", label: "Answer", height: 1050 }, ...rows(12)])}
+        </WorkspaceViewStateContext.Provider>,
+      );
+      expect(topOf("Answer") + 180).toBe(16);
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+      reopened.flush();
+    });
+
+    it("keeps a screenful of new rows at the end and continues following", () => {
+      render(transcript("short", rows(8))).unmount();
+      const view = render(transcript("short", rows(14)));
+      expect(scroller().scrollTop).toBe(8 * 80);
+      expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+      view.rerender(transcript("short", rows(15)));
+      expect(scroller().scrollTop).toBe(9 * 80);
+    });
+
+    it("measures a reply before the running indicator, even after the indicator disappears", () => {
+      const indicator = { id: "status", label: "Running" };
+      const reply = (height: number) => ({ id: "reply", label: "Reply", height });
+      render(transcript("work", [reply(240), indicator])).unmount();
+      render(transcript("work", [reply(920)]));
+      fireEvent.scroll(scroller());
+      expect(topOf("Reply") + 240).toBe(16);
+    });
+
+    function watchLayout() {
+      const observers = new Map<Element, Set<ResizeObserverCallback>>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          readonly #callback: ResizeObserverCallback;
+          constructor(callback: ResizeObserverCallback) {
+            this.#callback = (entries) => callback(entries, this);
+          }
+          observe(target: Element) {
+            const callbacks = observers.get(target) ?? new Set();
+            callbacks.add(this.#callback);
+            observers.set(target, callbacks);
+          }
+          unobserve(target: Element) {
+            observers.get(target)?.delete(this.#callback);
+          }
+          disconnect() {
+            for (const callbacks of observers.values()) callbacks.delete(this.#callback);
+          }
+        },
+      );
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+      return (target: HTMLElement) => {
+        const entry = {
+          target,
+          borderBoxSize: [{ blockSize: target.offsetHeight, inlineSize: target.offsetWidth }],
+        } as unknown as ResizeObserverEntry;
+        act(() => {
+          for (const callback of observers.get(target) ?? [])
+            callback([entry], {} as ResizeObserver);
+        });
+      };
+    }
+
+    function frames(count: number) {
+      act(() => {
+        for (let i = 0; i < count; i++) vi.advanceTimersToNextFrame();
+      });
+    }
+
+    function reply(height: number, awaitingRefresh = false) {
+      return (
+        <TranscriptWindow
+          estimateSize={80}
+          itemKey={(item) => item.id}
+          items={[...rows(9), { id: "reply", label: "Reply", height }]}
+          lead={<div data-row-height="32" />}
+          style={{ paddingTop: 12 }}
+          renderItem={(item) => <div data-row-height={item.height}>{item.label}</div>}
+          restoreKey="growing"
+          awaitingRefresh={awaitingRefresh}
+        />
+      );
+    }
+
+    function replyRow() {
+      const row = screen.getByText("Reply").closest("[data-transcript-row]");
+      if (!(row instanceof HTMLElement)) throw new Error("Expected the reply");
+      return row;
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it("holds the resumed passage through streaming resizes with a page control and padding", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(680));
+      fireEvent.scroll(scroller());
+      frames(9);
+      expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
+      for (const height of [710, 750]) {
+        view.rerender(reply(height));
+        resize(replyRow());
+        expect(list().style.height).toBe(`${9 * 80 + height}px`);
+        expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
+      }
+    });
+
+    it("keeps the entry mark through a cached page until the first fresh answer arrives", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(180, true));
+      frames(9);
+      view.rerender(reply(1050));
+      resize(replyRow());
+      frames(9);
+      expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("lets the reader choose a position before a cached page refreshes", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(180, true));
+      frames(9);
+      fireEvent.wheel(scroller(), { deltaY: -20 });
+      scroller().scrollTop = 110;
+      fireEvent.scroll(scroller());
+      view.rerender(reply(1050));
+      resize(replyRow());
+      frames(9);
+      expect(scroller().scrollTop).toBe(110);
+    });
+
+    it.each([true, false])(
+      "waits for a visible pane before restoring a following=%s position",
+      (following) => {
+        const resize = watchLayout();
+        const first = render(transcript("late", rows(10)));
+        if (!following) {
+          scroller().scrollTop = 110;
+          fireEvent.scroll(scroller());
+        }
+        first.unmount();
+        const hidden = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+        render(transcript("late", rows(40)));
+        frames(35);
+        expect(vi.getTimerCount()).toBe(0);
+        hidden.mockRestore();
+        resize(scroller());
+        frames(9);
+        expect(scroller().scrollTop).toBe(following ? 10 * 80 - 16 : 110);
+      },
+    );
+
+    it.each([5, 10])(
+      "counts messages that arrive while the returning pane is hidden with %i rows",
+      (count) => {
+        const resize = watchLayout();
+        render(transcript("hidden", rows(10))).unmount();
+        const hidden = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+        const view = render(transcript("hidden", rows(count)));
+        frames(35);
+        view.rerender(transcript("hidden", rows(40)));
+        hidden.mockRestore();
+        resize(scroller());
+        frames(9);
+        expect(scroller().scrollTop).toBe(10 * 80 - 16);
+        expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+      },
+    );
+
+    it("leaves the newest run at the end when returning from a detached search result", () => {
+      render(transcript("latest", rows(8))).unmount();
+      render(transcript("latest", rows(3), "row-1", true)).unmount();
+      render(transcript("latest", rows(40)));
+      expect(scroller().scrollTop).toBe(scroller().scrollHeight - scroller().clientHeight);
+    });
+
+    it("keeps a deliberate position in the same row after pagination, falling back to latest if lost", () => {
+      const first = render(transcript("manual", rows(40).slice(5)));
+      scroller().scrollTop = 240 + 37;
+      fireEvent.scroll(scroller());
+      first.unmount();
+      const next = render(transcript("manual", rows(55)));
+      fireEvent.scroll(scroller());
+      expect(topOf("Row 8")).toBe(-37);
+      next.unmount();
+      render(
+        transcript(
+          "manual",
+          rows(60).filter((item) => item.id !== "row-8"),
+        ),
+      );
+      expect(scroller().scrollTop).toBe(scroller().scrollHeight - scroller().clientHeight);
+    });
+
+    it("honours an explicit jump instead of returning to unseen output", () => {
+      render(transcript("jump", rows(8))).unmount();
+      render(transcript("jump", rows(100), "row-50"));
+      expect(topOf("Row 50")).toBe(200);
+    });
+
+    it("discards an in-reply pixel position when the reading width changed", () => {
+      const first = render(transcript("reflow", rows(30)));
+      scroller().setAttribute("data-transcript-window-width", "500");
+      scroller().scrollTop = 240;
+      fireEvent.scroll(scroller());
+      first.unmount();
+      render(transcript("reflow", rows(30)));
+      expect(scroller().scrollTop).toBe(scroller().scrollHeight - scroller().clientHeight);
+      expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+    });
   });
 
   describe("when earlier rows are added above", () => {

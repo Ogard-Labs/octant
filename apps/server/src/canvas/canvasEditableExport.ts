@@ -1,13 +1,17 @@
 import type { CanvasVersion } from "@octant/contracts/canvas";
 import {
   CANVAS_HTML_FILE_MAX_BYTES,
+  CANVAS_PPTX_MIME_TYPE,
   type CanvasExportRefusal,
   type CanvasHtmlFileRequest,
   type CanvasHtmlFileForm,
 } from "@octant/contracts/canvas-export";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import {
   buildCanvasDocx,
+  buildCanvasEditablePptx,
+  canvasEditableDeck,
   buildCanvasSpreadsheetXlsx,
   canvasExportStem,
   canvasPaperLook,
@@ -15,9 +19,10 @@ import {
   serializeCanvasSpreadsheetCsv,
 } from "@octant/domain";
 
-type EditableFormat = Extract<CanvasHtmlFileForm, "docx" | "xlsx" | "csv">;
+type EditableFormat = Extract<CanvasHtmlFileForm, "docx" | "xlsx" | "csv" | "pptx">;
 
 const mimeTypes = {
+  pptx: CANVAS_PPTX_MIME_TYPE,
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv;charset=utf-8",
@@ -27,7 +32,7 @@ const mimeTypes = {
 export function renderCanvasEditableExport(
   version: CanvasVersion,
   format: EditableFormat,
-  choice: Pick<CanvasHtmlFileRequest, "xlsx" | "csv">,
+  choice: Pick<CanvasHtmlFileRequest, "xlsx" | "csv" | "pptx">,
 ):
   | {
       readonly kind: "rendered";
@@ -37,13 +42,31 @@ export function renderCanvasEditableExport(
     }
   | CanvasExportRefusal {
   const { definition } = version;
-  // Filter before deriving Word's outline and notes or resolving a workbook ID.
+  // Filter before deriving Word’s outline and notes or resolving a deck or workbook.
   const blocks = canvasShareActiveBlocks(definition);
   const modifiedAt = new Date(version.createdAt);
   const look = canvasPaperLook(definition.designSystem);
   let bytes: Uint8Array;
   if (format === "docx") {
     bytes = buildCanvasDocx({ ...definition, blocks }, modifiedAt, look);
+  } else if (format === "pptx") {
+    const deck = canvasEditableDeck(blocks, choice.pptx?.blockId);
+    if (deck.kind === "unavailable") {
+      return { kind: "refused", code: "unavailable", message: deck.message };
+    }
+    bytes = buildCanvasEditablePptx(deck, modifiedAt, look);
+    const reopened = readCanvasPowerPointImport(bytes, undefined);
+    if (
+      !reopened.ok ||
+      reopened.found.images !== 0 ||
+      reopened.parts.filter((part) => part.kind === "heading").length !== deck.slides.length
+    ) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "The editable slides could not be verified. Try PDF instead.",
+      };
+    }
   } else {
     const workbooks = blocks.filter((block) => block.kind === "spreadsheet");
     const blockId = format === "xlsx" ? choice.xlsx?.blockId : choice.csv?.blockId;

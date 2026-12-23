@@ -162,6 +162,109 @@ describe("octant connect", () => {
     }
   });
 
+  it("defaults to Settle and archive, and only resolves the groups in conflict", async () => {
+    const groups = ["settle", "archive"] as const;
+    const mine = [{ group: "archive", completedThreadArchiveAfterDays: 7 }] as const;
+    const theirs = [{ group: "archive", completedThreadArchiveAfterDays: null }] as const;
+    const conflict: ConnectHostStatus = {
+      ...signedIn,
+      threadSettings: { kind: "choose", groups, mine, theirs, revision: 5 },
+    };
+    const off: ConnectHostStatus = { ...signedIn, threadSettings: { kind: "off" } };
+    expect(resolveConnectCliCommand(["thread-settings", "on"], {})).toEqual({
+      action: "thread-settings",
+      choice: "on",
+    });
+    expect(resolveConnectCliCommand(["thread-settings", "auto"], {})).toBeUndefined();
+    const start = await run({ action: "thread-settings", choice: "on" }, [off, ok(conflict)]);
+    expect(start.sent.at(-1)?.body).toEqual({
+      kind: "sync-thread-settings",
+      enabled: true,
+      groups,
+    });
+    expect(start.code).toBe(1);
+    expect(start.stdout).toContain("Selected groups   settle,archive");
+    expect(start.stdout).toContain("Conflicts         archive");
+    expect(start.stdout).toContain("connect thread-settings use-here");
+    for (const choice of ["use-connect", "use-here"] as const) {
+      const choose = await run({ action: "thread-settings", choice }, [
+        conflict,
+        ok({ ...signedIn, threadSettings: { kind: "in-step", groups } }),
+      ]);
+      expect(choose.code).toBe(0);
+      expect(choose.sent.at(-1)?.body).toEqual({
+        kind: "choose-thread-settings",
+        keep: choice === "use-here" ? "this-computer" : "connect",
+        revision: 5,
+        mine,
+      });
+      expect(await run({ action: "thread-settings", choice }, [off])).toMatchObject({
+        code: 1,
+        sent: [{ path: CONNECT_HOST_ROUTES.status }],
+      });
+    }
+    const stop = await run({ action: "thread-settings", choice: "off" }, [conflict, ok(off)]);
+    expect(stop.sent.at(-1)?.body).toEqual({ kind: "sync-thread-settings", enabled: false });
+    expect(stop.stdout).toContain("Thread settings   off");
+    expect(stop.stdout).not.toContain("Selected groups");
+  });
+
+  it("sends only the selected groups and shows them while syncing or paused", async () => {
+    const off: ConnectHostStatus = { ...signedIn, threadSettings: { kind: "off" } };
+    for (const groups of [
+      ["archive"],
+      ["compaction", "limits"],
+      ["settle", "archive", "limits", "compaction"],
+    ] as const) {
+      const command = resolveConnectCliCommand(["thread-settings", "on"], {
+        groups: groups.join(","),
+      });
+      if (command === undefined) throw new Error("Expected a valid selection.");
+      const start = await run(command, [
+        off,
+        ok({ ...signedIn, threadSettings: { kind: "in-step", groups } }),
+      ]);
+      expect(start.code).toBe(0);
+      expect(start.sent.at(-1)?.body).toEqual({
+        kind: "sync-thread-settings",
+        enabled: true,
+        groups,
+      });
+      expect(start.stdout).toContain(`Selected groups   ${groups.join(",")}`);
+    }
+    const paused = await run({ action: "status", json: false }, [
+      {
+        ...signedIn,
+        threadSettings: { kind: "paused", groups: ["settle"], problem: "unreachable" },
+      },
+    ]);
+    expect(paused.stdout).toContain("Selected groups   settle");
+  });
+
+  it("rejects missing, empty, repeated and unknown groups and flags on other actions", () => {
+    for (const groups of [
+      true,
+      "",
+      " ",
+      ",",
+      "settle,",
+      "archive,,limits",
+      "limits,limits",
+      "all",
+      "settle,theme",
+    ]) {
+      expect(resolveConnectCliCommand(["thread-settings", "on"], { groups })).toBeUndefined();
+    }
+    for (const target of ["off", "use-here", "use-connect"]) {
+      expect(
+        resolveConnectCliCommand(["thread-settings", target], { groups: "limits" }),
+      ).toBeUndefined();
+    }
+    expect(
+      resolveConnectCliCommand(["thread-settings", "on"], { group: "limits" }),
+    ).toBeUndefined();
+  });
+
   it("signs in with a code typed here, then waits to be accepted and asks about the code", async () => {
     const { asked, code, sent, stdout, stderr } = await run(
       { action: "sign-in", address: "octant.example.com", provider: false },

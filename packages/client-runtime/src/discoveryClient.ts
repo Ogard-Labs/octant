@@ -16,7 +16,7 @@ export interface DiscoveryClientOptions {
 export interface DiscoveryClient {
   scan(): Promise<DiscoverySnapshot>;
   connect(command: Extract<DiscoveryCommand, { kind: "connect" }>): Promise<DiscoveryCommandResult>;
-  /** Points a runtime at the executable behind a native file-picker receipt. */
+  /** Uses a binary from the host's scan, or a native picker receipt in a local window. */
   locateBinary(
     command: Extract<DiscoveryCommand, { kind: "locate-binary" }>,
   ): Promise<Extract<DiscoveryCommandResult, { kind: "binary-located" }>>;
@@ -68,9 +68,13 @@ export function createDiscoveryClient(options: DiscoveryClientOptions): Discover
       );
     },
     locateBinary(command) {
+      const path =
+        "scannedBinaryPath" in command
+          ? "/api/providers/discovery/use-scanned-binary"
+          : "/api/providers/discovery/locate-binary";
       return request(
         options.fetch,
-        new URL("/api/providers/discovery/locate-binary", options.baseUrl).toString(),
+        new URL(path, options.baseUrl).toString(),
         {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },

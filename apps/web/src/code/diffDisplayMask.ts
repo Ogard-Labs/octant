@@ -3,26 +3,14 @@ import {
   displayMaskSpans,
   displayText,
   type DisplayMaskOptions,
-  type DisplayMaskSpan,
 } from "@octant/domain/display-masking-policy";
 import type { DiffLine, ParsedDiffFile } from "./unifiedDiff";
+
+import { maskLines } from "../privacy/displayMask";
 
 // Local preview scope only. Neither host secrets nor a window preference belong here.
 type DiffMask = Pick<DisplayMaskOptions, "enabled" | "identities">;
 export const DiffDisplayMaskContext = createContext<DiffMask | undefined>(undefined);
-
-// A key block (or the policy's work limit) can cover several rows. Keep every
-// line break so the read-only comparison still maps to the same source lines.
-function maskLines(text: string, spans: ReadonlyArray<DisplayMaskSpan>): string {
-  if (spans.length === 0) return text;
-  let result = "";
-  let cursor = 0;
-  for (const [start, end] of spans) {
-    result += text.slice(cursor, start) + text.slice(start, end).replace(/[^\r\n]+/gu, "••••");
-    cursor = end;
-  }
-  return result + text.slice(cursor);
-}
 
 function displaySide(text: string, options: DiffMask | undefined): string {
   return maskLines(text, displayMaskSpans(text, options));

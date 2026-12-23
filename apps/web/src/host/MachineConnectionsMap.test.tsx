@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -106,6 +107,40 @@ function hubBridge() {
 }
 
 describe("MachineConnectionsMap", () => {
+  it("masks both connection layouts while keeping pair actions bound to the original peer", () => {
+    const onStartDirectPairing = vi.fn();
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <MachineConnectionsMap fixture={FIXTURE} onStartDirectPairing={onStartDirectPairing} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    const local = screen.getByLabelText("Mac mini map node");
+    const peer = screen.getByLabelText("Studio map node");
+    fireEvent.dragStart(local);
+    fireEvent.dragOver(peer);
+    fireEvent.drop(peer);
+    mounted.rerender(preview(true));
+    const privateDetails =
+      /Mac mini|Travel Laptop|Office Mac|Studio|100\.101|192\.168|travel\.tailnet/;
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    expect(peer).toBeInTheDocument();
+    const peerLabel = peer.getAttribute("aria-label")?.replace(" map node", "");
+    expect(peerLabel).toMatch(/^Computer [0-9]+$/);
+    expect(local.getAttribute("aria-label")).not.toEqual(peer.getAttribute("aria-label"));
+    fireEvent.click(screen.getByRole("button", { name: `Pair with ${peerLabel}` }));
+    expect(onStartDirectPairing).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "member-studio", displayName: "Studio" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    mounted.rerender(preview(false));
+    expect(screen.getByRole("list", { name: "Connections list" })).toHaveTextContent("Office Mac");
+    expect(screen.getByRole("region", { name: "Planned computer links" })).toHaveTextContent(
+      "Paste Studio",
+    );
+  });
+
   it("lets the local owner revoke a server link even after the paired device disappears", async () => {
     const user = userEvent.setup();
     const peer = {

@@ -1,5 +1,21 @@
 import type { ProviderDriverKind, ProviderInstance, ProviderInstanceId } from "@octant/contracts";
 
+export type IsolatedAcpSignInKind = "grok" | "kimi-code" | "devin" | "kilo";
+
+/** Decided on the host. These logins need the probe sandbox to prevent opening
+ * the host browser or using a shared credential store. Kilo can explicitly
+ * select per-account file storage only on Linux. */
+export function supportsIsolatedAcpSignIn(
+  kind: ProviderDriverKind,
+  platform: string,
+): kind is IsolatedAcpSignInKind {
+  if (kind === "kilo") return platform === "linux";
+  return (
+    (platform === "darwin" || platform === "linux") &&
+    (kind === "grok" || kind === "kimi-code" || kind === "devin")
+  );
+}
+
 /**
  * One CLI driver's account rules. An account is a provider instance with a
  * display name, an accent, an Octant-assigned provider-owned state directory,
@@ -119,7 +135,7 @@ export function formatAntigravitySignInCommand(binaryPath: string, accountHome: 
     return [
       `(umask 077 && cd ${home} && env -i PATH="$PATH"`,
       `HOME=${home} USERPROFILE=${home} GEMINI_HOME=${gemini}`,
-      "AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1",
+      "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1",
       `${shellSingleQuote(binaryPath)} acp --login --disable-telemetry --gemini-dir ${gemini})`,
     ].join(" ");
   }
@@ -136,6 +152,7 @@ export function formatAntigravitySignInCommand(binaryPath: string, accountHome: 
     "$p.EnvironmentVariables['HOME']=$p.WorkingDirectory",
     "$p.EnvironmentVariables['USERPROFILE']=$p.WorkingDirectory",
     "$p.EnvironmentVariables['GEMINI_HOME']=(Join-Path $p.WorkingDirectory '.gemini')",
+    "$p.EnvironmentVariables['AGY_CLI_FORCE_FILE_TOKEN_STORAGE']='true'",
     "$p.EnvironmentVariables['AGY_ACP_FORCE_FILE_STORAGE']='1'",
     "$p.EnvironmentVariables['AGY_CLI_DISABLE_AUTO_UPDATE']='1'",
     "[System.Diagnostics.Process]::Start($p).WaitForExit() }",

@@ -89,7 +89,11 @@ import {
   runAgentAccessCliCommand,
   runAgentAccessJoin,
 } from "./agentAccessCommand";
-import { decodeAgentConnectionFile } from "@octant/contracts";
+import {
+  CONNECT_THREAD_GROUPS,
+  DEFAULT_CONNECT_THREAD_GROUPS,
+  decodeAgentConnectionFile,
+} from "@octant/contracts";
 import {
   resolveAccountCliCommand,
   runAccountCliCommand,
@@ -189,7 +193,11 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
       // A second selector must never silently redirect a confirmed action.
-      if (command === "host" && Object.hasOwn(flags, name)) return undefined;
+      if (
+        (command === "host" || (command === "connect" && name === "groups")) &&
+        Object.hasOwn(flags, name)
+      )
+        return undefined;
       const next = rest[i + 1];
       if (next !== undefined && !next.startsWith("--") && !switches.includes(name)) {
         flags[name] = next;
@@ -850,25 +858,25 @@ export async function runCli(
           if (hasInstalled) {
             const enableCode = await new Promise<number>((done) => {
               const child = spawn(installedBin, ["server", "enable"], {
-                stdio: "inherit",
+                stdio: command.json ? ["inherit", "ignore", "inherit"] : "inherit",
                 env: { ...context.environment, OCTANT_INSTALL_ROOT: root },
               });
               child.once("error", () => done(1));
               child.once("exit", (code) => done(code ?? 1));
             });
             if (enableCode !== 0) return enableCode;
-            return await startInstalledHost(root);
+            return await startInstalledHost(root, command.json);
           }
           const enableReport = await runServerLifecycleCommand({
             action: "enable",
             ...lifecycleHostDependencies(context),
-            stdout: process.stdout,
+            ...(command.json ? {} : { stdout: process.stdout }),
           });
           if (enableReport.state !== "ready" && enableReport.state !== "stopped") return 1;
           const startReport = await runServerLifecycleCommand({
             action: "start",
             ...lifecycleHostDependencies(context),
-            stdout: process.stdout,
+            ...(command.json ? {} : { stdout: process.stdout }),
           });
           return startReport.state === "ready" ? 0 : 1;
         },
@@ -902,7 +910,17 @@ export async function runCli(
         },
       });
     } catch (error) {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      if (command.json) {
+        process.stdout.write(
+          JSON.stringify({
+            ok: false,
+            error:
+              "Setup did not finish. Check `octant status` and `octant doctor` before retrying.",
+          }) + "\n",
+        );
+      } else {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      }
       return 1;
     }
   }
@@ -1202,10 +1220,10 @@ async function openCommandSession(
 }
 
 /** Runs `server start` from `<install-root>/current`, so the service records that copy. */
-function startInstalledHost(installRoot: string): Promise<number> {
+function startInstalledHost(installRoot: string, quiet = false): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn(join(installRoot, "current", "bin", "octant"), ["server", "start"], {
-      stdio: "inherit",
+      stdio: quiet ? ["inherit", "ignore", "inherit"] : "inherit",
       env: { ...process.env, OCTANT_INSTALL_ROOT: installRoot },
     });
     child.once("error", (error) => {
@@ -1634,6 +1652,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
   { octant: "connect accept [<code>] | decline | start-over | put-back" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
+  {
+    octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,
+  },
+  { octant: "connect thread-settings off | use-here | use-connect" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

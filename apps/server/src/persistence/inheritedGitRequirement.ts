@@ -1,0 +1,84 @@
+import { randomUUID } from "node:crypto";
+import { decodeCodeSettingsUpdated } from "@octant/contracts";
+import { CODE_SETTINGS_AGGREGATE_ID } from "./codeProjection";
+import type { Journal } from "./journal";
+import type { SqliteConnection } from "./sqlitePort";
+
+/** When "Require a Git repository" stopped being on by default. */
+const OFF_BY_DEFAULT_SINCE = Date.parse("2026-12-08T11:24:29.000Z");
+
+const CODE_SETTINGS = {
+  aggregateType: "code-settings",
+  aggregateId: String(CODE_SETTINGS_AGGREGATE_ID),
+} as const;
+
+/**
+ * Turns off a Git requirement nobody chose, and says whether it did.
+ *
+ * Code settings are journaled whole, so while the requirement was on by
+ * default every save of another setting, first run's included, recorded it as
+ * on. Turning it on by hand back then meant turning it off first, and that is
+ * on record. A store that never recorded it off, and recorded it on before the
+ * default changed, therefore only inherited it.
+ *
+ * The correction is an event like any other save: a rebuild replays it, a
+ * window holding the older settings is refused as stale, and the recorded off
+ * keeps this from ever undoing a later choice to turn the requirement on.
+ */
+export function releaseInheritedGitRequirement(input: {
+  readonly connection: SqliteConnection;
+  readonly journal: Journal;
+  readonly now: string;
+}): boolean {
+  if (!inheritedGitRequirement(input.connection)) return false;
+  const latest = input.journal.latestAggregateEvent(CODE_SETTINGS);
+  if (latest === undefined) return false;
+  const { settings } = decodeCodeSettingsUpdated(latest.payload);
+  input.journal.append({
+    aggregate: CODE_SETTINGS,
+    expectedVersion: latest.aggregateVersion,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "code.settings-updated@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000021" },
+        occurredAt: input.now,
+        payload: {
+          kind: "settings-updated",
+          settings: {
+            ...settings,
+            requireGitRepository: false,
+            version: latest.aggregateVersion + 1,
+            updatedAt: input.now,
+          },
+        },
+      },
+    ],
+  });
+  return true;
+}
+
+function inheritedGitRequirement(connection: SqliteConnection): boolean {
+  // The stored payloads, not decoded events: a save from before the setting
+  // existed has no value, and decoding would report that as an off.
+  const recorded = connection
+    .prepare(`
+      SELECT occurred_at, json_extract(payload_json, '$.settings.requireGitRepository') AS required
+      FROM event_journal
+      WHERE aggregate_type = ? AND aggregate_id = ?
+        AND json_extract(payload_json, '$.settings.requireGitRepository') IS NOT NULL
+      ORDER BY aggregate_version
+    `)
+    .all(CODE_SETTINGS.aggregateType, CODE_SETTINGS.aggregateId) as ReadonlyArray<{
+    readonly occurred_at: string;
+    readonly required: number;
+  }>;
+  const first = recorded[0];
+  return (
+    first !== undefined &&
+    Date.parse(first.occurred_at) < OFF_BY_DEFAULT_SINCE &&
+    recorded.every(({ required }) => Number(required) === 1)
+  );
+}

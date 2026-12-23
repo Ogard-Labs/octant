@@ -3,9 +3,12 @@ import type {
   CanvasPublicLinkSettingsCommand,
 } from "@octant/contracts/canvas-public-share";
 import { decodeHostId } from "@octant/contracts/host";
+import { connectThreadSettingsPart } from "@octant/domain/octant-connect-policy";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
+import { SHELL_SETTINGS_WRITTEN } from "../shell/shellSettingsNotifications";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +30,7 @@ import {
   phoneAsks,
   signedInAs,
 } from "./connectHub.test-support";
-import { connectHostOf } from "./useConnectHost";
+import { connectHostOf, ConnectHostStore } from "./useConnectHost";
 
 const PROFILE = decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } });
 const REQUEST = "22222222-2222-4222-8222-222222222222";
@@ -763,6 +766,7 @@ describe("Settings › Octant Connect", () => {
         signedIn: signedInAs(),
         standing: { kind: "service-older" },
         remoteAccess: "off",
+        threadSettings: { kind: "off" },
       }),
       account: () => ({ ...account, accepted: [] }),
     });
@@ -770,10 +774,240 @@ describe("Settings › Octant Connect", () => {
     expect(await screen.findByText(/older than this app/)).toBeVisible();
     expect(screen.queryByText(/Not accepted yet/)).toBeNull();
     expect(screen.getByText(/Turn it on in Settings › Remote access/)).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Sync thread settings" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await userEvent.click(
       screen.getByRole("switch", { name: "Reach this computer through Connect" }),
     );
     expect(commands).toEqual([{ kind: "reach", reachable: false }]);
+  });
+
+  it("refreshes open settings once per changed sync timestamp, even during a choice or pause", async () => {
+    let at = minutesAgo(3);
+    let kind: "in-step" | "choose" | "paused" = "in-step";
+    const conflict = {
+      mine: [connectThreadSettingsPart(defaultShellSettings(), "archive")],
+      theirs: [{ group: "archive", completedThreadArchiveAfterDays: null }],
+      revision: 7,
+    };
+    const store = new ConnectHostStore(async () => ({
+      status: 200,
+      body: {
+        ...connectStatus(),
+        threadSettings: {
+          kind,
+          at,
+          groups: ["settle", "archive"],
+          ...(kind === "choose" ? conflict : kind === "paused" ? { problem: "unreachable" } : {}),
+        },
+      },
+    }));
+    const refresh = vi.fn();
+    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    try {
+      await store.refresh();
+      await store.refresh();
+      expect(refresh).not.toHaveBeenCalled();
+      for (const [index, next] of (["in-step", "choose", "paused"] as const).entries()) {
+        kind = next;
+        await store.refresh();
+        expect(refresh).toHaveBeenCalledTimes(index);
+        at = minutesAgo(2 - index);
+        await store.refresh();
+        await store.refresh();
+        expect(refresh).toHaveBeenCalledTimes(index + 1);
+      }
+    } finally {
+      window.removeEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    }
+  });
+
+  it("keeps a draft private until enabled, syncs each change and stops when the last group is removed", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs(), threadSettings: { kind: "off" } }),
+      account: () => account,
+      answer: (command, status) => ({
+        status: "ok",
+        connect: {
+          ...status,
+          threadSettings:
+            command.kind === "sync-thread-settings" && command.enabled
+              ? { kind: "in-step", groups: command.groups }
+              : { kind: "off" },
+        },
+      }),
+    });
+    show({ hub });
+    const toggle = await screen.findByRole("switch", { name: "Sync thread settings" });
+    const settle = screen.getByRole("checkbox", { name: "Settle rules" });
+    const archive = screen.getByRole("checkbox", { name: "Archive timing" });
+    const limits = screen.getByRole("checkbox", { name: "Stalled-turn limits" });
+    const compaction = screen.getByRole("checkbox", { name: "Compaction defaults" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      /whoever runs Octant Connect can read the checked settings/,
+    );
+    expect(settle).toBeChecked();
+    expect(archive).toBeChecked();
+    expect(limits).not.toBeChecked();
+    expect(compaction).not.toBeChecked();
+    expect(compaction).toHaveAccessibleDescription(/paid model calls/);
+    expect(screen.getByText(/paid model calls/)).toBeVisible();
+    await userEvent.click(settle);
+    await userEvent.click(archive);
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(compaction);
+    expect(commands).toEqual([]);
+    await userEvent.click(toggle);
+    await userEvent.click(limits);
+    await userEvent.click(compaction);
+    await userEvent.click(limits);
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    await userEvent.click(archive);
+    expect(commands).toHaveLength(4);
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(commands).toEqual([
+      { kind: "sync-thread-settings", enabled: true, groups: ["compaction"] },
+      { kind: "sync-thread-settings", enabled: true, groups: ["limits", "compaction"] },
+      { kind: "sync-thread-settings", enabled: true, groups: ["limits"] },
+      { kind: "sync-thread-settings", enabled: false },
+      { kind: "sync-thread-settings", enabled: true, groups: ["archive"] },
+    ]);
+  });
+
+  it("starts a fresh selection when another account signs in", async () => {
+    const { hub, commands } = connectHub({
+      status: connectStatus({ signedIn: signedInAs(), threadSettings: { kind: "off" } }),
+      account: () => account,
+    });
+    const send = vi.spyOn(hub, "hubAdministrationRequest");
+    show({ hub });
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Compaction defaults" }));
+    expect(screen.getByRole("checkbox", { name: "Compaction defaults" })).toBeChecked();
+    send.mockResolvedValueOnce({
+      status: 200,
+      body: connectStatus({
+        signedIn: signedInAs({ entryId: STUDIO as never, email: "other@example.com" as never }),
+        threadSettings: { kind: "off" },
+      }),
+    });
+    await act(async () => {
+      await connectHostOf(hub).refresh();
+    });
+    expect(screen.getByRole("checkbox", { name: "Compaction defaults" })).not.toBeChecked();
+    expect(commands).toEqual([]);
+  });
+
+  it("retries the host's selected groups and keeps its selection when a change is refused", async () => {
+    const groups = ["limits"] as const;
+    const { hub, commands } = connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        threadSettings: { kind: "paused", groups, problem: "unreachable" },
+      }),
+      account: () => account,
+      answer: (_command, status) =>
+        commands.length === 1
+          ? { status: "refused", kind: "unreachable", connect: status }
+          : { status: "ok", connect: { ...status, threadSettings: { kind: "in-step", groups } } },
+    });
+    show({ hub });
+    const settle = await screen.findByRole("checkbox", { name: "Settle rules" });
+    expect(settle).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Stalled-turn limits" })).toBeChecked();
+    await userEvent.click(settle);
+    expect(settle).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(commands).toEqual([
+      { kind: "sync-thread-settings", enabled: true, groups: ["settle", "limits"] },
+      { kind: "sync-thread-settings", enabled: true, groups },
+    ]);
+    expect(screen.queryByText("Sync paused")).toBeNull();
+  });
+
+  it("shows only the differing rules and applies a choice to the reviewed copies", async () => {
+    const settings = defaultShellSettings();
+    const groups = ["settle", "archive"];
+    const mine = [connectThreadSettingsPart(settings, "archive")];
+    const theirs = [{ group: "archive", completedThreadArchiveAfterDays: null }];
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs(), threadSettings: { kind: "off" } }),
+      account: () => account,
+      answer: (command, status) => ({
+        status: "ok",
+        connect: {
+          ...status,
+          threadSettings:
+            command.kind === "sync-thread-settings" && command.enabled
+              ? { kind: "choose", groups, mine, theirs, revision: 5 }
+              : command.kind === "choose-thread-settings"
+                ? { kind: "in-step", groups, at: minutesAgo(1) }
+                : { kind: "off" },
+        },
+      }),
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("switch", { name: "Sync thread settings" }));
+    expect(await screen.findByText("Archive settled threads")).toBeVisible();
+    expect(screen.getByText(/Octant Connect · Never/)).toBeVisible();
+    expect(screen.queryByText("Settle automatically")).toBeNull();
+    expect(screen.queryByText("Stalled-turn limit")).toBeNull();
+    const refresh = vi.fn();
+    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh, { once: true });
+    await userEvent.click(screen.getByRole("button", { name: "Use Octant Connect" }));
+    expect(await screen.findByText(/Last synced/)).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("switch", { name: "Sync my profile" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("switch", { name: "Sync thread settings" }));
+    expect(commands).toEqual([
+      { kind: "sync-thread-settings", enabled: true, groups },
+      { kind: "choose-thread-settings", keep: "connect", mine, revision: 5 },
+      { kind: "sync-thread-settings", enabled: false },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Delete settings copy…" }));
+    expect(commands).toHaveLength(3);
+    expect(await screen.findByText(/even those unchecked here/)).toBeVisible();
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete copy" }),
+    );
+    expect(commands.at(-1)).toEqual({ kind: "delete-thread-settings-copy" });
+  });
+
+  it("matches conflicting groups by name and submits only the reviewed settings when keeping this computer", async () => {
+    const here = defaultShellSettings();
+    const there = {
+      ...here,
+      putAwayThreadsWhenDone: false,
+      stalledTurnLimitMinutes: null,
+      autoCompactOctantWindowPercent: null,
+    };
+    const groups = ["settle", "archive", "limits", "compaction"] as const;
+    const conflicts = ["settle", "limits", "compaction"] as const;
+    const mine = conflicts.map((group) => connectThreadSettingsPart(here, group));
+    const theirs = conflicts.map((group) => connectThreadSettingsPart(there, group)).reverse();
+    const { commands, hub } = connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        threadSettings: { kind: "choose", groups, mine, theirs, revision: 9 },
+      }),
+      account: () => account,
+    });
+    show({ hub });
+    expect(await screen.findByText("Settle automatically")).toBeVisible();
+    expect(screen.getByText("Stalled-turn limit")).toBeVisible();
+    expect(screen.getByText("Octant compaction")).toBeVisible();
+    expect(screen.queryByText("Archive settled threads")).toBeNull();
+    expect(screen.queryByText("Marked Done")).toBeNull();
+    expect(screen.queryByText("Idle compaction")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Use this computer" }));
+    expect(commands).toEqual([
+      { kind: "choose-thread-settings", keep: "this-computer", mine, revision: 9 },
+    ]);
   });
 
   it("asks which profile to keep, and offers the account's name to one without", async () => {

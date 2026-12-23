@@ -26,6 +26,7 @@ export interface TableViewModel {
  */
 export interface WorkbookViewModel {
   readonly worksheets: ReadonlyArray<{
+    readonly number: number;
     readonly name: string;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
     readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
@@ -59,6 +60,7 @@ interface DocumentTable {
 
 export interface DocumentViewModel {
   readonly paragraphCount: number;
+  readonly selectable: ReadonlyArray<DocumentParagraph>;
   readonly blocks: ReadonlyArray<
     | (DocumentParagraph & { readonly kind: "paragraph"; readonly level?: number })
     | DocumentList
@@ -130,6 +132,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
   const worksheets = new Map<
     number,
     {
+      number: number;
       name: string;
       rows: Array<readonly WorkbookCellValue[]>;
       details: Map<string, WorkbookCellDetail>;
@@ -141,7 +144,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     const index = chunk.descriptor.worksheet;
     let entry = worksheets.get(index);
     if (entry === undefined) {
-      entry = { name: chunk.payload.worksheetName, rows: [], details: new Map() };
+      entry = { number: index, name: chunk.payload.worksheetName, rows: [], details: new Map() };
       worksheets.set(index, entry);
     }
     for (const row of chunk.payload.rows) entry.rows.push(row);
@@ -164,7 +167,9 @@ export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): Doc
   }
   const blocks: DocumentViewModel["blocks"][number][] = [];
   const lists: DocumentList[] = [];
+  const selectable: DocumentParagraph[] = [];
   for (const [index, { text, structure }] of [...paragraphs].sort(([a], [b]) => a - b)) {
+    if (text.trim()) selectable.push({ index, text });
     if (structure?.kind === "list") {
       const { level, id, ordered } = structure;
       while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();
@@ -211,7 +216,7 @@ export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): Doc
       ...(structure ? { level: structure.level } : {}),
     });
   }
-  return { blocks, paragraphCount: paragraphs.size };
+  return { blocks, paragraphCount: paragraphs.size, selectable };
 }
 
 /**

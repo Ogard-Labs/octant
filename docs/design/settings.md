@@ -223,10 +223,10 @@ read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
 open Instructions & replies. **Hide account emails and usernames** remains
 independent of the [Broadcast display policy](secret-guard.md#broadcast-display-masking).
-Broadcast is off by default. Its [transcript](secret-guard.md#transcript-rendering)
-and [diff preview](secret-guard.md#diff-previews) rendering scopes have no
-Settings control, saved preference or effect on the existing reveal
-action. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
+Broadcast is off by default. Its [transcript](secret-guard.md#transcript-rendering),
+[diff preview](secret-guard.md#diff-previews), [file preview and Settings](secret-guard.md#file-previews-and-settings)
+rendering scopes have no Settings control, saved preference or effect on
+the existing reveal action. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
@@ -413,21 +413,38 @@ controls, and closing what is rarely opened took the page from 3,824 to about
 it was a third section style on pages whose other sections are groups. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes). When this window
-holds at least one paired computer, both **Providers & Models** and **Octant
-Harness** open with a **Computer** selector defaulting to this computer and
-sharing the chosen computer across the two pages (hidden when no other computer
-is paired, and hidden while a single provider or endpoint detail page is open).
-Choosing a paired computer checks that the session acts as that computer's own
-person at **Full** access before showing its providers, installed-CLI scan, or
-model endpoints over its authenticated session; offline, connecting,
-incompatible, and narrower pairings show a clear status instead of editable
-controls. Each computer keeps its own sign-ins, API keys, secret stores, and
-local-only settings: while a remote computer is selected, the local computer's
-secret stores, desktop credential bridge, native binary picker, desktop-managed
-OpenCode updater, automatic model calls, stalled turns, provider channels,
-model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
-person's providers and their Defaults, then Find providers and Octant's own
+runtimes).
+
+When this window holds a paired computer, **General**, **Providers & Models**,
+**Octant Harness** and **Compaction** share a **Computer** selector. It starts
+on this computer and hides during provider and endpoint setup. The heading
+names the selected computer in place of local scope labels. A paired computer
+must confirm that this session acts as its own person at **Full** access.
+Recheck while the page is visible. Offline, connecting, incompatible and
+narrower pairings show a status in place of the controls.
+
+On a paired computer, **General** shows just the thread rules, including
+Settle and archive timing. **Providers & Models** runs discovery, the
+catalog, installation and account setup, key entry, model endpoints, stalled
+turns and provider channels against the selected host. It can adopt a binary
+from that host's latest scan. The native file picker, secret store setup and
+desktop-managed OpenCode updater stay local. **Octant Harness** edits that
+computer's model roles, agent creation, Navigator and automatic model calls.
+**Compaction** uses its defaults and provider accounts. No credential, model
+or local desktop bridge follows a change of computer. A settings replacement
+uses the version the person edited. If it has changed, offer **Reload
+settings** before another attempt.
+
+**Provider channels** includes **Usage access**. One switch per supported
+runtime lets a person stop reading that runtime's local history for
+[Spending](provider-usage.md). It applies to all its accounts on the selected
+computer because accounts can use the same session files. Start with the
+existing readers enabled. Request accounting, plan limits and other computers
+are independent of this choice. The Codex, Claude Code and Antigravity
+cards show the selected computer's observed plan limits. A paired card
+reads the existing snapshot without launching a provider or installing a hook.
+
+Providers & Models opens on the person's providers and their Defaults, then Find providers and Octant's own
 OpenCode copy, with the Provider catalog under them. Stalled turns shows its
 **Stalled-turn limit** and folds its three other limits under **More limits**,
 and the Provider catalog is one fold row in a grey group with one entry in
@@ -879,8 +896,22 @@ computer itself, and a paired browser shows one line saying so.
   gave is offered while the profile has none. **Public links** offers the share
   service beside Connect with **Use this address**, says when it is in use, and
   leaves the Public links switch as it is.
+- **Sync thread settings** starts off and is separate from profile sync.
+  Show a checklist before enabling it on each accepted computer. **Settle
+  rules** and **Archive timing** start checked. **Stalled-turn limits** and
+  **Compaction defaults** start unchecked. Explain that automatic compaction
+  can trigger paid calls. The Connect operator can read shared values.
+  Per-account overrides, paths, credentials, permissions, provider choices
+  and appearance stay local. With sync on, changes to the checklist take
+  effect immediately. Clearing the last group turns sync off. Keep local
+  values when sync stops. Show only the differences in conflicting groups
+  and let the person choose a side while other groups keep syncing. Refresh
+  open Settings when the host accepts changes. A pause explains why and
+  offers **Try again**. See [Octant Connect](octant-connect.md#thread-settings)
+  for signed copies, revision checks and account-wide deletion.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
-  passkeys, and the profile copy with **Delete copy…**. Each passkey says on
+  passkeys, the profile copy with **Delete copy…** and the separate
+  **Delete settings copy…**. Each passkey says on
   which computer it was added and when it was last used, with **Remove…**. One
   added on a computer that is not on the list says so, and to remove it if the
   person does not know it. The
@@ -1170,6 +1201,17 @@ with its provider chosen and on the step after it, Sign-in; Back still reaches
 the cards. Asked to choose the provider again under the title Add provider, the
 person was told to repeat what they had just done. On Connect
 the account name, instructions and selectable command identify the sign-in.
+Codex, Claude Code subscriptions, both Google account choices for
+Antigravity and [supported separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in)
+offer **Sign in** here too. The selected computer determines support and
+the prompt names it. A separate account keeps its terminal command for
+older versions under a disclosure.
+The person can open the page or copy its link. If the clipboard is unavailable
+the link is selected for manual copying. For remote Codex, Grok Build,
+Kimi Code or Kilo, enter or confirm the displayed code on the provider's
+page. For Claude Code, Devin or Antigravity, paste
+the code from the provider's page into Octant when prompted. **Cancel**
+stops the waiting CLI on the selected computer.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check
 connection** is the primary action until the host reports Ready. **Skip for
@@ -1238,7 +1280,12 @@ and laid out like Data handling above it (without a name they floated under
 that row's chips): **Sign in** while the account
 needs it, otherwise **Check connection**, then **Configure**; the menu holds
 the rest (Check connection or Sign in, Locate binary…, Add account, Update
-CLI). Six buttons side by side wrapped into a loose second row and gave a
+CLI). For a ready CLI account with built-in sign-in, the menu offers
+**Change account…** and, where supported, **Sign out…**. Each confirmation
+names the account and computer and explains which login changes. A separate
+Google account offers only **Change account…** because CLI sign-out can
+affect the shared personal login. **Add
+account** keeps the existing login. Six buttons side by side wrapped into a loose second row and gave a
 rare action the weight of the one the state asks for. Open with the
 rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
@@ -1841,9 +1888,9 @@ Only **Send** starts a new [Tools off conversation](thread-lifecycle.md#tools-of
 on this computer. Show the model, account, destination and possible charge
 before Send. A missing or ineligible destination leaves a copyable brief.
 If the destination changes, keep the draft and require a fresh choice.
-Compare the reviewed destination with the host’s thread binding before
-putting text in the new conversation or sending it. A mismatch can leave
-an empty thread, never the brief.
+The host checks the selected model and reviewed destination before creating
+the thread. A mismatch leaves no thread and sends nothing. The desktop
+also compares the returned binding before handing over the text.
 The person reviews their words and the [limited diagnostic facts](journal-and-replay.md#diagnostics-recovery-and-reads)
 together. No files or background context accompany the text.
 

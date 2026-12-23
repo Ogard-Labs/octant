@@ -370,7 +370,10 @@ dedicated text route. Paired clients cannot send on it.
 [Troubleshoot Octant](settings.md#save-diagnostics) uses a separate, in-memory
 text draft so it cannot consume an existing composer draft. After review,
 Send uses these same local creation and text-turn commands with the chosen
-model. An unavailable model permits copying the brief. A failed first send
+model. The creation request includes the reviewed endpoint digest or an
+explicit null for local Ollama. The host compares that precondition with the
+current route before writing any event. Only the host-derived binding persists.
+An unavailable model permits copying the brief. A failed first send
 stays with the newly created Tools off conversation.
 
 The hard boundary, even with Strict off, is the person's decision to send

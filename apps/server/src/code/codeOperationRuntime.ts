@@ -26,6 +26,10 @@ import type {
   CodeProviderFileReviewCall,
   CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
+import type {
+  CodeChangesSinceMessageQuery,
+  CodeChangesSinceMessageResult,
+} from "@octant/contracts/code-changes-since-message";
 import { createCodeProviderFileReview } from "./codeProviderFileReview";
 import type {
   ConversationInputReceipt,
@@ -1472,6 +1476,11 @@ export interface CodeOperationRuntimeOptions {
 
 export interface CodeOperationRuntime {
   readonly ownerApprovals?: () => ReadonlyArray<RuntimeApprovalRecovery>;
+  readChangesSinceMessage?(
+    windowId: WindowId,
+    query: CodeChangesSinceMessageQuery,
+    call: { readonly signal: AbortSignal; readonly admissionCurrent: () => boolean },
+  ): Promise<CodeChangesSinceMessageResult>;
   providerFileReview?(
     windowId: WindowId,
     request: CodeProviderFileReviewCall,
@@ -3977,6 +3986,13 @@ export function createCodeOperationRuntime(
         };
       }
       return captureCheckoutNow(windowId, source);
+    },
+    readChangesSinceMessage: async (windowId, query, call) => {
+      try {
+        return await service.readChangesSinceMessage(windowId, query, call, options.clock);
+      } catch (error) {
+        throw codeEvidenceReadFailure(error);
+      }
     },
     readEvidence: async (windowId, threadId, operationId, contentId, admissionCurrent) => {
       try {
@@ -12079,7 +12095,7 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
     unstage: (input) => git.unstage(input),
     checkpoint: (input) => git.checkpoint(input),
     restoreCheckpoint: (input) => git.restoreCheckpoint(input),
-    changesSince: (input) => git.changesSince(input),
+    changesSince: (input, signal) => git.changesSince(input, signal),
     compareBranch: (input) => git.compareBranch(input),
     readBranchDiff: async (input) => {
       const result = await git.readDiff({

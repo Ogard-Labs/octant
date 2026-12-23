@@ -1,5 +1,8 @@
 import { Schema } from "effect";
-import { AutomationScheduledTrigger, MAX_AUTOMATION_DISPLAY_NAME_LENGTH } from "./automation";
+import {
+  AutomationScheduledTrigger,
+  MAX_AUTOMATION_DISPLAY_NAME_LENGTH,
+} from "./automationSchedule";
 import { UtcTimestamp } from "./events";
 
 const encoder = new TextEncoder();
@@ -13,9 +16,8 @@ const boundedNonEmptyText = (maximumBytes: number) =>
  * The routine a thread's tool call set up, kept on that call's step so the
  * transcript can show what was created: its id, name, schedule, first run, and
  * whether it waits for the person to resume it. A routine created because the
- * person asked is paused; one they confirmed on a card runs. Kept apart from
- * `threadToolSteps` because the schedule reads the Automation contract, which
- * reads the Code contract, which reads that file.
+ * person asked is paused; one they confirmed on a card runs. Only scheduled
+ * triggers belong on the receipt, so reading it needs no run or event schemas.
  */
 export const ThreadRoutineReceipt = Schema.Struct({
   routineId: boundedNonEmptyText(255),

@@ -10,6 +10,12 @@ import {
   type CodeBranchPreview,
 } from "@octant/contracts/code-branch-preview";
 import {
+  decodeCodeChangesSinceMessageQuery,
+  decodeCodeChangesSinceMessageResult,
+  type CodeChangesSinceMessageQuery,
+} from "@octant/contracts/code-changes-since-message";
+import type { CodeOperationRuntime } from "./code/codeOperationRuntime";
+import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
   type CodeLineAttributionQuery,
@@ -670,6 +676,7 @@ export interface CodeRouteService {
    */
   readonly readFile?: CodeService["readFile"];
   readonly readLineAttribution?: CodeService["readLineAttribution"];
+  readonly readChangesSinceMessage?: CodeOperationRuntime["readChangesSinceMessage"];
   /**
    * Bounded search of the thread's checkout by path or by content. Optional
    * for the same reason as `listFiles`.
@@ -3202,6 +3209,39 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           return jsonResponse(decodeCodeLineAttributionResult(result), 200, origin);
         }
+        case "changes-since-message": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          const current = () => liveAdmissionCurrent() && admissionCurrent();
+          if (callerAuthority !== "local-window" || agentGrantSession || !current())
+            throw new CodeRouteRejected(
+              "Compare changes in a local window or on your paired device with Full access.",
+              403,
+            );
+          const body = await readBoundedBytes(request, jsonLimit);
+          let query: CodeChangesSinceMessageQuery;
+          try {
+            query = decodeCodeChangesSinceMessageQuery(parseJson(body));
+          } catch {
+            throw new CodeRouteRejected("The selected message is invalid.", 400);
+          }
+          const signal = AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(60_000),
+            ...(principalAbortSignal ? [principalAbortSignal] : []),
+          ]);
+          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          const result = (await dependencies.service.readChangesSinceMessage?.(
+            authenticatedWindowId,
+            query,
+            { signal, admissionCurrent: current },
+          )) ?? {
+            status: "unavailable",
+            explanation: "This host cannot compare changes since a message.",
+          };
+          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          return jsonResponse(decodeCodeChangesSinceMessageResult(result), 200, origin);
+        }
         case "git-history": {
           if (
             request.method !== "GET" ||
@@ -3597,6 +3637,7 @@ type MatchedRoute =
         | "file-open"
         | "file-cited"
         | "git-history"
+        | "changes-since-message"
         | "line-attribution"
         | "file-listing"
         | "file-search"
@@ -3860,6 +3901,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/files/cited") return { kind: "file-cited" };
   if (pathname === "/api/code/files/line-attribution") return { kind: "line-attribution" };
   if (pathname === "/api/code/git/history") return { kind: "git-history" };
+  if (pathname === "/api/code/git/changes-since-message") return { kind: "changes-since-message" };
   if (pathname === "/api/code/files/listing") return { kind: "file-listing" };
   if (pathname === "/api/code/files/search") return { kind: "file-search" };
   if (pathname === "/api/code/files/watch") return { kind: "file-watch" };

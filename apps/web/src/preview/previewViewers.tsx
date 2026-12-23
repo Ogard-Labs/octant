@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/preview.css";
 import type { ReactNode } from "react";
 import type { PreviewChunk, PreviewKind } from "@octant/contracts/previews";
@@ -61,9 +62,10 @@ export function PreviewTextBody(props: {
   readonly text: string;
   readonly message?: string | undefined;
 }): ReactNode {
+  const display = useFileDisplay();
   return (
     <pre className="preview-viewer preview-viewer--text" data-testid="preview-viewer-text">
-      {props.text === "" ? (props.message ?? "Nothing to show.") : props.text}
+      {display.lines(props.text === "" ? (props.message ?? "Nothing to show.") : props.text)}
     </pre>
   );
 }
@@ -73,18 +75,28 @@ export function PreviewMarkdownBody(props: {
   readonly text: string;
   readonly message?: string | undefined;
 }): ReactNode {
+  const display = useFileDisplay();
   return (
     <div className="preview-viewer preview-viewer--markdown" data-testid="preview-viewer-markdown">
       {props.text === "" ? (
-        <p role="status">{props.message ?? "Nothing to show."}</p>
+        <p role="status">{display.text(props.message ?? "Nothing to show.")}</p>
       ) : (
-        <Markdown body={props.text} />
+        <Markdown
+          body={display.lines(props.text)}
+          omitLinkTargets={display.enabled}
+          still={display.enabled}
+        />
       )}
     </div>
   );
 }
 
 function renderImage(props: PreviewViewerProps): ReactNode {
+  return <PreviewImageBody {...props} />;
+}
+
+function PreviewImageBody(props: PreviewViewerProps) {
+  const display = useFileDisplay();
   const dataUrl = collectImageDataUrl(props.chunks);
   if (dataUrl === undefined) {
     return (
@@ -93,7 +105,7 @@ function renderImage(props: PreviewViewerProps): ReactNode {
         className="preview-viewer preview-viewer--image"
         data-testid="preview-viewer-image"
       >
-        {props.message ?? "Image is unavailable."}
+        {display.text(props.message ?? "Image is unavailable.")}
       </p>
     );
   }
@@ -101,7 +113,7 @@ function renderImage(props: PreviewViewerProps): ReactNode {
     // The data URL is constrained by the contract to data:image/...;base64,...
     // so this img never triggers a network or local-resource load.
     <img
-      alt={props.fileName ?? props.message ?? "Preview image"}
+      alt={display.text(props.fileName ?? props.message ?? "Preview image")}
       className="preview-viewer preview-viewer--image"
       data-testid="preview-viewer-image"
       src={dataUrl}

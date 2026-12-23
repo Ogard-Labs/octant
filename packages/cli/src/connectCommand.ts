@@ -8,13 +8,16 @@ import {
 } from "@octant/client-runtime/connect-words";
 import {
   CONNECT_HOST_ROUTES,
+  DEFAULT_CONNECT_THREAD_GROUPS,
   UserEmailAddress,
   decodeConnectHostAnswer,
   decodeConnectHostLookAnswer,
   decodeConnectHostStatus,
+  decodeConnectThreadGroups,
   type ConnectHostAsking,
   type ConnectHostCommand,
   type ConnectHostStatus,
+  type ConnectThreadGroup,
 } from "@octant/contracts";
 import { connectAddressFromTyped } from "@octant/domain";
 import { Schema } from "effect";
@@ -29,6 +32,12 @@ export type ConnectCliCommand =
       readonly provider: boolean;
     }
   | { readonly action: "status"; readonly json: boolean }
+  | {
+      readonly action: "thread-settings";
+      readonly choice: "on";
+      readonly groups?: ReadonlyArray<ConnectThreadGroup>;
+    }
+  | { readonly action: "thread-settings"; readonly choice: "off" | "use-here" | "use-connect" }
   | { readonly action: "reach"; readonly reachable: boolean }
   /** `code` is the one the new device shows; without it, a terminal is asked. */
   | { readonly action: "accept"; readonly code?: string }
@@ -66,6 +75,23 @@ export function resolveConnectCliCommand(
       return flags.json === undefined || flags.json === true
         ? { action, json: flags.json === true }
         : undefined;
+    case "thread-settings": {
+      if (target !== "on")
+        return only() && (target === "off" || target === "use-here" || target === "use-connect")
+          ? { action, choice: target }
+          : undefined;
+      if (!only("groups")) return undefined;
+      if (flags.groups === undefined) return { action, choice: target };
+      if (typeof flags.groups !== "string") return undefined;
+      try {
+        const groups = decodeConnectThreadGroups(
+          flags.groups.split(",").map((name) => name.trim()),
+        );
+        return { action, choice: target, groups };
+      } catch {
+        return undefined;
+      }
+    }
     case "reach":
       if ((target !== "on" && target !== "off") || !only()) return undefined;
       return { action, reachable: target === "on" };
@@ -117,6 +143,33 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         const status = await readStatus(input.session);
         say(command.json ? JSON.stringify(status, null, 2) : statusText(status, commandName));
         return 0;
+      }
+      case "thread-settings": {
+        const { choice } = command;
+        const current = (await readStatus(input.session)).threadSettings;
+        if (current === undefined)
+          return fail("Update Octant on this computer to sync thread settings.");
+        let connect: ConnectHostStatus | string;
+        if (choice === "on" || choice === "off") {
+          connect = await run(input.session, {
+            kind: "sync-thread-settings",
+            enabled: choice === "on",
+            ...(choice === "on" ? { groups: command.groups ?? DEFAULT_CONNECT_THREAD_GROUPS } : {}),
+          });
+        } else {
+          if (current.kind !== "choose")
+            return fail("There are no thread settings to choose between.");
+          // Only the conflicting groups, as read at this revision, go back to the host.
+          connect = await run(input.session, {
+            kind: "choose-thread-settings",
+            keep: choice === "use-here" ? "this-computer" : "connect",
+            mine: current.mine,
+            revision: current.revision,
+          });
+        }
+        if (typeof connect === "string") return fail(connect);
+        say(statusText(connect, commandName));
+        return connect.threadSettings?.kind === "choose" ? 1 : 0;
       }
       case "reach": {
         const { connect, refused } = await run(input.session, {
@@ -550,6 +603,20 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
           : `on, but remote access is ${remoteAccess}, so nothing comes through`
     }`,
   );
+  const sync = status.threadSettings;
+  if (sync !== undefined) {
+    lines.push(`Thread settings   ${sync.kind === "in-step" ? "on" : sync.kind}`);
+    if (sync.kind !== "off") lines.push(`Selected groups   ${sync.groups.join(",")}`);
+    if (sync.kind === "paused") lines.push(connectRefusalWords(sync.problem));
+    if (sync.kind === "choose") {
+      lines.push(
+        `Conflicts         ${sync.mine.map((part) => part.group).join(",")}`,
+        `This computer     ${JSON.stringify(sync.mine)}`,
+        `Octant Connect    ${JSON.stringify(sync.theirs)}`,
+        `Choose with \`${commandName} connect thread-settings use-here\` or \`use-connect\`.`,
+      );
+    }
+  }
   if (!reachable) {
     lines.push("", `Turn it on with \`${commandName} connect reach on\`.`);
   }

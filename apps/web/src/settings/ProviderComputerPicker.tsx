@@ -16,7 +16,7 @@ export interface PairedProviderComputers {
 
 /**
  * Live snapshot of paired computers from the federation transports so Settings
- * can switch Providers & Models and Octant Harness onto a connected computer.
+ * can switch settings onto a connected computer.
  */
 export function usePairedProviderComputers(
   transports: HostFederationTransports | undefined,
@@ -67,13 +67,17 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
 }
 
 export function ProviderComputerPicker(props: {
-  readonly settingId: "providers-computer" | "harness-computer";
+  readonly settingId:
+    | "providers-computer"
+    | "harness-computer"
+    | "threads-computer"
+    | "compaction-computer";
   readonly focused?: boolean;
   readonly localLabel: string;
   readonly remoteSlots: ReadonlyArray<FederatedHostTransportSlot>;
   readonly selectedHostId: string;
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
-  readonly subject: "providers" | "model endpoints";
+  readonly subject: "providers" | "harness settings" | "thread rules" | "compaction settings";
   readonly onSelect: (hostId: string) => void;
 }) {
   if (props.remoteSlots.length === 0) return null;
@@ -92,7 +96,11 @@ export function ProviderComputerPicker(props: {
     <div className="setgroup">
       <SettingRow
         description={description}
-        more="Each computer keeps its own sign-ins, API keys, and linked secret stores."
+        more={
+          props.subject === "thread rules" || props.subject === "compaction settings"
+            ? "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."
+            : "Each computer keeps its own sign-ins, API keys, and linked secret stores."
+        }
         {...(props.focused === true ? { focused: true } : {})}
         label="Computer"
         scope="app"

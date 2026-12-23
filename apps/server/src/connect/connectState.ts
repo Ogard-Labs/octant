@@ -12,6 +12,9 @@ import {
   ConnectEntryId,
   ConnectName,
   ConnectRole,
+  ConnectThreadSettingsPart,
+  ConnectThreadGroups,
+  CONNECT_THREAD_GROUPS,
 } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_MAX_ENTRIES,
@@ -90,6 +93,17 @@ const ConnectHostState = Schema.Struct({
   ),
   other: Schema.optional(ConnectHostOther),
   added: Schema.optional(Schema.Array(ConnectHostAdded).check(Schema.isMaxLength(1_000))),
+  /** A pending first choice survives a restart without reviving a deleted copy. */
+  threadSettings: Schema.optional(
+    Schema.Struct({
+      groups: ConnectThreadGroups,
+      seenRevision: Schema.optional(Schema.Int),
+      at: Schema.optional(UtcTimestamp),
+      agreed: Schema.Array(
+        Schema.Struct({ revision: Schema.Int, settings: ConnectThreadSettingsPart }),
+      ).check(Schema.isMaxLength(CONNECT_THREAD_GROUPS.length)),
+    }),
+  ),
   /** Present while the profile is kept in step. */
   profile: Schema.optional(
     Schema.Struct({
@@ -120,7 +134,13 @@ export function createConnectStateStore(dataDirectory: string): ConnectStatePort
   return {
     load: () => {
       try {
-        return decode(JSON.parse(readFileSync(path, "utf8")));
+        const saved = JSON.parse(readFileSync(path, "utf8"));
+        // Early builds kept one agreement for all settings. It grants no
+        // consent for the new groups and must not invalidate the sign-in.
+        if (saved?.threadSettings && !("groups" in saved.threadSettings)) {
+          return decode({ ...saved, threadSettings: undefined });
+        }
+        return decode(saved);
       } catch {
         return SIGNED_OUT;
       }

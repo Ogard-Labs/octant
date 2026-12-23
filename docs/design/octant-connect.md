@@ -3,7 +3,7 @@
 This topic specification owns Octant Connect: a service a person runs on their
 own server so that each of their devices signs in once, is accepted once, and
 then has all their computers, at home and away. It owns the service's sign-in,
-accepting, the list of computers and devices, the relay, profile sync, and how
+accepting, the list of computers and devices, the relay, profile and thread settings sync, and how
 the [Canvas share service](canvas-public-links.md) is deployed beside it.
 [Remote client authority](remote-client-authority.md) owns pairing with a code
 and what a paired device may do; Connect changes neither.
@@ -48,7 +48,7 @@ whether something was the person's own. One accept answers it for all of them.
 ## The service
 
 `apps/connect` is one deployment with one address. A Compose file starts three
-processes: Connect (sign-in, the list, profiles, the relay), the share service,
+processes: Connect (sign-in, the list, profiles, thread settings, the relay), the share service,
 and a proxy that holds the certificates. The person sets one domain, such as
 `octant.example.com`; the share pages and their design frames use `share.` and
 `content.` under it.
@@ -73,7 +73,7 @@ and a proxy that holds the certificates. The person sets one domain, such as
   controls the sending account can sign in as any address on the list, and then
   waits to be accepted like anyone else.
 - Several people may use one Connect service. Each sees only their own
-  computers, devices and profile. Nothing is shared between accounts.
+  computers, devices, profile and shared thread settings. Nothing is shared between accounts.
 
 _Rationale, one deployment and separate processes:_ the person wants one place
 to set up. The share service reads what is published and answers anonymous
@@ -385,14 +385,15 @@ key is not on it, the sign-in waits:
 | Sign another out                                                                             | An app. A phone signs out no computer on the list, and never everyone | Only while it counts as the person               |
 | Change ways to sign in: passkeys and the provider                                            | A window on a computer                                                | No                                               |
 | Read or write the profile, get a [share pass](#share-links), ask a computer to add it        | As its kind may                                                       | No                                               |
+| Read, write or delete the shared [thread settings](#thread-settings)                         | A computer                                                            | No                                               |
 | Put another list in place of the one stored                                                  | [Only so](#starting-the-list-over)                                    | [Only so](#starting-the-list-over)               |
 
 With no computer on the list there is nobody to wait for, and a sign-in may do
-what its kind may. Changing ways to sign in needs one that is in all the same. A
-sign-in that waits sees the keys, roles, host ids and times on the signed list,
-which it needs in order to check it, and no names. It counts as the person for
-thirty minutes after signing in with a [passkey](#passkeys) or a code printed on
-the server.
+what its kind may. Changing ways to sign in and sharing thread settings need one
+that is in all the same. A sign-in that waits sees the keys, roles, host ids and
+times on the signed list, which it needs in order to check it, and no names. It
+counts as the person for thirty minutes after signing in with a
+[passkey](#passkeys) or a code printed on the server.
 
 _Rationale (maintainer decision, 2026-12-23):_ a code from the mail proves a
 mailbox. Before anyone had accepted it, that alone was enough to read the names
@@ -552,8 +553,57 @@ authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
   again as an untrusted image.
 - A name from Google fills an empty name field for the person to accept. Its
   picture is not fetched.
-- Nothing else syncs. Theme, shortcuts, providers and other settings stay on
-  each computer.
+
+## Thread settings
+
+**Sync thread settings** starts off on each accepted computer, even when
+the person syncs their profile. Before turning it on they can choose any
+combination of the four groups below. Only the first two start checked.
+The selection belongs to this computer. Pairing and accepting a computer
+never enable sync.
+
+| Group                   | Shared choices                                                                                                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Settle rules**        | Automatic Settle, each trigger, the hold for an open pull request and the inactivity interval. Keep the triggers when the switch is off. An older computer with no inactivity rule keeps it off.                             |
+| **Archive timing**      | How long to wait before archiving settled threads, including Never.                                                                                                                                                          |
+| **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
+| **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
+
+Each host asks for, sends and journals only selected groups. Provider accounts,
+overrides, paths, permissions, sign-ins, secrets, appearance and other settings
+stay local. The service operator can read shared settings. Only a signed-in
+computer with a proven identity on the accepted list can read, replace or
+delete the copy. Each group carries its writer's signature over the list
+identity, revision, group and normalized choices. The receiver checks all
+returned groups against its selection and its own list before applying any.
+An unrecognized or removed signer pauses sync. Check the accepted computers
+before deleting that copy and turning sync back on.
+
+A computer checks when sync starts, after a selected edit commits, at startup
+and about once a minute. It retains the selection and the last agreed values
+and revision per group across restarts. The first computer to share a group
+sends its choices. When copies differ at first, both sides have changed or
+a restore brings back different values at an earlier or equal revision, the
+person picks a side for the displayed conflicts together. The host checks
+both copies again before acting. Other groups keep syncing independently.
+
+A write names the latest revision for the whole copy and replaces only the
+groups it includes. Other groups keep their revision and signature. A stale
+write causes another read. An outage leaves local edits available for the
+next check. A service without the route leaves sync paused until updated.
+
+Unchecking a group stops sync for it here and keeps both copies. Checking it
+again compares the copies afresh. Turning the switch off or unchecking the
+last group stops all thread settings sync here, even offline. **Delete
+settings copy…** removes all shared groups for this account only if the
+revision is still current. A new copy keeps the revision of the last deletion.
+Each participating computer records the revision it saw before its first write
+and stops syncing when it learns of a deletion, even if the reply was lost or
+someone has shared a new group since. It keeps its local settings. Signing
+out locally, changing accounts, starting a new list of accepted computers or
+being accepted on another one clears the sync choice. A computer that [keeps its
+own list](#when-another-list-appears) while another one stands keeps the choice,
+sends nothing meanwhile, and goes on once its list is back.
 
 ## Share links
 
@@ -638,10 +688,11 @@ card.
   that still holds a list of its own begins none by itself: its person chooses
   between a new one and their own. A phone says to open Octant on a computer.
 - **Removing an account** is done on the server, so a taken-over mailbox cannot
-  do it. It deletes the account's keys, passkeys, list, provider links and
-  profile. A person can sign out every device and delete the profile themselves.
-  What was paired with a code is untouched. Published links stay until they
-  expire or their computer revokes them, and the command says so.
+  do it. It deletes the account's keys, passkeys, list, provider links, profile
+  and shared thread settings. A person can sign out every device and delete
+  either shared copy themselves. Pairings made with a code stay in place.
+  Published links stay until they expire or their computer revokes them, and the
+  command says so.
 - **Restoring a backup** goes through the service's own restore command, which
   removes every Connect key and every passkey, so everyone signs in again and a
   device removed since the backup does not come back. What the same server has of
@@ -738,7 +789,7 @@ decide.
 | That a sign-in was made with a passkey or the server's code, in memory                                                                               | Thirty minutes, a restart, or the passkey's removal                                               |
 | A request to be accepted, in memory                                                                                                                  | Answered, or thirty minutes                                                                       |
 | The pairing-key fingerprints of each computer's devices, in memory                                                                                   | That computer's contact ends                                                                      |
-| The profile                                                                                                                                          | It is deleted or the account removed                                                              |
+| The profile and the separate signed thread settings copy                                                                                             | Each is deleted or the account removed                                                            |
 | A code sent by mail, as a keyed digest in memory                                                                                                     | Used, ended or ten minutes                                                                        |
 | A code the browser takes back to an app, as a keyed digest in memory                                                                                 | Used, or one minute                                                                               |
 | A code printed on the server, as a digest                                                                                                            | Used, replaced or ten minutes                                                                     |
@@ -761,6 +812,12 @@ told and answers for their data.
 | Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
 | Another account on the same service                                                                                        | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+The service can read shared thread settings, withhold edits or remove the
+copy. It cannot sign a new choice as one of the person's accepted computers.
+Someone who [starts a new list](#starting-the-list-over) can read or delete the
+account's copy, but computers on the original list reject settings signed for
+another list.
 
 A phone that signs in for the first time takes the list it is accepted into on
 Connect's word that the person's computer did it. A false service could then
@@ -787,8 +844,8 @@ own clock.
   started the list over, on whatever page is open. It adds the person's
   computers to its list by itself.
 - **Settings › Octant Connect** holds the same questions and choices, the
-  computers and devices, passkeys, linking a provider, the profile copy, a guide
-  to setting a service up and Sign out ([Settings](settings.md#octant-connect)).
+  computers and devices, passkeys, linking a provider, the profile and thread
+  settings copies, a guide to setting a service up and Sign out ([Settings](settings.md#octant-connect)).
   A paired browser says that a computer is signed in on that computer.
 - **The phone** offers it on its first screen beside pairing with a code, first
   under Add computer, and in Settings. It asks one thing on each page, shows the
@@ -797,8 +854,8 @@ own clock.
   lists the computers, each with a way to take it off the phone. The phone's key
   and a sign-in that waits are in protected storage, because the app locks while
   the person reads their mail or is in the browser; it opens again where it was.
-  Accepting others, signing a computer out, ways to sign in, the profile copy
-  and signing out everywhere are on a computer.
+  Accepting others, signing a computer out, ways to sign in, profile and
+  thread settings sync and signing out everywhere are on a computer.
 - **A computer without a window** uses `octant connect`: `sign-in <address>`
   with `--email <address>` or `--provider`, `accept [<code>]`, `decline`,
   `start-over`, `put-back`, `status`, `reach on|off` and `sign-out`. The code
@@ -810,6 +867,11 @@ own clock.
   of another device. On a computer that is not in, `accept` picks up the
   questions `sign-in` left. `put-back` puts this computer's own list back after
   another was started.
+  `octant connect thread-settings on` selects Settle rules and archive timing.
+  With `on --groups` supply the full comma-separated selection from `settle`,
+  `archive`, `limits` and `compaction`. Use `off` to stop. When
+  `octant connect status` shows conflicts, `octant connect thread-settings use-here`
+  or `octant connect thread-settings use-connect` selects a side for those groups.
 
 Signing out works without an answer from the service. The computer or phone
 forgets its key at once and says that the service may still list it.
@@ -1053,7 +1115,7 @@ change to [the distribution model](../legal/README.md).
 
 **Revise before implementation.** An optional outbound relay could connect
 isolated networks without either person running a public server. A directory
-alone cannot. Running today's service would expose names and synced profiles
+alone cannot. Running today's service would expose names, synced profiles and thread settings
 to Ogard Labs and still give a collaborator no way to open a shared view.
 Keep direct pairing free and account-free. Self-hosters pay for their server,
 domain and mail.
@@ -1078,7 +1140,7 @@ The two-host scenario still needs verification on real networks.
    sending anything. Never retry a refused identity or a possibly delivered
    write.
 3. **Interrupt service.** A mail outage blocks new email codes while
-   signed-in devices keep working. Stop Connect. Discovery, profile sync and
+   signed-in devices keep working. Stop Connect. Discovery, profile and thread settings sync and
    relay traffic stop. All four LAN links work. Restart Connect and recheck
    authority. Switch Office off. Home still works. Office offers no fresh
    reads or turns. Mark cached data stale. Moving work requires an explicit
@@ -1106,7 +1168,7 @@ including support and backups. All limits need supplier evidence.
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Connect sign-in                                      | Keep email until account deletion and provider issuer and subject until unlink or deletion. Discard provider tokens.                                                                                                 |
 | Mail and identity providers                          | Mail sees recipient, service, time and a ten-minute code or sign-in notice with platform. The identity provider sees the sign-in and requested scopes. Verify both suppliers' retention separately.                  |
-| Directory                                            | Keep public keys, opaque IDs, fingerprints, last use and encrypted descriptions until sign-out, 90 days of inactivity or deletion. Presence lasts for the connection. Omit readable [profile sync](#profile).        |
+| Directory                                            | Keep public keys, opaque IDs, fingerprints, last use and encrypted descriptions until sign-out, 90 days of inactivity or deletion. Presence lasts for the connection. Omit profile and thread settings sync.         |
 | Relay                                                | Connect sees the endpoint pair, IPs, connection IDs, timing and byte counts. Hold pairing fingerprints in memory during contact. Only verified endpoints hold content keys. Retain no relay bodies or offline queue. |
 | [Views and contributions](#sharing-across-instances) | A checks grants and ends streams at expiry or revocation. B receives the previewed selection. A keeps accepted diffs and credits. B's drafts and copies can survive.                                                 |
 | B's model provider                                   | Only after approval, B sends the permitted text and B's prompt on B's plan. Review the provider's retention and region separately. Switching providers requires fresh approval.                                      |
@@ -1152,9 +1214,9 @@ No automatic paid fallback or cross-billing of model calls.
   Back up on day one, unlink a provider and delete an account on day two, then
   restore in isolation. Today's [store](../../apps/connect/src/store.ts) drops
   entries, passkeys and codes but brings back the old address list, accounts,
-  provider links and profiles. Prove that later deletions and revocations take
-  effect before serving anyone. Test key loss, outages and cancellation during
-  live reads and conflicting edits on independent hosts.
+  provider links, profiles and shared thread settings. Prove that later deletions
+  and revocations take effect before serving anyone. Test key loss, outages and
+  cancellation during live reads and conflicting edits on independent hosts.
 - **Product and privacy counsel.** Under the GDPR, who acts as controller,
   joint controller or processor for each purpose? Apply the [EDPB role guidance](https://www.edpb.europa.eu/sme/learn-the-basics/data-controller-or-data-processor_en).
   Document lawful bases, notices, regions, transfers, subprocessors and

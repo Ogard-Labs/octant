@@ -6,6 +6,7 @@ import {
   decodeCodeThreadId,
   decodeCodeThreadFollowUpView,
   decodeCodeCheckoutIdentity,
+  decodeCodeConversationTurn,
   decodeCodeEvidenceReference,
   decodeCodePlannerView,
   decodeCodeThread,
@@ -25,7 +26,7 @@ import {
 } from "@octant/contracts";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasCreateRequest, CanvasCreateResult } from "@octant/contracts/canvas-cards";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
@@ -2898,7 +2899,7 @@ describe("App", () => {
     await waitFor(() => expect(snapshotRequests()).toHaveLength(1));
   });
 
-  it.each(["cancel", "changed destination", "send"])(
+  it.each(["cancel", "changed destination", "stale receipt", "changed model", "send"])(
     "protects the original conversation and reviewed text in Troubleshoot Octant on %s",
     async (action) => {
       const user = userEvent.setup();
@@ -2918,27 +2919,35 @@ describe("App", () => {
       const digest = Array.from(new Uint8Array(hash), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
-      vi.mocked(chatApi.execute).mockResolvedValueOnce(
-        decodeChatCommandResult({
-          kind: "thread-created",
-          thread: {
-            id: createdChatThreadId,
-            providerInstanceId: instance.id,
-            modelId: model.id,
-            title: "Troubleshoot Octant",
-            toolsOff: true,
-            toolsOffEndpointDigest: action === "send" ? digest : "b".repeat(64),
-            lifecycle: "active",
-            researchEnabled: false,
-            researchRouting: "automatic",
-            restartContinuationOff: true,
-            personalityInstructions: "Be calm.",
-            version: 1,
-            createdAt: at,
-            updatedAt: at,
-          },
-        }),
-      );
+      if (action === "changed destination" || action === "changed model") {
+        vi.mocked(chatApi.execute).mockRejectedValueOnce(
+          new ChatClientFailure({
+            category: action === "changed model" ? "unsupported" : "stale",
+            message: "Selection unavailable.",
+          }),
+        );
+      } else
+        vi.mocked(chatApi.execute).mockResolvedValueOnce(
+          decodeChatCommandResult({
+            kind: "thread-created",
+            thread: {
+              id: createdChatThreadId,
+              providerInstanceId: instance.id,
+              modelId: model.id,
+              title: "Troubleshoot Octant",
+              toolsOff: true,
+              toolsOffEndpointDigest: action === "send" ? digest : "b".repeat(64),
+              lifecycle: "active",
+              researchEnabled: false,
+              researchRouting: "automatic",
+              restartContinuationOff: true,
+              personalityInstructions: "Be calm.",
+              version: 1,
+              createdAt: at,
+              updatedAt: at,
+            },
+          }),
+        );
       const reads: string[] = [];
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -3001,6 +3010,7 @@ describe("App", () => {
         expect(creation?.[0]).toMatchObject({
           kind: "create-tools-off-chat-thread",
           toolsOff: true,
+          reviewedEndpointDigest: digest,
         });
         expect(JSON.stringify(creation)).not.toContain("Edited but unsent.");
         expect(turn?.[0]).toMatchObject({
@@ -3011,7 +3021,7 @@ describe("App", () => {
         expect(reads).toEqual(["GET /api/diagnostics/triage"]);
         return;
       }
-      if (action === "changed destination") {
+      if (action !== "cancel") {
         await user.click(dialog.getByRole("button", { name: "Send" }));
         await dialog.findByText(/destination changed/);
         expect(dialog.getByLabelText("Brief")).toHaveValue("Edited but unsent.");
@@ -3019,6 +3029,7 @@ describe("App", () => {
         expect(chatApi.execute).toHaveBeenCalledTimes(1);
         expect(vi.mocked(chatApi.execute).mock.calls[0]?.[0]).toMatchObject({
           kind: "create-tools-off-chat-thread",
+          reviewedEndpointDigest: digest,
         });
         expect(composerThreadDrafts.read("chat", String(createdChatThreadId))?.text).not.toBe(
           "Edited but unsent.",
@@ -11248,6 +11259,75 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument();
     // Focus lands on the panel's toggle in the thread's header, which brings it back.
     await waitFor(() => expect(paneHeaderButton("Show bottom panel")).toHaveFocus());
+  });
+
+  it("shows a message review when Review is behind Terminal in the bottom panel", async () => {
+    window.localStorage.clear();
+    seedBottomPanelTerminal();
+    const user = userEvent.setup();
+    const api = codes();
+    const { thread } = await api.thread(codeThreadId);
+    const prompt = "Update the parser";
+    const turn = decodeCodeConversationTurn({
+      operationId: "70000000-0000-4000-8000-000000000001",
+      sessionId: "80000000-0000-4000-8000-000000000001",
+      checkoutId: thread.checkoutId,
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+      prompt: {
+        contentId: "90000000-0000-4000-8000-000000000001",
+        digest: "a".repeat(64),
+        byteLength: prompt.length,
+      },
+      assistant: [],
+      status: "completed",
+      startedAt: thread.createdAt,
+      updatedAt: thread.updatedAt,
+    });
+    vi.mocked(api.conversation).mockResolvedValue({
+      version: 3,
+      threadId: codeThreadId,
+      turns: [turn],
+      nextCursor: 1,
+      hasMore: false,
+    });
+    vi.mocked(api.operationContent).mockResolvedValue(new TextEncoder().encode(prompt));
+    render(
+      <App
+        codeClient={api}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    const panel = await screen.findByRole("region", { name: "Bottom panel" });
+    await user.click(within(panel).getByRole("button", { name: "Add tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Review" }));
+    await user.click(within(panel).getByRole("tab", { name: "Terminal" }));
+    const review = within(panel).getByRole("tab", { name: "Review" });
+    expect(review).toHaveAttribute("aria-selected", "false");
+
+    const message = await screen.findByRole("article", { name: "Your message" });
+    await user.click(within(message).getByRole("button", { name: "More actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Review changes since this message" }),
+    );
+    expect(
+      await within(panel).findByRole("region", { name: "Changes since this message" }),
+    ).toBeVisible();
+    expect(review).toHaveAttribute("aria-selected", "true");
+    await user.click(within(panel).getByRole("button", { name: "Full review" }));
+    await user.click(within(panel).getByRole("tab", { name: "Terminal" }));
+    await user.click(within(panel).getByRole("tab", { name: "Review" }));
+    // The regular checkout review reports this fixture's unavailable Git status.
+    expect(
+      await within(panel).findByRole("heading", { name: "This checkout can't be read" }),
+    ).toBeVisible();
+    expect(within(panel).queryByRole("region", { name: "Changes since this message" })).toBeNull();
   });
 
   it("keeps the bottom panel open when a tool opens in the dock beside it", async () => {

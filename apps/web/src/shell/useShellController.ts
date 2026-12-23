@@ -487,12 +487,6 @@ export function useShellController(options: ShellControllerOptions) {
     if (settingsOpen) void load("refresh");
   }, [load, settingsOpen]);
 
-  useEffect(() => {
-    const refresh = () => void load("refresh");
-    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh);
-    return () => window.removeEventListener(SHELL_SETTINGS_WRITTEN, refresh);
-  }, [load]);
-
   // Settings another window saved (a thread's own Reply detail level, the
   // default) reach this one when it comes back into focus; the host has no
   // settings push. The re-read waits its turn behind queued edits, because a
@@ -505,7 +499,11 @@ export function useShellController(options: ShellControllerOptions) {
       );
     };
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    };
   }, [load]);
 
   /**

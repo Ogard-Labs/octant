@@ -1,9 +1,17 @@
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasBlockId,
+} from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_DECK_PPTX_DESCRIPTION,
   CANVAS_DECK_PPTX_SLIDE_EMU,
   buildCanvasDeckPptx,
+  buildCanvasEditablePptx,
 } from "./canvasDeckPptx";
+import { canvasEditableDeck } from "./canvasEditableDeck";
+import { readCanvasPowerPointImport } from "./canvasPowerPointImport";
 
 /** The entries of a stored zip, read back from its local headers. */
 function entries(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
@@ -128,5 +136,119 @@ describe("buildCanvasDeckPptx", () => {
       }),
     );
     expect(text(one, "ppt/slides/slide1.xml")).toContain("<a:t>Slide 1</a:t>");
+  });
+});
+
+describe("editable PowerPoint downloads", () => {
+  const blockId = decodeCanvasBlockId("review");
+  const block = (value: object) =>
+    decodeCanvasBlock({ schemaVersion: CANVAS_SCHEMA_VERSION, ...value });
+  const intro = block({
+    kind: "rich-text",
+    blockId: "intro",
+    text: "Sales & support\n- East\n- West",
+  });
+  const metric = block({
+    kind: "metric",
+    blockId: "ratio",
+    label: "Retention",
+    value: 0.87,
+    format: "percent",
+  });
+  const columns = [
+    { id: "region", label: "Region", type: "text" },
+    { id: "rate", label: "Change", type: "number", format: "percent" },
+  ];
+  const table = block({
+    kind: "table",
+    blockId: "table",
+    columns,
+    rows: [{ id: "secret-row-id", cells: ["North", 0.12] }, ["/private/plan.txt", 0.09]],
+  });
+  const slides = [
+    {
+      slideId: "a",
+      blockId: "intro",
+      layout: "split",
+      title: "Highlights",
+      notes: "Private notes",
+      takeaway: "Both regions grew.",
+    },
+    { slideId: "b", blockId: "ratio", title: "Returning customers" },
+    { slideId: "c", blockId: "table", title: "Regional growth" },
+  ];
+  const deck = block({
+    kind: "deck",
+    blockId,
+    title: "Review",
+    header: "Results",
+    footer: "sk-pr\u0001oj-0123456789abcdef",
+    slides,
+  });
+
+  it("reopens styled text, bullets, a big number and a native table without pictures or hidden content", () => {
+    const choice = canvasEditableDeck([intro, metric, table, deck], blockId);
+    if (choice.kind !== "ready") throw new Error(choice.message);
+    expect(choice.slides[0]).toMatchObject({ footer: "[redacted]", split: true });
+    const bytes = buildCanvasEditablePptx(choice, new Date("2026-12-22T12:00:00Z"), {
+      headingFont: "A & B",
+      bodyFont: "Dora",
+      heading: "1340DC",
+      text: "123456",
+      band: "D0E1FE",
+    });
+    const files = entries(bytes);
+    const first = text(files, "ppt/slides/slide1.xml");
+    expect(first).toContain('<p:ph type="title"/>');
+    expect(first).toContain('<p:ph type="body" idx="1"/>');
+    expect(first).toContain("Sales &amp; support");
+    expect(first).toContain('<a:buChar char="•"/>');
+    expect(first).toContain('<a:latin typeface="A &amp; B"/>');
+    expect(first).toContain('<a:srgbClr val="1340DC"/>');
+    for (const label of ["Results", "Both regions grew.", "[redacted]", "1 / 3"]) {
+      expect(first).toContain(`<a:t>${label}</a:t>`);
+    }
+    const second = text(files, "ppt/slides/slide2.xml");
+    expect(second).toContain("<a:t>87%</a:t>");
+    expect(second).toContain("<a:t>Retention</a:t>");
+    const third = text(files, "ppt/slides/slide3.xml");
+    expect(third).toContain("<a:tbl>");
+    expect(third).toContain('<a:srgbClr val="D0E1FE"/>');
+    const core = text(files, "docProps/core.xml");
+    expect(core).toContain("Editable PowerPoint slides");
+    expect(core).toContain("2026-12-22T12:00:00Z");
+    expect(new TextDecoder().decode(bytes)).not.toMatch(
+      /ppt\/media|<p:pic>|relationships\/image|Private notes|secret-row-id|private\/plan|0123456789abcdef/,
+    );
+    const reopened = readCanvasPowerPointImport(bytes, undefined);
+    expect(reopened.ok && reopened.parts.find((part) => part.kind === "table")).toMatchObject({
+      rows: [
+        ["North", "12%"],
+        ["[redacted]", "9%"],
+      ],
+    });
+  });
+
+  it("refuses the entire deck on unsupported content or an ambiguous or missing source", () => {
+    for (const source of [
+      block({ kind: "rich-text", blockId: "intro", text: "[Text](https://example.com)" }),
+      block({ kind: "rich-text", blockId: "intro", text: "Line\n".repeat(9).trim() }),
+      block({ kind: "rich-text", blockId: "intro", text: "Text".repeat(100) }),
+      block({ kind: "progress", blockId: "intro", label: "Progress", value: 0.5 }),
+      block({
+        kind: "table",
+        blockId: "intro",
+        columns,
+        rows: Array.from({ length: 7 }, () => ["West", 0]),
+      }),
+    ]) {
+      expect(canvasEditableDeck([source, metric, table, deck], blockId)).toMatchObject({
+        kind: "unavailable",
+        message: expect.stringMatching(/Slide 1.*PDF/),
+      });
+    }
+    for (const sources of [[], [deck], [intro, intro, deck], [intro, deck, deck]]) {
+      expect(canvasEditableDeck([metric, table, ...sources], blockId).kind).toBe("unavailable");
+    }
   });
 });

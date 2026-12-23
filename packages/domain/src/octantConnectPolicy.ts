@@ -16,7 +16,13 @@ import {
   type ConnectHostRefusalKind,
   type ConnectPlatform,
   type ConnectRole,
+  type ConnectThreadSettings,
+  type ConnectThreadGroup,
+  type ConnectThreadSettingsPart,
 } from "@octant/contracts/octant-connect";
+import type { ShellSettings } from "@octant/contracts/shell";
+import { resolveAccountCompactionRules } from "./contextCompaction";
+import { effectiveThreadSettleRules } from "./threadCompletionPolicy";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import type { ConnectListStanding } from "./octantConnectCircle";
 
@@ -329,6 +335,7 @@ export type ConnectAct =
   | "be-listed"
   | "accept-others"
   | "sync-profile"
+  | "sync-thread-settings"
   | "ask-share-pass";
 
 const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
@@ -341,6 +348,7 @@ const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "be-listed",
   "accept-others",
   "sync-profile",
+  "sync-thread-settings",
   "ask-share-pass",
 ]);
 
@@ -526,6 +534,158 @@ export function decideConnectProfileStep(input: {
   if (!iChanged) return { kind: "take", profile: theirs.profile, revision: theirs.revision };
   if (!theyChanged) return { kind: "send", baseRevision: theirs.revision };
   return { kind: "ask", theirs: theirs.profile, revision: theirs.revision };
+}
+
+type LocalRules = Pick<ShellSettings, keyof ConnectThreadSettings>;
+
+function settleOf(settings: Pick<LocalRules, "putAwayThreadsWhenDone" | "threadSettleRules">) {
+  // Compare the saved triggers even while the master switch is off. An older
+  // store with no inactivity interval retains its choice of Off.
+  const rules = effectiveThreadSettleRules({
+    putAwayThreadsWhenDone: true,
+    threadSettleRules: settings.threadSettleRules,
+  });
+  const afterInactiveDays = settings.threadSettleRules?.afterInactiveDays;
+  return {
+    putAwayThreadsWhenDone: settings.putAwayThreadsWhenDone,
+    threadSettleRules: {
+      whenMarkedDone: rules.markedDone,
+      whenFinishedReport: rules.finishedReport,
+      whenPullRequestMerges: rules.merge,
+      whenPullRequestClosesUnmerged: rules.closed,
+      keepWithOpenPullRequest: rules.keepOpen,
+      ...(afterInactiveDays === undefined ? {} : { afterInactiveDays }),
+    },
+  };
+}
+
+function archiveOf(settings: Pick<LocalRules, "completedThreadArchiveAfterDays">) {
+  return { completedThreadArchiveAfterDays: settings.completedThreadArchiveAfterDays };
+}
+
+function limitsOf(
+  settings: Pick<
+    LocalRules,
+    | "stalledTurnLimitMinutes"
+    | "fullAccessStalledTurnLimitMinutes"
+    | "providerToolCallPauseLimitMinutes"
+    | "backgroundSessionIdleLimitMinutes"
+  >,
+) {
+  return {
+    stalledTurnLimitMinutes: settings.stalledTurnLimitMinutes,
+    fullAccessStalledTurnLimitMinutes: settings.fullAccessStalledTurnLimitMinutes,
+    providerToolCallPauseLimitMinutes: settings.providerToolCallPauseLimitMinutes,
+    backgroundSessionIdleLimitMinutes: settings.backgroundSessionIdleLimitMinutes,
+  };
+}
+
+export function connectThreadSettingsOf(settings: LocalRules): ConnectThreadSettings {
+  return {
+    ...settleOf(settings),
+    ...archiveOf(settings),
+    ...limitsOf(settings),
+    ...resolveAccountCompactionRules(settings, undefined),
+  };
+}
+
+/** Group boundaries are an allowlist in both directions, including when
+ * a paired computer has options the current computer never opted into. */
+export function connectThreadSettingsPart(
+  settings: LocalRules,
+  group: ConnectThreadGroup,
+): ConnectThreadSettingsPart {
+  switch (group) {
+    case "settle":
+      return { group, ...settleOf(settings) };
+    case "archive":
+      return { group, ...archiveOf(settings) };
+    case "limits":
+      return { group, ...limitsOf(settings) };
+    case "compaction":
+      return { group, ...resolveAccountCompactionRules(settings, undefined) };
+  }
+}
+
+function fieldsOf(part: ConnectThreadSettingsPart) {
+  switch (part.group) {
+    case "settle":
+      return settleOf(part);
+    case "archive":
+      return archiveOf(part);
+    case "limits":
+      return limitsOf(part);
+    case "compaction":
+      return resolveAccountCompactionRules(part, undefined);
+  }
+}
+
+export function connectThreadSettingsPatch(
+  parts: readonly ConnectThreadSettingsPart[],
+): Partial<ConnectThreadSettings> {
+  return parts.reduce<Partial<ConnectThreadSettings>>(
+    (patch, part) => ({ ...patch, ...fieldsOf(part) }),
+    {},
+  );
+}
+
+/** A signature binds the accepted list, revision, group and its normalized
+ * values. Updating one group never requires re-signing a different one. */
+export function connectThreadSettingsText(
+  circleId: string,
+  revision: number,
+  settings: ConnectThreadSettingsPart,
+): string {
+  return [
+    "octant/connect-thread-settings/v2",
+    circleId,
+    revision,
+    settings.group,
+    JSON.stringify(fieldsOf(settings)),
+  ].join("|");
+}
+
+export function sameConnectThreadSettings(left: LocalRules, right: LocalRules): boolean {
+  return (
+    JSON.stringify(connectThreadSettingsOf(left)) === JSON.stringify(connectThreadSettingsOf(right))
+  );
+}
+
+export function sameThreadSettingsPart(
+  a: ConnectThreadSettingsPart,
+  b: ConnectThreadSettingsPart,
+): boolean {
+  return a.group === b.group && JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
+}
+
+export type ConnectThreadSettingsStep = "stop" | "nothing" | "send" | "ask" | "take";
+
+export interface ThreadSettingsVersion {
+  readonly revision: number;
+  readonly settings: ConnectThreadSettingsPart;
+}
+
+/** A group is independent of both unselected values and edits to other
+ * groups. A change to archive timing cannot settle a conflict about limits. */
+export function decideConnectThreadSettingsStep(input: {
+  readonly mine: ConnectThreadSettingsPart;
+  readonly synced: ThreadSettingsVersion | undefined;
+  readonly theirs: ThreadSettingsVersion | undefined;
+}): ConnectThreadSettingsStep {
+  const { mine, synced, theirs } = input;
+  if (theirs === undefined) return synced === undefined ? "send" : "stop";
+  const { settings, revision } = theirs;
+  if (sameThreadSettingsPart(mine, settings)) {
+    return synced?.revision === revision && sameThreadSettingsPart(mine, synced.settings)
+      ? "nothing"
+      : "take";
+  }
+  if (synced === undefined || revision < synced.revision) return "ask";
+  if (revision === synced.revision) {
+    // Restoring a backup can give different values the same revision.
+    return sameThreadSettingsPart(settings, synced.settings) ? "send" : "ask";
+  }
+  return sameThreadSettingsPart(mine, synced.settings) ? "take" : "ask";
 }
 
 // Room on a carried connection.

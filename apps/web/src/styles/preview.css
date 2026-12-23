@@ -274,6 +274,12 @@
   overflow-wrap: anywhere;
 }
 
+.preview-document [data-paragraph][data-selected="true"] {
+  background: var(--oct-fill-2);
+  outline: 1px solid var(--oct-accent);
+  outline-offset: 1px;
+}
+
 .preview-document > * {
   margin: 0 0 var(--oct-space-3);
 }

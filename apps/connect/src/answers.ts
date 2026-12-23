@@ -21,6 +21,7 @@ const STATUS: Readonly<Record<ConnectRefusalKind, number>> = {
   "provider-not-linked": 403,
   "too-many": 429,
   "profile-changed": 409,
+  "thread-settings-changed": 409,
   "circle-changed": 409,
   "not-found": 404,
   "not-offered": 404,

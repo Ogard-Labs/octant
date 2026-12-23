@@ -1,5 +1,6 @@
 import { keyringAdvice } from "@octant/domain/keyring-advice";
 import {
+  decodeProviderAuthenticationAttempt,
   decodeProviderInstance,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -1854,8 +1855,9 @@ describe("useProviderController", () => {
     expect(JSON.stringify(result.current)).not.toContain("private-value");
   });
 
-  it("starts and completes provider-native browser authentication without token data", async () => {
-    const api = client(snapshot([vibeProvider()]));
+  it("starts browser authentication at the displayed version and completes without token data", async () => {
+    const displayed = vibeProvider();
+    const api = client(snapshot([vibeProvider({ version: 2 as ProviderInstance["version"] })]));
     vi.mocked(api.execute)
       .mockResolvedValueOnce({
         kind: "provider-authentication-started",
@@ -1872,7 +1874,7 @@ describe("useProviderController", () => {
 
     let attempt: Awaited<ReturnType<typeof result.current.beginProviderAuthentication>>;
     await act(async () => {
-      attempt = await result.current.beginProviderAuthentication(id);
+      attempt = await result.current.beginProviderAuthentication(displayed);
     });
     expect(attempt).toMatchObject({
       attemptId: "provider-attempt-1",
@@ -1886,6 +1888,7 @@ describe("useProviderController", () => {
     expect(api.execute).toHaveBeenNthCalledWith(1, {
       kind: "begin-provider-authentication",
       instanceId: id,
+      expectedVersion: displayed.version,
     });
     expect(api.execute).toHaveBeenNthCalledWith(2, {
       kind: "complete-provider-authentication",
@@ -1893,6 +1896,103 @@ describe("useProviderController", () => {
       attemptId: "provider-attempt-1",
     });
     expect(JSON.stringify(attempt)).not.toMatch(/token|credential|api.?key/i);
+  });
+
+  it.each(["complete", "cancel", "sign-out"])(
+    "drops old readiness, catalogs and pending probes for every row sharing the changed login (%s)",
+    async (action) => {
+      const peer = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
+      const separate = decodeProviderInstanceId("80000000-0000-4000-8000-000000000093");
+      const google = (id: typeof peer, authentication: "provider-owned" | "isolated-google") =>
+        provider({
+          id,
+          driverKind: "antigravity",
+          configuration: { kind: "antigravity-acp", binaryPath: "/bin/agy", authentication },
+        });
+      const account = google(id, "provider-owned");
+      const instances = [
+        account,
+        google(peer, "provider-owned"),
+        google(separate, "isolated-google"),
+      ];
+      const api = client(
+        snapshot(
+          instances,
+          instances.map(({ id }) => observation({ instanceId: id })),
+          instances.map(({ id }) => catalogWithModelTags(["eu"], { instanceId: id })),
+        ),
+      );
+      vi.mocked(api.execute).mockResolvedValueOnce({
+        kind:
+          action === "sign-out" ? "provider-cli-signed-out" : "provider-authentication-completed",
+        instanceId: id,
+        affectedInstanceIds: [id, peer],
+      });
+      const pending = Promise.withResolvers<ProviderObservedState>();
+      vi.mocked(api.probe).mockReturnValueOnce(pending.promise);
+      const { result } = renderHook(() => useProviderController({ client: api }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      let check!: Promise<boolean>;
+      act(() => {
+        check = result.current.probe(peer);
+      });
+      expect(result.current.presentationObservedByInstance.get(peer)?.readiness).toBe("ready");
+      await act(async () => {
+        const attemptId = "provider-attempt-1" as never;
+        if (action === "sign-out") await result.current.signOutProviderCli(account);
+        else if (action === "cancel")
+          await result.current.cancelProviderAuthentication(id, attemptId);
+        else await result.current.completeProviderAuthentication(id, attemptId);
+      });
+      expect([...result.current.presentationObservedByInstance.keys()]).toEqual([separate]);
+      expect(result.current.snapshot?.catalogs?.map((item) => item.instanceId)).toEqual([separate]);
+      await act(async () => {
+        pending.resolve(observation({ instanceId: peer }));
+        await expect(check).resolves.toBe(false);
+      });
+      expect([...result.current.observedByInstance.keys()]).toEqual([separate]);
+      expect(result.current.probingIds.size).toBe(0);
+    },
+  );
+
+  it("replaces only the separate Google account’s readiness and catalog after sign-in", async () => {
+    const personal = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
+    const instances = [id, personal].map((instanceId) =>
+      provider({
+        id: instanceId,
+        driverKind: "antigravity",
+        configuration: {
+          kind: "antigravity-acp",
+          binaryPath: "/bin/agy",
+          authentication: instanceId === id ? "isolated-google" : "provider-owned",
+        },
+      }),
+    );
+    const api = client(
+      snapshot(
+        instances,
+        instances.map(({ id }) => observation({ instanceId: id })),
+        instances.map(({ id }) => catalogWithModelTags(["eu"], { instanceId: id })),
+      ),
+    );
+    vi.mocked(api.execute).mockResolvedValueOnce({
+      kind: "provider-authentication-completed",
+      instanceId: id,
+    });
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const attempt = decodeProviderAuthenticationAttempt({
+      attemptId: "separate",
+      signInUrl: "https://accounts.google.com/o/oauth2/auth",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      codeEntry: true,
+    });
+    await act(async () => {
+      await result.current.completeProviderAuthentication(id, attempt.attemptId, "google-code");
+    });
+    expect([...result.current.observedByInstance.keys()]).toEqual([personal]);
+    expect(result.current.snapshot?.catalogs?.map((item) => item.instanceId)).toEqual([personal]);
+    expect(JSON.stringify(result.current)).not.toContain("google-code");
   });
 
   it("keeps a created Claude provider visible when API-key storage fails", async () => {

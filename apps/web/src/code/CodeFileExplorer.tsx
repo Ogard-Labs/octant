@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/files-viewer.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { CodeFileId, CodeFileMetadata, CodeRelativePath } from "@octant/contracts/code";
@@ -76,6 +77,7 @@ export interface CodeFileExplorerProps {
 }
 
 export function CodeFileExplorer(props: CodeFileExplorerProps) {
+  const display = useFileDisplay();
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const tree = useRef<HTMLDivElement>(null);
@@ -230,11 +232,11 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   useLayoutEffect(() => {
     const targetPath = pendingFocusPath.current;
     if (targetPath === undefined) return;
-    const row = findTreeRowElement(tree.current, targetPath);
+    const row = findTreeRowElement(tree.current, visibleIndexByPath.get(targetPath));
     if (row === undefined || row.hasAttribute("disabled")) return;
     pendingFocusPath.current = undefined;
     row.focus();
-  }, [virtualItems]);
+  }, [virtualItems, visibleIndexByPath]);
 
   const toggle = (path: string): void => {
     const update = normalized === "" ? setExpanded : setCollapsedMatches;
@@ -247,7 +249,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     const targetPath = String(entry.path);
     setFocusedPath(targetPath);
     if (virtualized) virtualizer.scrollToIndex(targetIndex, { align: "auto" });
-    const mounted = findTreeRowElement(tree.current, targetPath);
+    const mounted = findTreeRowElement(tree.current, visibleIndexByPath.get(targetPath));
     if (mounted !== undefined && !mounted.hasAttribute("disabled")) {
       pendingFocusPath.current = undefined;
       mounted.focus();
@@ -259,12 +261,10 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || target.getAttribute("role") !== "treeitem") return;
-    const currentPath = target.dataset.path;
-    if (currentPath === undefined) return;
-    const index = visibleIndexByPath.get(currentPath);
-    if (index === undefined) return;
+    const index = Number(target.dataset.index);
     const currentEntry = visible[index];
     if (currentEntry === undefined) return;
+    const currentPath = currentEntry.path;
     const level = entryLevel(currentEntry.path);
     switch (event.key) {
       case "ArrowDown": {
@@ -357,6 +357,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
 
   const renderEntry = (entry: CodeFileExplorerEntry, index: number, virtualStart?: number) => {
     const label = String(entry.path);
+    const shown = display.text(label);
     const level = entryLevel(entry.path);
     const selected = props.selectedPath === entry.path;
     const siblingPosition = siblingPositions[index];
@@ -370,7 +371,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           }),
       "data-index": index,
       "data-muted": quietPath(label) ? "true" : undefined,
-      "data-path": label,
+      "data-path": display.enabled ? undefined : label,
       ref: virtualized ? virtualizer.measureElement : undefined,
       role: "treeitem" as const,
       style: virtualRowStyle(level - 1, virtualStart),
@@ -382,10 +383,10 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
         <OctantButton
           {...rowProps}
           aria-expanded={open}
-          aria-label={label}
+          aria-label={shown}
           className="code-file-explorer__entry code-file-explorer__entry--directory"
           key={`directory:${entry.path}`}
-          title={label}
+          title={shown}
           onClick={() => toggle(label)}
           type="button"
           variant="bare"
@@ -393,7 +394,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           <span aria-hidden="true" className="code-file-explorer__lead">
             <ChevronRight className="code-file-explorer__chevron" size={12} />
           </span>
-          <FileName name={pathBasename(entry.path)} />
+          <FileName name={pathBasename(shown)} />
         </OctantButton>
       );
     }
@@ -409,10 +410,10 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       availability === undefined &&
       parent !== "" &&
       ((normalized !== "" && !directoryPaths.has(parent)) || duplicateBasenames.has(name))
-        ? pathBasename(parent)
+        ? pathBasename(pathParent(shown))
         : undefined;
     const change = props.changes?.get(label);
-    const title = `${label}${availability === undefined ? "" : ` ${availability}`}${change === undefined ? "" : ` (${change})`}`;
+    const title = `${shown}${availability === undefined ? "" : ` ${availability}`}${change === undefined ? "" : ` (${change})`}`;
     return (
       <OctantTooltip key={`file:${entry.fileId}:${entry.path}`} label={title} side="left">
         <OctantButton
@@ -430,7 +431,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           <span aria-hidden="true" className="code-file-explorer__lead">
             <FileGlyph name={name} />
           </span>
-          <FileName name={name} />
+          <FileName name={pathBasename(shown)} />
           {parentHint === undefined ? null : (
             <span className="code-file-explorer__hint">{parentHint}</span>
           )}
@@ -460,13 +461,15 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           <OctantInput
             aria-label="Filter files"
             onChange={(event) => {
+              if (display.enabled) return;
               setCollapsedMatches(new Set());
               setQuery(event.currentTarget.value);
             }}
+            readOnly={display.enabled}
             placeholder="Filter"
             ref={search}
             type="search"
-            value={query}
+            value={display.text(query)}
           />
           {query === "" ? null : (
             <OctantButton
@@ -504,7 +507,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           <p className="code-file-explorer__empty">
             {normalized === ""
               ? "This checkout has no files to list."
-              : `No files match “${normalized}”.`}
+              : `No files match “${display.text(normalized)}”.`}
           </p>
         )
       ) : (
@@ -513,8 +516,8 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           className="code-file-explorer__tree"
           onFocus={(event) => {
             const target = event.target;
-            if (target instanceof HTMLElement && target.dataset.path !== undefined) {
-              setFocusedPath(target.dataset.path);
+            if (target instanceof HTMLElement && target.dataset.index !== undefined) {
+              setFocusedPath(visible[Number(target.dataset.index)]?.path);
             }
           }}
           onKeyDown={onTreeKeyDown}
@@ -592,10 +595,13 @@ function findFocusableIndex(
   return undefined;
 }
 
-function findTreeRowElement(container: HTMLElement | null, path: string): HTMLElement | undefined {
-  if (container === null) return undefined;
+function findTreeRowElement(
+  container: HTMLElement | null,
+  index: number | undefined,
+): HTMLElement | undefined {
+  if (container === null || index === undefined) return undefined;
   for (const row of container.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
-    if (row.dataset.path === path) return row;
+    if (row.dataset.index === String(index)) return row;
   }
   return undefined;
 }

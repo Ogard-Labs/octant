@@ -22,6 +22,7 @@ import type { CodexProcessPort } from "./codexProcess";
 import type { AcpDriverOptions } from "./acpDriver";
 import {
   acpRunsOnOwnHome,
+  makeAcpProcessLive,
   sanitizeAcpEnvironment,
   type AcpProcessPort,
   type AcpProcessStartInput,
@@ -249,6 +250,7 @@ describe("makeProviderDriver", () => {
           AGY_ADC_AUTH: "true",
           GOOGLE_CLOUD_PROJECT: "host",
           AGY_ACP_FORCE_FILE_STORAGE: "0",
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
         },
         { managedHome: home, strict },
       );
@@ -257,6 +259,7 @@ describe("makeProviderDriver", () => {
         USERPROFILE: home,
         GEMINI_HOME: `${home}/.gemini`,
         AGY_ACP_FORCE_FILE_STORAGE: "1",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
       });
       for (const name of [
         "GEMINI_API_KEY",
@@ -275,11 +278,30 @@ describe("makeProviderDriver", () => {
     expect(isolatedKinds).toContain("goose");
 
     const perKindDisallowed: Readonly<Record<AcpAgentKind, ReadonlyArray<string>>> = {
-      kilo: ["KILO_CONFIG", "KILO_DATA_DIR", "KILO_API_KEY"],
-      devin: ["DEVIN_SESSIONS_DIR", "DEVIN_CONFIG_DIR", "DEVIN_API_KEY"],
+      kilo: [
+        "KILO_CONFIG",
+        "KILO_DATA_DIR",
+        "KILO_API_KEY",
+        "KILO_CLI_UTS_ENVIRONMENT",
+        "KILO_TEST_HOME",
+      ],
+      devin: ["DEVIN_SESSIONS_DIR", "DEVIN_CONFIG_DIR", "DEVIN_API_KEY", "WINDSURF_API_KEY"],
       "mistral-vibe": ["MISTRAL_API_KEY"],
-      "kimi-code": ["KIMI_SHARE_DIR", "KIMI_API_KEY"],
-      grok: ["XAI_API_KEY", "GROK_API_KEY"],
+      "kimi-code": [
+        "KIMI_SHARE_DIR",
+        "KIMI_API_KEY",
+        "KIMI_CODE_BASE_URL",
+        "KIMI_MODEL_API_KEY",
+        "KIMI_MODEL_NAME",
+        "KIMI_OAUTH_HOST",
+      ],
+      grok: [
+        "XAI_API_KEY",
+        "GROK_API_KEY",
+        "GROK_AUTH_PROVIDER_COMMAND",
+        "GROK_OIDC_ISSUER",
+        "GROK_OIDC_CLIENT_ID",
+      ],
       goose: ["GOOSE_PATH_ROOT", "goose_path_root"],
       glm: ["Z_AI_API_KEY", "GLM_API_KEY"],
       gemini: [
@@ -309,6 +331,7 @@ describe("makeProviderDriver", () => {
       DEVIN_SESSIONS_DIR: "/personal/devin-sessions",
       DEVIN_CONFIG_DIR: "/personal/devin-config",
       DEVIN_API_KEY: "host-devin-key",
+      WINDSURF_API_KEY: "host-windsurf-key",
       KILO_CONFIG: "/personal/kilo.json",
       KILO_CONFIG_DIR: "/personal/kilo-config",
       KILO_DATA_DIR: "/personal/kilo-data",
@@ -319,6 +342,15 @@ describe("makeProviderDriver", () => {
       GROK_HOME: "/personal/.grok",
       XAI_API_KEY: "host-xai-key",
       GROK_API_KEY: "host-grok-key",
+      GROK_AUTH_PROVIDER_COMMAND: "host-command",
+      GROK_OIDC_ISSUER: "host-issuer",
+      GROK_OIDC_CLIENT_ID: "host-client-id",
+      KILO_CLI_UTS_ENVIRONMENT: "host-env",
+      KILO_TEST_HOME: "/personal/kilo",
+      KIMI_CODE_BASE_URL: "https://example.com",
+      KIMI_MODEL_API_KEY: "host-key",
+      KIMI_MODEL_NAME: "host-model",
+      KIMI_OAUTH_HOST: "https://example.com",
       ACP_GLM_SESSION_DIR: "/personal/glm-sessions",
       Z_AI_API_KEY: "host-zai-key",
       GLM_API_KEY: "host-glm-key",
@@ -410,6 +442,129 @@ describe("makeProviderDriver", () => {
       }
     }
   });
+
+  it.each([undefined, "provider-owned", "api-key", "agent-platform", "isolated-google"])(
+    "offers the shared CLI's Google login only for personal Antigravity accounts (%s)",
+    (authentication) => {
+      const instance = decodeProviderInstance({
+        ...provider("codex"),
+        driverKind: "antigravity",
+        configuration: {
+          kind: "antigravity-acp",
+          binaryPath: "/opt/tools/agy",
+          ...(authentication === undefined ? {} : { authentication }),
+          ...(authentication === "agent-platform"
+            ? { googleCloud: { project: "octant-test", location: "global" } }
+            : {}),
+        },
+      });
+      const driver = makeProviderDriver(instance, {
+        ...factoryFixture().options,
+        acpProcess: makeAcpProcessLive(),
+      });
+      const personal = authentication === undefined || authentication === "provider-owned";
+      const login = personal || authentication === "isolated-google";
+      expect(driver.beginAuthentication !== undefined).toBe(login);
+      expect(driver.completeAuthentication !== undefined).toBe(login);
+      expect(driver.cancelAuthentication !== undefined).toBe(login);
+      expect(driver.signOutCli !== undefined).toBe(personal);
+    },
+  );
+
+  it("prepares sign-in in the same isolated home as the probe and never falls back to the personal login", async () => {
+    const f = factoryFixture();
+    const instance = decodeProviderInstance({
+      ...provider("codex"),
+      driverKind: "antigravity",
+      configuration: {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/tools/agy",
+        authentication: "isolated-google",
+      },
+    });
+    // A process port without this capability cannot offer a shared command.
+    expect(makeProviderDriver(instance, f.options).beginAuthentication).toBeUndefined();
+    const prepare = vi.fn(() =>
+      Effect.fail({ category: "unavailable" as const, message: "No isolated login." }),
+    );
+    const driver = makeProviderDriver(instance, {
+      ...f.options,
+      acpProcess: { start: f.acpStart as AcpProcessPort["start"], prepareAccountSignIn: prepare },
+    });
+    await expect(runProbe(driver)).rejects.toThrow(/ACP process selected/);
+    const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+    if (!driver.beginAuthentication) throw new Error("Expected a separate account login.");
+    await expect(
+      Effect.runPromise(Effect.scoped(driver.beginAuthentication({ instanceId, remote: true }))),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(prepare).toHaveBeenCalledWith({
+      kind: "antigravity",
+      binaryPath: "/opt/tools/agy",
+      managedHome: launch.managedHome,
+    });
+    expect(driver.signOutCli).toBeUndefined();
+  });
+
+  it.each([
+    "grok",
+    "kimi-code",
+    "devin",
+    "kilo",
+    "copilot",
+    "goose",
+    "gemini",
+    "cline",
+    "qwen",
+    "glm",
+  ] as const)(
+    "exposes only the supported separate %s login and never the personal login",
+    async (kind) => {
+      const f = factoryFixture();
+      const build = (authentication: string) =>
+        decodeProviderInstance({
+          ...provider("codex"),
+          driverKind: kind,
+          configuration: {
+            kind: acpAgentConfigurationKind(kind),
+            binaryPath: "/opt/tools/agent",
+            authentication,
+          },
+        });
+      const prepare = vi.fn(() =>
+        Effect.fail({ category: "unavailable" as const, message: "No isolated login." }),
+      );
+      const options = {
+        ...f.options,
+        acpProcess: { start: f.acpStart as AcpProcessPort["start"], prepareAccountSignIn: prepare },
+      };
+      const separate = build("isolated-account");
+      const driver = makeProviderDriver(separate, options);
+      expect(makeProviderDriver(separate, f.options).beginAuthentication).toBeUndefined();
+      expect(
+        makeProviderDriver(
+          build(kind === "grok" || kind === "devin" ? "subscription" : "provider-owned"),
+          options,
+        ).beginAuthentication,
+      ).toBeUndefined();
+      const allowed =
+        (process.platform === "linux" || process.platform === "darwin") &&
+        (kind === "grok" ||
+          kind === "kimi-code" ||
+          kind === "devin" ||
+          (kind === "kilo" && process.platform === "linux"));
+      expect(Boolean(driver.beginAuthentication)).toBe(allowed);
+      expect(driver.signOutCli).toBeUndefined();
+      if (allowed) {
+        await expect(runProbe(driver)).rejects.toThrow(/ACP process selected/);
+        const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+        expect(prepare).toHaveBeenCalledExactlyOnceWith({
+          kind,
+          binaryPath: "/opt/tools/agent",
+          managedHome: launch.managedHome,
+        });
+      } else expect(prepare).not.toHaveBeenCalled();
+    },
+  );
 
   it("reads Antigravity quota after a refusal only for the personal Google sign-in", () => {
     const build = (driverKind: "antigravity" | "kimi-code", authentication?: string) => {
