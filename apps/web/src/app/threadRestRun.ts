@@ -20,6 +20,7 @@ const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
   "mark-done": "Marked done",
   reopen: "Reopened",
   snooze: "Snoozed",
+  "snooze-checks": "Snoozed until checks finish",
   wake: "Woken",
   archive: "Archived",
   restore: "Restored",
@@ -66,11 +67,25 @@ export function inverseThreadRestChange(
           : { kind: "settle" },
       );
     case "snooze":
+    case "snooze-checks":
       return [{ kind: "wake" }];
     case "wake": {
       const until = before?.snooze?.until;
       if (until === undefined || Date.parse(until) <= now.getTime()) {
         return { kind: "none", reason: "Its snooze has already ended, so it stays awake." };
+      }
+      // Revalidate the same request and head. Restoring just the sentinel
+      // would leave the thread hidden forever with nothing to wake it.
+      if (before?.checkWait !== undefined) {
+        return before.checkWait.outcome === "waiting"
+          ? [{ kind: "snooze-checks", target: before.checkWait.target }]
+          : { kind: "none", reason: "The wait for checks has already ended." };
+      }
+      if (before?.snooze?.checkWaitGeneration !== undefined) {
+        return {
+          kind: "none",
+          reason: "The linked request is unavailable. Choose another snooze.",
+        };
       }
       return [{ kind: "snooze", until }];
     }
@@ -115,8 +130,14 @@ function senders(actions: ThreadRestShellActions) {
             });
       case "snooze":
         return actions.snoozeCodeThread(id, change.until);
+      case "snooze-checks":
+        return version === undefined
+          ? actions.snoozeCodeThread(id, change.target)
+          : actions.snoozeCodeThread(id, change.target, version);
       case "wake":
-        return actions.wakeCodeThread(id);
+        return version === undefined
+          ? actions.wakeCodeThread(id)
+          : actions.wakeCodeThread(id, version);
       case "archive":
         return actions.archiveCodeThread(id);
       case "restore":
@@ -146,6 +167,8 @@ function senders(actions: ThreadRestShellActions) {
               expectedVersion: version,
               ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
             });
+      case "snooze-checks":
+        return { status: "refused", message: "Only a linked code thread can wait for checks." };
       case "snooze":
         return actions.snoozeChatThread(id, change.until);
       case "wake":
@@ -202,6 +225,8 @@ function senders(actions: ThreadRestShellActions) {
           expectedVersion: version ?? expectedVersion,
           deliveryTarget: thread.title,
         }));
+      case "snooze-checks":
+        return { status: "refused", message: "Only a linked code thread can wait for checks." };
       case "snooze":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "snooze-work-thread",
@@ -269,6 +294,8 @@ async function undoChange(
         change.kind === "unpin" ||
         change.kind === "settle" ||
         change.kind === "reopen" ||
+        change.kind === "snooze-checks" ||
+        step.kind === "snooze-checks" ||
         change.kind === "mark-done")
     ) {
       return {

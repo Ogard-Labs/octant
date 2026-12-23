@@ -7,7 +7,7 @@ import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
+import { decodeCodeThreadId, type CodeCheckTarget, type CodeThread } from "@octant/contracts/code";
 import {
   decodeUtcTimestamp,
   decodeWorkThreadId,
@@ -157,6 +157,7 @@ export interface ReaderPagesContainerProps {
     | "setReviewOpen"
     | "setSelectedProjectPullRequest"
     | "snoozeChatThread"
+    | "loadPendingChecks"
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
   >;
@@ -696,10 +697,19 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 expectedVersion,
               }));
             },
-            onSnooze: (entry: ReviewEntry, until: string): Promise<ReviewActionOutcome> => {
+            loadPendingChecks: actions.loadPendingChecks,
+            onSnooze: (
+              entry: ReviewEntry,
+              until: string | CodeCheckTarget,
+            ): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
                 return actions.snoozeCodeThread(decodeCodeThreadId(entry.threadId), until);
               }
+              if (typeof until !== "string")
+                return Promise.resolve({
+                  status: "refused",
+                  message: "Only a linked code thread can wait for checks.",
+                });
               if (entry.mode === "chat") {
                 return actions.snoozeChatThread(decodeChatThreadId(entry.threadId), until);
               }

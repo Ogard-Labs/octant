@@ -34,11 +34,14 @@ import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
   createCodeClient,
+  pendingCodeCheckTargets,
   type CodeClient,
 } from "@octant/client-runtime/code-client";
 import type {
   CodeBootstrap,
   CodeNavigation,
+  CodeCheckWait,
+  CodeCheckTarget,
   CodeCommand,
   CodeCommandResult,
   CodeFailure,
@@ -166,6 +169,7 @@ import {
   setCodeThreadAutoSettle,
   setCodeThreadRestartContinuation,
   snoozeCodeThread,
+  snoozeCodeThreadUntilChecks,
   wakeCodeThread,
 } from "./codeThreadCommands";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
@@ -229,6 +233,8 @@ export type CodeProviderAnswer =
     };
 
 export interface CodeThreadNavigationItem {
+  readonly checkWaitSupported?: true;
+  readonly checkWait?: CodeCheckWait;
   readonly checkoutChip?: {
     readonly checkoutKind: "existing-worktree" | "managed-worktree";
     readonly label: string;
@@ -2878,6 +2884,8 @@ export function useCodeController(options: CodeControllerOptions) {
           readonly checkoutKind: "existing-worktree" | "managed-worktree";
           readonly label: string;
         };
+        readonly checkWaitSupported?: true;
+        readonly checkWait?: CodeCheckWait;
         readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
         readonly touchedIssues?: ThreadTouchedIssues;
         readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
@@ -2904,6 +2912,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
+        ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+        ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
         ...(entry.touchedIssues === undefined ? {} : { touchedIssues: entry.touchedIssues }),
         ...(entry.linkedIssues === undefined ? {} : { linkedIssues: entry.linkedIssues }),
@@ -2997,6 +3007,8 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
+            ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(runtime?.checkWait === undefined ? {} : { checkWait: runtime.checkWait }),
             ...(runtime?.pullRequestSummaries === undefined
               ? {}
               : { pullRequestSummaries: runtime.pullRequestSummaries }),
@@ -3552,6 +3564,13 @@ export function useCodeController(options: CodeControllerOptions) {
         request.kind === "reopen-code-thread" ||
         request.kind === "mark-code-thread-done";
       const result = await execute(request);
+      if (
+        (request.kind === "snooze-code-thread-until-checks" ||
+          request.kind === "wake-code-thread") &&
+        result?.kind === "thread-updated"
+      ) {
+        return { status: "ok", version: result.thread.version };
+      }
       if (tracksPin && result?.kind === "thread-updated") {
         return {
           status: "ok",
@@ -3640,13 +3659,45 @@ export function useCodeController(options: CodeControllerOptions) {
     ) => restCommand(threadId, (thread) => unlinkCodeThreadPullRequest(thread, pullRequest)),
     [restCommand],
   );
+  // Read only for an open chooser. The Board summary can omit GitLab, the
+  // current revision and requests beyond the first three.
+  const loadPendingChecks = useCallback(
+    async (id: string) => {
+      const threadId = decodeCodeThreadId(id);
+      const current = bootstrapRef.current;
+      const thread = findCodeThread(current?.threads, threadId);
+      if (
+        !thread ||
+        !current?.runtime?.some(
+          (entry) => entry.threadId === threadId && entry.checkWaitSupported === true,
+        )
+      )
+        return [];
+      const view = await client.queryProjectPullRequests({
+        version: 1,
+        threadId,
+        forges: ["gitlab"],
+      });
+      return pendingCodeCheckTargets(view, thread);
+    },
+    [client],
+  );
   const snoozeThread = useCallback(
-    (threadId: CodeThreadId, until: string) =>
-      restCommand(threadId, (thread) => snoozeCodeThread(thread, decodeUtcTimestamp(until))),
+    (
+      threadId: CodeThreadId,
+      until: string | CodeCheckTarget,
+      expectedVersion?: CodeThread["version"],
+    ) =>
+      restCommand(threadId, (thread) =>
+        typeof until === "string"
+          ? snoozeCodeThread(thread, decodeUtcTimestamp(until))
+          : snoozeCodeThreadUntilChecks(thread, until, expectedVersion),
+      ),
     [restCommand],
   );
   const wakeThread = useCallback(
-    (threadId: CodeThreadId) => restCommand(threadId, wakeCodeThread),
+    (threadId: CodeThreadId, expectedVersion?: CodeThread["version"]) =>
+      restCommand(threadId, (thread) => wakeCodeThread(thread, expectedVersion)),
     [restCommand],
   );
   /** A list pin from a sidebar row, which has nowhere else to show a refusal. */
@@ -4837,6 +4888,7 @@ export function useCodeController(options: CodeControllerOptions) {
     markThreadDone,
     unlinkPullRequest,
     snoozeThread,
+    loadPendingChecks,
     wakeThread,
     moveThread,
     sendBackTurn,

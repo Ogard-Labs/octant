@@ -4,7 +4,12 @@ import type {
   CoordinatorWorkerLevel,
   UtcTimestamp,
 } from "@octant/contracts";
-import type { CodeCommand, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type {
+  CodeCheckTarget,
+  CodeCommand,
+  CodeThread,
+  CodeThreadId,
+} from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
@@ -139,11 +144,24 @@ export function snoozeCodeThread(thread: CodeThread, until: UtcTimestamp): CodeC
   };
 }
 
-export function wakeCodeThread(thread: CodeThread): CodeCommand {
+export function snoozeCodeThreadUntilChecks(
+  thread: CodeThread,
+  target: CodeCheckTarget,
+  expectedVersion = thread.version,
+): CodeCommand {
+  return {
+    kind: "snooze-code-thread-until-checks",
+    threadId: thread.id,
+    expectedVersion,
+    target,
+  };
+}
+
+export function wakeCodeThread(thread: CodeThread, expectedVersion = thread.version): CodeCommand {
   return {
     kind: "wake-code-thread",
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
   };
 }
 

@@ -1,8 +1,10 @@
 import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
 import { CodeMessageReview } from "../code/CodeMessageReview";
+import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { IconDefaults } from "../ui/IconDefaults";
 
@@ -27,7 +29,7 @@ host.className = "visual-check";
 host.dataset.returnProbe = "";
 document.body.append(host);
 const root = createRoot(host);
-type Step = "read" | "review" | "return";
+type Step = "read" | "review" | "return" | "snooze";
 
 declare global {
   interface Window {
@@ -39,6 +41,50 @@ declare global {
 document.getElementById("root")?.setAttribute("hidden", "");
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
+  if (step === "snooze") {
+    const projectId = decodeProjectId("20000000-0000-4000-8000-000000000004");
+    root.render(
+      <IconDefaults>
+        <SnoozeDialog
+          request={{
+            title: "Review release notes",
+            choosePreset: true,
+            onSnooze: () => {
+              throw new Error("Expected a check wait");
+            },
+            checkChoices: {
+              threadId,
+              load: async () => [
+                {
+                  projectId,
+                  forge: "github",
+                  host: "github.com",
+                  repositoryOwner: "example",
+                  repositoryName: "web",
+                  number: 14,
+                  headSha: "a".repeat(40),
+                },
+                {
+                  projectId,
+                  forge: "gitlab",
+                  host: "git.example.test",
+                  repositoryOwner: "example/mobile",
+                  repositoryName: "continuousintegrationanddeliveryforapplications",
+                  number: 27,
+                  headSha: "b".repeat(40),
+                },
+              ],
+              choose: (_, target) => {
+                host.dataset.checkWait = `${key}-${target.forge}`;
+              },
+            },
+          }}
+          onClose={() => root.render(null)}
+        />
+      </IconDefaults>,
+    );
+    return;
+  }
   root.render(
     <IconDefaults>
       <div className="flex h-full min-h-0 flex-col" style={{ paddingBottom: "var(--oct-space-8)" }}>

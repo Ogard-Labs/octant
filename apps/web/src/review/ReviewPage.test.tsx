@@ -1,3 +1,4 @@
+import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { resolveSnoozePresets } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -481,6 +482,39 @@ describe("ReviewPage", () => {
     await user.click(await screen.findByRole("button", { name: /Tomorrow/ }));
 
     expect(page.onSnooze).toHaveBeenCalledWith(first, tomorrow?.until);
+  });
+
+  it("opens pending checks from Review and retains the request when going back from Custom", async () => {
+    const target = {
+      projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+      forge: "github",
+      host: "github.com",
+      repositoryOwner: "example",
+      repositoryName: "app",
+      number: 12,
+      headSha: "a".repeat(40),
+    } as const;
+    const user = userEvent.setup();
+    const page = props({ loadPendingChecks: vi.fn(async () => [target]) });
+    render(
+      <ThreadSnoozeProvider>
+        <ThreadSnoozeHost />
+        <ReviewPage {...page} />
+      </ThreadSnoozeProvider>,
+    );
+    expect(page.loadPendingChecks).not.toHaveBeenCalled();
+    await user.keyboard("z");
+    expect(
+      await screen.findByRole("button", { name: /Until checks finish.*GitHub #12/ }),
+    ).toBeVisible();
+    expect(page.loadPendingChecks).toHaveBeenCalledWith(first.threadId);
+    await user.click(screen.getByRole("button", { name: "Custom…" }));
+    await user.click(await screen.findByRole("button", { name: "Back to snooze choices" }));
+    const dialog = await screen.findByRole("dialog", { name: "Snooze" });
+    await user.click(
+      await within(dialog).findByRole("button", { name: /Until checks finish.*GitHub #12/ }),
+    );
+    expect(page.onSnooze).toHaveBeenCalledWith(first, target);
   });
 
   it("keeps the reviewed thread as the target while a custom snooze is open", async () => {

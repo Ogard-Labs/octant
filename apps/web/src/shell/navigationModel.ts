@@ -6,6 +6,7 @@ import type {
   ThreadTouchedIssues,
   ThreadUsageLimited,
 } from "@octant/contracts";
+import type { CodeCheckWait } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import type {
@@ -247,6 +248,10 @@ export interface ChatThreadNavigationItem {
    * than a guess — the same closed door the Work board keeps.
    */
   readonly pullRequests?: ThreadBoardPullRequestSummaries;
+  /** A Code host can accept a snooze for the current checks on a linked request. */
+  readonly checkWaitSupported?: true;
+  /** What the thread is waiting for, or why it came back, until the snooze is cleared. */
+  readonly checkWait?: CodeCheckWait;
   /** The issues the thread's tool calls wrote to (Code only); absent when none. */
   readonly touchedIssues?: ThreadTouchedIssues;
   /** The issues the thread works on, oldest link first (Code only); absent when none. */
@@ -272,6 +277,7 @@ export interface ChatThreadNavigationItem {
   /** The recorded snooze can outlast its wake time. Use the shelf for current actions. */
   readonly snooze?: {
     readonly until: string;
+    readonly checkWaitGeneration?: string | undefined;
     readonly at: string;
     readonly lastActivityAt?: string | undefined;
     readonly duringTurn?: boolean | undefined;
@@ -284,7 +290,7 @@ export interface ChatThreadNavigationItem {
    * opened, because it reappears where it was rather than at the top.
    */
   readonly woke?: boolean;
-  /** Compact time until a snoozed row wakes, such as "2h" or "3d". */
+  /** Compact time or condition for a snoozed row to wake. */
   readonly wakeLabel?: string;
   /**
    * Code and Work: the thread is a coordinator

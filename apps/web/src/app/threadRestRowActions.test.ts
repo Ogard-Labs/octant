@@ -1,3 +1,4 @@
+import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -208,6 +209,58 @@ describe("Undo after a sidebar state change", () => {
     ]);
     const passed = { title: "T", snooze: { until: "2026-11-26T09:00:00.000Z", at: "x" } };
     expect(inverseThreadRestChange({ kind: "wake" }, passed, now)).toMatchObject({ kind: "none" });
+  });
+
+  it("binds Undo to the accepted version and restores a check wait only for the original head", async () => {
+    const target = {
+      projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+      forge: "github",
+      host: "github.com",
+      repositoryOwner: "example",
+      repositoryName: "app",
+      number: 12,
+      headSha: "a".repeat(40),
+    } as const;
+    const version = decodeAggregateVersion(8);
+    const shell = shellActions();
+    const before = {
+      title: "Release",
+      snooze: {
+        at: "2026-11-26T09:00:00.000Z",
+        until: INDEFINITE_SNOOZE_UNTIL,
+        checkWaitGeneration: "generation",
+      },
+      checkWaitSupported: true,
+      checkWait: { outcome: "waiting", target },
+    } as const;
+    const actions = threadRestRowActions({
+      ...shell,
+      loadPendingChecks: async () => [target],
+      threadRestRow: () => before,
+      wakeCodeThread: async () => ({ status: "ok", version }),
+    });
+    actions.code.onWakeThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, target, version),
+    );
+    expect(actions.chat.checkChoicesFor).toBeUndefined();
+    expect(actions.work.checkChoicesFor).toBeUndefined();
+    expect(
+      inverseThreadRestChange(
+        { kind: "wake" },
+        { title: before.title, snooze: before.snooze },
+        new Date(),
+      ),
+    ).toMatchObject({ kind: "none" });
+    expect(
+      inverseThreadRestChange(
+        { kind: "wake" },
+        { ...before, checkWait: { target, outcome: "closed" } },
+        new Date(),
+      ),
+    ).toMatchObject({ kind: "none" });
   });
 
   it("marks a reopened thread Done again when it was marked Done", () => {

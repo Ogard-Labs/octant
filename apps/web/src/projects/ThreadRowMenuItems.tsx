@@ -292,6 +292,7 @@ export function ThreadRowMenu(props: {
               )
             ) : props.actions.onSnoozeThread === undefined ? null : (
               <ThreadSnoozeSubmenu
+                checkChoices={props.actions.checkChoicesFor?.(threadId)}
                 title={props.thread.title}
                 onSnooze={(until) => props.actions.onSnoozeThread?.(threadId, until)}
               />

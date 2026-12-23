@@ -5,7 +5,7 @@ import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import type { SnoozeTarget } from "../projects/ThreadSnooze";
+import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
 import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
@@ -148,7 +148,7 @@ export interface CommandFrontThread {
   >;
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
-  readonly onCustomSnooze?: ((target: SnoozeTarget) => void) | undefined;
+  readonly onCustomSnooze?: ((target: SnoozeRequest) => void) | undefined;
   /** Opens the same destination review as the Computer card. */
   readonly onReviewMove?: () => void;
 }
@@ -660,10 +660,22 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       );
     }
     const open = front.onCustomSnooze;
-    if (open !== undefined)
-      offer("snooze:custom", "Snooze · Custom…", () =>
-        open({ title: thread.title, onSnooze: (until) => onSnoozeThread(threadId, until) }),
-      );
+    if (open !== undefined) {
+      const checkChoices = actions.checkChoicesFor?.(threadId);
+      const request = {
+        title: thread.title,
+        checkChoices,
+        onSnooze: (until: string) => onSnoozeThread(threadId, until),
+      };
+      if (checkChoices !== undefined)
+        offer(
+          "snooze:choices",
+          "Snooze…",
+          () => open({ ...request, choosePreset: true }),
+          "Choose a time or pending checks",
+        );
+      offer("snooze:custom", "Snooze · Custom…", () => open(request));
+    }
   }
   // Last, as in the row menu; Undo takes it back.
   const { onArchiveThread } = actions;

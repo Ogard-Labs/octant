@@ -1,3 +1,4 @@
+import type { CodeCheckTarget, CodeCheckWait } from "@octant/contracts/code";
 import {
   INDEFINITE_SNOOZE_UNTIL,
   snoozeClockOptions,
@@ -6,11 +7,20 @@ import { shortAge } from "@octant/domain/short-age";
 import { createContext, useContext } from "react";
 import { timestampFormatHour12, type TimestampFormatPreference } from "../theme/timestampFormat";
 
+export function checkRequestReference(target: CodeCheckTarget): string {
+  return `${target.forge === "gitlab" ? "GitLab !" : "GitHub #"}${String(target.number)}`;
+}
+
 export function threadWakeTitle(
   until: string,
   format: TimestampFormatPreference | undefined,
+  wait?: CodeCheckWait,
 ): string {
-  if (until === INDEFINITE_SNOOZE_UNTIL) return "Snoozed indefinitely";
+  if (until === INDEFINITE_SNOOZE_UNTIL) {
+    return wait?.outcome === "waiting"
+      ? `Snoozed until checks finish on ${checkRequestReference(wait.target)}`
+      : "Snoozed indefinitely";
+  }
   const wake = new Date(until);
   if (Number.isNaN(wake.getTime())) return "Snoozed";
   return `Wakes ${wake.toLocaleString(undefined, {

@@ -7777,6 +7777,8 @@ function LaunchedShell(
             ...(thread.limited === undefined ? {} : { limited: thread.limited }),
             ...(thread.waitingSince === undefined ? {} : { waitingSince: thread.waitingSince }),
             ...(thread.checkoutChip === undefined ? {} : { checkoutChip: thread.checkoutChip }),
+            ...(thread.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(thread.checkWait === undefined ? {} : { checkWait: thread.checkWait }),
             ...(thread.pullRequestSummaries === undefined
               ? {}
               : { pullRequests: thread.pullRequestSummaries }),
@@ -8537,6 +8539,7 @@ function LaunchedShell(
       setChatThreadRestartContinuation: chatController.setThreadRestartContinuation,
       snoozeChatThread: chatController.snoozeThread,
       snoozeCodeThread: codeController.snoozeThread,
+      loadPendingChecks: codeController.loadPendingChecks,
       spendRevealTurn,
       splitPane: controller.splitPane,
       startNewThread,

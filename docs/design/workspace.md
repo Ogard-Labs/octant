@@ -1321,8 +1321,9 @@ supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
-`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
-journals and paired clients can keep their required timestamp. Show
+`9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
+existing journals and paired clients. Check waits use the same time with
+a separate record identifying the request. For an ordinary snooze, show
 **Indefinitely** in place of a countdown. Usage-limit resets keep their
 own rules.
 
@@ -1343,6 +1344,23 @@ target and focuses **Custom…**, even when opened directly. Keep both fields
 until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
+
+**Until checks finish.** On a supporting computer, opening the snooze
+choices for one Code thread reads its linked requests. The row menu,
+compact chooser, Review and the palette’s **Snooze…** action use the same
+choices. Show one action per open request with fresh evidence of pending
+checks and a known head. Identify the forge, number, repository and any
+self-managed site. With unavailable or stale results the time choices
+still work. A selection of threads offers time choices only.
+
+While a request is pending, the Snoozed shelf says **Checks**. The row
+names the request and explains a return after checks pass or fail, a new
+commit replaces the chosen head, the request closes or its link is lost.
+Opening the returned thread clears the explanation. **Wake** ends the
+wait. Undoing Wake asks the computer to revalidate that same request and
+commit. If it cannot do so, leave the thread awake. A change in another
+window takes precedence over Undo. A check snooze does not start an agent,
+retry checks, merge a request or change a watch.
 
 **Selecting threads on the phone.** In Threads, Inbox, a counted list or
 Activity, **Select** offers only what every checked row allows. The choices

@@ -4,13 +4,14 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
 import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeThreadId, type CodeCheckTarget } from "@octant/contracts/code";
 import { couldNotDo, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
   ThreadRowActions,
   | "onCompleteThread"
   | "onReopenThread"
+  | "checkChoicesFor"
   | "onSnoozeThread"
   | "onWakeThread"
   | "onPinThread"
@@ -26,7 +27,8 @@ export type ThreadRestChange =
     }
   /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
   | { readonly kind: "reopen"; readonly undoesSettle?: true }
-  | { readonly kind: "snooze"; readonly until: string };
+  | { readonly kind: "snooze"; readonly until: string }
+  | { readonly kind: "snooze-checks"; readonly target: CodeCheckTarget };
 
 /** What the host did with one change: accepted it, or refused it in its own words. */
 export type ThreadRestOutcome =
@@ -43,7 +45,14 @@ export type ThreadRestOutcome =
 /** The row a change was made from, read before the change is sent. */
 export type ThreadRestRow = Pick<
   ChatThreadNavigationItem,
-  "title" | "markedDone" | "workDone" | "completedAt" | "snooze" | "pinned"
+  | "title"
+  | "markedDone"
+  | "workDone"
+  | "completedAt"
+  | "snooze"
+  | "checkWait"
+  | "checkWaitSupported"
+  | "pinned"
 >;
 
 /** A five-second offer to take back the change the host just accepted. */
@@ -113,6 +122,7 @@ export type ThreadRestShellActions = Pick<
   | "wakeChatThread"
   | "completeCodeThread"
   | "reopenCodeThread"
+  | "loadPendingChecks"
   | "snoozeCodeThread"
   | "wakeCodeThread"
   | "setCodeThreadPin"
@@ -245,6 +255,16 @@ export function threadRestRowActions(
   return {
     code: {
       ...rowActions("code"),
+      checkChoicesFor: (threadId) => {
+        const load = actions.loadPendingChecks;
+        if (!load || actions.threadRestRow("code", threadId)?.checkWaitSupported !== true)
+          return undefined;
+        return {
+          threadId,
+          load,
+          choose: (id, target) => run("code", id, { kind: "snooze-checks", target }),
+        };
+      },
       onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),
     },
     chat: rowActions("chat"),

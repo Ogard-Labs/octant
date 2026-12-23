@@ -1,4 +1,5 @@
 import {
+  decodeCodeProjectPullRequestView,
   decodeCodeThread,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
@@ -28,6 +29,7 @@ import {
   oldChatThreadId,
   openSidebarProject,
   projectConversationCodes,
+  projectId,
   projectWindowCapability,
   projects,
   providers,
@@ -129,7 +131,112 @@ describe("thread rest from the sidebar", () => {
       ),
     );
     expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
+    // An older host has no check-wait capability. It must not receive the
+    // scoped read just because the row's timed choices were opened.
+    expect(api.queryProjectPullRequests).not.toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: codeThreadId }),
+    );
   });
+
+  it.each([
+    { forge: "github", host: "github.com", entry: "compact menu" },
+    { forge: "gitlab", host: "git.example.com", entry: "context menu" },
+  ] as const)(
+    "binds a $forge snooze from the $entry to the selected row and head",
+    async ({ forge, host, entry }) => {
+      const api = codes();
+      const bootstrap = await api.bootstrap();
+      const navigation = await api.navigation();
+      // Keep Controller foundation open while snoozing a different thread.
+      const other = decodeCodeThread({
+        ...bootstrap.threads[0],
+        id: "00000000-0000-4000-8000-0000000006a1",
+        title: "Check the build",
+        version: 7,
+      });
+      const threads = [...bootstrap.threads, other];
+      const runtime = [{ threadId: other.id, executing: false, checkWaitSupported: true as const }];
+      vi.mocked(api.bootstrap).mockResolvedValue({ ...bootstrap, threads, runtime });
+      vi.mocked(api.navigation).mockResolvedValue({ ...navigation, threads, runtime });
+
+      const repository = {
+        projectId,
+        repositoryOwner: forge === "github" ? "octocat" : "octocat/platform",
+        repositoryName: "octant",
+      };
+      const project = {
+        ...repository,
+        projectName: "Octant",
+        ...(forge === "gitlab" ? { forge } : {}),
+      };
+      const headSha = "b".repeat(40);
+      const generatedAt = new Date().toISOString();
+      const freshness = { status: "fresh", lastSuccessfulRefreshAt: generatedAt };
+      const scoped = { version: 1, threadId: other.id, forges: ["gitlab"] };
+      const empty = await api.queryProjectPullRequests({ version: 1 });
+      const view = decodeCodeProjectPullRequestView({
+        ...empty,
+        query: scoped,
+        projects: [{ kind: "connected", ...project, ...(forge === "gitlab" ? { host } : {}) }],
+        rows: [
+          {
+            ...project,
+            number: 12,
+            title: "Build the controller",
+            draft: false,
+            state: "open",
+            mergeability: "mergeable",
+            author: "octocat",
+            baseBranch: "development",
+            headBranch: "feature/controller",
+            headSha,
+            updatedAt: generatedAt,
+            checks: "pending",
+            review: "pending",
+            linkedThreads: [{ threadId: other.id, title: other.title }],
+          },
+        ],
+        generatedAt,
+        freshness,
+        projectFreshness: [{ projectId, freshness }],
+      });
+      vi.mocked(api.queryProjectPullRequests).mockImplementation(async (query) =>
+        query.threadId === other.id ? view : empty,
+      );
+      vi.mocked(api.execute).mockRejectedValue({
+        category: "invalid",
+        message: "The checks already finished.",
+      });
+
+      render(shell(api));
+      const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+      const row = await within(sidebar).findByRole("button", { name: /Check the build/ });
+      expect(api.queryProjectPullRequests).not.toHaveBeenCalledWith(scoped);
+      if (entry === "compact menu") {
+        await userEvent.click(
+          within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
+        );
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+      } else {
+        await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+        await userEvent.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
+      }
+      const role = entry === "compact menu" ? "button" : "menuitem";
+      await userEvent.click(
+        await screen.findByRole(role, { name: /^Until checks finish/ }, snoozeDialogWait),
+      );
+      expect(api.queryProjectPullRequests).toHaveBeenCalledWith(scoped);
+      expect(await screen.findByText("The checks already finished.")).toBeVisible();
+      expect(api.execute).toHaveBeenCalledExactlyOnceWith({
+        kind: "snooze-code-thread-until-checks",
+        threadId: other.id,
+        expectedVersion: other.version,
+        target: { ...repository, forge, host, number: 12, headSha },
+      });
+      expect(api.executeOperation).not.toHaveBeenCalled();
+      expect(api.refreshProjectPullRequests).not.toHaveBeenCalled();
+    },
+  );
 
   it("says why the host refused to snooze a Code thread from its sidebar row", async () => {
     const codeApi: CodeClient = {

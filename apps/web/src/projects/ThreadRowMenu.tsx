@@ -1,4 +1,5 @@
 import type { CoordinatorWorkerLevel, ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import type { SnoozeTarget } from "./ThreadSnooze";
 import { COORDINATOR_WORKER_LEVELS } from "./coordinatorChoices";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
@@ -48,6 +49,7 @@ export interface ThreadRowActions {
    * Hides the thread until the ISO wake time. Paired with
    * {@link onWakeThread} the same way. Absent when the host cannot snooze.
    */
+  readonly checkChoicesFor?: (threadId: string) => SnoozeTarget["checkChoices"];
   readonly onSnoozeThread?: (threadId: string, until: string) => void;
   readonly onWakeThread?: (threadId: string) => void;
   /**

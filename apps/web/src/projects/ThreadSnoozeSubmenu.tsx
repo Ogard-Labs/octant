@@ -9,6 +9,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { Clock } from "../ui/icons";
 import { useSnoozeDialog, type SnoozeTarget } from "./ThreadSnooze";
+import { ThreadSnoozeChecks } from "./ThreadSnoozeChecks";
 
 export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
   return (
@@ -54,6 +55,9 @@ function SnoozeMenuItems(props: SnoozeTarget) {
       >
         Custom…
       </OctantContextMenuItem>
+      {props.checkChoices && (
+        <ThreadSnoozeChecks key={props.checkChoices.threadId} choices={props.checkChoices} menu />
+      )}
     </>
   );
 }

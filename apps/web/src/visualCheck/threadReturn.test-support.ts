@@ -46,5 +46,28 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
     await page.keyboard.press("Enter");
     await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("snooze"));
+    const dialog = page.getByRole("dialog", { name: "Snooze" });
+    const request = dialog.getByRole("button", { name: /^Until checks finish GitLab !27/ });
+    await request.waitFor();
+    await expect
+      .poll(() =>
+        dialog
+          .getByRole("group", { name: "Snooze until" })
+          .evaluate((el) => el.firstElementChild === document.activeElement),
+      )
+      .toBe(true);
+    await dialog.getByRole("button", { name: "Custom…" }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await request.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: resolve(artifacts, `snooze-checks-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-check-wait")).toBe(`return-${width}-gitlab`);
+    await dialog.waitFor({ state: "hidden" });
   }
 }
