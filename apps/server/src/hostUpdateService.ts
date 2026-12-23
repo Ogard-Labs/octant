@@ -20,6 +20,7 @@ import {
   type HostUpdateHistoryEntry,
   type HostUpdateHostKind,
   type HostUpdateManagementSnapshot,
+  type HostUpdatePolicy,
   type HostUpdatePolicyMode,
   type HostUpdatePolicyPatch,
   type HostUpdateRequest,
@@ -44,6 +45,7 @@ import {
   decodeHeadlessArtifactManifest,
   evaluateInstallationAction,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  HostUpdateLockError,
   readHostUpdatePendingFile,
   readHostUpdateResultFile,
   recordHealthyInstallationVersion,
@@ -561,7 +563,20 @@ export class HostUpdateService {
         };
       }
     }
-    const updated = await this.#options.policyStore.update(patch, this.#options.currentRing());
+    let updated: HostUpdatePolicy;
+    try {
+      updated = await this.#options.policyStore.update(patch, this.#options.currentRing());
+    } catch (error) {
+      if (!(error instanceof HostUpdateLockError) || error.scope !== "policy") throw error;
+      const busy = error.code === "operation-busy";
+      return {
+        ok: false,
+        statusCode: busy ? 409 : 503,
+        message: busy
+          ? "Another operation is using the update policy. Retry when it finishes."
+          : "Octant could not lock the update policy. Check the host configuration directory.",
+      };
+    }
     this.#cachedPolicyMode = updated.mode;
     if (patch.ring !== undefined && this.#options.stateStore !== undefined) {
       const state = await this.#options.stateStore.read();

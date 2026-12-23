@@ -27,6 +27,7 @@ import {
 import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  HostUpdateLockError,
   HostUpdatePolicyStore,
   HostUpdateStateStore,
   encodeHeadlessArtifactManifest,
@@ -1519,6 +1520,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         drain,
         requests,
         connect: pairedClients(service, dir),
+        policyStore,
         stateStore,
         replay: () =>
           journal.replay({
@@ -1552,6 +1554,42 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       dir,
     };
   }
+
+  it.each([
+    { code: "operation-busy", status: 409 },
+    { code: "lock-unavailable", status: 503 },
+  ] as const)(
+    "keeps the saved channel and pin when a policy write fails with $code",
+    async ({ code, status }) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.1.0");
+      const client = host.connect(owner);
+      await client.post({
+        action: "set-policy",
+        policy: { mode: "pinned", pinnedVersion: "0.1.0" },
+      });
+      const before = await host.policyStore.read();
+      const state = await host.stateStore.read();
+      vi.spyOn(host.policyStore, "update").mockRejectedValueOnce(
+        new HostUpdateLockError("policy", code),
+      );
+      const change = {
+        action: "set-policy",
+        policy: { mode: "manual", ring: "candidate", pinnedVersion: null },
+      } as const;
+      expect(await client.post(change, status)).toMatchObject({
+        error: expect.stringContaining("policy"),
+      });
+      expect(await host.policyStore.read()).toEqual(before);
+      expect(await host.stateStore.read()).toEqual(state);
+      expect(host.service.cachedPolicyMode()).toBe("pinned");
+      expect(await client.post(change)).toMatchObject({
+        policy: { mode: "manual", ring: "candidate" },
+      });
+      expect(fixture.fetchRelease).not.toHaveBeenCalled();
+      expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    },
+  );
 
   it("refreshes the signed listing on cadence while a downloaded release is still cached", async () => {
     const fixture = await setup();
