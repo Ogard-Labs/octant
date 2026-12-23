@@ -22,6 +22,7 @@ import {
   connectJoinAnswerText,
   connectJoinCode,
   connectJoinCommitmentText,
+  connectListPutUpAgain,
   connectListStanding,
   connectMayStartOver,
   connectMemberLeft,
@@ -271,6 +272,65 @@ describe("a list the service stored", () => {
     it("needs nothing where there is none", () => {
       expect(connectMayStartOver({ ...asks, stored: undefined, signedInAt: 0 })).toBe(true);
     });
+  });
+});
+
+describe("a list put up again", () => {
+  const evil = party("77777777-7777-4777-8777-777777777777");
+  const both = async () => add(await withPhone(), studio, { kind: "accept", member: mini.member });
+  const asked = { earlier: false, closed: false, own: mini.key, proven: false };
+
+  it("stays ended once everyone was signed out, however long the copy and whoever asks", async () => {
+    const list = await both();
+    let last = await add(list, studio, { kind: "remove", member: phone.key });
+    last = await add(last, studio, { kind: "remove", member: mini.key });
+    last = await add(last, studio, { kind: "remove", member: studio.key });
+    // The stolen computer's own key goes on from where it still was in.
+    const put = await add(list, mini, { kind: "accept", member: evil.member });
+    for (const proven of [false, true]) {
+      expect(connectListPutUpAgain({ ...asked, last, put, proven })).toBe("ended");
+      expect(connectListPutUpAgain({ ...asked, last, put: list, proven })).toBe("ended");
+      expect(connectListPutUpAgain({ ...asked, last: list, put, proven, closed: true })).toBe(
+        "ended",
+      );
+    }
+  });
+
+  it("keeps the longer copy, so nobody who was taken off comes back", async () => {
+    const list = await both();
+    const without = await add(list, studio, { kind: "remove", member: phone.key });
+    const put = { ...asked, last: without };
+    expect(connectListPutUpAgain({ ...put, put: list })).toBe(without);
+    expect(connectListPutUpAgain({ ...asked, last: list, put: without })).toBe(without);
+    // Nor does one that was taken off itself: for that one it has ended.
+    const last = await add(list, studio, { kind: "remove", member: mini.key });
+    expect(connectListPutUpAgain({ ...asked, last, put: list, proven: true })).toBe("ended");
+  });
+
+  it("needs the person where two copies part ways", async () => {
+    const list = await both();
+    const last = await add(list, studio, { kind: "remove", member: phone.key });
+    const put = await add(list, mini, { kind: "accept", member: evil.member });
+    expect(connectListPutUpAgain({ ...asked, last, put })).toBe("not-allowed");
+    expect(connectListPutUpAgain({ ...asked, last, put, proven: true })).toBe(put);
+  });
+
+  it("needs the person once another list stands in its place", async () => {
+    const list = await both();
+    const longer = await add(list, mini, { kind: "accept", member: evil.member });
+    for (const put of [list, longer]) {
+      const again = { ...asked, earlier: true, last: list, put };
+      expect(connectListPutUpAgain(again)).toBe("not-allowed");
+      expect(connectListPutUpAgain({ ...again, proven: true })).toBe(put);
+    }
+  });
+
+  it("is not put up by a computer that was taken off, from a copy made before that", async () => {
+    const list = await both();
+    const last = await add(list, studio, { kind: "remove", member: mini.key });
+    const put = await add(list, mini, { kind: "accept", member: evil.member });
+    expect(connectListPutUpAgain({ ...asked, last, put })).toBe("not-allowed");
+    expect(connectListPutUpAgain({ ...asked, last, put, proven: true })).toBe("ended");
   });
 });
 

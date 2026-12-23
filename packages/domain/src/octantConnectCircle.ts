@@ -282,6 +282,37 @@ export function connectMayStartOver(input: {
 }
 
 /**
+ * What is stored when a list the service has had is put up again. Someone with
+ * a computer's stolen key could otherwise bring it back, longer by one, and a
+ * computer that was away would take that for its own list. So one that ended
+ * stays ended, whoever asks. An earlier one needs the person, and so do two
+ * copies that part ways, as after a restored backup. The longer copy counts,
+ * so nobody who was taken off comes back: for a computer that was, it has ended.
+ */
+export function connectListPutUpAgain<C extends Pick<ConnectCircle, "digests" | "members">>(input: {
+  /** The last the service had of it. */
+  readonly last: C;
+  /** Another list stands in its place now. */
+  readonly earlier: boolean;
+  /** Everyone was signed out since, by a computer that was on it. */
+  readonly closed: boolean;
+  readonly put: C;
+  /** The asker's own key, which has to be a computer there still. */
+  readonly own: string;
+  readonly proven: boolean;
+}): C | "ended" | "not-allowed" {
+  const { closed, earlier, last, own, proven, put } = input;
+  if (closed || computerKeys(last.members).length === 0) return "ended";
+  const stands = compareConnectCircles(last, put);
+  const partsWays = stands === "differs";
+  if (!proven && (earlier || partsWays)) return "not-allowed";
+  const list = stands === "older" ? last : put;
+  const isOn = ({ members }: Pick<C, "members">) => members.get(own)?.role === "computer";
+  // One that was taken off could go on from a copy made before that.
+  return isOn(list) && (!partsWays || isOn(last)) ? list : "ended";
+}
+
+/**
  * The computers of a circle, by host id and identity fingerprint, as a device
  * looks them up. A host has one identity at a time, so of two the one accepted
  * last is it.

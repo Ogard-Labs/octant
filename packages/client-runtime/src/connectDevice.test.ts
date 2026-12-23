@@ -5,11 +5,16 @@ import {
   type ConnectAbout,
   type ConnectDeviceKey,
 } from "@octant/contracts/octant-connect";
-import { CONNECT_CIRCLE_ROUTES } from "@octant/contracts/octant-connect-circle";
+import {
+  CONNECT_CIRCLE_ROUTES,
+  type ConnectCircleEntry,
+  type ConnectCircleMember,
+} from "@octant/contracts/octant-connect-circle";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import {
   connectCircleEntryText,
   nextConnectCircleEntry,
+  readConnectCircle,
 } from "@octant/domain/octant-connect-circle";
 import {
   connectProofPayload,
@@ -122,8 +127,8 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
 
 const refusal = (kind: string) => ({ status: "refused", kind });
 
-/** A list with one computer on it, which no phone is on. */
-async function listOfOne() {
+/** A list a computer began, with no phone on it but the ones it accepts here. */
+async function listOf(...phones: ReadonlyArray<string>) {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
     "verify",
@@ -132,15 +137,23 @@ async function listOfOne() {
     base64UrlEncode(await crypto.subtle.exportKey(format, key));
   const publicKey = await read("spki", pair.publicKey);
   const hostId = "11111111-1111-4111-8111-111111111111";
-  const unsigned = nextConnectCircleEntry({
-    circle: undefined,
-    by: await connectWebCrypto.digest({ key: publicKey }),
-    change: { kind: "start", member: { role: "computer", publicKey, hostId } as never },
-    at: new Date(NOW).toISOString() as never,
-  });
   const key = { publicKey, privateKey: await read("pkcs8", pair.privateKey) } as ConnectDeviceKey;
-  const signature = await signWithConnectKey(key, connectCircleEntryText(unsigned));
-  return { status: "ok", entries: [{ ...unsigned, signature }], joins: [], members: [] };
+  const by = await connectWebCrypto.digest({ key: publicKey });
+  const entries: ConnectCircleEntry[] = [];
+  for (const member of [
+    { role: "computer", publicKey, hostId },
+    ...phones.map((phone) => ({ role: "device", publicKey: phone })),
+  ] as ReadonlyArray<ConnectCircleMember>) {
+    const unsigned = nextConnectCircleEntry({
+      circle: await readConnectCircle(entries, connectWebCrypto),
+      by,
+      change: { kind: entries.length === 0 ? "start" : "accept", member },
+      at: new Date(NOW).toISOString() as never,
+    });
+    const signature = await signWithConnectKey(key, connectCircleEntryText(unsigned));
+    entries.push({ ...unsigned, signature } as ConnectCircleEntry);
+  }
+  return { by, state: { status: "ok", entries, joins: [], members: [] } };
 }
 
 describe("a phone signing in to Octant Connect", () => {
@@ -379,7 +392,7 @@ describe("a phone signed in to Octant Connect", () => {
     const app = await signedIn();
     const circle = { id: "a".repeat(64), length: 2, head: "b".repeat(64) };
     await app.leave({ circle });
-    app.say(CONNECT_CIRCLE_ROUTES.circle, await listOfOne());
+    app.say(CONNECT_CIRCLE_ROUTES.circle, (await listOf()).state);
     expect(await app.device.signOut()).toBe("still-accepted");
     expect(app.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
     expect(await app.kept()).toBeNull();
@@ -397,16 +410,83 @@ describe("a phone signed in to Octant Connect", () => {
 
   it("asks for no more codes once it stopped, until the person tries again", async () => {
     const app = await signedIn();
-    app.say(CONNECT_CIRCLE_ROUTES.circle, await listOfOne());
+    app.say(CONNECT_CIRCLE_ROUTES.circle, (await listOf()).state);
     app.say(CONNECT_CIRCLE_ROUTES.join, refusal("unavailable"));
     await app.leave({ shown: [NOW, NOW, NOW] });
     expect(await app.device.follow()).toBeUndefined();
     expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "stopped" });
     expect(app.asked.map(({ path }) => path)).toEqual([CONNECT_CIRCLE_ROUTES.circle]);
+    const list = (await listOf()).state;
+    app.say(CONNECT_CIRCLE_ROUTES.circle, "offline");
+    expect(await app.device.follow()).toBe("unreachable");
+    expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "stopped" });
+    app.say(CONNECT_CIRCLE_ROUTES.circle, list);
     expect(await app.device.tryAgain()).toBe("unavailable");
     expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "waiting" });
     expect(app.asked.at(-1)?.path).toBe(CONNECT_CIRCLE_ROUTES.join);
     expect(JSON.parse((await app.kept()) ?? "").signedIn.shown).toBeUndefined();
+  });
+
+  it("calls everyone who is not on its list what it is, from the first look after the app opened", async () => {
+    const app = await signedIn();
+    const { publicKey } = JSON.parse((await app.kept()) ?? "").signedIn.key;
+    const { by, state } = await listOf(publicKey);
+    const id = (letter: string) => `${letter.repeat(8)}-1111-4111-8111-111111111111`;
+    const listed = (entryId: string, name: string, platform = "ios") => ({
+      entryId,
+      name,
+      platform,
+      role: platform === "ios" ? "device" : "desktop",
+      current: entryId === ENTRY,
+      signedInAt: new Date(NOW).toISOString(),
+      signedInBy: "email",
+      lastUsedAt: new Date(NOW).toISOString(),
+    });
+    app.say(CONNECT_ROUTES.account, {
+      status: "ok",
+      email: EMAIL,
+      providerLinks: [],
+      entries: [
+        listed(ENTRY, "Ada's phone"),
+        listed(id("a"), "Studio", "macos"),
+        listed(id("b"), "iPhone, code five eight two"),
+        listed(id("c"), "Ada's laptop", "windows"),
+      ],
+    });
+    const names = async (device: ConnectDevice) => {
+      const reply = await device.account();
+      return reply.status === "ok" ? reply.value.entries.map(({ name }) => name) : reply;
+    };
+    // While it holds no list it cannot tell who is on one, so names stay as they are.
+    expect(await names(app.device)).toEqual([
+      "Ada's phone",
+      "Studio",
+      "iPhone, code five eight two",
+      "Ada's laptop",
+    ]);
+    // The service says which entry has which key, and only a key on the list counts.
+    const members = [
+      { entryId: id("a"), key: by },
+      { entryId: id("b"), key: "e".repeat(64) },
+    ];
+    app.say(CONNECT_CIRCLE_ROUTES.circle, { ...state, members });
+    const circle = await readConnectCircle(state.entries, connectWebCrypto);
+    await app.leave({ circle: { id: circle?.id, length: 2, head: circle?.digests.at(-1) } });
+    const waiting = ["iPhone or iPad", "Windows computer"];
+    const reopened = app.open();
+    expect(await names(reopened)).toEqual(["Ada's phone", "Studio", ...waiting]);
+    app.asked.length = 0;
+    expect(await names(reopened)).toEqual(["Ada's phone", "Studio", ...waiting]);
+    expect(app.asked.map(({ path }) => path)).toEqual([CONNECT_ROUTES.account]);
+    // Nor does Studio turn into "Mac" when a look at the list fails.
+    app.say(CONNECT_CIRCLE_ROUTES.circle, "offline");
+    expect(await reopened.follow()).toBe("unreachable");
+    expect(await names(reopened)).toEqual(refusal("unreachable"));
+    expect(await names(app.open())).toEqual(refusal("unreachable"));
+    // A service restored from a backup lacks the end of the list, so nobody on it is vouched for.
+    const entries = state.entries.slice(0, 1);
+    app.say(CONNECT_CIRCLE_ROUTES.circle, { ...state, entries, members });
+    expect(await names(reopened)).toEqual(["Ada's phone", "Mac", ...waiting]);
   });
 
   it("opens nothing after the service ended the sign-in, and keeps the address to sign in again", async () => {

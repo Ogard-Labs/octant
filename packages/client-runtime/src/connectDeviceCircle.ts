@@ -15,6 +15,7 @@ import type {
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   CONNECT_CIRCLE_ROUTES,
+  CONNECT_JOIN_LIFETIME_MS,
   decodeConnectAddedComputer,
   decodeConnectCircleState,
   decodeConnectIntroductionAnswer,
@@ -49,8 +50,8 @@ const NONCE_BYTES = 12;
 
 export type ConnectDeviceStanding =
   | { readonly kind: "unknown" }
-  /** No computer is signed in yet, so nobody can accept this phone. */
-  | { readonly kind: "no-computer" }
+  /** Nobody can accept this phone. `left` when there is a list and the last computer on it signed out. */
+  | { readonly kind: "no-computer"; readonly left?: true }
   | { readonly kind: "waiting"; readonly code?: string }
   /** It showed as many codes as it may for now, so a service that keeps changing them gets no further. */
   | { readonly kind: "stopped" }
@@ -129,9 +130,10 @@ export async function signWithConnectKey(key: ConnectDeviceKey, payload: string)
   );
 }
 
-/** Reads the circle and does this phone's next step in it. */
+/** Reads the circle and does this phone's next step in it. `last` is what the look before this one said. */
 export async function followConnectCircle(
   port: ConnectDeviceCirclePort,
+  last?: ConnectDeviceStanding,
 ): Promise<ConnectDeviceCircleReading> {
   const { signedIn } = port;
   const reply = await port.ask({
@@ -141,12 +143,12 @@ export async function followConnectCircle(
   });
   if (reply.status === "refused") {
     if (reply.kind === "not-found") return { standing: { kind: "service-older" } };
-    return { standing: connectStandingOf(signedIn), refusal: reply.kind };
+    return { standing: await standingUnheard(port, last), refusal: reply.kind };
   }
   const { entries, joins, members } = reply.value;
   const circle = await readConnectCircle(entries, connectWebCrypto);
   if (circle === undefined && entries.length > 0) {
-    return { standing: connectStandingOf(signedIn), refusal: "not-connect" };
+    return { standing: await standingUnheard(port, last), refusal: "not-connect" };
   }
   const held = signedIn.circle;
   // A service restored from a backup lacks its end until a computer puts it
@@ -157,7 +159,10 @@ export async function followConnectCircle(
   }
   // The one it holds stays kept, so the phone still asks its person before it
   // follows whoever begins the next.
-  if (!connectCircleIsLive(circle)) return { standing: { kind: "no-computer" } };
+  if (!connectCircleIsLive(circle)) {
+    const left = circle === undefined ? {} : { left: true as const };
+    return { standing: { kind: "no-computer", ...left } };
+  }
   const own = await connectWebCrypto.digest({ key: signedIn.key.publicKey });
   if (
     held !== undefined &&
@@ -224,6 +229,26 @@ export const connectStandingOf = ({ circle, joining }: SignedIn): ConnectDeviceS
   kind: joining !== undefined ? "waiting" : circle !== undefined ? "in" : "unknown",
 });
 
+/**
+ * A look that failed says nothing new, so what the person saw stands. The code
+ * is worked out from what was kept, which also brings it back in an app that
+ * was closed, for as long as a computer could still take it.
+ */
+async function standingUnheard(
+  { now, signedIn }: ConnectDeviceCirclePort,
+  last: ConnectDeviceStanding | undefined,
+): Promise<ConnectDeviceStanding> {
+  const { joining, key, shown = [] } = signedIn;
+  // A question the person said yes to meanwhile is not asked again.
+  const saidYes = last?.kind === "confirm" && joining?.again !== true;
+  if (last !== undefined && last.kind !== "waiting" && !saidYes) return last;
+  const shownAt = shown.at(-1);
+  if (joining?.answered === undefined || shownAt === undefined) return connectStandingOf(signedIn);
+  if (now - shownAt >= CONNECT_JOIN_LIFETIME_MS) return { kind: "waiting" };
+  const member: ConnectCircleMember = { role: "device", publicKey: key.publicKey };
+  return { kind: "waiting", code: await codeOf(member, joining, joining.answered) };
+}
+
 const isIn = (
   { signedIn }: ConnectDeviceCirclePort,
   circle: ConnectCircle,
@@ -268,6 +293,15 @@ async function join(
   // swaps this phone's key gets one chance in a million with each.
   const codes = starts || answered === undefined ? nextConnectCodesShown(shown, port.now) : shown;
   if (codes === undefined) return { standing: { kind: "stopped" } };
+  if (circle.members.has(own)) {
+    // On a list it did not follow, such as an earlier one that was put back. No
+    // computer asks for someone who is on its list, so the phone steps off it
+    // and asks like any other.
+    const { ask, now } = port;
+    const refusal = await leaveConnectCircle({ key, held: undefined, ask, now });
+    if (refusal !== undefined) return { standing: { kind: "waiting" }, refusal };
+    return await askToJoin(port, member);
+  }
   if (starts || open === undefined) return await askToJoin(port, member);
   if (open.answer === undefined) return { standing: { kind: "waiting" } };
   const random = answered?.random ?? open.answer.random;

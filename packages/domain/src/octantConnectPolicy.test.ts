@@ -14,6 +14,7 @@ import {
   connectDigitCode,
   connectEmailKey,
   connectEntryIsIdle,
+  connectNameBeforeAccepted,
   connectNameFrom,
   connectPageIsOwn,
   connectProofIsTimely,
@@ -332,6 +333,12 @@ describe("a name on the list", () => {
     expect(connectNameFrom(" \u200b ", "Computer")).toBe("Computer");
     expect(connectNameFrom("🖥".repeat(200), "Computer")).toMatch(/^(?:🖥)+$/u);
     expect(connectNameFrom("a".repeat(500), "Computer").length).toBe(CONNECT_NAME_MAX_CHARACTERS);
+  });
+
+  it("gives way to what the thing is until its owner was accepted, whatever it says", () => {
+    const entry = { name: "Mac, code \u01a791 500", platform: "macos" } as const;
+    expect(connectNameBeforeAccepted(entry)).toBe("Mac");
+    expect(connectNameBeforeAccepted({ platform: "ios" })).toBe("iPhone or iPad");
   });
 });
 

@@ -38,6 +38,7 @@ import type { UserEmailAddress } from "@octant/contracts/user-profile";
 import { connectCircleComputers, type ConnectCircle } from "@octant/domain/octant-connect-circle";
 import {
   CONNECT_MAX_ANSWER_BYTES,
+  connectNameBeforeAccepted,
   connectPageIsOwn,
   connectProofPayload,
   formatConnectProof,
@@ -147,10 +148,7 @@ export class ConnectDevice {
               email: signedIn.email,
               entryId: signedIn.entryId,
               ended: signedIn.ended === true,
-              standing:
-                this.#seen?.entryId === signedIn.entryId
-                  ? this.#seen.standing
-                  : connectStandingOf(signedIn),
+              standing: this.#seenAs(signedIn.entryId)?.standing ?? connectStandingOf(signedIn),
             },
           }),
     };
@@ -331,15 +329,20 @@ export class ConnectDevice {
    * its code, or keeps what changed. Run when the app opens and while it waits.
    */
   follow(): Promise<Refusal> {
-    return this.#command(async () => {
-      const { signedIn } = await this.#read();
-      if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
-      const { refusal, standing, ...read } = await followConnectCircle(this.#circlePort(signedIn));
-      const before = JSON.stringify(this.#seen?.standing);
-      this.#seen = { entryId: signedIn.entryId, standing, ...read };
-      if (JSON.stringify(standing) !== before) this.#tell();
-      return refusal;
-    });
+    return this.#command(() => this.#follow());
+  }
+
+  async #follow(): Promise<Refusal> {
+    const { signedIn } = await this.#read();
+    if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
+    const { refusal, standing, ...read } = await followConnectCircle(
+      this.#circlePort(signedIn),
+      this.#seenAs(signedIn.entryId)?.standing,
+    );
+    const before = JSON.stringify(this.#seen?.standing);
+    this.#seen = { entryId: signedIn.entryId, standing, ...read };
+    if (JSON.stringify(standing) !== before) this.#tell();
+    return refusal;
   }
 
   /** Shows a code again after it stopped, on the person's word that they are there to type it. */
@@ -392,12 +395,10 @@ export class ConnectDevice {
     try {
       const { signedIn } = await this.#read();
       if (signedIn === undefined || signedIn.ended === true) return refused("no-sign-in");
-      const seen = this.#seen;
-      if (seen?.entryId !== signedIn.entryId || seen.circle === undefined) {
-        return refused("not-found");
-      }
+      const circle = this.#seenAs(signedIn.entryId)?.circle;
+      if (circle === undefined) return refused("not-found");
       return await introduceConnectDevice(this.#circlePort(signedIn), {
-        circle: seen.circle,
+        circle,
         request,
         name: this.#options.name(),
         platform: this.#options.platform,
@@ -406,6 +407,11 @@ export class ConnectDevice {
     } catch {
       return refused("no-key-storage");
     }
+  }
+
+  /** What the last look said, unless another sign-in took its place since. */
+  #seenAs(entryId: ConnectEntryId) {
+    return this.#seen?.entryId === entryId ? this.#seen : undefined;
   }
 
   #circlePort(signedIn: NonNullable<ConnectDeviceRecord["signedIn"]>): ConnectDeviceCirclePort {
@@ -421,11 +427,35 @@ export class ConnectDevice {
     };
   }
 
-  /** The person's computers and devices. */
+  /**
+   * The person's computers and devices. One that waits chose its own name, and
+   * the person may look here for whom to accept. So while this phone holds a
+   * list, only the phone itself and who is on that list go by name.
+   */
   account(): Promise<ConnectReply<ConnectAccount>> {
-    return this.#next(() =>
-      this.#signed({ method: "GET", path: CONNECT_ROUTES.account, decode: decodeConnectAccount }),
-    ).catch(() => refused("no-key-storage"));
+    return this.#next(async (): Promise<ConnectReply<ConnectAccount>> => {
+      const { signedIn } = await this.#read();
+      const holds = signedIn?.circle !== undefined;
+      // The phone keeps which list it is on and not who else is. So it reads the
+      // list first, or an app just opened would call every computer "Mac" once.
+      if (holds && this.#seenAs(signedIn.entryId)?.circle === undefined) {
+        const refusal = await this.#follow();
+        if (refusal !== undefined) return refused(refusal);
+      }
+      const reply = await this.#signed({
+        method: "GET",
+        path: CONNECT_ROUTES.account,
+        decode: decodeConnectAccount,
+      });
+      if (!holds || reply.status === "refused") return reply;
+      const { circle, members = [] } = this.#seenAs(signedIn.entryId) ?? {};
+      const known = new Set([signedIn.entryId]);
+      for (const { entryId, key } of members) if (circle?.members.has(key)) known.add(entryId);
+      const entries = reply.value.entries.map((entry) =>
+        known.has(entry.entryId) ? entry : { ...entry, name: connectNameBeforeAccepted(entry) },
+      );
+      return { status: "ok", value: { ...reply.value, entries } };
+    }).catch(() => refused("no-key-storage"));
   }
 
   /** Signs another of the person's computers or devices out. */

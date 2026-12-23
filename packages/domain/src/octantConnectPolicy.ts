@@ -14,6 +14,7 @@ import {
   CONNECT_RETURN_LINK,
   decodeConnectRefusal,
   type ConnectHostRefusalKind,
+  type ConnectPlatform,
   type ConnectRole,
 } from "@octant/contracts/octant-connect";
 import type { UserProfile } from "@octant/contracts/user-profile";
@@ -196,6 +197,24 @@ export function connectNameFrom(name: string, fallback: string): string {
     "",
   );
   return shown.trim() === "" ? fallback : shown.trim();
+}
+
+const KINDS: Readonly<Record<ConnectPlatform, string>> = {
+  macos: "Mac",
+  windows: "Windows computer",
+  linux: "Linux computer",
+  ios: "iPhone or iPad",
+  android: "Android device",
+  browser: "Web browser",
+};
+
+/**
+ * What to call someone who signed in and was not accepted yet: what it is. The
+ * name is their own choice, and could hold the very code the person is asked to
+ * read off a screen, spelled in more ways than a rule could catch.
+ */
+export function connectNameBeforeAccepted(entry: { readonly platform: ConnectPlatform }): string {
+  return KINDS[entry.platform];
 }
 
 /**

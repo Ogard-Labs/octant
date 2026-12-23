@@ -45,9 +45,11 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "list-full":
     "The list of your computers and devices is full. Sign out everywhere, then sign in again.",
   "wrong-code": "That is not the code on its screen.",
-  "needs-proof":
-    "Another of your computers may still be signed in, so show that this is you first.",
-  "still-accepted": "Your other computers may still accept it. Sign it out on one of them too.",
+  "needs-proof": "Show that this is you first. A mailed code is not enough for this.",
+  "another-account":
+    "That is another account than the one this computer uses, so nothing was changed. To change account, sign out here first.",
+  "list-ended": "This computer was signed out of that list, so it cannot be put back.",
+  "still-accepted": "Your other computers may still accept it. Take it off on one of them.",
   "service-older":
     "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
 };
@@ -104,7 +106,7 @@ export function connectCodeWords({ address, linking, returns, via }: ConnectHost
   switch (via.delivery) {
     // Its length is named, so nobody takes it for the six digits a computer asks for.
     case "mail":
-      return `If ${via.email} may sign in to ${connectAddressName(address)}, an eight-digit code is on its way to it.`;
+      return `If ${via.email} may sign in to ${connectAddressName(address)}, an eight-digit code is on its way to that address.`;
     case "too-many":
       return `Too many codes were asked for ${via.email}. Wait an hour, or print one where Octant Connect runs.`;
     case "not-set-up":

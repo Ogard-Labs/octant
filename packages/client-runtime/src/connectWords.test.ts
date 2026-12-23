@@ -73,7 +73,7 @@ describe("when a request was made", () => {
 describe("a sign-in under way", () => {
   it("says how long a mailed code is, and not whether the address may sign in", () => {
     expect(connectCodeWords(signIn({}))).toBe(
-      "If ada@example.com may sign in to octant.example.com, an eight-digit code is on its way to it.",
+      "If ada@example.com may sign in to octant.example.com, an eight-digit code is on its way to that address.",
     );
   });
 

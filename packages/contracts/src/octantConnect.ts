@@ -703,6 +703,10 @@ export const ConnectHostRefusalKind = Schema.Union([
     "wrong-code",
     /** The person shows who they are first, with a passkey or a code from the server. */
     "needs-proof",
+    /** They did, as someone else than this computer is signed in as, so nothing changed here. */
+    "another-account",
+    /** This computer was signed out of that list, or everyone was, so it cannot be put back. */
+    "list-ended",
     /** Signed out of Connect, but the person's other computers may still accept it. */
     "still-accepted",
     /** The service does not know this yet. */
@@ -716,17 +720,34 @@ export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{3} \d{3
 export const ConnectHostStanding = Schema.Union([
   /** Not signed in, or Connect has not been asked yet. */
   Schema.Struct({ kind: Schema.Literal("unknown") }),
-  /** Waits for a computer already in; the code shows once one has answered. */
-  Schema.Struct({ kind: Schema.Literal("waiting"), code: Schema.optional(ConnectJoinCode) }),
+  /**
+   * Waits for a computer already in; the code shows once one has answered.
+   * `nobody` when no computer is on the list, so a fresh sign-in begins one.
+   * `ownList` while it still holds a list of its own that can be put back.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("waiting"),
+    code: Schema.optional(ConnectJoinCode),
+    nobody: Schema.optional(Schema.Literal(true)),
+    ownList: Schema.optional(Schema.Literal(true)),
+  }),
   /** It showed as many codes as it may for now, so a service that keeps changing them gets no further. */
   Schema.Struct({ kind: Schema.Literal("stopped") }),
   /** A computer accepted it. The person says whether they typed this code there. */
   Schema.Struct({ kind: Schema.Literal("confirm"), code: ConnectJoinCode }),
   /**
    * Another list stands where this computer's own did. It keeps its own until
-   * its person says the other is theirs. `kept` once they said it is not.
+   * its person says the other is theirs. `kept` once they said it is not. `at`
+   * is when the other began, and absent when that was no later than its own:
+   * then an earlier list was put back. `ownEnded` once the service said that
+   * this computer's own cannot be put back any more.
    */
-  Schema.Struct({ kind: Schema.Literal("replaced"), at: UtcTimestamp, kept: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("replaced"),
+    at: Schema.optional(UtcTimestamp),
+    kept: Schema.Boolean,
+    ownEnded: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("in") }),
   /** The service is older than this app and keeps no such list. */
   Schema.Struct({ kind: Schema.Literal("service-older") }),
@@ -736,6 +757,7 @@ export type ConnectHostStanding = typeof ConnectHostStanding.Type;
 export const ConnectHostAsking = Schema.Struct({
   joinId: ConnectJoinId,
   entryId: ConnectEntryId,
+  /** What it is, such as Mac. The name it gave itself could hold a code, so it waits until then. */
   name: ConnectName,
   platform: ConnectPlatform,
   /** A computer that is accepted lets the person's other computers in, and is let in by them. */
@@ -765,6 +787,11 @@ export const ConnectHostStatus = Schema.Struct({
   ),
   /** Whether this computer is one of the person's own yet. */
   standing: ConnectHostStanding,
+  /**
+   * The person signed in again to have this done, and it was not. Until the
+   * next command, or until this computer is in.
+   */
+  notDone: Schema.optional(ConnectHostRefusalKind),
   /** Who asks to be accepted. The code is on their own screen alone; the person types it here. */
   asking: Schema.Array(ConnectHostAsking).check(Schema.isMaxLength(20)),
   /** Signing in turns it on; the person can turn it off here. */
@@ -926,7 +953,15 @@ export const ConnectHostAccount = Schema.Struct({
   removedHere: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
   leftBehind: Schema.Array(ConnectLeftBehind).check(Schema.isMaxLength(200)),
   /** Absent where there can be none: an older service, or an address that is a number. */
-  passkeys: Schema.optional(Passkeys),
+  passkeys: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ...ConnectPasskey.fields,
+        /** The computer it was added on is not on the list, by this computer's own copy. */
+        notOnList: Schema.optional(Schema.Literal(true)),
+      }),
+    ).check(Schema.isMaxLength(CONNECT_PASSKEYS_MAX)),
+  ),
 });
 export type ConnectHostAccount = typeof ConnectHostAccount.Type;
 
