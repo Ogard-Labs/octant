@@ -11,7 +11,7 @@ import {
 import type { CodeFileRootResolution } from "./codeService";
 import type { GitObservationPort } from "./gitObservationPort";
 
-type Root = Pick<CodeFileRootResolution, "rootPath" | "current">;
+type Root = Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current">;
 
 interface BoardBranchAccess {
   readonly windowId: WindowId;
@@ -138,7 +138,15 @@ export async function previewBoardBranches(
   for (const { thread, checkout } of entries) {
     if (!current()) return refused(unavailable);
     const root = await access.resolve(thread, checkout);
-    if (!root || roots.some((other) => other.rootPath === root.rootPath))
+    if (
+      !root ||
+      roots.some(
+        (other) =>
+          other.rootPath === root.rootPath ||
+          (other.rootIdentity.device === root.rootIdentity.device &&
+            other.rootIdentity.inode === root.rootIdentity.inode),
+      )
+    )
       return refused(unavailable, roots.length + 1);
     roots.push(root);
   }
@@ -201,7 +209,16 @@ export async function previewBoardBranches(
       JSON.stringify([
         access.windowId,
         review,
-        entries.map(({ thread }) => [thread.version, thread.executionPolicy]),
+        commonDirectory,
+        entries.map(({ thread, checkout }, index) => [
+          thread.version,
+          thread.executionPolicy,
+          roots[index]?.rootPath,
+          roots[index]?.rootIdentity.device,
+          roots[index]?.rootIdentity.inode,
+          checkout.kind,
+          checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
+        ]),
       ]),
     )
     .digest("hex");

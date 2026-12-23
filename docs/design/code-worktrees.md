@@ -1319,8 +1319,12 @@ and synthetic parents. This preserves ancestry across steps without
 writing to the repository. Mark a commit already reachable from the base
 or earlier steps as included. Show selected ancestors in either order,
 excluding commits already in the base. Recheck eligibility and pins before
-reporting success or the first conflicting step. An unavailable Git answer
-never counts as a clean result.
+reporting success or the first conflicting step. The review digest includes
+the local Git common directory, resolved worktree paths, devices and inodes,
+checkout kinds and managed ownership receipts. Two paths to the same physical
+worktree cannot count as distinct sources. Only the digest crosses the
+boundary for these facts. An unavailable Git answer never counts as a clean
+result.
 
 ## Host reads of a bound root
 
