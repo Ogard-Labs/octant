@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { buildCanvasDocx, canvasDocxPreview } from "./canvasDocxExport";
+import { parseCanvasSpreadsheetCsv } from "./canvasSpreadsheetIo";
 
 function sampleDocument(blocks: ReadonlyArray<unknown>, document?: unknown) {
   return decodeCanvasDefinition({
@@ -207,6 +208,50 @@ describe("buildCanvasDocx", () => {
     const file = new TextDecoder().decode(buildCanvasDocx(definition));
     expect(file).not.toMatch(/alice|sk-12|dropped/);
     expect(file).toContain("https://example.org/kept");
+  });
+
+  it.each(["Notes\f/Users/example/report.pdf", "sk-12345\u00006789012345"])(
+    "redacts the title, file name and cells if text is unsafe before or after XML cleanup",
+    (value) => {
+      const definition = {
+        ...sampleDocument([
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "table",
+            blockId: "table",
+            columns: [{ id: "name", label: "Name", type: "text" }],
+            rows: [{ id: "r1", cells: [value] }],
+          },
+        ]),
+        title: value,
+      };
+      expect(canvasDocxPreview(definition)).toMatchObject({
+        kind: "ready",
+        fileName: "canvas.docx",
+        text: "[redacted]\nName\n[redacted]",
+      });
+      expect(new TextDecoder().decode(buildCanvasDocx(definition))).not.toMatch(
+        /report\.pdf|sk-12345/,
+      );
+    },
+  );
+
+  it("matches the downloaded Word file when an imported cell ends inside an emoji", () => {
+    const prefix = "x".repeat(511);
+    const imported = parseCanvasSpreadsheetCsv(`Name\n${prefix}🚀\nLaunch 🚀`, {
+      title: "Schedule",
+      blockId: "schedule",
+    });
+    if (!imported.ok) throw new Error(imported.message);
+    const stem = "a".repeat(79);
+    const definition = { ...sampleDocument([imported.block]), title: `${stem}🚀` };
+    const preview = canvasDocxPreview(definition);
+    expect(preview.kind).toBe("ready");
+    if (preview.kind !== "ready") return;
+    expect(preview.matches(buildCanvasDocx(definition))).toBe(true);
+    expect(preview.fileName).toBe(`${stem}\uFFFD.docx`);
+    expect(preview.text).toContain(`${stem}🚀`);
+    expect(preview.text).toContain(`${prefix}\uFFFD\nLaunch 🚀`);
   });
 
   it("refuses an oversized Word file instead of offering a truncated review", () => {

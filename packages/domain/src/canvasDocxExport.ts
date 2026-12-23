@@ -41,15 +41,20 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function xmlText(value: string): string {
-  // Strip characters XML cannot carry before checking the remaining text.
-  // oxlint-disable-next-line no-control-regex
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, "");
+function safeXmlText(value: string): string | undefined {
+  // Removing a control can hide a path boundary or join a split credential.
+  if (!isCanvasShareSafeText(value)) return undefined;
+  // Match the ZIP writer's UTF-8 replacement of incomplete surrogate pairs
+  // before rendering the preview and comparing it to the returned XML.
+  const clean = value
+    .toWellFormed()
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, "");
+  return clean === value || isCanvasShareSafeText(clean) ? clean : undefined;
 }
 
 function safeText(value: string): string {
-  const clean = xmlText(value);
-  return isCanvasShareSafeText(clean) ? clean : "[redacted]";
+  return safeXmlText(value) ?? "[redacted]";
 }
 
 /**
@@ -80,8 +85,8 @@ function isSafeHttpHref(value: string): boolean {
  * All literal text is XML-escaped and redacted for secrets/paths.
  */
 function safeInlineRuns(raw: string, links: DocxLinkRef[]): string | undefined {
-  const text = xmlText(raw);
-  if (!isCanvasShareSafeText(text)) return undefined;
+  const text = safeXmlText(raw);
+  if (text === undefined) return undefined;
   const firstLink = links.length;
   const runs: string[] = [];
 
@@ -221,7 +226,7 @@ function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
 export function canvasDocxFileName(title: string): string {
   return safeInlineRuns(title, []) === undefined
     ? "canvas.docx"
-    : `${canvasExportStem(title)}.docx`;
+    : `${canvasExportStem(title).toWellFormed()}.docx`;
 }
 
 type ParagraphStyle =
