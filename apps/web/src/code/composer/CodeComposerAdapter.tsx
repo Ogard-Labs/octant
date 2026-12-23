@@ -748,6 +748,14 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
   const [submitting, setSubmitting] = useState(false);
+  const [scaledSend, setScaledSend] = useState<{
+    readonly how: "open" | "stay";
+    readonly drafts: typeof drafts;
+    readonly scope: typeof draftScope;
+    readonly projectId: ProjectId | undefined;
+    readonly hostId: HostId | undefined;
+  }>();
+  const hostId = props.fixedHostId ?? props.selectedHostId;
   // A send refused before the host saw it explains itself beside the composer,
   // since no thread exists to carry a reason.
   const [sendNotice, setSendNotice] = useState<string>();
@@ -801,7 +809,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const stash = useNewTaskComposerStash({
     mode: "code",
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
-    host: props.fixedHostId ?? props.selectedHostId,
+    host: hostId,
     projectId: props.projectId,
     prompt: draftPrompt,
     textarea: textareaRef,
@@ -1190,14 +1198,14 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       setSendNotice(undefined);
-      // A picture still being scaled down is waited for, then the same submit
-      // runs again with the files that fit.
+      // Text stays editable while pictures scale. Resume from the current
+      // render so the submitted prompt and its draft generation agree.
       const scaling = images.whenScaled();
       if (scaling !== undefined) {
         setSubmitting(true);
         void scaling.then(() => {
+          setScaledSend({ how, drafts, scope: draftScope, projectId: props.projectId, hostId });
           setSubmitting(false);
-          submit(how);
         });
         return;
       }
@@ -1400,6 +1408,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       artifactRequest,
       drafts,
       draftScope,
+      hostId,
       extensionDraft,
       canSubmit,
       trimmed,
@@ -1434,6 +1443,18 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     ],
   );
 
+  useEffect(() => {
+    if (!scaledSend) return;
+    setScaledSend(undefined);
+    if (
+      scaledSend.drafts === drafts &&
+      scaledSend.scope === draftScope &&
+      scaledSend.projectId === props.projectId &&
+      scaledSend.hostId === hostId
+    )
+      submit(scaledSend.how);
+  }, [scaledSend, drafts, draftScope, props.projectId, hostId, submit]);
+
   const folderDrops = useDroppedFolderMentions({
     scope:
       props.projectId === undefined
@@ -1444,7 +1465,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     textarea: () => textareaRef.current,
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
-    hostId: props.fixedHostId ?? props.selectedHostId,
+    hostId,
     refused:
       isServer ||
       workspace === "managed-worktree" ||

@@ -232,6 +232,7 @@ export interface DraftThreadWorkspaceProps {
     terminalSession?: TerminalSessionImportRequest,
     workingFolder?: ThreadWorkingFolderChoice,
     stay?: DraftStartStay,
+    draftGeneration?: number,
   ) => boolean | void | Promise<boolean | void>;
   /**
    * `onCreateThread` honours a start that stays on the draft, so the Chat and
@@ -601,7 +602,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     if (workingFolder !== undefined && !workingFolderValid) return false;
     // A start that stays on the draft brings the Create from source captured
     // when it was submitted, because the draft's own was already cleared.
-    if (args[14] !== undefined) {
+    if (args[14] !== undefined || args[15] !== undefined) {
       return props.onCreateThread(
         args[0],
         args[1],
@@ -618,6 +619,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         args[12],
         args[13] ?? workingFolder,
         args[14],
+        ...(args[15] === undefined ? ([] as const) : ([args[15]] as const)),
       );
     }
     if (workingFolder === undefined && terminalSession === undefined)
@@ -1242,28 +1244,27 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             extensionSelections,
             modelOptionValues,
             stay,
+            draftGeneration,
           ) => {
-            if (stay !== undefined) {
-              const stayIssue = stay.source?.kind === "github" ? stay.source.request : undefined;
-              const stayLinear = stay.source?.kind === "linear" ? stay.source.request : undefined;
-              const stayTerminal =
-                stay.source?.kind === "terminal" ? stay.source.request : undefined;
+            if (stay !== undefined || draftGeneration !== undefined) {
+              const source = stay === undefined ? createFromSelection : stay.source;
               return createThread(
                 prompt,
                 selectedProjectId,
                 undefined,
                 images,
                 threadMentionIds,
-                stayIssue,
-                stayLinear,
+                source?.kind === "github" ? source.request : undefined,
+                source?.kind === "linear" ? source.request : undefined,
                 computerUseSelection,
                 extensionSelections,
                 undefined,
                 undefined,
                 modelOptionValues,
-                stayTerminal,
+                source?.kind === "terminal" ? source.request : undefined,
                 workingFolder,
                 stay,
+                ...(draftGeneration === undefined ? ([] as const) : ([draftGeneration] as const)),
               );
             }
             return modelOptionValues !== undefined

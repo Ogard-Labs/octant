@@ -11772,6 +11772,7 @@ function LaunchedShell(
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
     stay?: import("./composer/draftStartStay").DraftStartStay,
+    draftGeneration?: number,
   ): Promise<boolean> {
     const overview = typeof start !== "string";
     const mode = overview ? start.fromProject : start;
@@ -11797,7 +11798,7 @@ function LaunchedShell(
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,
-      generation: newTaskDrafts.generation(scope),
+      generation: draftGeneration ?? newTaskDrafts.generation(scope),
       queued: stay?.queued,
       prompt,
       images,
