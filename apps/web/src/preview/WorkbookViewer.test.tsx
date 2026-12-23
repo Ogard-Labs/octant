@@ -57,6 +57,58 @@ describe("Workbook frozen panes", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps a focused row in view when a refresh unfreezes it", async () => {
+    size(390);
+    const { rerender } = render(workbook({ rows: 1, columns: 0 }));
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 320 } });
+    const cell = screen.getByRole("gridcell", { name: "A1" });
+    cell.getBoundingClientRect = () =>
+      new DOMRect(48, cell.hasAttribute("data-frozen-row") ? 32 : 32 - panel.scrollTop, 80, 32);
+    await userEvent.setup().click(cell);
+    rerender(workbook(undefined));
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().top).toBe(32);
+  });
+
+  it("remembers C1 was visible before B shrank and became frozen", async () => {
+    size(560);
+    const { rerender } = render(workbook({ rows: 0, columns: 1 }));
+    const panel = screen.getByRole("tabpanel");
+    const cell = screen.getByRole("gridcell", { name: "C1" });
+    panel.scrollLeft = 160;
+    let width = 160;
+    cell.getBoundingClientRect = () => new DOMRect(128 + width - panel.scrollLeft, 32, 80, 32);
+    await userEvent.setup().click(cell);
+    expect(cell.getBoundingClientRect().left).toBe(128);
+    width = 80;
+    rerender(workbook({ rows: 0, columns: 2 }));
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().left).toBe(208);
+  });
+
+  it.each([40, 80])(
+    "respects a manual scroll of %i px behind a widening column",
+    async (offset) => {
+      size(390);
+      const { rerender } = render(workbook({ rows: 1, columns: 1 }));
+      const panel = screen.getByRole("tabpanel");
+      const cell = screen.getByRole("gridcell", { name: "B1" });
+      const header = screen.getByRole("columnheader", { name: "A" });
+      let width = 80;
+      header.getBoundingClientRect = () => new DOMRect(48, 0, width, 32);
+      cell.getBoundingClientRect = () => new DOMRect(48 + width - panel.scrollLeft, 32, 80, 32);
+      await userEvent.setup().click(cell);
+      fireEvent.scroll(panel, { target: { scrollLeft: offset, scrollTop: 320 } });
+      expect(cell.getBoundingClientRect().left).toBe(128 - offset);
+      width = 160;
+      rerender(workbook({ rows: 1, columns: 1 }));
+      expect(cell).toHaveFocus();
+      expect(panel.scrollLeft).toBe(offset);
+      expect(panel.scrollTop).toBe(320);
+    },
+  );
+
   it("keeps the reading position when wider rows release a column during scrolling", async () => {
     size(300, 35);
     let resizeHeader: (() => void) | undefined;

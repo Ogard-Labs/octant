@@ -96,32 +96,45 @@ export function useWorkbookPane(
     }
     return () => observer.disconnect();
   }, [panelRef, sheet, pane, rows, columns]);
-  const previous = useRef(layout);
+  // A resize can move both the cell and the frozen edge before the observer
+  // runs. Remember visibility in the previous layout, including free scrolls
+  // that leave focus on an offscreen cell in the virtual range.
+  const visibleFocus = useRef<HTMLElement | undefined>(undefined);
   useLayoutEffect(() => {
-    const before = previous.current;
-    previous.current = layout;
-    // Auto-sized columns can widen without changing the number pinned.
-    // Only an advancing edge can newly cover a focused cell.
-    if (layout.paddingTop <= before.paddingTop && layout.paddingLeft <= before.paddingLeft) return;
     const panel = panelRef.current;
-    const cell = panel?.querySelector<HTMLElement>("[data-cell-coord]:focus");
-    if (!panel || !cell) return;
-    const bounds = panel.getBoundingClientRect();
-    const rect = cell.getBoundingClientRect();
-    const top = rect.top - bounds.top;
-    const left = rect.left - bounds.left;
-    const movingRow = !cell.hasAttribute("data-frozen-row");
-    const movingColumn = !cell.hasAttribute("data-frozen-column");
-    // Virtualized cells can retain focus offscreen. Compensate only when a
-    // previously visible cell is covered, and only along the affected axis.
-    if (movingRow && (top + rect.height <= before.paddingTop || top >= panel.clientHeight)) return;
-    if (movingColumn && (left + rect.width <= before.paddingLeft || left >= panel.clientWidth))
-      return;
-    if (movingRow && layout.paddingTop > before.paddingTop && top < layout.paddingTop)
-      panel.scrollTop += top - layout.paddingTop;
-    if (movingColumn && layout.paddingLeft > before.paddingLeft && left < layout.paddingLeft)
-      panel.scrollLeft += left - layout.paddingLeft;
-  }, [layout, panelRef]);
+    if (!panel) return;
+    const cell = visibleFocus.current;
+    if (cell && cell === panel.ownerDocument.activeElement && panel.contains(cell)) {
+      revealWorkbookCell(panel, cell, layout);
+    }
+    const remember = () => {
+      const focused = panel.ownerDocument.activeElement;
+      visibleFocus.current = undefined;
+      if (!(focused instanceof HTMLElement) || !focused.hasAttribute("data-cell-coord")) return;
+      if (!panel.contains(focused)) return;
+      const bounds = panel.getBoundingClientRect();
+      const rect = focused.getBoundingClientRect();
+      const top = focused.hasAttribute("data-frozen-row") ? 0 : layout.paddingTop;
+      const left = focused.hasAttribute("data-frozen-column") ? 0 : layout.paddingLeft;
+      // Preserve an unobscured focus. A partially scrolled cell should not
+      // snap back each time the virtual window measures new column widths.
+      if (
+        rect.top >= bounds.top + top &&
+        rect.bottom <= bounds.top + panel.clientHeight &&
+        rect.left >= bounds.left + left &&
+        rect.right <= bounds.left + panel.clientWidth
+      ) {
+        visibleFocus.current = focused;
+      }
+    };
+    remember();
+    panel.addEventListener("focusin", remember);
+    panel.addEventListener("scroll", remember, { capture: true, passive: true });
+    return () => {
+      panel.removeEventListener("focusin", remember);
+      panel.removeEventListener("scroll", remember, true);
+    };
+  }, [layout, panelRef, sheet]);
   return layout;
 }
 
