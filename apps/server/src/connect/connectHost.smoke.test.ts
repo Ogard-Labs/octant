@@ -9,9 +9,11 @@ import { openConnectTunnel, type ConnectRelayRoute } from "@octant/client-runtim
 import type { ConnectHostCommand, ConnectHostStatus, UserProfile } from "@octant/contracts";
 import {
   CONNECT_CLOSE,
+  CONNECT_HOST_ROUTES,
   CONNECT_ROUTES,
   decodeConnectOpenRequest,
 } from "@octant/contracts/octant-connect";
+import { CONNECT_CIRCLE_ROUTES } from "@octant/contracts/octant-connect-circle";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestTransportFacts } from "../server";
 import {
@@ -20,6 +22,7 @@ import {
   type ConnectHostServiceOptions,
 } from "./connectHostService";
 import { TestAuthenticator } from "../../../connect/src/connect.test-support.ts";
+import { runConnectCliCommand } from "../../../../packages/cli/src/connectCommand.ts";
 import type { ConnectPairedDevice } from "./connectIntroductions";
 import {
   pairingKey,
@@ -126,21 +129,33 @@ async function run(host: Computer, command: ConnectHostCommand) {
   return answer.connect;
 }
 
-async function signIn(host: Computer, at: ConnectServiceProcess, email = ME) {
-  await run(host, { kind: "ask-email-code", address: at.address as never, email });
-  return await run(host, { kind: "enter-code", code: at.code(email) });
-}
-
-/** With what only the person's mail account gives, and whoever reads it. */
-async function signInByMail(host: Computer, at: ConnectServiceProcess) {
-  const before = at.mailed.length;
-  await run(host, { kind: "ask-email-code", address: at.address as never, email: ME });
-  const code = await vi.waitFor(() => {
+/** The code mailed since there were this many. */
+const mailedAfter = (at: ConnectServiceProcess, before: number) =>
+  vi.waitFor(() => {
     const newest = at.mailed.at(-1);
     if (newest === undefined || at.mailed.length === before) throw new Error("No mail.");
     return newest;
   }, 10_000);
-  return await run(host, { kind: "enter-code", code });
+
+type After = Pick<Extract<ConnectHostCommand, { readonly kind: "ask-email-code" }>, "then">;
+
+/** With the code whoever runs the server prints, which proves the person. */
+async function signIn(host: Computer, at: ConnectServiceProcess, email = ME, after: After = {}) {
+  const before = at.mailed.length;
+  const address = at.address as never;
+  const asked = await run(host, { kind: "ask-email-code", address, email, ...after });
+  const via = asked.signIn?.via;
+  // Here by then, so whoever signs in next does not take it for their own.
+  if (via?.kind === "email" && via.delivery === "mail") await mailedAfter(at, before);
+  return await run(host, { kind: "enter-code", code: at.code(email) });
+}
+
+/** With what only the person's mail account gives, and whoever reads it. */
+async function signInByMail(host: Computer, at: ConnectServiceProcess, after: After = {}) {
+  const before = at.mailed.length;
+  const address = at.address as never;
+  await run(host, { kind: "ask-email-code", address, email: ME, ...after });
+  return await run(host, { kind: "enter-code", code: await mailedAfter(at, before) });
 }
 
 const connected = (host: Computer) =>
@@ -245,18 +260,22 @@ const phoneCode = (phone: ConnectDevice) =>
     return standing.code;
   }, 10_000);
 
+/** What each is called until it is accepted, whatever name it gave itself. */
+const MAC = { name: "Mac", computer: true };
+const PHONE = { name: "iPhone or iPad", computer: false };
+
 /** Types on one computer what the new device shows, which is the only place the code is. */
-async function accept(by: Computer, code: string, whom: { name: string; computer: boolean }) {
+async function accept(by: Computer, code: string, whom: typeof MAC) {
   await asking(by);
   expect(JSON.stringify(by.connect.status())).not.toContain(code);
   const answer = await by.connect.command({ kind: "accept", code });
   expect(answer).toMatchObject({ status: "ok", accepted: whom });
 }
 
-async function acceptComputer(by: Computer, host: Computer, name: string) {
+async function acceptComputer(by: Computer, host: Computer) {
   await connected(by);
   const code = await shownBy(host);
-  await accept(by, code, { name, computer: true });
+  await accept(by, code, MAC);
   await vi.waitFor(
     () => expect(host.connect.status().standing).toEqual({ kind: "confirm", code }),
     10_000,
@@ -268,7 +287,7 @@ async function acceptComputer(by: Computer, host: Computer, name: string) {
 /** Accepts a phone on one computer; it is known on every one from then on. */
 async function acceptPhone(host: Computer, phone: ConnectDevice) {
   await connected(host);
-  await accept(host, await phoneCode(phone), { name: "Phone", computer: false });
+  await accept(host, await phoneCode(phone), PHONE);
   await phone.follow();
   expect((await phone.status()).signedIn?.standing.kind).toBe("in");
 }
@@ -383,6 +402,38 @@ describe("signing a computer in", () => {
       expect(await host.connect.account()).toMatchObject({ kind: "not-allowed" });
       const wanted = { ...host.identity, pairingKeyFingerprint: "d".repeat(64) } as never;
       expect(await host.connect.open(wanted)).toMatchObject({ kind: "not-allowed" });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "takes it from the regular look that its sign-in has ended, when nothing said so before",
+    async () => {
+      const at = await service();
+      let isAway = false;
+      const host = computer({
+        fetch: async (url, init) => {
+          if (isAway) throw new Error("The network went away.");
+          return await fetch(url, init);
+        },
+        // It hears neither that the contact ended nor why.
+        WebSocket: class extends WebSocket {
+          override addEventListener(type: string, listener: unknown): void {
+            if (type === "close" || type === "error") return;
+            super.addEventListener(type as "message", listener as (event: unknown) => void);
+          }
+        } as unknown as typeof WebSocket,
+      });
+      await signIn(host, at);
+      await connected(host);
+      isAway = true;
+      const renamed = await host.connect.command({ kind: "rename", name: "Desk" as never });
+      expect(renamed).toMatchObject({ status: "refused", kind: "unreachable" });
+      isAway = false;
+      at.admin("sign-out", ME);
+      expect(host.connect.status().signedIn?.contact).toBe("connected");
+      await expect(host.connect.look()).resolves.toBeUndefined();
+      expect(host.connect.status().signedIn?.contact).toBe("ended");
     },
     TEST_MS,
   );
@@ -523,7 +574,7 @@ describe("accept once", () => {
     const second = computer({}, "Laptop");
     await signIn(first, at);
     expect((await signIn(second, at)).standing.kind).toBe("waiting");
-    await acceptComputer(first, second, "Laptop");
+    await acceptComputer(first, second);
     return { at, first, second };
   }
 
@@ -637,6 +688,329 @@ describe("accept once", () => {
     TEST_MS,
   );
 
+  it.each(["looks by itself", "is signed in again first"] as const)(
+    "tells a computer that was away how its list ended, with another list there by now: it %s",
+    async (how) => {
+      const { at, first, second } = await phoneOnBoth();
+      second.connect.stop();
+      await run(first, { kind: "sign-out-everywhere" });
+      expect((await signIn(first, at)).standing).toEqual({ kind: "in" });
+      expect(states(second)).toEqual([["active"]]);
+      const back = { ...second, connect: second.make() };
+      if (how === "looks by itself") back.connect.start();
+      else expect((await signIn(back, at)).standing.kind).toBe("waiting");
+      await vi.waitFor(() => expect(states(second)).toEqual([["revoked"]]), 10_000);
+      expect(second.held.state).toMatchObject({ added: [] });
+      expect(second.held.state.circle).toBeUndefined();
+      expect(second.held.state.other).toBeUndefined();
+    },
+    TEST_MS,
+  );
+
+  it(
+    "asks about a new computer that waited before this one came on",
+    async () => {
+      const at = await service();
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      first.connect.stop();
+      const second = computer({}, "Laptop");
+      expect((await signIn(second, at)).standing).toEqual({ kind: "waiting" });
+      await connected(second);
+      const back = first.make();
+      back.start();
+      await vi.waitFor(() => expect(back.status().asking).toMatchObject([MAC]), 10_000);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "gives its answer again by itself when that did not reach Connect",
+    async () => {
+      const at = await service();
+      let lost = 0;
+      const host = computer({
+        fetch: async (url, init) => {
+          if (lost === 0 && String(init.body).startsWith('{"kind":"answer"')) {
+            lost += 1;
+            throw new Error("The network went away.");
+          }
+          return await fetch(url, init);
+        },
+      });
+      await signIn(host, at);
+      await connected(host);
+      const phone = await signPhoneIn(at, ME);
+      await phone.follow();
+      await vi.waitFor(() => expect(lost).toBe(1), 10_000);
+      await host.connect.look();
+      await acceptPhone(host, phone);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "reads what changed at its next look when it got no answer at first",
+    async () => {
+      const at = await service();
+      const first = computer();
+      await signIn(first, at);
+      let away = false;
+      let lost = 0;
+      const second = computer({
+        fetch: async (url, init) => {
+          if (away && url.endsWith(CONNECT_CIRCLE_ROUTES.circle)) {
+            lost += 1;
+            throw new Error("The network went away.");
+          }
+          return await fetch(url, init);
+        },
+      });
+      await signIn(second, at);
+      await acceptComputer(first, second);
+      await connected(second);
+      away = true;
+      await acceptPhone(first, await signPhoneIn(at, ME));
+      // It is told of every step, so it has stopped trying once nothing is new.
+      for (let tried = -1; tried !== lost || lost === 0;) {
+        tried = lost;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      away = false;
+      expect(second.held.state.circle).not.toEqual(first.held.state.circle);
+      await second.connect.look();
+      expect(second.held.state.circle).toEqual(first.held.state.circle);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "takes the same code on two computers at once",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      const code = await phoneCode(phone);
+      await Promise.all([asking(first), asking(second)]);
+      const answers = await Promise.all(
+        [first, second].map(({ connect }) => connect.command({ kind: "accept", code })),
+      );
+      for (const answer of answers) {
+        expect(answer).toMatchObject({ status: "ok", accepted: PHONE });
+      }
+      // Typed once more it is still the right one, and no try is spent on it.
+      for (let turn = 0; turn < 6; turn += 1) {
+        for (const { connect } of [first, second]) {
+          expect(await connect.command({ kind: "accept", code })).toMatchObject({
+            status: "ok",
+            accepted: PHONE,
+          });
+        }
+      }
+    },
+    TEST_MS,
+  );
+
+  it(
+    "says when no computer is left on the list, where a mailed code begins a new one",
+    async () => {
+      const at = await service({ mail: true });
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      const second = computer({}, "Laptop");
+      await signInByMail(second, at);
+      await connected(first);
+      await shownBy(second);
+      await run(first, { kind: "sign-out" });
+      await vi.waitFor(
+        () => expect(second.connect.status().standing).toEqual({ kind: "waiting", nobody: true }),
+        10_000,
+      );
+      // It has no list to go by, so everyone is called what they call themselves.
+      await signPhoneIn(at, ME);
+      const account = await second.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      expect(account.entries.map(({ name }) => name).sort()).toEqual(["Laptop", "Phone"]);
+      expect(await second.connect.command({ kind: "start-over" })).toMatchObject({
+        kind: "needs-proof",
+      });
+      const done = await signInByMail(second, at, { then: "start-over" });
+      expect(done).toMatchObject({ standing: { kind: "in" } });
+      expect(done).not.toHaveProperty("notDone");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "puts a list back from where it waits for another, which nobody is on any more",
+    async () => {
+      const at = await service({ mail: true });
+      const first = computer({}, "Studio");
+      await signInByMail(first, at);
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: pairingKey().spki as never });
+      const { circle } = first.held.state;
+      const stranger = computer({}, "Stranger");
+      await signIn(stranger, at);
+      await run(stranger, { kind: "start-over" });
+      const standsAs = async (standing: ConnectHostStatus["standing"]) =>
+        await vi.waitFor(() => expect(first.connect.status().standing).toEqual(standing), 10_000);
+      await standsAs({ kind: "replaced", at: expect.any(String) as never, kept: false });
+      await run(first, { kind: "answer-replaced", mine: true });
+      await standsAs({ kind: "waiting", code: expect.any(String) as never, ownList: true });
+      await run(stranger, { kind: "sign-out" });
+      await standsAs({ kind: "waiting", nobody: true, ownList: true });
+      expect(await first.connect.command({ kind: "put-list-back" })).toMatchObject({
+        kind: "needs-proof",
+      });
+      // It takes the person, also when nobody is left on the other one.
+      const before = at.mailed.length;
+      const address = at.address as never;
+      await run(first, { kind: "ask-email-code", address, email: ME, then: "put-list-back" });
+      const byMail = { kind: "enter-code", code: await mailedAfter(at, before) } as const;
+      expect(await first.connect.command(byMail)).toMatchObject({
+        kind: "needs-proof",
+        connect: { notDone: "needs-proof" },
+      });
+      expect(first.held.state.circle).toEqual(circle);
+      // The new sign-in could begin a list of its own there, and does not.
+      const done = await signIn(first, at, ME, { then: "put-list-back" });
+      expect(done.standing).toEqual({ kind: "in" });
+      expect(first.held.state.circle).toEqual(circle);
+      expect(states(first)).toEqual([["active"]]);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "puts back no list once one of its computers signed everyone out, and remembers that",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const { circle } = first.held.state;
+      await run(second, { kind: "start-over" });
+      await vi.waitFor(() => expect(first.connect.status().standing.kind).toBe("replaced"), 10_000);
+      await run(second, { kind: "sign-out-everywhere" });
+      expect((await signIn(first, at)).standing).toMatchObject({ kind: "replaced", kept: false });
+      expect(first.connect.status().standing).not.toHaveProperty("ownEnded");
+      expect(await first.connect.command({ kind: "put-list-back" })).toMatchObject({
+        status: "refused",
+        kind: "list-ended",
+        connect: { standing: { kind: "replaced", kept: false, ownEnded: true } },
+      });
+      // Nobody took this computer off that list, so it goes only by its person's word.
+      expect(first.held.state.circle).toEqual(circle);
+      const waits = await run(first, { kind: "answer-replaced", mine: true });
+      expect(waits.standing).toEqual({ kind: "waiting", nobody: true });
+      expect(first.held.state.circle).toEqual(circle);
+      expect((await run(first, { kind: "start-over" })).standing).toEqual({ kind: "in" });
+      expect(first.held.state.circle).not.toEqual(circle);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "keeps its own list after a yes though nobody is on the other one, until its person begins a new one",
+    async () => {
+      const at = await service({ mail: true });
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: pairingKey().spki as never });
+      const { circle } = first.held.state;
+      const second = computer({}, "Laptop");
+      await signIn(second, at);
+      await run(second, { kind: "start-over" });
+      await vi.waitFor(() => expect(first.connect.status().standing.kind).toBe("replaced"), 10_000);
+      await run(second, { kind: "sign-out" });
+      // Newer than that list, so this sign-in could begin another one unasked.
+      expect((await signInByMail(first, at)).standing.kind).toBe("replaced");
+      const waits = await run(first, { kind: "answer-replaced", mine: true });
+      expect(waits.standing).toEqual({ kind: "waiting", nobody: true, ownList: true });
+      expect(first.held.state.circle).toEqual(circle);
+      expect(states(first)).toEqual([["active"]]);
+      expect((await run(first, { kind: "start-over" })).standing).toEqual({ kind: "in" });
+      expect(first.held.state.circle).toHaveLength(1);
+      expect(states(first)).toEqual([["revoked"]]);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "asks nobody whether it was them when the answer to its own start got lost",
+    async () => {
+      const at = await service();
+      let loses = false;
+      const first = computer({
+        fetch: async (url, init) => {
+          const answer = await fetch(url, init);
+          if (!loses || init.method !== "POST" || !url.endsWith(CONNECT_CIRCLE_ROUTES.circle)) {
+            return answer;
+          }
+          loses = false;
+          throw new Error("The network went away.");
+        },
+      });
+      await signIn(first, at);
+      await connected(first);
+      const { circle } = first.held.state;
+      const said: string[] = [];
+      loses = true;
+      expect(await first.connect.command({ kind: "start-over" })).toMatchObject({
+        status: "refused",
+        kind: "unreachable",
+      });
+      await vi.waitFor(async () => {
+        await first.connect.account();
+        said.push(first.connect.status().standing.kind);
+        expect(first.held.state.circle).not.toEqual(circle);
+      }, 10_000);
+      expect(new Set(said)).toEqual(new Set(["in"]));
+      expect(first.held.state.circle).toHaveLength(1);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "says nothing went wrong when another computer began the list while the person signed in",
+    async () => {
+      const at = await service({ mail: true });
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      const second = computer({}, "Laptop");
+      const third = computer({}, "Loft");
+      for (const host of [second, third]) await signInByMail(host, at);
+      await connected(first);
+      await Promise.all([shownBy(second), shownBy(third)]);
+      await run(first, { kind: "sign-out" });
+      for (const { connect } of [second, third]) {
+        await vi.waitFor(
+          () => expect(connect.status().standing).toEqual({ kind: "waiting", nobody: true }),
+          10_000,
+        );
+      }
+      const address = at.address as never;
+      const asks = { kind: "ask-email-code", address, email: ME, then: "start-over" } as const;
+      const before = at.mailed.length;
+      await run(second, asks);
+      await mailedAfter(at, before);
+      const between = at.mailed.length;
+      await run(third, asks);
+      const mailed = await mailedAfter(at, between);
+      const begun = await run(second, { kind: "enter-code", code: at.code(ME) });
+      expect(begun.standing).toEqual({ kind: "in" });
+      const late = await run(third, { kind: "enter-code", code: mailed });
+      expect(late).not.toHaveProperty("notDone");
+      await connected(second);
+      await shownBy(third);
+      expect(third.connect.status()).not.toHaveProperty("notDone");
+      await acceptComputer(second, third);
+    },
+    TEST_MS,
+  );
+
   it(
     "signs nobody out everywhere while Connect is away, so the person can try again",
     async () => {
@@ -738,7 +1112,8 @@ describe("accept once", () => {
       const claims = account.entries.filter(
         ({ computer: listed }) => listed?.hostId === second.identity.hostId,
       );
-      expect(claims.map(({ name }) => name).sort()).toEqual(["Laptop", "Rogue"]);
+      // Only what is on the list is called by the name it chose.
+      expect(claims.map(({ name }) => name).sort()).toEqual(["Laptop", "Mac"]);
       const accepted = claims.filter(({ entryId }) =>
         account.accepted.some((each) => each.entryId === entryId),
       );
@@ -749,7 +1124,7 @@ describe("accept once", () => {
         "Studio",
       ]);
       // Signing it out leaves the computer it named alone.
-      const entry = claims.find(({ name }) => name === "Rogue");
+      const entry = claims.find(({ name }) => name === "Mac");
       await run(first, { kind: "sign-out-entry", entryId: entry?.entryId as never });
       expect(first.held.state.circle).toHaveLength(3);
       expect(second.connect.status().standing).toEqual({ kind: "in" });
@@ -863,9 +1238,9 @@ describe("accept once", () => {
       const wrong = code === "000 000" ? "000 001" : "000 000";
       expect(await second.connect.command({ kind: "accept", code: wrong })).toMatchObject({
         kind: "wrong-code",
-        connect: { asking: [{ name: "Loft" }] },
+        connect: { asking: [MAC] },
       });
-      await accept(second, code, { name: "Loft", computer: true });
+      await accept(second, code, MAC);
       await vi.waitFor(() => expect(third.connect.status().standing.kind).toBe("confirm"), 10_000);
       const out = await run(third, { kind: "confirm", code, matches: false });
       expect(out.signedIn).toBeUndefined();
@@ -895,7 +1270,10 @@ describe("accept once", () => {
       await run(first, { kind: "sign-out" });
       await run(second, { kind: "sign-out" });
       await phone.follow();
-      expect((await phone.status()).signedIn?.standing).toEqual({ kind: "no-computer" });
+      expect((await phone.status()).signedIn?.standing).toEqual({
+        kind: "no-computer",
+        left: true,
+      });
       expect((await signIn(second, at)).standing).toEqual({ kind: "in" });
       await acceptAgain(phone, second);
     },
@@ -943,7 +1321,7 @@ describe("accept once", () => {
       expect(first.devices).toMatchObject([{ fingerprint: key.fingerprint, state: "active" }]);
       expect(first.held.state.circle).toEqual(circle);
       const code = await phoneCode(phone);
-      await accept(stranger, code, { name: "Phone", computer: false });
+      await accept(stranger, code, PHONE);
       await phone.follow();
       expect((await phone.status()).signedIn?.standing).toEqual({ kind: "confirm", code });
       expect(await phone.computers()).toMatchObject({ status: "refused" });
@@ -964,7 +1342,7 @@ describe("accept once", () => {
 
   async function acceptAgain(phone: ConnectDevice, host: Computer) {
     const code = await phoneCode(phone);
-    await accept(host, code, { name: "Phone", computer: false });
+    await accept(host, code, PHONE);
     await phone.follow();
     // It held another list, so its own person is asked before it follows this one.
     expect((await phone.status()).signedIn?.standing).toEqual({ kind: "confirm", code });
@@ -1050,13 +1428,218 @@ describe("a passkey", () => {
       const again = await run(first, { kind: "ask-passkey", address, then: "put-list-back" });
       await useBrowser(at, again, browser);
       expect(first.connect.status().standing).toEqual({ kind: "in" });
+      // It began before the second one's own, so no day is named for it.
       await vi.waitFor(
-        () => expect(second.connect.status().standing.kind).toBe("replaced"),
+        () => expect(second.connect.status().standing).toEqual({ kind: "replaced", kept: false }),
         10_000,
       );
       const [passkey] = account.passkeys ?? [];
       await run(first, { kind: "remove-passkey", passkeyId: passkey?.passkeyId ?? "" });
       expect(await first.connect.account()).toMatchObject({ status: "ok", passkeys: [] });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "changes nothing here when it is another account's, and leaves no sign-in there",
+    async () => {
+      const at = await service({ host: "localhost" });
+      const address = at.address as never;
+      const others = new TestAuthenticator(at.address);
+      const other = computer({}, "Loft");
+      await signIn(other, at, OTHER);
+      await useBrowser(at, await run(other, { kind: "add-passkey" }), others);
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: pairingKey().spki as never });
+      const stranger = computer({}, "Stranger");
+      await signIn(stranger, at);
+      await run(stranger, { kind: "start-over" });
+      await vi.waitFor(() => expect(first.connect.status().standing.kind).toBe("replaced"), 10_000);
+      const { signIn: _signIn, ...before } = await run(first, {
+        kind: "answer-replaced",
+        mine: false,
+      });
+      const { circle } = first.held.state;
+      const unchanged = () => {
+        expect(first.connect.status()).toEqual({ ...before, notDone: "another-account" });
+        expect(first.held.state.circle).toEqual(circle);
+        expect(first.devices).toMatchObject([{ state: "active" }]);
+        expect(first.keys.size).toBe(1);
+      };
+      const asked = await run(first, { kind: "ask-passkey", address, then: "put-list-back" });
+      expect(await useBrowser(at, asked, others)).toContain(
+        "That was another account, so nothing was changed. Start again in Octant.",
+      );
+      unchanged();
+      const again = { kind: "ask-email-code", address, email: OTHER, then: "start-over" } as const;
+      expect(await run(first, again)).not.toHaveProperty("notDone");
+      const typed = await first.connect.command({ kind: "enter-code", code: at.code(OTHER) });
+      expect(typed).toMatchObject({ status: "refused", kind: "another-account" });
+      unchanged();
+      expect(at.admin("sign-out", OTHER)).toBe(`Signed out 1 app or computer for ${OTHER}.`);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "keeps the list of a sign-in that ended from another account, until the person signs out here",
+    async () => {
+      const at = await service({ host: "localhost" });
+      const address = at.address as never;
+      const others = new TestAuthenticator(at.address);
+      const other = computer({}, "Loft");
+      await signIn(other, at, OTHER);
+      await useBrowser(at, await run(other, { kind: "add-passkey" }), others);
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: pairingKey().spki as never });
+      const { circle } = first.held.state;
+      at.admin("sign-out", ME);
+      await vi.waitFor(
+        () => expect(first.connect.status().signedIn?.contact).toBe("ended"),
+        10_000,
+      );
+      const unchanged = async () => {
+        // It still says so once the regular look has been.
+        await first.connect.look();
+        expect(first.connect.status()).toMatchObject({
+          signedIn: { email: ME, contact: "ended" },
+          notDone: "another-account",
+        });
+        expect(first.held.state.circle).toEqual(circle);
+        expect(first.devices).toMatchObject([{ state: "active" }]);
+        expect(first.keys.size).toBe(1);
+      };
+      const asked = await run(first, { kind: "ask-passkey", address });
+      expect(await useBrowser(at, asked, others)).toContain(
+        "That was another account, so nothing was changed. Start again in Octant.",
+      );
+      await unchanged();
+      expect(
+        await run(first, { kind: "ask-email-code", address, email: OTHER }),
+      ).not.toHaveProperty("notDone");
+      expect(
+        await first.connect.command({ kind: "enter-code", code: at.code(OTHER) }),
+      ).toMatchObject({ status: "refused", kind: "another-account" });
+      await unchanged();
+      // Its own list could not be written to, so signing out says what that leaves.
+      expect(await first.connect.command({ kind: "sign-out" })).toMatchObject({
+        kind: "still-accepted",
+      });
+      expect(first.held.state.circle).toBeUndefined();
+      expect(first.devices).toMatchObject([{ state: "revoked" }]);
+      expect(await signIn(first, at, OTHER)).toMatchObject({
+        signedIn: { email: OTHER },
+        standing: { kind: "waiting" },
+      });
+      expect(at.admin("sign-out", OTHER)).toBe(`Signed out 2 apps and computers for ${OTHER}.`);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "says which passkeys were added on a computer that is not on the list any more",
+    async () => {
+      const at = await service({ host: "localhost" });
+      const first = computer({}, "Studio");
+      const second = computer({}, "Laptop");
+      await signIn(first, at);
+      await signIn(second, at);
+      await acceptComputer(first, second);
+      for (const host of [first, second]) {
+        const browser = new TestAuthenticator(at.address);
+        await useBrowser(at, await run(host, { kind: "add-passkey" }), browser);
+      }
+      const passkeys = async () => {
+        const account = await first.connect.account();
+        if (account.status !== "ok") throw new Error(account.kind);
+        return Object.fromEntries(
+          (account.passkeys ?? []).map(({ addedOn, notOnList }) => [addedOn, notOnList]),
+        );
+      };
+      expect(await passkeys()).toEqual({ Studio: undefined, Laptop: undefined });
+      await run(second, { kind: "sign-out" });
+      expect(await passkeys()).toEqual({ Studio: undefined, Laptop: true });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "says why the list was not started over after signing in, until it is or the person goes on",
+    async () => {
+      const at = await service({ host: "localhost", mail: true });
+      const address = at.address as never;
+      const browser = new TestAuthenticator(at.address);
+      const first = computer({}, "Studio");
+      await signIn(first, at);
+      await useBrowser(at, await run(first, { kind: "add-passkey" }), browser);
+      let fails = true;
+      const second = computer(
+        {
+          fetch: async (url, init) =>
+            fails && url.endsWith(CONNECT_CIRCLE_ROUTES.circle) && init.method === "POST"
+              ? Response.json({ status: "refused", kind: "unavailable" }, { status: 503 })
+              : await fetch(url, init),
+        },
+        "Laptop",
+      );
+      const before = (await signInByMail(second, at)).signedIn?.entryId;
+      const asked = await run(second, { kind: "ask-passkey", address, then: "start-over" });
+      // The person is signed in, so there is nothing to start again.
+      expect(await useBrowser(at, asked, browser)).toContain("You can go back to Octant.");
+      const status = second.connect.status();
+      expect(status).toMatchObject({ standing: { kind: "waiting" }, notDone: "unavailable" });
+      expect(status.signedIn?.entryId).not.toBe(before);
+      await run(second, { kind: "ask-email-code", address, email: ME, then: "start-over" });
+      expect(second.connect.status()).not.toHaveProperty("notDone");
+      const typed = await second.connect.command({ kind: "enter-code", code: at.code(ME) });
+      expect(typed).toMatchObject({
+        status: "refused",
+        kind: "unavailable",
+        connect: { notDone: "unavailable", standing: { kind: "waiting" } },
+      });
+      // Nobody is left there, and the server's code lets this one begin by itself.
+      fails = false;
+      await connected(second);
+      await run(first, { kind: "sign-out" });
+      await vi.waitFor(
+        () => expect(second.connect.status().standing).toEqual({ kind: "in" }),
+        10_000,
+      );
+      expect(second.connect.status()).not.toHaveProperty("notDone");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "leaves no port open when Octant is closed while it asks for the page",
+    async () => {
+      const at = await service({ host: "localhost" });
+      let port: number | undefined;
+      let goOn = () => undefined as void;
+      const until = new Promise<void>((resolve) => (goOn = resolve));
+      const host = computer({
+        fetch: async (url, init) => {
+          if (url.endsWith(CONNECT_ROUTES.signInBrowser)) {
+            port = (JSON.parse(String(init.body)) as { back: { port: number } }).back.port;
+            await until;
+          }
+          return await fetch(url, init);
+        },
+      });
+      const asked = host.connect.command({ kind: "ask-passkey", address: at.address as never });
+      await vi.waitFor(() => expect(port).toBeDefined(), 10_000);
+      host.connect.stop();
+      goOn();
+      expect(await asked).toMatchObject({ status: "refused", kind: "unavailable" });
+      await expect(fetch(`http://127.0.0.1:${String(port)}/`)).rejects.toThrow("fetch failed");
     },
     TEST_MS,
   );
@@ -1085,6 +1668,65 @@ describe("a passkey", () => {
 });
 
 describe("a Connect service that lies", () => {
+  it(
+    "gets no code shown by writing it in the name of someone who waits",
+    async () => {
+      const at = await service();
+      let name = "Phone";
+      const host = computer({
+        fetch: async (url, init) => {
+          const { status, ...real } = await fetch(url, init).then(async (answer) => ({
+            status: answer.status,
+            text: await answer.text(),
+          }));
+          const text = real.text.replaceAll('"name":"Phone"', `"name":${JSON.stringify(name)}`);
+          return new Response(text, { status });
+        },
+      });
+      await signIn(host, at);
+      await connected(host);
+      const code = await phoneCode(await signPhoneIn(at, ME));
+      name = `iPhone, code ${code}`;
+      await phoneCode(await signPhoneIn(at, ME));
+      await vi.waitFor(async () => {
+        await host.connect.look();
+        expect(host.connect.status().asking).toHaveLength(2);
+      }, 10_000);
+      const account = await host.connect.account();
+      expect(account).toMatchObject({
+        entries: [{ name: "Studio" }, { name: "iPhone or iPad" }, { name: "iPhone or iPad" }],
+      });
+      const said = [JSON.stringify(host.connect.status()), JSON.stringify(account)];
+      const write = (text: string) => said.push(text);
+      for (const action of ["status", "accept", "decline"] as const) {
+        await runConnectCliCommand({
+          command: action === "status" ? { action, json: false } : { action },
+          commandName: "octant",
+          session: {
+            kind: "opened",
+            windowId: "window",
+            close: async () => undefined,
+            send: async ({ path }) => {
+              expect(path).toBe(CONNECT_HOST_ROUTES.status);
+              return { status: 200, body: host.connect.status() };
+            },
+          },
+          ask: async (question) => {
+            write(question);
+            return "";
+          },
+          stdout: { write },
+          stderr: { write },
+        });
+      }
+      expect(said.join("\n")).toContain(
+        "A new iPhone or iPad asks to be accepted, asked just now.",
+      );
+      expect(said.join("\n").replaceAll(" ", "")).not.toContain(code.replace(" ", ""));
+    },
+    TEST_MS,
+  );
+
   it(
     "opens no page of its choosing elsewhere, and one too old for a browser is named as such",
     async () => {
@@ -1196,7 +1838,7 @@ describe("a profile kept in step", () => {
       await run(second, { kind: "sync-profile", enabled: true });
       await second.connect.look();
       expect(second.connect.status().profile).toEqual({ kind: "in-step" });
-      await acceptComputer(first, second, "Studio");
+      await acceptComputer(first, second);
       expect((await run(first, { kind: "sync-profile", enabled: true })).profile.kind).toBe(
         "in-step",
       );
@@ -1220,7 +1862,7 @@ describe("a profile kept in step", () => {
       const third = computer();
       third.held.profile = ada;
       await signIn(third, at);
-      await acceptComputer(second, third, "Studio");
+      await acceptComputer(second, third);
       await run(third, { kind: "sync-profile", enabled: true });
       expect(third.connect.status().profile).toEqual({ kind: "choose", theirs: grace });
       expect(third.held.profile).toEqual(ada);
@@ -1241,7 +1883,7 @@ describe("a profile kept in step", () => {
       first.held.profile = ada;
       for (const host of [first, second]) {
         await signIn(host, at);
-        if (host === second) await acceptComputer(first, second, "Studio");
+        if (host === second) await acceptComputer(first, second);
         await run(host, { kind: "sync-profile", enabled: true });
       }
       second.held.profile = grace;

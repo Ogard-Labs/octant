@@ -40,7 +40,7 @@ const phoneAsks = {
     {
       joinId: JOIN,
       entryId: REQUEST,
-      name: "Ada's phone",
+      name: "iPhone or iPad",
       platform: "ios",
       computer: false,
       askedAt: minutesAgo(2),
@@ -54,7 +54,7 @@ const twoAsk = {
     {
       joinId: SECOND_JOIN,
       entryId: REQUEST,
-      name: "Studio",
+      name: "Mac",
       platform: "macos",
       computer: true,
       askedAt: minutesAgo(0),
@@ -195,7 +195,7 @@ describe("octant connect", () => {
         body: { kind: "confirm", code: "123 456", matches: true },
       },
     ]);
-    expect(stdout).toContain("an eight-digit code is on its way to it.");
+    expect(stdout).toContain("an eight-digit code is on its way to that address.");
     expect(stdout).toContain(`That code did not work. It must be the newest one for ${EMAIL}.`);
     expect(asked.at(-1)).toBe(
       "Did you just type the code 123 456 on one of your other computers? (yes/no) ",
@@ -239,7 +239,7 @@ describe("octant connect", () => {
       [
         twoAsk,
         refused("wrong-code", twoAsk),
-        { ...ok(phoneAsks), accepted: { name: "Studio", computer: true } },
+        { ...ok(phoneAsks), accepted: { name: "Mac", computer: true } },
       ],
       ["12345678", "123", "654321", "123-456"],
     );
@@ -251,15 +251,14 @@ describe("octant connect", () => {
       { ...typed, body: { kind: "accept", code: "123 456" } },
     ]);
     expect(stdout.split("\n")).toEqual([
-      "Ada's phone (iPhone or iPad), asked 2 minutes ago, asks to be accepted.",
-      "Studio (macOS), asked just now, asks to be accepted.",
+      "A new iPhone or iPad asks to be accepted, asked 2 minutes ago.",
+      "A new Mac asks to be accepted, asked just now.",
       "Only the Octant app on that device shows the code. If it came in a mail or a message, use `octant connect decline`.",
       "That is the code from the mail. Type the six digits on the new device's screen.",
       "Type the six digits.",
       "That is not the code on its screen.",
       // The code says which of them it was, not this list.
-      "Studio is accepted. It can now use all your computers.",
-      "Go back to it and answer yes.",
+      "The new Mac is accepted. Go back to it and answer yes, and it can use all your computers.",
       "",
     ]);
     expect(new Set(asked)).toEqual(
@@ -284,7 +283,7 @@ describe("octant connect", () => {
 
   it("tries a code it was given once, without a terminal", async () => {
     const accept: ConnectCliCommand = { action: "accept", code: "123 456" };
-    const phone = { name: "Ada's phone", computer: false };
+    const phone = { name: "iPhone or iPad", computer: false };
     const done = await run(
       accept,
       [phoneAsks, { ...ok(signedIn), accepted: phone }],
@@ -292,7 +291,7 @@ describe("octant connect", () => {
     );
     expect(done).toMatchObject({
       code: 0,
-      stdout: "Ada's phone is accepted. It can now use all your computers.\n",
+      stdout: "The new iPhone or iPad is accepted. It can now use all your computers.\n",
     });
     const wrong = await run(accept, [phoneAsks, refused("wrong-code", phoneAsks)], ["123456"]);
     expect(wrong).toMatchObject({ code: 1, asked: [], stdout: "" });
@@ -302,26 +301,29 @@ describe("octant connect", () => {
   it("signs out one that is not the person's, by who it is and never by a code", async () => {
     const paused = { ...phoneAsks, remoteAccess: "paused" };
     const { stdout } = await run({ action: "status", json: false }, [paused]);
-    expect(stdout).toContain(
-      "Ada's phone (iPhone or iPad), asked 2 minutes ago, asks to be accepted.",
-    );
+    expect(stdout).toContain("A new iPhone or iPad asks to be accepted, asked 2 minutes ago.");
     expect(stdout).toContain("remote access is paused");
     const decline: ConnectCliCommand = { action: "decline" };
     const one = await run(decline, [phoneAsks, ok(signedIn)], ["yes"]);
     expect(one.asked).toEqual([
-      "Sign out Ada's phone (iPhone or iPad), which asked 2 minutes ago? (yes/no) ",
+      "Sign out the new iPhone or iPad, which asked 2 minutes ago? (yes/no) ",
     ]);
     expect(one.sent.at(-1)?.body).toEqual({ kind: "decline", joinId: JOIN });
+    expect(one.stdout).toBe(
+      "The new iPhone or iPad is signed out. If you never signed it in, someone else did. Check who can open your mail.\n",
+    );
     expect(one.code).toBe(0);
     const second = await run(decline, [twoAsk, ok(phoneAsks)], ["2"]);
-    expect(second.asked).toEqual(["Which one is not yours? "]);
-    expect(second.stdout).toContain("1. Ada's phone (iPhone or iPad), asked 2 minutes ago\n");
+    expect(second.asked).toEqual(["Number of the one that is not yours: "]);
+    expect(second.stdout).toContain(
+      "1. A new iPhone or iPad, asked 2 minutes ago\n2. A new Mac, asked just now\n",
+    );
     expect(second.sent.at(-1)?.body).toEqual({ kind: "decline", joinId: SECOND_JOIN });
     for (const [state, typed] of [
       [phoneAsks, "no"],
       [twoAsk, ""],
       [twoAsk, "3"],
-      [twoAsk, "Studio"],
+      [twoAsk, "Mac"],
     ] as const) {
       const kept = await run(decline, [state], [typed]);
       expect(kept).toMatchObject({ code: 1, stderr: "Nothing changed.\n" });
@@ -371,20 +373,126 @@ describe("octant connect", () => {
     expect(status.stdout).toContain("octant connect put-back");
   });
 
+  it("does not ask that again once they said no, and names what is left to do", async () => {
+    const at = new Date(2026, 11, 22, 14, 5).toISOString();
+    const began = "Another computer started your list over on 22 December at 14:05.\n";
+    const waits = standing({ kind: "waiting", code: "123 456", ownList: true });
+    for (const [replaced, words] of [
+      [
+        standing({ kind: "replaced", at, kept: true }),
+        "This computer kept yours. Put it back with `octant connect put-back`.\n",
+      ],
+      [
+        standing({ kind: "replaced", at, kept: false, ownEnded: true }),
+        "This computer was signed out of your own list, so it cannot be put back.\n",
+      ],
+    ] as const) {
+      const no = await run({ action: "accept" }, [replaced], ["no"]);
+      expect(no).toMatchObject({
+        code: 1,
+        asked: ["Use the other list instead? (yes/no) "],
+        stdout: `${began}${words}`,
+        stderr: "Nothing changed.\n",
+      });
+      expect(no.sent).toHaveLength(1);
+      const yes = await run({ action: "accept" }, [replaced, ok(waits), signedIn], ["yes"]);
+      expect(yes.sent[1]?.body).toEqual({ kind: "answer-replaced", mine: true });
+      expect(yes).toMatchObject({ code: 0 });
+      expect(yes.asked).toHaveLength(1);
+    }
+  });
+
+  it("offers to put back no list that has ended, and says how to use the other one", async () => {
+    const at = new Date(2026, 11, 22, 14, 5).toISOString();
+    const ended = standing({ kind: "replaced", at, kept: true, ownEnded: true });
+    const words =
+      "This computer was signed out of your own list, so it cannot be put back. Use the other one with `octant connect accept`.\n";
+    const { stdout } = await run({ action: "status", json: false }, [ended]);
+    expect(stdout).toContain(words);
+    expect(stdout).not.toContain("put-back");
+    const back = await run({ action: "put-back" }, [refused("list-ended", ended)]);
+    expect(back).toMatchObject({ code: 1, stderr: words });
+    // Taken off it, this computer goes on as one that has none.
+    const waits = standing({ kind: "waiting", code: "123 456" });
+    expect(await run({ action: "put-back" }, [refused("list-ended", waits)])).toMatchObject({
+      code: 1,
+      stderr: "This computer was signed out of that list, so it cannot be put back.\n",
+    });
+  });
+
+  it("names no time for an earlier list that was put back", async () => {
+    const replaced = standing({ kind: "replaced", kept: false });
+    const { asked } = await run({ action: "accept" }, [replaced, ok(replaced)], ["no"]);
+    expect(asked).toEqual([
+      "An earlier list of your computers was put back. Was it you? (yes/no) ",
+    ]);
+    const { stdout } = await run({ action: "status", json: false }, [replaced]);
+    expect(stdout).toContain("\nAn earlier list of your computers was put back.\n");
+  });
+
+  it("says how to go on when no computer is left on the list, instead of waiting for one", async () => {
+    const nobody = standing({ kind: "waiting", nobody: true });
+    const words =
+      "No computer is on your list any more. Sign out here and sign in again, and this one starts a new list.\n";
+    const { stdout } = await run({ action: "status", json: false }, [nobody]);
+    expect(stdout).toContain(words);
+    expect(stdout).not.toContain("connect accept");
+    const waits = await run({ action: "accept" }, [nobody]);
+    expect(waits).toMatchObject({ code: 1, stderr: words });
+    const over = await run({ action: "start-over" }, [refused("needs-proof", nobody)], ["yes"]);
+    expect(over).toMatchObject({ code: 1, stderr: words });
+  });
+
+  it("names both ways on while this computer still has its own list", async () => {
+    const own = standing({ kind: "waiting", code: "123 456", ownList: true });
+    const both =
+      "Put yours back with `octant connect put-back`, or start a new list with `octant connect start-over`.\n";
+    const words = `This computer still has the list it was on. ${both}`;
+    const status = await run({ action: "status", json: false }, [own]);
+    expect(status.stdout).toContain(words);
+    const waits = await run({ action: "accept" }, [own, signedIn]);
+    expect(waits.stdout.split(words)).toHaveLength(2);
+    // Signing out, as one with nothing to lose is told to, would throw that list away.
+    const nobody = standing({ kind: "waiting", nobody: true, ownList: true });
+    const left = `No computer is on the other list any more. ${both}`;
+    const read = await run({ action: "status", json: false }, [nobody]);
+    expect(read.stdout).toContain(left);
+    expect(read.stdout).not.toMatch(/Sign out|connect accept/);
+    expect(await run({ action: "accept" }, [nobody])).toMatchObject({ code: 1, stderr: left });
+  });
+
+  it("says why the list was not changed after somebody signed in for that", async () => {
+    const status = async (notDone: string) =>
+      (await run({ action: "status", json: false }, [{ ...signedIn, notDone }])).stdout;
+    expect(await status("unreachable")).toMatch(
+      /\nYou are signed in, but your list was not changed\. \S/,
+    );
+    const another = await status("another-account");
+    expect(another).toContain(
+      "\nThat is another account than the one this computer uses, so nothing was changed. To change account, sign out here first.\n",
+    );
+    expect(another).not.toContain("You are signed in, but");
+  });
+
   it("puts the person's list back, and says what proves that it is theirs", async () => {
     const putBack: ConnectCliCommand = { action: "put-back" };
     const { code, sent, stdout } = await run(putBack, [ok(signedIn)]);
     expect(sent).toEqual([{ path: CONNECT_HOST_ROUTES.command, body: { kind: "put-list-back" } }]);
+    const removed = "Passkeys and linked accounts added since your list was replaced are removed.";
+    expect(stdout).toContain(`${removed}\n`);
     expect(stdout).toContain("Accepted          yes");
     expect(code).toBe(0);
-    for (const [action, typed] of [
-      ["put-back", []],
-      ["start-over", ["yes"]],
+    // Putting one back takes the person, also when nobody is left on the other list.
+    const nobody = standing({ kind: "waiting", nobody: true, ownList: true });
+    for (const [action, typed, connect, why] of [
+      ["put-back", [], signedIn, "A mailed code is not enough to put a list back."],
+      ["put-back", [], nobody, "A mailed code is not enough to put a list back."],
+      ["start-over", ["yes"], signedIn, "Another of your computers may still be signed in."],
     ] as const) {
-      const proof = await run({ action }, [refused("needs-proof", signedIn)], typed);
+      const proof = await run({ action }, [refused("needs-proof", connect)], typed);
       expect(proof).toMatchObject({
         code: 1,
-        stderr: `Another of your computers may still be signed in. Run \`connect code ${EMAIL}\` where Octant Connect runs, sign in here again with that code, then try again.\n`,
+        stderr: `${why} Run \`connect code ${EMAIL}\` where Octant Connect runs. Sign in here again with \`octant connect sign-in ${ADDRESS}\` and type the code that was printed there, not a mailed one. Then run \`octant connect ${action}\` again.${action === "put-back" ? ` ${removed}` : ""}\n`,
       });
     }
     expect((await run(putBack, [refused("not-found", signedIn)])).stderr).toContain(

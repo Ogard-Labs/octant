@@ -14,44 +14,71 @@ const MAX_BODY_BYTES = 2 * 1_024;
 /** A browser may open a connection it never uses. */
 const REQUEST_TIMEOUT_MS = 10_000;
 
-const DONE = "You can go back to Octant.";
-const FAILED = "That did not work. Start again in Octant.";
+/** What came of it. `done`: the person is signed in, or what they added is kept. */
+export type ConnectReturned = "done" | "failed" | "another-account";
+const WORDS: Readonly<Record<ConnectReturned, string>> = {
+  done: "You can go back to Octant.",
+  failed: "That did not work. Start again in Octant.",
+  "another-account": "That was another account, so nothing was changed. Start again in Octant.",
+};
+interface Answer {
+  readonly status: number;
+  readonly words: string;
+}
+const answerOf = (returned: ConnectReturned, status = returned === "done" ? 200 : 400): Answer => ({
+  status,
+  words: WORDS[returned],
+});
 
 export interface ConnectReturn {
   readonly port: number;
-  /** Takes nothing more. An answer that is being written still goes out. */
+  /** Takes nothing more. An answer that is being worked out or written still goes out first. */
   readonly close: () => void;
 }
 
 export async function openConnectReturn(options: {
   /** The sign-in that waits now; undefined once none does. */
   readonly requestId: () => string | undefined;
-  /** Finishes that sign-in, and says whether it worked. Called once at most. */
-  readonly take: (code: string) => Promise<boolean>;
+  /** Finishes that sign-in, and says what came of it. Called once at most. */
+  readonly take: (code: string) => Promise<ConnectReturned>;
 }): Promise<ConnectReturn> {
-  let taken = false;
-  const answer = async (incoming: IncomingMessage) => {
+  let taken:
+    | { readonly request: string; readonly code: string; readonly answer: Promise<Answer> }
+    | undefined;
+  let isWorking = false;
+  const take = async (code: string): Promise<Answer> => {
+    isWorking = true;
+    const returned = await options.take(code).catch(() => "failed" as const);
+    isWorking = false;
+    close();
+    return answerOf(returned);
+  };
+  const answer = async (incoming: IncomingMessage): Promise<Answer> => {
     const refused = refusalOf(incoming);
-    if (refused !== undefined) return { status: refused, words: FAILED };
+    if (refused !== undefined) return answerOf("failed", refused);
     const fields = new URLSearchParams(await textOf(incoming));
     const code = fields.get("code") ?? "";
+    const request = fields.get("request");
+    // A button on the page sends the same once more while the first is worked out.
+    if (taken !== undefined) {
+      const isSame = fields.size === 2 && request === taken.request && code === taken.code;
+      return isSame ? await taken.answer : answerOf("failed");
+    }
     // Another request leaves it open, so a page elsewhere cannot end the wait.
     if (
       fields.size !== 2 ||
-      fields.get("request") !== options.requestId() ||
-      !CONNECT_RETURN_CODE.test(code) ||
-      taken
+      request === null ||
+      request !== options.requestId() ||
+      !CONNECT_RETURN_CODE.test(code)
     ) {
-      return { status: 400, words: FAILED };
+      return answerOf("failed");
     }
-    taken = true;
-    const worked = await options.take(code).catch(() => false);
-    close();
-    return worked ? { status: 200, words: DONE } : { status: 400, words: FAILED };
+    taken = { request, code, answer: take(code) };
+    return await taken.answer;
   };
   const server = createServer((incoming, outgoing) => {
     void answer(incoming)
-      .catch(() => ({ status: 400, words: FAILED }))
+      .catch(() => answerOf("failed"))
       .then(({ status, words }) => {
         outgoing.writeHead(status, {
           "content-type": "text/html; charset=utf-8",
@@ -67,6 +94,7 @@ export async function openConnectReturn(options: {
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.headersTimeout = REQUEST_TIMEOUT_MS;
   const close = () => {
+    if (isWorking) return;
     server.close();
     server.closeIdleConnections();
   };

@@ -1,5 +1,4 @@
 import {
-  PLATFORM_NAMES,
   connectAskedAgo,
   connectCodeRefusalWords,
   connectCodeWords,
@@ -165,6 +164,9 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
   }
 }
 
+const REMOVED_SINCE =
+  "Passkeys and linked accounts added since your list was replaced are removed.";
+
 /** Puts a list in place of the one Connect has, which it lets only someone it is sure of do. */
 async function changeList(
   { commandName, session }: RunConnectCliCommandInput,
@@ -173,16 +175,31 @@ async function changeList(
   fail: Fail,
 ): Promise<number> {
   const { connect, kind, refused } = await run(session, command);
+  const putsBack = command.kind === "put-list-back";
   if (kind === "needs-proof") {
-    const email = connect.signedIn?.email ?? "<email>";
+    // A new list needs no more than another sign-in then, and one put back always does.
+    if (!putsBack && isNobodyLeft(connect)) return fail(NOBODY);
+    const { address = "<address>", email = "<email>" } = connect.signedIn ?? {};
     return fail(
-      `Another of your computers may still be signed in. Run \`connect code ${email}\` where Octant Connect runs, sign in here again with that code, then try again.`,
+      [
+        putsBack
+          ? "A mailed code is not enough to put a list back."
+          : "Another of your computers may still be signed in.",
+        `Run \`connect code ${email}\` where Octant Connect runs.`,
+        `Sign in here again with \`${commandName} connect sign-in ${address}\` and type the code that was printed there, not a mailed one.`,
+        `Then run \`${commandName} connect ${putsBack ? "put-back" : "start-over"}\` again.`,
+        ...(putsBack ? [REMOVED_SINCE] : []),
+      ].join(" "),
     );
   }
-  if (kind === "not-found" && command.kind === "put-list-back") {
+  if (putsBack && kind === "not-found") {
     return fail("No other list took the place of yours, so there is none to put back.");
   }
+  if (kind === "list-ended" && connect.standing.kind === "replaced") {
+    return fail(ownEndedText(commandName));
+  }
   if (refused !== undefined) return fail(refused);
+  if (putsBack) say(REMOVED_SINCE);
   say(statusText(connect, commandName));
   return 0;
 }
@@ -231,8 +248,13 @@ async function accept(
       say(refused);
       continue;
     }
-    say(`${accepted?.name ?? "It"} is accepted. It can now use all your computers.`);
-    if (accepted?.computer === true) say("Go back to it and answer yes.");
+    say(
+      `${accepted === undefined ? "It" : `The new ${accepted.name}`} is accepted. ${
+        accepted?.computer === true
+          ? "Go back to it and answer yes, and it can use all your computers."
+          : "It can now use all your computers."
+      }`,
+    );
     return 0;
   }
 }
@@ -255,28 +277,27 @@ async function decline(
   }
   if (asking.length > 1) {
     asking.forEach((each, index) =>
-      say(`${String(index + 1)}. ${deviceText(each)}, asked ${askedAgo(each)}`),
+      say(`${String(index + 1)}. A new ${each.name}, asked ${askedAgo(each)}`),
     );
-    chosen = asking[Number((await ask("Which one is not yours? ")) ?? "") - 1];
+    chosen = asking[Number((await ask("Number of the one that is not yours: ")) ?? "") - 1];
   } else {
-    const question = `Sign out ${deviceText(chosen)}, which asked ${askedAgo(chosen)}? (yes/no) `;
+    const question = `Sign out the new ${chosen.name}, which asked ${askedAgo(chosen)}? (yes/no) `;
     if (!saysYes(await ask(question))) chosen = undefined;
   }
   if (chosen === undefined) return fail("Nothing changed.");
   const { refused } = await run(session, { kind: "decline", joinId: chosen.joinId });
   if (refused !== undefined) return fail(refused);
-  say(`${chosen.name} is signed out. If you never signed it in, someone else did.`);
+  say(
+    `The new ${chosen.name} is signed out. If you never signed it in, someone else did. Check who can open your mail.`,
+  );
   return 0;
 }
-
-const deviceText = ({ name, platform }: ConnectHostAsking): string =>
-  `${name} (${PLATFORM_NAMES[platform]})`;
 
 const askedAgo = ({ askedAt }: ConnectHostAsking): string => connectAskedAgo(askedAt, Date.now());
 
 /** Who asks, without the code: that is read off its own screen, never told by this computer. */
 const askingText = (asking: ConnectHostAsking): string =>
-  `${deviceText(asking)}, asked ${askedAgo(asking)}, asks to be accepted.`;
+  `A new ${asking.name} asks to be accepted, asked ${askedAgo(asking)}.`;
 
 const saysYes = (answer: string | undefined): boolean =>
   ["y", "yes"].includes(answer?.trim().toLowerCase() ?? "");
@@ -306,6 +327,13 @@ async function waitToBeAccepted(
       return 0;
     }
     if (standing.kind === "service-older") return fail(SERVICE_OLDER);
+    if (isNobodyLeft(status)) return fail(nobodyText(status, commandName));
+    const isAnswered =
+      standing.kind === "replaced" && (standing.kept || standing.ownEnded === true);
+    if (isAnswered) {
+      say(replacedText(standing.at));
+      say(standing.ownEnded === true ? OWN_ENDED : keptText(commandName));
+    }
     const question = questionOf(standing);
     if (question !== undefined) {
       if (ask === undefined) return fail("Answering needs a terminal.");
@@ -313,6 +341,7 @@ async function waitToBeAccepted(
       if (standing.kind === "stopped" && !yes) {
         return fail(`Go on with \`${commandName} connect accept\` when you like.`);
       }
+      if (isAnswered && !yes) return fail("Nothing changed.");
       const command: ConnectHostCommand =
         standing.kind === "confirm"
           ? { kind: "confirm", code: standing.code, matches: yes }
@@ -334,6 +363,7 @@ async function waitToBeAccepted(
       waits = true;
       say("Accept this computer in Octant on one you already use, or with");
       say(`\`${commandName} connect accept\` there. Press Ctrl+C to do it later.`);
+      if (standing.ownList === true) say(ownListText(commandName));
     }
     if (standing.kind === "waiting" && standing.code !== undefined && standing.code !== said) {
       said = standing.code;
@@ -356,18 +386,41 @@ function questionOf(standing: ConnectHostStatus["standing"]): string | undefined
     case "stopped":
       return `${STOPPED} Try again?`;
     case "replaced":
-      return `${replacedText(standing.at)} Was it you?`;
+      return standing.kept || standing.ownEnded === true
+        ? "Use the other list instead?"
+        : `${replacedText(standing.at)} Was it you?`;
     default:
       return undefined;
   }
 }
 
+const isNobodyLeft = ({ standing }: ConnectHostStatus): boolean =>
+  standing.kind === "waiting" && standing.nobody === true;
+
+const NOBODY =
+  "No computer is on your list any more. Sign out here and sign in again, and this one starts a new list.";
 const STOPPED = "The code kept changing, so Octant stopped showing new ones.";
 const STILL_ACCEPTED =
   "Your other computers may still accept this one. Take it off on one of them.";
 
+const waysOnText = (commandName: string): string =>
+  `Put yours back with \`${commandName} connect put-back\`, or start a new list with \`${commandName} connect start-over\`.`;
+const ownListText = (commandName: string): string =>
+  `This computer still has the list it was on. ${waysOnText(commandName)}`;
+/** Signing out would throw away a list this computer still has, so that is not said then. */
+const nobodyText = ({ standing }: ConnectHostStatus, commandName: string): string =>
+  standing.kind === "waiting" && standing.ownList === true
+    ? `No computer is on the other list any more. ${waysOnText(commandName)}`
+    : NOBODY;
+const keptText = (commandName: string): string =>
+  `This computer kept yours. Put it back with \`${commandName} connect put-back\`.`;
+const OWN_ENDED = "This computer was signed out of your own list, so it cannot be put back.";
+const ownEndedText = (commandName: string): string =>
+  `${OWN_ENDED} Use the other one with \`${commandName} connect accept\`.`;
+
 /** "22 December at 14:05", as this computer's clock had it. */
-function replacedText(at: string): string {
+function replacedText(at: string | undefined): string {
+  if (at === undefined) return "An earlier list of your computers was put back.";
   const moment = new Date(at);
   const day = moment.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
   const time = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -475,7 +528,7 @@ const SERVICE_OLDER =
   "This Octant Connect is older than this app, so it connects no computers. Update it where it runs.";
 
 function statusText(status: ConnectHostStatus, commandName: string): string {
-  const { asking, reachable, remoteAccess, signedIn, standing } = status;
+  const { asking, notDone, reachable, remoteAccess, signedIn, standing } = status;
   if (signedIn === undefined) {
     return `Not signed in to Octant Connect. Sign in with \`${commandName} connect sign-in <address>\`.`;
   }
@@ -500,9 +553,21 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
   if (!reachable) {
     lines.push("", `Turn it on with \`${commandName} connect reach on\`.`);
   }
+  if (notDone !== undefined) {
+    const isOther = notDone === "another-account";
+    lines.push(
+      "",
+      `${isOther ? "" : "You are signed in, but your list was not changed. "}${connectRefusalWords(notDone)}`,
+    );
+  }
   if (standing.kind === "service-older") lines.push("", SERVICE_OLDER);
-  if (standing.kind === "waiting" || standing.kind === "confirm") {
+  if (isNobodyLeft(status)) {
+    lines.push("", nobodyText(status, commandName));
+  } else if (standing.kind === "waiting" || standing.kind === "confirm") {
     lines.push("", `Have it accepted with \`${commandName} connect accept\`.`);
+    if (standing.kind === "waiting" && standing.ownList === true) {
+      lines.push(ownListText(commandName));
+    }
   }
   if (standing.kind === "stopped") {
     lines.push("", `${STOPPED} Go on with \`${commandName} connect accept\`.`);
@@ -511,9 +576,11 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
     lines.push(
       "",
       replacedText(standing.at),
-      standing.kept
-        ? `This computer kept yours. Put it back with \`${commandName} connect put-back\`.`
-        : `Answer whether it was you with \`${commandName} connect accept\`.`,
+      standing.ownEnded === true
+        ? ownEndedText(commandName)
+        : standing.kept
+          ? keptText(commandName)
+          : `Answer whether it was you with \`${commandName} connect accept\`.`,
     );
   }
   if (asking.length > 0) {

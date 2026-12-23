@@ -58,10 +58,12 @@ export type ConnectHostJoining = typeof ConnectHostJoining.Type;
 /**
  * Another circle that stands where this computer's own did, and what its
  * person said about it: that it is not theirs, or that they started it.
+ * `ownEnded` once Connect said that this computer's own cannot be put back.
  */
 const ConnectHostOther = Schema.Struct({
   id: Schema.String,
   answer: Schema.optional(Schema.Literals(["keep", "move"])),
+  ownEnded: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectHostOther = typeof ConnectHostOther.Type;
 

@@ -1,7 +1,7 @@
 import { connect } from "node:net";
 import { CONNECT_RETURN_PATH } from "@octant/contracts/octant-connect";
-import { afterEach, describe, expect, it } from "vitest";
-import { openConnectReturn, type ConnectReturn } from "./connectReturn";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openConnectReturn, type ConnectReturn, type ConnectReturned } from "./connectReturn";
 
 const REQUEST = "5b0c7c1e-6f0a-4a43-9d6e-0d3c2f1b7a55";
 const CODE = "c".repeat(32);
@@ -11,14 +11,20 @@ afterEach(() => {
 });
 
 async function listener(
-  options: { readonly works?: boolean; readonly waits?: () => boolean } = {},
+  options: {
+    readonly returned?: ConnectReturned;
+    readonly waits?: () => boolean;
+    /** What signing in takes meanwhile. */
+    readonly until?: Promise<unknown>;
+  } = {},
 ) {
   const taken: string[] = [];
   const back = await openConnectReturn({
     requestId: () => (options.waits?.() === false ? undefined : REQUEST),
     take: async (code) => {
       taken.push(code);
-      return options.works ?? true;
+      await options.until;
+      return options.returned ?? "done";
     },
   });
   open.push(back);
@@ -43,11 +49,40 @@ describe("the port a browser comes back to", () => {
     await closed();
   });
 
-  it("says so when it did not work, and closes all the same", async () => {
-    const { closed, post } = await listener({ works: false });
-    const answer = await post({ request: REQUEST, code: CODE });
-    expect(answer.status).toBe(400);
-    expect(await answer.text()).toContain("That did not work. Start again in Octant.");
+  it("says so when it did not work, or was somebody else's, and closes all the same", async () => {
+    for (const [returned, words] of [
+      ["failed", "That did not work. Start again in Octant."],
+      [
+        "another-account",
+        "That was another account, so nothing was changed. Start again in Octant.",
+      ],
+    ] as const) {
+      const { closed, post } = await listener({ returned });
+      const answer = await post({ request: REQUEST, code: CODE });
+      expect(answer.status).toBe(400);
+      expect(await answer.text()).toContain(words);
+      await closed();
+    }
+  });
+
+  it("gives the same answer to the same request once more, and closes only when it is known", async () => {
+    let finish = () => undefined as void;
+    let waits = true;
+    const until = new Promise<void>((resolve) => (finish = resolve));
+    const { back, closed, post, taken } = await listener({ until, waits: () => waits });
+    const first = post({ request: REQUEST, code: CODE });
+    await vi.waitFor(() => expect(taken).toHaveLength(1));
+    // The sign-in no longer waits while it is being finished, and its port is let go of.
+    waits = false;
+    back.close();
+    const again = post({ request: REQUEST, code: CODE });
+    expect((await post({ request: REQUEST, code: "d".repeat(32) })).status).toBe(400);
+    finish();
+    for (const answer of await Promise.all([first, again])) {
+      expect(answer.status).toBe(200);
+      expect(await answer.text()).toContain("You can go back to Octant.");
+    }
+    expect(taken).toEqual([CODE]);
     await closed();
   });
 
