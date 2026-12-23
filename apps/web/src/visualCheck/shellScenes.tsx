@@ -375,7 +375,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
     // The thread, Environment's card and a Browser in the side panel: the
     // pane bars of the three share one rule, and the panel's leading line
-    // runs from the sheet's top to its bottom. Drawn at 1600, where the
+    // runs from the window's top to its bottom. Drawn at 1600, where the
     // Browser keeps its floor beside the thread and the card.
     id: "shell-environment-browser",
     iconRail: "always",

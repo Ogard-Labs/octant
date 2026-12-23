@@ -1,6 +1,12 @@
 import "../styles.css";
-import { StrictMode } from "react";
+import {
+  DEFAULT_THEME_SETTINGS,
+  decodeThemePresetId,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
+import { StrictMode, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { IconDefaults } from "../ui/IconDefaults";
 import { Schema } from "effect";
 import {
@@ -28,12 +34,6 @@ import {
   opsDashboardExampleBlocks,
   releaseHealthBoardExampleBlocks,
 } from "@octant/domain";
-import {
-  DEFAULT_DARK_TOKENS,
-  DEFAULT_LIGHT_TOKENS,
-  MONO_STYLE_TOKENS,
-  getThemePreset,
-} from "@octant/theme";
 import { CanvasDocument } from "./CanvasDocument";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 
@@ -46,7 +46,8 @@ import { canvasFixture } from "./test-fixtures";
  * Renders every Canvas chart kind beside a metric, a table, and a timeline so a
  * headless capture can record how they read in each theme. The script
  * `scripts/capture-canvas-charts.ts` drives it; this page makes no network
- * calls and holds no theme logic of its own beyond applying a token set.
+ * calls and holds no theme logic of its own: the window's theme provider paints
+ * each scenario, so a chart is seen on the colours the app draws it on.
  */
 
 const base = { schemaVersion: CANVAS_SCHEMA_VERSION } as const;
@@ -682,58 +683,53 @@ const definition =
 
 type ChartThemeScenario = "default-light" | "default-dark" | "vivid" | "contrast";
 
-function applyScenario(scenario: ChartThemeScenario): void {
-  const root = document.documentElement;
-  const lagoon = getThemePreset("lagoon");
-  const resolved =
-    scenario === "default-light"
-      ? { tokens: DEFAULT_LIGHT_TOKENS, mode: "light" as const, style: "colour", increased: false }
-      : scenario === "default-dark"
-        ? { tokens: DEFAULT_DARK_TOKENS, mode: "dark" as const, style: "colour", increased: false }
-        : scenario === "vivid"
-          ? {
-              tokens: lagoon?.tokens.dark ?? DEFAULT_DARK_TOKENS,
-              mode: "dark" as const,
-              style: "colour",
-              increased: false,
-            }
-          : {
-              tokens: { ...DEFAULT_DARK_TOKENS, ...MONO_STYLE_TOKENS.dark },
-              mode: "dark" as const,
-              style: "mono",
-              increased: true,
-            };
-  for (const [role, color] of Object.entries(resolved.tokens)) {
-    root.style.setProperty(`--octant-${role}`, color);
-  }
-  root.dataset.octantThemeMode = resolved.mode;
-  root.dataset.octantStyle = resolved.style;
-  root.dataset.octantIncreasedContrast = String(resolved.increased);
-  root.dataset.octantReducedMotion = "false";
-  root.style.colorScheme = resolved.mode;
-}
+const SCENARIO_SETTINGS: Readonly<Record<ChartThemeScenario, ThemeSettings>> = {
+  "default-light": { ...DEFAULT_THEME_SETTINGS, mode: "light" },
+  "default-dark": { ...DEFAULT_THEME_SETTINGS, mode: "dark" },
+  vivid: {
+    ...DEFAULT_THEME_SETTINGS,
+    mode: "dark",
+    darkPresetId: decodeThemePresetId("lagoon"),
+  },
+  contrast: { ...DEFAULT_THEME_SETTINGS, mode: "dark", increasedContrast: true },
+};
 
 declare global {
   interface Window {
     __applyChartTheme?: (scenario: ChartThemeScenario) => void;
   }
 }
-window.__applyChartTheme = applyScenario;
-applyScenario("default-light");
+
+function ThemedPage(props: { readonly children: ReactNode }) {
+  const [scenario, setScenario] = useState<ChartThemeScenario>("default-light");
+  useLayoutEffect(() => {
+    window.__applyChartTheme = setScenario;
+    return () => {
+      delete window.__applyChartTheme;
+    };
+  }, []);
+  return (
+    <ThemeSettingsProvider rememberMode={false} settings={SCENARIO_SETTINGS[scenario]}>
+      {props.children}
+    </ThemeSettingsProvider>
+  );
+}
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Chart visuals evidence root is missing");
 
 createRoot(rootElement).render(
   <StrictMode>
-    <IconDefaults>
-      <main data-canvas-chart-evidence="all">
-        <CanvasDocument
-          definition={definition}
-          designAssetRuntime={harnessDesignAssets}
-          {...(only === "table" ? { comments: tableComments } : {})}
-        />
-      </main>
-    </IconDefaults>
+    <ThemedPage>
+      <IconDefaults>
+        <main data-canvas-chart-evidence="all">
+          <CanvasDocument
+            definition={definition}
+            designAssetRuntime={harnessDesignAssets}
+            {...(only === "table" ? { comments: tableComments } : {})}
+          />
+        </main>
+      </IconDefaults>
+    </ThemedPage>
   </StrictMode>,
 );

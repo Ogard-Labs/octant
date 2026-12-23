@@ -12,6 +12,7 @@ import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
+import { glassGround } from "./ThemeSettingsProvider";
 import type { ThemeController } from "./useThemeController";
 
 function controller(): ThemeController {
@@ -40,14 +41,40 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
-  it("starts with subtle depth and saves a change without changing the theme or density", async () => {
+  it("starts flat and saves a chosen depth without changing the theme or density", async () => {
     const theme = controller();
     render(<ThemeAppearanceEditor part="look" controller={theme} />);
     const group = within(screen.getByRole("group", { name: "Depth" }));
-    expect(group.getByRole("button", { name: "Subtle" })).toHaveAttribute("aria-pressed", "true");
-    for (const label of ["Flat", "Raised"]) {
+    expect(group.getByRole("button", { name: "Flat" })).toHaveAttribute("aria-pressed", "true");
+    for (const label of ["Subtle", "Raised"]) {
       fireEvent.click(group.getByRole("button", { name: label }));
       expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: label.toLowerCase() });
+    }
+  });
+
+  it("keeps a depth saved before Flat became the default, in the choice and in the preview", async () => {
+    for (const [depth, label] of [
+      ["subtle", "Subtle"],
+      ["raised", "Raised"],
+    ] as const) {
+      const theme = controller();
+      const saved = { ...DEFAULT_THEME_SETTINGS, depth };
+      const { unmount } = render(
+        <ThemeAppearanceEditor
+          part="look"
+          controller={{ ...theme, settings: saved, draft: saved }}
+        />,
+      );
+      const group = within(screen.getByRole("group", { name: "Depth" }));
+      expect(group.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
+        "data-octant-depth",
+        depth,
+      );
+      expect(theme.applyPatch).not.toHaveBeenCalled();
+      fireEvent.click(group.getByRole("button", { name: "Flat" }));
+      expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: "flat" });
+      unmount();
     }
   });
 
@@ -117,19 +144,29 @@ describe("ThemeAppearanceEditor", () => {
     expect(expand).toHaveAttribute("aria-expanded", "false");
     await user.click(expand);
     expect(expand).toHaveAttribute("aria-expanded", "true");
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#f7f7f6");
+    // The window's two grounds, as each scheme paints them opaque and tints
+    // them under Glass, and flat as the window is by default.
+    const grounds = () =>
+      ["workspace-base", "workspace", "sidebar", "glass-workspace"]
+        .map((role) => sample.style.getPropertyValue(`--octant-${role}`))
+        .concat(sample.style.getPropertyValue("--preview-glass-sidebar"));
+    expect(grounds()).toEqual(["#fcfcfb", "#fcfcfb", "#efefec", "#ffffff", "#f2f2f0"]);
+    expect(sample).toHaveAttribute("data-octant-depth", "flat");
     for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
     await user.click(preview.getByRole("button", { name: "Dark" }));
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
+    expect(grounds()).toEqual(["#232322", "#232322", "#1b1b19", "#121214", "#0b0b0c"]);
     await user.click(preview.getByRole("button", { name: "Glass" }));
     expect(sample).toHaveAttribute("data-material", "glass");
     expect(preview.getByText("83%")).toBeVisible();
+    // One density for both grounds, the same the window is painted at.
+    expect(sample.style.getPropertyValue("--preview-ground")).toBe(`${glassGround("dark", 83)}%`);
     fireEvent.change(preview.getByRole("slider", { name: "Preview opacity" }), {
       target: { value: "54" },
     });
     expect(preview.getByText("54%")).toBeVisible();
+    expect(sample.style.getPropertyValue("--preview-ground")).toBe(`${glassGround("dark", 54)}%`);
     await user.click(preview.getByRole("button", { name: "Opaque" }));
     expect(sample).toHaveAttribute("data-material", "opaque");
     await user.click(preview.getByRole("button", { name: "Compact preview" }));

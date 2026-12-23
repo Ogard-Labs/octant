@@ -4,7 +4,10 @@ How Settings is organised and what its particular pages hold. The kit every Sett
 
 ## Full-window Settings
 
-Settings fills the window on the workspace colour. It has no scrim, floating
+Settings fills the window on the window's own two grounds
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)): the navigation on the
+sidebar's, the page on the page's, with one line between them for the window's height.
+Both stay opaque under Glass. It has no scrim, floating
 frame or outside-click target. **Back to app** and Escape return to the
 workspace with its draft and selection intact. Escape first clears a search
 in the field or dismisses a nested picker, drawer or confirmation. Editors
@@ -42,15 +45,16 @@ beside the pair.
 
 ## Groups and pages
 
-Settings fills the window. A vertical hairline separates the navigation rail
-from a centered reading column up to 760px wide. The rail starts at 232px
+The navigation rail stands beside a centered reading column up to 760px wide. The rail starts at 232px
 and expands to at least 11em at larger text sizes. The loading outline uses
 the same width. Long section names wrap. Appearance opens with
 a live workspace preview at the current interface and reading sizes. New
 interfaces start at 14px. Keep saved sizes, weights, density and font choices,
 including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
 project rows, conversation text, a request, the composer and an inspector with
-a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
+a selected tool, on the two grounds and the one line of the window itself, opaque
+or as the glass would tint them. The small cards that choose Transparency draw the
+same two tones, see-through where the choice would be. Light, Dark, Opaque, Glass and the preview opacity slider
 sit under **Preview only**. Reduced transparency and increased contrast keep
 the sample opaque. At preview widths up to 680px or 48em, whichever is wider, start with
 the conversation so the saved controls are in reach. **Full preview** expands
@@ -1088,9 +1092,10 @@ Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density
-offers Compact, Comfortable or Spacious. **Depth** offers Flat, Subtle (default)
-and Raised for the workspace edge, selected rows and cards. Older settings
-use Subtle. Increased contrast and forced colours temporarily use Flat.
+offers Compact, Comfortable or Spacious. **Depth** offers Flat (default), Subtle
+and Raised for cards and the open thread's row, never for the window's frame
+([DESIGN.md: Depth](../../DESIGN.md#depth)). Settings saved before the choice existed
+are Flat. Increased contrast and forced colours temporarily use Flat.
 Changing depth leaves layout, density and transparency intact.
 A Custom preset per mode starts with
 readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused

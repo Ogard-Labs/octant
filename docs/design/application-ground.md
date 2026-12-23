@@ -1,6 +1,6 @@
 # Application ground
 
-The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Background. The material rules it sits under are in [DESIGN.md: Depth](../../DESIGN.md#depth).
+The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Background. The two flat grounds it lies on are in [DESIGN.md: Window frame](../../DESIGN.md#window-frame), and what window glass does to it in [Translucency](../../DESIGN.md#translucency).
 
 ## The ground
 
@@ -58,7 +58,7 @@ full width and height, to a fifth of its strength (a sixth on a light page),
 back to full 140px past the column's edge. Ridges dims each cell after printing
 so even a two-shade crest stays faint behind the centred prompt and its
 suggestions. Under the sidebar, where a
-ground runs there, every scene keeps a third, before the window's own ground lies
+ground runs there, every scene keeps a third, before the sidebar's own ground lies
 over it (below). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar
 and the panes. A picture on a start screen keeps 24% of its strength at the
@@ -70,39 +70,43 @@ its ground, whichever scope put the ground there: one veil, half a second coat
 of the window's own tint, lies in the pane's fill layer, so
 the cells read and the screen stays glass, and the same start screen looks the
 same with the ground behind start screens only or behind every page. It is half of
-the coat and not of the denser window's ground the sidebar stands on
+the coat and not of the denser ground the window paints
 ([Translucency](../../DESIGN.md#translucency)), which would draw every picture fainter. Before
 2026-11-16 the start-screens scope painted the theme's opaque page under the
 ground (a black slab in a window of glass) and the every-page scope lay the
 ground on the bare glass, where it was barely there (maintainer report).
 Reduced transparency and increased contrast keep the opaque page.
 
-**The ground and the sheet.** In a window wider than 680px a ground belongs to the
-sheet, whichever scope it has. It has the sheet's own box and 12px corners
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)), so it shows nowhere round
-the sheet, and the rail and the list stay plain unless it also runs under them
+**The ground and the stage.** In a window wider than 680px a ground belongs to the
+stage, whichever scope it has. It has the stage's own box, square to the window's edges
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)), and the rail and the list
+stay plain unless it also runs under them
 (below). With the window opaque it lies on the
-sheet's colour: on the window's ground, where a picture is dark or has faded out, the
-sheet was told from the list by its outline alone. The sheet's top row holds the
-headers, and over an open sidebar the window's controls too, so the picture comes in from the top edge as it
-goes out at the foot: 6% at the edge, a fifth of its strength 36px down, and whole
-three header rows down. Held at the faint share for the row's whole height, a photo
+page's colour, so a picture that is dark or has faded out still leaves the stage a
+step lighter than the list. The stage's top row holds the
+headers, and beside a hidden sidebar the window's controls too, so the picture comes in from the top edge as it
+goes out at the foot: 10% at the edge, a fifth of its strength one header row (42px)
+down, and whole three header rows down. Held at the faint share for the row's whole height, a photo
 in a light window drew the row as a white band across itself.
 
 In the opaque material a start screen's ground also runs on under the sidebar, as
 the same picture: a scene is composed for the
 stage and continues to the left, so no seam and no second composition shows at the
-sidebar's edge. There it has no frame. The rail and the list stand on the window's
-bare ground, so a picture that started at the rail, or 4px inside the window, drew
-that edge through the rows; it runs from every edge of the window, and the window's
-ground lies over it at 90% everywhere but in the sheet, so it is a whisper behind the
-names. A drawn
+sidebar's edge. The rail and the list stand on the sidebar's
+bare ground, so a picture that started at the rail drew
+that edge through the rows; it runs from every edge of the window, and the sidebar's
+own colour lies over it at 90% up to the stage, so it is a whisper behind the
+names and the sidebar stays the darker of the two grounds. A drawn
 ground dims itself to a third there first. It runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
 Glass, and
 not under reduced transparency or increased contrast, which start the ground at the
-sheet. On every other page the sidebar sits on
-the plain ground. Ridges keeps the sky behind the heading
+stage. On every other page the sidebar sits on
+its plain ground. With the sidebar hidden the page's ground reaches the window's left
+edge and the picture with it: whole behind the rail where it shows behind start
+screens only, and stepped back to 10% there where it runs behind every page, easing in
+over 24px past the rail. A thread is read on a veil there, and at full strength beside it the picture drew
+a strip of itself down the window's edge. Ridges keeps the sky behind the heading
 and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. Motion is slow: ridges drift
 a few cells a second, the sun and the burst breathe, the streaks slide. It runs at
 fifteen frames a second, stops while the document is hidden or the ground is off
@@ -176,17 +180,17 @@ question always sit on a calm area. The ramp is the same in the light theme and
 in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
-may instead put the ground behind every page, on the sheet,
-and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
+may instead put the ground behind every page, on the stage,
+and under the sidebar too when they ask for it. Under the sidebar it is as faint as a start screen's there. With the window opaque it runs from the window's edges with the sidebar's colour over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 10% left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform
-edge-to-edge reading veil, the sheet colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread, every other pane
+edge-to-edge reading veil, the page's colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread, every other pane
 (a Project's page, Settings, a file, a preview), and every destination page
 (Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A pane's veil is the colour of what it lies on at 82%: the sheet's with the window
-opaque, the window coat's own under Glass. It starts at the sheet's top edge, under
+generator). A pane's veil is the colour of what it lies on at 82%: the painted page's with the window
+opaque, the colour the page is tinted with under Glass. It starts at the stage's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
-up. A veil of the coat alone would leave 12% of a white picture and desktop behind a page's rows in dark Strong, where the window's ground leaves 7%. A start screen (a welcome or a new thread) is the one exception and
+takes the page's own see-through ground ([Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
+up. A veil of the coat alone would leave 15% of a white picture and desktop behind a page's rows in dark Strong, where the page's ground leaves 10%. A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind
 start screens (with Glass off the pane fill under a start screen hid the ground
@@ -207,14 +211,14 @@ shows an animated picture's still frame. It is chosen in Settings ›
 Background. The phone shares the same pictures and print effect under
 Appearance › Background.
 When the ground runs behind everything, a start screen's reading column
-carries a soft wash of the sheet's colour that fades out before the edges (under
-Glass the wash is the window coat's own colour; until v7 the ground stepped down to
-half instead, maintainer decision 2026-11-28). Its pane lays it from the sheet's top
+carries a soft wash of the page's colour that fades out before the edges (under
+Glass the wash is the colour the page is tinted with; until v7 the ground stepped down to
+half instead, maintainer decision 2026-11-28). Its pane lays it from the stage's top
 edge, as it lays a thread's veil: laid by the start screen itself, which starts under
-the sheet's top row, it began with a hard line across the sheet there (2026-12-03). Every line of text the start
+the stage's top row, it began with a hard line across the stage there (2026-12-03). Every line of text the start
 screen sets straight on the ground (the question, its hint, the row of controls
 under the composer's box, and the list's section headers) also carries a
-thin glow in the sheet's colour, in either material: under Glass Strong, Ridges'
+thin glow in the page's colour, in either material: under Glass Strong, Ridges'
 full-strength dither ran under "Needs you", and at a 900px window the
 characters ran behind the hint and the tray (maintainer request, 2026-11-29).
 The glow covers, blurs and recolours nothing else. A

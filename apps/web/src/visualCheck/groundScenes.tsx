@@ -303,7 +303,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
     modelPicker: true,
   },
   // Home's tiles under Glass: the ordinary card colour and hairline, flat on
-  // the sheet, over the field of characters, over a photo at the thinnest
+  // the page, over the field of characters, over a photo at the thinnest
   // coat, and with no ground.
   {
     id: "cards-ground-characters-strong",

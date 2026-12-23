@@ -47,7 +47,7 @@ tab.
 Under the tab bar each tool on screen is a flat pane that shares its edges
 with its neighbour and with the stage: no gap, no corner of its own and no
 shadow, one 1px line between two panes
-([DESIGN.md](../../DESIGN.md#depth) owns the material). A pane
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame) owns the material). A pane
 has one bar (32px, or 44px for Browser navigation) for its controls, since
 its tab names it (navigation as words, actions as icons, status as text; when
 they do not fit, each view switch folds into one control naming the current
@@ -394,18 +394,18 @@ its own thread's mode (a Chat thread beside a Code thread has no Environment and
 no bottom panel toggle). A pane at rest reads both panels as hidden, because the
 panels on screen hold the focused thread's tools, and a press there focuses that
 pane and only ever shows, never hides. A start screen has no title, so its
-header is its controls alone, laid over the sheet's top row: a draft's header
+header is its controls alone, laid over the stage's top row: a draft's header
 ends with Environment and holds nothing else, the same button a thread's ends
 with, and any other start screen's holds none (above).
 
-A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
+A row of tool buttons stood at the stage's top-right corner until 2026-12-05,
 one tray of segments for Terminal, Review, Browser and Files with **More tools**
 for the rest, and a window 960px wide or narrower folded it into **More window
 actions**. It named five tools beside a side panel that already listed every
 open one as a tab, so the tools open from the panel's + alone and the header
 holds only the controls above (maintainer decision, 2026-12-05). Nothing stands
 at the corner now, so the pane headers and the side panel's tab bar run to the
-sheet's edge. At 960px and under the side panel is a sheet over an inert window
+window's edge. At 960px and under the side panel is a sheet over an inert window
 that shows one tab at a time, with the same tab bar and +. Escape returns
 focus to the toggle. Environment keeps its own button and uses the thread
 pane for inspection. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,

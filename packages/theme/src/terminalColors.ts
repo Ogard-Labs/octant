@@ -1,5 +1,5 @@
 import { MINIMUM_CONTRAST } from "./contrast";
-import { INCREASED_CONTRAST_TEXT } from "./editorColors";
+import { DEFAULT_DARK_PAINT, INCREASED_CONTRAST_TEXT } from "./editorColors";
 import type { ResolvedTheme } from "./fallback";
 import { DEFAULT_DARK_TOKENS, getDefaultToken } from "./tokens";
 
@@ -59,10 +59,12 @@ export interface TerminalColorProjection {
 const INCREASED_CONTRAST_TEXT_RATIO = 7;
 
 export function resolveTerminalColorProjection(
-  resolved: Pick<ResolvedTheme, "mode" | "tokens">,
+  resolved: Pick<ResolvedTheme, "mode" | "tokens"> & Partial<Pick<ResolvedTheme, "painted">>,
   options: { readonly increasedContrast?: boolean } = {},
 ): TerminalColorProjection {
-  const role = (id: string): string => resolved.tokens[id] ?? getDefaultToken(id, resolved.mode);
+  // The terminal stands on the page, so it takes the colours the page is painted in.
+  const colors = resolved.painted ?? resolved.tokens;
+  const role = (id: string): string => colors[id] ?? getDefaultToken(id, resolved.mode);
   const increased = options.increasedContrast === true;
   // The same ink the stylesheet swaps in for the rest of the window.
   const ink = increased ? INCREASED_CONTRAST_TEXT[resolved.mode].foreground : role("text-primary");
@@ -72,8 +74,10 @@ export function resolveTerminalColorProjection(
   const ground = role("workspace");
   // Resolved roles flip with the mode, but ANSI black must stay dark and
   // white light in either mode, so the pair maps to whichever of ink and
-  // page is which under the resolved mode.
-  const page = role("app-background");
+  // page is which under the resolved mode. The theme's own page colour is the
+  // darker (or lighter) of its two, so it stays apart from the painted ground.
+  const page =
+    resolved.tokens["app-background"] ?? getDefaultToken("app-background", resolved.mode);
   const black = resolved.mode === "dark" ? page : ink;
   const white = resolved.mode === "dark" ? ink : page;
   const red = role("palette-red");
@@ -121,4 +125,5 @@ export function resolveTerminalColorProjection(
 export const DEFAULT_TERMINAL_COLORS: TerminalColorProjection = resolveTerminalColorProjection({
   mode: "dark",
   tokens: DEFAULT_DARK_TOKENS,
+  painted: DEFAULT_DARK_PAINT,
 });

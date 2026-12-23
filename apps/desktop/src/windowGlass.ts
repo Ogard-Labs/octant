@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { WINDOW_GLASS_FILENAME } from "./runtimePaths";
-import type { WindowMaterial } from "./windowPresentation";
+import { OPAQUE_WINDOW_COLOR, type WindowMaterial } from "./windowPresentation";
 
 /**
  * macOS 26's NSGlassEffectView, reached through Octant's own module. Every way
@@ -122,7 +122,7 @@ export function applyWindowMaterial(
       window.setBackgroundMaterial("mica");
       window.setBackgroundColor("#00000000");
     } else {
-      window.setBackgroundColor("#101013");
+      window.setBackgroundColor(OPAQUE_WINDOW_COLOR);
       window.setBackgroundMaterial("none");
     }
     return true;

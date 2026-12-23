@@ -362,26 +362,18 @@ file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
 confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
-continuous reading veil: the sheet colour at 82%, so the
+continuous reading veil: the page's colour at 82%, edge to edge over the whole pane
+with no band behind the text column (maintainer request, 2026-12-07), so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
-whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
-workspaces; user bubbles and the composer retain glass over the application
-ground. The veil is a plate behind the text column, not a wall (v7, maintainer
-decision 2026-11-28): it runs across the column the transcript and the composer
-are laid in and 24px past it on each side (`--octant-reading-plate-pad`), then
-eases out to nothing over 48px (`--octant-reading-plate-feather`), so the ground
-shows at its own strength in the gutters beside a conversation and is only a
-whisper behind its words. The plate starts under that row and is the colour of what it lies on at 94%: the
-sheet's with the window opaque, the window coat's own (the workspace colour) under
-Glass. So it needs no step-down of the
-ground under Glass, which until v7 dimmed the ground to an eighth while a
-thread was on screen. Under the sidebar a ground that runs there keeps at most 6% of its
-strength, in either material. It has no blur. A tool pane (a browser, files, a diff),
-and a thread pane showing a picture or a capture in the thread's place, keep
-the full-width veil, and a split that holds a tool pane keeps the solid pane
+too. Replies remain bare prose, including on translucent
+workspaces; a person's bubble keeps 84% of its fill over the ground, and the composer
+its tint. The veil is the painted page's colour with the window opaque and the colour
+the page is tinted with under Glass, so the ground needs no step-down there while a
+thread is on screen. It has no blur. A split that holds a tool pane keeps the solid pane
 fill under the stage. Reduced transparency and increased contrast keep the
-reading background opaque: the plate's keep is 100% and it covers the whole
-pane there, and the pane's own fill stays under the thread.
+reading background opaque: the veil's keep is 100% and the pane's own fill stays under
+the thread. The rules a ground follows, under the sidebar included, are in
+[Application ground](application-ground.md).
 
 In rendered Markdown, including replies, pull requests, issue descriptions,
 table cells and emphasis, paired line counts such as

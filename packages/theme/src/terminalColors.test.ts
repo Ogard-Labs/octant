@@ -5,17 +5,17 @@ import { resolveEffectiveTokens } from "./fallback";
 import { resolveTerminalColorProjection } from "./terminalColors";
 
 describe("terminal color projection", () => {
-  it("paints the terminal in the resolved mode's own ground, ink, and palette", () => {
+  it("paints the terminal in the page's own ground and ink, with the mode's palette", () => {
     const dark = resolveTerminalColorProjection(
       resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "dark" }, false),
     );
 
     expect(dark.palette).toMatchObject({
-      background: "#121214",
+      background: "#232322",
       foreground: "#e2e2e6",
       cursor: "#e2e2e6",
-      cursorAccent: "#121214",
-      selectionBackground: "#242429",
+      cursorAccent: "#232322",
+      selectionBackground: "#363638",
       red: "#d95778",
       green: "#93cb58",
       yellow: "#d9a441",
@@ -28,7 +28,7 @@ describe("terminal color projection", () => {
       // No bright set is published, so the bright variants reuse the hues and
       // bright black is the muted ink.
       brightRed: "#d95778",
-      brightBlack: "#82828a",
+      brightBlack: "#94949b",
       brightWhite: "#e2e2e6",
     });
   });
@@ -39,7 +39,7 @@ describe("terminal color projection", () => {
     );
 
     expect(light.palette).toMatchObject({
-      background: "#ffffff",
+      background: "#fcfcfb",
       foreground: "#27272a",
       black: "#27272a",
       white: "#f8f8f7",
@@ -86,11 +86,11 @@ describe("terminal color projection", () => {
     const dark = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "dark" }, false);
 
     expect(resolveTerminalColorProjection(light)).toMatchObject({
-      scrollbarThumb: light.tokens["border-strong"],
-      scrollbarThumbHover: light.tokens["divider-strong"],
+      scrollbarThumb: light.painted["border-strong"],
+      scrollbarThumbHover: light.painted["divider-strong"],
     });
     expect(resolveTerminalColorProjection(dark)).toMatchObject({
-      scrollbarThumb: "#43434a",
+      scrollbarThumb: "#57575b",
       scrollbarThumbHover: "#8a8a92",
     });
     expect(

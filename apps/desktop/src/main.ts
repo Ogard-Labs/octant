@@ -430,6 +430,7 @@ import {
 } from "./runtimePaths";
 import {
   INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
+  OPAQUE_WINDOW_COLOR,
   createWindowPresentationController,
   glassSafeAtStart,
   nativeMaterialSupported,
@@ -6119,7 +6120,7 @@ function showRemoteServerPage(
     width: 1280,
     height: 860,
     show: false,
-    backgroundColor: "#141416",
+    backgroundColor: OPAQUE_WINDOW_COLOR,
     title: page.name,
     webPreferences: preferences,
   });

@@ -128,11 +128,13 @@ body,
   width: 280px;
 }
 
-/* The rail's own column, at the width the window gives it. */
+/* The rail's own column, at the width the window gives it and on the
+   sidebar's ground, where the window stands it beside an open sidebar. */
 .visual-check__rail {
   display: flex;
   width: var(--oct-rail-w);
   height: 100%;
+  background: var(--octant-sidebar);
 }
 
 .visual-check__rail > .sidebar-rail {

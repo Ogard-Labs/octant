@@ -9,20 +9,6 @@
   display: contents;
 }
 
-/* Light mode: step the opaque Home page ground to the inset surface token and
-   keep cards on the workspace paper token with a slightly firmer hairline so
-   cards separate crisply off the page ground without adding drop shadows. */
-:root[data-octant-theme-mode="light"] .shell:not(.shell--material-translucent) .home-page,
-:root[data-octant-theme-mode="light"] .home-page:not(.shell-frame *) {
-  background: var(--octant-surface-inset);
-}
-
-:root[data-octant-theme-mode="light"] .home-board {
-  --octant-float-glass: var(--octant-workspace);
-  --octant-float: var(--octant-workspace);
-  --oct-hairline: color-mix(in oklab, var(--octant-border) 72%, var(--octant-border-strong));
-}
-
 /* Pieces follow the tile's own width, never its size's name: a Wide tile on
    a phone is narrower than a Small one on a wide board. */
 .home-tile {
@@ -964,23 +950,6 @@
   min-width: 0;
   min-height: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-}
-
-/* An outline button rests on the in-page card's fill, a step lighter than the
-   page in dark; on the page's card token it stood darker, a hole in the page. */
-.home-page {
-  --octant-outline-rest: var(--octant-card-surface);
-}
-
-/* Inside a tile such a button rests on the tile's own colour behind a border
-   one shade from it in dark, so "Open" and "Push" read as bare text. There it
-   takes the hairline the tile is edged with. Increased contrast already gives
-   the button a stronger border than the hairline, and keeps it. */
-:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
-  .home-page
-  .octant-card
-  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
-  border-color: var(--oct-hairline);
 }
 
 /* A saved board comes to rest on its top or on a row of tiles 16px under the

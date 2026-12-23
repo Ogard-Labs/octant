@@ -21,7 +21,7 @@ import {
 } from "../ui/icons";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { usePluginThemes } from "./pluginThemes";
-import { glassCoat, glassLayers, useIncreasedContrast } from "./ThemeSettingsProvider";
+import { glassCoat, glassGround, useIncreasedContrast } from "./ThemeSettingsProvider";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 
 const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
@@ -73,8 +73,11 @@ export function AppearancePreview(props: {
   const opaqueOnly = increasedContrast || draft.reducedTransparency || prefersOpaque;
   const glass = !opaqueOnly && material === "glass";
   const tint = glassCoat(mode, opacity ?? draft.glassTint).subtle;
-  const layers = glassLayers(mode, tint);
-  const { tokens, surfaces } = resolveEffectiveTokens(
+  const {
+    painted,
+    glass: glassGrounds,
+    surfaces,
+  } = resolveEffectiveTokens(
     {
       ...draft,
       mode,
@@ -88,16 +91,18 @@ export function AppearancePreview(props: {
   const style = {
     colorScheme: mode,
     "--octant-workspace-base": surfaces.base,
-    "--octant-workspace": tokens.workspace,
+    "--octant-workspace": painted.workspace,
+    "--octant-glass-workspace": glassGrounds.workspace,
+    "--octant-sidebar": painted.sidebar,
+    "--preview-glass-sidebar": glassGrounds.sidebar,
     "--octant-decision-surface": surfaces.decision,
     "--oct-composer-tint": surfaces.composer,
     "--workspace-tool-selected": surfaces.selected,
-    "--oct-fg": accessible?.foreground ?? tokens["text-primary"],
-    "--oct-fg-strong": accessible?.foreground ?? tokens["text-strong"],
-    "--oct-muted": accessible?.mutedForeground ?? tokens["text-secondary"],
-    "--oct-accent-fg": tokens["accent-text"],
-    "--preview-ground": layers.ground + "%",
-    "--preview-sheet": layers.sheet + "%",
+    "--oct-fg": accessible?.foreground ?? painted["text-primary"],
+    "--oct-fg-strong": accessible?.foreground ?? painted["text-strong"],
+    "--oct-muted": accessible?.mutedForeground ?? painted["text-secondary"],
+    "--oct-accent-fg": painted["accent-text"],
+    "--preview-ground": glassGround(mode, tint) + "%",
   } as CSSProperties;
   return (
     <div className="settings-appearance-preview" role="group" aria-label="Appearance preview">
@@ -154,7 +159,7 @@ export function AppearancePreview(props: {
         role="group"
         aria-label="Sample workspace"
         data-material={glass ? "glass" : "opaque"}
-        data-octant-depth={increasedContrast ? "flat" : (draft.depth ?? "subtle")}
+        data-octant-depth={increasedContrast ? "flat" : (draft.depth ?? "flat")}
         style={style}
       >
         <div className="project-nav settings-appearance-preview__threads" data-activity-feed>

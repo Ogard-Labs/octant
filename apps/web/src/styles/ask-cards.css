@@ -225,7 +225,7 @@
 :root {
   --oct-ask-field-hint: color-mix(
     in srgb,
-    var(--octant-text-muted) 85%,
+    var(--octant-ask-theme-text-muted, var(--octant-text-muted)) 85%,
     var(--octant-text-secondary)
   );
 }

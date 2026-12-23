@@ -19,6 +19,17 @@ describe("approvalSurfacePalette", () => {
     });
   });
 
+  it("reports the theme's own colours, which the step the page is painted at does not move", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const resolved = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode }, false);
+      const palette = approvalSurfacePalette(resolved);
+      expect(palette?.surface).toBe(resolved.tokens.floating);
+      expect(palette?.control).toBe(resolved.tokens.control);
+      expect(palette?.border).toBe(resolved.tokens.border);
+      expect(palette?.control).not.toBe(resolved.painted.control);
+    }
+  });
+
   it("reports nothing when the theme does not resolve every role it needs", () => {
     expect(
       approvalSurfacePalette({

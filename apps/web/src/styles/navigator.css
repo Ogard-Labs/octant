@@ -227,7 +227,7 @@
   border: 1px solid var(--border);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: var(--octant-outline-rest, var(--background));
+  background: var(--octant-outline-rest, transparent);
 }
 
 .navigator-panel__setup .composer-model-picker__trigger:hover,

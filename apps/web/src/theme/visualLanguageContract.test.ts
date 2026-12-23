@@ -82,16 +82,20 @@ describe("the public-block visual language", () => {
     expect(strays).toEqual([]);
   });
 
-  it("leaves no second inset or concentric corner in the wide window, where one sheet carries the corners", () => {
-    // The sheet's gap to the window's edges is one token and its corners are
-    // the container radius; no inset of its own and no window-radius maths.
-    const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
-    const surface = readFileSync(join(webRoot, "styles/surface.css"), "utf8");
-    for (const sheet of [shell, surface]) {
-      expect(sheet).not.toMatch(
-        /octant-sheet-inset|octant-sheet-corner-outer|octant-window-radius/,
-      );
+  it("keeps no inset, corner, veil or shadow of a frame round the stage in any stylesheet", () => {
+    // The window is two flat grounds and one line. The parts a framed stage was
+    // built from are gone, so nothing can read a gap or a sheet's edge again.
+    const framed =
+      /--octant-(?:panel-gap|sheet-|stage-(?:gap-left|surface|inset|radius)|window-(?:row-top|radius)|bar-keep|rail-ground|depth-sheet|workspace-sheet-veil)/;
+    for (const path of [
+      ...cssFiles(webRoot),
+      ...["tsx", "ts"]
+        .flatMap((suffix) => sourceFiles(webRoot, `.${suffix}`))
+        .filter((each) => !each.includes(".test.")),
+    ]) {
+      expect(readFileSync(path, "utf8"), relative(webRoot, path)).not.toMatch(framed);
     }
+    const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     expect(shell).not.toMatch(/border-radius: 0 var\(--oct-radius-md\) var\(--oct-radius-md\) 0;/);
   });
 
@@ -308,7 +312,7 @@ describe("the public-block visual language", () => {
     expect(leftovers).toEqual([]);
   });
 
-  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, with no fill round the sidebar and one hairline between the rail and the list", () => {
+  it("draws the window as two flat grounds parted by one line from its top to its foot, with nothing framed and one hairline between the rail and the list", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
       .replace(/\s+/g, " ")
       .replace(/inset\( /g, "inset(");
@@ -322,55 +326,69 @@ describe("the public-block visual language", () => {
       expect(start, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
       return source.slice(start, source.indexOf("}", start));
     };
-    const sheet = shell.indexOf("The window's one sheet.");
-    expect(sheet).toBeGreaterThanOrEqual(0);
-    const frame = shell.slice(sheet);
+    const at = shell.indexOf("The window's frame.");
+    expect(at).toBeGreaterThanOrEqual(0);
+    const frame = shell.slice(at);
     const inFrame = (selector: string) => {
       const start = frame.indexOf(`${selector} {`);
       expect(start, `${selector} has a wide rule`).toBeGreaterThanOrEqual(0);
       return frame.slice(start, frame.indexOf("}", start));
     };
-    // The sheet's edges are said once, on the shell: its left edge is the
-    // sidebar's right edge, and the inset stands at the other three. The
-    // outline, the stage and the application ground read them from there.
+    // Both grounds are the shell's own paint, laid once: the sidebar's up to
+    // the stage's left edge and the page's from there, each one flat colour.
+    expect(shell).toMatch(
+      /background: linear-gradient\( to right, var\(--octant-window-surface\) var\(--octant-stage-left, 0px\), var\(--octant-stage-ground\) 0 \); border: 0; border-radius: 0; box-shadow: none;/,
+    );
+    const tones = /\} \.shell \{ (--octant-ground-opaque[^}]*)\}/.exec(shell)?.[1] ?? "";
+    expect(tones).toContain("--octant-ground-opaque: var(--octant-sidebar);");
+    expect(tones).toContain("--octant-window-surface: var(--octant-ground-opaque);");
+    expect(tones).toContain("--octant-panel-opaque: var(--octant-workspace-base);");
+    expect(tones).toContain("--octant-stage-ground: var(--octant-panel-opaque);");
+    // The stage's edges are said once, on the shell. The line, the panes and
+    // the application ground read them from there: its left edge is the
+    // sidebar's right edge with no gap, its right the window's, and its row
+    // starts 2px down, on the line of the window's own controls.
     const edges =
-      /\.shell\.shell-frame \{ (--octant-sheet-edge-ink: 9%;[^}]*)\}/.exec(shell)?.[1] ?? "";
-    expect(edges).toContain("--octant-panel-gap: var(--oct-space-1);");
-    expect(edges).toContain("--octant-panel-gap-top: var(--oct-sheet-top);");
-    expect(edges).toContain("--octant-sheet-right: var(--octant-panel-gap);");
+      /\.shell\.shell-frame \{ (?:\/\*[^}]*?\*\/ )?(--octant-stage-top: [^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(edges).toContain("--octant-stage-top: var(--oct-sheet-top);");
+    expect(edges).toContain("--octant-stage-right: 0px;");
     expect(edges).toMatch(
-      /--octant-sheet-left: calc\( var\(--octant-rail-offset, 0px\) \+ var\(--octant-rendered-sidebar-width\) \+ var\(--octant-stage-gap-left\) \);/,
+      /--octant-stage-left: calc\( var\(--octant-rail-offset, 0px\) \+ var\(--octant-rendered-sidebar-width\) \);/,
     );
-    expect(edges).toContain("--octant-stage-gap-left: 0px;");
-    // Hidden with no rail, nothing stands before the sheet, so it keeps the
-    // inset from the window's left edge too.
-    expect(inFrame(".shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail)")).toContain(
-      "--octant-stage-gap-left: var(--octant-panel-gap);",
+    expect(readFileSync(join(webRoot, "styles/octant.css"), "utf8")).toMatch(
+      /--oct-sheet-top: 2px;/,
     );
-    // The outline is one hairline all the way round at the container radius. It
-    // uses the sheet's depth without painting over the workspace.
-    const outline = inFrame(".shell-frame::after");
-    expect(outline).toMatch(/top:\s*var\(--octant-panel-gap-top\)/);
-    expect(outline).toMatch(/right:\s*var\(--octant-sheet-right\)/);
-    expect(outline).toMatch(/bottom:\s*var\(--octant-panel-gap\)/);
-    expect(outline).toMatch(/left:\s*var\(--octant-sheet-left\)/);
-    expect(outline).toMatch(/border:\s*1px solid var\(--octant-pane-line\)/);
-    expect(outline).toMatch(/border-radius:\s*var\(--oct-radius-md\)/);
-    expect(outline).toContain("box-shadow: var(--octant-depth-sheet);");
-    expect(outline).not.toMatch(/background/);
-    // The stage stands on the outline's own box and clips to its inside at all
-    // four corners, in both sidebar states, and no corner changes with the
-    // sidebar, and nothing masks it.
+    // Only Navigator's pane moves an edge, and no state moves the row.
+    expect(shell.match(/--octant-stage-top:/g)).toHaveLength(1);
+    expect(shell.match(/--octant-stage-left:/g)).toHaveLength(1);
+    expect(shell.match(/--octant-stage-right:/g)).toHaveLength(2);
+    // One line colour is said for the window and for Settings, which stands over
+    // it with the same two grounds, so the two frames never part by a shade.
+    expect(shell).toMatch(
+      /\.shell\.shell-frame, \.octant-page \{ --octant-stage-edge-ink: 9%; --octant-pane-line: color-mix\(/,
+    );
+    // The line between them runs the window's height and is the only thing the
+    // frame draws: no side but its left, no corner, no shadow, no fill.
+    const line = inFrame(".shell-frame::after");
+    expect(line).toMatch(/top:\s*0;/);
+    expect(line).toMatch(/bottom:\s*0;/);
+    expect(line).toMatch(/left:\s*var\(--octant-stage-left\);/);
+    expect(line).toMatch(/border-left:\s*1px solid var\(--octant-pane-line\);/);
+    expect(line).not.toMatch(
+      /[^-]right:|border(?:-top|-right|-bottom)?:|border-radius|box-shadow|background|inset/,
+    );
+    // The stage meets the window's edges. Its one inset is the 2px over its top
+    // row, which it cuts at without cutting the dock's line that runs over it.
     const stage = inFrame(".shell-frame > .workspace-layer");
-    expect(stage).toMatch(
-      /margin:\s*var\(--octant-panel-gap-top\) var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-stage-gap-left\);/,
-    );
-    expect(stage).toMatch(/clip-path:\s*inset\(1px round calc\(var\(--oct-radius-md\) - 1px\)\)/);
-    expect(stage).not.toMatch(/mask/);
-    expect(shell).not.toMatch(
-      /octant-stage-(?:top|radius|clip-left|corner-left)|octant-panel-left/,
-    );
-    // The thread's pane follows its grid column, starts at the sheet's top and
+    expect(stage).toMatch(/margin-top:\s*var\(--octant-stage-top\);/);
+    expect(stage).not.toMatch(/(?<!clip-)margin(?:-right|-bottom|-left)?:|padding/);
+    expect(stage).toContain("overflow: clip;");
+    expect(stage).toContain("overflow-clip-margin: var(--octant-stage-top);");
+    expect(stage).toContain("isolation: isolate;");
+    expect(stage).not.toMatch(/mask|clip-path|border|box-shadow|background/);
+    // The thread's pane follows its grid column, starts at the stage's top and
     // stops where the bottom panel starts; every pane draws the shared fill,
     // never a literal colour.
     const thread = panel(".shell-frame > .workspace-layer::before");
@@ -382,44 +400,43 @@ describe("the public-block visual language", () => {
     );
     const overview = ".shell-frame .right-utility-dock:not(:has(.dock-tiles))";
     expect(panel(`${overview}::before`)).toMatch(/inset:\s*0/);
-    // A pane has no corner, shadow or gap of its own.
+    // Nothing in the frame has a corner, a shadow, a gap or the depth a card
+    // may wear.
     const panes = frame.slice(0, frame.indexOf("The window's clusters float"));
-    expect(panes.replace(outline, "")).not.toMatch(/box-shadow/);
+    expect(panes).not.toMatch(/box-shadow|border-radius|octant-depth/);
     expect(panes).not.toMatch(/row-gap|sheet-inset/);
-    // A divider stands between two panes of the sheet, on the left edge of the
-    // second or the top edge of the lower one, over its content. Where a pane
-    // meets the sheet's own edge the outline is the line, so none is drawn
-    // beside the sidebar. The side panel draws its own leading line, tiled or
-    // not, from the sheet's top edge to its bottom: drawn by its tiles alone,
-    // the line started under the tab bar.
+    // A divider stands between two panes of the stage, on the left edge of the
+    // second or the top edge of the lower one, over its content. The side panel
+    // draws its own leading line, tiled or not, from the window's top edge to
+    // its foot: drawn by its tiles alone, the line started under the tab bar.
     const dockLine = panel(".shell-frame .right-utility-dock::after");
-    expect(dockLine).toMatch(/inset:\s*0/);
+    expect(dockLine).toMatch(/inset:\s*calc\(-1 \* var\(--octant-stage-top\)\) 0 0;/);
     expect(dockLine).toMatch(/border-left:\s*1px solid var\(--octant-pane-line\)/);
     expect(dockLine).not.toMatch(/border-(top|right|bottom)/);
     const bottomRule = panel(".shell-frame .bottom-utility-panel::after");
     expect(bottomRule).toMatch(/border-top:\s*1px solid var\(--octant-pane-line\)/);
     expect(bottomRule).not.toMatch(/border-(left|right|bottom)/);
     expect(shell).not.toContain(".shell-frame > .workspace-layer::after");
-    // The line is a share of the ink mixed into the sheet's opaque colour, so it
+    // The line is a share of the ink mixed into the page's opaque colour, so it
     // shows on a near-black preset and on a glass tint alike: 9% in dark and 14%
-    // in light, where the sheet is near white and needs the firmer edge; the
+    // in light, where both grounds are near white and need the firmer line; the
     // strong border under increased contrast.
     expect(shell).toMatch(
-      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-strong\) calc\( var\(--octant-pane-line-ink, var\(--octant-sheet-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
+      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-strong\) calc\( var\(--octant-pane-line-ink, var\(--octant-stage-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
     );
-    expect(panel('html[data-octant-theme-mode="light"] .shell.shell-frame')).toMatch(
-      /--octant-sheet-edge-ink:\s*14%/,
-    );
-    expect(panel('html[data-octant-increased-contrast="true"] .shell.shell-frame')).toMatch(
-      /--octant-pane-line:\s*var\(--octant-border-strong\)/,
-    );
-    // A header's rule inside a tile is the same line as the sheet's: the tile
+    expect(
+      panel('html[data-octant-theme-mode="light"] :is(.shell.shell-frame, .octant-page)'),
+    ).toMatch(/--octant-stage-edge-ink:\s*14%/);
+    expect(
+      panel('html[data-octant-increased-contrast="true"] :is(.shell.shell-frame, .octant-page)'),
+    ).toMatch(/--octant-pane-line:\s*var\(--octant-border-strong\)/);
+    // A header's rule inside a tile is the same line as the frame's: the tile
     // bar, its control row and the Browser's address row take the pane line, not
     // the softer border, so no two rules in the dock read at different strengths.
     const dockStyles = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
     expect(dockStyles).not.toMatch(/inset 0 -1px 0 var\(--octant-border-soft\)/);
-    // The panel's tab bar is the sheet's top row, so no pane starts on the
-    // sheet's outline: every pane draws its own top line under the bar.
+    // The panel's tab bar is the stage's top row: every pane draws its own top
+    // line under the bar.
     expect(dockStyles).not.toContain("data-dock-tile-edge");
     // Inside the row, as the tile bar's, so the address row is the header's
     // height and its rule stands on the tile bar's line beside it.
@@ -450,59 +467,53 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .right-utility-dock__resize")).toMatch(/margin-left:\s*-4px/);
   });
 
-  it("leaves no sheet under a hidden sidebar: the window's row, the rail and the page are one surface parted by the rail's divider", () => {
+  it("leaves the page alone under a hidden sidebar: the window's row, the rail and the page are one surface parted by the rail's divider", () => {
     const flat = (file: string) =>
       readFileSync(join(webRoot, file), "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/\s+/g, " ");
     const shell = flat("styles/shell.css");
     const surface = flat("styles/surface.css");
-    const frame = shell.slice(shell.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    const frame = shell.slice(shell.indexOf("--octant-stage-edge-ink: 9%;"));
     const body = (source: string, selector: string) => {
       const at = source.indexOf(`${selector} {`);
       expect(at, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
       return source.slice(at, source.indexOf("}", at));
     };
-    // The page runs flush to the top edge with no 34px top bar slab.
-    const hidden = body(frame, ".shell.shell--sidebar-collapsed.shell-frame");
-    expect(hidden).toContain("--octant-panel-gap-top: 0px;");
-    expect(hidden).toContain("--octant-panel-gap: 0px;");
-    // The opaque window takes the pane's colour, over every rule that makes it
-    // opaque (including sidebar-only transparency, since no sidebar is shown).
-    const opaque = body(
+    // The sidebar's ground takes the page's own, whatever the page is there:
+    // the opaque colour or the glass one. The second selector outranks the rule
+    // that makes the window opaque, and the first comes after every glass level
+    // and the system's reduced transparency at the same rank.
+    const hidden = body(
       frame,
-      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--sidebar-collapsed.shell-frame',
+      '.shell.shell--sidebar-collapsed.shell-frame, html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--sidebar-collapsed.shell-frame',
     );
-    expect(opaque).toContain("--octant-window-surface: var(--octant-panel-opaque);");
-    expect(opaque).toContain("--octant-rail-ground: var(--octant-panel-opaque);");
-    expect(frame).toContain(
-      "html .shell.shell--sidebar-collapsed.shell-frame:not(.shell--material-translucent),",
-    );
-    expect(shell).toMatch(
-      /@media \(min-width: 681px\) and \(prefers-reduced-transparency: reduce\) \{ html \.shell\.shell--sidebar-collapsed\.shell-frame \{ --octant-window-surface: var\(--octant-panel-opaque\);/,
+    expect(hidden).toContain("--octant-window-surface: var(--octant-stage-ground);");
+    expect(shell.lastIndexOf("--octant-window-surface: var(--octant-ground-opaque);")).toBeLessThan(
+      shell.indexOf("--octant-window-surface: var(--octant-stage-ground);"),
     );
     expect(shell).not.toMatch(/--octant-ground-opaque: var\(--octant-panel-opaque\)/);
-    // Navigator's own sheet keeps only its leading line.
-    const navigator = body(frame, ".shell-frame.shell--sidebar-collapsed > .navigator-side-panel");
-    expect(navigator).toContain("border-width: 0 0 0 1px;");
-    expect(navigator).toContain("border-radius: 0;");
-    // Under Glass the page lays no coat over the window's own.
-    expect(
-      body(frame, ".shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame"),
-    ).toContain("--octant-panel-surface: transparent;");
-    // No outline and no round corners, on the stage or on a picture behind it.
+    // The row keeps its place: no rule of the hidden sidebar's moves the stage.
+    expect(hidden).not.toMatch(/--octant-(?:stage|panel)-[a-z]+:/);
+    // Navigator's pane is the same pane with one leading line either way.
+    expect(shell).not.toContain(".shell--sidebar-collapsed > .navigator-side-panel");
+    // No line where the sidebar stood, and nothing round a picture behind it.
     expect(body(frame, ".shell-frame.shell--sidebar-collapsed::after")).toContain("content: none;");
-    expect(body(frame, ".shell-frame.shell--sidebar-collapsed > .workspace-layer")).toContain(
-      "clip-path: none;",
+    const picture = body(
+      surface,
+      '.shell--sidebar-collapsed.shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"])',
     );
+    expect(picture).toContain("left: 0;");
+    expect(picture).not.toMatch(/radius|top:|right:|bottom:/);
+    // The rail stands on the page there, so a picture behind everything steps
+    // back behind it to the share it keeps under a list.
     expect(
-      body(
-        surface,
-        '.shell--sidebar-collapsed.shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"])',
-      ),
-    ).toContain("border-radius: 0;");
+      body(surface, '.shell--sidebar-rail.shell-frame > .app-backdrop[data-placement="shell"] > *'),
+    ).toMatch(
+      /linear-gradient\( to right, color-mix\(in srgb, currentColor calc\(100% - var\(--octant-sidebar-keep\)\), transparent\) var\(--oct-rail-w\), currentColor calc\(var\(--oct-rail-w\) \+ var\(--oct-space-6\)\) \)/,
+    );
     // A picture that runs under an open sidebar keeps to the page while it is
-    // hidden: under the rail it drew a wash with the sheet's corners cut out.
+    // hidden: under the rail it drew a wash with the stage's box cut out.
     expect(surface).toContain(
       ".shell--app-backdrop-sidebar.shell-frame:not( .shell--material-translucent, .shell--sidebar-collapsed )",
     );
@@ -564,12 +575,17 @@ describe("the public-block visual language", () => {
     expect(
       rule(read("styles/project-threads.css"), ".projects-workspace--detail-only"),
     ).not.toContain("clip-path");
-    // Navigator's panel is a second sheet beside the first, on its edges.
-    expect(rule(shell, ".shell-frame > .navigator-side-panel")).toMatch(
-      /margin: var\(--octant-panel-gap-top, 0px\) var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) 0;/,
+    // Navigator is a pane beside the stage: its row on the stage's, one leading
+    // line that runs the window's height, and no gap, corner or other side.
+    const navigatorPane = rule(shell, ".shell-frame > .navigator-side-panel");
+    expect(navigatorPane).toContain("padding-top: var(--octant-stage-top, 0px);");
+    expect(navigatorPane).toContain(
+      "border-left: 1px solid var(--octant-pane-line, var(--oct-border));",
     );
+    expect(navigatorPane).toContain("background: var(--octant-pane-fill);");
+    expect(navigatorPane).not.toMatch(/margin|border:|border-radius|box-shadow/);
     expect(rule(shell, ".shell--navigator-open.shell-frame")).toContain(
-      "--octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));",
+      "--octant-stage-right: var(--octant-navigator-width);",
     );
     // Its head is a header of that row at every interface size: the name and the
     // model are one line, where two lines made it 42px at size 16, and the model
@@ -587,8 +603,8 @@ describe("the public-block visual language", () => {
     expect(rule(navigator, ".navigator-side-panel .navigator-panel__detail")).toContain(
       "text-overflow: ellipsis;",
     );
-    // Headers that are not on the sheet keep the toolbar's 44px, and no sheet
-    // reads the one height that once meant all of these.
+    // Headers that are not on the stage keep the toolbar's 44px, and no
+    // stylesheet reads the one height that once meant all of these.
     for (const file of ["styles/settings.css", "styles/canvas-design-studio.css"]) {
       expect(read(file), file).toContain("height: var(--oct-toolbar-h);");
       expect(read(file), file).not.toContain("--oct-pane-header-h");
@@ -2330,7 +2346,7 @@ describe("the public-block visual language", () => {
       expect(wide).toMatch(/:active::before \{\s*background: var\(--oct-meta\)/);
     });
 
-    it("gives every pane bar the sheet's header height and no tint of its own, alone or tiled", () => {
+    it("gives every pane bar the stage's header height and no tint of its own, alone or tiled", () => {
       expect(body(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
       expect(body(".dock-tile__bar")).toMatch(/background:\s*transparent/);
       expect(dock).not.toContain("dock-tile__row");
@@ -2453,7 +2469,7 @@ describe("the public-block visual language", () => {
 
   it("places a draft's Environment button against its pane, so a start screen's ground does not move it a row lower", () => {
     // The stage lifts every child with `position: relative` and starts under
-    // the sheet's top row. Placed against it, the button stood at y 42 on a
+    // the stage's top row. Placed against it, the button stood at y 42 on a
     // ground and at y 10 without one; placed against the pane it has one place.
     const read = (file: string) =>
       readFileSync(join(webRoot, file), "utf8")
@@ -2468,7 +2484,7 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(
       /\.draft-environment__button\[data-inline="true"\] \{[^}]*position: absolute;[^}]*top: var\(--oct-space-2\);[^}]*right: var\(--oct-space-2\);/,
     );
-    // On the sheet, in the clear top row of a pane with no header: the line
+    // On the stage, in the clear top row of a pane with no header: the line
     // and edge a header's last control takes.
     expect(css).toMatch(
       /\.shell-frame \.workspace-pane:not\(:has\(> \.workspace-pane__header\)\) > \.draft-environment__button\[data-inline="true"\] \{ top: calc\(\(var\(--oct-pane-header-h\) - var\(--oct-rail-button-h\)\) \/ 2\); \}/,
@@ -2585,6 +2601,35 @@ describe("shared recipes against the global stylesheets", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("draws flat until the person chooses a depth, and gives the choice to cards, floats and the open thread alone", () => {
+    const runtime = readFileSync(join(webRoot, "styles.css"), "utf8").replace(/\s+/g, " ");
+    // With no theme applied yet the root carries no depth, and that is flat.
+    expect(runtime).toContain(
+      ':root:not([data-octant-depth]), [data-octant-depth="flat"] { --octant-depth-sheen: none; --octant-depth-shadow: none; }',
+    );
+    expect(runtime).toMatch(/\[data-octant-depth="raised"\] \{ --octant-depth-rim:/);
+    // A rule that wears the depth is a card's, a float's or the open thread's.
+    // The window's frame, its panes and its controls are flat at every depth.
+    const wearers = cssFiles(webRoot).flatMap((path) =>
+      [
+        ...readFileSync(path, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+      ]
+        .filter((rule) => /var\(--octant-depth-(?:sheen|shadow)/.test(rule[2] ?? ""))
+        .map((rule) => `${relative(webRoot, path)} ${(rule[1] ?? "").split(",")[0]?.trim()}`),
+    );
+    expect(wearers.toSorted()).toEqual([
+      "styles/board.css .code-board .board-card",
+      "styles/board.css .code-board .board-card:hover",
+      "styles/components.css .octant-card",
+      "styles/components.css .octant-dialog__popup",
+      'styles/shell.css .sidebar-navigation__thread[aria-current="page"]',
+      'styles/sidebar-row-layout.css .sidebar-row-layout-preview__row[data-active="true"]',
+      "styles/surface.css .home-overview > .home-tile .home-tile__slots",
+    ]);
   });
 
   it("draws every in-page card with shared depth, edge and corner settings", () => {

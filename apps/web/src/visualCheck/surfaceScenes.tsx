@@ -1029,7 +1029,7 @@ const GALLERY_PLACEMENTS: HomeBoardPlacements = [
 /**
  * Home's board holding the gallery's widgets: CI failures with its rows, and
  * the others answered or saying in one sentence why they cannot read here.
- * The ground scenes draw it too, to show a tile flat on the sheet with its
+ * The ground scenes draw it too, to show a tile flat on the page with its
  * hairline over each ground.
  */
 export function HomeGalleryBoard() {

@@ -173,7 +173,7 @@ tool (its Computer card), under
 
 The desktop opens conversations from one persistent sidebar. Its
 [header](workspace-presentation.md#sidebar) contains **New thread** and
-**Search threads**. The rail, sheet, pane headers and optional right dock
+**Search threads**. The rail, stage, pane headers and optional right dock
 keep their places. The server retains the thread kinds and their layouts
 ([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
 row activates its original route and permissions.
@@ -1901,7 +1901,7 @@ Thread titles appear once in the title row, and the row shows the thread's
 current title: a pane stores the title the thread had when it opened, so the
 shell reads the title from the navigation rows instead, and a rename made in
 any window reaches every open pane. A thread pane's title row is its
-drag handle. Its text starts 20px after the sheet's left edge, or 20px after the room the
+drag handle. Its text starts 20px after the stage's left edge, or 20px after the room the
 window's controls take on that row while the sidebar is hidden (see
 [Window frame](../../DESIGN.md#window-frame)), the thread column's own inset, and does not move when a
 thread opens or the dock opens: a breadcrumb (the Project in meta text, a slash, and the
@@ -2482,7 +2482,7 @@ specifies each widget's rows, wording and reads.
 - **New thread** holds the question, composer, a row of suggestions
   and a foot line ("2 threads need you · 3 working · Home"). No list, card,
   tile or activity panel stands on it. The column starts a fixed distance below
-  the sheet's top, so nothing under it can move it, and while the composer loads
+  the stage's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
 - **New thread** from the sidebar, Mod+N, menu bar, search or palette

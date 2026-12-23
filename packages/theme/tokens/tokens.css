@@ -38,30 +38,30 @@
   --oct-selection: var(--octant-selection);
   --oct-surface: var(--octant-card);
   --oct-surface-warm: var(--octant-control);
-  --octant-app-background: #0e0e0f;
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  --octant-chrome: #0e0e0f;
-  --octant-control: #222226;
-  --octant-control-hover: #2b2b30;
-  --octant-control-pressed: #333338;
+  --octant-app-background: #232322;
+  --octant-card: var(--octant-card-surface);
+  --octant-chrome: #232322;
+  --octant-control: #343435;
+  --octant-control-hover: #3e3e40;
+  --octant-control-pressed: #464648;
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 96%, #ffffff);
   --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--octant-text-strong));
   --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--octant-text-strong));
   --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
   --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
-  --octant-floating: #1b1b1e;
-  --octant-selection: #242429;
-  --octant-sidebar: #0b0b0c;
-  --octant-sidebar-opaque: #0b0b0c;
-  --octant-surface: #121214;
-  --octant-surface-canvas: #121214;
-  --octant-surface-hover: #2b2b30;
-  --octant-surface-inset: #080809;
-  --octant-surface-muted: #222226;
-  --octant-surface-raised: #1b1b1e;
-  --octant-surface-selected: #242429;
+  --octant-floating: #2d2d2d;
+  --octant-selection: #363638;
+  --octant-sidebar: #1b1b19;
+  --octant-sidebar-opaque: #1b1b19;
+  --octant-surface: #232322;
+  --octant-surface-canvas: #232322;
+  --octant-surface-hover: #3e3e40;
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 86%, #000000);
+  --octant-surface-muted: #343435;
+  --octant-surface-raised: #2d2d2d;
+  --octant-surface-selected: #363638;
   --octant-well: rgb(0 0 0 / 34%);
-  --octant-workspace: #121214;
+  --octant-workspace: #232322;
   /* ── Ink: text and icon colours ── */
   --oct-fg: var(--octant-text-primary);
   --oct-fg-2: var(--octant-text-secondary);
@@ -69,7 +69,7 @@
   --oct-muted: var(--octant-text-secondary);
   --octant-primary-foreground: #ffffff;
   --octant-text-faint: #5c5c64;
-  --octant-text-muted: #82828a;
+  --octant-text-muted: #94949b;
   --octant-text-muted-high-contrast: #c2c2c7;
   --octant-text-primary: #e2e2e6;
   --octant-text-primary-high-contrast: #ffffff;
@@ -89,10 +89,10 @@
     var(--octant-text-strong) calc(13% * var(--oct-contrast-scale, 1)),
     transparent
   );
-  --octant-border: #28282d;
+  --octant-border: #3b3b3d;
   --octant-border-soft: color-mix(in srgb, var(--octant-border) 60%, var(--octant-workspace));
-  --octant-border-strong: #43434a;
-  --octant-border-subtle: #28282d;
+  --octant-border-strong: #57575b;
+  --octant-border-subtle: #3b3b3d;
   --octant-divider-strong: #8a8a92;
   /* ── Accent: the action colour and its states ── */
   --oct-accent: var(--octant-accent);
@@ -330,6 +330,8 @@
   --octant-glass-border: rgb(255 255 255 / 13%);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 18%);
   --octant-glass-saturate: 150%;
+  --octant-glass-sidebar: #0b0b0c;
+  --octant-glass-workspace: #121214;
   --octant-scrim: #000000;
   /* ── Motion: durations and easings ── */
   --oct-dur-fast: 0.1s;
@@ -381,31 +383,31 @@
   --oct-line-chrome: round(calc(1.23 * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
   --oct-type-row-label: var(--oct-text-detail);
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
   --octant-workspace-base: #232322;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --octant-app-background: #f8f8f7;
-  --octant-card: var(--octant-workspace);
-  --octant-chrome: #f8f8f7;
-  --octant-control: #f0f0ef;
-  --octant-control-hover: #e4e4e3;
-  --octant-control-pressed: #d6d6d5;
+  --octant-app-background: #fcfcfb;
+  --octant-chrome: #fcfcfb;
+  --octant-control: #ededeb;
+  --octant-control-hover: #e1e1df;
+  --octant-control-pressed: #d3d3d1;
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
-  --octant-floating: #fcfcfb;
-  --octant-selection: #ebebea;
-  --octant-sidebar: #f8f8f7;
-  --octant-sidebar-opaque: #f8f8f7;
-  --octant-surface: #ffffff;
-  --octant-surface-canvas: #ffffff;
-  --octant-surface-hover: #e4e4e3;
-  --octant-surface-inset: #f2f2f1;
-  --octant-surface-muted: #f0f0ef;
-  --octant-surface-raised: #fcfcfb;
-  --octant-surface-selected: #ebebea;
+  --octant-floating: #f9f9f7;
+  --octant-selection: #e8e8e6;
+  --octant-sidebar: #efefec;
+  --octant-sidebar-opaque: #efefec;
+  --octant-surface: #fcfcfb;
+  --octant-surface-canvas: #fcfcfb;
+  --octant-surface-hover: #e1e1df;
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 97%, #000000);
+  --octant-surface-muted: #ededeb;
+  --octant-surface-raised: #f9f9f7;
+  --octant-surface-selected: #e8e8e6;
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
-  --octant-workspace: #ffffff;
+  --octant-workspace: #fcfcfb;
   --octant-text-faint: #9e9ea7;
   --octant-text-muted: #6b6b74;
   --octant-text-muted-high-contrast: #565656;
@@ -414,9 +416,9 @@
   --octant-text-secondary: #52525b;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-strong: #0d0d0f;
-  --octant-border: #e0e0de;
-  --octant-border-strong: #bdbdbb;
-  --octant-border-subtle: #e0e0de;
+  --octant-border: #ddddda;
+  --octant-border-strong: #babab7;
+  --octant-border-subtle: #ddddda;
   --octant-divider-strong: #6f6f6d;
   --oct-accent-active: color-mix(in oklab, var(--oct-accent), black 18%);
   --oct-accent-hover: color-mix(in oklab, var(--oct-accent), black 10%);
@@ -470,32 +472,34 @@
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
-  --octant-workspace-base: #f7f7f6;
+  --octant-glass-sidebar: #f2f2f0;
+  --octant-glass-workspace: #ffffff;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97%, #000000);
+  --octant-workspace-base: #fcfcfb;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --octant-app-background: #f8f8f7;
-    --octant-card: var(--octant-workspace);
-    --octant-chrome: #f8f8f7;
-    --octant-control: #f0f0ef;
-    --octant-control-hover: #e4e4e3;
-    --octant-control-pressed: #d6d6d5;
+    --octant-app-background: #fcfcfb;
+    --octant-chrome: #fcfcfb;
+    --octant-control: #ededeb;
+    --octant-control-hover: #e1e1df;
+    --octant-control-pressed: #d3d3d1;
     --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
-    --octant-floating: #fcfcfb;
-    --octant-selection: #ebebea;
-    --octant-sidebar: #f8f8f7;
-    --octant-sidebar-opaque: #f8f8f7;
-    --octant-surface: #ffffff;
-    --octant-surface-canvas: #ffffff;
-    --octant-surface-hover: #e4e4e3;
-    --octant-surface-inset: #f2f2f1;
-    --octant-surface-muted: #f0f0ef;
-    --octant-surface-raised: #fcfcfb;
-    --octant-surface-selected: #ebebea;
+    --octant-floating: #f9f9f7;
+    --octant-selection: #e8e8e6;
+    --octant-sidebar: #efefec;
+    --octant-sidebar-opaque: #efefec;
+    --octant-surface: #fcfcfb;
+    --octant-surface-canvas: #fcfcfb;
+    --octant-surface-hover: #e1e1df;
+    --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 97%, #000000);
+    --octant-surface-muted: #ededeb;
+    --octant-surface-raised: #f9f9f7;
+    --octant-surface-selected: #e8e8e6;
     --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
-    --octant-workspace: #ffffff;
+    --octant-workspace: #fcfcfb;
     --octant-text-faint: #9e9ea7;
     --octant-text-muted: #6b6b74;
     --octant-text-muted-high-contrast: #565656;
@@ -504,9 +508,9 @@
     --octant-text-secondary: #52525b;
     --octant-text-secondary-high-contrast: #3a3a3a;
     --octant-text-strong: #0d0d0f;
-    --octant-border: #e0e0de;
-    --octant-border-strong: #bdbdbb;
-    --octant-border-subtle: #e0e0de;
+    --octant-border: #ddddda;
+    --octant-border-strong: #babab7;
+    --octant-border-subtle: #ddddda;
     --octant-divider-strong: #6f6f6d;
     --oct-accent-active: color-mix(in oklab, var(--oct-accent), black 18%);
     --oct-accent-hover: color-mix(in oklab, var(--oct-accent), black 10%);
@@ -560,6 +564,9 @@
     --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
     --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
     --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
-    --octant-workspace-base: #f7f7f6;
+    --octant-glass-sidebar: #f2f2f0;
+    --octant-glass-workspace: #ffffff;
+    --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97%, #000000);
+    --octant-workspace-base: #fcfcfb;
   }
 }

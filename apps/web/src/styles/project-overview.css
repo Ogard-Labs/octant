@@ -33,28 +33,6 @@
   gap: 0;
 }
 
-/* In dark a card here is the in-page card's fill, a step lighter than the
-   page, and an outline button rests on it, as on To-dos: the card token is
-   mixed from the darker window colour and stood below the page, a hole in
-   it. Light keeps its fill. */
-:root[data-octant-theme-mode="dark"] .project-overview[data-project-type] {
-  --project-overview-card-fill: var(--octant-card-surface);
-  --octant-outline-rest: var(--octant-card-surface);
-}
-
-/* Inside one of those cards an outline button rests on the card's own colour
-   behind a border one shade from it (#28282d on #282827), so Repository's
-   Add folder read as bare text. There it takes the hairline every card on
-   the page is edged with, and so does the danger button, which shares the
-   outline's ground and edge. Increased contrast already gives the button a
-   stronger border than the hairline, and keeps it. */
-:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
-  .project-overview[data-project-type]
-  :is(.project-overview__context, .octant-card)
-  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
-  border-color: var(--oct-hairline);
-}
-
 /* The wrappers the components still render add no box: their children are the
    grid's items. */
 .project-overview[data-project-type]

@@ -229,7 +229,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   height: 40px;
   align-self: start;
   color: var(--oct-fg);
-  background: var(--oct-surface-warm);
+  background: var(--octant-workspace);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
 }

@@ -265,15 +265,18 @@ describe("native feel", () => {
       if (token !== undefined) return px(declared(octant, token));
       return Number(/^(\d+)px$/.exec(value)?.[1]);
     };
-    const inset = declared(shell, "--octant-panel-gap-top");
+    const inset = declared(shell, "--octant-stage-top");
     const header = declared(octant, "--oct-pane-header-h");
     expect(px(inset)).toBe(2);
     expect(px(header)).toBe(42);
     const tab = px(declared(octant, "--oct-workspace-tab-h"));
     expect(tab).toBe(32);
     expect((px(header) - tab) / 2).toBe(5);
-    // The sheet's right and bottom edges keep the 4px step.
-    expect(px(declared(shell, "--octant-panel-gap"))).toBe(4);
+    // It is the only inset: the stage runs to the window's right edge and foot.
+    const stage = /\.shell-frame > \.workspace-layer \{([^}]*margin[^}]*)\}/.exec(shell)?.[1] ?? "";
+    expect(stage.match(/(?<![a-z-])(?:margin|padding|inset|right|bottom)[a-z-]*: [^;]+;/g)).toEqual(
+      ["margin-top: var(--octant-stage-top);"],
+    );
     // The row's height is written as the sum of the other two, so neither can
     // move without it: the rail and the list would stop lining up with the
     // thread and the dock, and the drag layer with both.
@@ -284,7 +287,7 @@ describe("native feel", () => {
     expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
     expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(44);
     expect(px(inset) + px(header) / 2).toBe(23);
-    // Headers that are not on the sheet keep their own 44px.
+    // Headers that are not on the stage keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
     // The design system names the same two heights in both of its tables: its
     // Heights table had kept 36 and 40 after the tokens moved to 32 and 34.

@@ -11,13 +11,13 @@ in [Workspace](workspace.md); tool lifecycles live in
 
 ## Shell grid and thread header
 
-The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
-which stand on the ground itself, then one sheet that holds the central workspace
+The shell is a CSS grid on two flat grounds: the icon rail and the sidebar on the
+sidebar's, then the stage on the page's, which holds the central workspace
 (thread, board, reader, Project overview, or Navigator) and the optional right dock.
 A horizontal bottom panel is an optional sibling below
-the central workspace, on the same sheet. The central pane remains the thread, board, Project
+the central workspace, on the same stage. The central pane remains the thread, board, Project
 overview, or Project-level list. Nothing runs across the top of the window: each
-column's header is the sheet's top row, 42px high
+column's header is the stage's top row, 42px high
 ([Window frame](../../DESIGN.md#window-frame)). An unsplit conversation's header
 holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
@@ -25,7 +25,7 @@ their own pane headers and lifecycle controls.
 
 Thread and tile headers, the side panel strip, the Environment title and the
 bottom toolbar share the 42px pane height. Browser has a
-44px navigation row. Column dividers run from the sheet's top edge. A
+44px navigation row. Column dividers run from the window's top edge. A
 divider between two tools starts below their shared tab strip.
 In a split, each tile keeps a short title and the focused tile has a heavier label and underline.
 A single tile whose bar would hold only its More menu draws no bar only where the tool
@@ -39,8 +39,8 @@ narrow for it, it is hidden rather than cut.
 
 One cluster stands on that row and belongs to the window, not to a pane: at its
 left, the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
-Nothing stands at the sheet's top-right corner, so the last header of the row
-runs to the sheet's edge and a thread's title has all the room up to the
+Nothing stands at the stage's top-right corner, so the last header of the row
+runs to the window's edge and a thread's title has all the room up to the
 thread's own controls at the end of its header
 ([Window frame](../../DESIGN.md#window-frame);
 [Tool lifecycles](workspace-tool-lifecycles.md)). The Project actions stand in
@@ -246,12 +246,12 @@ Projects stays a first-class destination beside the shared thread list.
 The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
 [workspace navigation rule](workspace.md#navigation-and-projects).
-The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
+The sidebar slides open and shut like a Mac sidebar: the stage's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
-(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, there is
-no sheet: the page starts one window row down and is one surface with the row and
-the rail ([Window frame](../../DESIGN.md#window-frame)); the card is drawn or
-dropped as the slide starts. The window's controls and the part
+(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, the page's
+ground runs to every edge of the window, under its top row and
+the rail ([Window frame](../../DESIGN.md#window-frame)); the sidebar's ground and the
+line beside it appear or give way as the slide starts. The window's controls and the part
 of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
 the system's reduced-motion setting or the app's own.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
@@ -950,7 +950,7 @@ announced as selected, not drawn in colour alone.
 **Window controls.** Hide sidebar (Show sidebar while it is hidden), Back
 and Forward are one
 group named "Window controls" at the window's top-left corner. The
-window places them, not the sidebar, the rail or the sheet, so they stand at one
+window places them, not the sidebar, the rail or the stage, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
 screen, Windows, Linux, a browser). While the sidebar is hidden, Search
@@ -963,10 +963,9 @@ order. Positions, sizes and the reason they are one group are in
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame).
 
 **Where the page gives them room.** With the sidebar open they stand on the
-ground, over the rail and the list. Hidden, the page starts under their row and
-is one surface with it and the rail, so nothing on the page keeps room for them
-(maintainer requests, 2026-12-10; until then the sheet stepped aside for them
-with a notch on a Mac window, and that morning it was a card a row down).
+sidebar's ground, over the rail and the list. Hidden, they stand on the page's, on
+the line of its headers, and only the leading pane's header keeps its title and tabs
+clear of them (maintainer requests, 2026-12-10 and 2026-12-11).
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
 their edges and no scrollbar, above a foot that stays on screen: Navigator over
@@ -979,8 +978,8 @@ rail stands in its own column in front of the open sidebar, and stays when the
 sidebar is hidden. It is one rail in both states: as wide (46px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
-moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list. The 1px divider starts level with the roof of the Home glyph,
+moves when the sidebar is hidden or shown. It stands on the sidebar's ground
+with the list, and on the page's while the list is hidden. The 1px divider starts level with the roof of the Home glyph,
 8px below the top of its button, and ends at the foot of the last button.
 The page begins at the sidebar's right edge, or at the rail's while the
 sidebar is hidden, where it is one surface with the rail
@@ -1153,7 +1152,7 @@ being dropped. What is left is the Icon rail choice:
   the window's left edge with Home in its head, its own destination rows and
   profile row. Hidden, it is the same rail as Always.
 - **Never**: the open sidebar is the one When hidden draws. Hidden, nothing stands
-  before the sheet, which then keeps its 4px from the window's left edge too.
+  before the stage, which then starts at the window's left edge.
 
 The window's controls are the same in both sidebar states under each choice, so
 Show sidebar, Back, Forward, Search and New thread are
@@ -1289,7 +1288,7 @@ When the window cannot hold even the dock's own minimum (one
 280px tool column) beside the thread's 560px, the thread gives first, never
 under 360px, and only then the sidebar, down to its 220px minimum. Navigator's panel
 is part of what the window holds: it was left out of that sum, and at 1280px with
-the sidebar and Navigator open the dock ran 46px under the sheet's edge
+the sidebar and Navigator open the dock ran 46px under the stage's edge
 (2026-12-03). Environment remains available even when the thread has
 room for only one view.
 
@@ -1319,7 +1318,7 @@ that ground and its cells are the page colour with 12% of the ink, a grey that
 sits with the frosted panels instead of a black slab. A fresh window
 starts with it
 closed; choosing a tool or restoring an explicit prior choice opens it. Every
-header on the sheet is `--oct-pane-header-h` on every host and the status
+header on the stage is `--oct-pane-header-h` on every host and the status
 bar is `--oct-statusbar-h`.
 
 The right dock follows the active pane and never leaks another pane's content.
@@ -1466,7 +1465,7 @@ window's own choice applies again (maintainer request, 2026-11-18; before, a Cod
 task's dock stayed available there, with the Project's quick tools). Restored presentation for another subject never makes unavailable
 chrome visible.
 
-The right Tools launcher starts directly beneath the sheet's top row, without an extra top spacer.
+The right Tools launcher starts directly beneath the stage's top row, without an extra top spacer.
 
 ## Side panel tabs
 
@@ -2182,8 +2181,8 @@ stacked lanes and the narrow grouped list, Focus puts work first and names
 the remaining empty statuses together below it when empty groups are enabled.
 All columns keeps every heading in workflow order.
 
-The card uses the in-page card fill (`--octant-card-surface`), the shared depth
-shadow and sheen, a hairline, `--oct-radius-md` and 12px of padding, and takes
+The card uses the in-page card fill (`--octant-card-surface`), the
+[depth](../../DESIGN.md#depth) the person chose, a hairline, `--oct-radius-md` and 12px of padding, and takes
 the row's hover wash over its whole shape under the pointer. On the page's card
 token the cards stood darker than the page in dark and read as holes, and an
 underlined title was the only sign of the pointer. The title takes no
@@ -2906,10 +2905,11 @@ Mark done, preserving its confirmation flow.
 
 ## Shell edge cases
 
-- The native window is transparent; the shell root paints the one window
-  surface, so no column may leave its own opaque backing. Without Cover the
-  sidebar, an application ground shown behind everything keeps to the sheet, in both
-  sidebar states and with its corners.
+- The native window is transparent; the shell root paints its two grounds,
+  so no column may leave its own opaque backing. Without Cover the
+  sidebar, an application ground shown behind everything keeps to the stage while the
+  sidebar shows; with the sidebar hidden it reaches the window's left edge, behind the
+  rail ([Application ground](application-ground.md)).
 - Whether the window draws its own window buttons can change while the app runs:
   entering full screen takes the buttons' room and the dragging row
   away, and leaving it brings them back, with no reload. Windows, Linux and a

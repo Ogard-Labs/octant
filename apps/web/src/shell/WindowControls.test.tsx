@@ -47,6 +47,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The shell's rules from 681px, where the window has a rail, a sidebar and a stage. */
+const wide = shellStyles.slice(shellStyles.indexOf("--octant-stage-edge-ink: 9%;"));
+
 describe("WindowControls", () => {
   it("offers coordinator creation from the keyboard with the sidebar hidden", async () => {
     const user = userEvent.setup();
@@ -199,12 +202,11 @@ describe("WindowControls", () => {
     expect(NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH).toBe(80);
   });
 
-  it("keeps the window's controls clear of the sheet's edge where there are no window buttons", () => {
-    // From 681px, where the window has a rail and a sheet.
-    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+  it("keeps the window's controls clear of the stage's edge where there are no window buttons", () => {
+    // From 681px, where the window has a rail beside the stage.
     const gap = cssRule(wide, ".window-controls > .window-chrome__button:first-child");
-    // Touching, the controls stood at x 8 and 36, and Back's chevron lay on the
-    // sheet's round corner at x 44. The sidebar control keeps the rail's column,
+    // Touching, the controls stood at x 8 and 36, and Back's chevron lay across
+    // the stage's edge at x 44. The sidebar control keeps the rail's column,
     // and the ones after it start as far past the rail as it stands from the
     // window's edge: the rail's width less the control's own.
     expect(gap).toContain("margin-right: calc(var(--oct-rail-w) - var(--oct-rail-button-h));");
@@ -214,12 +216,12 @@ describe("WindowControls", () => {
     const button = token("--oct-rail-button-h");
     const back = inset + button + (token("--oct-rail-w") - button);
     expect([back, back + button]).toEqual([54, 82]);
-    // The sheet's edge, after the rail or 4px from the window's, lies between
-    // two controls and under none of them.
+    // The stage's edge, right after the rail, lies between two controls and
+    // under none of them.
     expect(inset + button).toBeLessThan(token("--oct-rail-w"));
     expect(back).toBe(token("--oct-rail-w") + inset);
     // The room is inside the cluster's box, so the first header keeps it too.
-    // After the window buttons the controls touch: the sheet steps aside there.
+    // After the window buttons the controls touch: they stand past the rail.
     expect(
       cssRule(
         wide,
@@ -228,23 +230,25 @@ describe("WindowControls", () => {
     ).toContain("margin-right: 0;");
   });
 
-  it("runs the workspace flush to the top edge with no top bar while the sidebar is hidden", () => {
-    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
-    expect(cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame")).toContain(
-      "--octant-panel-gap-top: 0px;",
-    );
-    // The controls keep their window-row top while the workspace extends to the top edge.
+  it("runs the page from the window's top edge with no top bar while the sidebar is hidden, and leaves the controls where they stood", () => {
+    // Hidden, the sidebar's ground is the page's, so nothing bands the top row.
+    const hidden = cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame");
+    expect(hidden.trim()).toBe("--octant-window-surface: var(--octant-stage-ground);");
+    // The controls read the window's row, which the sidebar never moves.
     expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
-      "top: var(--octant-window-row-top, 0px);",
+      "top: var(--octant-stage-top, 0px);",
     );
-    expect(shellStyles).toMatch(
-      /\.shell\.shell-frame \{[^}]*--octant-window-row-top: var\(--oct-sheet-top\);/,
+    expect([...shellStyles.matchAll(/--octant-stage-top: ([^;]+);/g)].map((set) => set[1])).toEqual(
+      ["var(--oct-sheet-top)"],
+    );
+    expect(cssRule(wide, ".shell.shell-frame")).toContain(
+      "--octant-stage-top: var(--oct-sheet-top);",
     );
     expect(cssRule(workspaceStyles, ".workspace-pane__header")).toContain(
       "padding: 2px 0 2px var(--pane-header-inset);",
     );
     expect(`${shellStyles}${workspaceStyles}`).not.toMatch(
-      /window-controls-reach|sheet-notch|sheet-shape|notch-line/,
+      /window-controls-reach|sheet-notch|sheet-shape|notch-line|window-row-top|panel-gap/,
     );
   });
 });

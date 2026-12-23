@@ -364,7 +364,7 @@ a compatible composer.
   worktree or journal event. A browser profile with no draft storage keeps the
   open draft in the window instead.
 
-**Placement.** The column starts a fixed distance below the sheet's top
+**Placement.** The column starts a fixed distance below the stage's top
 (`max(min(8vh, 64px), 30vh - 48px)`), so the composer sits a little above the
 middle of a tall window and nothing under it can move it. The question once
 took the free height and rode up about 200px when a list under it arrived
@@ -473,7 +473,7 @@ counts as holding none.
 ### The board
 
 **Default overview.** Home centres a measure up to 1,000px wide. When a
-request waits, **Needs you** spans the measure in a single card using the workspace depth setting. The
+request waits, **Needs you** spans the measure in a single card at the [depth](../../DESIGN.md#depth) the person chose. The
 overview counts requests where it lists them. A separate thread total could
 say nobody needed an answer when a decision was waiting. On narrow cards the
 answers sit below the request. **Working now** appears only while work is
@@ -508,9 +508,9 @@ ways, so a Small or Wide tile is 164px tall and a Large one 344px (36px head and
 height jump when data arrives. On the **Usage** tile, healthy meters fill in the
 accent ink matching **Today** below it, critically low windows shift to a danger
 tint, and a reached limit (`limit reached`) outlines the empty track in danger
-ink. In both layouts the fill and the announced value measure capacity left. In light mode, opaque Home steps its
-page ground to `--octant-surface-inset` and keeps tiles on `--octant-workspace`
-so cards separate crisply off the page.
+ink. In both layouts the fill and the announced value measure capacity left. Home paints no page colour of its own: it
+stands on the page's ground every other page stands on, in light and dark, and its
+tiles are the in-page card on it.
 
 A grid tile's box follows from its size and the board's width alone, never from
 what it holds: it is the same while it loads, when it is empty, partly filled
@@ -1341,7 +1341,7 @@ screen names no time of day; its only counts are the foot line's, and what is
 running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own but
 Environment, which a draft shows as its one tool (see [New thread](#new-thread);
 maintainer decision, 2026-12-05): no right dock, no bottom panel, no controls
-for them in its header and no uncommitted-changes count on the sheet's top row,
+for them in its header and no uncommitted-changes count on the stage's top row,
 and nothing opens them (no switch, shortcut or menu item). It stays
 clean until a thread exists, and the tools come back with it (maintainer
 request, 2026-11-18; before, a Code start screen with a Project offered the

@@ -899,7 +899,7 @@ describe("Xterm runtime", () => {
 
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#121214", foreground: "#e2e2e6" }),
+        theme: expect.objectContaining({ background: "#232322", foreground: "#e2e2e6" }),
       }),
     );
     session.dispose();

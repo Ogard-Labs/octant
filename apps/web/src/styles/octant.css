@@ -300,7 +300,7 @@
   --oct-pane-header-h: 42px;
   --oct-workspace-tab-h: 32px;
   --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
-  /* A header that is not on the sheet: Settings, the design studio, the list's
+  /* A header outside the window's frame: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
   /* A 24px drawing on a 36px face leaves 5px on each side of the rail. */
@@ -7230,43 +7230,21 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   }
 }
 
-/* User bubbles over the application ground keep a dense frost in a
-   browser and an ink wash under window glass. Replies stay on the page. */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  @media (prefers-reduced-transparency: no-preference) {
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--app-backdrop:not(.shell--material-translucent)
-      .turn-user
-      .bubble {
-      border-color: var(--oct-glass-stroke);
-      background-color: var(--oct-glass-floor);
-      background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
-      backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-      -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-    }
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .shell--material-translucent
-      .turn-user
-      .bubble {
-      background: var(--octant-card);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-  }
-}
-
-/* On desktop, user bubbles remain dense over any ground. */
+/* A person's message over the application ground is dense, so a picture never
+   runs through its text, and an ink wash under window glass. Neither blurs:
+   replies stay on the page beside it. */
 @media (prefers-reduced-transparency: no-preference) {
-  html[data-octant-desktop-window="true"]:not(
-      [data-octant-reduced-transparency="true"],
-      [data-octant-increased-contrast="true"]
-    )
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop
     .turn-user
     .bubble {
-    background: color-mix(in srgb, var(--octant-card) 84%, transparent);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    background: color-mix(in srgb, var(--turn-bubble) 84%, transparent);
+  }
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell--material-translucent:not(.shell--app-backdrop)
+    .turn-user
+    .bubble {
+    background: var(--octant-card);
   }
 }
 

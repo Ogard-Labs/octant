@@ -1,6 +1,6 @@
 /* The frame clips rather than hides its overflow: a box with overflow hidden
    can still be scrolled by scrollIntoView, and a section jump slid the whole
-   sheet up, rail and title with it. Only the navigation list and the page scroll. */
+   page up, rail and title with it. Only the navigation list and the page scroll. */
 .settings-view {
   display: grid;
   width: 100%;
@@ -98,10 +98,10 @@
     grid-template-columns: max(232px, 11em) minmax(0, 1fr);
   }
 
+  /* The window's own frame: the navigation on the sidebar's ground, the page on
+     its own, and one line between them the window's height. */
   .settings-view:not(.settings-view--narrow) > .settings-view__sidebar {
-    background: transparent;
-    border-right: 1px solid var(--octant-border-soft);
-    backdrop-filter: none;
+    border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
   }
 
   .settings-view:not(.settings-view--narrow) > .settings-view__workspace {
@@ -2176,13 +2176,12 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__body[data-material="glass"] {
-  --preview-coat: color-mix(in srgb, var(--octant-workspace) var(--preview-ground), transparent);
-  background: linear-gradient(var(--preview-coat), var(--preview-coat)), var(--preview-wallpaper);
+  background: var(--preview-wallpaper);
 }
 
 .settings-appearance-preview__body[data-material="glass"]
   .settings-appearance-preview__conversation {
-  background: color-mix(in srgb, var(--octant-workspace) var(--preview-sheet), transparent);
+  background: color-mix(in srgb, var(--octant-glass-workspace) var(--preview-ground), transparent);
 }
 
 .settings-appearance-preview__threads {
@@ -2192,6 +2191,11 @@ textarea.settings-view__text-input {
   gap: 2px;
   padding: var(--oct-space-2);
   border-inline-end: 1px solid var(--oct-hairline);
+  background: var(--octant-sidebar);
+}
+
+.settings-appearance-preview__body[data-material="glass"] .settings-appearance-preview__threads {
+  background: color-mix(in srgb, var(--preview-glass-sidebar) var(--preview-ground), transparent);
 }
 
 .settings-appearance-preview__conversation {
@@ -2508,8 +2512,7 @@ textarea.settings-view__text-input {
 
 .settings-transparency__stage {
   display: flex;
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) 0;
-  background: var(--octant-sidebar-opaque);
+  background: var(--octant-workspace);
 }
 
 .settings-transparency__sheet {
@@ -2518,9 +2521,7 @@ textarea.settings-view__text-input {
   flex-direction: column;
   justify-content: space-between;
   padding: var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
-  border-radius: calc(var(--oct-radius-sm) - 2px);
-  background: var(--octant-workspace);
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .settings-transparency__prose {
@@ -2549,11 +2550,7 @@ textarea.settings-view__text-input {
 }
 
 .settings-transparency__card:is([data-scope="sidebar"], [data-scope="window"])
-  :is(
-    .settings-transparency__rail,
-    .settings-transparency__sidebar,
-    .settings-transparency__stage
-  ) {
+  :is(.settings-transparency__rail, .settings-transparency__sidebar) {
   background: color-mix(
     in oklab,
     var(--octant-sidebar-opaque) var(--settings-transparency-opacity, 72%),
@@ -2561,7 +2558,7 @@ textarea.settings-view__text-input {
   );
 }
 
-.settings-transparency__card[data-scope="window"] .settings-transparency__sheet {
+.settings-transparency__card[data-scope="window"] .settings-transparency__stage {
   background: color-mix(
     in oklab,
     var(--octant-workspace) var(--settings-transparency-opacity, 72%),

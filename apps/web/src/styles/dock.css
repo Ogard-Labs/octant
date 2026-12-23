@@ -9,8 +9,6 @@
   color: var(--oct-fg);
   background: var(--oct-bg);
   border-left: 0;
-  /* Every tool body stands on the panel's own ground, a Terminal included. */
-  --octant-terminal-well: var(--octant-workspace-base);
 }
 
 /* Review names a lone file once, in its sticky header, not again in a list.
@@ -1957,7 +1955,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 .settings-loading__rail {
   padding: var(--oct-space-6) var(--oct-space-5);
-  border-right: 1px solid var(--oct-border);
+  background: var(--octant-sidebar-opaque);
+  border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .settings-loading__page {

@@ -541,7 +541,7 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("stands New thread's question and composer at one height from the sheet's top, so nothing under them moves them", () => {
+  it("stands New thread's question and composer at one height from the stage's top, so nothing under them moves them", () => {
     // The question keeps its own height rather than taking the free height,
     // and the column starts at a fixed distance from the top: what comes or
     // goes under the composer (a notice, a Project setup, the foot's counts)
@@ -551,11 +551,11 @@ describe("the shell's edges and gaps", () => {
     expect(surface).not.toContain(".home-start");
   });
 
-  it("counts the sheet's top row once in the start column's distance, so Chat's welcome and New thread stand the question at one height", () => {
-    // A start pane with no header keeps the sheet's top row clear, and that
-    // row is part of the column's distance from the sheet's top. Counted
+  it("counts the stage's top row once in the start column's distance, so Chat's welcome and New thread stand the question at one height", () => {
+    // A start pane with no header keeps the stage's top row clear, and that
+    // row is part of the column's distance from the stage's top. Counted
     // twice, Chat's welcome stood the question 42px lower than a New thread
-    // draft, whose tools row lies over the sheet's first row.
+    // draft, whose tools row lies over the stage's first row.
     expect(shell.replace(/\s+/g, "")).toContain(
       '.workspace-pane:is([data-surface-kind="welcome"],[data-surface-kind="draft-thread"]):not(:has(>.workspace-pane__header)).welcome{padding-top:calc(var(--oct-welcome-top)-var(--oct-pane-header-h));}',
     );

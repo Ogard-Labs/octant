@@ -27,40 +27,41 @@
   background: var(--octant-workspace);
   --octant-focus-ring: #388bfd;
   --octant-focus: #388bfd;
-  --octant-selection: #242429;
-  --octant-border: #28282d;
-  --octant-border-subtle: #28282d;
-  --octant-border-strong: #43434a;
-  --octant-app-background: #0e0e0f;
-  --octant-workspace: #121214;
+  --octant-selection: #363638;
+  --octant-border: #3b3b3d;
+  --octant-border-subtle: #3b3b3d;
+  --octant-border-strong: #57575b;
+  --octant-app-background: #232322;
+  --octant-workspace: #232322;
   --octant-workspace-base: #232322;
-  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97.5%, #ffffff);
+  --octant-glass-workspace: #121214;
+  --octant-glass-sidebar: #0b0b0c;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
   --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
-  --octant-surface: #121214;
-  --octant-surface-canvas: #121214;
-  --octant-chrome: #0e0e0f;
-  --octant-sidebar: #0b0b0c;
-  --octant-sidebar-opaque: #0b0b0c;
-  --octant-sidebar-translucent: rgb(11 11 12 / 88%);
-  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 62%);
-  --octant-sidebar-translucent-strong: rgb(11 11 12 / 34%);
+  --octant-surface: #232322;
+  --octant-surface-canvas: #232322;
+  --octant-chrome: #232322;
+  --octant-sidebar: #1b1b19;
+  --octant-sidebar-opaque: #1b1b19;
+  --octant-sidebar-translucent: color-mix(in srgb, var(--octant-sidebar) 88.3%, transparent);
+  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 74%);
+  --octant-sidebar-translucent-strong: rgb(11 11 12 / 58%);
   --octant-scrim: #000000;
-  --octant-floating: #1b1b1e;
-  --octant-control: #222226;
-  --octant-surface-muted: #222226;
-  --octant-control-hover: #2b2b30;
-  --octant-surface-hover: #2b2b30;
-  --octant-control-pressed: #333338;
-  --octant-surface-selected: #242429;
-  --octant-surface-raised: #1b1b1e;
-  --octant-surface-inset: #080809;
+  --octant-floating: #2d2d2d;
+  --octant-control: #343435;
+  --octant-surface-muted: #343435;
+  --octant-control-hover: #3e3e40;
+  --octant-surface-hover: #3e3e40;
+  --octant-control-pressed: #464648;
+  --octant-surface-selected: #363638;
+  --octant-surface-raised: #2d2d2d;
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 86%, #000000);
   /* The terminal gutter and the terminal cells use the same resolved ground. */
-  --octant-instrument-well: #080808;
+  --octant-instrument-well: var(--octant-surface-inset);
   --octant-terminal-well: var(--octant-workspace);
   /* Derived roles the theme engine does not persist. A soft hairline is the
-     border mixed toward the surface it sits on; a card is the workspace in
-     light (white on the grey well) and the floating step in dark, where a
-     workspace-coloured card would vanish into the page. */
+     border mixed toward the surface it sits on; a card is one step off the page,
+     lighter in dark and darker in light, where the page is the lightest thing. */
   --octant-border-soft: color-mix(in srgb, var(--octant-border) 60%, var(--octant-workspace));
   --octant-success-border: color-mix(in srgb, var(--octant-success-text) 55%, transparent);
   /* Depth has three levels, each a step lighter than the one under it: the
@@ -70,8 +71,9 @@
      where the surface crosses something lighter. A card and a popup drew
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  /* First paint mirrors workspaceSurfaces until the active theme is applied. */
+  --octant-card: var(--octant-card-surface);
+  /* First paint mirrors workspaceSurfaces and paintedRoles until the active
+     theme is applied. */
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 96%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
@@ -84,8 +86,18 @@
   --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
-  /* Decisions keep their original answer colours independently of popup elevation. */
-  --octant-ask-base: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
+  /* Decisions keep their original answer colours, independently of popup
+     elevation and of the step the page takes off the theme's workspace colour. */
+  --octant-ask-theme-floating: #1b1b1e;
+  --octant-ask-theme-control: #222226;
+  --octant-ask-theme-control-hover: #2b2b30;
+  --octant-ask-theme-control-pressed: #333338;
+  --octant-ask-theme-border: #28282d;
+  --octant-ask-base: color-mix(
+    in oklab,
+    var(--octant-ask-theme-floating) 96%,
+    var(--octant-text-strong)
+  );
   --octant-ask-control: color-mix(in oklab, var(--octant-ask-base) 94%, var(--octant-text-strong));
   --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
   --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
@@ -93,7 +105,7 @@
   --octant-text-strong: #f5f5f7;
   --octant-text-primary: #e2e2e6;
   --octant-text-secondary: #a6a6ae;
-  --octant-text-muted: #82828a;
+  --octant-text-muted: #94949b;
   --octant-text-faint: #5c5c64;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
@@ -203,10 +215,6 @@
   --octant-depth-shadow:
     inset 0 1px var(--octant-depth-rim), 0 1px 2px var(--octant-depth-contact),
     0 3px 7px -2px var(--octant-depth-ambient);
-  --octant-depth-sheet:
-    inset 0 1px var(--octant-depth-rim), inset 0 8px 12px -10px var(--octant-depth-top),
-    inset 0 -10px 18px -12px var(--octant-depth-bottom), 0 1px 2px var(--octant-depth-contact),
-    0 5px 12px -3px var(--octant-depth-ambient);
 }
 
 [data-octant-depth="raised"] {
@@ -215,16 +223,13 @@
   --octant-depth-bottom: light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 12%));
   --octant-depth-contact: light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 44%));
   --octant-depth-ambient: light-dark(rgb(0 0 0 / 15%), rgb(0 0 0 / 42%));
-  --octant-depth-sheet:
-    inset 0 1px var(--octant-depth-rim), inset 0 10px 14px -10px var(--octant-depth-top),
-    inset 0 -12px 18px -12px var(--octant-depth-bottom), 0 2px 3px var(--octant-depth-contact),
-    0 8px 23px var(--octant-depth-ambient);
 }
 
+/* Flat is the default, so a screen drawn before a theme is applied is flat too. */
+:root:not([data-octant-depth]),
 [data-octant-depth="flat"] {
   --octant-depth-sheen: none;
   --octant-depth-shadow: none;
-  --octant-depth-sheet: none;
 }
 
 @media (forced-colors: active) {
@@ -232,31 +237,32 @@
   [data-octant-depth] {
     --octant-depth-sheen: none;
     --octant-depth-shadow: none;
-    --octant-depth-sheet: none;
   }
 }
 
 html[data-octant-theme-mode="light"] {
-  --octant-app-background: #f8f8f7;
-  --octant-chrome: #f8f8f7;
-  --octant-sidebar: #f8f8f7;
-  --octant-sidebar-opaque: #f8f8f7;
-  --octant-workspace: #ffffff;
-  --octant-workspace-base: #f7f7f6;
-  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 40%, #ffffff);
+  --octant-app-background: #fcfcfb;
+  --octant-chrome: #fcfcfb;
+  --octant-sidebar: #efefec;
+  --octant-sidebar-opaque: #efefec;
+  --octant-workspace: #fcfcfb;
+  --octant-workspace-base: #fcfcfb;
+  --octant-glass-workspace: #ffffff;
+  --octant-glass-sidebar: #f2f2f0;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97%, #000000);
   --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 24%, #ffffff);
-  --octant-surface: #ffffff;
-  --octant-surface-canvas: #ffffff;
-  --octant-floating: #fcfcfb;
-  --octant-surface-raised: #fcfcfb;
-  --octant-control: #f0f0ef;
-  --octant-surface-muted: #f0f0ef;
-  --octant-control-hover: #e4e4e3;
-  --octant-surface-hover: #e4e4e3;
-  --octant-control-pressed: #d6d6d5;
-  --octant-border: #e0e0de;
-  --octant-border-subtle: #e0e0de;
-  --octant-border-strong: #bdbdbb;
+  --octant-surface: #fcfcfb;
+  --octant-surface-canvas: #fcfcfb;
+  --octant-floating: #f9f9f7;
+  --octant-surface-raised: #f9f9f7;
+  --octant-control: #ededeb;
+  --octant-surface-muted: #ededeb;
+  --octant-control-hover: #e1e1df;
+  --octant-surface-hover: #e1e1df;
+  --octant-control-pressed: #d3d3d1;
+  --octant-border: #ddddda;
+  --octant-border-subtle: #ddddda;
+  --octant-border-strong: #babab7;
   --octant-divider-strong: #6f6f6d;
   --octant-text-strong: #0d0d0f;
   --octant-text-primary: #27272a;
@@ -266,8 +272,8 @@ html[data-octant-theme-mode="light"] {
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #0169cc;
   --octant-focus: #0169cc;
-  --octant-selection: #ebebea;
-  --octant-surface-selected: #ebebea;
+  --octant-selection: #e8e8e6;
+  --octant-surface-selected: #e8e8e6;
   --octant-accent: #0169cc;
   --octant-accent-foreground: #ffffff;
   --octant-accent-text: #0169cc;
@@ -288,19 +294,22 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-blue: #1e5fae;
   --octant-palette-purple: #5b4bb0;
   --octant-palette-pink: #b3356e;
-  --octant-surface-inset: #f2f2f1;
-  --octant-instrument-well: var(--octant-surface-inset);
-  --octant-card: var(--octant-workspace);
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 97%, #000000);
+  --octant-card: var(--octant-card-surface);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
+  --octant-ask-theme-control: #f0f0ef;
+  --octant-ask-theme-control-hover: #e4e4e3;
+  --octant-ask-theme-control-pressed: #d6d6d5;
+  --octant-ask-theme-border: #e0e0de;
   --octant-ask-meta: var(--octant-text-muted);
-  --octant-ask-control: var(--octant-control);
-  --octant-ask-hover: var(--octant-control-hover);
-  --octant-ask-pressed: var(--octant-control-pressed);
-  --octant-ask-line: var(--octant-border);
+  --octant-ask-control: var(--octant-ask-theme-control);
+  --octant-ask-hover: var(--octant-ask-theme-control-hover);
+  --octant-ask-pressed: var(--octant-ask-theme-control-pressed);
+  --octant-ask-line: var(--octant-ask-theme-border);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;

@@ -445,7 +445,7 @@ export const ThemeSettings = Schema.Struct({
    * so rows written before the control existed still decode.
    */
   density: Schema.optional(ThemeDensity),
-  /** Older themes use subtle depth without rewriting stored settings. */
+  /** Absent means flat, so a theme saved before the choice existed stays as it is. */
   depth: Schema.optional(ThemeDepth),
   /**
    * Seeds for the Custom preset, per mode. Optional so older rows decode; the

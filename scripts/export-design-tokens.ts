@@ -2,11 +2,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  DEFAULT_DARK_TOKENS,
-  DEFAULT_LIGHT_TOKENS,
-  THEME_TOKEN_ROLE_IDS,
-} from "@octant/theme/tokens";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { resolveEffectiveTokens } from "@octant/theme/fallback";
+import { THEME_TOKEN_ROLE_IDS } from "@octant/theme/tokens";
 
 /**
  * Generates the portable design tokens (`tokens.css`, `tokens.json`) from the
@@ -744,9 +742,10 @@ export function selectExports(
 // ─── theme package agreement ───────────────────────────────────────────────
 
 /**
- * The theme package owns the colour roles' defaults and the stylesheet carries
- * a first-paint copy of them. A role whose two copies differ is a stale token,
- * so the export refuses to pick one.
+ * The theme package owns the colour roles and works out what the window paints
+ * for each, and the stylesheet carries a first-paint copy of the default
+ * theme's. A role whose two copies differ is a stale token, so the export
+ * refuses to pick one.
  */
 export function checkThemeAgreement(
   tokens: ReadonlyMap<string, SourceToken>,
@@ -1082,11 +1081,16 @@ export interface Generated {
   readonly exported: ReadonlyArray<ExportedToken>;
 }
 
+/** The default theme's roles as an opaque window paints them. */
+function paintedDefaults(mode: Mode): Readonly<Record<string, string>> {
+  return resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode }, mode === "dark").painted;
+}
+
 export function generate(): Generated {
   const tokens = readSourceTokens();
   const problems = checkThemeAgreement(tokens, THEME_TOKEN_ROLE_IDS, {
-    dark: DEFAULT_DARK_TOKENS,
-    light: DEFAULT_LIGHT_TOKENS,
+    dark: paintedDefaults("dark"),
+    light: paintedDefaults("light"),
   });
   if (problems.length > 0) {
     throw new TokenExportError(problems.join("\n"));

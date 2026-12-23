@@ -4,7 +4,7 @@ import { INCREASED_CONTRAST_TEXT, resolveEditorColorProjection } from "./editorC
 import { resolveEffectiveTokens } from "./fallback";
 
 describe("editor color projection", () => {
-  it("paints the editor in the resolved mode's own surfaces and ink", () => {
+  it("paints the editor on the page itself, with the window's ink and floats", () => {
     const light = resolveEditorColorProjection(
       resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "light" }, false),
     );
@@ -14,15 +14,15 @@ describe("editor color projection", () => {
 
     expect(light).toMatchObject({
       mode: "light",
-      background: "#ffffff",
+      background: "#fcfcfb",
       foreground: "#27272a",
-      widgetBackground: "#fcfcfb",
+      widgetBackground: "#f9f9f7",
     });
     expect(dark).toMatchObject({
       mode: "dark",
-      background: "#121214",
+      background: "#232322",
       foreground: "#e2e2e6",
-      widgetBackground: "#1b1b1e",
+      widgetBackground: "#2d2d2d",
     });
   });
 
@@ -57,7 +57,7 @@ describe("editor color projection", () => {
 
     expect(resolveEditorColorProjection(resolved).foreground).toBe("#dddddd");
     expect(resolveEditorColorProjection(resolved, { increasedContrast: true })).toMatchObject({
-      background: "#121214",
+      background: "#232322",
       ...INCREASED_CONTRAST_TEXT.dark,
     });
   });
@@ -67,11 +67,11 @@ describe("editor color projection", () => {
     const dark = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "dark" }, false);
 
     expect(resolveEditorColorProjection(light)).toMatchObject({
-      scrollbarThumb: light.tokens["border-strong"],
-      scrollbarThumbHover: light.tokens["divider-strong"],
+      scrollbarThumb: light.painted["border-strong"],
+      scrollbarThumbHover: light.painted["divider-strong"],
     });
     expect(resolveEditorColorProjection(dark)).toMatchObject({
-      scrollbarThumb: "#43434a",
+      scrollbarThumb: "#57575b",
       scrollbarThumbHover: "#8a8a92",
     });
     expect(

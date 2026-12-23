@@ -345,19 +345,19 @@ describe("theme fallback policy", () => {
         semanticOverrides: [{ role: "floating", mode: "dark", color: "#312728" }],
       });
       expect(resolveEffectiveTokens(settings, true).surfaces.popup).toBe("#312728");
-      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#fdfdfd");
+      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#fefefe");
     });
 
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       // The popup column includes the brightest or darkest background
       // showing through the 96% desktop material.
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#232322", "#292928", "#313130", "#383838", "#343433"],
-        ["dark", "moss", "#202420", "#262926", "#2e322e", "#313431", "#323532"],
-        ["dark", "norway", "#1c232b", "#222930", "#2a3138", "#2d343b", "#2e343b"],
-        ["dark", "ink", "#020405", "#080a0b", "#121415", "#161819", "#161819"],
-        ["light", "system", "#f7f7f6", "#fcfcfb", "#fefefe", "#e0e0e0", "#f3f3f3"],
-        ["light", "octant", "#ecebe7", "#f7f7f5", "#fdfdfd", "#dad9d5", "#f0f0ef"],
+        ["dark", "system", "#232322", "#2b2b2a", "#313130", "#383838", "#343433"],
+        ["dark", "moss", "#202420", "#282c28", "#2e322e", "#313431", "#323532"],
+        ["dark", "norway", "#1c232b", "#242b32", "#2a3138", "#2d343b", "#2e343b"],
+        ["dark", "ink", "#020405", "#0b0d0e", "#121415", "#161819", "#161819"],
+        ["light", "system", "#fcfcfb", "#f4f4f3", "#ffffff", "#e5e5e4", "#f4f4f4"],
+        ["light", "octant", "#f2f1ed", "#ebeae6", "#fefefd", "#e0dfda", "#f2f2f1"],
       ] as const) {
         const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });
         const { tokens, surfaces } = resolveEffectiveTokens(settings, false);

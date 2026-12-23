@@ -17,7 +17,10 @@ describe("connector brand colours", () => {
   });
 
   it("draws a mark that reads on both tiles in its brand colour in both themes", () => {
-    expect(connectorLogoInks("stripe")).toEqual({ light: "#635bff", dark: "#635bff" });
+    for (const id of ["stripe", "linear", "webflow", "dropbox", "clickup", "calendly"]) {
+      const brand = CONNECTOR_BRAND_COLORS[id];
+      expect(connectorLogoInks(id), id).toEqual({ light: brand, dark: brand });
+    }
   });
 
   it("uses the ink for a connector with no recorded colour", () => {

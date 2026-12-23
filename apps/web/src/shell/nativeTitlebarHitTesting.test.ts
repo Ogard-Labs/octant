@@ -53,9 +53,9 @@ describe("native titlebar hit-test boundary", () => {
     const chromeLayer = Number(/z-index:\s*(\d+)/.exec(chrome)?.[1] ?? "0");
     const headerLayer = Number(/z-index:\s*(\d+)/.exec(header)?.[1] ?? "0");
     expect(chromeLayer).toBeGreaterThan(headerLayer);
-    // The clusters stand on the sheet's top row: the inset down, one header
+    // The clusters stand on the stage's top row: the inset down, one header
     // tall, so their centre is the window buttons' line.
-    expect(chrome).toContain("top: var(--octant-panel-gap-top, 0px);");
+    expect(chrome).toContain("top: var(--octant-stage-top, 0px);");
     expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
@@ -162,8 +162,8 @@ describe("native titlebar hit-test boundary", () => {
     expect(shellStyles).not.toMatch(/\.window-(?:chrome|controls)\s*\{[^}]*app-region/u);
   });
 
-  it("takes a press on every edge that resizes a column, up to the top of the sheet", () => {
-    // Each runs the sheet's full height, through the top row. The dock's two
+  it("takes a press on every edge that resizes a column, up to the top of the window", () => {
+    // Each runs the stage's full height, through the top row. The dock's two
     // had no class of their own, so the top 36px of either moved the window.
     for (const [file, name] of [
       ["src/shell/ShellFrame.tsx", "shell-frame__sidebar-resize"],

@@ -161,7 +161,7 @@ export function ThemeAppearanceEditor(props: {
       semanticOverrides: overridesForAccent(draft.semanticOverrides, id),
     });
   };
-  const shownDepth = draft.depth ?? "subtle";
+  const shownDepth = draft.depth ?? "flat";
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
@@ -422,9 +422,9 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                atDefault={shownDepth === "subtle"}
-                defaultValue="Subtle"
-                description="Adjust highlights and shadows on the workspace, cards and selected rows unless increased contrast is on."
+                atDefault={shownDepth === "flat"}
+                defaultValue="Flat"
+                description="Add highlights and shadows to cards and the open thread unless increased contrast is on."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"

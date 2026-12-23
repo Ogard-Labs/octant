@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
 import { contrastRatio } from "./color";
+import { paintedRoles, workspaceSurfaces } from "./contrast";
 import { CUSTOM_CONTRAST_SCALE, customThemeTokens } from "./customPreset";
 import { resolveEffectiveTokens } from "./fallback";
 
@@ -29,13 +30,15 @@ describe("a Custom preset built from seeds", () => {
         "light",
       );
       if (result.status !== "built") throw new Error(result.reason);
-      for (const surface of ["#eaeae9", result.tokens.floating ?? ""]) {
-        expect(contrastRatio(result.tokens["text-muted"] ?? "", surface)).toBeGreaterThanOrEqual(
+      const surfaces = workspaceSurfaces(result.tokens, "light", { presetId: "custom" });
+      const painted = paintedRoles(result.tokens, surfaces, "light");
+      for (const surface of [surfaces.base, surfaces.card, painted.sidebar, painted.floating]) {
+        expect(contrastRatio(painted["text-muted"] ?? "", surface ?? "")).toBeGreaterThanOrEqual(
           4.5,
         );
       }
       expect(
-        contrastRatio(result.tokens["text-secondary"] ?? "", "#d8d8d7"),
+        contrastRatio(painted["text-secondary"] ?? "", surfaces.selected),
       ).toBeGreaterThanOrEqual(4.5);
     }
   });

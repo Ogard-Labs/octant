@@ -279,7 +279,7 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
  * New thread as the window draws it, from its own component: the question,
  * the box with the Project, its branch and Create from leading the row under
  * it and the model and access control at its end, Code's four suggestions,
- * and at the sheet's foot the line of counts and the way to Home. With
+ * and at the page's foot the line of counts and the way to Home. With
  * `prompt`, that text waits in the box, as a row on Home hands it over.
  */
 function NewThreadScene(props: { readonly prompt?: string }) {

@@ -83,6 +83,12 @@ export const GLASS_REFUSALS: ReadonlyArray<GlassRefusal> = [
   "thermal-pressure",
 ];
 
+/**
+ * What an opaque window shows before its page has painted: the dark default
+ * theme's page, which the renderer's stylesheet paints first too.
+ */
+export const OPAQUE_WINDOW_COLOR = "#232322" as const;
+
 export interface WindowPresentation {
   /** CSS pixels reserved by macOS hiddenInset before renderer hit targets. */
   readonly interactiveTitlebarInset: number;
@@ -94,7 +100,7 @@ export interface WindowPresentation {
         readonly vibrancy?: "sidebar";
       }
     | {
-        readonly backgroundColor: "#101013";
+        readonly backgroundColor: typeof OPAQUE_WINDOW_COLOR;
         readonly frame: true;
       };
   readonly material: ResolvedSidebarMaterial;
@@ -218,7 +224,7 @@ export function resolveWindowPresentation(input: WindowPresentationInput): Windo
             // Mica too starts from the opaque frame: the controller makes the
             // background clear only once it has set the material, so the
             // first frame never shows a black or sharp window.
-            backgroundColor: "#101013",
+            backgroundColor: OPAQUE_WINDOW_COLOR,
             frame: true,
           },
     material: translucent ? "translucent" : "opaque",
