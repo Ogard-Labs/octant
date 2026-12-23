@@ -5336,7 +5336,10 @@ inspection when ready. No connection starts from inspection alone.
   logs under the session directory during installation and use.
 - **Attachment lifetime.** The dialog requests a renewable attachment on open.
   It includes the returned attachment ID when checking status every 30 seconds,
-  refreshing manually or disconnecting. Three minutes without a renewal
+  refreshing manually or disconnecting. A renewal requires the same
+  registered destination and host key. If that check fails, close the
+  isolated browsers and leave the existing expiry unchanged. A client
+  can still disconnect. Three minutes without a renewal
   releases only that attachment through the normal disconnect path. An expired
   attachment cannot resume a session. A disconnect without an attachment ID
   can only decrease the shared count of legacy clients.

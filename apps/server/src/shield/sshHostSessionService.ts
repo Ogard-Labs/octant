@@ -1326,6 +1326,10 @@ export class SshHostSessionService {
       if (this.#disposed || !attachment || attachment.expiresAt <= this.#options.now()) {
         return refused("session-not-found", "This SSH attachment ended. Review the server again.");
       }
+      // A heartbeat also confirms the isolated browser may stay open. Never
+      // extend the lease for a destination the forward can no longer use.
+      const current = this.#registeredServer(session.serverId, session.serverBinding);
+      if ("kind" in current) return current;
       this.#renew(session, attachmentId);
     }
     return { kind: "ssh-host-session", session: toView(session, attachmentId) };

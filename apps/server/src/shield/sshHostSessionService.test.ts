@@ -453,6 +453,29 @@ describe("SshHostSessionService", () => {
     expect(mint).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["server-not-found", "identity-mismatch"])(
+    "does not renew a reviewed attachment after %s",
+    async (reason) => {
+      const { command, post, registry, forward } = await launchFixture();
+      const { sshSessionId, attachmentId } = command;
+      const renew = { kind: "read-ssh-host-session", sshSessionId, attachmentId };
+      registry.now += 120_000;
+      if (reason === "server-not-found") registry.servers = [];
+      else registry.pin = "pin-2";
+      expect(await post(renew)).toMatchObject({ kind: "member-install-refused", reason });
+
+      // Restoring the original registration cannot revive an attachment past its original lease.
+      registry.servers = [makeServer()];
+      registry.pin = "pin-1";
+      registry.now += 60_000;
+      expect(await post(renew)).toMatchObject({ reason: "session-not-found" });
+      expect(await post({ ...renew, kind: "disconnect-ssh-host-session" })).toMatchObject({
+        session: { state: "closed" },
+      });
+      expect(forward.close).toHaveBeenCalledOnce();
+    },
+  );
+
   it("keeps a busy or changed forward available for general use without minting for that address", async () => {
     const { command, mint, post, forward, registry } = await launchFixture();
     forward.localPort++;
