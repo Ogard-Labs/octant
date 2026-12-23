@@ -5,6 +5,7 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
   useContext,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -537,6 +538,18 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     countRef.current = items.length;
   }, [restoreKey, viewStore]);
 
+  // A pane can receive more messages while hidden. Take its unread range
+  // on first visible placement, then keep the keys fixed as rows measure.
+  const unreadRange = useEffectEvent((key: string) => {
+    let next = (keyIndex.get(key) ?? -1) + 1;
+    while (next < endIndex && props.isMessage) {
+      const item = items[next];
+      if (item === undefined || props.isMessage(item)) break;
+      next++;
+    }
+    return { next: keyAt(next), end: endKey };
+  });
+
   // The first layout has estimates. Keep the same passage in place while
   // the row and the rows above it measure, until the reader chooses a place.
   useLayoutEffect(() => {
@@ -558,19 +571,17 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (revealKey !== undefined) return;
     const { anchor, following } = restored;
     if (anchor === undefined && (following || restored.firstKey !== contentKey)) return;
-    const oldIndex = anchor && keyIndex.get(anchor.key);
-    if (anchor && oldIndex === undefined && !awaitingRefresh) return;
+    if (
+      anchor &&
+      !keyIndex.has(anchor.key) &&
+      !awaitingRefresh &&
+      scroll.clientHeight > 0 &&
+      scroll.clientWidth > 0
+    )
+      return;
     settledRef.current = undefined;
 
-    // Only output already waiting on entry counts. A new turn arriving while
-    // this page settles is live output. Resolve by key as pages move the rows.
-    let nextIndex = (oldIndex ?? -1) + 1;
-    while (nextIndex < endIndex && props.isMessage) {
-      const item = items[nextIndex];
-      if (item === undefined || props.isMessage(item)) break;
-      nextIndex++;
-    }
-    const nextKey = keyAt(nextIndex);
+    let range: ReturnType<typeof unreadRange> | undefined;
     const measurement = (key: string | undefined) => {
       const index = key === undefined ? undefined : keyIndexRef.current.get(key);
       return index === undefined ? undefined : virtualizer.measurementsCache[index];
@@ -581,11 +592,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       const row = measurement(anchor.key);
       if (row === undefined) return;
       if (!following) return row.start + anchor.offset;
+      range ??= unreadRange(anchor.key);
       // The reply may have grown in place. Otherwise skip the gap and
       // resume at the first appended message, clear of the top fade.
       const start =
-        row.size > anchor.offset ? row.start + anchor.offset : measurement(nextKey)?.start;
-      const end = measurement(endKey);
+        row.size > anchor.offset ? row.start + anchor.offset : measurement(range.next)?.start;
+      const end = measurement(range.end);
       if (start !== undefined && end !== undefined && end.end - start > scroll.clientHeight)
         return Math.max(0, start - 16);
     };

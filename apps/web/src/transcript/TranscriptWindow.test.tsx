@@ -1266,6 +1266,23 @@ describe("TranscriptWindow", () => {
       },
     );
 
+    it.each([5, 10])(
+      "counts messages that arrive while the returning pane is hidden with %i rows",
+      (count) => {
+        const resize = watchLayout();
+        render(transcript("hidden", rows(10))).unmount();
+        const hidden = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+        const view = render(transcript("hidden", rows(count)));
+        frames(35);
+        view.rerender(transcript("hidden", rows(40)));
+        hidden.mockRestore();
+        resize(scroller());
+        frames(9);
+        expect(scroller().scrollTop).toBe(10 * 80 - 16);
+        expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+      },
+    );
+
     it("leaves the newest run at the end when returning from a detached search result", () => {
       render(transcript("latest", rows(8))).unmount();
       render(transcript("latest", rows(3), "row-1", true)).unmount();
