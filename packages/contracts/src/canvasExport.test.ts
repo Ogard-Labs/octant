@@ -379,6 +379,21 @@ describe("a Canvas HTML file", () => {
     }
   });
 
+  it("requires a single deck choice for editable PowerPoint and keeps other forms separate", () => {
+    const pptx = { blockId: "review" };
+    const selected = { ...request, form: "pptx", pptx };
+    expect(decodeCanvasHtmlFileRequest(selected)).toEqual(selected);
+    for (const invalid of [
+      { ...request, form: "pptx" },
+      { ...request, form: "xlsx", pptx },
+      { ...selected, xlsx: { blockId: "budget" } },
+      { ...selected, pptx: { ...pptx, slideId: "first" } },
+      { ...selected, pptx: { blockId: "" } },
+    ]) {
+      expect(() => decodeCanvasHtmlFileRequest(invalid)).toThrow();
+    }
+  });
+
   it("accepts only a workbook choice for Excel and still reads older requests", () => {
     const legacy = { ...request, form: "xlsx" };
     const xlsx = { blockId: "budget" };
