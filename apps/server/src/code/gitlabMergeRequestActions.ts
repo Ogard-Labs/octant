@@ -912,31 +912,41 @@ export class GitlabMergeRequestActions {
       checksOnly,
     ]);
     const pending = this.#reading.get(key);
-    if (pending) {
-      const shared = await pending;
-      return signal.aborted ? unavailable : shared;
-    }
-    const current = this.#writes
-      .observeActivity(target, signal, checksOnly)
-      .then((result) =>
-        result.status === "observed" && result.changeRequest.number !== target.number
-          ? unavailable
-          : result,
-      )
-      .catch(() => unavailable);
-    this.#reading.set(key, current);
+    const source =
+      pending ?? this.#writes.observeActivity(target, signal, checksOnly).catch(() => unavailable);
+    const stopped = Promise.withResolvers<ForgeObservation>();
+    const current = Promise.race([source, stopped.promise]).then((result) =>
+      signal.aborted ||
+      (result.status === "observed" && result.changeRequest.number !== target.number)
+        ? unavailable
+        : result,
+    );
+    // Only the caller that started the router read owns its lifetime. Retire
+    // it synchronously on abort, even if the router never answers. A joiner
+    // can stop waiting without affecting that read or a replacement.
+    if (!pending) this.#reading.set(key, current);
+    const retire = () => {
+      if (this.#reading.get(key) === current) this.#reading.delete(key);
+    };
+    const abort = () => {
+      retire();
+      stopped.resolve(unavailable);
+    };
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
     try {
       const result = await current;
-      if (result.status === "unavailable" && result.reason === "rate-limited") {
+      if (signal.aborted) return unavailable;
+      if (!pending && result.status === "unavailable" && result.reason === "rate-limited") {
         this.#retryAt.set(
           target.host,
           Date.parse(this.#clock()) + Math.max(60, result.retryAfterSeconds ?? 120) * 1000,
         );
       }
-      if (signal.aborted) return unavailable;
       return result;
     } finally {
-      this.#reading.delete(key);
+      signal.removeEventListener("abort", abort);
+      retire();
     }
   }
 

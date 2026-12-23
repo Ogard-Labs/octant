@@ -16,6 +16,7 @@ import {
 } from "@octant/contracts";
 import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
+import type { ForgeObservation } from "@octant/plugin-api/forge";
 import type { ForgeRequestCredential } from "../forges/forgeHostPort";
 import {
   createForgeRouter,
@@ -913,6 +914,50 @@ describe("GitLab check snoozes", () => {
     expect(paths.filter((path) => path === "/api/graphql")).toHaveLength(1);
     expect(paths).toContain(`${mr}/discussions`);
     expect(paths).toContain(`${mr}/notes`);
+  });
+
+  it("retires an expired read immediately and ignores its late rate limit during a retry", async () => {
+    const expired = Promise.withResolvers<ForgeObservation>();
+    const fresh = Promise.withResolvers<ForgeObservation>();
+    const observeActivity = vi
+      .fn<NonNullable<ForgeRouterWrites["observeActivity"]>>()
+      .mockReturnValueOnce(expired.promise)
+      .mockReturnValue(fresh.promise);
+    const { actions } = mergeFixture({ observeActivity });
+    const deadline = new AbortController();
+    const first = actions.observeSwitch(target, deadline.signal, snooze);
+    const sharing = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(1);
+    deadline.abort();
+    const retry = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(2);
+    for (const wait of [first, sharing])
+      await expect(wait).resolves.toEqual({ status: "unavailable" });
+    expired.resolve({ status: "unavailable", reason: "rate-limited" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const joining = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(2);
+    fresh.resolve({ status: "unavailable", reason: "signed-out" });
+    for (const wait of [retry, joining])
+      await expect(wait).resolves.toEqual({ status: "unavailable", disconnected: true });
+  });
+
+  it("lets a joining caller leave without cancelling or evicting a live shared read", async () => {
+    const live = Promise.withResolvers<ForgeObservation>();
+    const observeActivity = vi
+      .fn<NonNullable<ForgeRouterWrites["observeActivity"]>>()
+      .mockReturnValue(live.promise);
+    const { actions } = mergeFixture({ observeActivity });
+    const first = actions.observeSwitch(target, signal, snooze);
+    const deadline = new AbortController();
+    const leaving = actions.observeSwitch(target, deadline.signal, snooze);
+    deadline.abort();
+    await expect(leaving).resolves.toEqual({ status: "unavailable" });
+    const joining = actions.observeSwitch(target, signal, snooze);
+    expect(observeActivity).toHaveBeenCalledTimes(1);
+    live.resolve({ status: "unavailable", reason: "signed-out" });
+    for (const wait of [first, joining])
+      await expect(wait).resolves.toEqual({ status: "unavailable", disconnected: true });
   });
 
   it("reports a closed request without reading jobs or requiring merge settings", async () => {
