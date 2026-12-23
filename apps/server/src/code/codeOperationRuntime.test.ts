@@ -20152,6 +20152,79 @@ describe("an accepted Code turn that never reaches its provider", () => {
     });
   }
 
+  it("a refused retry cannot release an earlier start still verifying its model", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      verifyModelToolsOnFirstUse: async () => {
+        entered.resolve();
+        await release.promise;
+      },
+    });
+    const command = start(fixture.prompt);
+    const first = fixture.runtime.execute(windowId, command);
+    try {
+      await entered.promise;
+      const retry = await fixture.runtime.execute(windowId, command, {
+        admissionCurrent: () => false,
+      });
+      expect(retry).toMatchObject({ kind: "operation-failed" });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      fixture.runtime.settleCutOffTurns?.(threadId);
+      release.resolve();
+      await expect(first).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    } finally {
+      release.resolve();
+      await first.catch(() => undefined);
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it.each(["snapshot", "throw"])(
+    "releases the turn if launch cannot replay its rows (%s)",
+    async (mode) => {
+      const connection = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+      );
+      const activeTurns: CodeActiveTurns = new Map();
+      const fixture = runtimeFixture({ provider: providerDriver(connection), activeTurns });
+      const original = CodeOperationEventStore.prototype.replay;
+      const replay = vi
+        .spyOn(CodeOperationEventStore.prototype, "replay")
+        .mockImplementation(function (this: CodeOperationEventStore, input) {
+          const active = activeTurns.get(threadId);
+          if (
+            active !== undefined &&
+            active.operationId === input.operationId &&
+            active.launch === undefined
+          ) {
+            if (mode === "throw") throw new Error("launch journal unavailable");
+            return { status: "snapshot-required", reason: "gap" };
+          }
+          return original.call(this, input);
+        });
+      try {
+        const startTurn = fixture.runtime.execute(windowId, start(fixture.prompt));
+        if (mode === "throw") await expect(startTurn).rejects.toThrow("launch journal unavailable");
+        else await expect(startTurn).resolves.toMatchObject({ state: "running" });
+        expect(connection.send).not.toHaveBeenCalled();
+        expect(fixture.runtime.turnUnderWay?.(threadId)).toBe(false);
+        expect(fixture.runtime.operationLive?.(operationId(61))).toBe(false);
+        expect(fixture.runtimeWorks().at(-1)).toMatchObject({
+          state: mode === "throw" ? "failed" : "waiting",
+        });
+      } finally {
+        replay.mockRestore();
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    },
+  );
+
   it("stops reading as working, and a restart does not call it cut off, when its result cannot be journaled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

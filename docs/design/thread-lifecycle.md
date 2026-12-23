@@ -78,6 +78,13 @@ the move. The destination's provider policy still applies to the thread's
 provider and model. Each move is one journaled thread update by the local
 person with its time, and replays like any other thread update.
 
+A Code turn belongs to one thread and one operation. Check admission before
+launch and keep the accepted command's options through handoff. A retry can
+neither launch a different operation on that thread nor release its resources.
+An unreadable start record prevents launch and releases the unstarted turn.
+The journal remains the authority for replay. A pending start still blocks
+competing checkout or session changes.
+
 Stop asks the runtime to end a turn. When the runtime does not end it, a
 provider whose sessions each own a process (reported as the `forceStop`
 capability, Claude today) lets the person **Force stop** the turn ten seconds
