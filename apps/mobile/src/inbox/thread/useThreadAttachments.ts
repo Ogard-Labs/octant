@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import type {
   MobileAttachmentMode,
   MobileAttachmentOffer,
@@ -7,7 +7,11 @@ import type {
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../../copy";
 import { readUriBytes } from "./imageBytes";
-import { pendingAttachmentsReducer, type PendingAttachment } from "./pendingAttachments";
+import {
+  pendingAttachmentsReducer,
+  releasedPreviews,
+  type PendingAttachment,
+} from "./pendingAttachments";
 import {
   discardPickedCopy,
   pasteClipboardImage,
@@ -15,7 +19,7 @@ import {
   type PickedAttachment,
 } from "./pickAttachment";
 import { runMutation } from "./runMutation";
-import type { ThreadHookInput } from "./threadTypes";
+import type { ThreadHookInput, ThreadUi } from "./threadTypes";
 import {
   TURN_ATTACHMENT_LIMITS,
   uploadStagedThreadAttachment,
@@ -35,7 +39,8 @@ export {
  * The attachments a phone has staged for a thread's next turn. Each one is
  * uploaded through the thread's own attachment route the moment it is picked,
  * so the host holds it under that thread's authority; the send carries only
- * the ids. They leave the composer when a send succeeds or the thread changes.
+ * the ids. They leave the composer when a send succeeds or the thread changes,
+ * and a picked picture's copy on the phone goes with them.
  */
 export function useThreadAttachments(
   mode: MobileAttachmentMode,
@@ -46,6 +51,21 @@ export function useThreadAttachments(
   const threadId = target?.threadId;
   const enabled = target?.mode === mode;
   const [pending, dispatch] = useReducer(pendingAttachmentsReducer, []);
+  const drawn = useRef<ReadonlyArray<PendingAttachment>>([]);
+  const left = useRef(false);
+
+  useEffect(() => {
+    for (const uri of releasedPreviews(drawn.current, pending)) discardPickedCopy(uri);
+    drawn.current = pending;
+  }, [pending]);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      for (const uri of releasedPreviews(drawn.current, [])) discardPickedCopy(uri);
+      drawn.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     dispatch({ type: "thread-changed" });
@@ -84,11 +104,13 @@ export function useThreadAttachments(
       return;
     }
     if (picked.status !== "picked") return;
+    const isPicture = picked.mediaType.startsWith("image/");
+    let keepsCopy = false;
     await runMutation({
       guard,
       identity,
       gate,
-      ui,
+      ui: uploadUi(ui),
       failure: MOBILE_COPY.attachFailed,
       run: () => uploadPicked(mode, transport, threadId, picked),
       onDone: (uploaded) => {
@@ -96,9 +118,18 @@ export function useThreadAttachments(
           ui.setError(MOBILE_COPY.attachFailed);
           return;
         }
-        dispatch({ type: "uploaded", attachment: uploaded });
+        keepsCopy = isPicture && !left.current;
+        dispatch({
+          type: "uploaded",
+          attachment: {
+            ...uploaded,
+            mediaType: picked.mediaType,
+            ...(keepsCopy ? { previewUri: picked.uri } : {}),
+          },
+        });
       },
     });
+    if (!keepsCopy) discardPickedCopy(picked.uri);
   };
 
   /** Receives attachments already uploaded for this thread (e.g. from the OS share sheet). */
@@ -158,7 +189,7 @@ export function useThreadAttachments(
       guard,
       identity,
       gate,
-      ui,
+      ui: uploadUi(ui),
       failure: MOBILE_COPY.attachFailed,
       run: () =>
         uploadStagedThreadAttachment(mode, transport, threadId, {
@@ -167,7 +198,10 @@ export function useThreadAttachments(
           bytes: image.bytes,
         }),
       onDone: (uploaded) => {
-        dispatch({ type: "uploaded", attachment: uploaded });
+        dispatch({
+          type: "uploaded",
+          attachment: { ...uploaded, mediaType: image.mediaType },
+        });
       },
     });
   };
@@ -187,21 +221,22 @@ export function useThreadAttachments(
   };
 }
 
+/** An upload says so on its own chip: nothing the person wrote is being sent. */
+function uploadUi(ui: ThreadUi): ThreadUi {
+  return { ...ui, setBusy: (uploading) => ui.setUploading?.(uploading) };
+}
+
 async function uploadPicked(
   mode: MobileAttachmentMode,
   transport: MobileRemoteTransport,
   threadId: string,
   picked: Extract<PickedAttachment, { readonly status: "picked" }>,
 ): Promise<PendingAttachment | undefined> {
-  try {
-    const read = await readUriBytes(picked.uri);
-    if (read.status === "unreadable") return undefined;
-    return await uploadStagedThreadAttachment(mode, transport, threadId, {
-      displayName: picked.fileName ?? "",
-      mediaType: picked.mediaType,
-      bytes: read.bytes,
-    });
-  } finally {
-    discardPickedCopy(picked.uri);
-  }
+  const read = await readUriBytes(picked.uri);
+  if (read.status === "unreadable") return undefined;
+  return uploadStagedThreadAttachment(mode, transport, threadId, {
+    displayName: picked.fileName ?? "",
+    mediaType: picked.mediaType,
+    bytes: read.bytes,
+  });
 }

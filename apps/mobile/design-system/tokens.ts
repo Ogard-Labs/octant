@@ -410,6 +410,9 @@ export const fonts = {
   androidSans: "DMSans",
 } as const;
 
+/** From this font scale a title and its state no longer fit one line side by side. */
+export const LARGE_TEXT = 1.4;
+
 /**
  * The phone's type roles: nine sizes, each with its line height, on the one
  * weight ladder (400 reading, 500 names and controls, 600 emphasis, 700 the

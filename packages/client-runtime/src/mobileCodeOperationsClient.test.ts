@@ -832,6 +832,33 @@ describe("mobile Code follow-through", () => {
     });
   });
 
+  it("carries who a turn came from and what Strict kept, and tells an unread prompt from an empty one", async () => {
+    const delivery = {
+      kind: "agent-result",
+      runId: "8a000000-0000-4000-8000-000000000001",
+    };
+    const strictKept = ["octant-project-trust"];
+    const base = transport([], { delivery, strictKept });
+    const answering = (text: string | undefined): MobileRemoteTransport => ({
+      ...base,
+      authenticatedFetch: async (input) =>
+        input.path === "/api/code/evidence/batch"
+          ? jsonResponse({
+              threadId,
+              items: batchItems(input.body).flatMap((item) =>
+                text === undefined ? [] : [{ ...item, text }],
+              ),
+            })
+          : base.authenticatedFetch(input),
+    });
+    const unread = await loadMobileCodeConversation(answering(undefined), threadId);
+    expect(unread.turns[0]).toMatchObject({ prompt: "", promptMissing: true, strictKept });
+    expect(unread.turns[0]?.delivery).toMatchObject(delivery);
+    const empty = await loadMobileCodeConversation(answering(""), threadId);
+    expect(empty.turns[0]).toMatchObject({ prompt: "" });
+    expect(empty.turns[0]).not.toHaveProperty("promptMissing");
+  });
+
   it("refuses a Code conversation whose threadId does not match the request", async () => {
     const otherThreadId = "84000000-0000-4000-8000-000000000099";
     const fetch = vi.fn(async ({ path }: { path: string }) => {

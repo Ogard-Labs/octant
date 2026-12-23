@@ -9,6 +9,9 @@ export interface ActionMenuProps {
   readonly icon: MobileIconName;
   readonly items: ReadonlyArray<MoreMenuItem>;
   readonly testID: string;
+  /** Beside other controls, their size and ink instead of the bar's own. */
+  readonly iconSize?: number;
+  readonly color?: string;
 }
 
 /** A bar item that opens a single group of actions. */
@@ -21,7 +24,7 @@ export function ActionMenu(props: ActionMenuProps) {
       testID={props.testID}
     >
       <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-        <Icon color={colors.accent} name={props.icon} size={23} />
+        <Icon color={props.color ?? colors.accent} name={props.icon} size={props.iconSize ?? 23} />
       </View>
     </MoreMenu>
   );

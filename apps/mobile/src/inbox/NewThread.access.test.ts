@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import * as Clipboard from "expo-clipboard";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { expect, it, vi } from "vitest";
@@ -540,5 +541,63 @@ it.each([
     act(() => root.unmount());
     session.environment = previousEnvironment;
     codeProjects.mockResolvedValue([]);
+  }
+});
+
+it("copies a prompt link from the + menu, with no file to take, and adds nothing to the page while typing", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const element = (testId: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  try {
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(MobileThreadsProvider, {
+            children: createElement(Opens, {
+              onOpenThread: () => undefined,
+              children: createElement(NewButton, { key: "new" }),
+            }),
+          }),
+        }),
+      ),
+    );
+    await act(async () => element("new")?.click());
+    const controls = () =>
+      [...container.querySelectorAll("[data-testid]")].map((node) =>
+        node.getAttribute("data-testid"),
+      );
+    // No model here takes a file, and the link is still offered; off with nothing to link to.
+    const copy = () => element("mobile-attach-prompt-link");
+    await act(async () => element("mobile-composer-attach")?.click());
+    expect(copy()?.getAttribute("aria-disabled")).toBe("true");
+    expect(element("mobile-attach-file")).toBeNull();
+    await act(async () => element("mobile-sheet-close")?.click());
+
+    const before = controls();
+    const input = element("mobile-composer-input") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        input,
+        "Plan a trip",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(controls()).toEqual(before);
+
+    await act(async () => element("mobile-composer-attach")?.click());
+    await act(async () => copy()?.click());
+    await vi.waitFor(() =>
+      expect(element("mobile-new-thread-prompt-link-notice")?.textContent).toBe(
+        "Prompt link copied",
+      ),
+    );
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("Plan+a+trip"));
+  } finally {
+    act(() => root.unmount());
+    container.remove();
   }
 });

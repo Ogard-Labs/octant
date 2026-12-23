@@ -45,6 +45,7 @@ const root = createRoot(host);
 afterEach(() => {
   platform.OS = "web";
   phone.fontScale = 1;
+  phone.width = 390;
   room.keyboard = 0;
   vi.useRealTimers();
   act(() => root.render(null));
@@ -290,6 +291,27 @@ vi.mock("./BottomSheet", () => ({
 const click = async (id: string) =>
   act(async () => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
 
+it("keeps the words while Send waits for the thread, in a field named apart from its prompt", async () => {
+  const onSubmit = vi.fn();
+  const held = {
+    value: "Try the smaller fix",
+    inputLabel: "Message",
+    placeholder: "Reply…",
+    onSubmit,
+  };
+  await draw({ ...held, sendHeld: true });
+  const field = host.querySelector("textarea");
+  expect(field?.getAttribute("aria-label")).toBe("Message");
+  expect(field?.placeholder).toBe("Reply…");
+  expect(field?.readOnly).toBe(false);
+  await click("mobile-composer-send");
+  expect(onSubmit).not.toHaveBeenCalled();
+  await draw(held);
+  expect(host.querySelector("textarea")).toBe(field);
+  await click("mobile-composer-send");
+  expect(onSubmit).toHaveBeenCalledOnce();
+});
+
 const inserts = {
   pairingKey: "a",
   demo: false,
@@ -301,6 +323,25 @@ const inserts = {
   snippets: ["once more"],
   changeSnippet: vi.fn(),
 };
+
+it.each([
+  [390, true],
+  [402, true],
+  [440, false],
+])("names the model beside four buttons on a %ipt phone", async (width, below) => {
+  phone.width = width;
+  await draw({
+    modelLabel: "Atlas · High",
+    modelDriverKind: "codex",
+    inserts,
+    voice: { state: "idle", onPress: vi.fn(), notice: undefined },
+  });
+  for (const id of ["attach", "insert", "voice", "send"])
+    expect(all(`mobile-composer-${id}`)).toHaveLength(1);
+  expect(all("mobile-composer-model")[0]?.textContent).toContain("Atlas · High");
+  // Where the name and the message cannot share a line, the controls go below.
+  expect(all("mobile-composer-tall")).toHaveLength(below ? 1 : 0);
+});
 
 const member = "98000000-0000-4000-8000-000000000001";
 const projectId = "98000000-0000-4000-8000-000000000002";

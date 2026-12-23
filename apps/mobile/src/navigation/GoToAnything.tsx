@@ -30,6 +30,7 @@ import { useThreadViews } from "../inbox/useThreadViews";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { GroupHeading } from "../ui/GroupHeading";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
@@ -484,13 +485,6 @@ export function GoToAnything(props: GoToAnythingProps) {
         list: {
           maxHeight: Math.min(420, Math.max(160, height - insets.top - insets.bottom - 180)),
         },
-        heading: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-          paddingHorizontal: 18,
-          paddingTop: space.sm,
-          paddingBottom: 4,
-        },
         hit: {
           minHeight: 48,
           marginHorizontal: 6,
@@ -592,9 +586,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                 <View key={key}>
                   {hits[index - 1]?.kind !== hit.kind &&
                   !(hit.kind === "resume" && hits[index - 1]?.kind === "review") ? (
-                    <Text accessibilityRole="header" style={styles.heading}>
-                      {heading}
-                    </Text>
+                    <GroupHeading inset label={heading} />
                   ) : null}
                   <PointerHover effect="hover" radius={radii.sm}>
                     <Pressable

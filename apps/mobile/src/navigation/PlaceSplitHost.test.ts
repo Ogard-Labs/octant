@@ -13,6 +13,7 @@ vi.mock("react-native", async () => vi.importActual<Record<string, unknown>>("re
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
 
 import { PlaceSplitHost } from "./PlaceSplitHost";
@@ -66,5 +67,42 @@ describe("PlaceSplitHost", () => {
     });
 
     expect(host.textContent).toContain("inspector-pane");
+  });
+
+  it("keeps the stage clear of the left cutout while no docked sidebar stands over it", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const stagePadding = (sidebar: {
+      readonly sidebarHidden: boolean;
+      readonly sidebarOverlays: boolean;
+    }) => {
+      act(() => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(PlaceSplitHost, {
+              width: 874,
+              stageInsetLeft: 62,
+              list: null,
+              thread: createElement("div", { id: "thread" }),
+              inspector: null,
+              showInspector: false,
+              ...sidebar,
+            }),
+          }),
+        );
+      });
+      const stage = host.querySelector("#thread")?.parentElement;
+      if (!stage) throw new Error("The stage is not shown.");
+      return getComputedStyle(stage).paddingLeft;
+    };
+    expect(stagePadding({ sidebarHidden: false, sidebarOverlays: false })).toBe("0px");
+    expect(stagePadding({ sidebarHidden: true, sidebarOverlays: false })).toBe("62px");
+    // A sidebar sliding over the stage leaves what is under it in place.
+    expect(stagePadding({ sidebarHidden: false, sidebarOverlays: true })).toBe("62px");
+    expect(stagePadding({ sidebarHidden: true, sidebarOverlays: true })).toBe("62px");
+    host.remove();
   });
 });

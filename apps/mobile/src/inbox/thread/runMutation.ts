@@ -67,7 +67,8 @@ export async function sendThenReload<T>(input: {
 }
 
 /**
- * Read-side twin of `runMutation`: a quiet reload never shows busy or errors.
+ * Read-side twin of `runMutation`: it shows loading, never busy, since nothing
+ * the person sent is in flight. A quiet reload shows neither, and no error.
  * Says how the read ended, so a live loop can back off from a host that does
  * not answer.
  */
@@ -82,12 +83,12 @@ export async function runLoad<T>(input: {
   readonly onFailed: () => void;
 }): Promise<"loaded" | "failed" | "stale"> {
   if (!input.quiet) {
-    input.ui.setBusy(true);
+    input.ui.setLoading?.(true);
     input.ui.setError(undefined);
   }
   const result = await input.guard.guarded(input.identity, input.load);
   if (result.status === "stale") return "stale";
-  if (!input.quiet) input.ui.setBusy(false);
+  if (!input.quiet) input.ui.setLoading?.(false);
   if (result.status === "done") {
     input.onLoaded(result.value);
     return "loaded";

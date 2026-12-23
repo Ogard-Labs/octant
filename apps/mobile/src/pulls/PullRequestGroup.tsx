@@ -22,7 +22,7 @@ export function PullRequestGroup(props: {
 }) {
   return (
     <View testID={props.testID}>
-      <GroupHeading inset={props.inset} label={`${props.label} (${props.pullRequests.length})`} />
+      <GroupHeading count={props.pullRequests.length} inset={props.inset} label={props.label} />
       {props.pullRequests.map((pullRequest, index) => {
         const key = pullRequestKey(pullRequest);
         const next = props.pullRequests[index + 1];

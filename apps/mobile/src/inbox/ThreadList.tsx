@@ -72,18 +72,21 @@ export function ThreadList(props: {
     ({ item }: { readonly item: ThreadListItem }) => {
       const settleRows =
         item.kind === "heading" && item.settleRows !== undefined ? settleable(item.settleRows) : [];
+      const settles = keys === undefined && settleRows.length >= 2;
       return item.kind === "heading" ? (
         <GroupHeading
+          // Settle all already says how many.
+          count={settles && !item.folded ? undefined : item.count}
           folded={item.folded}
           inset={inset}
           label={item.label}
           action={
-            keys !== undefined || settleRows.length < 2 || item.folded
-              ? undefined
-              : {
+            settles && !item.folded
+              ? {
                   label: `Settle all ${settleRows.length}`,
                   onPress: () => settleAll(settleRows),
                 }
+              : undefined
           }
           onToggle={
             item.foldable && onToggleGroup !== undefined
@@ -95,6 +98,7 @@ export function ThreadList(props: {
       ) : item.kind === "older-settled" ? (
         <ListRow
           icon="time-outline"
+          inset={inset}
           label={MOBILE_COPY.showOlderSettled(hideOlderCount ? undefined : item.count)}
           last
           onPress={onShowOlderSettled}
@@ -109,6 +113,7 @@ export function ThreadList(props: {
           onOpen={onOpen}
           hidden={hiddenDetails?.get(item.row.hostId)}
           row={item.row}
+          stateSaid={item.stateSaid}
           selected={selectedKey !== undefined && selectedKey === item.key}
         />
       );

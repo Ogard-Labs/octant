@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { space, typography, useTheme } from "../../design-system";
+import { BAR_TEXT_SCALE } from "../navigation/stageBar";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
@@ -39,6 +40,8 @@ export function NextThreadBar(props: {
   readonly next: MobileInboxRow;
   readonly answered: boolean;
   readonly inline?: boolean;
+  /** Floating over the stage's list, which keeps one height clear for it. */
+  readonly onStage?: boolean;
   readonly onOpen: () => void;
 }) {
   const { colors } = useTheme();
@@ -74,7 +77,11 @@ export function NextThreadBar(props: {
       style={[styles.bar, props.inline ? styles.inline : null]}
       testID="mobile-thread-next"
     >
-      <Text numberOfLines={1} style={styles.text}>
+      <Text
+        maxFontSizeMultiplier={props.onStage ? BAR_TEXT_SCALE : undefined}
+        numberOfLines={1}
+        style={styles.text}
+      >
         {label}
       </Text>
       <Icon color={colors.accent} name="arrow-forward" size={16} />

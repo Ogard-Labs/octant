@@ -7,6 +7,7 @@ function recorder() {
   const calls: Array<string> = [];
   const ui: ThreadUi = {
     setBusy: (busy) => calls.push(`busy:${busy}`),
+    setLoading: (loading) => calls.push(`loading:${loading}`),
     setError: (message) => calls.push(`error:${message ?? "none"}`),
   };
   return { calls, ui };
@@ -154,6 +155,25 @@ describe("send then reload", () => {
 });
 
 describe("run load", () => {
+  it("shows a first read as loading and never as busy, which means a send is in flight", async () => {
+    const guard = createSelectedThreadGuard();
+    guard.select("h:a");
+    const { calls, ui } = recorder();
+
+    await runLoad({
+      guard,
+      identity: "h:a",
+      quiet: false,
+      ui,
+      failure: "Could not load the thread.",
+      load: async () => "page",
+      onLoaded: (page) => calls.push(page),
+      onFailed: () => undefined,
+    });
+
+    expect(calls).toEqual(["loading:true", "error:none", "loading:false", "page"]);
+  });
+
   it("stays silent when a quiet reload fails", async () => {
     const guard = createSelectedThreadGuard();
     guard.select("h:a");

@@ -138,6 +138,9 @@ describe("QueuedMessages", () => {
     const container = renderQueue({ actsAsHostPerson: false, accessLevel: "read-only" });
     expect(container.textContent).toContain("Also update the docs");
     expect(container.textContent).toContain("Run the checks next");
+    // What each one waits on is still said, though nothing here can change it.
+    expect(container.textContent).toContain("Queued");
+    expect(container.textContent).toContain("Sending");
     expect(container.querySelector("[data-testid^='mobile-thread-queue-edit-']")).toBeNull();
     expect(container.querySelector("[data-testid^='mobile-thread-queue-send-now-']")).toBeNull();
     expect(container.querySelector("[data-testid^='mobile-thread-queue-remove-']")).toBeNull();

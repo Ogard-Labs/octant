@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { callArgument, toolDisplayName, toolKind, toolPreview } from "@octant/domain/tool-kinds";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { transcriptTarget } from "./transcriptLayout";
+import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 
-export type ToolCallStatus = "running" | "done" | "failed";
+/**
+ * "stopped" is a call the person's Stop ended and "unfinished" one its turn
+ * left behind when it ended. Neither failed, so neither counts as a failure.
+ */
+export type ToolCallStatus = "running" | "done" | "failed" | "stopped" | "unfinished";
 
 export interface ToolCallRecordDetail {
   readonly inputText?: string;
@@ -19,9 +24,14 @@ export interface ToolCallRecordDetail {
 
 export interface ToolCall {
   readonly toolCallId?: string;
+  /** As the provider names the tool; the row says it in words. */
   readonly name: string;
   readonly status: ToolCallStatus;
   readonly summary: string;
+  /** What the call was asked to do, where the computer kept it apart from the summary. */
+  readonly argument?: string;
+  /** How long the call ran, in words. */
+  readonly timing?: string;
   readonly record?: ToolCallRecordDetail;
 }
 
@@ -32,6 +42,8 @@ export interface ToolActivityProps {
   readonly defaultOpen: boolean;
   /** Whether a finished call starts with its summary showing (Reply detail High). */
   readonly defaultDetailOpen: boolean;
+  /** "Worked for 1m 5s", said before the run's count. */
+  readonly workedFor?: string | undefined;
   /** Told whether the run is open: when drawn, and when the person opens it. */
   readonly onOpenChange?: (open: boolean) => void;
   /** Lazily requests full kept tool-call records when the person opens a call. */
@@ -55,6 +67,10 @@ function statusLabel(status: ToolCallStatus): string {
       return MOBILE_COPY.toolStatusRunning;
     case "failed":
       return MOBILE_COPY.toolStatusFailed;
+    case "stopped":
+      return MOBILE_COPY.toolStatusStopped;
+    case "unfinished":
+      return MOBILE_COPY.notFinished;
     case "done":
       return MOBILE_COPY.toolStatusDone;
   }
@@ -94,7 +110,20 @@ function useActivityStyles() {
           color: colors.textSecondary,
           fontSize: typography.caption.fontSize,
           fontWeight: "500",
-          fontFamily: typography.mono.fontFamily,
+        },
+        namePreviewed: { maxWidth: "65%" },
+        preview: {
+          flex: 1,
+          minWidth: 0,
+          color: colors.textTertiary,
+          fontSize: typography.caption.fontSize,
+        },
+        command: { fontFamily: typography.mono.fontFamily },
+        timing: { color: colors.textTertiary, fontSize: typography.meta.fontSize },
+        workedFor: {
+          color: colors.textTertiary,
+          fontSize: typography.caption.fontSize,
+          lineHeight: ROW_HEIGHT,
         },
         quiet: {
           flexShrink: 1,
@@ -180,16 +209,40 @@ function CallRow(props: {
 }) {
   const { colors, styles } = props.look;
   const { call } = props;
+  // Stop leaves the host's own sentence as the call's summary, which the
+  // row's word already says; a call left unfinished has no result to give.
+  const ended = call.status === "stopped" || call.status === "unfinished";
   // A finished call folds its summary so a long run stays scannable; a
   // running or failed call keeps its detail in view.
   const hasPayload =
+    call.argument !== undefined ||
     call.record !== undefined ||
     (call.toolCallId !== undefined && props.onRequestRecords !== undefined);
   const collapsible = call.status === "done" && (call.summary.length > 0 || hasPayload);
   const [open, setOpen] = useState(props.defaultDetailOpen);
-  const showSummary = call.summary.length > 0 && (!collapsible || open);
+  // A provider can give a call's raw arguments as its summary: the row reads
+  // what they ask for, and only the opened detail holds them.
+  const askedInSummary =
+    call.argument === undefined ? callArgument(call.name, call.summary) : undefined;
+  const showSummary =
+    !ended &&
+    call.summary.length > 0 &&
+    call.summary !== call.argument &&
+    (collapsible ? open : askedInSummary === undefined);
+  const showArgument = collapsible && open && call.argument !== undefined;
   const showRecord =
     (!collapsible || open) && (call.record !== undefined || props.recordsLoading === true);
+  const kind = toolKind(call.name);
+  const name = toolDisplayName(call.name);
+  // What the row already shows in full below is not said twice.
+  const previewLine =
+    showArgument || (showSummary && call.argument === undefined)
+      ? undefined
+      : toolPreview(kind, call.argument ?? (call.status === "stopped" ? undefined : call.summary));
+  const preview =
+    previewLine === undefined || previewLine.startsWith("{")
+      ? undefined
+      : formatScreenshotSafeLabel(previewLine);
   const tone =
     call.status === "failed"
       ? colors.danger
@@ -203,6 +256,8 @@ function CallRow(props: {
         size="small"
         style={{ transform: [{ scale: 0.6 }] }}
       />
+    ) : ended ? (
+      <Icon color={colors.textTertiary} name="ellipse-outline" size={12} />
     ) : (
       <Icon
         color={call.status === "failed" ? colors.danger : colors.success}
@@ -219,7 +274,9 @@ function CallRow(props: {
       interactive={collapsible}
     >
       <Pressable
-        accessibilityLabel={`${call.name}, ${statusLabel(call.status)}`}
+        accessibilityLabel={[name, preview, statusLabel(call.status), call.timing]
+          .filter((part) => part !== undefined)
+          .join(", ")}
         accessibilityRole={collapsible ? "button" : "text"}
         accessibilityState={collapsible ? { expanded: open } : {}}
         disabled={!collapsible}
@@ -230,25 +287,48 @@ function CallRow(props: {
           }
           setOpen(!open);
         }}
-        style={[styles.top, collapsible ? styles.toggle : null]}
         testID="mobile-tool-part-toggle"
+        {...pressFeedback(colors.textPrimary, [styles.top, collapsible ? styles.toggle : null])}
       >
-        <Text numberOfLines={2} style={styles.name}>
-          {call.name}
+        <Text
+          numberOfLines={preview === undefined ? 2 : 1}
+          style={[styles.name, preview === undefined ? null : styles.namePreviewed]}
+        >
+          {name}
         </Text>
-        {/* The check already says done; words are kept for the states that need attention. */}
-        {call.status === "done" ? null : (
+        {preview === undefined ? null : (
+          <Text
+            numberOfLines={1}
+            style={[styles.preview, kind === "command" ? styles.command : null]}
+            testID="mobile-tool-part-preview"
+          >
+            {preview}
+          </Text>
+        )}
+        {/* The check already says done, and the hollow circle not finished; words are kept
+        for the states a person looks for. */}
+        {call.status === "done" || call.status === "unfinished" ? null : (
           <Text style={[styles.state, { color: tone }]}>{statusLabel(call.status)}</Text>
+        )}
+        {call.timing === undefined ? null : (
+          <Text style={[styles.timing, call.status === "done" ? { marginLeft: "auto" } : null]}>
+            {call.timing}
+          </Text>
         )}
         {collapsible ? (
           <Icon
             color={colors.textTertiary}
             name={open ? "chevron-down" : "chevron-forward"}
             size={14}
-            style={call.status === "done" ? { marginLeft: "auto" } : undefined}
+            style={call.timing === undefined ? { marginLeft: "auto" } : undefined}
           />
         ) : null}
       </Pressable>
+      {showArgument ? (
+        <Text selectable style={[styles.recordText, { paddingBottom: space.xs }]}>
+          {formatScreenshotSafeLabel(call.argument ?? "", 1200)}
+        </Text>
+      ) : null}
       {showSummary ? (
         <Text style={styles.summary}>{formatScreenshotSafeLabel(call.summary, 600)}</Text>
       ) : null}
@@ -312,21 +392,22 @@ export function ToolActivity(props: ToolActivityProps) {
         ? MOBILE_COPY.toolCallsOne
         : MOBILE_COPY.toolCalls(props.calls.length);
     const failures = failed > 0 ? MOBILE_COPY.toolCallsFailed(failed) : "";
+    const lead = props.workedFor === undefined ? [] : [props.workedFor];
     return (
       <View style={styles.folded} testID={props.testID ?? "mobile-tool-activity"}>
         <Pressable
-          accessibilityLabel={failures === "" ? label : `${label}, ${failures}`}
+          accessibilityLabel={[...lead, label, ...(failures === "" ? [] : [failures])].join(", ")}
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => setExpanded(true)}
-          style={[styles.top, styles.toggle]}
           testID="mobile-tool-activity-toggle"
+          {...pressFeedback(colors.textPrimary, [styles.top, styles.toggle])}
         >
           <View style={styles.mark}>
             <Icon color={colors.textSecondary} name="construct-outline" size={11} />
           </View>
           <Text style={styles.quiet}>
-            {label}
+            {[...lead, label].join(" · ")}
             {failures !== "" ? (
               <Text style={{ color: colors.danger }}>{` · ${failures}`}</Text>
             ) : null}
@@ -341,6 +422,9 @@ export function ToolActivity(props: ToolActivityProps) {
   const visible = props.calls.slice(hidden);
   return (
     <View style={styles.rail} testID={props.testID ?? "mobile-tool-activity"}>
+      {props.workedFor === undefined ? null : (
+        <Text style={styles.workedFor}>{props.workedFor}</Text>
+      )}
       {hidden > 0 ? (
         <RailRow
           first
@@ -352,8 +436,8 @@ export function ToolActivity(props: ToolActivityProps) {
           <Pressable
             accessibilityRole="button"
             onPress={() => setShowEarlier(true)}
-            style={[styles.top, styles.toggle]}
             testID="mobile-tool-activity-earlier"
+            {...pressFeedback(colors.textPrimary, [styles.top, styles.toggle])}
           >
             <Text style={styles.quiet}>{MOBILE_COPY.toolCallsEarlier(hidden)}</Text>
           </Pressable>

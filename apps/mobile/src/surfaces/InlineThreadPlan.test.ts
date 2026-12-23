@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -11,6 +11,10 @@ import { WaitingAsks } from "./WaitingAsks";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../ui/BottomSheet", () => ({
+  BottomSheet: (props: { readonly visible: boolean; readonly children: ReactNode }) =>
+    props.visible ? props.children : null,
+}));
 vi.mock("expo-clipboard", () => ({
   setStringAsync: vi.fn(async () => undefined),
   getStringAsync: vi.fn(async () => ""),
@@ -137,6 +141,76 @@ describe("inline mobile thread plan card", () => {
       },
     ]);
     expect(container.querySelector('[data-testid="mobile-thread-plan-approved"]')).toBeTruthy();
+  });
+
+  it("keeps an approved plan to one line and changes a step only by a named action", async () => {
+    const second = "00000000-0000-4000-8000-000000000405";
+    const dropped = "00000000-0000-4000-8000-000000000406";
+    const plan = {
+      id: ids.plan,
+      threadId: ids.thread,
+      revisionId: ids.revision,
+      title: "Roll out Android pane",
+      status: "approved" as const,
+      approvedRevisionId: ids.revision,
+      approvedAt: now,
+      steps: [
+        { stepId: ids.step, position: 0, title: "Open Android routes", status: "done" as const },
+        { stepId: second, position: 1, title: "Draw the pane", status: "in-progress" as const },
+        { stepId: dropped, position: 2, title: "Port the old pane", status: "dropped" as const },
+      ],
+      proposedAt: now,
+      updatedAt: now,
+      version: 2,
+    };
+    const commands: Array<unknown> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: async ({ method, body }) => {
+        if (method === "POST") commands.push(JSON.parse(String(body)));
+        return Response.json({ plan, history: [] });
+      },
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(InlineThreadPlan, {
+            canMutate: true,
+            phase: "approved",
+            refreshIntervalMs: 60_000,
+            threadId: ids.thread,
+            transport,
+          }),
+        }),
+      );
+    });
+    const press = (testID: string) =>
+      act(async () => container.querySelector<HTMLElement>(`[data-testid="${testID}"]`)?.click());
+
+    // The dropped step is in neither number.
+    expect(container.textContent).toBe("Step 2 / 2 · Draw the pane");
+    await press("mobile-thread-plan-approved");
+    expect(container.textContent).toContain("1 of 2 done");
+
+    // A tap on a step shows what can be done with it and changes nothing.
+    await press(`mobile-thread-plan-step-${dropped}`);
+    expect(commands).toEqual([]);
+    await press(`mobile-thread-plan-step-${dropped}-pending`);
+    expect(commands).toEqual([
+      {
+        kind: "set-thread-plan-step-status",
+        threadId: ids.thread,
+        expectedVersion: 2,
+        planId: ids.plan,
+        stepId: dropped,
+        status: "pending",
+      },
+    ]);
   });
 
   it("joins the WaitingAsks pager stack when mounted with phase=proposed alongside another ask", async () => {

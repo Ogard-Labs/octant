@@ -1,17 +1,43 @@
-import type { ChatAttempt, WorkTurnState } from "@octant/contracts";
+import type {
+  ChatAttempt,
+  ReviewDecision,
+  ThreadCallTiming,
+  ThreadTaskProgress,
+  ThreadToolStep,
+  WorkTurnState,
+} from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import { callTimingLabel } from "@octant/domain/tool-kinds";
+import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
+import { toolCallStopped } from "@octant/domain/turn-outcome-words";
 import type { ToolCall, ToolCallStatus } from "../../ui/ToolActivity";
 
 export interface PlanTask {
   readonly id: string;
-  readonly state: "pending" | "running" | "waiting" | "completed" | "failed";
+  /** Left "running" by a turn that has ended, a task is "unfinished": nobody is on it. */
+  readonly state: "pending" | "running" | "waiting" | "completed" | "failed" | "unfinished";
   readonly text: string;
 }
 
 export interface ChangedFile {
   readonly path: string;
+  /** The repository the path is in, where a thread works in several. */
+  readonly repository?: string;
+  readonly binary?: true;
   readonly insertions?: number;
   readonly deletions?: number;
+}
+
+/**
+ * An approval a reviewer answered, in that reviewer's own name. It is not a
+ * tool call: a denied one never ran, and drawing it among the calls marked it
+ * done.
+ */
+export interface TurnReview {
+  /** How many of the turn's calls come before it. */
+  readonly callsBefore: number;
+  readonly summary: string;
+  readonly decision: ReviewDecision;
 }
 
 /** A call whose connector's tool named an app, which the host kept with the call. */
@@ -23,6 +49,7 @@ export interface TurnConnectorApp {
 /** What a turn did besides writing its reply, as its computer reports it. */
 export interface TurnActivity {
   readonly calls: ReadonlyArray<ToolCall>;
+  readonly reviews: ReadonlyArray<TurnReview>;
   /** The calls whose apps are drawn under the turn's calls, oldest first. */
   readonly apps: ReadonlyArray<TurnConnectorApp>;
   /** The computer kept the first calls and stopped. */
@@ -49,26 +76,83 @@ export function chatAttemptActivity(attempt: ChatAttempt): TurnActivity {
   const live = isLiveChatAttempt(attempt);
   const steps = attempt.toolSteps ?? [];
   return {
-    calls: steps.map((step) => ({
-      toolCallId: step.toolCallId,
-      name: step.toolName,
-      status: callStatus(step.state, live),
-      summary: step.summary ?? "",
-    })),
+    ...callsAndReviews(steps.map(toolStepEntry), live),
     apps: keptApps(steps),
     callsTruncated: attempt.toolStepsTruncated === true,
     ...(attempt.reasoningMs === undefined ? {} : { reasoningMs: attempt.reasoningMs }),
-    plan: (attempt.tasks ?? []).map((task) => ({
-      id: task.taskId,
-      state: task.state,
-      text: task.state === "running" ? (task.runningSummary ?? task.summary) : task.summary,
-    })),
+    plan: planTasks(attempt.tasks, live),
   };
 }
 
-type StepState = "started" | "running" | "completed" | "failed";
+/** A task's running words are for a turn that runs; after it, the task is named plainly. */
+function planTasks(
+  tasks: ReadonlyArray<ThreadTaskProgress> | undefined,
+  live: boolean,
+): ReadonlyArray<PlanTask> {
+  return (tasks ?? []).map((task) => {
+    const running = task.state === "running";
+    return {
+      id: task.taskId,
+      state: running && !live ? "unfinished" : task.state,
+      text: running && live ? (task.runningSummary ?? task.summary) : task.summary,
+    };
+  });
+}
 
-/** A call its turn left unfinished did not finish; it is not still running. */
+type ActivityEntry =
+  | {
+      readonly kind: "call";
+      readonly toolCallId: string;
+      readonly name: string;
+      readonly state: "started" | "running" | "completed" | "failed";
+      readonly summary?: string | undefined;
+      readonly argument?: string | undefined;
+      readonly timing?: ThreadCallTiming | undefined;
+    }
+  | { readonly kind: "review"; readonly summary: string; readonly decision: ReviewDecision };
+
+/** A step Shield answered is Shield's decision, not the provider's call. */
+function toolStepEntry(step: ThreadToolStep): ActivityEntry {
+  return step.shield === undefined
+    ? {
+        kind: "call",
+        toolCallId: step.toolCallId,
+        name: step.toolName,
+        state: step.state,
+        summary: step.summary,
+        timing: step.timing,
+      }
+    : { kind: "review", summary: step.summary ?? step.toolName, decision: step.shield };
+}
+
+function callsAndReviews(
+  entries: ReadonlyArray<ActivityEntry>,
+  live: boolean,
+): Pick<TurnActivity, "calls" | "reviews"> {
+  const calls: ToolCall[] = [];
+  const reviews: TurnReview[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "review") {
+      reviews.push({
+        callsBefore: calls.length,
+        summary: entry.summary,
+        decision: entry.decision,
+      });
+      continue;
+    }
+    const ran = completedCallDurationMs(entry.timing);
+    calls.push({
+      toolCallId: entry.toolCallId,
+      name: entry.name,
+      status: callStatus(entry, live),
+      summary: entry.summary ?? "",
+      ...(entry.argument === undefined ? {} : { argument: entry.argument }),
+      ...(ran === undefined ? {} : { timing: callTimingLabel(ran.durationMs, ran.waitedMs) }),
+    });
+  }
+  return { calls, reviews };
+}
+
 function keptApps(
   steps: ReadonlyArray<{
     readonly toolCallId: string;
@@ -83,10 +167,17 @@ function keptApps(
   );
 }
 
-function callStatus(state: StepState, live: boolean): ToolCallStatus {
-  if (state === "completed") return "done";
-  if (state === "failed") return "failed";
-  return live ? "running" : "failed";
+/**
+ * A call its turn left unfinished is not still running, and it did not fail
+ * either; nor did one the person's Stop ended.
+ */
+function callStatus(
+  call: { readonly state: string; readonly summary?: string | undefined },
+  live: boolean,
+): ToolCallStatus {
+  if (call.state === "completed") return "done";
+  if (call.state === "failed") return toolCallStopped(call) ? "stopped" : "failed";
+  return live ? "running" : "unfinished";
 }
 
 export function isLiveWorkTurn(turn: WorkTurnState): boolean {
@@ -96,20 +187,11 @@ export function isLiveWorkTurn(turn: WorkTurnState): boolean {
 export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   const live = isLiveWorkTurn(turn);
   return {
-    calls: (turn.toolSteps ?? []).map((step) => ({
-      toolCallId: step.toolCallId,
-      name: step.toolName,
-      status: callStatus(step.state, live),
-      summary: step.summary ?? "",
-    })),
+    ...callsAndReviews((turn.toolSteps ?? []).map(toolStepEntry), live),
     apps: keptApps(turn.toolSteps ?? []),
     callsTruncated: turn.toolStepsTruncated === true,
     ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
-    plan: (turn.tasks ?? []).map((task) => ({
-      id: task.taskId,
-      state: task.state,
-      text: task.state === "running" ? (task.runningSummary ?? task.summary) : task.summary,
-    })),
+    plan: planTasks(turn.tasks, live),
     ...(turn.wroteFiles === undefined || turn.wroteFiles.paths.length === 0
       ? {}
       : {
@@ -126,15 +208,22 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
 export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean): TurnActivity {
   const changed = turn.changedFiles;
   return {
-    calls: turn.steps.map((step) =>
-      step.kind === "tool"
-        ? {
-            toolCallId: step.toolCallId,
-            name: step.toolName,
-            status: callStatus(step.state, live),
-            summary: step.summary ?? "",
-          }
-        : { name: step.summary, status: "done", summary: "" },
+    ...callsAndReviews(
+      turn.steps.map(
+        (step): ActivityEntry =>
+          step.kind === "review"
+            ? { kind: "review", summary: step.summary, decision: step.decision }
+            : {
+                kind: "call",
+                toolCallId: step.toolCallId,
+                name: step.toolName,
+                state: step.state,
+                summary: step.summary,
+                argument: step.argument,
+                timing: step.timing,
+              },
+      ),
+      live,
     ),
     apps: keptApps(turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []))),
     callsTruncated: turn.stepsTruncated,
@@ -144,9 +233,10 @@ export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean
       ? {}
       : {
           files: {
-            files: changed.files.map(({ path, insertions, deletions, binary }) => ({
+            files: changed.files.map(({ path, repository, insertions, deletions, binary }) => ({
               path,
-              ...(binary === true ? {} : { insertions, deletions }),
+              ...(repository === undefined ? {} : { repository }),
+              ...(binary === true ? { binary: true as const } : { insertions, deletions }),
             })),
             total: changed.total,
             truncated: changed.truncated,

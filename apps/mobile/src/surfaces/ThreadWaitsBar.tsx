@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   executeMobileThreadWaitCommand,
   readMobileThreadWaits,
@@ -8,10 +8,16 @@ import {
   type ThreadWaits,
 } from "@octant/client-runtime";
 import { decodeCodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
+import { threadBackgroundSummary } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
+import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
+import { transcriptTarget } from "../ui/transcriptLayout";
 
 export interface ThreadWaitsBarProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -21,20 +27,140 @@ export interface ThreadWaitsBarProps {
   readonly canAct: boolean;
 }
 
+type PullRequestWait = ThreadWaits["pullRequests"][number];
+type Wakeup = ThreadWaits["wakeups"][number];
+
+interface WaitAction {
+  readonly label: string;
+  readonly testID: string;
+  readonly command: ThreadWaitCommand;
+}
+
+/** One thing the thread waits on: a pull request it follows, or a wake-up. */
+interface WaitEntry {
+  readonly key: string;
+  readonly icon: MobileIconName;
+  readonly label: string;
+  readonly detail: string;
+  /** What ends it comes last; a missed wake-up can be run before that. */
+  readonly actions: ReadonlyArray<WaitAction>;
+  readonly missed: boolean;
+}
+
 const POLL_MS = 10_000;
 
+function pausedReason(wait: PullRequestWait, noun: string): string {
+  if (wait.pausedBy === "github-disconnected" || wait.pausedBy === "gitlab-disconnected") {
+    return MOBILE_COPY.waitPausedBy[wait.pausedBy];
+  }
+  // Babysitting finds its way back by itself, so there is nothing to open.
+  return wait.pausedBy === "unreachable" || wait.kind === "babysit"
+    ? MOBILE_COPY.waitUnreachable(noun)
+    : MOBILE_COPY.waitOpenToResume(noun);
+}
+
+function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string): WaitEntry {
+  const { target } = wait;
+  const merge = target.forge === "gitlab";
+  const noun = merge ? "merge request" : "pull request";
+  const label = `${MOBILE_COPY.waitDoing[wait.kind]} ${noun} ${merge ? "!" : "#"}${String(target.number)}`;
+  return {
+    key: `pr:${String(target.number)}:${wait.kind}:${wait.since}`,
+    icon: "git-pull-request-outline",
+    label,
+    detail: [
+      `${target.repositoryOwner}/${target.repositoryName}`,
+      wait.paused ? pausedReason(wait, noun) : undefined,
+      wait.wakes === undefined || wait.wakeLimit === undefined
+        ? undefined
+        : MOBILE_COPY.waitWakesUsed(wait.wakes, wait.wakeLimit),
+      wait.endsAt === undefined
+        ? undefined
+        : MOBILE_COPY.waitEnds(
+            // It may run past a week, so a weekday alone could name the wrong day.
+            new Date(wait.endsAt).toLocaleString(undefined, {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            }),
+          ),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · "),
+    actions: [
+      {
+        label: MOBILE_COPY.waitStop,
+        testID: `mobile-thread-wait-pr-stop-${String(index)}`,
+        command: {
+          kind: "stop-pull-request-wait",
+          mode: "code",
+          threadId: decodeCodeThreadId(threadId),
+          wait: wait.kind === "watch" ? "watch" : "auto-fix",
+          target,
+          since: wait.since,
+        },
+      },
+    ],
+    missed: false,
+  };
+}
+
+function wakeupEntry(
+  wakeup: Wakeup,
+  index: number,
+  mode: ThreadWakeupMode,
+  threadId: string,
+): WaitEntry {
+  const missed = wakeup.status === "missed";
+  const timed = wakeup.schedule.kind === "delay" || wakeup.schedule.kind === "cron";
+  const time = new Date(wakeup.nextFireAt).toLocaleString(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return {
+    key: `wakeup:${String(wakeup.id)}`,
+    icon: timed ? "alarm-outline" : "git-merge-outline",
+    // One that waits on a merge says so in its own schedule's words.
+    label: !timed
+      ? wakeup.humanSchedule
+      : missed
+        ? MOBILE_COPY.waitMissed(time)
+        : MOBILE_COPY.waitWakes(time),
+    detail: wakeup.reason ?? wakeup.prompt,
+    actions: [
+      ...(missed
+        ? [
+            {
+              label: MOBILE_COPY.waitRunNow,
+              testID: `mobile-thread-wait-wakeup-run-${String(index)}`,
+              command: { kind: "run-missed-wakeup", mode, threadId, wakeupId: wakeup.id },
+            } as const,
+          ]
+        : []),
+      {
+        label: MOBILE_COPY.waitCancel,
+        testID: `mobile-thread-wait-wakeup-cancel-${String(index)}`,
+        command: { kind: "cancel-wakeup", mode, threadId, wakeupId: wakeup.id },
+      },
+    ],
+    missed,
+  };
+}
+
 /**
- * Compact strip above the composer showing what an idle Work or Code thread is
- * still waiting on: PR watches / auto-fix / babysit, scheduled or missed
- * wake-ups (including `pull-request-merged`), and background live tasks — each
- * with an explicit Stop / Cancel / Run action.
+ * One line above the composer for the pull requests and wake-ups an idle Work
+ * or Code thread waits on; a tap opens each with what ends it. The one thing
+ * waiting is ended from the line. Tasks and subagents are the agents pill's.
  */
 export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
   const { colors } = useTheme();
   const { transport, mode, threadId, turnLive, canAct } = props;
   const [waits, setWaits] = useState<ThreadWaits | undefined>();
-  const [busyKey, setBusyKey] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -49,6 +175,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
   useEffect(() => {
     setWaits(undefined);
     setNotice(undefined);
+    setOpen(false);
     if (transport === undefined || turnLive) return;
     const controller = new AbortController();
     void load(controller.signal);
@@ -61,198 +188,174 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
     };
   }, [load, transport, turnLive]);
 
-  const act = async (key: string, command: ThreadWaitCommand) => {
-    if (transport === undefined || !canAct || busyKey !== undefined) return;
-    setBusyKey(key);
+  const act = async (command: ThreadWaitCommand) => {
+    if (transport === undefined || !canAct || busy) return;
+    setBusy(true);
     setNotice(undefined);
     try {
       const result = await executeMobileThreadWaitCommand(transport, command);
-      if (result.kind === "thread-wait-refused") {
-        setNotice(result.message);
-      } else {
-        await load();
-      }
+      if (result.kind === "thread-wait-refused") setNotice(result.message);
+      else await load();
+    } catch {
+      setNotice(MOBILE_COPY.waitFailed);
     } finally {
-      setBusyKey(undefined);
+      setBusy(false);
     }
   };
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        stack: {
-          marginHorizontal: mobileSpacing.md,
-          marginBottom: mobileSpacing.xs,
-          gap: mobileSpacing.xs,
-        },
-        row: {
+        // Opaque, since the transcript passes behind it while the keyboard is up.
+        bar: {
           flexDirection: "row",
           alignItems: "center",
-          gap: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.sm,
-          paddingVertical: mobileSpacing.xs,
+          marginHorizontal: mobileSpacing.md,
+          marginBottom: mobileSpacing.sm,
+          paddingHorizontal: 12,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
-          backgroundColor: colors.surfaceSolid,
+          backgroundColor: colors.surfaceElevatedSolid,
         },
-        copy: { flex: 1, gap: 2 },
-        label: {
-          ...mobileTypography.caption,
-          color: colors.textPrimary,
-          fontWeight: "500",
-        },
-        detail: {
-          ...mobileTypography.caption,
-          color: colors.textSecondary,
-        },
-        actions: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.xs },
-        button: {
-          minHeight: 28,
-          paddingHorizontal: mobileSpacing.sm,
-          borderRadius: radii.sm,
-          backgroundColor: colors.control,
+        line: {
+          flex: 1,
+          minHeight: transcriptTarget,
+          flexDirection: "row",
           alignItems: "center",
-          justifyContent: "center",
+          gap: mobileSpacing.sm,
         },
-        buttonLabel: {
-          ...mobileTypography.caption,
-          color: colors.textPrimary,
-          fontWeight: "600",
-        },
+        summary: { ...mobileTypography.caption, flex: 1, color: colors.textSecondary },
         notice: {
           ...mobileTypography.caption,
           color: colors.danger,
+          marginHorizontal: mobileSpacing.md,
+          marginBottom: mobileSpacing.sm,
+        },
+        rows: { paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.lg },
+        row: {
+          minHeight: transcriptTarget,
+          paddingVertical: mobileSpacing.sm,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
+        },
+        first: { borderTopWidth: 0 },
+        rowHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+        copy: { flex: 1, gap: 2 },
+        label: { ...mobileTypography.rowLabel, color: colors.textPrimary },
+        detail: { ...mobileTypography.caption, color: colors.textSecondary },
+        actions: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "flex-end",
+          gap: mobileSpacing.sm,
+        },
+        over: {
+          ...mobileTypography.detail,
+          color: colors.textSecondary,
+          paddingVertical: mobileSpacing.md,
         },
       }),
     [colors],
   );
 
-  if (turnLive || waits === undefined || waits.turnRunning) return null;
-  const activeWakeups = waits.wakeups.filter(
+  const shown = turnLive || waits === undefined || waits.turnRunning ? undefined : waits;
+  const wakeups = (shown?.wakeups ?? []).filter(
     (wakeup) => wakeup.status === "pending" || wakeup.status === "missed",
   );
-  if (waits.pullRequests.length === 0 && activeWakeups.length === 0 && waits.tasks.length === 0) {
-    return null;
-  }
+  const pullRequests = shown?.pullRequests ?? [];
+  const entries: ReadonlyArray<WaitEntry> = [
+    ...pullRequests.map((wait, index) => pullRequestEntry(wait, index, threadId)),
+    ...wakeups.map((wakeup, index) => wakeupEntry(wakeup, index, mode, threadId)),
+  ];
+  const button = (action: WaitAction, entry: WaitEntry, testID = action.testID) => (
+    <ToolButton
+      accessibilityLabel={`${action.label}: ${entry.label}`}
+      disabled={busy}
+      key={action.testID}
+      label={action.label}
+      onPress={() => void act(action.command)}
+      testID={testID}
+      tonal
+    />
+  );
+  const only = entries.length === 1 ? entries[0] : undefined;
+  // A missed wake-up can be run or cancelled, so its answer is in the sheet.
+  const ends = only === undefined || only.missed || !canAct ? undefined : only.actions.at(-1);
+  const summary =
+    entries.length === 0
+      ? ""
+      : [
+          threadBackgroundSummary({ tasks: 0, pullRequests, wakeups, agents: 0 }),
+          only?.missed === true ? only.detail : only?.label,
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · ");
+  const failure =
+    notice === undefined ? null : (
+      <Text accessibilityLiveRegion="polite" style={styles.notice}>
+        {notice}
+      </Text>
+    );
 
   return (
-    <View style={styles.stack} testID="mobile-thread-waits">
-      {waits.pullRequests.map((wait, index) => {
-        const key = `pr:${String(wait.target.number)}:${wait.kind}:${wait.since}`;
-        const label =
-          wait.kind === "watch"
-            ? `Watching PR #${String(wait.target.number)}`
-            : wait.kind === "babysit"
-              ? `Babysitting PR #${String(wait.target.number)}`
-              : `Auto-fixing PR #${String(wait.target.number)}`;
-        const detail = wait.paused
-          ? "Paused until the host reconnects"
-          : `${wait.target.repositoryOwner}/${wait.target.repositoryName}`;
-        return (
-          <View key={key} style={styles.row} testID={`mobile-thread-wait-pr-${String(index)}`}>
-            <Icon color={colors.textSecondary} name="git-pull-request-outline" size={15} />
-            <View style={styles.copy}>
-              <Text numberOfLines={1} style={styles.label}>
-                {label}
+    <>
+      {entries.length === 0 ? null : (
+        <>
+          <View style={styles.bar} testID="mobile-thread-waits">
+            <Pressable
+              accessibilityHint={MOBILE_COPY.waitsHint}
+              accessibilityLabel={summary}
+              accessibilityRole="button"
+              onPress={() => setOpen(true)}
+              style={styles.line}
+              testID="mobile-thread-waits-open"
+            >
+              <Icon color={colors.textSecondary} name="terminal-outline" size={14} />
+              <Text numberOfLines={1} style={styles.summary}>
+                {summary}
               </Text>
-              <Text numberOfLines={1} style={styles.detail}>
-                {detail}
-              </Text>
-            </View>
-            {canAct ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={busyKey !== undefined}
-                onPress={() =>
-                  void act(key, {
-                    kind: "stop-pull-request-wait",
-                    mode: "code",
-                    threadId: decodeCodeThreadId(threadId),
-                    wait: wait.kind === "watch" ? "watch" : "auto-fix",
-                    target: wait.target,
-                    since: wait.since,
-                  })
-                }
-                style={styles.button}
-                testID={`mobile-thread-wait-pr-stop-${String(index)}`}
-              >
-                <Text style={styles.buttonLabel}>Stop</Text>
-              </Pressable>
-            ) : null}
+              <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
+            </Pressable>
+            {only === undefined || ends === undefined
+              ? null
+              : button(ends, only, "mobile-thread-waits-end")}
           </View>
-        );
-      })}
-      {activeWakeups.map((wakeup, index) => {
-        const key = `wakeup:${String(wakeup.id)}`;
-        const missed = wakeup.status === "missed";
-        const heading =
-          wakeup.schedule.kind === "pull-request-merged"
-            ? `Waiting for ${wakeup.schedule.repository}#${String(wakeup.schedule.number)} to merge`
-            : missed
-              ? `Missed wake-up · ${wakeup.humanSchedule}`
-              : `Wake-up · ${wakeup.humanSchedule}`;
-        return (
-          <View key={key} style={styles.row} testID={`mobile-thread-wait-wakeup-${String(index)}`}>
-            <Icon
-              color={missed ? colors.warning : colors.textSecondary}
-              name={
-                wakeup.schedule.kind === "pull-request-merged"
-                  ? "git-merge-outline"
-                  : "alarm-outline"
-              }
-              size={15}
-            />
-            <View style={styles.copy}>
-              <Text numberOfLines={1} style={styles.label}>
-                {heading}
-              </Text>
-              <Text numberOfLines={1} style={styles.detail}>
-                {wakeup.reason ?? wakeup.prompt}
-              </Text>
-            </View>
-            {canAct ? (
-              <View style={styles.actions}>
-                {missed ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busyKey !== undefined}
-                    onPress={() =>
-                      void act(`${key}:run`, {
-                        kind: "run-missed-wakeup",
-                        mode,
-                        threadId,
-                        wakeupId: wakeup.id,
-                      })
-                    }
-                    style={styles.button}
-                    testID={`mobile-thread-wait-wakeup-run-${String(index)}`}
-                  >
-                    <Text style={styles.buttonLabel}>Run now</Text>
-                  </Pressable>
+          {open ? null : failure}
+        </>
+      )}
+      <BottomSheet
+        onClose={() => setOpen(false)}
+        testID="mobile-thread-waits-sheet"
+        title={MOBILE_COPY.waitsTitle}
+        visible={open}
+      >
+        <ScrollView contentContainerStyle={styles.rows}>
+          {entries.length === 0 ? (
+            <Text accessibilityLiveRegion="polite" style={styles.over}>
+              {MOBILE_COPY.waitsOver}
+            </Text>
+          ) : (
+            entries.map((entry, index) => (
+              <View key={entry.key} style={[styles.row, index === 0 ? styles.first : null]}>
+                <View style={styles.rowHead}>
+                  <Icon color={colors.textSecondary} name={entry.icon} size={20} />
+                  <View style={styles.copy}>
+                    <Text style={styles.label}>{entry.label}</Text>
+                    <Text style={styles.detail}>{entry.detail}</Text>
+                  </View>
+                </View>
+                {canAct ? (
+                  <View style={styles.actions}>
+                    {entry.actions.map((action) => button(action, entry))}
+                  </View>
                 ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busyKey !== undefined}
-                  onPress={() =>
-                    void act(key, {
-                      kind: "cancel-wakeup",
-                      mode,
-                      threadId,
-                      wakeupId: wakeup.id,
-                    })
-                  }
-                  style={styles.button}
-                  testID={`mobile-thread-wait-wakeup-cancel-${String(index)}`}
-                >
-                  <Text style={styles.buttonLabel}>Stop</Text>
-                </Pressable>
               </View>
-            ) : null}
-          </View>
-        );
-      })}
-      {notice === undefined ? null : <Text style={styles.notice}>{notice}</Text>}
-    </View>
+            ))
+          )}
+          {failure}
+        </ScrollView>
+      </BottomSheet>
+    </>
   );
 }

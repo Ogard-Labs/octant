@@ -1,20 +1,23 @@
 import { ToolButton } from "../ui/ToolButton";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   executeMobileThreadPlanCommand,
   readMobileThreadPlan,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { ThreadPlan, ThreadPlanStep, ThreadPlanStepStatus } from "@octant/contracts";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
+import { transcriptTarget } from "../ui/transcriptLayout";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
@@ -25,11 +28,23 @@ const STEP_ICON: Readonly<Record<ThreadPlanStepStatus, MobileIconName>> = {
   dropped: "close-circle-outline",
 };
 
-function nextStepStatus(current: ThreadPlanStepStatus): ThreadPlanStepStatus {
-  if (current === "pending") return "in-progress";
-  if (current === "in-progress") return "done";
-  return "pending";
+interface StepAction {
+  readonly label: string;
+  readonly status: ThreadPlanStepStatus;
 }
+
+const REOPEN: ReadonlyArray<StepAction> = [
+  { label: MOBILE_COPY.threadPlanReopen, status: "pending" },
+];
+const DROP: StepAction = { label: MOBILE_COPY.threadPlanDrop, status: "dropped" };
+
+/** What a person can do with a step, each named for where it takes the step. */
+const STEP_ACTIONS: Readonly<Record<ThreadPlanStepStatus, ReadonlyArray<StepAction>>> = {
+  pending: [DROP, { label: MOBILE_COPY.threadPlanStart, status: "in-progress" }],
+  "in-progress": [DROP, { label: MOBILE_COPY.threadPlanFinish, status: "done" }],
+  done: REOPEN,
+  dropped: REOPEN,
+};
 
 export interface MobileThreadPlanState {
   readonly plan: ThreadPlan | null | undefined;
@@ -39,7 +54,7 @@ export interface MobileThreadPlanState {
 
 /**
  * Polls one thread's active ThreadPlan (`GET /api/plans`) so proposed-plan asks
- * inside `<WaitingAsks>` and approved-plan checklists outside `<WaitingAsks>`
+ * inside `<WaitingAsks>` and an approved plan's line outside `<WaitingAsks>`
  * share a single network poll.
  */
 export function useMobileThreadPlan(input: {
@@ -94,7 +109,7 @@ export interface InlineThreadPlanProps {
   readonly canMutate: boolean;
   /**
    * Filters which plan status this mount renders so proposed plans sit inside
-   * `<WaitingAsks>` while approved progress checklists sit outside the ask stack.
+   * `<WaitingAsks>` while an approved plan's progress sits outside the ask stack.
    */
   readonly phase?: "proposed" | "approved" | "all";
   /** Shared plan state from `useMobileThreadPlan` to avoid duplicate polling. */
@@ -106,8 +121,8 @@ export interface InlineThreadPlanProps {
 /**
  * Displays a Work or Code thread's active ThreadPlan inline (`GET /api/plans`).
  * Proposed plans appear in the locked ask-card family with Approve / Withdraw
- * for Full host-person sessions; approved plans show a compact checklist where
- * step progress can be toggled.
+ * for Full host-person sessions; an approved plan is one line that opens its
+ * steps, where each has its own named actions.
  */
 export function InlineThreadPlan(props: InlineThreadPlanProps) {
   const { colors } = useTheme();
@@ -124,6 +139,8 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
   const planState = props.state ?? ownState;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
 
   const plan = planState.plan;
   const phase = props.phase ?? "all";
@@ -131,8 +148,6 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
   if (plan === undefined || plan === null || plan.status === "withdrawn") return null;
   if (phase === "proposed" && plan.status !== "proposed") return null;
   if (phase === "approved" && plan.status !== "approved") return null;
-
-  const doneCount = plan.steps.filter((step) => step.status === "done").length;
 
   const approve = async () => {
     if (!props.canMutate || busy) return;
@@ -190,7 +205,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
     }
   };
 
-  const cycleStep = async (step: ThreadPlanStep) => {
+  const setStepStatus = async (step: ThreadPlanStep, status: ThreadPlanStepStatus) => {
     if (!props.canMutate || busy || plan.status !== "approved") return;
     setBusy(true);
     setNotice(undefined);
@@ -201,7 +216,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         expectedVersion: plan.version,
         planId: plan.id,
         stepId: step.stepId,
-        status: nextStepStatus(step.status),
+        status,
       });
       if (result.status === "updated") {
         planState.setOverride(result.projection.plan);
@@ -223,42 +238,28 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         ? colors.accent
         : colors.textTertiary;
 
-  const stepList = (
-    <View style={styles.steps}>
-      {plan.steps.map((step) => {
-        const interactive = props.canMutate && plan.status === "approved";
-        return (
-          <Pressable
-            accessibilityLabel={`${step.status}, ${formatScreenshotSafeLabel(step.title)}`}
-            accessibilityRole={interactive ? "button" : "text"}
-            disabled={!interactive || busy}
-            key={String(step.stepId)}
-            onPress={() => void cycleStep(step)}
-            style={styles.stepRow}
-            testID={`mobile-thread-plan-step-${String(step.stepId)}`}
-          >
-            <Icon color={stepTone(step.status)} name={STEP_ICON[step.status]} size={16} />
-            <View style={styles.stepTextWrap}>
-              <Text
-                style={[
-                  styles.stepTitle,
-                  {
-                    color: step.status === "done" ? colors.textTertiary : colors.textPrimary,
-                  },
-                ]}
-              >
-                {formatScreenshotSafeLabel(step.title)}
-              </Text>
-              {step.rationale === undefined ? null : (
-                <Text style={[styles.stepRationale, { color: colors.textSecondary }]}>
-                  {formatScreenshotSafeLabel(step.rationale)}
-                </Text>
-              )}
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
+  const stepBody = (step: ThreadPlanStep, state?: string) => (
+    <>
+      <Icon color={stepTone(step.status)} name={STEP_ICON[step.status]} size={16} />
+      <View style={styles.stepTextWrap}>
+        <Text
+          style={[
+            styles.stepTitle,
+            { color: step.status === "done" ? colors.textTertiary : colors.textPrimary },
+          ]}
+        >
+          {formatScreenshotSafeLabel(step.title)}
+        </Text>
+        {step.rationale === undefined ? null : (
+          <Text style={[styles.stepRationale, { color: colors.textSecondary }]}>
+            {formatScreenshotSafeLabel(step.rationale)}
+          </Text>
+        )}
+        {state === undefined ? null : (
+          <Text style={[styles.stepRationale, { color: colors.textSecondary }]}>{state}</Text>
+        )}
+      </View>
+    </>
   );
 
   if (plan.status === "proposed") {
@@ -272,7 +273,17 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
           <Text style={[styles.planTitle, { color: colors.textStrong }]}>
             {formatScreenshotSafeLabel(plan.title)}
           </Text>
-          {stepList}
+          <View style={styles.steps}>
+            {plan.steps.map((step) => (
+              <View
+                key={String(step.stepId)}
+                style={styles.stepRow}
+                testID={`mobile-thread-plan-step-${String(step.stepId)}`}
+              >
+                {stepBody(step)}
+              </View>
+            ))}
+          </View>
           {props.canMutate ? (
             <View style={styles.actions}>
               <ToolButton
@@ -298,44 +309,128 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
     );
   }
 
+  // A dropped step is no longer part of the plan, so it is in neither number.
+  const counted = plan.steps.filter((step) => step.status !== "dropped");
+  const done = counted.filter((step) => step.status === "done").length;
+  const currentIndex = counted.findIndex((step) => step.status !== "done");
+  const current = counted[currentIndex];
+  const progress =
+    current === undefined
+      ? MOBILE_COPY.threadPlanDone
+      : MOBILE_COPY.threadPlanStep(currentIndex + 1, counted.length);
+  const line = `${progress} · ${formatScreenshotSafeLabel(current?.title ?? plan.title)}`;
+
   return (
-    <View
-      style={[
-        styles.approvedCard,
-        { backgroundColor: colors.surfaceSolid, borderColor: colors.hairlineStrong },
-      ]}
-      testID="mobile-thread-plan-approved"
-    >
-      <View style={styles.approvedHead}>
-        <Text numberOfLines={1} style={[styles.planTitle, { color: colors.textStrong }]}>
-          {formatScreenshotSafeLabel(plan.title)}
+    <>
+      <Pressable
+        accessibilityHint={MOBILE_COPY.threadPlanHint}
+        accessibilityLabel={line}
+        accessibilityRole="button"
+        onPress={() => {
+          setChosen(current === undefined ? undefined : String(current.stepId));
+          setNotice(undefined);
+          setOpen(true);
+        }}
+        style={styles.line}
+        testID="mobile-thread-plan-approved"
+      >
+        <Icon
+          color={current === undefined ? colors.success : colors.textSecondary}
+          name={current === undefined ? "checkmark-circle-outline" : "checkbox-outline"}
+          size={16}
+        />
+        <Text numberOfLines={1} style={[styles.lineText, { color: colors.textSecondary }]}>
+          {line}
         </Text>
-        <Text style={[styles.progressMeta, { color: colors.textSecondary }]}>
-          {String(doneCount)}/{String(plan.steps.length)} done
-        </Text>
-      </View>
-      {stepList}
-      {notice === undefined ? null : (
-        <Text style={[styles.notice, { color: colors.textSecondary }]}>{notice}</Text>
-      )}
-    </View>
+        <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
+      </Pressable>
+      <BottomSheet
+        onClose={() => setOpen(false)}
+        testID="mobile-thread-plan-sheet"
+        title={MOBILE_COPY.threadPlan}
+        visible={open}
+      >
+        <ScrollView contentContainerStyle={styles.sheet}>
+          <Text style={[styles.sheetTitle, { color: colors.textStrong }]}>
+            {formatScreenshotSafeLabel(plan.title)}
+          </Text>
+          <Text style={[styles.progressMeta, { color: colors.textSecondary }]}>
+            {MOBILE_COPY.threadPlanDoneOf(done, counted.length)}
+          </Text>
+          {plan.steps.map((step) => {
+            const id = String(step.stepId);
+            const title = formatScreenshotSafeLabel(step.title);
+            const state = MOBILE_COPY.threadPlanStepState[step.status];
+            const expanded = props.canMutate && chosen === id;
+            return (
+              <View key={id} style={[styles.sheetStep, { borderTopColor: colors.hairline }]}>
+                <Pressable
+                  accessibilityLabel={`${state}, ${title}`}
+                  accessibilityRole={props.canMutate ? "button" : "text"}
+                  accessibilityState={props.canMutate ? { expanded } : undefined}
+                  disabled={!props.canMutate}
+                  onPress={() => setChosen(expanded ? undefined : id)}
+                  style={styles.sheetStepRow}
+                  testID={`mobile-thread-plan-step-${id}`}
+                >
+                  {stepBody(step, state)}
+                </Pressable>
+                {expanded ? (
+                  <View style={styles.stepActions}>
+                    {STEP_ACTIONS[step.status].map((action) => (
+                      <ToolButton
+                        accessibilityLabel={`${action.label}: ${title}`}
+                        disabled={busy}
+                        key={action.label}
+                        label={action.label}
+                        onPress={() => void setStepStatus(step, action.status)}
+                        testID={`mobile-thread-plan-step-${id}-${action.status}`}
+                        tonal={action.status !== "dropped"}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+          {notice === undefined ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.notice, { color: colors.textSecondary }]}
+            >
+              {notice}
+            </Text>
+          )}
+        </ScrollView>
+      </BottomSheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  approvedCard: {
-    marginHorizontal: space.md,
-    marginVertical: space.xs,
-    padding: space.md,
-    borderRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: space.sm,
-  },
-  approvedHead: {
+  line: {
+    minHeight: transcriptTarget,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: space.sm,
+  },
+  lineText: { ...typography.caption, flex: 1, fontVariant: ["tabular-nums"] },
+  sheet: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  sheetTitle: { ...typography.rowLabel, fontWeight: "600" },
+  sheetStep: { borderTopWidth: StyleSheet.hairlineWidth },
+  sheetStepRow: {
+    minHeight: transcriptTarget,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space.sm,
+    paddingVertical: 12,
+  },
+  stepActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: space.sm,
+    paddingBottom: space.sm,
   },
   planTitle: {
     flex: 1,
@@ -345,6 +440,7 @@ const styles = StyleSheet.create({
   progressMeta: {
     fontSize: typography.caption.fontSize,
     fontVariant: ["tabular-nums"],
+    paddingBottom: space.sm,
   },
   steps: {
     gap: space.xs,

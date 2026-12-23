@@ -3,10 +3,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
+import { messageTime } from "../../ui/turnTime";
 import { changedRows } from "./readingPositions";
 import { transcriptListBasics } from "./transcriptListShape";
 
@@ -23,6 +25,18 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 const copyText = vi.hoisted(() => vi.fn(async (_value: string) => true));
 vi.mock("expo-clipboard", () => ({ setStringAsync: copyText }));
+// The real blocks, with each time they are drawn noted.
+const drawnBlocks = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/MessageBlocks", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../ui/MessageBlocks")>();
+  return {
+    ...original,
+    MessageBlocks: (props: Parameters<typeof original.MessageBlocks>[0]) => {
+      drawnBlocks(props.text);
+      return createElement(original.MessageBlocks, props);
+    },
+  };
+});
 vi.mock("../../../design-system", async () => ({
   ...(await import("../../../design-system/theme")),
   ...(await import("../../../design-system/tokens")),
@@ -503,5 +517,416 @@ describe("loading earlier turns", () => {
     expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
     const replies = changedRows(rows, { key: "chat:m1", status: "streaming" });
     expect(replies.map((row) => [row.key, row.mark?.status])).toEqual([["chat:m2", "completed"]]);
+  });
+});
+
+type Props = Parameters<typeof useThreadTranscriptRows>[0];
+
+/** The transcript drawn whole, and drawn again with whatever changed. */
+function transcript(first: Partial<Props>) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const fixed: Props = {
+    allowProductMutations: true,
+    chat: { view: undefined } as never,
+    codeConversation: undefined,
+    replyDetail: "low",
+    turnActionsFor: () => [],
+    workTurns: undefined,
+  };
+  const draw = (props: Partial<Props>) =>
+    act(() =>
+      root.render(
+        createElement(ThemeProvider, null, createElement(ThreadTranscript, { ...fixed, ...props })),
+      ),
+    );
+  draw(first);
+  return {
+    host,
+    draw,
+    text: (testID: string) =>
+      host.querySelector(`[data-testid="${testID}"]`)?.textContent ?? undefined,
+  };
+}
+
+const code = (turns: ReadonlyArray<Partial<MobileCodeConversationTurn>>): Partial<Props> => ({
+  codeConversation: {
+    turns: turns.map((fields, index) => ({ ...turn(index + 1), ...fields })),
+    hasEarlier: false,
+    hasLater: false,
+  } as never,
+});
+const work = (turns: ReadonlyArray<object>): Partial<Props> => ({
+  workTurns: turns.map((fields, index) => ({
+    turnId: `w${index + 1}`,
+    threadId: "work",
+    requestId: `r${index + 1}`,
+    projectId: "project",
+    prompt: `Question ${index + 1}`,
+    status: "completed",
+    response: `Answer ${index + 1}`,
+    acceptedAt: "2026-11-25T08:00:00.000Z",
+    updatedAt: "2026-11-25T08:01:00.000Z",
+    ...fields,
+  })) as never,
+});
+interface ChatFixture {
+  readonly attempts: ReadonlyArray<
+    { readonly outcome: string; readonly reply?: string } & Record<string, unknown>
+  >;
+  readonly fields?: Record<string, unknown>;
+}
+/** Turn n's question is `q<n>`, its attempts `a<n>-<m>` and their replies `r<n>-<m>`. */
+function chat(turns: ReadonlyArray<ChatFixture>, more: Record<string, unknown> = {}) {
+  const contents: object[] = [];
+  const drawn = turns.map(({ attempts, fields }, turnAt) => {
+    const n = turnAt + 1;
+    contents.push({ contentId: `q${n}`, role: "user", body: `Question ${n}` });
+    return {
+      id: `t${n}`,
+      userMessageRef: { contentId: `q${n}`, digest: `q${n}` },
+      createdAt: "2026-11-25T08:00:00.000Z",
+      attempts: attempts.map(({ reply, ...attempt }, at) => {
+        const contentId = `r${n}-${at + 1}`;
+        if (reply !== undefined)
+          contents.push({ contentId, digest: contentId, role: "assistant", body: reply });
+        return {
+          id: `a${n}-${at + 1}`,
+          turnId: `t${n}`,
+          threadId: "chat",
+          createdAt: "2026-11-25T08:00:00.000Z",
+          updatedAt: "2026-11-25T08:01:05.000Z",
+          responseRefs: reply === undefined ? [] : [{ contentId, digest: contentId }],
+          ...attempt,
+        };
+      }),
+      ...fields,
+    };
+  });
+  const { retryableAttempt, retry, activeAttempt, ...view } = more;
+  return {
+    chat: {
+      activeAttempt,
+      retryableAttempt,
+      retry: retry ?? (async () => undefined),
+      view: {
+        thread: { id: "chat", version: 1, providerInstanceId: "p", modelId: "m" },
+        turns: drawn,
+        contents,
+        attachments: [],
+        citations: [],
+        workItems: [],
+        lastSequence: 1,
+        ...view,
+      },
+    } as never,
+  } satisfies Partial<Props>;
+}
+
+describe("how a turn that did not finish ended", () => {
+  it("says a Work turn failed under what it had written, once", () => {
+    const failure = { category: "unavailable", message: "The provider is unavailable." };
+    const { text, draw, host } = transcript(
+      work([{ status: "failed", response: "Half an answer", failure }]),
+    );
+    expect(text("mobile-work-reply-w1")).toContain("Half an answer");
+    expect(text("mobile-work-outcome-w1")).toMatch(/Failed.*The provider is unavailable\./s);
+    // A computer can give the reason as the reply, which has said it already.
+    draw(work([{ status: "failed", response: failure.message, failure }]));
+    expect(host.textContent?.split(failure.message)).toHaveLength(2);
+    draw(work([{ status: "cancelled", response: "" }]));
+    expect(text("mobile-work-outcome-w1")).toBe("You stopped this turn");
+  });
+
+  it("tells a Code turn the person stopped from one that failed", () => {
+    const { text } = transcript(
+      code([
+        { status: "failed", reply: "", failure: { message: "The worktree is gone." } },
+        { status: "interrupted", reply: "", failure: { message: "Code turn was cancelled." } },
+        { status: "interrupted", reply: "", failure: { message: "The provider went away." } },
+        { status: "completed" },
+      ]),
+    );
+    expect(text("mobile-code-outcome-op1")).toMatch(/Failed.*The worktree is gone\./s);
+    expect(text("mobile-code-outcome-op2")).toBe("You stopped this turn");
+    expect(text("mobile-code-outcome-op3")).toMatch(/Interrupted.*The provider went away\./s);
+    expect(text("mobile-code-outcome-op4")).toBeUndefined();
+  });
+
+  it("says why a Chat reply failed under that reply, with Retry there and nothing above the thread", async () => {
+    const retry = vi.fn(async () => undefined);
+    const failed = {
+      outcome: "failed",
+      reply: "Half an answer",
+      failure: { code: "rate-limited" },
+    };
+    const { host, text, draw } = transcript({
+      ...chat([{ attempts: [failed] }, { attempts: [{ ...failed, reply: "Again half" }] }], {
+        retryableAttempt: { id: "a2-1", outcome: "failed" },
+        retry,
+      }),
+    });
+    const row = host.querySelector('[data-testid="mobile-message-r1-1"]')?.parentElement;
+    expect(row?.textContent).toMatch(/Half an answer.*Failed.*rate-limited/s);
+    expect(host.textContent?.indexOf("Failed")).toBeGreaterThan(
+      host.textContent?.indexOf("Question 1") ?? Infinity,
+    );
+    const retries = host.querySelectorAll<HTMLElement>('[aria-label="Retry"]');
+    expect(retries).toHaveLength(1);
+    await act(async () => retries[0]?.click());
+    expect(retry).toHaveBeenCalledOnce();
+    // The working pill names a usage limit and its reset, so the line gives no reason.
+    draw(chat([{ attempts: [{ ...failed, usageLimit: { resetsAt: "x" } }] }]));
+    expect(text("mobile-chat-outcome-a1-1")).toBe("Failed");
+    draw(chat([{ attempts: [{ outcome: "cancelled", reply: "Half" }] }]));
+    expect(text("mobile-chat-outcome-a1-1")).toBe("You stopped this turn");
+  });
+});
+
+describe("what a Chat attempt did", () => {
+  const steps = [{ toolCallId: "c1", toolName: "search", state: "running", summary: "Bergen" }];
+
+  it("shows an attempt at work before it has written a word, under the question", () => {
+    const { host, text, draw } = transcript(chat([{ attempts: [{ outcome: "queued" }] }]));
+    expect(text("mobile-chat-activity-a1-1")).toContain("Thinking");
+    draw(chat([{ attempts: [{ outcome: "streaming", toolSteps: steps }] }]));
+    expect(text("mobile-chat-activity-a1-1")).toContain("Bergen");
+    draw(chat([{ attempts: [{ outcome: "streaming", toolSteps: steps, reply: "It is" }] }]));
+    expect(host.querySelectorAll('[data-testid="mobile-chat-activity-a1-1"]')).toHaveLength(1);
+    expect(host.textContent).toMatch(/Question 1.*Bergen.*It is/s);
+  });
+
+  it("keeps the calls of an attempt that failed without writing anything, and why it failed", () => {
+    const { host, text } = transcript(
+      chat([
+        {
+          attempts: [
+            {
+              outcome: "failed",
+              toolSteps: [{ ...steps[0], state: "completed" }],
+              failure: { code: "timed-out" },
+            },
+          ],
+        },
+        { attempts: [{ outcome: "completed", reply: "Rain" }] },
+      ]),
+    );
+    expect(text("mobile-chat-activity-a1-1")).toContain("1 tool call");
+    expect(host.textContent).toMatch(
+      /Question 1.*1 tool call.*Failed.*timed out.*Question 2.*Worked for 1m 5s.*Rain/s,
+    );
+    expect(host.querySelector('[aria-label="Retry"]')).toBeNull();
+  });
+
+  it("keeps its row from the first call to the last word, so nothing in it starts again", () => {
+    const keys = (props: Partial<Props>) => {
+      let rows: ReadonlyArray<TranscriptRow> = [];
+      function Rows() {
+        rows = useThreadTranscriptRows({
+          allowProductMutations: true,
+          codeConversation: undefined,
+          replyDetail: "low",
+          turnActionsFor: () => [],
+          workTurns: undefined,
+          chat: { view: undefined } as never,
+          ...props,
+        });
+        return null;
+      }
+      const root = createRoot(document.createElement("div"));
+      roots.push(root);
+      act(() => root.render(createElement(ThemeProvider, null, createElement(Rows))));
+      return rows.map((row) => row.key);
+    };
+    expect(keys(chat([{ attempts: [{ outcome: "streaming", toolSteps: steps }] }]))).toEqual([
+      "chat-head",
+      "chat:q1",
+      "chat-attempt:a1-1",
+    ]);
+    expect(
+      keys(chat([{ attempts: [{ outcome: "streaming", toolSteps: steps, reply: "It" }] }])),
+    ).toEqual(["chat-head", "chat:q1", "chat-attempt:a1-1", "chat:r1-1"]);
+  });
+
+  it("offers Retry beside the question of an attempt that wrote nothing", () => {
+    accessibility.screenReader = true;
+    const { host } = transcript(
+      chat([{ attempts: [{ outcome: "failed", failure: { code: "timed-out" } }] }], {
+        retryableAttempt: { id: "a1-1", outcome: "failed" },
+      }),
+    );
+    const question = host.querySelector('[data-testid="mobile-message-q1"]')?.parentElement;
+    expect(question?.querySelectorAll('[aria-label="Retry"]')).toHaveLength(1);
+  });
+
+  it("names a source under the reply it was used in", () => {
+    const { host } = transcript(
+      chat(
+        [
+          { attempts: [{ outcome: "completed", reply: "Rain" }] },
+          { attempts: [{ outcome: "completed", reply: "Sun" }] },
+        ],
+        { citations: [{ citationId: "c1", attemptId: "a1-1", sourceTitle: "Weather log" }] },
+      ),
+    );
+    expect(host.textContent).toMatch(/Rain.*Source: Weather log.*Question 2.*Sun/s);
+  });
+});
+
+describe("messages the person did not write in the composer", () => {
+  it("never draws a delivered report as the person's own message", async () => {
+    const result = [
+      "A subagent you delegated has finished.",
+      "Subagent: research (p/m)",
+      "Run: run-1 (generation 1)",
+      "Task: Find the log",
+      "",
+      "Result:",
+      "It is in `logs/`.",
+    ].join("\n");
+    const { host, text } = transcript(
+      work([
+        { prompt: result, delivery: { kind: "agent-result" } },
+        { prompt: "Side task done", delivery: { kind: "side-task-report" } },
+        { prompt: "", delivery: { kind: "delegation-result" } },
+      ]),
+    );
+    expect(host.querySelector('[data-testid^="mobile-work-prompt-"]')).toBeNull();
+    expect(text("mobile-work-delivery-w1")).toMatch(/Research agent finished/);
+    expect(host.textContent).not.toContain("A subagent you delegated");
+    expect(text("mobile-work-delivery-w2")).toMatch(/Report from side task/);
+    expect(text("mobile-work-delivery-w3")).toContain("could not be loaded");
+    await act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="mobile-delivered-toggle"]')?.click(),
+    );
+    expect(text("mobile-work-delivery-w1")).toMatch(/Find the log.*It is in logs\/\./s);
+  });
+
+  it("marks a follow-up the person scheduled, without the heading written for the agent", () => {
+    const prompt = automationFollowUpTurnPrompt("Check the build again");
+    for (const { host } of [transcript(work([{ prompt }])), transcript(code([{ prompt }]))]) {
+      expect(host.textContent).toContain("Scheduled follow-up");
+      expect(host.textContent).toContain("Check the build again");
+      expect(host.textContent).not.toContain(prompt.split("\n")[0]);
+    }
+  });
+
+  it("says who sent a message into a running turn, and when", () => {
+    const steeredAt = "2026-11-25T08:00:30.000Z";
+    const { text } = transcript(
+      work([
+        {
+          steeredMessages: [
+            { messageId: "s1", body: "Skip the docs", steeredAt },
+            { messageId: "s2", body: "Report back", steeredAt, sentBy: "peer-agent" },
+          ],
+        },
+      ]),
+    );
+    expect(text("mobile-work-steered-w1-s1")).toMatch(/^Sent while the turn ran · .*\d.*Skip/);
+    expect(text("mobile-work-steered-w1-s2")).toMatch(/^Sent by the agent that started/);
+  });
+
+  it("says a Code message could not be loaded rather than leaving its place empty", () => {
+    const { text } = transcript(code([{ prompt: "", promptMissing: true }, { prompt: "" }]));
+    expect(text("mobile-code-prompt-missing-op1")).toBe("This message could not be loaded.");
+    expect(text("mobile-code-prompt-missing-op2")).toBeUndefined();
+  });
+});
+
+describe("what a turn says beside its reply", () => {
+  it("names a loop, a stall, a cut reply and a Code turn that ended without one", () => {
+    const { text } = transcript(
+      code([
+        { reply: "Part", replyTruncated: true },
+        { reply: "" },
+        {
+          loopNotice: { kind: "turn-loop-noticed", toolName: "Bash", count: 6 } as never,
+        },
+      ]),
+    );
+    expect(text("mobile-code-cut-op1")).toMatch(/cut short/);
+    expect(text("mobile-code-no-reply-op2")).toMatch(/without a visible reply/);
+    expect(text("mobile-code-notice-op3-loop")).toBeTruthy();
+    expect(text("mobile-code-cut-op3")).toBeUndefined();
+  });
+
+  it("says what Strict kept above the reply, again only when that changes", () => {
+    const { text } = transcript(
+      work([
+        { strictKept: ["octant-sandbox"] },
+        { strictKept: ["octant-sandbox"] },
+        { strictKept: ["octant-sandbox", "forge-asks"] },
+      ]),
+    );
+    expect(text("mobile-work-strict-w1")).toBeTruthy();
+    expect(text("mobile-work-strict-w2")).toBeUndefined();
+    expect(text("mobile-work-strict-w3")).toBeTruthy();
+  });
+
+  it("puts a Work turn's plan after its reply and a Chat plan before it", () => {
+    const tasks = [{ taskId: "1", state: "completed", summary: "Read" }];
+    const order = (host: HTMLElement, plan: string, reply: string) => {
+      const at = (testID: string) => host.innerHTML.indexOf(`data-testid="${testID}"`);
+      expect(at(plan)).toBeGreaterThan(0);
+      return at(plan) - at(reply);
+    };
+    expect(
+      order(transcript(work([{ tasks }])).host, "mobile-work-plan-w1", "mobile-work-reply-w1"),
+    ).toBeGreaterThan(0);
+    expect(
+      order(
+        transcript(chat([{ attempts: [{ outcome: "completed", reply: "Done", tasks }] }])).host,
+        "mobile-chat-plan-a1-1",
+        "mobile-message-r1-1",
+      ),
+    ).toBeLessThan(0);
+  });
+
+  it("gives a finished reply its time and one still being written none", () => {
+    const at = messageTime("2026-11-25T08:01:05.000Z", new Date());
+    const { text, draw } = transcript(
+      chat([{ attempts: [{ outcome: "completed", reply: "Done" }] }]),
+    );
+    expect(at).not.toBe("");
+    expect(text("mobile-message-r1-1")).toContain(at);
+    draw(chat([{ attempts: [{ outcome: "streaming", reply: "Do" }] }]));
+    expect(text("mobile-message-r1-1")).not.toContain(at);
+    const ended = messageTime("2026-11-25T08:01:00.000Z", new Date());
+    for (const [status, shown] of [
+      ["completed", true],
+      ["failed", true],
+      ["waiting", false],
+    ] as const) {
+      draw(work([{ status }]));
+      expect(text("mobile-work-reply-w1")?.includes(ended)).toBe(shown);
+      draw(code([{ status }]));
+      expect(text("mobile-code-reply-op1")?.includes(ended)).toBe(shown);
+    }
+  });
+});
+
+describe("a transcript that updates while a turn runs", () => {
+  it("draws only the turn that changed", () => {
+    const first = { ...turn(1), reply: "Settled answer" };
+    const running = { ...turn(2), status: "incomplete" as const, reply: "One" };
+    const page = (turns: ReadonlyArray<MobileCodeConversationTurn>) =>
+      ({ codeConversation: { turns, hasEarlier: false, hasLater: false } as never }) as const;
+    const turnActionsFor = () => [];
+    // The screen hands new closures down with every update.
+    const closures = () => ({
+      turnActionsFor,
+      onOpenReview: () => undefined,
+      onOpenCitedFile: () => undefined,
+    });
+    const { host, draw } = transcript({ ...page([first, running]), ...closures() });
+    drawnBlocks.mockClear();
+    draw({ ...page([first, { ...running, reply: "One two" }]), ...closures() });
+    expect(host.textContent).toContain("One two");
+    const drawn = drawnBlocks.mock.calls.map(([words]) => String(words));
+    expect(drawn).toContain("One two");
+    expect(drawn).not.toContain("Settled answer");
   });
 });

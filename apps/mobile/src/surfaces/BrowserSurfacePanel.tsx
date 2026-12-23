@@ -67,7 +67,7 @@ const WITHHELD_COPY: Readonly<Record<PairedBrowserWithheldReason, string>> = {
 };
 
 /**
- * What the Mac's browser is showing for this thread, on the phone.
+ * What the computer's browser is showing for this thread, on the phone.
  *
  * The picture is the host's: this panel draws the screenshot the host captured
  * and sends taps back as normalized points, so the host maps them onto its own
@@ -156,7 +156,9 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     } catch (cause) {
       setView(undefined);
       setMessage(
-        cause instanceof MobileInboxFailure ? cause.message : "Could not read the Mac's browser.",
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "Could not read the computer's browser.",
       );
     } finally {
       setBusy(false);
@@ -426,7 +428,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         );
       } catch (cause) {
         setMessage(
-          cause instanceof MobileInboxFailure ? cause.message : "The Mac refused this tap.",
+          cause instanceof MobileInboxFailure ? cause.message : "The computer refused this tap.",
         );
       } finally {
         setBusy(false);
@@ -515,7 +517,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     const onExpand = props.compact.onExpand;
     return (
       <Pressable
-        accessibilityLabel="Show the Mac's browser full size"
+        accessibilityLabel="Show the computer's browser full size"
         accessibilityRole="button"
         onPress={onExpand}
         testID="mobile-browser-surface-compact"
@@ -684,7 +686,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           </Text>
         ) : (
           <Pressable
-            accessibilityLabel="Tap in the page the Mac is showing"
+            accessibilityLabel="Tap in the page the computer is showing"
             accessibilityRole="imagebutton"
             disabled={pairedLease === undefined && (props.reach !== "interactive" || busy)}
             onLongPress={(event) => {

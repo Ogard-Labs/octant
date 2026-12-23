@@ -3,8 +3,10 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import type { ThreadFollowUp, ThreadWorkItem } from "@octant/contracts";
 import { Icon } from "./Icon";
+import { ToolButton } from "./ToolButton";
 import { radii, space, typography, useTheme } from "../../design-system";
-import { LiquidGlassSurface } from "./LiquidGlassSurface";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 import { MOBILE_COPY } from "../copy";
 
 function isHistoryItem(item: ThreadWorkItem): boolean {
@@ -16,170 +18,143 @@ function ordered(items: ReadonlyArray<ThreadWorkItem>): ThreadWorkItem[] {
 }
 
 /**
- * Distilled work and follow-up shelf beneath the conversation.
- * Complete / cancel / complete-follow-up mutate on the host when callbacks are provided.
+ * What a Chat still has to do, under its newest reply: the open work items,
+ * folded to their counts, and a follow-up it asked for. The actions are left
+ * out where the phone may not change the thread.
  */
 export function ThreadWorkShelf(props: {
   readonly items: ReadonlyArray<ThreadWorkItem>;
-  readonly followUp?: ThreadFollowUp;
-  readonly onCompleteItem?: (item: ThreadWorkItem) => void;
-  readonly onCancelItem?: (item: ThreadWorkItem) => void;
-  readonly onCompleteFollowUp?: (followUp: ThreadFollowUp) => void;
-  readonly testID?: string;
+  readonly followUp?: ThreadFollowUp | undefined;
+  readonly onCompleteItem?: ((item: ThreadWorkItem) => void) | undefined;
+  readonly onCancelItem?: ((item: ThreadWorkItem) => void) | undefined;
+  readonly onCompleteFollowUp?: ((followUp: ThreadFollowUp) => void) | undefined;
 }) {
   const { colors } = useTheme();
   const [expanded, setExpanded] = useState(false);
+  const { onCompleteItem, onCancelItem, onCompleteFollowUp } = props;
   const currentItems = ordered(props.items.filter((item) => !isHistoryItem(item)));
   const blockedCount = currentItems.filter((item) => item.status === "blocked").length;
   const openFollowUp = props.followUp?.state === "open" ? props.followUp : undefined;
-  const canMutate = props.onCompleteItem !== undefined || props.onCancelItem !== undefined;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        wrap: { gap: space.xs },
+        shelf: {
+          borderRadius: radii.md,
+          backgroundColor: colors.surfaceSolid,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+          overflow: "hidden",
+        },
         summary: {
+          minHeight: transcriptTarget,
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "space-between",
           gap: space.sm,
-          paddingVertical: space.sm,
-          paddingHorizontal: space.md,
+          paddingHorizontal: 12,
         },
         summaryText: {
           flex: 1,
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "600",
+        },
+        row: { paddingHorizontal: 12, paddingVertical: space.sm },
+        nextRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        title: {
           color: colors.textPrimary,
-          fontSize: typography.caption.fontSize,
+          fontSize: typography.detail.fontSize,
           fontWeight: "500",
+          lineHeight: 20,
         },
-        followUp: {
-          paddingTop: 0,
-          paddingBottom: space.sm,
-          paddingHorizontal: space.md,
-          gap: space.xs,
-        },
-        followUpText: {
-          color: colors.accent,
-          fontSize: typography.caption.fontSize,
-          fontWeight: "500",
+        meta: {
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
-        list: { gap: space.xs, paddingHorizontal: space.md, paddingBottom: space.sm },
-        itemTitle: {
-          color: colors.textPrimary,
-          fontSize: typography.body.fontSize,
-          fontWeight: "500",
-        },
-        itemMeta: {
-          color: colors.textSecondary,
-          fontSize: typography.meta.fontSize,
-          marginTop: 2,
-        },
-        itemPad: {
-          paddingVertical: space.sm,
-          paddingHorizontal: space.md,
-          gap: space.xs,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          backgroundColor: colors.control,
-        },
-        actions: { flexDirection: "row", gap: space.xs, marginTop: space.xs },
-        actionChip: {
-          alignSelf: "flex-start",
-          paddingVertical: 4,
-          paddingHorizontal: 8,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
-          backgroundColor: colors.glassFillThin,
-        },
-        actionLabel: {
-          color: colors.textSecondary,
-          fontSize: typography.meta.fontSize,
-          fontWeight: "500",
-        },
+        actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
       }),
     [colors],
   );
 
   if (currentItems.length === 0 && openFollowUp === undefined) return null;
 
+  const summary = [
+    MOBILE_COPY.workListLabel,
+    MOBILE_COPY.workRemaining(currentItems.length),
+    ...(blockedCount === 0 ? [] : [MOBILE_COPY.workBlocked(blockedCount)]),
+  ].join(" · ");
   return (
-    <View style={styles.wrap} testID={props.testID ?? "mobile-thread-work-shelf"}>
-      <LiquidGlassSurface radius={radii.md}>
+    <View style={styles.shelf} testID="mobile-thread-work-shelf">
+      {openFollowUp === undefined ? null : (
+        <View style={styles.row} testID="mobile-thread-follow-up">
+          <Text style={styles.title}>
+            {MOBILE_COPY.followUpRequired}: {formatScreenshotSafeLabel(openFollowUp.reason)}
+          </Text>
+          {onCompleteFollowUp === undefined ? null : (
+            <ToolButton
+              label={MOBILE_COPY.followUpComplete}
+              onPress={() => onCompleteFollowUp(openFollowUp)}
+              testID="mobile-thread-follow-up-complete"
+            />
+          )}
+        </View>
+      )}
+      {currentItems.length === 0 ? null : (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((value) => !value)}
-          style={styles.summary}
           testID="mobile-thread-work-toggle"
+          {...pressFeedback(colors.textPrimary, [
+            styles.summary,
+            openFollowUp === undefined ? null : styles.nextRow,
+          ])}
         >
-          <Text style={styles.summaryText}>
-            {MOBILE_COPY.workListLabel}: {currentItems.length} {MOBILE_COPY.workRemaining},{" "}
-            {blockedCount} {MOBILE_COPY.workBlocked}
-          </Text>
+          <Text style={styles.summaryText}>{summary}</Text>
           {/* A chevron, like every other row that opens: a plus read as "add an item". */}
           <Icon
-            color={colors.textSecondary}
+            color={colors.textTertiary}
             name={expanded ? "chevron-down" : "chevron-forward"}
             size={14}
           />
         </Pressable>
-        {openFollowUp !== undefined ? (
-          <View style={styles.followUp} testID="mobile-thread-follow-up">
-            <Text style={styles.followUpText}>
-              {MOBILE_COPY.followUpRequired}: {openFollowUp.reason}
-            </Text>
-            {props.onCompleteFollowUp !== undefined ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => props.onCompleteFollowUp?.(openFollowUp)}
-                style={styles.actionChip}
-                testID="mobile-thread-follow-up-complete"
-              >
-                <Text style={styles.actionLabel}>{MOBILE_COPY.followUpComplete}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        {expanded ? (
-          <View style={styles.list}>
-            {currentItems.map((item) => (
-              <View key={String(item.id)} style={styles.itemPad}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={styles.itemMeta}>
-                  {item.status}
-                  {item.detail !== undefined ? ` · ${item.detail}` : ""}
+      )}
+      {expanded
+        ? currentItems.map((item) => {
+            const title = formatScreenshotSafeLabel(item.title);
+            const status = MOBILE_COPY.workStatus[item.status];
+            return (
+              <View key={String(item.id)} style={[styles.row, styles.nextRow]}>
+                <Text style={styles.title}>{title}</Text>
+                <Text style={styles.meta}>
+                  {item.detail === undefined
+                    ? status
+                    : `${status} · ${formatScreenshotSafeLabel(item.detail)}`}
                 </Text>
-                {canMutate ? (
+                {onCompleteItem === undefined && onCancelItem === undefined ? null : (
                   <View style={styles.actions}>
-                    {props.onCompleteItem !== undefined ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => props.onCompleteItem?.(item)}
-                        style={styles.actionChip}
+                    {onCompleteItem === undefined ? null : (
+                      <ToolButton
+                        accessibilityLabel={`${MOBILE_COPY.workComplete} ${title}`}
+                        label={MOBILE_COPY.workComplete}
+                        onPress={() => onCompleteItem(item)}
                         testID={`mobile-work-complete-${item.id}`}
-                      >
-                        <Text style={styles.actionLabel}>{MOBILE_COPY.workComplete}</Text>
-                      </Pressable>
-                    ) : null}
-                    {props.onCancelItem !== undefined ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => props.onCancelItem?.(item)}
-                        style={styles.actionChip}
+                      />
+                    )}
+                    {onCancelItem === undefined ? null : (
+                      <ToolButton
+                        accessibilityLabel={`${MOBILE_COPY.workCancel} ${title}`}
+                        label={MOBILE_COPY.workCancel}
+                        onPress={() => onCancelItem(item)}
                         testID={`mobile-work-cancel-${item.id}`}
-                      >
-                        <Text style={styles.actionLabel}>{MOBILE_COPY.workCancel}</Text>
-                      </Pressable>
-                    ) : null}
+                      />
+                    )}
                   </View>
-                ) : null}
+                )}
               </View>
-            ))}
-          </View>
-        ) : null}
-      </LiquidGlassSurface>
+            );
+          })
+        : null}
     </View>
   );
 }

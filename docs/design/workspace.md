@@ -3487,7 +3487,7 @@ figures and limits come from one shell-wide scope, so an inactive pane shows no 
 than another thread's numbers. It reads the host's recorded
 turns and is worded by one shared module in `packages/domain`
 (`turnMetricsDisplay.ts`), which the composer, the usage page, the Octant Harness
-session card, the terminal footer, and the phone's session panel all call, so
+session card, the terminal footer, and the phone's Agents pane all call, so
 the rules cannot drift. A figure the provider did not report, or whose denominator is zero, is
 absent; a provider that reported no usage shows no figures. A cache hit is never
 rounded up to a whole; an approximate speed carries a tilde and a tooltip that it

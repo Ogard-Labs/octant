@@ -12,11 +12,12 @@ import {
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileThreadDetail } from "@octant/contracts";
-import type { MobileInboxRow } from "@octant/client-runtime";
+import { setMobileThreadRest, type MobileInboxRow } from "@octant/client-runtime";
 import { presentStaleHostSecurity } from "@octant/domain";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { useMobileSession } from "../session/MobileSessionContext";
 import {
+  LARGE_TEXT,
   fonts,
   radii,
   space,
@@ -30,6 +31,7 @@ import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
@@ -37,6 +39,8 @@ import { threadRowActions } from "./threadRowActions";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import { ThreadRowMenu, type ThreadRowMenuProps } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
+import { mobileThreadWoke } from "./threadArrangement";
+import { useMinute } from "./useMinute";
 import { useThreadRowAction } from "./useThreadRowAction";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { pullRequestStateInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
@@ -46,6 +50,7 @@ import {
   pullRequestChip,
   pullRequestSpoken,
   threadRowState,
+  type ThreadRowState,
 } from "./threadRowState";
 
 /** One hue per Project name, the same on every launch. */
@@ -64,9 +69,9 @@ function projectHue(name: string, colors: ThemeColors): string {
 
 const SMALL_SPINNER = 20;
 const TOUCH_SIZE = Platform.OS === "android" ? 48 : 44;
-
-/** From here a title and its state no longer fit one line side by side. */
-export const LARGE_TEXT = 1.4;
+const CHEVRON = 15;
+/** Room for the longest age, "59m", so chevrons beside ages stand in a column. */
+const AGE_WIDTH = 30;
 
 /** The system's menu acts on a held row; the row itself does nothing with it. */
 function holdForSystemMenu(): void {}
@@ -93,7 +98,9 @@ function WithoutMenu(props: ThreadRowMenuProps) {
  *
  * The sidebar keeps the same Project mark when a turn starts or finishes.
  * Compact folds optional details behind the disclosure. Expanding a row
- * never reveals a field the person hid in Thread views.
+ * never reveals a field the person hid in Thread views. The chevron ends the
+ * second line, or stands before the age where a row has one line, so titles
+ * and ages reach the row's edge; its button is laid over it at full size.
  */
 export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
@@ -107,6 +114,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly selected?: boolean | undefined;
   /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
   readonly inset?: boolean | undefined;
+  /** Its heading says Finished, so a finished row leaves the word to a screen reader. */
+  readonly stateSaid?: boolean | undefined;
   /**
    * A menu action took. The shared list is read again either way; a list
    * that holds rows of its own (Archived) reads them again here.
@@ -118,6 +127,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const compact = threadDensity === "compact";
   const spacious = threadDensity === "spacious";
   const [expanded, setExpanded] = useState(false);
+  const [secondLineTop, setSecondLineTop] = useState<number>();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const { health } = useMobileSession();
   const showProject = !hidden?.includes("project");
@@ -171,18 +181,19 @@ export const ThreadRow = memo(function ThreadRow(props: {
     presentStaleHostSecurity(hostHealth).allowProductMutations;
   const provider = hidden?.includes("provider") ? undefined : providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
-  const now = new Date();
+  const now = useMinute();
   const held = threadRowState(row, now, !hidden?.includes("age"));
-  const state = outgoing
-    ? ({
+  const state: ThreadRowState = outgoing
+    ? {
+        ...held,
         kind: "sending",
         word: MOBILE_COPY.outboxRow,
         spoken: MOBILE_COPY.outboxWaiting,
-        age: held.age,
-      } as const)
+      }
     : held;
   const slim = rowStepsBack(state.kind);
-  const named = state.kind !== "idle" && !slim;
+  const named =
+    state.kind !== "idle" && !slim && !(props.stateSaid === true && state.kind === "finished");
   const padding = compact ? 6 : spacious ? 15 : 10;
   const minimum = slim || compact ? TOUCH_SIZE : 60;
   const ink = threadRowInk(state.kind, colors);
@@ -196,10 +207,16 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const centered = !expanded && !large && (slim || (compact && !named));
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
   const stateSize = glyph(16);
-  const mark = slim || inset ? 20 : 30;
+  const mark = slim || inset ? SIDEBAR_ROW.mark : 30;
   // Extend the selection behind the unread dot, keeping the same gutters
   // for the Project mark and age whether or not the row is selected.
-  const gutter = inset ? 14 : space.md;
+  const gutter = inset ? SIDEBAR_ROW.gutter : space.md;
+  const bodyPadding = slim ? padding - 4 : padding;
+  const lineGap = spacious ? 5 : 1;
+  // The lines as drawn, which the disclosure's button is laid over.
+  const titleHeight = typography.rowLabel.lineHeight * fontScale;
+  const detailHeight = typography.detail.lineHeight * fontScale;
+  const chevron = glyph(CHEVRON);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -236,20 +253,20 @@ export const ThreadRow = memo(function ThreadRow(props: {
         picture: { width: mark, height: mark, borderRadius: mark === 30 ? radii.sm : radii.xs },
         body: {
           flex: 1,
-          paddingVertical: slim ? padding - 4 : padding,
+          paddingVertical: bodyPadding,
           paddingRight: gutter,
-          gap: compact ? 1 : spacious ? 5 : 3,
+          gap: lineGap,
         },
-        withDisclosure: { paddingRight: TOUCH_SIZE },
         disclosure: {
           position: "absolute",
-          right: 0,
-          top: slim ? 0 : Math.max(0, padding - 10),
           height: TOUCH_SIZE,
           width: TOUCH_SIZE,
-          alignItems: "center",
-          justifyContent: "center",
+          borderRadius: radii.pill,
         },
+        // Centres a small mark on the title's first line.
+        titleMark: { height: titleHeight, justifyContent: "center" },
+        chevronRoom: { paddingRight: chevron + space.sm },
+        chevron: { position: "absolute", right: 0, top: (detailHeight - chevron) / 2 },
         separator: {
           position: "absolute",
           left: inset || !showProject ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
@@ -262,32 +279,39 @@ export const ThreadRow = memo(function ThreadRow(props: {
         line: { flexDirection: "row", alignItems: "center", gap: space.sm },
         titleLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
         lines: { alignItems: "flex-start", gap: 3 },
-        title: slim
-          ? { flex: 1, color: colors.textSecondary, fontSize: typography.rowLabel.fontSize }
-          : {
-              flex: 1,
-              color: colors.textPrimary,
-              fontSize: typography.rowLabel.fontSize,
-              fontWeight: typography.rowLabel.fontWeight,
-            },
+        title: {
+          flex: 1,
+          color: slim ? colors.textSecondary : colors.textPrimary,
+          fontSize: typography.rowLabel.fontSize,
+          lineHeight: typography.rowLabel.lineHeight,
+          ...(slim ? {} : { fontWeight: typography.rowLabel.fontWeight }),
+        },
         selectedTitle: { color: colors.textStrong, fontWeight: typography.rowLabel.fontWeight },
         // A column of its own: every row's age ends on one edge, in figures
         // of one width.
+        time: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: large ? 0 : 1 },
         age: {
-          marginTop: slim || large ? 0 : 2,
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
           fontVariant: ["tabular-nums"],
         },
+        ageColumn: { minWidth: AGE_WIDTH * fontScale, textAlign: "right" },
         about: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
         aboutAlone: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
         // Keep the glyph and its label together as a large age or host wraps.
         state: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
-        stateWord: { flexShrink: 1, fontSize: typography.detail.fontSize, fontWeight: "600" },
+        stateWord: {
+          flexShrink: 1,
+          fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
+          fontWeight: "600",
+        },
         placeText: {
           flexShrink: 1,
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
         },
         // A line of the row's column, so no flex: with it the line took what
         // height the row was offered, and after a thread above was settled the
@@ -299,11 +323,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
           color: colors.textTertiary,
           fontFamily: fonts.mono,
           fontSize: typography.meta.fontSize,
+          lineHeight: typography.meta.lineHeight,
         },
         pullRequest: { flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" },
         pullRequestText: {
           flexShrink: 1,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
           fontVariant: ["tabular-nums"],
         },
         roleBadge: {
@@ -318,22 +344,28 @@ export const ThreadRow = memo(function ThreadRow(props: {
         roleBadgeText: {
           color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
+          lineHeight: typography.meta.lineHeight,
           fontWeight: "500",
         },
       }),
     [
+      bodyPadding,
       centered,
+      chevron,
       colors,
-      compact,
+      detailHeight,
+      fontScale,
       gutter,
       inset,
       large,
+      lineGap,
       mark,
       minimum,
       padding,
       showProject,
       slim,
       spacious,
+      titleHeight,
     ],
   );
   const title = formatScreenshotSafeLabel(row.title);
@@ -362,7 +394,35 @@ export const ThreadRow = memo(function ThreadRow(props: {
       branch !== undefined ||
       pullRequests !== undefined);
   const detailed = expanded && expandable;
-  const showDetails = detailed || (!slim && !compact);
+  const hasTime = state.age !== "" || state.wakes === true;
+  const linesOf = (open: boolean) => {
+    const details = open || (!slim && !compact);
+    const stacks = large || open;
+    // A pull request beside the state squeezed the computer down to "Studio M…"
+    // even with a short name in a 300-point sidebar.
+    const onBranch = branch !== undefined && details && !stacks;
+    const onTitle = slim && !stacks && !compact;
+    const below = pullRequests !== undefined && !onBranch && !onTitle && (open || !compact);
+    const second =
+      named ||
+      (large && hasTime) ||
+      below ||
+      (details && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
+      (open && project !== undefined);
+    return { details, stacks, onBranch, onTitle, below, second };
+  };
+  const {
+    details: showDetails,
+    stacks: stacked,
+    onBranch: pullRequestOnBranch,
+    onTitle: pullRequestOnTitle,
+    below: pullRequestBelow,
+    second: showMetadata,
+  } = linesOf(detailed);
+  // Opening a row leaves the chevron on the line it already stands on, so the
+  // next tap in the same place closes it again.
+  const chevronOnTitle = expandable && !linesOf(false).second;
+  const chevronBelow = expandable && !chevronOnTitle;
   // The pull request's own state colours its glyph and number; its checks and
   // review say theirs on the thread's bar.
   const pullRequestInk =
@@ -419,13 +479,27 @@ export const ThreadRow = memo(function ThreadRow(props: {
     ) : stateGlyphName === undefined ? null : (
       <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={stateSize} />
     );
-  // A quiet thread's only state is its age, which has its own column.
-  const age =
-    state.age === "" ? null : (
-      <Text numberOfLines={1} style={styles.age}>
-        {state.age}
-      </Text>
-    );
+  // A quiet thread's only state is its age, which has its own column. A
+  // snoozed one's column says when it comes back, and a clock sets that apart.
+  const time = !hasTime ? null : (
+    <View style={styles.time}>
+      {state.wakes === true ? (
+        <Icon color={colors.textTertiary} name="time-outline" size={glyph(13)} />
+      ) : null}
+      {state.age === "" ? null : (
+        <Text numberOfLines={1} style={[styles.age, chevronOnTitle ? styles.ageColumn : null]}>
+          {state.age}
+        </Text>
+      )}
+    </View>
+  );
+  const chevronGlyph = (
+    <Icon
+      color={colors.textTertiary}
+      name={detailed ? "chevron-up" : "chevron-down"}
+      size={chevron}
+    />
+  );
   const pullRequestChipView =
     pullRequests === undefined ? null : (
       <View style={styles.pullRequest}>
@@ -439,22 +513,45 @@ export const ThreadRow = memo(function ThreadRow(props: {
         </Text>
       </View>
     );
-  // A pull request beside the state squeezed the computer down to "Studio M…"
-  // even with a short name in a 300-point sidebar.
-  const stacked = large || detailed;
-  const pullRequestOnBranch = branch !== undefined && showDetails && !stacked;
-  const pullRequestOnTitle = slim && !stacked && !compact;
-  const pullRequestBelow =
-    !pullRequestOnBranch &&
-    !pullRequestOnTitle &&
-    (detailed || !compact) &&
-    pullRequestChipView !== null;
-  const showMetadata =
-    named ||
-    (large && age !== null) ||
-    pullRequestBelow ||
-    (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
-    (detailed && project !== undefined);
+  /** Where the disclosure's button lies, its middle on the chevron. */
+  const disclosurePlace = () => {
+    const middle = (line: number) => (line - TOUCH_SIZE) / 2;
+    if (chevronOnTitle) {
+      const clock = state.wakes === true ? glyph(13) + (state.age === "" ? 0 : 3) : 0;
+      const column = clock + (state.age === "" ? 0 : AGE_WIDTH * fontScale);
+      const after = !hasTime || large ? 0 : column + space.sm;
+      return {
+        right: Math.max(0, gutter + after + middle(chevron)),
+        top: centered
+          ? middle(minimum + (spacious ? 10 : 0))
+          : Math.max(0, bodyPadding + middle(titleHeight)),
+      };
+    }
+    // Stacked lines wrap, so only drawing them says where the second one is.
+    if (stacked) {
+      const second = secondLineTop ?? bodyPadding + titleHeight + lineGap;
+      return { right: 0, top: Math.max(0, second + middle(detailHeight)) };
+    }
+    // The title above takes one line or two; what is under it has one height.
+    const branchHeight =
+      pullRequestOnBranch && pullRequests !== undefined
+        ? detailHeight
+        : typography.meta.lineHeight * fontScale;
+    const under = branch === undefined || !showDetails ? 0 : lineGap + branchHeight;
+    return { right: 0, bottom: Math.max(0, bodyPadding + under + middle(detailHeight)) };
+  };
+  // Opening a thread whose snooze ended is the acknowledgement, as on the
+  // desktop: its computer drops the spent snooze and the row stops saying so.
+  // A settled one stays settled, since waking it would bring it back too.
+  const open = () => {
+    props.onOpen(row);
+    if (!canChange || transport === undefined || row.completedAt !== undefined) return;
+    if (!mobileThreadWoke(row, new Date())) return;
+    setMobileThreadRest({ transport, row, action: { kind: "wake" } }).then(
+      () => refresh(),
+      () => undefined,
+    );
+  };
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -494,7 +591,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
             // Simulator the release reached the row while the menu was open, and
             // the thread opened under it.
             onLongPress={selecting ? undefined : (onLongPress ?? holdForSystemMenu)}
-            onPress={() => (selecting ? props.onSelect?.(row) : props.onOpen(row))}
+            onPress={() => (selecting ? props.onSelect?.(row) : open())}
             style={({ pressed }) => [
               styles.row,
               selected ? styles.selected : null,
@@ -559,14 +656,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 )}
               </View>
             )}
-            <PointerHover
-              effect="hover"
-              radius={radii.sm}
-              style={[styles.body, expandable && styles.withDisclosure]}
-            >
-              <View style={slim ? styles.line : styles.titleLine}>
+            <PointerHover effect="hover" radius={radii.sm} style={styles.body}>
+              <View style={styles.titleLine}>
                 {row.pinned === true ? (
-                  <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
+                  <View style={styles.titleMark}>
+                    <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
+                  </View>
                 ) : null}
                 <Text
                   numberOfLines={detailed ? 0 : large ? 3 : slim ? 1 : 2}
@@ -575,11 +670,24 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 >
                   {title}
                 </Text>
-                {pullRequestOnTitle ? pullRequestChipView : null}
-                {large ? null : age}
+                {pullRequestOnTitle && pullRequestChipView !== null ? (
+                  <View style={styles.titleMark}>{pullRequestChipView}</View>
+                ) : null}
+                {chevronOnTitle ? <View style={styles.titleMark}>{chevronGlyph}</View> : null}
+                {large ? null : time}
               </View>
               {!showMetadata ? null : (
-                <View style={stacked ? styles.lines : styles.line}>
+                <View
+                  onLayout={
+                    stacked && chevronBelow
+                      ? ({ nativeEvent }) => setSecondLineTop(nativeEvent.layout.y)
+                      : undefined
+                  }
+                  style={[
+                    stacked ? styles.lines : styles.line,
+                    chevronBelow ? styles.chevronRoom : null,
+                  ]}
+                >
                   <View style={stacked ? styles.aboutAlone : styles.about}>
                     {named ? (
                       <View style={styles.state}>
@@ -595,13 +703,15 @@ export const ThreadRow = memo(function ThreadRow(props: {
                     ) : computer === undefined || !showDetails ? null : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}
-                    {large ? age : null}
+                    {large && named ? time : null}
                     {!showDetails || !place ? null : (
                       <Text numberOfLines={detailed ? 0 : large ? 2 : 1} style={styles.placeText}>
                         {named && !stacked ? "· " : ""}
                         {place}
                       </Text>
                     )}
+                    {/* After the computer it names, so its glyph and its name stay together. */}
+                    {large && !named ? time : null}
                     {roleLabel === undefined || !showDetails ? null : (
                       <View
                         style={styles.roleBadge}
@@ -625,6 +735,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   ) : (
                     <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
+                  {chevronBelow ? <View style={styles.chevron}>{chevronGlyph}</View> : null}
                 </View>
               )}
               {branch === undefined || !showDetails ? null : (
@@ -653,15 +764,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
           accessibilityLabel={`${detailed ? "Hide" : "Show"} details for ${title}`}
           aria-expanded={detailed}
           onPress={() => setExpanded((value) => !value)}
-          style={({ pressed }) => [styles.disclosure, pressed && styles.quiet]}
+          style={({ pressed }) => [
+            styles.disclosure,
+            disclosurePlace(),
+            pressed ? styles.pressed : null,
+          ]}
           testID={`mobile-thread-row-details-${row.mode}-${row.threadId}`}
-        >
-          <Icon
-            color={colors.textTertiary}
-            name={detailed ? "chevron-up" : "chevron-down"}
-            size={glyph(15)}
-          />
-        </Pressable>
+        />
       ) : null}
       {showSnooze ? (
         <ThreadRowActionsSheet

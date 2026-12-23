@@ -111,8 +111,6 @@ function renderChatTranscript(
     usageLimitedAttempt: undefined,
     retryableAttempt: undefined,
     toolsChanged: false,
-    pendingPrompt: undefined,
-    pendingFailure: undefined,
     pendingAttachments: [],
     modelOptionId: undefined,
     setModelOptionId: vi.fn(),
@@ -682,16 +680,18 @@ describe("TranscriptHandoffDivider on the phone", () => {
           /^mobile-message-[0-9a-f-]{36}$/.test(id) ||
           /^mobile-chat-handoff-(?:after-)?[0-9a-f-]{36}(?:-\d+)?$/.test(id),
       );
+    // Each stands above what became of the attempt it handed the turn to.
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      `mobile-chat-handoff-after-${userId}-0`,
-      `mobile-chat-handoff-after-${userId}-1`,
+      "mobile-chat-handoff-10000000-0000-4000-8000-000000000922",
+      "mobile-chat-handoff-10000000-0000-4000-8000-000000000923",
     ]);
+    expect(host.textContent).toMatch(/Interrupted.*Context handoff.*Failed.*Context handoff/s);
     const firstDivider = host.querySelector(
-      `[data-testid="mobile-chat-handoff-after-${userId}-0"]`,
+      '[data-testid="mobile-chat-handoff-10000000-0000-4000-8000-000000000922"]',
     );
     const secondDivider = host.querySelector(
-      `[data-testid="mobile-chat-handoff-after-${userId}-1"]`,
+      '[data-testid="mobile-chat-handoff-10000000-0000-4000-8000-000000000923"]',
     );
     expect(firstDivider?.textContent).toContain("GPT-5.3");
     expect(firstDivider?.textContent).toContain("Sonnet 4");
@@ -821,7 +821,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
 
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      `mobile-chat-handoff-after-${userId}-0`,
+      "mobile-chat-handoff-10000000-0000-4000-8000-000000000962",
       `mobile-chat-handoff-${replyId}`,
       `mobile-message-${replyId}`,
     ]);
@@ -1128,8 +1128,8 @@ describe("TranscriptHandoffDivider on the phone", () => {
 
     expect(renderedIds).toEqual([
       `mobile-message-${userId}`,
-      `mobile-chat-described-images-after-${userId}-0`,
-      `mobile-chat-handoff-after-${userId}-1`,
+      "mobile-chat-described-images-10000000-0000-4000-8000-000000000996-0",
+      "mobile-chat-handoff-10000000-0000-4000-8000-000000000997",
     ]);
   });
 

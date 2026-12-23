@@ -43,6 +43,10 @@ import type { StagePageActions } from "./StageHeaderBar";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
+/** The controls beside the wordmark share one glyph size in one touch size. */
+const HEADER_CONTROL = Platform.OS === "android" ? 48 : 44;
+const HEADER_GLYPH = 20;
+
 export interface PadWorkbenchProps {
   readonly width: number;
   readonly activePlace: MobilePlaceId;
@@ -399,6 +403,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   role={props.role}
                   onOpenArchived={props.onOpenArchived}
                   onOpenThread={props.onOpenThread}
+                  onQuickOpen={onQuickOpen}
                   onSelectArrangement={props.onSelectArrangement}
                   onSelectRole={props.onSelectRole}
                   selectedKey={props.selectedThreadKey}
@@ -427,6 +432,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         <IconButton
           name="pulse-outline"
           variant="ghost"
+          size={HEADER_CONTROL}
+          iconSize={HEADER_GLYPH}
           accessibilityLabel="Activity across computers"
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
@@ -435,6 +442,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <ActionMenu
             label={MOBILE_COPY.screenMoreActions}
             icon={Platform.OS === "android" ? "ellipsis-vertical" : "ellipsis-horizontal"}
+            iconSize={HEADER_GLYPH}
+            color={colors.textSecondary}
             items={[
               {
                 id: "select",
@@ -465,11 +474,12 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         style={[styles.searchDock, selecting && { display: "none" }]}
       >
         <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
+          {/* Part of the field, as its words are; a screen reader has the field. */}
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={MOBILE_COPY.goToAnything}
-            testID="mobile-sidebar-go-to"
-            onPress={() => onQuickOpen(activeQuery)}
+            accessible={false}
+            focusable={false}
+            testID="mobile-sidebar-search-glyph"
+            onPress={() => searchInputRef.current?.focus()}
             style={{
               minWidth: 44,
               minHeight: 48,
@@ -528,6 +538,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           sidebarHidden={!props.sidebarOpen}
           sidebarWidth={sidebarWidth}
           sidebarOverlays={props.sidebar.overlays}
+          // Conversation only pads the whole workbench instead.
+          stageInsetLeft={props.conversationOnly ? 0 : insets.left}
           thread={props.stage}
           width={props.width}
         />

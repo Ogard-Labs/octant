@@ -5,7 +5,7 @@ import { ThreadRow } from "./ThreadRow";
 
 /**
  * Threads on the page itself, under the page's group heading. A group that
- * folds shows its count while it is closed.
+ * folds shows its count, open or closed.
  */
 export function ThreadGroup(props: {
   /** Absent where the rows need no heading: the list's first group. */
@@ -22,14 +22,14 @@ export function ThreadGroup(props: {
 }) {
   const { label, onToggle, rows } = props;
   const folded = props.folded === true;
-  const shown = folded && label !== undefined ? `${label} (${rows.length})` : label;
   return (
     <View testID={props.testID}>
-      {shown === undefined ? null : (
+      {label === undefined ? null : (
         <GroupHeading
+          count={onToggle === undefined ? undefined : rows.length}
           folded={folded}
           inset={props.inset}
-          label={shown}
+          label={label}
           onToggle={onToggle}
           testID={
             onToggle === undefined || props.testID === undefined

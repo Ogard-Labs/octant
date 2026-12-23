@@ -14,7 +14,7 @@ export function WorkingPill(props: {
   readonly since?: string | undefined;
 }) {
   const { colors } = useTheme();
-  const { since } = props;
+  const { label, since, spoken } = props;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (since === undefined) return;
@@ -36,17 +36,18 @@ export function WorkingPill(props: {
       }),
     [colors],
   );
+  const clock = since === undefined ? "" : turnElapsed(since, now);
   return (
     <View pointerEvents="none" style={styles.place}>
       <ComposerSurface interactive={false} contentStyle={styles.content} radius={18}>
         {/* The clock ticks for the eye; a screen reader hears the state once. */}
         <Text
-          accessibilityLabel={props.spoken ?? props.label}
+          accessibilityLabel={spoken ?? label}
           maxFontSizeMultiplier={1.6}
           style={styles.text}
           testID="mobile-composer-busy"
         >
-          {since === undefined ? props.label : `${props.label} ${turnElapsed(since, now)}`.trim()}
+          {clock === "" ? label : `${label}${spoken === undefined ? " · " : " "}${clock}`}
         </Text>
       </ComposerSurface>
     </View>

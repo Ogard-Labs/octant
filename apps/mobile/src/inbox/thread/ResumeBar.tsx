@@ -1,107 +1,123 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
+import { ToolButton } from "../../ui/ToolButton";
+import type { MobileIconName } from "../../ui/symbols";
+import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
 
-export interface ResumeOffer {
+export interface NoticeAction {
   readonly label: string;
-  readonly detail?: string;
-  readonly actionLabel: string;
   readonly onPress: () => void;
-  readonly secondaryAction?: {
-    readonly label: string;
-    readonly onPress: () => void;
-  };
+}
+
+export interface ThreadNotice {
+  /** What the notice is about, never one mark for all of them. */
+  readonly icon: MobileIconName;
+  readonly label: string;
+  readonly detail?: string | undefined;
+  /** Danger is a refusal or a failure; everything else is neutral. */
+  readonly tone?: "neutral" | "danger" | undefined;
+  readonly action?: NoticeAction | undefined;
+  readonly secondaryAction?: NoticeAction | undefined;
+  readonly onDismiss?: (() => void) | undefined;
 }
 
 /**
- * A one-line notice with its action(s), just above the composer. It carries a
- * stopped turn's way back over an empty composer: Resume or Retry for a Chat
- * turn, and for a Chat, Work, or Code turn the provider stopped at a usage
- * limit, Resume when it resets (or the scheduled resume with Cancel) plus
- * optional Snooze until reset / Resume now. It also carries tools-changed
- * handoff and Jump to latest from an earlier search-hit page.
+ * The one strip a notice above the composer is drawn as, its icon, words and
+ * actions on an opaque card, since the transcript passes behind the foot while
+ * the keyboard is up. It carries a stopped turn's way back, a lost connection,
+ * a refused action, tools that changed, and the way out of an earlier page.
  */
-export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: boolean }) {
+export function ResumeBar(
+  props: ThreadNotice & {
+    readonly busy?: boolean;
+    /** Says the label to a screen reader when it appears or changes. */
+    readonly announce?: boolean;
+    readonly testID?: string;
+    readonly detailTestID?: string;
+  },
+) {
   const { colors } = useTheme();
   const styles = StyleSheet.create({
     bar: {
       flexDirection: "row",
       alignItems: "center",
       flexWrap: "wrap",
-      gap: space.sm,
+      columnGap: space.sm,
       marginHorizontal: space.md,
-      marginBottom: space.xs,
-      paddingVertical: 6,
+      marginBottom: space.sm,
       paddingLeft: 12,
-      paddingRight: 6,
+      paddingRight: space.sm,
       borderRadius: radii.md,
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.glassStroke,
-      backgroundColor: colors.glassFillThin,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceElevatedSolid,
     },
-    text: { flex: 1, minWidth: 140, gap: 1 },
-    label: {
-      color: colors.textPrimary,
-      fontSize: typography.detail.fontSize,
-      fontWeight: "500",
-    },
-    detail: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
-    actions: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.xs,
-    },
-    action: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      minHeight: 30,
-      paddingHorizontal: 10,
-      borderRadius: radii.sm,
-      backgroundColor: colors.control,
-    },
-    actionLabel: { color: colors.accent, fontSize: typography.detail.fontSize, fontWeight: "500" },
-    secondaryLabel: {
-      color: colors.textSecondary,
-      fontSize: typography.detail.fontSize,
-      fontWeight: "500",
-    },
+    text: { flex: 1, minWidth: 140, gap: 1, paddingVertical: 10 },
+    label: { ...typography.detail, color: colors.textPrimary, fontWeight: "500" },
+    detail: { ...typography.meta, color: colors.textSecondary },
+    actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
   });
+  const said = props.announce === true ? props.label : undefined;
+  useEffect(() => {
+    if (said !== undefined) AccessibilityInfo.announceForAccessibility(said);
+  }, [said]);
+  const testID = props.testID ?? "mobile-thread-resume";
+  const busy = props.busy === true;
   return (
-    <View style={styles.bar} testID="mobile-thread-resume-bar">
-      <Icon color={colors.textSecondary} name="pause-circle-outline" size={16} />
+    <View
+      accessibilityRole={props.tone === "danger" ? "alert" : undefined}
+      style={styles.bar}
+      testID={props.testID ?? "mobile-thread-resume-bar"}
+    >
+      <Icon
+        color={props.tone === "danger" ? colors.danger : colors.textSecondary}
+        name={props.icon}
+        size={16}
+      />
       <View style={styles.text}>
-        <Text style={styles.label}>{props.offer.label}</Text>
-        {props.offer.detail === undefined ? null : (
-          <Text style={styles.detail}>{props.offer.detail}</Text>
+        <Text style={styles.label}>{props.label}</Text>
+        {props.detail === undefined ? null : (
+          <Text style={styles.detail} testID={props.detailTestID}>
+            {props.detail}
+          </Text>
         )}
       </View>
-      <View style={styles.actions}>
-        {props.offer.secondaryAction === undefined ? null : (
-          <Pressable
-            accessibilityRole="button"
-            disabled={props.busy}
-            onPress={props.offer.secondaryAction.onPress}
-            style={({ pressed }) => [
-              styles.action,
-              pressed || props.busy ? { opacity: 0.6 } : null,
-            ]}
-            testID="mobile-thread-resume-secondary-action"
-          >
-            <Text style={styles.secondaryLabel}>{props.offer.secondaryAction.label}</Text>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          disabled={props.busy}
-          onPress={props.offer.onPress}
-          style={({ pressed }) => [styles.action, pressed || props.busy ? { opacity: 0.6 } : null]}
-          testID="mobile-thread-resume-action"
-        >
-          <Text style={styles.actionLabel}>{props.offer.actionLabel}</Text>
-        </Pressable>
-      </View>
+      {props.action === undefined && props.secondaryAction === undefined ? null : (
+        <View style={styles.actions}>
+          {props.secondaryAction === undefined ? null : (
+            <ToolButton
+              disabled={busy}
+              label={props.secondaryAction.label}
+              onPress={props.secondaryAction.onPress}
+              testID={`${testID}-secondary-action`}
+            />
+          )}
+          {props.action === undefined ? null : (
+            <ToolButton
+              disabled={busy}
+              label={props.action.label}
+              onPress={props.action.onPress}
+              testID={`${testID}-action`}
+              tonal
+            />
+          )}
+        </View>
+      )}
+      {props.onDismiss === undefined ? null : (
+        <IconButton
+          accessibilityLabel={MOBILE_COPY.noticeDismiss}
+          iconSize={16}
+          name="close"
+          onPress={props.onDismiss}
+          size={32}
+          testID={`${testID}-dismiss`}
+          variant="ghost"
+        />
+      )}
     </View>
   );
 }

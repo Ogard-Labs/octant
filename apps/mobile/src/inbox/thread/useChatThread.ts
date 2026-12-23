@@ -120,8 +120,6 @@ export function useChatThread(
     }
     return loadMobileChatTail(transport, threadId, heldNow);
   }, [heldNow, threadId, transport]);
-  const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
-  const [pendingFailure, setPendingFailure] = useState<string | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("chat", {
     ...input,
@@ -142,8 +140,6 @@ export function useChatThread(
     setLoaded(undefined);
     setHasEarlier(held?.hasEarlier ?? false);
     setEarlier("idle");
-    setPendingPrompt(undefined);
-    setPendingFailure(undefined);
     setToolsChanged(false);
     setReconnecting(false);
   }, [identity]);
@@ -361,11 +357,6 @@ export function useChatThread(
       onDone: (next) => {
         // The sent turn stays on screen until the reload shows it.
         if (next !== undefined) applyTail(next);
-        setPendingPrompt(undefined);
-      },
-      onFailed: (message) => {
-        setPendingPrompt(undefined);
-        setPendingFailure(message);
       },
     });
   };
@@ -486,8 +477,6 @@ export function useChatThread(
     retryableAttempt,
     usageLimitedAttempt,
     toolsChanged,
-    pendingPrompt,
-    pendingFailure,
     pendingAttachments,
     modelOptionId,
     modelChoice,

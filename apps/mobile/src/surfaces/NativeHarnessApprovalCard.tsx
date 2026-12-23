@@ -1,0 +1,208 @@
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type {
+  NativeHarnessApproval,
+  NativeHarnessCommandHostChoice,
+  NativeHarnessInteractionSource,
+} from "@octant/contracts";
+import {
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
+} from "@octant/domain";
+import { GlassChip, useTheme } from "../../design-system";
+import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
+import { MOBILE_COPY } from "../copy";
+import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { Text } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
+import { AskCard, AskCardHead, AskWell } from "./AskCard";
+import { OutsideContentNote } from "./OutsideContentNote";
+
+export type HarnessDecision = "approve" | "approve-always" | "deny";
+
+/** Which child asks, on what, and where it works. */
+export function harnessSourceLine(source: NativeHarnessInteractionSource): string {
+  return [
+    `Child ${String(source.runId).slice(0, 8)}`,
+    source.providerName ?? String(source.providerInstanceId),
+    String(source.modelId),
+    source.targetFolder ?? "No folder reported",
+  ].join(" · ");
+}
+
+function hostKey(entry: { readonly host: string; readonly port: number }): string {
+  return `${entry.host}:${String(entry.port)}`;
+}
+
+/** One call the thread's agent, or a child of it, may not make without an answer. */
+export function NativeHarnessApprovalCard(props: {
+  readonly approval: NativeHarnessApproval;
+  readonly busy: boolean;
+  readonly watchingOnly: boolean;
+  /** The last read failed: the ask stays, and nothing can be sent about it. */
+  readonly stale: boolean;
+  /** Settles with why the answer was not taken, or nothing once it was. */
+  readonly onDecide: (
+    decision: HarnessDecision,
+    commandHosts: ReadonlyArray<NativeHarnessCommandHostChoice> | undefined,
+  ) => Promise<string | undefined>;
+}) {
+  const { colors } = useTheme();
+  const { approval } = props;
+  const listed = approval.commandHosts;
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+    () => new Set((listed ?? []).filter((entry) => entry.preselected).map(hostKey)),
+  );
+  const [note, setNote] = useState<string>();
+  const caption = [mobileTypography.caption, { color: colors.textSecondary }];
+  const toggle = (key: string) =>
+    setTicked((held) => {
+      const next = new Set(held);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const decide = (decision: HarnessDecision) => {
+    setNote(undefined);
+    void props
+      .onDecide(
+        decision,
+        listed === undefined || decision !== "approve"
+          ? undefined
+          : listed
+              .filter((entry) => ticked.has(hostKey(entry)))
+              .map((entry) => ({ host: entry.host, port: entry.port })),
+      )
+      .then(setNote);
+  };
+  return (
+    <AskCard testID="mobile-native-harness-approval">
+      <AskCardHead kind="permission" label={MOBILE_COPY.approvalRequested} />
+      <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
+        {nativeHarnessApprovalQuestion(approval)}
+      </Text>
+      {approval.source === undefined ? null : (
+        <Text style={caption}>{harnessSourceLine(approval.source)}</Text>
+      )}
+      <Text style={caption}>{nativeHarnessApprovalReason(approval)}</Text>
+      <AskWell copyable value={nativeHarnessApprovalCall(approval)} />
+      {approval.detail === undefined ? null : (
+        <AskWell testID="mobile-native-harness-approval-detail" value={approval.detail} />
+      )}
+      {approval.shield === undefined ? null : (
+        <Text style={caption}>{MOBILE_COPY.approvalShieldAsks(approval.shield.reason)}</Text>
+      )}
+      {approval.outsideContent === undefined ? null : (
+        <OutsideContentNote outsideContent={approval.outsideContent} />
+      )}
+      {listed === undefined ? null : (
+        <Text style={caption}>
+          {listed.length === 0
+            ? "This command can reach no host: this thread and its Project allow none."
+            : props.watchingOnly
+              ? "Hosts offered for this command."
+              : "This command can reach only the hosts you select, and only while it runs."}
+        </Text>
+      )}
+      {listed === undefined || listed.length === 0 ? null : (
+        <View style={styles.hosts} testID="mobile-native-harness-command-hosts">
+          {listed.map((entry) => {
+            const key = hostKey(entry);
+            const label = entry.port === 443 ? entry.host : key;
+            return props.watchingOnly ? (
+              <Text key={key} style={caption}>
+                {label}
+              </Text>
+            ) : (
+              <GlassChip
+                active={ticked.has(key)}
+                key={key}
+                label={label}
+                onPress={() => toggle(key)}
+              />
+            );
+          })}
+        </View>
+      )}
+      {/* A child's request is never remembered, and neither is a call after the
+          thread took in outside content, so neither offers the session choice. */}
+      {props.watchingOnly ? null : (
+        <ApprovalDecisionButtons
+          allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
+          busy={props.busy || props.stale}
+          onAllow={() => decide("approve")}
+          onAllowSession={
+            approval.source === undefined && approval.singleUse !== true
+              ? () => decide("approve-always")
+              : undefined
+          }
+          onDeny={() => decide("deny")}
+        />
+      )}
+      {props.stale ? (
+        <Text style={caption} testID="mobile-native-harness-reconnecting">
+          {MOBILE_COPY.approvalReconnecting}
+        </Text>
+      ) : null}
+      {note === undefined ? null : (
+        <Text accessibilityLiveRegion="polite" style={caption}>
+          {note}
+        </Text>
+      )}
+    </AskCard>
+  );
+}
+
+/**
+ * An approval still pending although a restart ended the turn that asked it.
+ * Nothing can run for it, so the card offers the way on instead of an answer
+ * the computer would refuse.
+ */
+export function NativeHarnessLostApprovalCard(props: {
+  readonly approval: NativeHarnessApproval;
+  readonly busy: boolean;
+  readonly note: string | undefined;
+  /** Absent on a device that only watches the thread. */
+  readonly onResume: (() => void) | undefined;
+}) {
+  const { colors } = useTheme();
+  const caption = [mobileTypography.caption, { color: colors.textSecondary }];
+  return (
+    <AskCard testID="mobile-native-harness-approval-lost">
+      <AskCardHead kind="permission" label={MOBILE_COPY.approvalLost} />
+      <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
+        {nativeHarnessApprovalQuestion(props.approval)}
+      </Text>
+      <Text style={caption}>{MOBILE_COPY.approvalLostDetail}</Text>
+      <AskWell copyable value={nativeHarnessApprovalCall(props.approval)} />
+      {props.onResume === undefined ? null : (
+        <View style={styles.resume}>
+          <ToolButton
+            busy={props.busy}
+            label={props.busy ? MOBILE_COPY.harnessResuming : MOBILE_COPY.harnessResume}
+            onPress={props.onResume}
+            primary
+            testID="mobile-native-harness-resume"
+          />
+        </View>
+      )}
+      {props.note === undefined ? null : (
+        <Text accessibilityLiveRegion="polite" style={caption}>
+          {props.note}
+        </Text>
+      )}
+    </AskCard>
+  );
+}
+
+const styles = StyleSheet.create({
+  // The chips draw 32pt and reach 44 with their slop, so the rows keep apart.
+  hosts: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: mobileSpacing.sm,
+    rowGap: 12,
+    marginTop: mobileSpacing.xs,
+  },
+  resume: { flexDirection: "row", justifyContent: "flex-end" },
+});

@@ -14,12 +14,15 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { presentNativeFilePreview } from "../ui/octantNativeUi";
+import { transcriptTarget } from "../ui/transcriptLayout";
 import { imageDataUriFromBytes, writeFilePreviewCache } from "./filePreviewCache";
 
 export interface ThreadImageArtifactsProps {
   readonly threadKind: ImageJobThreadKind;
   readonly threadId: string;
   readonly transport: MobileRemoteTransport | undefined;
+  /** Changes as the thread moves, so an image a reply makes is listed when it is done. */
+  readonly refreshKey?: string | undefined;
 }
 
 /**
@@ -54,10 +57,11 @@ export function ThreadImageArtifacts(props: ThreadImageArtifactsProps) {
       scopeId: props.threadId,
       signal: controller.signal,
     }).then((items) => {
-      if (!controller.signal.aborted) setArtifacts(items);
+      // A read that failed answers with nothing, so nothing never clears the list.
+      if (!controller.signal.aborted && items.length > 0) setArtifacts(items);
     });
     return () => controller.abort();
-  }, [props.threadId, props.threadKind, props.transport]);
+  }, [props.refreshKey, props.threadId, props.threadKind, props.transport]);
 
   const styles = useMemo(
     () =>
@@ -67,7 +71,7 @@ export function ThreadImageArtifacts(props: ThreadImageArtifactsProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
-          minHeight: 40,
+          minHeight: transcriptTarget,
           paddingHorizontal: space.md,
           paddingVertical: space.xs,
           borderRadius: radii.md,

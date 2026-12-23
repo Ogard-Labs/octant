@@ -334,7 +334,11 @@ async function settle(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
 }
-async function render(props: RootNavigatorProps = {}, rightInset = 0): Promise<void> {
+async function render(
+  props: RootNavigatorProps = {},
+  rightInset = 0,
+  leftInset = 0,
+): Promise<void> {
   const navigator = createElement(RootNavigator, props);
   await act(async () =>
     root.render(
@@ -348,7 +352,7 @@ async function render(props: RootNavigatorProps = {}, rightInset = 0): Promise<v
           // The browser provider measures zero in jsdom, even with initial metrics.
           children: rightInset
             ? createElement(SafeAreaInsetsContext.Provider, {
-                value: { top: 0, right: rightInset, bottom: 20, left: 0 },
+                value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
                 children: navigator,
               })
             : navigator,
@@ -980,20 +984,29 @@ describe("the phone's navigation", () => {
     const width = document.documentElement.clientWidth;
     await resize(952);
     try {
-      await render({}, 84);
+      await render({}, 84, 62);
       const controls = seen("mobile-pad-controls");
       expect(controls && getComputedStyle(controls).paddingRight).toBe("84px");
-      const columns = seen("mobile-place-columns");
-      const tiles = seen("mobile-home-count-tiles");
-      expect(columns?.contains(tiles ?? null)).toBe(true);
-      let right = 0;
-      let left = 0;
-      for (let node = tiles; node && node !== columns; node = node.parentElement ?? undefined) {
-        const style = getComputedStyle(node);
-        right += parseFloat(style.paddingRight) || 0;
-        left += parseFloat(style.paddingLeft) || 0;
-      }
-      expect({ left, right }).toEqual({ left: 16, right: 16 });
+      const gutters = () => {
+        const columns = seen("mobile-place-columns");
+        const tiles = seen("mobile-home-count-tiles");
+        expect(columns?.contains(tiles ?? null)).toBe(true);
+        let right = 0;
+        let left = 0;
+        for (let node = tiles; node && node !== columns; node = node.parentElement ?? undefined) {
+          const style = getComputedStyle(node);
+          right += parseFloat(style.paddingRight) || 0;
+          left += parseFloat(style.paddingLeft) || 0;
+        }
+        return { left, right };
+      };
+      // The sidebar stands over the left cutout; once it is closed the stage keeps clear of it.
+      const sidebar = seen("mobile-pad-sidebar");
+      expect(sidebar && getComputedStyle(sidebar).paddingLeft).toBe("62px");
+      expect(gutters()).toEqual({ left: 16, right: 16 });
+      await press("mobile-sidebar-toggle");
+      expect(seen("mobile-pad-sidebar")).toBeUndefined();
+      expect(gutters()).toEqual({ left: 62 + 16, right: 16 });
     } finally {
       await resize(width);
     }
@@ -1080,13 +1093,21 @@ describe("the phone's navigation", () => {
     try {
       await render();
       expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      // The glass is part of the field, not a way out of it.
+      await press("mobile-sidebar-search-glyph");
+      expect(document.activeElement).toBe(seen("mobile-sidebar-search"));
+      expect(seen("mobile-go-to-input")).toBeUndefined();
       await typeInSearch(seen("mobile-sidebar-search"), "work");
       // The overview in the stage lists recent threads too, so look in the sidebar.
       const sidebar = (row: string) =>
         seen("mobile-pad-sidebar")?.querySelector(`[data-testid="${row}"]`) ?? null;
-      expect(sidebar("mobile-home-thread-row-work-work")).not.toBeNull();
+      const match = sidebar("mobile-home-thread-row-work-work");
+      expect(match).not.toBeNull();
       expect(sidebar("mobile-home-thread-row-code-code")).toBeNull();
-      await press("mobile-sidebar-go-to");
+      // Wider results come after the match, which stays where it was.
+      const wider = sidebar("mobile-threads-search-everywhere");
+      expect(wider && match?.compareDocumentPosition(wider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await press("mobile-threads-search-everywhere");
       expect(seen("mobile-go-to-input")).toHaveProperty("value", "work");
       await typeInSearch(seen("mobile-go-to-input"), "code");
       await press("mobile-go-to-filter");
@@ -1196,6 +1217,74 @@ describe("the phone's navigation", () => {
     } finally {
       await resize(width);
     }
+  });
+
+  it("offers the way back from a search that finds nothing, and a wider one with its words", async () => {
+    livePlaceListState.threads.keep({ search: "nothing like it" });
+    try {
+      await render();
+      expect(seen("mobile-home-thread-row-code-code")).toBeUndefined();
+      await press("mobile-threads-search-everywhere");
+      expect(seen("mobile-go-to-input")).toHaveProperty("value", "nothing like it");
+      await press("mobile-go-to-filter");
+      // Not until the computers have searched their messages for it too.
+      expect(seen("mobile-threads-clear-search")).toBeUndefined();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      await press("mobile-threads-clear-search");
+      expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+    } finally {
+      act(() => livePlaceListState.threads.keep({ search: "" }));
+    }
+  });
+
+  it("offers a choice of computer only while there is one to make", async () => {
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeDefined();
+    context.session = { ...session, hosts: session.hosts.slice(0, 1) };
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeUndefined();
+    // A filter left on a computer that is gone is cleared from its pill.
+    context.session = {
+      ...session,
+      hosts: session.hosts.slice(0, 1),
+      inboxHostFilter: laptop,
+    };
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeDefined();
+  });
+
+  it("names a recent notification's thread before what happened to it", async () => {
+    context.session = {
+      ...session,
+      transports: [
+        {
+          hostId: studio,
+          authenticatedFetch: async ({ path }: { readonly path: string }) =>
+            Response.json(
+              path === "/api/remote/auth/push-deliveries"
+                ? {
+                    hostId: studio,
+                    deliveries: [
+                      {
+                        threadId: "work",
+                        kind: "completion",
+                        outcome: "delivered",
+                        recordedAt: "2026-11-28T11:50:00.000Z",
+                      },
+                    ],
+                  }
+                : { status: "unavailable", reason: "off" },
+            ),
+        },
+      ],
+    };
+    await render();
+    await press("mobile-tab-inbox");
+    expect(seen("mobile-recent-notification-work")?.getAttribute("aria-label")).toMatch(
+      /^work, .+ · Studio, .+ ago$/,
+    );
   });
 
   it("keeps the bar in a thread, and Back returns to the list it was opened from", async () => {

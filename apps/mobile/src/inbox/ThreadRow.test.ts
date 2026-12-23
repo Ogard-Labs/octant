@@ -105,6 +105,7 @@ async function renderRow(
   inset = false,
   hidden: ReadonlyArray<MobileThreadDetail> = [],
   checked?: boolean,
+  stateSaid?: boolean,
 ) {
   await act(async () => {
     mounted?.root.render(
@@ -118,6 +119,7 @@ async function renderRow(
           last: true,
           onOpen: session.open,
           checked,
+          stateSaid,
           onSelect: session.select,
         }),
       ),
@@ -477,7 +479,7 @@ it("shows a settled thread as one line: its title and how long ago it settled", 
   expect(byId(host, "mobile-thread-row-branch-code-t")).toBeNull();
   // What the line leaves out is still spoken.
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
-    "Settled 2d ago, Octant, Studio Mac",
+    "Settled 2 days ago, Octant, Studio Mac",
   );
 });
 
@@ -522,4 +524,61 @@ it("keeps the running status without announcing a hidden timestamp", async () =>
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
     "Speed up the sync worker, Working, Octant, Studio Mac",
   );
+});
+
+it("moves its age and ends its snooze as the minutes pass, with no new data", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-17T10:00:20.000Z") });
+  try {
+    const shown = row({
+      freshness: "2026-12-17T09:55:20.000Z",
+      snooze: { at: "2026-12-17T09:55:20.000Z", until: "2026-12-17T10:02:00.000Z" },
+    });
+    const label = () => byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label");
+    const host = await draw(shown);
+    expect(label()).toContain("Wakes in 2 minutes");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(label()).toContain("Wakes in 1 minute");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Snooze ended");
+    expect(host.textContent).toContain("6m");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("tells the computer that an ended snooze was seen when its thread is opened", async () => {
+  const at = new Date(Date.now() - 7_200_000).toISOString();
+  const ended = { at, until: new Date(Date.now() - 60_000).toISOString() };
+  const woken = row({ version: 4, snooze: ended });
+  const host = await draw(woken);
+  await press(host, "mobile-home-thread-row-code-t");
+  expect(session.open).toHaveBeenCalledWith(woken);
+  expect(session.command).toHaveBeenCalledWith(
+    expect.objectContaining({ row: woken, action: { kind: "wake" } }),
+  );
+  session.command.mockClear();
+  // Opening one that still sleeps, or that is settled underneath, changes nothing.
+  const asleep = { at, until: new Date(Date.now() + 3_600_000).toISOString() };
+  for (const fields of [{ snooze: asleep }, { snooze: ended, completedAt: at }]) {
+    await renderRow(row({ version: 4, ...fields }));
+    await press(host, "mobile-home-thread-row-code-t");
+  }
+  expect(session.command).not.toHaveBeenCalled();
+});
+
+it("leaves Finished to the heading over it, and still says it to a screen reader", async () => {
+  const finished = row({ unread: true });
+  const host = await draw(finished);
+  expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Finished");
+  await renderRow(finished, false, [], undefined, true);
+  expect(byId(host, "mobile-thread-row-state-code-t")).toBeNull();
+  expect(byId(host, "mobile-thread-row-unread-code-t")).not.toBeNull();
+  expect(host.textContent).toContain("Studio Mac");
+  expect(host.textContent).toContain("11m");
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Finished",
+  );
+  // The heading says nothing of a thread that reads something else.
+  await renderRow({ ...finished, latestTurnFailed: true }, false, [], undefined, true);
+  expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Failed");
 });

@@ -24,6 +24,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
       context: {
         current: undefined as unknown,
         standing: undefined as RemoteSessionStanding | undefined,
+        lastStanding: undefined as RemoteSessionStanding | undefined,
         shortcuts: {} as ThreadShortcutActions,
         recent: undefined as ReturnType<typeof recentThreadTestSession> | undefined,
         chatTail: vi.fn(),
@@ -103,7 +104,9 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => context.current }));
 vi.mock("./MobileThreadsContext", async () => {
   const { createThreadDrafts } = await import("./threadDrafts");
@@ -127,7 +130,7 @@ vi.mock("./MobileThreadsContext", async () => {
       readingPositions,
       keptPages,
       recentViews: context.recent?.views,
-      lastStanding: () => context.standing,
+      lastStanding: () => context.lastStanding ?? context.standing,
       noteStanding: () => undefined,
       noteToolsOff: context.noteToolsOff,
       knownToolsOff: () => false,
@@ -197,8 +200,20 @@ vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPane
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: nothing }));
 vi.mock("../ui/AttachSourceSheet", () => ({ AttachSourceSheet: nothing }));
 vi.mock("../ui/FloatingComposer", () => ({
-  FloatingComposer: (props: { readonly editable: boolean }) =>
-    createElement("div", { "data-testid": "composer", "data-editable": props.editable }),
+  FloatingComposer: (props: {
+    readonly editable: boolean;
+    readonly sendHeld?: boolean;
+    readonly footerHint?: string;
+  }) =>
+    createElement(
+      "div",
+      {
+        "data-testid": "composer",
+        "data-editable": props.editable,
+        "data-send-held": props.sendHeld === true,
+      },
+      props.footerHint,
+    ),
 }));
 vi.mock("../ui/IconButton", () => ({ IconButton: nothing }));
 // The list's own windowing needs a laid-out screen; here it draws every part.
@@ -341,6 +356,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   context.recent = undefined;
   context.standing = undefined;
+  context.lastStanding = undefined;
   context.chatTail.mockReset();
   context.noteToolsOff.mockReset();
   cachedFiles.clear();
@@ -370,7 +386,7 @@ it("keeps Tools off history at Full without a composer or thread actions", async
   try {
     expect(node.textContent).toContain("Tools off");
     expect(node.textContent).toContain("Read only");
-    expect(node.textContent).toContain("host computer");
+    expect(node.textContent).toContain("on your computer");
     expect(node.textContent).toContain("fixed-model");
     expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
     expect(node.querySelector('[data-testid="composer"]')).toBeNull();
@@ -443,18 +459,26 @@ it("shows the last read transcript page read-only when the computer cannot be re
     page: { mode: "work", turns: savedTurns },
     savedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
   });
-  const { node, root } = await openScreen(undefined);
+  const { node, root, reach } = await openScreen(undefined);
   try {
     const notice = node.querySelector('[data-testid="mobile-thread-saved-page"]');
-    expect(notice?.textContent).toMatch(/^Saved .*Read-only until this computer answers\.$/);
+    expect(notice?.textContent).toMatch(/^Saved .*Read-only until it answers\.$/);
     // Outside the scrolling transcript, which opens at its newest turn.
     expect(notice?.closest('[data-testid="transcript-list"]')).toBeNull();
+    // One strip says it, and names the computer.
+    const strips = node.querySelectorAll('[data-testid="mobile-thread-connection-status"]');
+    expect(strips).toHaveLength(1);
+    expect(strips[0]?.textContent).toContain("Studio");
     const last = transcriptCalls.at(-1);
     expect(last?.workTurns).toEqual(savedTurns);
     expect(last?.allowProductMutations).toBe(false);
     const turnActionsFor = last?.turnActionsFor;
     expect(typeof turnActionsFor === "function" ? turnActionsFor() : undefined).toEqual([]);
     expect(last?.onOpenReview).toBeUndefined();
+    // The same answer each time, so drawing the screen again builds no turn again.
+    await reach("unavailable");
+    expect(transcriptCalls.at(-1)).not.toBe(last);
+    expect(transcriptCalls.at(-1)?.turnActionsFor).toBe(turnActionsFor);
   } finally {
     act(() => root.unmount());
   }
@@ -565,7 +589,10 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
     expect(shown?.onContinueOnDesktop).toBeUndefined();
     expect(context.shortcuts.send).toBeUndefined();
     expect(context.shortcuts.stopTurn).toBeUndefined();
-    expect(node.querySelector('[data-testid="composer"]')).toBeNull();
+    // The next message can be written meanwhile, in the field the live page keeps.
+    const field = node.querySelector('[data-testid="composer"]');
+    expect(field?.getAttribute("data-editable")).toBe("true");
+    expect(field?.getAttribute("data-send-held")).toBe("true");
     expect(node.querySelector('[data-testid="mobile-thread-skeleton"]')).toBeNull();
     expect(kept.noted).toEqual([]);
     const list = node.querySelector('[data-testid="transcript-list"]');
@@ -574,7 +601,8 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
     expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
     expect(transcriptCalls.at(-1)?.allowProductMutations).toBe(true);
-    expect(node.querySelector('[data-testid="composer"]')).not.toBeNull();
+    expect(node.querySelector('[data-testid="composer"]')).toBe(field);
+    expect(field?.getAttribute("data-send-held")).toBe("false");
     expect(workReads.count).toBe(2);
   } finally {
     act(() => root.unmount());
@@ -593,6 +621,40 @@ it("keeps the transcript read-only on a transient failure and refreshes quietly"
     await act(async () => vi.advanceTimersByTimeAsync(5_000));
     expect(transcriptCalls.at(-1)?.allowProductMutations).toBe(true);
     expect(workReads.count).toBe(2);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("holds Send and says it is reconnecting while a reachable computer leaves the session unanswered", async () => {
+  const { transport } = await leaveWorkThread();
+  // Nothing is allowed until it answers, though it last gave this phone full access.
+  context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
+  context.lastStanding = { actsAsHostPerson: true, accessLevel: "full" };
+  const { node, root } = await openScreen(transport);
+  try {
+    const field = node.querySelector('[data-testid="composer"]');
+    expect(field?.getAttribute("data-editable")).toBe("true");
+    expect(field?.getAttribute("data-send-held")).toBe("true");
+    expect(node.textContent).not.toContain("Watching only");
+    expect(
+      node.querySelector('[data-testid="mobile-thread-connection-status"]')?.textContent,
+    ).toContain("Reconnecting");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("says it only watches once the computer has answered that it does", async () => {
+  const { transport } = await leaveWorkThread();
+  context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
+  const { node, root } = await openScreen(transport);
+  try {
+    expect(node.querySelector('[data-testid="composer"]')?.getAttribute("data-editable")).toBe(
+      "false",
+    );
+    expect(node.textContent).toContain("Watching only");
+    expect(node.querySelector('[data-testid="mobile-thread-connection-status"]')).toBeNull();
   } finally {
     act(() => root.unmount());
   }

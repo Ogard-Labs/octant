@@ -228,7 +228,7 @@ export function ActivityScreen(props: {
                 {computer || status || collectionId ? (
                   <ToolButton
                     testID="mobile-activity-clear"
-                    label="Clear filters"
+                    label={MOBILE_COPY.clearFilters}
                     onPress={clear}
                   />
                 ) : null}
@@ -242,7 +242,11 @@ export function ActivityScreen(props: {
                       ? "Computer unavailable"
                       : MOBILE_COPY.allHosts
                 }
-                action={computer || status ? { label: "Clear filters", onPress: clear } : undefined}
+                action={
+                  computer || status
+                    ? { label: MOBILE_COPY.clearFilters, onPress: clear }
+                    : undefined
+                }
               />
             )}
             {collection?.members.some((member) => !memberView(member, byHost)) ? (

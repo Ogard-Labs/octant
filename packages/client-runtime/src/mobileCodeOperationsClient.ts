@@ -503,6 +503,8 @@ export interface MobileCodeConversationTurn {
   readonly modelId?: string;
   readonly handoff?: CodeConversationTurn["handoff"];
   readonly prompt: string;
+  /** The computer no longer gives the prompt's text, which is not a prompt with none. */
+  readonly promptMissing?: true;
   /**
    * The turn's one reply. The host keeps a streamed reply as one piece of
    * evidence per chunk, so the pieces are joined here, unchanged, before
@@ -513,6 +515,8 @@ export interface MobileCodeConversationTurn {
   readonly replyTruncated?: true;
   /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
   readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  /** What Strict kept for the launch this turn ran on; absent when it was not Strict. */
+  readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
   /** The host started this turn to deliver owed reports; its message is not the person's. */
   readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
@@ -700,6 +704,9 @@ export async function loadMobileCodeConversation(
       modelId: String(turn.modelId),
       ...(turn.handoff === undefined ? {} : { handoff: turn.handoff }),
       prompt: resolve(String(turn.operationId), String(turn.prompt.contentId)),
+      ...(text.has(`${String(turn.operationId)}:${String(turn.prompt.contentId)}`)
+        ? {}
+        : { promptMissing: true as const }),
       reply: turn.assistant
         .map((part) => resolve(String(turn.operationId), String(part.contentId)))
         .join(""),
@@ -707,6 +714,7 @@ export async function loadMobileCodeConversation(
       ...((turn.status === "failed" || turn.status === "interrupted") && turn.failure !== undefined
         ? { failure: { message: turn.failure.message } }
         : {}),
+      ...(turn.strictKept === undefined ? {} : { strictKept: turn.strictKept }),
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
       steps: (turn.steps ?? []).filter(
         (step): step is MobileCodeTurnStep => step.kind !== "reasoning",

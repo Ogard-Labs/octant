@@ -21,10 +21,18 @@ import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 import { ThreadSheetProvider } from "./thread/ThreadSheetProvider";
 import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
 import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
+import { CATCH_UP_HEIGHT } from "./thread/ThreadCatchUp";
+import type { TranscriptListProps, TranscriptListRef } from "./thread/transcriptListShape";
 
 vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
-vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
+vi.mock("expo-linear-gradient", () => ({
+  LinearGradient: () => createElement("i", { "data-testid": "mock-fade" }),
+}));
+vi.mock("../ui/useReduceMotion", () => ({ useReduceMotion: () => harness.reduceMotion }));
+vi.mock("../appearance/AppearanceContext", () => ({
+  useOptionalAppearance: () => ({ preferences: { picture: harness.picture } }),
+}));
 
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -49,7 +57,12 @@ const harness = vi.hoisted(() => {
     modelsLoaded: true,
     rows: [] as ReadonlyArray<MobileInboxRow>,
     hitOffset: 0,
+    list: { paddingTop: undefined as unknown, indicatorTop: undefined as number | undefined },
+    headerSubtitle: undefined as string | undefined,
+    picture: "plain",
+    finishedInPlace: false,
     scrollToIndexCalls: [] as Array<number>,
+    scrollAnimated: undefined as boolean | undefined,
     onToggleInspector: undefined as undefined | (() => void),
     requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
@@ -60,6 +73,8 @@ const harness = vi.hoisted(() => {
     latestComposerOnSubmit: undefined as undefined | (() => void),
     sentWorkMentions: [] as Array<ReadonlyArray<string> | undefined>,
     sentCodeMentions: [] as Array<ReadonlyArray<string> | undefined>,
+    running: false,
+    reduceMotion: true,
     pendingAttachments: [{ id: "att-1", displayName: "spec.pdf" }],
     threadChangedCount: 0,
     fromMemory: false,
@@ -92,7 +107,12 @@ vi.mock("@legendapp/list/react-native", () => ({
       scrollToEnd: () => {
         harness.scrollToEndCalls += 1;
       },
-      scrollToIndex: (opts: { readonly index: number; readonly viewOffset?: number }) => {
+      scrollToIndex: (opts: {
+        readonly index: number;
+        readonly viewOffset?: number;
+        readonly animated?: boolean;
+      }) => {
+        harness.scrollAnimated = opts.animated;
         harness.hitOffset = opts.viewOffset ?? 0;
         harness.scrollToIndexCalls.push(opts.index);
       },
@@ -106,14 +126,34 @@ vi.mock("@legendapp/list/react-native", () => ({
   }),
 }));
 
+// The real list, and the room the screen asks it to keep at its head.
+vi.mock("./thread/TranscriptList", async () => {
+  const actual =
+    await vi.importActual<typeof import("./thread/TranscriptList")>("./thread/TranscriptList");
+  const { StyleSheet } = await import("react-native");
+  return {
+    TranscriptList: forwardRef<TranscriptListRef, TranscriptListProps>(
+      function MeasuredTranscriptList(props, ref) {
+        harness.list = {
+          paddingTop: StyleSheet.flatten(props.contentContainerStyle)?.paddingTop,
+          indicatorTop: props.scrollIndicatorInsets?.top,
+        };
+        return createElement(actual.TranscriptList, { ...props, ref });
+      },
+    ),
+  };
+});
+
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
 vi.mock("../navigation/ScreenHeader", () => ({
   ScreenHeader: (props: {
+    readonly subtitle?: string;
     readonly actions?: ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>;
   }) => {
+    harness.headerSubtitle = props.subtitle;
     harness.headerActions = props.actions?.map((action) => action.testID) ?? [];
     harness.requestMove = props.actions?.find(
       (action) => action.testID === "mobile-request-move",
@@ -135,6 +175,7 @@ const stableFixtures = vi.hoisted(() => ({
     version: 1,
     providerInstanceId: "p",
     modelId: "m",
+    executionPolicy: "approval-gated",
   },
 }));
 
@@ -220,21 +261,24 @@ vi.mock("./thread/useThreadReplyDetail", () => ({
   useThreadReplyDetail: () => "low",
 }));
 
-vi.mock("../agents/useThreadSubagents", () => ({
-  useThreadSubagents: () => ({
+// The hook keeps its lists between renders, and the inspector follows them.
+vi.mock("../agents/useThreadSubagents", () => {
+  const read = {
     subagents: [],
     liveTasks: [],
+    refused: false,
     truncated: false,
     refresh: () => undefined,
-  }),
-}));
+  };
+  return { useThreadSubagents: () => read };
+});
 
 vi.mock("./thread/useTurnControl", () => ({
-  useTurnControl: () => ({
-    queue: undefined,
+  useTurnControl: (input: { readonly setPrompt: (next: string) => void }) => ({
+    queue: harness.running ? { items: [], paused: false } : undefined,
     pending: false,
     stop: undefined,
-    queueMessage: async () => undefined,
+    queueMessage: async () => input.setPrompt(""),
     editQueued: () => undefined,
     removeQueued: async () => undefined,
     sendQueuedNow: async () => undefined,
@@ -254,8 +298,18 @@ vi.mock("./thread/useChatThread", () => ({
     view: {
       thread: { id: "t-chat", version: 1, providerInstanceId: "p", modelId: "m" },
       turns: [
-        { id: "turn-1", userMessageRef: { contentId: "m1" }, createdAt: "2026-11-27T10:00:00Z" },
-        { id: "turn-2", userMessageRef: { contentId: "m2" }, createdAt: "2026-11-27T10:01:00Z" },
+        {
+          id: "turn-1",
+          userMessageRef: { contentId: "m1" },
+          createdAt: "2026-11-27T10:00:00Z",
+          attempts: [],
+        },
+        {
+          id: "turn-2",
+          userMessageRef: { contentId: "m2" },
+          createdAt: "2026-11-27T10:01:00Z",
+          attempts: [],
+        },
       ],
       attachments: [],
       citations: [],
@@ -290,7 +344,10 @@ vi.mock("./thread/useChatThread", () => ({
 }));
 
 vi.mock("./thread/useWorkThread", () => ({
-  useWorkThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
+  useWorkThread: (input: {
+    readonly fileMentionPaths?: ReadonlyArray<string>;
+    readonly setPrompt: (next: string) => void;
+  }) => ({
     thread: {
       id: "t-work",
       projectId: "proj-1",
@@ -314,10 +371,11 @@ vi.mock("./thread/useWorkThread", () => ({
         toolSteps: [],
       },
     ],
-    live: false,
+    live: harness.running,
     refresh: async () => undefined,
     sendFollowUp: async () => {
       harness.sentWorkMentions.push(input.fileMentionPaths);
+      input.setPrompt("");
     },
     pendingAttachments: harness.pendingAttachments,
     attach: async () => undefined,
@@ -394,7 +452,7 @@ vi.mock("./thread/ThreadTranscript", () => ({
       },
       {
         key: "r1",
-        mark: { status: "completed" },
+        mark: { status: "completed", ...(harness.finishedInPlace ? { files: 1 } : {}) },
         focused:
           input.focus?.turnId === "turn-2" ||
           input.focus?.turnId === "work-2" ||
@@ -523,6 +581,7 @@ vi.mock("../ui/BottomSheet", () => ({
 vi.mock("../ui/RewindSheet", () => ({ RewindSheet: () => null }));
 vi.mock("../ui/AttachSourceSheet", () => ({ AttachSourceSheet: () => null }));
 vi.mock("../ui/KeyboardRoom", () => ({
+  useKeyboardHeight: () => 0,
   KeyboardRoom: (props: { readonly children: ReactNode }) =>
     createElement("div", null, props.children),
 }));
@@ -568,6 +627,9 @@ beforeEach(() => {
   harness.restricted = false;
   harness.jumpToLatest.mockClear();
   harness.changes = false;
+  harness.finishedInPlace = false;
+  harness.headerSubtitle = undefined;
+  harness.picture = "plain";
   harness.checkoutKind = "existing-worktree";
   harness.headerActions = [];
   harness.hideOldest = false;
@@ -585,6 +647,10 @@ beforeEach(() => {
   harness.latestComposerOnSubmit = undefined;
   harness.sentWorkMentions = [];
   harness.sentCodeMentions = [];
+  harness.running = false;
+  harness.reduceMotion = true;
+  stableFixtures.codeThread.executionPolicy = "approval-gated";
+  harness.scrollAnimated = undefined;
   harness.fromMemory = false;
   harness.codeHasLater = false;
   harness.shownSurface = "chat";
@@ -895,9 +961,44 @@ it("offers a named icon to return to the newest reply while reading earlier turn
   expect(jump()).toBeNull();
 });
 
+it("follows a sent message to the newest turn, and leaves the reader in place for a queued one", async () => {
+  const write = (words: string) => act(async () => harness.latestComposerOnChange?.(words));
+  const send = () => act(async () => harness.latestComposerOnSubmit?.());
+  const scrollUp = () =>
+    act(async () => control("mock-legend-list")?.dispatchEvent(new Event("scroll")));
+  await renderThread({ mode: "work" });
+  await scrollUp();
+  await write("Send this now");
+  await send();
+  expect(harness.latestComposerValue).toBe("");
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(control("mobile-thread-jump-to-latest")).toBeNull();
+
+  harness.running = true;
+  await renderThread({ mode: "work" });
+  await scrollUp();
+  await write("Run this after");
+  await send();
+  expect(harness.latestComposerValue).toBe("");
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(control("mobile-thread-jump-to-latest")).not.toBeNull();
+});
+
 it.each([true, false])(
-  "clears the floating title while reading and keeps navigation usable (another thread waiting: %s)",
+  "scrolls to a search hit with motion only while the person has not asked for less (%s)",
+  async (reduceMotion) => {
+    harness.reduceMotion = reduceMotion;
+    await renderThread({ mode: "chat", focusTurnId: "turn-1" });
+    expect(harness.scrollToIndexCalls).toEqual([0]);
+    expect(harness.scrollAnimated).toBe(!reduceMotion);
+  },
+);
+
+it.each([true, false])(
+  "folds the floating bar while reading and keeps navigation usable (another thread waiting: %s)",
   async (waiting) => {
+    // Next takes the folded row. With nothing waiting it still names the thread.
+    const folded = waiting ? undefined : ROWS.chat.title;
     const onToggleSidebar = vi.fn();
     const onOpenThread = vi.fn();
     const next = { ...ROWS.work, unread: true };
@@ -914,16 +1015,23 @@ it.each([true, false])(
     );
     const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const heading = () => container.querySelector('[role="heading"]')?.textContent;
+    const where = "Octant · Mac";
+    const kept = harness.list;
+    expect(kept.indicatorTop).toBe(STAGE_BAR_HEIGHT + (waiting ? NEXT_THREAD_HEIGHT : 0));
     expect(heading()).toBe(ROWS.chat.title);
+    expect(container.textContent).toContain(where);
     await act(async () => harness.onComposerKeyboard?.(true));
-    expect(heading()).toBeUndefined();
+    expect(heading()).toBe(folded);
+    expect(container.textContent).not.toContain(where);
     expect(control("mobile-sidebar-toggle")).not.toBeNull();
     await act(async () => harness.onComposerKeyboard?.(false));
     expect(heading()).toBe(ROWS.chat.title);
     await act(async () => {
       control("mock-legend-list")?.dispatchEvent(new Event("scroll"));
     });
-    expect(heading()).toBeUndefined();
+    expect(heading()).toBe(folded);
+    expect(container.textContent).not.toContain(where);
+    expect(harness.list).toEqual(kept);
     await act(async () => control("mobile-sidebar-toggle")?.click());
     expect(onToggleSidebar).toHaveBeenCalledOnce();
     if (waiting) {
@@ -935,6 +1043,66 @@ it.each([true, false])(
     expect(control("mobile-thread-next") !== null).toBe(waiting);
   },
 );
+
+describe("Since last visit on the stage", () => {
+  const stageBar: StageBarControls = {
+    sidebarOpen: true,
+    topInset: 24,
+    onToggleSidebar: () => undefined,
+    showPageActions: () => undefined,
+  };
+  const top = 24 + STAGE_BAR_HEIGHT + CATCH_UP_HEIGHT;
+
+  it("floats under the title and leaves the list where it was as the bar folds", async () => {
+    await renderThread({ mode: "code", stageBar });
+    const paddingTop = Number(harness.list.paddingTop);
+    await act(async () => root.render(null));
+    harness.rows = [{ ...ROWS.code, waitingAsk: { question: true, label: "Question" } }];
+    await renderThread({ mode: "code", stageBar });
+    const kept = harness.list;
+    expect(control("mobile-thread-catch-up")).not.toBeNull();
+    expect(container.textContent).toContain("Octant · Mac");
+    expect(kept.indicatorTop).toBe(STAGE_BAR_HEIGHT + CATCH_UP_HEIGHT);
+    expect(kept.paddingTop).toBe(paddingTop + CATCH_UP_HEIGHT);
+    await act(async () => harness.onComposerKeyboard?.(true));
+    expect(container.textContent).not.toContain("Octant · Mac");
+    expect(control("mobile-thread-catch-up")).not.toBeNull();
+    expect(harness.list).toEqual(kept);
+  });
+
+  it("shows a turn that finished in place from its start, clear of the bar", async () => {
+    await renderThread({ mode: "work", stageBar });
+    await act(async () => root.render(null));
+    harness.finishedInPlace = true;
+    await renderThread({ mode: "work", stageBar });
+    expect(harness.restored).toMatchObject([{ key: "r1", viewPosition: 0 }]);
+    expect(harness.restored[0]?.viewOffset).toBeGreaterThanOrEqual(top);
+    await act(async () => control("mobile-thread-first-unread")?.click());
+    expect(harness.hitOffset).toBeGreaterThanOrEqual(top);
+  });
+});
+
+it("fades a phone's transcript under the bar on a plain page, and leaves a Browser view whole", async () => {
+  await renderThread({ mode: "chat" });
+  expect(control("mock-fade")).not.toBeNull();
+  await act(async () => harness.onToggleInspector?.());
+  await act(async () => harness.onOpenBrowserView?.());
+  expect(harness.shownSurface).toBe("browser");
+  expect(control("mock-fade")).toBeNull();
+  await act(async () => root.render(null));
+  harness.picture = "soft-glow";
+  await renderThread({ mode: "chat" });
+  expect(control("mock-legend-list")).not.toBeNull();
+  expect(control("mock-fade")).toBeNull();
+});
+
+it("leads the second line with what blocks the pull request, then the Project and computer", async () => {
+  harness.rows = [
+    { ...ROWS.code, pullRequests: { number: 812, count: 1, state: "open", checks: "failing" } },
+  ];
+  await renderThread({ mode: "code" });
+  expect(harness.headerSubtitle).toBe("#812 checks failing · Octant · Mac");
+});
 
 describe("iPad column search-hit invariants across Chat, Work, and Code", () => {
   for (const [mode, hitA, hitB] of [
@@ -1092,6 +1260,32 @@ describe("an open thread's outside-content read", () => {
   afterEach(() => {
     vi.useRealTimers();
     showing("visible");
+  });
+
+  it.each([
+    ["approval-gated", true],
+    ["full-access", false],
+  ])("stands over the composer only while it holds a call back (%s)", async (policy, shown) => {
+    const send = stableFixtures.transport.authenticatedFetch;
+    send.mockImplementation(async (input: { readonly path: string }) =>
+      input.path === "/api/thread-external-content"
+        ? Response.json({
+            threadId: "e4000000-0000-4000-8000-000000000001",
+            externalContentIngested: true,
+            version: 1,
+            ingestionCount: 2,
+            sources: [],
+          })
+        : new Response("{}", { status: 404 }),
+    );
+    stableFixtures.codeThread.executionPolicy = policy;
+    try {
+      await renderThread({ mode: "code" });
+      expect(externalReads()).toBeGreaterThan(0);
+      expect(control("mobile-thread-outside-content") !== null).toBe(shown);
+    } finally {
+      send.mockReset();
+    }
   });
 
   it("stops while the app is in the background and reads again when it returns", async () => {

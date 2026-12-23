@@ -24,6 +24,7 @@ export const THREAD_ROW_PRESENTATION: Readonly<
   failed: THREAD_STATUS_PRESENTATION.failed,
   limited: THREAD_STATUS_PRESENTATION.limited,
   waiting: THREAD_STATUS_PRESENTATION.waiting,
+  woke: THREAD_STATUS_PRESENTATION.woke,
   finished: THREAD_STATUS_PRESENTATION.unread,
   "in-review": REVIEW_PRESENTATION.pending,
   approved: REVIEW_PRESENTATION.approved,

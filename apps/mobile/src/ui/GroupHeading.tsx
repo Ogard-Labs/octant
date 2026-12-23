@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { space, typography, useTheme } from "../../design-system";
 import { Icon } from "./Icon";
+import { SIDEBAR_ROW } from "./sidebarRow";
 
 /**
  * The one heading over a group of rows on a page: Threads' groups and shelves,
@@ -14,6 +15,8 @@ import { Icon } from "./Icon";
  */
 export function GroupHeading(props: {
   readonly label: string;
+  /** How many the group holds, folded or open, so a fold never changes the heading. */
+  readonly count?: number | undefined;
   /** Inside the workbench's sidebar, where rows stand in from the edge. */
   readonly inset?: boolean | undefined;
   readonly folded?: boolean | undefined;
@@ -33,7 +36,7 @@ export function GroupHeading(props: {
           alignItems: "flex-end",
           justifyContent: "space-between",
           gap: space.sm,
-          paddingHorizontal: space.md,
+          paddingHorizontal: inset ? SIDEBAR_ROW.edge : space.md,
           paddingBottom: 6,
           marginTop: space.sm,
         },
@@ -44,6 +47,12 @@ export function GroupHeading(props: {
           fontWeight: typography.section.fontWeight,
           letterSpacing: typography.section.letterSpacing,
           textTransform: typography.section.textTransform,
+        },
+        named: { flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 6 },
+        count: {
+          color: colors.textTertiary,
+          fontSize: typography.meta.fontSize,
+          fontVariant: ["tabular-nums"],
         },
         grouped: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.sm },
         action: {
@@ -56,9 +65,14 @@ export function GroupHeading(props: {
     [colors, inset],
   );
   const folded = props.folded === true;
+  const count = props.count?.toLocaleString("en-US");
+  const spoken = count === undefined ? undefined : `${props.label}, ${count}`;
   const content = (
     <>
-      <Text style={styles.label}>{props.label}</Text>
+      <View style={styles.named}>
+        <Text style={styles.label}>{props.label}</Text>
+        {count === undefined ? null : <Text style={styles.count}>{count}</Text>}
+      </View>
       {props.onToggle === undefined ? null : (
         <Icon color={colors.textTertiary} name={folded ? "chevron-down" : "chevron-up"} size={15} />
       )}
@@ -70,11 +84,18 @@ export function GroupHeading(props: {
     return (
       <View style={styles.heading}>
         {props.onToggle === undefined ? (
-          <View accessibilityRole="header" accessible style={styles.grouped} testID={props.testID}>
+          <View
+            accessibilityLabel={spoken}
+            accessibilityRole="header"
+            accessible
+            style={styles.grouped}
+            testID={props.testID}
+          >
             {content}
           </View>
         ) : (
           <Pressable
+            accessibilityLabel={spoken}
             accessibilityRole="button"
             accessibilityState={{ expanded: !folded }}
             onPress={props.onToggle}
@@ -96,11 +117,18 @@ export function GroupHeading(props: {
     );
   }
   return props.onToggle === undefined ? (
-    <View accessibilityRole="header" accessible style={styles.heading} testID={props.testID}>
+    <View
+      accessibilityLabel={spoken}
+      accessibilityRole="header"
+      accessible
+      style={styles.heading}
+      testID={props.testID}
+    >
       {content}
     </View>
   ) : (
     <Pressable
+      accessibilityLabel={spoken}
       accessibilityRole="button"
       accessibilityState={{ expanded: !folded }}
       onPress={props.onToggle}

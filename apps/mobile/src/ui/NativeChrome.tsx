@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
+import { SIDEBAR_ROW } from "./sidebarRow";
 
 /*
  * The phone's native chrome: the bars, titles, and grouped lists a person
@@ -145,6 +146,8 @@ export interface ListRowProps {
   readonly accessory?: "chevron" | "check" | "none";
   readonly labelTone?: string | undefined;
   readonly last?: boolean;
+  /** Among the thread rows of the workbench's sidebar, on their edges. */
+  readonly inset?: boolean | undefined;
   readonly disabled?: boolean;
   readonly onPress?: (() => void) | undefined;
   /** A long press opens the row's actions, as a desktop row's context menu does. */
@@ -166,6 +169,7 @@ export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
   const lines = useWindowDimensions().fontScale >= LIST_ROW_WRAPS ? 3 : 1;
   const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
+  const inset = props.inset === true;
   const android = Platform.OS === "android";
   const rowMinHeight = props.detail === undefined ? (android ? 48 : 44) : android ? 56 : 52;
   const styles = useMemo(
@@ -175,7 +179,7 @@ export function ListRow(props: ListRowProps) {
           minHeight: rowMinHeight,
           flexDirection: "row",
           alignItems: "center",
-          paddingLeft: space.md,
+          paddingLeft: inset ? SIDEBAR_ROW.edge : space.md,
         },
         disabled: { opacity: 0.45 },
         pressed: { backgroundColor: colors.controlHover },
@@ -187,13 +191,17 @@ export function ListRow(props: ListRowProps) {
           justifyContent: "center",
           marginRight: 12,
         },
-        bareIcon: { width: 26, marginRight: 12, alignItems: "center" },
+        bareIcon: {
+          width: inset ? SIDEBAR_ROW.mark : 26,
+          marginRight: inset ? SIDEBAR_ROW.gap : 12,
+          alignItems: "center",
+        },
         main: {
           flex: 1,
           minHeight: rowMinHeight,
           flexDirection: "row",
           alignItems: "center",
-          paddingRight: space.md,
+          paddingRight: inset ? SIDEBAR_ROW.edge : space.md,
           gap: space.sm,
         },
         separator: {
@@ -204,16 +212,22 @@ export function ListRow(props: ListRowProps) {
         label: {
           color: colors.textPrimary,
           fontSize: typography.rowLabel.fontSize,
+          lineHeight: typography.rowLabel.lineHeight,
           fontWeight: typography.rowLabel.fontWeight,
         },
-        detail: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
+        detail: {
+          color: colors.textSecondary,
+          fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
+        },
         value: {
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
           fontVariant: ["tabular-nums"],
         },
       }),
-    [colors, rowMinHeight],
+    [colors, inset, rowMinHeight],
   );
 
   const body = (

@@ -31,6 +31,11 @@ export function MessageActions(props: {
   // The glyphs stand for words, so they follow the text size as words would.
   const { fontScale } = useWindowDimensions();
   const iconSize = Math.round(16 * Math.min(Math.max(fontScale, 1), 2));
+  // The room a target keeps on either side of its glyph.
+  const inset = (transcriptTarget - iconSize) / 2;
+  // Under a reply the first glyph starts where its prose does. The target keeps
+  // its size and reaches into the page's margin.
+  const leading = props.trailing !== true && props.actions.length > 0;
   const [activeId, setActiveId] = useState<string | undefined>();
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(true);
@@ -50,6 +55,7 @@ export function MessageActions(props: {
           alignItems: "center",
           justifyContent: props.trailing ? "flex-end" : "flex-start",
           flexWrap: "wrap",
+          marginStart: leading ? -inset : 0,
         },
         chip: {
           minWidth: transcriptTarget,
@@ -57,7 +63,7 @@ export function MessageActions(props: {
           maxWidth: "100%",
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "center",
+          paddingHorizontal: inset,
           gap: space.xs,
         },
         label: {
@@ -74,7 +80,7 @@ export function MessageActions(props: {
           paddingHorizontal: space.xs,
         },
       }),
-    [colors, props.trailing],
+    [colors, inset, leading, props.trailing],
   );
 
   const time = props.at === undefined ? "" : messageTime(props.at, new Date());
