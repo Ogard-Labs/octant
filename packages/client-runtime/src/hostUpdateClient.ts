@@ -8,6 +8,7 @@ import {
   type HostUpdateRequest,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
+import { UNKNOWN_HOST_PROTOCOL_MESSAGE } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
 import {
   productFetchSession,
@@ -48,6 +49,12 @@ export class HostUpdateClientError extends Error {
   constructor(message: string, statusCode?: number) {
     super(message);
     if (statusCode !== undefined) this.statusCode = statusCode;
+  }
+}
+
+export class HostUpdateProtocolError extends HostUpdateClientError {
+  constructor() {
+    super(UNKNOWN_HOST_PROTOCOL_MESSAGE);
   }
 }
 
@@ -147,6 +154,9 @@ export function createHostUpdateClient(options: HostUpdateClientOptions): HostUp
       if (inspect) reviewedSession = session;
       return result;
     } catch {
+      if (request.action === "inspect" || request.action === "capabilities") {
+        throw new HostUpdateProtocolError();
+      }
       throw new HostUpdateClientError("Host control returned an invalid response.");
     }
   };

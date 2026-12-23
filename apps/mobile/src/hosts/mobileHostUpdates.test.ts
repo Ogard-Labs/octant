@@ -220,6 +220,36 @@ it("rechecks protocol support before confirming an offer and never starts on ref
   expect(await store.read("host")).toBeUndefined();
 });
 
+it("stops polling and names the protocol when the host omits a version", async () => {
+  await store.save(record);
+  computer.replies.inspect = async () =>
+    Response.json({
+      ...computer.snapshot,
+      capabilities: { ...computer.snapshot.capabilities, minWireVersion: undefined },
+    });
+  await show();
+  await tick(30000);
+  expect(container.textContent).toContain("Check both versions");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(await store.read("host")).toEqual(record);
+});
+
+it("never offers to retry a refused start that omitted its request id", async () => {
+  computer.replies.update = async (req) =>
+    Response.json(
+      req.action === "start" ? { ...idle, state: "refused", message: "Blocked." } : offer,
+    );
+  await show({ generateId: () => id });
+  await tap("check");
+  await tap("apply");
+  expect(container.textContent).toContain("Blocked.");
+  await tick(35000);
+  expect(await store.read("host")).toBeUndefined();
+  expect(button("apply")).toBeNull();
+  expect(computer.requests.filter((r) => r.action === "start")).toHaveLength(1);
+});
+
 it("withdraws the offer and policy controls if confirmation finds a missing endpoint", async () => {
   await show({ generateId: () => id });
   await tap("check");
@@ -253,7 +283,7 @@ it("does not restore a cached offer when the host rejects a check without a requ
   await show();
   expect(container.textContent).toContain("Update refused");
   expect(button("apply")).toBeNull();
-  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(computer.requests).toEqual([{ action: "inspect" }, { action: "status", requestId: id }]);
   expect(await store.read("host")).toEqual(record);
   await tick(35000);
   await tap("stop");
@@ -299,31 +329,42 @@ it("ignores a late policy response after switching to a refused computer", async
   expect(button("check")).toBeNull();
 });
 
-it("inspects after silent renewal without ever confirming the previous session’s offer", async () => {
-  const state = { kind: "ready", hostId: "host", displayName: "Linux" } as const;
-  const registration = { hostId: "host", hostKeyFingerprint: "key", credentialGeneration: 1 };
-  let session = { hostId: "host" };
-  const connection = {
-    session: () => session,
-    renewIfSpent: async () => undefined,
-    deviceIdentity: () => ({ ...registration, deviceId: id }),
-    authenticatedFetch: computer.transport.authenticatedFetch,
-  };
-  const [transport] = createStableTransports()([
-    { registration, bridge: { connection: () => connection, getState: () => state }, state },
-  ]);
-  session = { hostId: "host" };
-  await show({ transport, generateId: () => id });
-  await tap("check");
-  session = { hostId: "host" };
-  await tap("apply");
-  expect(button("apply")).toBeNull();
-  expect(computer.requests.map((r) => r.action)).toEqual(["inspect", "inspect", "prepare"]);
-  expect(await store.read("host")).toBeUndefined();
-  await tap("retry");
-  expect(button("check")).toBeTruthy();
-  expect(computer.requests.at(-1)).toEqual({ action: "inspect" });
-});
+it.each(["before confirmation", "while saving"] as const)(
+  "never reuses an offer after silent session renewal %s",
+  async (when) => {
+    const state = { kind: "ready", hostId: "host", displayName: "Linux" } as const;
+    const registration = { hostId: "host", hostKeyFingerprint: "key", credentialGeneration: 1 };
+    let session = { hostId: "host" };
+    const connection = {
+      session: () => session,
+      renewIfSpent: async () => undefined,
+      deviceIdentity: () => ({ ...registration, deviceId: id }),
+      authenticatedFetch: computer.transport.authenticatedFetch,
+    };
+    const [transport] = createStableTransports()([
+      { registration, bridge: { connection: () => connection, getState: () => state }, state },
+    ]);
+    session = { hostId: "host" };
+    await show({ transport, generateId: () => id });
+    await tap("check");
+    if (when === "before confirmation") session = { hostId: "host" };
+    else {
+      const save = store.save;
+      vi.spyOn(store, "save").mockImplementationOnce(async (request) => {
+        const result = await save(request);
+        session = { hostId: "host" };
+        return result;
+      });
+    }
+    await tap("apply");
+    expect(button("apply")).toBeNull();
+    expect(computer.requests.some((r) => r.action === "start")).toBe(false);
+    expect(await store.read("host")).toBeUndefined();
+    await tap("retry");
+    expect(button("check")).toBeTruthy();
+    expect(computer.requests.at(-1)).toEqual({ action: "inspect" });
+  },
+);
 
 it("allows a fresh check after rejecting a quarantined offer without starting it", async () => {
   await show({ generateId: () => id });
@@ -602,14 +643,23 @@ it("withdraws a prepared offer if its status is refused without a request id", a
 it("checks the saved request before stopping even when an unrelated check was refused", async () => {
   await store.save(record);
   computer.snapshot.status = { ...idle, state: "refused" };
-  computer.replies.update = async () => Response.json(running);
+  computer.replies.update = async () => Response.json(idle);
   await show();
   await tick(35000);
+  computer.replies.update = async () => Response.json(running);
   await tap("stop");
   expect(computer.requests.at(-1)).toEqual({ action: "status", requestId: id });
   expect(await store.read("host")).toEqual(record);
   expect(container.textContent).toContain("Updating to 2.0.0");
   expect(button("stop")).toBeNull();
+  await tick();
+  expect(button("stop")).toBeNull();
+  expect(container.textContent).toContain("Updating to 2.0.0");
+  computer.snapshot.runningVersion = "2.0.0";
+  computer.replies.update = async () => Response.json({ ...running, state: "updated" });
+  await tick();
+  expect(container.textContent).toContain("Updated to 2.0.0");
+  expect(await store.read("host")).toBeUndefined();
 });
 
 it("lets fleet checks retry expired and unavailable sessions while leaving denied devices alone", async () => {

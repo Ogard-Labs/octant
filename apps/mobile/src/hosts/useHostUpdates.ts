@@ -6,6 +6,7 @@ import {
 import {
   createHostUpdateClient,
   HostUpdateClientError,
+  HostUpdateProtocolError,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import { AggregateId, decodeHostAnswer, RemoteOwnDeviceMetadataV1 } from "@octant/contracts";
@@ -83,6 +84,10 @@ async function checkAccess(transport: MobileRemoteTransport) {
     device.actsAsHostPerson === true &&
     (device.accessLevel === undefined || device.accessLevel === "full")
   );
+}
+
+function unsupported(code: number | undefined) {
+  return code === 400 || code === 404 || code === 405 || code === 501;
 }
 
 function rejected(status: HostUpdateStatus) {
@@ -297,16 +302,37 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         return;
       }
     }
-    if (!live) return;
+    if (!live) {
+      if (!saved) await store.clear(hostId, requestId);
+      return;
+    }
     pending = true;
-    const next = await client.update({
-      action: "start",
-      requestId,
-      targetVersion: action.target,
-      expectedCurrentVersion: snapshot.runningVersion,
-      drain: { kind: "wait", minutes: 10 },
-      ring: snapshot.policy.ring,
-    });
+    let next: HostUpdateStatus;
+    try {
+      next = await client.update({
+        action: "start",
+        requestId,
+        targetVersion: action.target,
+        expectedCurrentVersion: snapshot.runningVersion,
+        drain: { kind: "wait", minutes: 10 },
+        ring: snapshot.policy.ring,
+      });
+    } catch (error) {
+      // Only an uncertain delivery needs a reminder. In particular a 401
+      // can mean the session rotated while the phone was saving the request.
+      const code = error instanceof HostUpdateClientError ? error.statusCode : undefined;
+      if (code === 401 || code === 403 || unsupported(code)) {
+        await store.clear(hostId, requestId);
+        pending = false;
+      }
+      throw error;
+    }
+    if (rejected(next) && (next.requestId === undefined || next.requestId === requestId)) {
+      await store.clear(hostId, requestId);
+      pending = false;
+      show(snapshot, next);
+      return;
+    }
     if (!live) return;
     if (inProgress(next)) {
       show(snapshot, next, record);
@@ -366,14 +392,15 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       if (!live || !canManage(snapshot)) return;
       let status = snapshot.status;
       if (saved) {
-        // A refused snapshot must not turn back into a saved offer. A refusal
-        // without an id cannot, by itself, clear this phone’s reminder.
-        if (
-          intent?.action.kind === "stop" ||
-          !rejected(status) ||
-          (status.requestId && status.requestId !== saved.requestId)
-        ) {
-          status = await client.update({ action: "status", requestId: decodeId(saved.requestId) });
+        // An uncorrelated refusal cannot settle a saved request. Keep
+        // observing real progress without reviving a cached offer.
+        if (!rejected(status) || status.requestId !== saved.requestId) {
+          const answer = await client.update({
+            action: "status",
+            requestId: decodeId(saved.requestId),
+          });
+          if (!rejected(status) || (answer.state !== "idle" && answer.state !== "update-available"))
+            status = answer;
         }
         if (!live) return;
         const result = observeRequest(saved, status, snapshot);
@@ -469,7 +496,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           ring: snapshot.policy.ring,
         });
         if (!live) return;
-        if (next.requestId !== checking) {
+        if (!rejected(next) && next.requestId !== checking) {
           checking = undefined;
           render({ error: "The computer returned a different check. Refresh before updating." });
           return;
@@ -500,7 +527,9 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         });
       } else if (code === 403) {
         render({ error: accessDenied });
-      } else if (code === 400 || code === 404 || code === 405 || code === 501) {
+      } else if (error instanceof HostUpdateProtocolError) {
+        render({ error: error.message });
+      } else if (unsupported(code)) {
         render({ error: MANUAL_HOST_UPDATE_MESSAGE });
       } else {
         render({
