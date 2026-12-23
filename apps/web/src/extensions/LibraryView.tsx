@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { SettingsEmptyRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -184,6 +185,14 @@ function resolveOpen(
   return undefined;
 }
 
+function isPrivateServer(item: LibraryItem) {
+  return item.kind === "mcp-server" && item.localSetupId === undefined;
+}
+
+function serverId(item: LibraryItem) {
+  return item.packageRef?.extensionId ?? item.id;
+}
+
 /**
  * One searchable place for everything an agent can be given: connectors,
  * plugins, skills and MCP servers, from the bundled list, the installed set
@@ -194,12 +203,28 @@ function resolveOpen(
  */
 export function LibraryView(props: LibraryViewProps) {
   const ids = useId();
-  const [filter, setFilter] = useState<LibraryFilter>({
+  const display = useSettingsDisplay();
+  const serverName = useHostNames(props.items.filter(isPrivateServer).map(serverId), "Server");
+  // Discovery summaries can contain the whole command or URL. Keep the
+  // projection in the row and dialog, with actions bound to the original.
+  const displayItem = (item: LibraryItem): LibraryItem => {
+    if (!display.enabled || !isPrivateServer(item)) return item;
+    return {
+      ...item,
+      name: serverName(serverId(item), item.name),
+      ...(item.summary === undefined ? {} : { summary: display.text(item.summary, "host") }),
+    };
+  };
+  const [originalFilter, setFilter] = useState<LibraryFilter>({
     query: "",
     kind: "all",
     state: "all",
     provider: ALL_PROVIDERS,
   });
+  // Never carry a private search into a presentation. A separate query lets
+  // the person find a displayed number and restores the old query afterwards.
+  const [maskedQuery, setMaskedQuery] = useState("");
+  const filter = display.enabled ? { ...originalFilter, query: maskedQuery } : originalFilter;
   const [openId, setOpenId] = useState(props.initialDetailId);
   const [connectingId, setConnectingId] = useState<string>();
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
@@ -212,7 +237,13 @@ export function LibraryView(props: LibraryViewProps) {
   const opener = useRef<HTMLElement | null>(null);
   const counts = useMemo(() => libraryCounts(props.items), [props.items]);
   const providers = useMemo(() => libraryProviders(props.items), [props.items]);
-  const shown = useMemo(() => filterLibrary(props.items, filter), [props.items, filter]);
+  const originalItems = useMemo(
+    () => filterLibrary(props.items, originalFilter),
+    [props.items, originalFilter],
+  );
+  const shown = display.enabled
+    ? filterLibrary(props.items.map(displayItem), filter)
+    : originalItems;
   const lead = useMemo(() => featuredItems(shown, filter), [shown, filter]);
   const groups = useMemo(() => groupLibrary(shown, filter), [shown, filter]);
   const open = resolveOpen(props.items, openId);
@@ -365,7 +396,8 @@ export function LibraryView(props: LibraryViewProps) {
               id={`${ids}-search`}
               onChange={(event) => {
                 const query = event.currentTarget.value;
-                setFilter((current) => ({ ...current, query }));
+                if (display.enabled) setMaskedQuery(query);
+                else setFilter((current) => ({ ...current, query }));
               }}
               placeholder="Search the library"
               type="search"
@@ -435,7 +467,7 @@ export function LibraryView(props: LibraryViewProps) {
           </p>
         ) : null}
         {failure === undefined || open !== undefined ? null : (
-          <OctantAlert tone="warning">{failure.message}</OctantAlert>
+          <OctantAlert tone="warning">{display.text(failure.message, "host")}</OctantAlert>
         )}
         {props.loading === true ? (
           <ul aria-label="Loading the library" aria-busy="true" className="library__list">
@@ -453,9 +485,15 @@ export function LibraryView(props: LibraryViewProps) {
                 <>
                   No tools match.{" "}
                   <OctantButton
-                    onClick={() =>
-                      setFilter({ query: "", kind: "all", state: "all", provider: ALL_PROVIDERS })
-                    }
+                    onClick={() => {
+                      if (display.enabled) setMaskedQuery("");
+                      setFilter({
+                        query: display.enabled ? originalFilter.query : "",
+                        kind: "all",
+                        state: "all",
+                        provider: ALL_PROVIDERS,
+                      });
+                    }}
                     type="button"
                     variant="link"
                   >
@@ -520,7 +558,7 @@ export function LibraryView(props: LibraryViewProps) {
             fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
             inspection={props.inspection?.itemId === open.id ? props.inspection : undefined}
             installing={props.installing === true}
-            item={open}
+            item={displayItem(open)}
             localHost={props.localHost === true}
             {...(props.otherComputers === undefined
               ? {}
@@ -882,6 +920,7 @@ function ConnectorAccessControl({
   readonly disabled: boolean;
 }) {
   const title = useId();
+  const display = useSettingsDisplay();
   const [view, setView] = useState<ConnectorAccessView>();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -1045,7 +1084,7 @@ function ConnectorAccessControl({
       ) : null}
       {view?.kind === "refused" ? (
         <OctantAlert tone="warning">
-          {view.message}{" "}
+          {display.text(view.message, "host")}{" "}
           <OctantButton
             disabled={disabled}
             onClick={() => {
@@ -1060,7 +1099,9 @@ function ConnectorAccessControl({
           </OctantButton>
         </OctantAlert>
       ) : null}
-      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+      {problem === undefined ? null : (
+        <OctantAlert tone="warning">{display.text(problem, "host")}</OctantAlert>
+      )}
     </section>
   );
 }
@@ -1106,6 +1147,7 @@ function NewThreadOfferSwitch(props: {
 
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
+  const display = useSettingsDisplay();
   const titleId = useId();
   const hostPlatform = useHostPlatform();
   const [key, setKey] = useState("");
@@ -1277,7 +1319,7 @@ function LibraryDetail(props: LibraryDetailProps) {
         </div>
       ) : null}
       {reconnectProblem === undefined ? null : (
-        <OctantAlert tone="warning">{reconnectProblem}</OctantAlert>
+        <OctantAlert tone="warning">{display.text(reconnectProblem, "host")}</OctantAlert>
       )}
       <div className="library-detail__cols">
         <section aria-label="What it can do">
@@ -1363,7 +1405,9 @@ function LibraryDetail(props: LibraryDetailProps) {
         </OctantAlert>
       ) : null}
       {props.connectFailure === undefined ? null : (
-        <OctantAlert tone="warning">{props.connectFailure.message}</OctantAlert>
+        <OctantAlert tone="warning">
+          {display.text(props.connectFailure.message, "host")}
+        </OctantAlert>
       )}
       {item.connectorAuth?.kind === "sign-in" &&
       item.connection?.catalogSetupChanged !== true &&
@@ -1440,15 +1484,18 @@ function LibraryDetail(props: LibraryDetailProps) {
             aria-invalid={keyMissing || undefined}
             aria-label={keyLabel}
             autoComplete="off"
-            onChange={(event) => {
-              setKey(event.currentTarget.value);
-              setKeyMissing(false);
-            }}
+            {...display.field(
+              key,
+              (value) => {
+                setKey(value);
+                setKeyMissing(false);
+              },
+              "secret",
+            )}
             placeholder="Paste the key"
             required
             spellCheck={false}
             type="password"
-            value={key}
           />
           <OctantButton disabled={props.connecting} type="submit">
             {props.connecting ? "Connecting…" : "Connect"}

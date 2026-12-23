@@ -425,6 +425,11 @@ must confirm that this session acts as its own person at **Full** access.
 Recheck while the page is visible. Offline, connecting, incompatible and
 narrower pairings show a status in place of the controls.
 
+With the [Settings display scope](secret-guard.md#file-previews-and-settings)
+on, the selector shows **This Mac** or **This computer** and gives each paired
+computer a number. The number follows the computer when the list changes and
+appears in its heading, access notices and provider sign-in prompts.
+
 On a paired computer, **General** shows just the thread rules, including
 Settle and archive timing. **Providers & Models** runs discovery, the
 catalog, installation and account setup, key entry, model endpoints, stalled
