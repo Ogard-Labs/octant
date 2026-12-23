@@ -1,3 +1,4 @@
+import { displayText, type DisplayMaskOptions } from "@octant/domain/display-masking-policy";
 import { OctantToast } from "../ui/base/OctantToast";
 import { ATTENTION_BANNER_TITLES } from "./browserAttentionNotification";
 import type { ThreadAnnouncement } from "./threadAttention";
@@ -23,6 +24,7 @@ function noticeTone(reason: ThreadAnnouncement["reason"]): "success" | "danger" 
  */
 export function AttentionNotices(props: {
   readonly notices: ReadonlyArray<AttentionNotice>;
+  readonly displayMask?: Pick<DisplayMaskOptions, "enabled" | "identities">;
   readonly onDismiss: (id: string) => void;
   readonly onOpenThread: (item: ThreadAnnouncement) => void;
 }) {
@@ -38,7 +40,10 @@ export function AttentionNotices(props: {
               props.onOpenThread(item);
             },
           }}
-          detail={item.detail === undefined ? item.title : `${item.title} — ${item.detail}`}
+          detail={displayText(
+            item.detail === undefined ? item.title : `${item.title} — ${item.detail}`,
+            props.displayMask,
+          )}
           onDismiss={() => props.onDismiss(id)}
           title={ATTENTION_BANNER_TITLES[item.reason]}
           tone={noticeTone(item.reason)}

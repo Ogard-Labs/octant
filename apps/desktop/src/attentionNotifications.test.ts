@@ -9,6 +9,46 @@ import {
 } from "./attentionNotifications";
 
 describe("attention notifications", () => {
+  it("masks the complete title and detail before the notification limits split them", () => {
+    const name = "a".repeat(110);
+    const input = {
+      reason: "approval-required",
+      threadTitle: `Check ${name}@example.com`,
+      detail: "Tell Sam about token=private-value on 10.0.0.8",
+      silent: true,
+    };
+    const request = decodeAttentionNotificationRequest(input, {
+      enabled: true,
+      identities: ["Sam"],
+    });
+    expect(attentionNotificationPresentation(request)).toEqual({
+      title: "Approval needed",
+      body: "Check •••• — Tell •••• about •••• on ••••",
+      silent: true,
+    });
+    expect(decodeAttentionNotificationRequest(input, { enabled: false })).toEqual(
+      decodeAttentionNotificationRequest(input),
+    );
+    expect(input.detail).toContain("private-value");
+  });
+
+  it("uses only the local display choice and still rejects a blank title", () => {
+    const request = { reason: "turn-finished", threadTitle: "Build on 192.0.2.9", enabled: true };
+    expect(decodeAttentionNotificationRequest(request).threadTitle).toBe(request.threadTitle);
+    expect(() =>
+      decodeAttentionNotificationRequest(
+        { ...request, threadTitle: " ".repeat(300) },
+        { enabled: true },
+      ),
+    ).toThrow();
+    expect(
+      decodeAttentionNotificationRequest(
+        { ...request, threadTitle: "x".repeat(132_000), detail: "Ada   Smith" },
+        { enabled: true, identities: ["Ada Smith"] },
+      ),
+    ).toMatchObject({ threadTitle: "••••", detail: "••••" });
+  });
+
   it("names the reason in the title and the thread in the body", () => {
     expect(
       attentionNotificationPresentation({

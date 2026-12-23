@@ -4,6 +4,8 @@ import type {
   FleetActivityThread,
 } from "@octant/contracts/fleet-activity";
 import { canRunHostAction, type HostAction, type LocalHostSnapshot } from "./hostLifecycle";
+import { displayText } from "@octant/domain/display-masking-policy";
+import { desktopDisplayMask } from "./desktopDisplayMask";
 
 export type MenuBarThreadMode = FleetActivityThread["mode"];
 
@@ -226,6 +228,7 @@ function actionEnabled(snapshot: LocalHostSnapshot, action: HostAction): boolean
 export function buildMenuBarItems(
   snapshot: LocalHostSnapshot,
   fleet: ReadonlyArray<MenuBarFleetThread> = [],
+  mask = desktopDisplayMask,
 ): ReadonlyArray<MenuBarItem> {
   const separator: MenuBarItem = { id: "separator", label: "", enabled: false };
   const taskItems: MenuBarItem[] = [];
@@ -242,7 +245,18 @@ export function buildMenuBarItems(
         label: `${label} · ${group.length}`,
         enabled: false,
       });
-      for (const thread of group.slice(0, 6)) {
+      for (const source of group.slice(0, 6)) {
+        // The native menu signature also includes the thread. Project the
+        // full fields once here, keeping routing IDs and the fleet intact.
+        const thread = mask.enabled
+          ? {
+              ...source,
+              title: displayText(source.title, mask),
+              ...(source.projectName === undefined
+                ? {}
+                : { projectName: displayText(source.projectName, mask) }),
+            }
+          : source;
         taskItems.push({
           id: "thread",
           label: threadLabel(thread),

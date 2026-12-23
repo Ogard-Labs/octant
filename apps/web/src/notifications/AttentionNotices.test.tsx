@@ -15,6 +15,26 @@ const failed: ThreadStopSignal = {
 };
 
 describe("in-app notices", () => {
+  it("masks a visible notice without changing the thread that opens", async () => {
+    const item = { ...failed, title: "Ask Ada", detail: "See /Users/henrik/plan on 192.0.2.9" };
+    const props = {
+      notices: [{ id: "one", item }],
+      onOpenThread: vi.fn(),
+      onDismiss: vi.fn(),
+    };
+    const view = render(<AttentionNotices {...props} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(item.detail);
+    view.rerender(
+      <AttentionNotices {...props} displayMask={{ enabled: true, identities: ["Ada"] }} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Ask •••• — See /Users/••••/plan on ••••");
+    expect(view.container.innerHTML).not.toMatch(/Ada|henrik|192\.0\.2\.9/);
+    await userEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(props.onOpenThread).toHaveBeenCalledExactlyOnceWith(item);
+    view.rerender(<AttentionNotices {...props} displayMask={{ enabled: false }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ask Ada");
+  });
+
   beforeEach(() => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
   });

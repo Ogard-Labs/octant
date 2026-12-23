@@ -477,6 +477,30 @@ check machine identity through refresh and confirmation. This is partial
 coverage. Other pages, dialogs and surfaces still need review before any
 window offers Broadcast.
 
+### Desktop notifications, titles and menu bar
+
+The [desktop display scope](../../apps/desktop/src/desktopDisplayMask.ts)
+is off. Only the main process chooses the native scope. An IPC message, a
+page or a fleet record cannot turn it on or supply identity matches.
+
+- For a [native banner](../../apps/desktop/src/attentionNotifications.ts),
+  mask the complete thread title and detail before shortening either one.
+  Check again if folding whitespace brings parts of a name together. Keep
+  the reason, sound, badge count and click destination. A foreground
+  [notice](../../apps/web/src/notifications/AttentionNotices.tsx) takes its
+  own optional display scope. Open thread still receives the original item.
+- Project each [menu bar](../../apps/desktop/src/menuBar.ts) thread and
+  Project name before clipping. The menu and its change signature use
+  display copies. The original roster, thread IDs, offer windows and
+  transitions to Done stay intact.
+- Keep the native product title in local, Project, paired and Nightly
+  windows. Give a remote server window the generic title Octant. Prevent
+  later page titles, including those derived from file URLs, from replacing
+  these titles. Do not change page content or the server's routing name.
+
+These scopes cover new presentations. They do not remove old system
+notifications, mask browser pages or enable Broadcast in a running window.
+
 ### Proposed host matching for known values
 
 Keep the broker, OAuth, active thread and secret MCP values in their owning
@@ -515,9 +539,9 @@ back to cells across wraps and scrollback, and cover WebGL and fallback
 painting. Keep PTY bytes unchanged. A DOM overlay cannot cover those cells.
 
 Extend field classification to remaining Settings, account, machine, server
-and billing values. Derive secondary views such as search hits, turn previews, window
-titles, menu bar labels and notifications from safe display values in the
-process that draws them. Coordinate all windows before showing an enabled
+and billing values. Derive secondary views such as search hits and turn previews
+from safe display values in the process that draws them. Coordinate all
+windows and desktop display scopes before showing an enabled
 indicator, including on restart. Explain that detection may miss details.
 These surfaces and controls require separate integration and verification.
 
