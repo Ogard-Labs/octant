@@ -13,7 +13,12 @@ import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { showsColumns } from "../navigation/columns";
-import { unlockAppVault, type AppVaultUnlockResult, type DeviceAuthenticator } from "./AppVault";
+import {
+  canResumeAppVault,
+  unlockAppVault,
+  type AppVaultUnlockResult,
+  type DeviceAuthenticator,
+} from "./AppVault";
 import {
   createUnlockAttemptGuard,
   resolveUnlockCompletion,
@@ -29,10 +34,12 @@ export function AppVaultGate(props: {
 }) {
   const { colors } = useTheme();
   const wide = showsColumns(useWindowDimensions().width);
-  const [state, setState] = useState<"locked" | "unlocking" | "unlocked">("locked");
+  const [state, setState] = useState<"locked" | "unlocking" | "unlocked" | "away">("locked");
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
   const unlockGuard = useRef(createUnlockAttemptGuard()).current;
   const unlockInFlight = useRef(false);
+  // Lifecycle events can arrive together before React commits a new screen.
+  const authenticated = useRef(false);
 
   const pendingCompletion = useRef<
     { readonly attempt: number; readonly result: AppVaultUnlockResult } | undefined
@@ -52,6 +59,7 @@ export function AppVaultGate(props: {
         return;
       }
       if (completion === "unlock") {
+        authenticated.current = true;
         setState("unlocked");
         return;
       }
@@ -61,46 +69,66 @@ export function AppVaultGate(props: {
     [unlockGuard],
   );
 
-  const unlock = useCallback(async () => {
-    if (unlockInFlight.current) return;
-    const attempt = unlockGuard.begin();
-    pendingCompletion.current = undefined;
-    unlockInFlight.current = true;
-    setState("unlocking");
-    try {
-      const result = await unlockAppVault(props.authenticator);
-      completeUnlock(attempt, result, AppState.currentState ?? null);
-    } finally {
-      if (unlockGuard.isCurrent(attempt)) unlockInFlight.current = false;
-    }
-  }, [props.authenticator, completeUnlock, unlockGuard]);
+  const unlock = useCallback(
+    async (awayMs?: number) => {
+      if (unlockInFlight.current) return;
+      const attempt = unlockGuard.begin();
+      pendingCompletion.current = undefined;
+      unlockInFlight.current = true;
+      authenticated.current = false;
+      setState(canResumeAppVault(awayMs) ? "away" : "unlocking");
+      try {
+        const result = await unlockAppVault(props.authenticator, awayMs);
+        completeUnlock(attempt, result, AppState.currentState ?? null);
+      } finally {
+        if (unlockGuard.isCurrent(attempt)) unlockInFlight.current = false;
+      }
+    },
+    [props.authenticator, completeUnlock, unlockGuard],
+  );
 
   useEffect(() => {
     // Ask once at launch or after a real lock. iOS can become inactive for
     // a screenshot or a system prompt without ever entering the background.
-    let unlockOnActive = AppState.currentState !== "active";
-    if (!unlockOnActive) void unlock();
+    let backgroundedAt: number | undefined;
+    let onReturn: "prompt" | "manual" | undefined;
+    if (AppState.currentState === "active") void unlock();
+    else onReturn = "prompt";
     const subscription = AppState.addEventListener("change", (next) => {
       if (next === "inactive") return;
       if (next === "active") {
+        // A suspended process may not run timers. Check elapsed time before
+        // remounting anything, and fail closed if the clock moved backwards.
+        const elapsed = backgroundedAt === undefined ? undefined : Date.now() - backgroundedAt;
+        backgroundedAt = undefined;
+        const prompt = onReturn === "prompt";
+        onReturn = undefined;
         const pending = pendingCompletion.current;
         if (pending !== undefined) {
           pendingCompletion.current = undefined;
           completeUnlock(pending.attempt, pending.result, next);
-        } else if (unlockOnActive) {
-          unlockOnActive = false;
-          if (!isMobileHighRiskPromptActive()) void unlock();
+        } else if (prompt) {
+          if (isMobileHighRiskPromptActive()) setState("locked");
+          else void unlock(elapsed);
         }
         return;
       }
+      // Always disconnect while away. Only a fully open vault can resume,
+      // and repeated background notifications cannot extend the window.
+      if (next !== "background" || isMobileHighRiskPromptActive()) {
+        backgroundedAt = undefined;
+      } else if (authenticated.current) {
+        backgroundedAt = Date.now();
+      }
+      authenticated.current = false;
       // An interrupted prompt needs an explicit retry. A late success
       // cannot unlock the next session.
-      unlockOnActive = !unlockInFlight.current;
+      onReturn ??= unlockInFlight.current ? "manual" : "prompt";
       pendingCompletion.current = undefined;
       unlockGuard.invalidate();
       unlockInFlight.current = false;
       setMessage(UNLOCK_MESSAGE);
-      setState("locked");
+      setState(backgroundedAt === undefined ? "locked" : "away");
     });
     return () => {
       pendingCompletion.current = undefined;
@@ -113,6 +141,7 @@ export function AppVaultGate(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        cover: { flex: 1, backgroundColor: colors.canvas },
         // The system lock screen's shape: a centred lock, a title and one
         // sentence, and the unlock action at the bottom within thumb reach.
         // It scrolls, so at the largest text sizes the actions below the
@@ -168,6 +197,7 @@ export function AppVaultGate(props: {
   );
 
   if (state === "unlocked") return props.children;
+  if (state === "away") return <View style={styles.cover} />;
 
   return (
     <ScrollView contentContainerStyle={styles.shell} testID="mobile-vault-locked">

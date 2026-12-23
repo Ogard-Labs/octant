@@ -1785,7 +1785,11 @@ describe("the phone's navigation", () => {
         expect(prompt).toHaveBeenCalledOnce();
         await transition("background");
         expect(seen("thread")).toBeUndefined();
-        expect(seen("mobile-vault-locked")).toBeDefined();
+        await transition("active");
+        expect(prompt).toHaveBeenCalledOnce();
+        expect(seen("thread")?.textContent).toBe("code");
+        await transition("background");
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30_000);
         context.rows = [row("code", { title: "Updated title" })];
         await transition("active");
         expect(prompt).toHaveBeenCalledTimes(2);

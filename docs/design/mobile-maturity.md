@@ -64,16 +64,24 @@ phone more authority than the host grants:
 
 These rules hold for every phase and are not reopened by any slice:
 
-- **Unlock and return.** Ask for device authentication on launch and after
-  the app goes into the background. An interruption that only makes the app
-  inactive, such as the screenshot preview or a system prompt, keeps the
-  current screen and session. The native capture protections still apply.
-  Backgrounding closes the session immediately and invalidates any pending
-  unlock. After a successful unlock in the same run, reopen the active place
-  and its pages once the saved computers have been read. Keep only navigation
-  details in memory, discard destinations whose pairing changed and reload
-  content through the new session. Never replay a prompt, approval or pairing
-  flow. A link, quick action or share takes precedence.
+- **Unlock and return.** Ask for device authentication on launch. An
+  interruption that only makes the app inactive, such as the screenshot
+  preview or a system prompt, keeps the current screen and session. The
+  native capture protections still apply.
+  Going into the background immediately hides the workspace, disconnects
+  the session and invalidates pending unlocks. An already unlocked app can
+  reopen without a prompt after less than 30 seconds away. That includes a
+  brief phone lock when the system reports it as an app switch. Keep the
+  first background time in memory only and check it on return, since the
+  system may suspend timers. Require a fresh unlock at 30 seconds, if the
+  clock goes backwards or if an unlock or high-risk prompt was interrupted.
+  Recheck that a device credential is set even on a quick return. Actions
+  that require confirmation still ask every time.
+  On return in the same run, reopen the active place and its pages once the
+  saved computers have been read. Keep only navigation details in memory,
+  discard destinations whose pairing changed and reload content through the
+  new session. Never replay a prompt, approval or pairing flow. A link, quick
+  action or share takes precedence.
 - **Thread views.** The sliders beside the computer filter open List and
   Projects. The device remembers its arrangement, and one that had stored
   Activity, which grouped the same rows by day, opens on List (maintainer

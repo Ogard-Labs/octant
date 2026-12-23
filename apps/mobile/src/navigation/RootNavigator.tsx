@@ -1311,22 +1311,19 @@ function StagingNoticeBanner(props: { readonly isMock: boolean }) {
   );
 }
 
-function hasNavigationLink(props: RootNavigatorProps) {
-  return (
-    props.pendingDeepLinkRow !== undefined ||
-    props.pendingComputersLink !== undefined ||
-    props.pendingQuickAction !== undefined ||
-    props.pendingPromptLink !== undefined
-  );
-}
-
 export function RootNavigator(props: RootNavigatorProps) {
   const { hosts, hostsLoaded, hostsError } = useMobileSession();
   const [saved] = useState(() => props.unlockLocation?.current);
   // Decide once the pairings are known, before a quick action can be consumed.
   if (saved && !hostsLoaded) return <ActivityIndicator style={styles.fill} />;
-  const resume = saved && !hasNavigationLink(props) && props.pendingShareSignal === undefined;
-  const initialStack = resume && !hostsError ? locationAfterUnlock(saved, hosts) : undefined;
+  const incoming =
+    props.pendingDeepLinkRow ??
+    props.pendingComputersLink ??
+    props.pendingQuickAction ??
+    props.pendingPromptLink ??
+    props.pendingShareSignal;
+  const initialStack =
+    saved && incoming === undefined && !hostsError ? locationAfterUnlock(saved, hosts) : undefined;
   return (
     <GoToAnythingProvider>
       <MobileNavigator {...props} initialStack={initialStack} />
@@ -1575,7 +1572,7 @@ function MobileNavigator(
     transports,
     connect,
   } = useMobileSession();
-  // The vault unmounts the navigator and disconnects the session on lock.
+  // The vault unmounts the navigator and disconnects even on a short app switch.
   // Read the last committed layout before the navigation container is removed.
   const rememberOnLock = useEffectEvent(() => {
     if (!props.unlockLocation) return;
@@ -1710,7 +1707,11 @@ function MobileNavigator(
   // The app locked while the person read the code in their mail, which closed
   // every screen; it opens again where the code is typed.
   const signInReturned = useRef(false);
-  const linked = hasNavigationLink(props);
+  const linked =
+    pendingDeepLinkRow !== undefined ||
+    pendingComputersLink !== undefined ||
+    pendingQuickAction !== undefined ||
+    pendingPromptLink !== undefined;
   useEffect(() => {
     if (!ready || signInReturned.current) return;
     signInReturned.current = true;

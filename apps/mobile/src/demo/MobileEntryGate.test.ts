@@ -107,24 +107,27 @@ function shown(id: string): boolean {
   return document.querySelector(`[data-testid="${id}"]`) !== null;
 }
 
+function emitAppState(next: AppStateStatus) {
+  appState.currentState = next;
+  for (const listener of appState.listeners) listener(next);
+}
+
 async function changeAppState(next: AppStateStatus) {
-  await act(async () => {
-    appState.currentState = next;
-    for (const listener of appState.listeners) listener(next);
-  });
+  await act(async () => emitAppState(next));
 }
 
 async function mountVault(first: Promise<"confirmed"> = Promise.resolve("confirmed")) {
+  const hasDeviceCredential = vi.fn(async () => true);
   const authenticate = vi.fn<DeviceAuthenticator["authenticate"]>().mockReturnValueOnce(first);
   authenticate.mockResolvedValue("confirmed");
   const { container } = await mount(
     async () => ({ kind: "ok", hosts: [SAVED_COMPUTER] }),
     createElement(AppVaultGate, {
-      authenticator: { hasDeviceCredential: async () => true, authenticate },
+      authenticator: { hasDeviceCredential, authenticate },
       children: createElement("input"),
     }),
   );
-  return { authenticate, container };
+  return { authenticate, hasDeviceCredential, container };
 }
 
 describe("the vault on a paired phone", () => {
@@ -137,18 +140,93 @@ describe("the vault on a paired phone", () => {
     expect(authenticate).toHaveBeenCalledOnce();
   });
 
-  it("tears down the session in the background and waits for a manual retry after cancellation", async () => {
+  it("disconnects while away and gives each short app switch a fresh 30 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(0);
+    const { authenticate, container } = await mountVault();
+    for (const start of [0, 60_000]) {
+      vi.setSystemTime(start);
+      await changeAppState("background");
+      expect(container.querySelector("input")).toBeNull();
+      expect(shown("mobile-vault-locked")).toBe(false);
+      vi.setSystemTime(start + 29_999);
+      await changeAppState("inactive");
+      expect(container.querySelector("input")).toBeNull();
+      await changeAppState("active");
+      expect(container.querySelector("input")).not.toBeNull();
+      expect(authenticate).toHaveBeenCalledOnce();
+    }
+  });
+
+  it.each([30_000, 90_000, -1])(
+    "asks again after a clock change of %i ms while suspended",
+    async (elapsed) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(100_000);
+      const { authenticate } = await mountVault();
+      await changeAppState("background");
+      vi.setSystemTime(110_000);
+      await changeAppState("background");
+      vi.setSystemTime(100_000 + elapsed);
+      await changeAppState("active");
+      expect(authenticate).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("stays locked if the device credential was removed during a quick switch", async () => {
+    const { authenticate, hasDeviceCredential, container } = await mountVault();
+    await changeAppState("background");
+    hasDeviceCredential.mockResolvedValueOnce(false);
+    await changeAppState("active");
+    expect(container.textContent).toContain("Set a device passcode");
+    expect(authenticate).toHaveBeenCalledOnce();
+    expect(container.querySelector("input")).toBeNull();
+  });
+
+  it("cannot regain grace from a second background event after an interrupted approval", async () => {
+    const { authenticate, container } = await mountVault();
+    await act(async () => {
+      const finish = beginMobileHighRiskPrompt();
+      emitAppState("background");
+      finish();
+      emitAppState("background");
+    });
+    authenticate.mockResolvedValueOnce("denied");
+    await changeAppState("active");
+    expect(authenticate).toHaveBeenCalledTimes(2);
+    expect(container.querySelector("input")).toBeNull();
+  });
+
+  it("never treats a success waiting for the prompt to dismiss as an unlocked session", async () => {
+    const prompt = Promise.withResolvers<"confirmed">();
+    const { authenticate, container } = await mountVault(prompt.promise);
+    await changeAppState("inactive");
+    await act(async () => prompt.resolve("confirmed"));
+    await changeAppState("background");
+    authenticate.mockResolvedValueOnce("denied");
+    await changeAppState("active");
+    expect(authenticate).toHaveBeenCalledTimes(2);
+    expect(container.querySelector("input")).toBeNull();
+  });
+
+  it("waits for manual retry after cancellation and never reuses expired grace", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { authenticate, container } = await mountVault();
     authenticate.mockResolvedValueOnce("denied");
     await changeAppState("inactive");
     await changeAppState("background");
     expect(container.querySelector("input")).toBeNull();
-    expect(shown("mobile-vault-locked")).toBe(true);
+    vi.setSystemTime(Date.now() + 30_000);
     await changeAppState("inactive");
     await changeAppState("active");
     await changeAppState("active");
     expect(authenticate).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain("Authentication cancelled.");
+    await changeAppState("background");
+    authenticate.mockResolvedValueOnce("denied");
+    await changeAppState("active");
+    expect(authenticate).toHaveBeenCalledTimes(3);
+    expect(container.querySelector("input")).toBeNull();
     await click("mobile-vault-unlock");
     expect(container.querySelector("input")).not.toBeNull();
   });
@@ -185,6 +263,7 @@ describe("the vault on a paired phone", () => {
   it("discards a late success from a prompt interrupted by backgrounding", async () => {
     const prompt = Promise.withResolvers<"confirmed">();
     const { authenticate, container } = await mountVault(prompt.promise);
+    await changeAppState("background");
     await changeAppState("background");
     await changeAppState("active");
     expect(container.querySelector("input")).toBeNull();
