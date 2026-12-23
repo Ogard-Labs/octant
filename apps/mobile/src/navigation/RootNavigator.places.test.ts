@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { AppState, type AppStateStatus } from "react-native";
+import { AppVaultGate } from "../security/AppVaultGate";
+import type { UnlockLocation } from "./unlockLocation";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { SHELL_SETTINGS_PATH } from "@octant/contracts";
 import { MOVE_PHONE_PATH } from "@octant/contracts/thread-move-requests";
@@ -258,6 +261,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
             "data-role": props.focusMessage?.role,
             "data-design": props.focusDesign && props.focusDesign.blockId,
             "data-host": props.selected?.hostId,
+            "data-title": props.selected?.title,
           },
           props.selected?.threadId,
         ),
@@ -335,12 +339,20 @@ async function settle(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
 }
+const device = {
+  hasDeviceCredential: async () => true,
+  authenticate: async () => "confirmed" as const,
+};
+
 async function render(
   props: RootNavigatorProps = {},
   rightInset = 0,
   leftInset = 0,
 ): Promise<void> {
-  const navigator = createElement(RootNavigator, props);
+  const screens = createElement(RootNavigator, props);
+  const navigator = props.unlockLocation
+    ? createElement(AppVaultGate, { authenticator: device, children: screens })
+    : screens;
   await act(async () =>
     root.render(
       createElement(ThemeProvider, {
@@ -1743,6 +1755,117 @@ describe("the phone's navigation", () => {
     expect(answers).toEqual([{ kind: "open", requestId }]);
     expect(seen("thread")?.textContent).toBe(laptop);
     expect(seen("thread")?.dataset.design).toBe("site");
+  });
+
+  async function transition(next: AppStateStatus) {
+    vi.spyOn(AppState, "currentState", "get").mockReturnValue(next);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+  }
+
+  it.each([390, 1024])(
+    "keeps the screen across a screenshot and returns to the thread after unlocking at %i points",
+    async (width) => {
+      const original = document.documentElement.clientWidth;
+      const unlockLocation = { current: undefined as UnlockLocation | undefined };
+      const prompt = vi.spyOn(device, "authenticate");
+      try {
+        await resize(width);
+        await render({ unlockLocation });
+        await press("mobile-home-thread-row-code-code");
+        const thread = seen("thread");
+        expect(thread?.textContent).toBe("code");
+        await transition("inactive");
+        expect(seen("thread")).toBe(thread);
+        await transition("active");
+        await transition("active");
+        expect(seen("thread")).toBe(thread);
+        expect(prompt).toHaveBeenCalledOnce();
+        await transition("background");
+        expect(seen("thread")).toBeUndefined();
+        await transition("active");
+        expect(prompt).toHaveBeenCalledOnce();
+        expect(seen("thread")?.textContent).toBe("code");
+        await transition("background");
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30_000);
+        context.rows = [row("code", { title: "Updated title" })];
+        await transition("active");
+        expect(prompt).toHaveBeenCalledTimes(2);
+        expect(seen("thread")?.textContent).toBe("code");
+        expect(seen("thread")?.dataset.host).toBe(studio);
+        expect(seen("thread")?.dataset.title).toBe("Updated title");
+        if (width === 390) {
+          await back();
+          expect(seen("mobile-threads")).toBeDefined();
+        }
+      } finally {
+        await resize(original);
+      }
+    },
+  );
+
+  it("returns to a Settings topic after unlocking and keeps Back in Settings", async () => {
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    await render({ unlockLocation });
+    await press("mobile-tab-settings");
+    await press("edit-navigation");
+    await transition("background");
+    await transition("active");
+    expect(seen("navigation-settings")).toBeDefined();
+    await back();
+    expect(seen("settings")).toBeDefined();
+    expect(seen("navigation-settings")).toBeUndefined();
+  });
+
+  it("waits for the paired list and drops the old thread when its pairing changed", async () => {
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    await render({ unlockLocation });
+    await press("mobile-home-thread-row-code-code");
+    await transition("background");
+    context.session = { ...session, hosts: [], hostsLoaded: false };
+    await transition("active");
+    expect(seen("thread")).toBeUndefined();
+    context.session = { ...session, hosts: [{ hostId: studio, label: "Studio", keyId: "new" }] };
+    await render({ unlockLocation });
+    expect(seen("thread")).toBeUndefined();
+    expect(seen("mobile-threads")).toBeDefined();
+  });
+
+  it("keeps the quick action when the paired list arrives after unlock", async () => {
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    await render({ unlockLocation });
+    await press("mobile-home-thread-row-code-code");
+    await transition("background");
+    context.session = { ...session, hosts: [], hostsLoaded: false };
+    const consumed = vi.fn();
+    const props = {
+      unlockLocation,
+      pendingQuickAction: "inbox" as const,
+      onDeepLinkConsumed: consumed,
+    };
+    await render(props);
+    await transition("active");
+    expect(consumed).not.toHaveBeenCalled();
+    context.session = session;
+    await render(props);
+    expect(consumed).toHaveBeenCalledOnce();
+    await render({ unlockLocation });
+    expect(seen("mobile-inbox")).toBeDefined();
+    expect(seen("thread")).toBeUndefined();
+  });
+
+  it("opens a notification received while locked instead of the previous thread", async () => {
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    await render({ unlockLocation });
+    await press("mobile-home-thread-row-code-code");
+    await transition("background");
+    await render({ unlockLocation, pendingDeepLinkRow: row("other") });
+    await transition("active");
+    expect(seen("thread")?.textContent).toBe("other");
+    await back();
+    expect(seen("mobile-threads")).toBeDefined();
   });
 
   it("opens a tapped thread notification on that thread, and Back returns to its list", async () => {

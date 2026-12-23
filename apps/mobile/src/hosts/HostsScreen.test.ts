@@ -595,6 +595,11 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
   expect(seen("mobile-settings-appearance")).toBeDefined();
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
 
+  await type("app lock delay");
+  expect(seen("mobile-settings-privacy")).toBeDefined();
+  await type("grace period");
+  expect(seen("mobile-settings-privacy")).toBeDefined();
+
   await type("zzz");
   expect(seen("mobile-settings-search-none")).toBeDefined();
 });

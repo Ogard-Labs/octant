@@ -2,7 +2,7 @@ import { createInMemoryExpoSecureStringStorage } from "@octant/client-runtime";
 import { createAppearanceStore } from "./appearance/AppearanceStore";
 import { GestureRoot } from "./navigation/GestureRoot";
 import { MobileEntryGate } from "./demo/MobileEntryGate";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   ActivityIndicator,
   Appearance,
@@ -27,6 +27,7 @@ import type {
   MobileQuickActionTarget,
 } from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
+import type { UnlockLocation } from "./navigation/unlockLocation";
 import { LiquidGlassSurface } from "./ui/LiquidGlassSurface";
 import { AppVaultGate } from "./security/AppVaultGate";
 import { mobileScreenshotPrivacy } from "./security/deviceProtection";
@@ -45,6 +46,7 @@ function AppShell(props: React.ComponentProps<typeof ThemedShell>) {
 }
 
 function ThemedShell(props: {
+  readonly unlockLocation?: RefObject<UnlockLocation | undefined>;
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: () => void;
   readonly onDeepLinkConsumed: () => void;
@@ -138,6 +140,7 @@ function ThemedShell(props: {
           </SafeAreaView>
         ) : null}
         <RootNavigator
+          unlockLocation={props.unlockLocation}
           onDeepLinkConsumed={props.onDeepLinkConsumed}
           {...(props.pendingDeepLinkRow === undefined
             ? {}
@@ -183,6 +186,7 @@ export default function App() {
     [],
   );
   const [offlineScenario, setOfflineScenario] = useState<MobileMockScenario | undefined>();
+  const unlockLocation = useRef<UnlockLocation | undefined>(undefined);
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   // The Android module starts with the secure window set; this applies the
   // session's choice again at launch, so a module that loaded after its
@@ -217,6 +221,7 @@ export default function App() {
           <AppVaultGate authenticator={authenticator}>
             <MobileSessionProvider>
               <AppShell
+                unlockLocation={unlockLocation}
                 onDeepLinkConsumed={onDeepLinkConsumed}
                 onShareSignalConsumed={onShareSignalConsumed}
                 {...(pendingDeepLinkRow === undefined ? {} : { pendingDeepLinkRow })}
