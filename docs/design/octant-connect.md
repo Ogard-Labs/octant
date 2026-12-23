@@ -257,8 +257,8 @@ out.
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
   for an address that has gone silent. A refused key, or a failure after a
-  request may have left, is never retried through Connect. The window and phone
-  say **Through Connect** while it is in use.
+  request may have left, is never retried through Connect. The window says
+  **Through Connect** while it is in use, and the phone **Through a relay**.
 - **A computer away from its own address stays reachable.** A laptop that starts
   on another network has no address to listen on. Remote access stays on and
   waits for it, so the laptop is reached through Connect meanwhile, and listens
