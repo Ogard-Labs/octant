@@ -2033,6 +2033,9 @@ Do not expose unrestricted MCP calls under a document grant.
    rebase. Native creation and **Save a copy** require an explicit request,
    destination, account, format and name. Check source access for a copy and
    require independent destination authority and exclusive creation for both.
+   When the copied Docs paragraph or Slides shape already has the requested
+   text, preserve its formatting by skipping the text update. Recheck the
+   source and verify the copy at its observed revision, even for empty text.
 5. Refusal or cancellation before dispatch sends no mutation. After possible
    dispatch, interruption, disconnect, an ambiguous response or failed
    read-back means **Unconfirmed**. Keep unsaved edits in a bounded host

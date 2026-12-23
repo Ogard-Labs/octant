@@ -494,6 +494,7 @@ describe("exclusive Google creation", () => {
       read: false,
       created: false,
       cloneChecked: false,
+      sourceText: "Old",
       cloneText: "Old",
       cloneVersion: "25",
       viewer: false,
@@ -525,7 +526,7 @@ describe("exclusive Google creation", () => {
       }
       if (path === editor + "/" + format) {
         state.read = true;
-        return { ...text(), revisionId: state.viewer ? undefined : state.revision };
+        return { ...text(state.sourceText), revisionId: state.viewer ? undefined : state.revision };
       }
       if (path === editor + "/copy-id") return text(state.cloneText, "clone", "copy-id");
       if (path === editor + "/copy-id:batchUpdate")
@@ -590,6 +591,63 @@ describe("exclusive Google creation", () => {
       },
     );
   }
+
+  it.each(["docs", "slides"] as const)(
+    "confirms an unchanged %s selection by reading back the clone without rewriting it",
+    async (format) => {
+      for (const text of ["", "Old"]) {
+        const { adapter, calls, posts, copy, state, copyPath } = copyFixture(format);
+        state.sourceText = text;
+        state.cloneText = text;
+        const created = grant(format, "copy-id");
+        const access = new Map([
+          ["folder", target],
+          ["source", copy.original],
+          ["result", created],
+        ]);
+        const operations = createCloudDocumentOperations({
+          adapter,
+          authorize: (_scope, ref) => access.get(ref),
+          issueRef: (_scope, _parent, child) =>
+            child.source.item === "copy-id" ? "result" : undefined,
+          journal: { claim: () => true, pending: () => undefined, finish: () => undefined },
+        });
+        const selection = await operations.open(scope, {
+          opaqueRef: "source",
+          anchor: copy.edit.anchor,
+        });
+        if (selection.outcome !== "opened") throw new Error("Missing source selection");
+        const result = await operations.saveCopy(scope, {
+          opaqueRef: "source",
+          revision: selection.revision,
+          operationId: randomUUID(),
+          edit: { ...copy.edit, text },
+          destinationRef: "folder",
+          name: copy.name,
+          format,
+        });
+        expect(result).toMatchObject({ outcome: "saved", opaqueRef: "result" });
+        expect(posts().map((call) => call.path)).toEqual([copyPath]);
+        const clone = (format === "docs" ? docs : slides) + "/copy-id";
+        expect(calls.filter(({ path }) => path === clone)).toHaveLength(2);
+      }
+    },
+  );
+
+  it.each(["docs", "slides"] as const)(
+    "leaves an unchanged %s copy unconfirmed when the source changes after creation",
+    async (format) => {
+      const { adapter, posts, access, copy, state, change, copyPath } = copyFixture(format);
+      access.mockImplementation(async () => {
+        if (state.cloneChecked) change();
+        return "fixture";
+      });
+      expect(
+        await adapter.write({ ...copy, edit: { ...copy.edit, text: state.sourceText } }, signal),
+      ).toEqual({ outcome: "unconfirmed" });
+      expect(posts().map((call) => call.path)).toEqual([copyPath]);
+    },
+  );
 
   it.each(["docs", "slides"] as const)("never edits a changed %s clone", async (format) => {
     for (const mismatch of [{ cloneText: "Other paragraph or shape" }, { cloneVersion: "26" }]) {

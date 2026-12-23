@@ -223,15 +223,23 @@ async function createText(
     fresh.child.title !== name
   )
     return api.failure();
-  const version = await updateText(
-    api,
-    target,
-    created.id,
-    read,
-    edit,
-    request.kind === "create",
-    check,
-  );
+  let version: string | undefined;
+  if (request.kind === "copy" && read.region?.content.text === edit.text) {
+    // Keep the clone's formatting, even for an empty selection. No batch update
+    // will run the final source check, so perform it before issuing the receipt.
+    if (!check || (await check()) !== "current") return api.failure();
+    version = read.revisionId;
+  } else {
+    version = await updateText(
+      api,
+      target,
+      created.id,
+      read,
+      edit,
+      request.kind === "create",
+      check,
+    );
+  }
   return version
     ? {
         outcome: "committed",
