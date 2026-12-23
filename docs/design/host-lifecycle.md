@@ -1229,7 +1229,11 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
 - **Installation lock:** Install, upgrade, rollback and cleanup share a
   nonblocking lock for the canonical install root. Resolve the root once
   for both locking and file operations so a redirected alias cannot move
-  cleanup to another installation. The runner holds the lock through
+  cleanup to another installation. Capture the directory identity at
+  acquisition. Verify it again before pruning, discarding private copies
+  or deleting an unhealthy candidate. Never discard a directory selected
+  through `current`, even if it was a private copy when the upgrade began.
+  The runner holds the lock through
   service startup, health observation, recovery, ownership recording and
   automatic cleanup. The shorter host maintenance lock still releases before
   service startup. A competing operation must retry after the first finishes.
@@ -1245,8 +1249,10 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   the active version, **1** previous healthy fallback, and any pinned version
   (preserving in-flight files, `backups/`, and user data). `octant update cleanup`
   runs the same confined planner on demand with `--dry-run`. Explicit cleanup
-  limits deletion to reviewed entries that remain eligible. If the active
-  version cannot be established, every installed version stays in place.
+  binds the ownership check, preview and removal to one canonical directory
+  and limits deletion to reviewed entries that remain eligible. If the active
+  version or the versions directory cannot be established, every installed
+  version and cached archive stays in place.
   After an interrupted install, both cleanup paths can reclaim a private
   copy while holding the installation lock. A preview only checks an
   existing lock and skips private copies if the lock is missing or busy.
@@ -1254,7 +1260,11 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   files, and no entries beyond the manifest inventory and signature.
   Missing or partial components are expected. Preserve unrecognized
   directories, linked staging paths, copies selected by `current` and
-  copies replaced after review.
+  copies replaced after review. A pin or the last healthy version on
+  record protects matching private copies and archives even when that
+  version is absent from `versions/`. Both upgrade paths record the version
+  they upgraded from before automatic cleanup. If recording fails, the
+  healthy upgrade stands and Octant skips cleanup.
   After scanning, cleanup takes the policy lock, rereads the pin and protects
   both that version and its archive through deletion. An unreadable policy
   prevents cleanup. The private empty `.host-update-policy.lock` file stays

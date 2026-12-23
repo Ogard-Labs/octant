@@ -26,6 +26,17 @@ const held = Symbol("install operation");
 export interface InstallOperation {
   readonly [held]: true;
   readonly installRoot: string;
+  readonly rootIdentity: string;
+}
+
+/** Keep a reviewed or locked installation bound to its original plain directory. */
+export function installDirectoryIdentity(path: string): string | undefined {
+  try {
+    const entry = lstatSync(path, { bigint: true });
+    return entry.isDirectory() ? `${entry.dev}:${entry.ino}:${entry.birthtimeNs}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function checkLockFile(scope: LockScope, path: string, existingOnly: boolean): void {
@@ -127,7 +138,11 @@ export async function withInstallOperation<T>(
   return withLock(
     "installation",
     installRoot,
-    (canonical) => run({ [held]: true, installRoot: canonical }),
+    (canonical) => {
+      const rootIdentity = installDirectoryIdentity(canonical);
+      if (!rootIdentity) throw new HostUpdateLockError("installation", "lock-unavailable");
+      return run({ [held]: true, installRoot: canonical, rootIdentity });
+    },
     options?.existingOnly,
   );
 }

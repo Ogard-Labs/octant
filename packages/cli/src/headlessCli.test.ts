@@ -9,6 +9,7 @@ import {
   readlinkSync,
   rmSync,
   realpathSync,
+  renameSync,
   statSync,
   symlinkSync,
   utimesSync,
@@ -541,8 +542,8 @@ describe("headless CLI commands", () => {
     },
   );
 
-  it.each(["missing", "dangling", "outside"])(
-    "keeps installed releases if current is %s at cleanup",
+  it.each(["missing", "dangling", "outside", "linked versions"])(
+    "keeps installed releases and archives if cleanup cannot trust the selection (%s)",
     async (state) => {
       const { options, installRoot } = await localUpdate();
       const first = writeVersion(installRoot, "0.1.0", 1, 100);
@@ -552,18 +553,32 @@ describe("headless CLI commands", () => {
       symlinkSync(active, current, "junction");
       const alias = join(options.home, "alias");
       symlinkSync(installRoot, alias, "junction");
-      const plan = await planUpdateStorageCleanup({
-        installRoot: alias,
-        cacheDirectory: join(options.home, "cache"),
-      });
-      expect(plan.removals.map(({ label }) => label)).toEqual(["0.1.0"]);
-      rmSync(current);
-      if (state !== "missing")
-        symlinkSync(
-          state === "dangling" ? join(options.home, "absent") : options.home,
-          current,
-          "junction",
-        );
+      const cacheDirectory = join(options.home, "cache");
+      mkdirSync(cacheDirectory);
+      for (const version of ["0.1.0", "0.2.0", "0.3.0"]) {
+        writeFileSync(join(cacheDirectory, `octant-${version}-linux-x64.tar.gz`), "archive");
+      }
+      const plan = await planUpdateStorageCleanup({ installRoot: alias, cacheDirectory });
+      expect(plan.removals.map(({ label }) => label)).toEqual([
+        "0.1.0",
+        "octant-0.1.0-linux-x64.tar.gz",
+      ]);
+      if (state === "linked versions") {
+        const original = join(options.home, "original");
+        renameSync(join(installRoot, "versions"), original);
+        symlinkSync(original, join(installRoot, "versions"), "junction");
+      } else {
+        rmSync(current);
+        if (state !== "missing")
+          symlinkSync(
+            state === "dangling" ? join(options.home, "absent") : options.home,
+            current,
+            "junction",
+          );
+      }
+      expect((await planUpdateStorageCleanup({ installRoot, cacheDirectory })).removals).toEqual(
+        [],
+      );
       expect(
         (
           await applyUpdateStorageCleanup(
@@ -573,6 +588,7 @@ describe("headless CLI commands", () => {
         ).removedCount,
       ).toBe(0);
       expect(existsSync(first)).toBe(true);
+      expect(readdirSync(cacheDirectory)).toHaveLength(3);
     },
   );
 
@@ -674,6 +690,40 @@ describe("headless CLI commands", () => {
     expect(existsSync(pinned)).toBe(true);
     expect(existsSync(source)).toBe(true);
     expect(existsSync(obsolete)).toBe(false);
+  });
+
+  it("keeps the authorized cleanup target if an alias changes during the policy read", async () => {
+    const { options, paths, installRoot } = await localUpdate();
+    const alias = join(options.home, "alias");
+    const other = join(options.home, "packaged");
+    symlinkSync(installRoot, alias, "junction");
+    await writeInstallationRecord(other, {
+      schemaVersion: 1,
+      owner: "package-manager",
+      origin: "deb",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    for (const root of [installRoot, other]) {
+      mkdirSync(join(root, "staging", "old"), { recursive: true });
+    }
+    const policy = await new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(paths) }).read();
+    const command = resolveUpdateCliCommand("update", ["cleanup"], { yes: true }, alias);
+    if (!command) throw new Error("Missing cleanup command");
+    const read = vi
+      .spyOn(HostUpdatePolicyStore.prototype, "read")
+      .mockImplementationOnce(async () => {
+        rmSync(alias);
+        symlinkSync(other, alias, "junction");
+        return policy;
+      });
+    try {
+      expect(await runUpdateCliCommand({ ...options, command })).toBe(0);
+      expect(existsSync(join(other, "staging", "old"))).toBe(true);
+      expect(existsSync(join(installRoot, "staging", "old"))).toBe(false);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("refuses cleanup on an externally owned installation before creating a lock", async () => {

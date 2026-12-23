@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { promisify } from "node:util";
@@ -27,6 +27,7 @@ import {
   evaluateInstallationAction,
   hostUpdatePolicyPath,
   HostUpdatePolicyStore,
+  installDirectoryIdentity,
   isWindowsSystemRoot,
   resolveInstallation,
   resolveUpdateFeedBaseUrl,
@@ -34,6 +35,7 @@ import {
   HostUpdateLockError,
 } from "@octant/host-runtime";
 import { Schema } from "effect";
+import { createUpgradeCompletion } from "./artifactCommand";
 import {
   rollbackHeadlessArtifact,
   upgradeHeadlessArtifact,
@@ -42,11 +44,7 @@ import {
 import type { LocalControlSession, OpenedLocalControlSession } from "./localControl";
 import { installedUserServiceIsDesktop } from "./serviceManager";
 import { waitForUpdatePreparation } from "./updatePreparation";
-import {
-  applyUpdateStorageCleanup,
-  planUpdateStorageCleanup,
-  pruneUpdateStorageAfterUpgrade,
-} from "./updateStorageCleanup";
+import { applyUpdateStorageCleanup, planUpdateStorageCleanup } from "./updateStorageCleanup";
 
 const execFileAsync = promisify(execFile);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -461,8 +459,13 @@ async function executeUpdateCommand(options: RunUpdateCliCommandOptions): Promis
         platform: options.platform,
       }))
   )();
+  // Bind cleanup to the directory whose ownership we check, before reading policy.
+  const installRoot =
+    command.kind === "cleanup" ? await realpath(command.installRoot) : command.installRoot;
+  const rootIdentity =
+    command.kind === "cleanup" ? installDirectoryIdentity(installRoot) : undefined;
   const installation = await resolveInstallation({
-    installRoot: command.installRoot,
+    installRoot,
     desktopServiceActive,
   });
 
@@ -470,8 +473,11 @@ async function executeUpdateCommand(options: RunUpdateCliCommandOptions): Promis
     const policy = await policyStore.read().catch(() => undefined);
     if (!policy)
       return emitError(command.json, stdout, stderr, "Could not read host update policy.", 1);
+    if (!rootIdentity || installDirectoryIdentity(installRoot) !== rootIdentity)
+      throw new HostUpdateLockError("installation", "lock-unavailable");
     const plan = await planUpdateStorageCleanup({
-      installRoot: command.installRoot,
+      installRoot,
+      rootIdentity,
       cacheDirectory: join(options.paths.dataDirectory, "headless-builds"),
       ...(policy?.pinnedVersion === undefined ? {} : { pinnedVersion: policy.pinnedVersion }),
     });
@@ -942,14 +948,11 @@ async function executeUpdateCommand(options: RunUpdateCliCommandOptions): Promis
       runtime: { platform: options.platform, arch: options.arch, wireVersion: "1" },
       signature: { kind: "release-keys" },
       ports: offlinePorts,
-      onUpgraded: async (_report, operation) => {
-        await pruneUpdateStorageAfterUpgrade({
-          operation,
-          dataDirectory: options.paths.dataDirectory,
-          keepFallbackCount: 1,
-          configDirectory: options.paths.configDirectory,
-        }).catch(() => undefined);
-      },
+      onUpgraded: createUpgradeCompletion({
+        selfBuilt: false,
+        dataDirectory: options.paths.dataDirectory,
+        configDirectory: options.paths.configDirectory,
+      }),
     });
     if (command.json) {
       stdout.write(`${JSON.stringify({ ok: report.outcome === "upgraded", report })}\n`);

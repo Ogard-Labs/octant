@@ -1,21 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, rm } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { chmod, lstat, mkdir, rm } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
   acquireHostRuntimeOwner,
-  decodeHeadlessArtifactSignature,
   deriveHostRuntimeHostId,
   evaluateInstallationAction,
-  HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  installDirectoryIdentity,
   HostRuntimeOwnershipError,
   isInstallationOrigin,
   isPathConfinedWithin,
   prepareHostRuntimePaths,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
-  readInstallationRecord,
   requestHostRuntimeControl,
   resolveInstallation,
   writeHostUpdateResultFile,
@@ -27,6 +25,7 @@ import {
   type HostUpdateContextFile,
   type HostUpdateResultFile,
   type InstallationOrigin,
+  type InstallOperation,
   HostUpdateLockError,
 } from "@octant/host-runtime";
 import { pruneUpdateStorageAfterUpgrade } from "./updateStorageCleanup";
@@ -42,6 +41,7 @@ import {
   type HeadlessArtifactSignaturePolicy,
   type HeadlessBackupReceipt,
   type HeadlessUpgradePorts,
+  type UpgradeHeadlessArtifactOptions,
 } from "./artifactInstall";
 import { OfflineStoreRestoreError, restoreOfflineStoreBackup } from "./offlineStoreRestore";
 import { createUserServiceManager, type UserServiceManager } from "./serviceManager";
@@ -263,17 +263,9 @@ export async function runHeadlessArtifactCliCommand(
         signature: signaturePolicy(command.selfBuilt),
         onInstalled: (operation) =>
           recordInstalledOwnership({
-            installRoot: operation.installRoot,
-            artifactRoot: command.artifactRoot,
+            operation,
             selfBuilt: command.selfBuilt,
-            origin:
-              command.origin ??
-              (existingInstallation.origin === "unknown"
-                ? "cli-install"
-                : existingInstallation.origin),
-            ...(existingInstallation.record?.installedAt === undefined
-              ? {}
-              : { previousInstalledAt: existingInstallation.record.installedAt }),
+            ...(command.origin === undefined ? {} : { origin: command.origin }),
           }).catch(() => undefined),
       });
       stdout.write(`Octant ${report.version} installed at ${command.installRoot}.\n`);
@@ -320,29 +312,11 @@ export async function runHeadlessArtifactCliCommand(
           signature: effectiveSignature,
           sourceSignature: signaturePolicy(existingInstallation.owner === "self-built"),
           ports: options.ports,
-          onUpgraded: async (report, operation) => {
-            await recordInstalledOwnership({
-              installRoot: operation.installRoot,
-              artifactRoot: command.artifactRoot,
-              selfBuilt: effectiveSignature.kind === "self-built",
-              origin:
-                existingInstallation.origin === "unknown"
-                  ? "cli-install"
-                  : existingInstallation.origin,
-              ...(existingInstallation.record?.installedAt === undefined
-                ? {}
-                : { previousInstalledAt: existingInstallation.record.installedAt }),
-              healthyVersion:
-                report.fromVersion !== report.toVersion ? report.fromVersion : report.toVersion,
-            }).catch(() => undefined);
-            if (options.configDirectory !== undefined)
-              await pruneUpdateStorageAfterUpgrade({
-                operation,
-                configDirectory: options.configDirectory,
-                dataDirectory: options.dataDirectory,
-                keepFallbackCount: 1,
-              }).catch(() => undefined);
-          },
+          onUpgraded: createUpgradeCompletion({
+            selfBuilt: effectiveSignature.kind === "self-built",
+            configDirectory: options.configDirectory,
+            dataDirectory: options.dataDirectory,
+          }),
         });
         if (updateContext !== undefined) {
           await finalizeUpdateContext(updateContext, options.stateDirectory, {
@@ -796,44 +770,58 @@ export function createHostHeadlessUpgradePorts(
   });
 }
 
-async function recordInstalledOwnership(input: {
-  readonly installRoot: string;
-  readonly artifactRoot: string;
+/** Both upgrade paths must record the actual rollback source before pruning. */
+export function createUpgradeCompletion(options: {
   readonly selfBuilt: boolean;
-  readonly origin: InstallationOrigin;
-  readonly previousInstalledAt?: string;
-  readonly healthyVersion?: string;
+  readonly configDirectory: string | undefined;
+  readonly dataDirectory: string;
+}): NonNullable<UpgradeHeadlessArtifactOptions["onUpgraded"]> {
+  return async (report, operation) => {
+    try {
+      await recordInstalledOwnership({ operation, selfBuilt: options.selfBuilt, report });
+      if (options.configDirectory !== undefined)
+        await pruneUpdateStorageAfterUpgrade({
+          operation,
+          configDirectory: options.configDirectory,
+          dataDirectory: options.dataDirectory,
+        });
+    } catch {
+      // The upgrade is already healthy. Leave storage intact if recording failed.
+    }
+  };
+}
+
+async function recordInstalledOwnership(input: {
+  readonly operation: InstallOperation;
+  readonly selfBuilt: boolean;
+  readonly origin?: InstallationOrigin;
+  readonly report?: { readonly fromVersion: string; readonly toVersion: string };
 }): Promise<void> {
+  const { installRoot, rootIdentity } = input.operation;
+  const selected = await resolveInstallation({ installRoot });
+  if (
+    installDirectoryIdentity(installRoot) !== rootIdentity ||
+    !evaluateInstallationAction(selected, "upgrade-artifact").allowed ||
+    (input.report && selected.selectedVersion !== input.report.toVersion)
+  )
+    throw new HostUpdateLockError("installation", "lock-unavailable");
   const now = new Date().toISOString();
-  const sigText = input.selfBuilt
-    ? undefined
-    : await readFile(join(input.artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME), "utf8").catch(
-        () => undefined,
-      );
-  const sig = sigText === undefined ? undefined : decodeHeadlessArtifactSignature(sigText);
-  const existing = await readInstallationRecord(input.installRoot);
-  const prior = existing.status === "ok" ? existing.record : undefined;
-  await writeInstallationRecord(input.installRoot, {
+  const prior = selected.record;
+  const ring = input.selfBuilt ? prior?.ring : (selected.signedRing ?? prior?.ring);
+  const healthyVersion = input.report?.fromVersion ?? prior?.lastHealthyVersion;
+  const healthyAt = input.report ? now : prior?.lastHealthyAt;
+  await writeInstallationRecord(installRoot, {
     schemaVersion: 1,
     owner: input.selfBuilt ? "self-built" : "self-managed",
-    origin: input.origin,
-    installedAt: input.previousInstalledAt ?? prior?.installedAt ?? now,
+    origin: input.origin ?? prior?.origin ?? "cli-install",
+    installedAt: prior?.installedAt ?? now,
     updatedAt: now,
-    ...(sig !== undefined
-      ? { ring: sig.ring }
-      : prior?.ring !== undefined
-        ? { ring: prior.ring }
-        : {}),
-    ...(input.healthyVersion !== undefined
-      ? { lastHealthyVersion: input.healthyVersion, lastHealthyAt: now }
-      : prior?.lastHealthyVersion !== undefined
-        ? {
-            lastHealthyVersion: prior.lastHealthyVersion,
-            ...(prior.lastHealthyAt === undefined ? {} : { lastHealthyAt: prior.lastHealthyAt }),
-            ...(prior.lastHealthyStoreVersion === undefined
-              ? {}
-              : { lastHealthyStoreVersion: prior.lastHealthyStoreVersion }),
-          }
-        : {}),
+    ...(ring === undefined ? {} : { ring }),
+    ...(prior?.packageManager === undefined ? {} : { packageManager: prior.packageManager }),
+    ...(healthyVersion === undefined ? {} : { lastHealthyVersion: healthyVersion }),
+    ...(healthyAt === undefined ? {} : { lastHealthyAt: healthyAt }),
+    ...(prior?.lastHealthyVersion === healthyVersion && prior?.lastHealthyStoreVersion !== undefined
+      ? { lastHealthyStoreVersion: prior.lastHealthyStoreVersion }
+      : {}),
   });
 }
