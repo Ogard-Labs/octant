@@ -242,19 +242,30 @@ These rules hold for every phase and are not reopened by any slice:
   when its page was saved, in one notice above the composer.
 - **Octant Connect.** The first screen, a Threads page with no computer, Add
   computer and Settings lead to one page. It asks one thing at a time: the
-  address, the email, the code from the mail. Android also offers the provider.
-  The code's page names the email it was made for, with a way to use another,
-  since a code for another one is refused. A sign-in that waits for its code
-  survives the app's lock and opens again there. It then shows the six digits a
-  computer accepts the phone by, and the page opens again after a lock while no
-  computer is there yet. When a computer is signed in and its Octant is too old to
-  accept anyone, the page names it and says to update it. Until the phone is
-  accepted, its row in Settings says so.
-  Accepted, the phone adds the person's computers by itself. The steps end on
-  those computers and one tap that turns notifications on for each that can
-  send them, and then the threads. After that the page lists the computers, those not
-  accepted yet included, and the other devices. Tapping a computer opens its
-  page. Holding it takes it off this phone or signs it out. The phone follows the
+  address, the email, the code from the mail. It offers a passkey when one can
+  work at that service, and on Android the provider. Both open the browser, on
+  iPhone and iPad as the system's own sign-in sheet over the app, and come back
+  by themselves with nothing to type. The code's page names the email it was
+  made for, with a way to use another, since a code for another one is refused,
+  and says that the code from the mail has eight digits. A sign-in that waits
+  survives the app's lock and opens again there. It then shows the six digits
+  the person types on a computer they already use, says to give them to nobody,
+  and after ten seconds without an answer says to open Octant on one. The page
+  opens again after a lock while no computer is there yet. When the code kept
+  changing it stops showing new ones until the person presses Try again. When a
+  computer is signed in and its Octant is too old to accept anyone, the page
+  names it and says to update it. Until the phone is accepted, its row in
+  Settings says so. Accepted, the phone adds the person's computers by itself.
+  The steps end on those computers, and say which of them accepted the phone,
+  with **That was not you? Sign out**. One tap there turns notifications on for
+  each that can send them, and then come the threads. After that the page lists
+  the computers, those not accepted yet included, and the other devices. Tapping
+  a computer opens its page. Holding it takes it off this phone. Signing it out
+  is done on a computer, since a phone cannot take one off the list. Other
+  devices, and computers not accepted yet, are signed out here too. A computer
+  paired with a code that is another one now says so and is asked for nothing
+  until the person chooses Replace. When the list was started over, the phone
+  keeps the computers it has and asks its person first. The phone follows the
   list while the app is open: every three seconds while it waits, every minute
   after that. The demo has no Octant Connect.
 - **Changing layout.** When a window crosses 640 points, keep the open
@@ -1245,9 +1256,10 @@ accepts no other type.
   or `/moves` screen exists in `apps/mobile`); the wire contract keeps the
   historical `move-waiting` kind for compatibility only and no new phone UI
   handles `octant://hosts/<host>/moves`.
-- A new device on a paired computer (`device-joined`) notifies standing phones
-  that kept New devices on, naming only the checked device name (no private
-  address), and opens `octant://hosts/<host>/new-devices`.
+- A new device on a paired computer (`device-joined`), paired with a code or
+  [accepted through Octant Connect](octant-connect.md#accept-once), notifies
+  standing phones that kept New devices on, naming only the checked device name
+  (no private address), and opens `octant://hosts/<host>/new-devices`.
 
 ### Direct delivery (any host and hub)
 

@@ -2134,6 +2134,10 @@ the check that the new member is the person's own.
     with a window on the host and an owner device with an unlock; any other
     device is told where to go. A window can also dismiss a direct pairing's
     alert, and a device that loses its standing takes its alert with it.
+  - A device a host adds because the person [accepted it through Octant
+    Connect](octant-connect.md#accept-once) raises the same alert as one paired
+    with a code, without an address, since it claimed no ticket. One that was
+    accepted before this host was raises none.
   - The phone push is a new sealed "device joined" kind with its own phone
     setting, on by default once push itself is on; turning it off leaves the
     in-app alert. Every

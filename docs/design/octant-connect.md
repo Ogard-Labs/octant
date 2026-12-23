@@ -14,18 +14,19 @@ for the proposed alternative.
 
 ## What signing in gives
 
-The person signs in once on each computer and phone, and accepts it once on a
-computer they already use. From then on it has all their computers, the ones
-added later too, and it connects to each by whichever way works. There is
-nothing to pair one by one, no route to choose, and no need to be on the same
-network.
+The person signs in once on each computer and phone, and accepts it once by
+typing its six digits on a computer they already use. From then on it has all
+their computers, the ones added later too, and it connects to each by whichever
+way works. There is nothing to pair one by one, no route to choose, and no need
+to be on the same network.
 
 - **Signing in on a computer is enough for it to be found and reached.** It is
   listed under its name, remote access is turned on when it was off, and Connect
   may carry the person's own devices to it. Each of these can be turned off
   again.
 - **A sign-in alone opens no computer.** Until it is [accepted](#accept-once), a
-  signed-in device sees names and whether each computer is online.
+  signed-in device also sees no names and [can change next to
+  nothing](#what-a-sign-in-that-waits-may-do).
 - **Connect decides nothing on a computer.** It cannot accept, pair, approve,
   raise access or revoke. The person's computers sign who is accepted, and each
   one checks that for itself, as it checks the device's key, session and access
@@ -69,7 +70,8 @@ and a proxy that holds the certificates. The person sets one domain, such as
   over TLS, except to a mail server on the same computer. It goes through a mail
   server the person names, or through Resend when they give an API key. Neither
   is set by default. The mail service can read the codes it carries, so whoever
-  controls the sending account can sign in as any address on the list.
+  controls the sending account can sign in as any address on the list, and then
+  waits to be accepted like anyone else.
 - Several people may use one Connect service. Each sees only their own
   computers, devices and profile. Nothing is shared between accounts.
 
@@ -90,31 +92,49 @@ mail is sent, and both are counted the same way, in memory of a fixed size.
   another request neither ends nor replaces it. Five wrong tries end it. An
   address gets at most 5 codes an hour and 20 a day, and requests are also
   limited by network address. The mail holds the code, the service's address,
-  the time, and that nobody else should be given it. It has no link and repeats
-  no text the requester supplied.
+  the time, that nobody else should be given it, and that it is not the six
+  digits a computer asks for. It has no link and repeats no text the requester
+  supplied.
+- **Passkey.** Used in the system browser, on a page at the Connect address,
+  with a fingerprint, a face or the screen lock. [Passkeys](#passkeys) has the
+  rules.
 - **Google, or any OpenID Connect provider.** The person registers their own
   client with the provider. Sign-in opens in the system browser with state,
   nonce and PKCE, held to that one browser, and returns to the Connect address.
-  The page there shows an eight-digit code, which the person types in the app
-  that asked. It works only in that app, as a mailed code does. Connect asks for
-  `openid email profile` only, checks issuer, audience, signature and expiry,
-  and keeps no provider token.
+  Connect asks for `openid email profile` only, checks issuer, audience,
+  signature and expiry, and keeps no provider token.
+- **How the browser's answer gets back.** After a passkey or a provider the
+  browser returns to the app by itself. Nothing is shown or typed, so there is
+  nothing to be tricked out of anyone. The app says where when it starts the
+  sign-in: a port on 127.0.0.1 for a computer, the app's own link for a phone.
+  The service sends the answer nowhere else. It is a one-use code of 24 random
+  bytes that lasts a minute and works only with the key of the app that asked.
+  The page says to close it when the person did not just press this in Octant.
+- **On the command line** a provider's page shows an eight-digit code instead,
+  and the person types it in the command that asked. It works only there, as a
+  mailed code does. The command line offers no passkey, since a server without a
+  screen has no browser and a code printed on the server proves the same.
 - **What ties a provider to an account.** The provider's issuer and `sub`, never
   the email address, which can change hands. The first link needs an address on
   the list that the provider states is verified (`email_verified` is true), so
   whoever runs the service accepts that provider's word. If the account already
-  exists, the address is not enough: the person signs in with an email code and
-  links the provider from there. Removing the link signs out the devices that
-  came in through it.
+  exists, the address is not enough: the person signs in another way and links
+  the provider in a window on a computer that is [in](#accept-once). Removing
+  the link signs out the devices that came in through it.
 - **From the server.** The person with a shell on the server can print a one-use
   code for a listed address: sixteen characters, valid for ten minutes. It needs
-  no mail and works when someone has used up an address's codes.
+  no mail and works when someone has used up an address's codes. It also shows
+  who the person is when they [start the list over](#starting-the-list-over).
 - **No password.** There is none to choose, store or leak.
 
-_Rationale, a typed code after a provider:_ handing the answer to an app by a
-link needs a link scheme any other app may claim, and a loopback port does not
-exist on a phone or a computer reached over SSH. With a typed code, opening
-somebody else's sign-in link signs nobody in by itself.
+_Rationale, the way back:_ a loopback port and an app link both exist, and
+neither is trusted. The port proves the same computer and not the same person:
+another user of that computer could hold it. The link can be claimed by another
+app. What either of them catches is worth nothing, because the code works only
+with the asking app's key. Someone who opens a sign-in page another person sent
+them sends the answer to their own computer or phone, where the app that asked
+is not. A code that is shown can be asked for, so one is shown only where no
+browser can come back.
 
 Signing in registers a **Connect key** made for this service alone, one for each
 installation, and kept in its protected key storage. A phone keeps its own. A
@@ -125,33 +145,96 @@ key, so the service holds public keys and no session token. The signature covers
 a version tag, the Connect address, the method, path and body digest, the time
 and a nonce; one that is older than a minute or seen before is refused. An
 installation unused for 90 days signs in again. A new sign-in is on the
-account's list at once, and is mailed when mail is set up.
+account's list at once. It is mailed when mail is set up, with what to do when
+it was somebody else: choose **Not mine** when a computer asks, and check who
+can read the mailbox.
 
 Signing in again with the same address and email keeps what was chosen on that
 computer. Another service or account starts from nothing chosen, and the sign-in
 it replaces is ended.
 
-On iPhone the app offers the email code only. App Review requires a
+On iPhone the app offers the email code and a passkey. App Review requires a
 privacy-preserving alternative beside a third-party sign-in, so Google there
 waits for an answer on what satisfies it.
 
+### Passkeys
+
+A passkey belongs to the account and lives on the Connect address itself: its RP
+ID is that exact host name. An address that is a number, such as `127.0.0.1`,
+has none. `localhost` does.
+
+- **It skips no question.** A phone or computer that signs in with a passkey
+  waits to be [accepted](#accept-once) like any other.
+- **It shows who the person is.** For thirty minutes after signing in with a
+  passkey, or with a code printed on the server, a sign-in counts as the person
+  themselves. That is what [starting the list over](#starting-the-list-over)
+  asks for, and what lets Connect's own web page work.
+- **Adding and removing** is done in a window on a computer that is in. A phone
+  and the command line do neither. An account has at most ten, each listed with
+  the computer it was added on and when it was last used. The service keeps a
+  new one only when the app that asked comes back with the browser's code.
+- **It is mailed**, when mail is set up, that a passkey was added or removed, or
+  a provider linked or unlinked. The mail holds no name anybody chose.
+- **What ends one.** Removing it, which signs nobody out. When another computer
+  takes a computer off the list, the passkeys that computer added go too. One
+  that signs itself out leaves its own. Taking the address off the service's
+  list or removing the account deletes them, and restoring a backup brings none
+  back. Starting over and signing out everywhere keep them, so the person looks
+  through them after either.
+- **What the service checks.** The challenge, which is new each time the page
+  asks and spent whatever comes of it; the page's exact address; the RP ID; that
+  the person was there and was verified; the signature; and that the passkey is
+  that account's. ES256, EdDSA and RS256 are accepted and checked with the
+  platform's own crypto. There is no attestation and no counter: a synced
+  passkey sends zero for the one, and nothing here would decide on the other.
+
+**Connect's own web page** signs in with a passkey and in no other way, so no
+code is ever typed on a web page. It shows the account's computers and devices
+and signs them out. After thirty minutes it asks for the passkey again. Its own
+sign-in is never on the signed list. A sign-in it starts is not served on any
+page a link can lead to, so nobody can be sent one. While the address is a
+number, or nobody has added a passkey, it says why it cannot sign anyone in.
+
+_Rationale, in the browser at the Connect address:_ an app can use a passkey by
+itself only for an address built into it. Everyone runs Connect at an address of
+their own, so none can be built in. In the system browser the address the page
+has is enough, and the browser gives the passkey to no other.
+
+_Rationale, a passkey does not replace accepting (maintainer decision,
+2026-12-23):_ every new device is accepted on a computer already in use, however
+it signed in. A passkey can be synced to an account someone else gets into, and
+a person can be talked into using it on a page they were sent. Neither may be
+enough for a terminal on their computer.
+
 ## Accept once
 
-A new phone or computer that signs in shows a six-digit code. Every computer
-already in asks, in whatever window is open there, **Accept iPhone?** with the
-same code. One **Accept**, on any one of them, lets the new one in on all.
+A new phone or computer that signs in shows six digits. Every computer already
+in says, in whatever window is open there, that it asks: **Accept Ada's
+phone?**, with its platform and when it asked. The person types the digits
+there, on any one of them, and that lets the new one in on all.
 
+- **The digits are on the new device's screen and nowhere else.** A computer
+  that is asked never shows them: not in a window, on the command line or in any
+  status. It compares what was typed with every open request it can vouch for,
+  and accepts the one that made them. A code that fits none accepts nobody and
+  signs nobody out. Five wrong codes in ten minutes stop that computer from
+  taking more for the rest of the ten minutes. They count for the computer and
+  not for a request, since it cannot know which request a wrong code was meant
+  for.
+- **The question says where the code is.** Only the Octant app on the new device
+  shows it. One that came in a mail, a message or on a web page is somebody
+  else's, and the answer to it is **Not mine**.
 - **The first computer to sign in starts the list.** Nobody is asked, since
   nobody else is there. A phone that signs in first says to sign in on a
   computer, and looks for one every fifteen seconds while it is open.
 - **Who can accept.** A computer that is in: in its window, or with
-  `octant connect accept` on one without a window. A phone, a paired browser and
-  an agent cannot.
-- **A new computer asks back.** Once accepted, it shows the code again and asks
-  its own person whether the other computer showed the same one. Until they say
-  so it lets nobody in. A phone asks that only when the list it was on was
-  started over, and keeps the computers it has until the person answers. The
-  first time it does not ask, since nobody connects to a phone.
+  `octant connect accept` on one without a window. A phone and a paired browser
+  cannot, and Octant gives an agent no tool for it.
+- **A new computer asks back.** Once accepted, it asks its own person whether
+  they typed its code on one of their other computers. Until they say so it lets
+  nobody in. A phone asks that only when it holds a list already and was
+  accepted on another. The first time it does not ask, since nobody connects to
+  a phone.
 - **A list has room for 150 accepted in all**, those taken off since included.
   Taking someone off always fits. When it is full, the computer says to sign out
   everywhere and sign in again, which begins a new one.
@@ -160,9 +243,28 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
 - **After that nobody is asked.** An accepted app has each computer add it by
   itself, within a minute of both being online. A computer that signs in later is
   accepted once like any other, and then every app gets it.
+- **The person's computers say who came in.** A computer that adds a device, or
+  another computer's app, for one that was accepted after the computer itself
+  raises the same [new-device
+  alert](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation), and the
+  same push to phones, as pairing with a code does. A computer that first takes
+  a list raises none for those already on it. A phone's last page says which
+  computer accepted it, with **That was not you? Sign out**.
 - **Which computers an app shows** is that app's own choice: a switch beside each
   computer, on from the start. Turning one off forgets that app's key for it and
   changes no other app.
+
+_Hard line protected:_ the accepting side never shows the code, so nobody can
+accept without the new device in front of them. What is left is a person who is
+sent somebody else's code and types it in, and the question tells them not to.
+
+_Rationale, typing it (maintainer decision, 2026-12-23):_ with the same code on
+both screens and a button beside it, the question was answered by a look, or by
+habit, and someone who had signed in as the person could wait for that. Typing
+six digits cannot be done without having read them off the new device. It is
+done once for each, and nothing is asked again after it. There is no QR code: a
+person who signs in should see their computers, and not first have to point one
+device at another.
 
 **How it holds.** The computers keep one signed list between them of who is in.
 
@@ -188,10 +290,19 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
   it is older.
 - **The code covers the new key and the list.** The new device first sends a
   digest of its random half, a computer answers with its own half, signed, and
-  only then does the new device show the half it had hidden. Both show six digits
-  made from both halves, the new key and the list. A service in the middle that
-  swaps a key has one guess in a million and cannot try first. A computer answers
-  at most ten requests in ten minutes, and a request lasts thirty minutes.
+  only then does the new device show the half it had hidden. The new device
+  shows six digits made from both halves, the new key and the list. Each
+  computer that is in works out the same six and keeps them to itself. A service
+  in the middle that swaps a key cannot try first, and is left with the digits
+  it happened to get.
+- **It gets few tries.** A new device shows its hidden half at most three times
+  in thirty minutes, counted where it keeps its key. After that it shows nothing
+  and says that the code kept changing. It goes on when the person presses **Try
+  again**, or by itself once the oldest is thirty minutes old. A computer
+  answers at most ten requests in ten minutes, three of them from one key, and
+  an answer is good for thirty minutes. So a service that swaps the new key gets
+  at most ninety chances in a million from each computer that is in, for one new
+  device in half an hour. That is about one in 11,000.
 - **Adding a computer to an app.** The app makes a key for that one computer and
   sends it through Connect, signed with the key it was accepted by. The computer
   checks it against its own copy of the list and adds the device as if it had
@@ -210,12 +321,51 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
-the second is fixed leaves one guess, so the code can stay short enough to
-compare at a glance.
+the second is fixed leaves it only as many tries as there are codes shown and
+answers given. Both are counted by the person's own devices, so the code can
+stay short enough to type.
 
 _Rationale, the question only on a computer:_ a computer is where the person
-already works and where the authority is. Letting a phone accept others would make
-one stolen, unlocked phone enough to add the next device.
+already works and where the authority is. Letting a phone accept others would
+make one stolen, unlocked phone enough to add the next device. A program or an
+agent that runs as the person, outside a sandbox, can do at that computer what
+the person can. It can accept a device whose code it knows, such as one it
+signed in itself. No question on that computer changes that, which is why the
+person's other computers and phones say who came in.
+
+### What a sign-in that waits may do
+
+The service works out from the stored list, on every request, whether the
+sign-in's own key is on it. Nothing about it is stored, so taking a key off the
+list takes effect with the next request. While the list has a computer and the
+key is not on it, the sign-in waits:
+
+| A sign-in may                                                                                | When it is in                                                         | While it waits                                   |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
+| Name itself, sign itself out, show its identity, read the signed list and ask to be accepted | Yes                                                                   | Yes                                              |
+| Keep its contact connection, and open a connection to a computer it is paired with           | Yes                                                                   | Yes; that computer checks the pairing key itself |
+| See who asks to be accepted                                                                  | Yes                                                                   | Its own request alone                            |
+| Read the names on the account                                                                | An app. A computer signed in on the command line reads none           | Only while it counts as the person               |
+| Sign another out                                                                             | An app. A phone signs out no computer on the list, and never everyone | Only while it counts as the person               |
+| Change ways to sign in: passkeys and the provider                                            | A window on a computer                                                | No                                               |
+| Read or write the profile, get a [share pass](#share-links), ask a computer to add it        | As its kind may                                                       | No                                               |
+| Put another list in place of the one stored                                                  | [Only so](#starting-the-list-over)                                    | [Only so](#starting-the-list-over)               |
+
+With no computer on the list there is nobody to wait for, and a sign-in may do
+what its kind may. Changing ways to sign in needs one that is in all the same. A
+sign-in that waits sees the keys, roles, host ids and times on the signed list,
+which it needs in order to check it, and no names. It counts as the person for
+thirty minutes after signing in with a [passkey](#passkeys) or a code printed on
+the server.
+
+_Rationale (maintainer decision, 2026-12-23):_ a code from the mail proves a
+mailbox. Before anyone had accepted it, that alone was enough to read the names
+of the person's computers, change their profile, sign their devices out and link
+a provider that would outlast the visit. A person who just signed in on a new
+phone needs none of it, since the phone is accepted a moment later. A phone
+signs no listed computer out because it cannot take one off the list, and
+because ending the computers' sign-ins is what would let the person's mail alone
+start the list over.
 
 ## Computers and devices
 
@@ -232,12 +382,16 @@ makes it both at once.
 - An entry's name proves nothing. Which computers are the person's own comes from
   the [signed list](#accept-once); Connect only adds the name and whether it is
   online. An app keeps the name the person gave a computer there.
+- Each one says when it was accepted and on which computer, by the word of the
+  computer that signed it.
 - Signing a computer in, accepting others and changing whether it is reached
   through Connect are done in a window on that computer or with `octant connect`
-  there, like the listener's own controls. A paired device, a browser and an
-  agent cannot do them or read the list through the computer.
+  there, like the listener's own controls. A paired device and a browser cannot
+  do them or read the list through the computer, and no tool Octant gives an
+  agent does. A program that runs as the person, outside a sandbox,
+  [can](#threats).
 - A computer signed in with `octant connect` is a computer only: the service
-  shows it no list and it opens no connection to another. It can accept others,
+  shows it no names and it opens no connection to another. It can accept others,
   and they can use it.
 - Accepting gives a computer's window the person's other computers. It gives the
   computer itself, its agents and its routines nothing on them; links between
@@ -245,10 +399,12 @@ makes it both at once.
 - A signed-in computer keeps one outgoing WebSocket to Connect, which is how the
   list knows that it is online. It keeps it while reach is off too.
 
-_Rationale, readable names:_ a new device shows the list before it is accepted.
-Encrypting the names would need a trusted device present first, and key recovery
-when the last one is lost. The person runs the server, so they choose who can
-read it. The person can give a computer another name for Connect.
+_Rationale, readable names:_ the service stores the names as they are. The
+person runs the server, so they choose who can read it, and a sign-in that waits
+[is shown none](#what-a-sign-in-that-waits-may-do) unless it counts as the
+person. Encrypting them would keep them from the person's own server alone, and
+would need key recovery when the last computer is lost. The person can give a
+computer another name for Connect.
 
 ## Reaching a computer when away
 
@@ -301,7 +457,8 @@ out.
   The old key opens nothing from that moment, and the connection closes behind
   the answer.
 - A paired browser never uses it, because it cannot check the pin. Connect's own
-  web page signs in, lists devices and signs them out. It opens no computer.
+  web page signs in with a [passkey](#passkeys) alone, lists the computers and
+  devices and signs them out. It opens no computer.
 - Visitor links, webhooks and phone notifications do not pass through Connect.
 - A computer may also have its own [public
   entrance](hub-and-spokes.md#public-entrance). A device that learned its address
@@ -328,16 +485,27 @@ that exchange.
 What came in by a code and what came in by accepting are told apart. Signing out
 of Connect takes away only the second.
 
+A computer that was paired with a code is never replaced under another identity
+key because a list names one. The app shows it as **Not the computer you paired
+with**, asks it for nothing and leaves the pairing as it is, until the person
+chooses **Replace…**, which is for a computer where Octant was reinstalled. One
+the app got by accepting follows the list by itself.
+
+_Rationale, asking before replacing:_ a phone's first list comes on Connect's
+word, and that must not be enough to put another computer in the place of one
+whose key the person has checked.
+
 ## Profile
 
 The profile (name, email, accent and avatar) can follow the person. It
 authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
 
-- **Sync my profile** is its own switch on each computer. Connect holds one
-  copy, which each computer reads when it starts and every ten minutes, and
-  writes when the person edits it there. When only the other side changed, the
-  computer takes the newer copy. A copy that comes back older, from a restored
-  backup, is shown beside the computer's own instead of taking its place.
+- **Sync my profile** is its own switch on each computer that has been
+  [accepted](#accept-once). Connect holds one copy, which each computer reads
+  when it starts and every ten minutes, and writes when the person edits it
+  there. When only the other side changed, the computer takes the newer copy. A
+  copy that comes back older, from a restored backup, is shown beside the
+  computer's own instead of taking its place.
 - When both have a profile the first time, or both changed since, the computer
   shows them beside each other and the person picks one. Neither is overwritten
   unasked, and an edit made against an older copy is refused.
@@ -353,7 +521,7 @@ authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
 
 ## Share links
 
-When a computer is signed in, Settings offers Connect's [share service
+When a computer has been accepted, Settings offers Connect's [share service
 address](canvas-public-links.md#off-until-the-person-turns-it-on). The person
 accepts it with **Use this address**, and it never replaces another address by
 itself, since that would send later links somewhere the person did not choose.
@@ -361,10 +529,11 @@ Public links stay off until turned on, and each publish still needs its approval
 card.
 
 - Deployed with Connect, the share service runs in a mode that accepts a new
-  link only with a pass from Connect. The pass names the one link id it is for
-  and the service, lasts five minutes and is signed with a key the deployment
-  gives both processes. In this mode the older create request without an owner
-  proof is refused, since it carries no pass.
+  link only with a pass from Connect, which gives none to a sign-in that waits.
+  The pass names the one link id it is for and the service, lasts five minutes
+  and is signed with a key the deployment gives both processes. In this mode the
+  older create request without an owner proof is refused, since it carries no
+  pass.
 - The owner proof still controls updating and revoking, so a link can be revoked
   after signing out.
 - Anyone with the link and any required password can open it. Naming who may
@@ -378,9 +547,18 @@ card.
 - **Signing out a computer or device from a computer** takes it off the signed
   list first, and then ends its sign-in. Every computer then revokes what
   accepting gave it, a pairing with a code that it had noted as that device's
-  included, and closes its connections. If the list cannot be written, nothing is
-  signed out and the person is told, since a device that is signed out and still
-  accepted would go on reaching every computer directly.
+  included, and closes its connections. If the list cannot be written, nothing
+  is signed out and the person is told, since a device that is signed out and
+  still accepted would go on reaching every computer directly. The question
+  before signing a computer out names what that computer accepted, which stays
+  accepted, and says when a [passkey](#passkeys) it added goes too.
+- **Signing out never claims more than it did.** A computer that holds no list,
+  or another list than the service, cannot take anyone off it. It still ends the
+  sign-in where [the service lets it](#what-a-sign-in-that-waits-may-do), and
+  says that the person's other computers may still accept that one.
+- **A phone** signs out other devices, and computers that were never accepted. A
+  computer that is in is signed out on a computer, and so is everyone at once.
+  On a phone the person takes a computer off that phone alone.
 - **A computer that was signed out this way** ends its own sign-in when it hears
   of it, revokes what accepting gave there, and asks nobody to let it back in.
   One that was away finds only that its sign-in ended. It then asks Connect, with
@@ -397,53 +575,112 @@ card.
   signed out but still accepted, by the name that computer knows it by, with
   **Take off…**. The phone and the page say to finish on a computer.
 - **Signing out here** takes the computers that came through Connect off this
-  app, and takes the app off the signed list, a phone too. What was paired with a
-  code stays, on both sides. Signing in again means being accepted again. When
-  the list could not be written, or the sign-in had ended before, the keys are
-  deleted all the same, so what is left of a phone on a computer opens nothing,
-  and the person is told to take it off on another computer.
-- **Signing out everywhere** takes everyone off the signed list in one step, this
-  computer last, and ends every sign-in. The next computer to sign in begins a
-  new list.
+  app, and takes the app off the signed list, a phone too. What was paired with
+  a code stays, on both sides. Signing in again means being accepted again. When
+  the list could not be written, another list stands at the service or the
+  sign-in had ended before, the keys are deleted all the same, so what is left
+  of a phone on a computer opens nothing. The person is told that their other
+  computers may still accept this one, and to take it off on one of them.
+- **Signing out everywhere** takes everyone off the signed list in one step,
+  this computer last, and ends every sign-in. The next computer to sign in
+  begins a new list. Only a computer that is in can do it. Connect's own web
+  page ends every sign-in and leaves the list as it is.
 - **A lost device** is signed out on any computer. That stops it everywhere,
   directly too.
-- **Losing every computer.** A phone cannot accept, so the next computer to sign
-  in has nobody to ask. It offers **Start over…**, which begins a new list with
-  itself alone. Every other computer and device then has to be accepted again and
-  loses what the old list gave it. Someone in the person's mail can start over
-  too: they get a list with their own computer on it, and none of the person's
-  computers or phones follows it unasked. The person's computers then show that
-  they wait to be accepted, and let nobody new in until the person starts over on
-  one of their own.
 - **When the last computer signs out**, nobody is left on the list to ask. The
   next computer to sign in therefore starts a new one without a question. It gets
   nothing on the others, which signed out and revoked what accepting gave.
 - **Removing an account** is done on the server, so a taken-over mailbox cannot
-  do it. It deletes the account's keys, list, provider links and profile. A
-  person can sign out every device and delete the profile themselves. What was
-  paired with a code is untouched. Published links stay until they expire or their
-  computer revokes them, and the command says so.
+  do it. It deletes the account's keys, passkeys, list, provider links and
+  profile. A person can sign out every device and delete the profile themselves.
+  What was paired with a code is untouched. Published links stay until they
+  expire or their computer revokes them, and the command says so.
 - **Restoring a backup** goes through the service's own restore command, which
-  removes every Connect key, so everyone signs in again and a device removed
-  since the backup does not come back. The signed list is restored with it, and
-  the computers add the end it lacks. A copy of the whole disk put back by hand
-  cannot be told apart, and the setup guide says to sign everyone out after one.
-  Either way a computer still refuses a device it has revoked.
+  removes every Connect key and every passkey, so everyone signs in again and a
+  device removed since the backup does not come back. The signed list is
+  restored with it, and the computers add the end it lacks. The person signs in
+  on one of their own computers first: until one of them is signed in, nothing
+  at the service keeps someone in their mail from [starting the list
+  over](#starting-the-list-over). Passkeys are then added again. A copy of the
+  whole disk put back by hand cannot be told apart, and the setup guide says to
+  sign everyone out after one. Either way a computer still refuses a device it
+  has revoked.
+
+### Starting the list over
+
+A phone cannot accept, so when every computer is lost the next one to sign in
+has nobody to ask. It offers **Start over…**, which begins a new list with
+itself alone. Every other computer and device then has to be accepted again. The
+service takes another list in place of the one it holds only from a sign-in that
+may put it there:
+
+- **While a computer on the list is signed in**, a lost one too, it takes
+  someone who signed in within the last thirty minutes with a
+  [passkey](#passkeys) or with a code printed on the server. A mailed code or a
+  provider is not enough.
+- **When none of the listed computers but the one asking has a sign-in left**,
+  any sign-in does. A person whose only computer lost its own copy of the list
+  goes on by themselves.
+- **When nobody's computer is on the list**, it takes a sign-in made after that
+  list was written. One that was left waiting while everyone signed out does not
+  take over.
+
+When it is refused, the app asks for the passkey or the server's code and then
+carries on by itself. On the command line the person signs in again with the
+server's code. The service keeps in memory that a sign-in was made in one of
+those two ways. A restart only means signing in again, and removing a passkey
+ends it for the sign-ins made with one.
+
+_Rationale (maintainer decision, 2026-12-23):_ someone in the person's mail
+could start the list over with one code. It gave them none of the person's
+computers, but it took the person's own off the list the service hands out, and
+made each of them ask to be accepted at a moment somebody else chose. A passkey
+and a shell on the server are both out of a mailbox's reach. The time limit
+keeps an old sign-in from having that power for as long as it lasts.
+
+### When another list appears
+
+**A computer keeps the list it had.** When another list stands at the service,
+one with nobody on it included, the computer keeps its own and everything it
+accepted, lets nobody new in, and asks: _Your list of computers was started
+over. Was it you?_
+
+- **Yes, it was me:** it asks to be accepted on the other list like any new
+  computer, and keeps its own until that is done.
+- **No:** it keeps its own, tells the person that someone else can sign in as
+  them and to check who can open their mail, and offers **Put my list back**.
+  That needs what starting over needs. The person can still choose the other
+  list.
+- **Nothing is revoked before the person has answered yes and been accepted.**
+  The devices it accepted go on using it, at home and through Connect.
+- **A phone does the same.** A list with nobody on it, or another list, never
+  makes it forget the one it holds, so it always asks its person before it
+  follows another.
+
+_Rationale (maintainer decision, 2026-12-23):_ a computer that dropped its own
+list as soon as another one appeared let whoever could put one there take every
+device off it, and left the person to be accepted into a list of somebody
+else's. Asking costs one answer when the person did start over. When they did
+not, it is how they hear of it, and it leaves everything working while they
+decide.
 
 ## What the service keeps
 
-| Kept                                                               | Until                                   |
-| ------------------------------------------------------------------ | --------------------------------------- |
-| The account's email address and linked provider's issuer and `sub` | The link or the account is removed      |
-| Each computer's and device's entry, as above                       | It is signed out or the account removed |
-| The signed list of who is in: public keys, roles, host ids, times  | The account removed or started over     |
-| Which computer an entry was shown to be, by its identity key       | That entry's end                        |
-| A request to be accepted, in memory                                | Answered, or thirty minutes             |
-| The pairing-key fingerprints of each computer's devices, in memory | That computer's contact ends            |
-| The profile                                                        | It is deleted or the account removed    |
-| A code sent by mail, as a keyed digest in memory                   | Used, ended or ten minutes              |
-| A code printed on the server, as a digest                          | Used, replaced or ten minutes           |
-| Published links, in the share service                              | Expiry or revocation                    |
+| Kept                                                                                                              | Until                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| The account's email address and linked provider's issuer and `sub`                                                | The link or the account is removed                                                                |
+| Each passkey: its credential id and public key, the computer it was added on, and when it was added and last used | It is removed, another computer takes that one off the list, or the address or account is removed |
+| Each computer's and device's entry, as above                                                                      | It is signed out or the account removed                                                           |
+| The signed list of who is in: public keys, roles, host ids, times                                                 | The account removed or started over                                                               |
+| Which computer an entry was shown to be, by its identity key                                                      | That entry's end                                                                                  |
+| That a sign-in was made with a passkey or the server's code, in memory                                            | Thirty minutes, a restart, or the passkey's removal                                               |
+| A request to be accepted, in memory                                                                               | Answered, or thirty minutes                                                                       |
+| The pairing-key fingerprints of each computer's devices, in memory                                                | That computer's contact ends                                                                      |
+| The profile                                                                                                       | It is deleted or the account removed                                                              |
+| A code sent by mail, as a keyed digest in memory                                                                  | Used, ended or ten minutes                                                                        |
+| A code the browser takes back to an app, as a keyed digest in memory                                              | Used, or one minute                                                                               |
+| A code printed on the server, as a digest                                                                         | Used, replaced or ten minutes                                                                     |
+| Published links, in the share service                                                                             | Expiry or revocation                                                                              |
 
 It keeps no relayed content and writes no access log, network address or user
 agent. Rate limits are counted in memory. The proxy in the Compose file logs no
@@ -452,51 +689,65 @@ told and answers for their data.
 
 ## Threats
 
-| Who                                            | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Cannot                                                                                                                                                                                                              |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone in the person's mail or Google account | Sign in; read computer names, platforms and online status, and the profile; change the profile; sign devices out of Connect; start the signed list over; ask to be accepted, with a code the person's own device does not show                                                                                                                                                                                                                       | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account                                                                                                    |
-| Someone who controls the Connect server        | All of that for every account; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person starts over, or leave a computer out of what an app is shown; read published links and profiles; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds, or read what a computer tells a device it adds            |
-| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end provider sign-ins that are under way                                                                                                                                                                                                                                                                                            | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                            |
-| Someone with a stolen, unlocked phone          | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later                                                                                                                                                                                                                                                                                                                               | Accept anyone else, or outlast being signed out on one of the computers. With the person's mail too it can start the list over, and a computer whose sign-in had ended then hears of it only when it signs in again |
-| Someone at a stolen, unlocked computer         | What that computer's window could do on the others, and accept further devices                                                                                                                                                                                                                                                                                                                                                                       | Outlast being signed out on another computer                                                                                                                                                                        |
-| Another account on the same service            | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                        | See or reach anything of the person's                                                                                                                                                                               |
+| Who                                                                                                                        | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Cannot                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone in the person's mail or Google account                                                                             | Sign in and wait; see the keys, roles, host ids and times on the signed list; ask to be accepted, with a code that is on no screen of the person's; once no computer on the list has a sign-in left, start another list, and then read the account, sign its devices out and add a way to sign in                                                                                                                                                                                                                                                                                                                                                                       | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account. While a computer on the list is signed in, read a name or the profile, sign anyone out, add a way to sign in, or start the list over                    |
+| Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, sign others out, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                       |
+| A program or agent that runs as the person, outside a sandbox, on a computer that is in                                    | Do there what the person can: accept a device whose code it knows, one it signed in itself included, take others off the list and add a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Do it unseen on the person's other computers and phones, since each computer that adds the device says so. Keep that device or passkey once the person signs the device and this computer out on another one                                                              |
+| Someone who controls the Connect server                                                                                    | Read the names, online status and profile of every account and change the profile; sign anyone out of Connect; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person answers, or leave a computer out of what an app is shown; put a key of its own in place of a new device's, with about one chance in 11,000 from each computer that is in for each half hour the device waits; read published links; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds in any other way, have a computer or phone drop its list unasked, or read what a computer tells a device it adds |
+| Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                                                       | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                  |
+| Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                       |
+| Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over                                                           |
+| Another account on the same service                                                                                        | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | See or reach anything of the person's                                                                                                                                                                                                                                     |
 
 A phone that signs in for the first time takes the list it is accepted into on
-Connect's word that the person's computer did it. A false service could then show
-it computers that are not theirs, and read what the person sends to those. It
-gets nothing from the person's own. What gives it away is that the phone lists
-computers the person does not have, and that none of their own ever asked.
+Connect's word that the person's computer did it. A false service could then
+show it computers that are not theirs, and read what the person sends to those.
+It gets nothing from the person's own. What gives it away is that the phone
+names the computer that accepted it, that it lists computers the person does not
+have, and that none of their own ever asked.
+
+When something was accepted, and on which computer, is the word of the computer
+that signed it. The order on the list is signed, and the times are each signer's
+own clock.
 
 ## Where it appears
 
 - **First run** offers **Octant Connect** on its last step, under **Your other
   devices**, in a window on that computer. It stands in view rather than among
-  the folds of Optional setup, because on a second computer it is what brings the
-  others there. It is not a counted step, and leaving it is the way to skip it.
-  **Set up** opens it: it asks for the address, then for a sign-in, then shows the
-  code this computer is accepted by. Reach is on and the profile is offered.
-  Nothing is contacted before the person continues from the address.
-- **Any desktop window** asks whether to accept a new device, on whatever page is
-  open, and adds the person's computers to its list by itself.
-- **Settings › Octant Connect** holds the same question and choices, the computers
-  and devices, linking a provider, the profile copy, a guide to setting a service
-  up and Sign out ([Settings](settings.md#octant-connect)). A paired browser says
-  that a computer is signed in on that computer.
+  the folds of Optional setup, because on a second computer it is what brings
+  the others there. It is not a counted step, and leaving it is the way to skip
+  it. **Set up** opens it: it asks for the address, then for a sign-in, then
+  shows the code this computer is accepted by. Once it is in, reach is on and
+  the profile is offered. Nothing is contacted before the person continues from
+  the address.
+- **Any desktop window** asks for a new device's code, and whether the person
+  started the list over, on whatever page is open. It adds the person's
+  computers to its list by itself.
+- **Settings › Octant Connect** holds the same questions and choices, the
+  computers and devices, passkeys, linking a provider, the profile copy, a guide
+  to setting a service up and Sign out ([Settings](settings.md#octant-connect)).
+  A paired browser says that a computer is signed in on that computer.
 - **The phone** offers it on its first screen beside pairing with a code, first
   under Add computer, and in Settings. It asks one thing on each page, shows the
-  code it is accepted by, and ends on the person's computers and an offer to turn
-  notifications on for them. From then on it lists the computers, each with a way
-  to take it off the phone. The phone's key and a
-  sign-in that waits for its code are in protected storage, because the app locks
-  while the person reads their mail; it opens again where the code is typed, or
-  shown while no computer is there yet. Accepting others, linking a provider,
-  the profile copy and signing out everywhere are on a computer.
-- **A computer without a window** uses `octant connect`: `sign-in <address>` with
-  `--email <address>` or `--provider`, `accept [<code>]`, `decline <code>`,
-  `start-over`, `status`, `reach on|off` and `sign-out`. The code from the mail is
-  typed there. `sign-in` then shows this computer's own code and waits until
-  another computer accepts it. `accept` asks for the code the new device shows and
-  prints none, so a person cannot accept without having looked.
+  code it is accepted by, and ends on the person's computers, which of them
+  accepted it, and an offer to turn notifications on for them. From then on it
+  lists the computers, each with a way to take it off the phone. The phone's key
+  and a sign-in that waits are in protected storage, because the app locks while
+  the person reads their mail or is in the browser; it opens again where it was.
+  Accepting others, signing a computer out, ways to sign in, the profile copy
+  and signing out everywhere are on a computer.
+- **A computer without a window** uses `octant connect`: `sign-in <address>`
+  with `--email <address>` or `--provider`, `accept [<code>]`, `decline`,
+  `start-over`, `put-back`, `status`, `reach on|off` and `sign-out`. The code
+  from the mail is typed there. `sign-in` then shows this computer's own code
+  and waits until another computer accepts it. On a computer that is in,
+  `accept` says who asks and when, and asks for the code on its screen.
+  `decline` says the same and asks which one is not the person's, since the code
+  of a stranger's device is one the person does not have. Neither prints a code
+  of another device. On a computer that is not in, `accept` picks up the
+  questions `sign-in` left. `put-back` puts this computer's own list back after
+  another was started.
 
 Signing out works without an answer from the service. The computer or phone
 forgets its key at once and says that the service may still list it.
@@ -509,17 +760,32 @@ forgets its key at once and says that the service may still list it.
   and survives another person's request. A provider sign-in fails on a wrong
   issuer, audience, nonce or state, on an unverified email, and when it matches
   an existing account by email alone.
+- A passkey fails with a challenge that is spent or another's, from another
+  address, for another RP ID or account, without the person verified, or with a
+  signature that does not hold. One that was made is kept only when the computer
+  that asked comes back for it.
+- What the browser brings back works once, within a minute, with the key of the
+  app that asked. An answer for another sign-in is refused and ends nothing.
 - A replayed, late or altered signed request is refused, as is one signed for
   another Connect address.
 - With a sign-in that was not accepted, no byte reaches a real computer's
-  listener.
-- One accept on one computer lets a phone onto every computer, and signing it out
-  on one takes it off all, open connections included.
+  listener. It reads no name, no profile and no request but its own, signs
+  nobody out and changes no way to sign in.
+- No window, command or status of a computer that is asked holds the code. One
+  that fits no request accepts nobody and signs nobody out, and five of them
+  stop that computer for the rest of ten minutes. With two requests open, the
+  code picks the right one.
+- One accept on one computer lets a phone onto every computer, and each says so
+  once. Signing it out on one takes it off all, open connections included.
 - A list with an entry no computer in it signed, with one left out or in another
   order, is refused. A shorter one is put back, and another one is not followed
-  without the person's word, on a computer or a phone.
-- A service that swaps the key of a new device shows two different codes, and
-  gets no second try at one.
+  without the person's word, on a computer or a phone. Until then nothing is
+  revoked, also when the other list has nobody on it.
+- A mailed code does not start the list over while a computer on it is signed
+  in. A passkey and the server's code do, and only for thirty minutes. A sign-in
+  left waiting while everyone signed out does not take over.
+- A service that swaps the key of a new device gets another code than the person
+  types, no second try at one, and no fourth in thirty minutes.
 - A sign-in that names another computer's identity is not taken for it, and
   signing it out does not take that computer off.
 - A phone that signs itself out comes off every computer. A computer that was
@@ -528,8 +794,11 @@ forgets its key at once and says that the service may still list it.
 - Signing out everywhere leaves nobody on the list and nothing that accepting
   gave on any computer. While Connect is away it changes nothing.
 - Someone whose sign-in is gone and who is still accepted is shown, and can be
-  taken off.
+  taken off. Signing out where the list cannot be written says that others may
+  still accept it.
 - A device taken off on one computer is not added there again by itself.
+- A computer paired with a code is not replaced under another identity key until
+  the person chooses it.
 - Signing out takes off what accepting gave, and leaves what was paired with a
   code.
 - A Connect server that swaps the computer's certificate, joins the wrong
@@ -540,12 +809,16 @@ forgets its key at once and says that the service may still list it.
   next.
 - The share service in Connect mode refuses a create without a pass, with a pass
   for another link, and in the older form.
-- After a restore through the command, every earlier key is refused.
+- After a restore through the command, every earlier key and passkey is refused.
 - Direct connections work with Connect stopped, and after signing out.
 - One account sees and reaches nothing of another's.
 - Live: a phone on mobile data and a laptop on another network each reach two
   computers behind separate routers, with a stream, a file transfer and a
   terminal, across a change of network and a restart of Connect.
+- Live: a passkey kept by the system on macOS, Windows, iPhone and Android is
+  added on one computer and signs in on another and on a phone. Each browser
+  returns to the app, the phone's lock asks in between, and cancelling leaves a
+  way to start again.
 
 ## Sharing across instances
 
@@ -721,12 +994,12 @@ The two-host scenario still needs verification on real networks.
    device key and current grant check out. Reduce the phone to Read only on
    Home. Its open requests end and a write fails. The other three grants hold.
 2. **Repeat with Connect.** Sign-in alone opens neither host. Sign in Home, then
-   [accept](#accept-once) Office, the phone and the laptop on it. Turn
-   [reach](#reaching-a-computer-when-away) off on Office. Interrupt the network
-   again. Away from the LAN only Home can be reached, through Connect. Show the
-   route. Use it only if
-   direct routes fail before sending anything. Never retry a refused
-   identity or a possibly delivered write.
+   [accept](#accept-once) Office, the phone and the laptop by typing the code of
+   each on it. Turn [reach](#reaching-a-computer-when-away) off on Office.
+   Interrupt the network again. Away from the LAN only Home can be reached,
+   through Connect. Show the route. Use it only if direct routes fail before
+   sending anything. Never retry a refused identity or a possibly delivered
+   write.
 3. **Interrupt service.** A mail outage blocks new email codes while
    signed-in devices keep working. Stop Connect. Discovery, profile sync and
    relay traffic stop. All four LAN links work. Restart Connect and recheck
@@ -799,12 +1072,12 @@ No automatic paid fallback or cross-billing of model calls.
 ### Evidence needed for a hosted decision
 
 - **Engineering and operations.** Can a person export and erase their records?
-  Back up on day one, unlink a provider and delete an account on day two,
-  then restore in isolation. Today's [store](../../apps/connect/src/store.ts)
-  drops entries and codes but brings back the old address list, accounts,
-  provider links and profiles. Prove that later deletions and revocations
-  take effect before serving anyone. Test key loss, outages and cancellation
-  during live reads and conflicting edits on independent hosts.
+  Back up on day one, unlink a provider and delete an account on day two, then
+  restore in isolation. Today's [store](../../apps/connect/src/store.ts) drops
+  entries, passkeys and codes but brings back the old address list, accounts,
+  provider links and profiles. Prove that later deletions and revocations take
+  effect before serving anyone. Test key loss, outages and cancellation during
+  live reads and conflicting edits on independent hosts.
 - **Product and privacy counsel.** Under the GDPR, who acts as controller,
   joint controller or processor for each purpose? Apply the [EDPB role guidance](https://www.edpb.europa.eu/sme/learn-the-basics/data-controller-or-data-processor_en).
   Document lawful bases, notices, regions, transfers, subprocessors and

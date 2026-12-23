@@ -1370,9 +1370,11 @@
   listener as ciphertext, after the computer itself checked the device's key. A
   device the person [accepted](octant-connect.md#accept-once) on one of their
   computers is added by the others without a code. The host records it as
-  approved by the person, with the reason `connect-accepted`. The person's own computer may also act as their
-  relay (maintainer decision, 2026-11-26; partly built and run only on
-  loopback; desktop and phone apps use the device relay, with no WebSocket
+  approved by the person, with the reason `connect-accepted`, and raises the
+  same new-device alert and phone push as for one paired with a code, unless the
+  device was accepted before that computer was. The person's own computer may
+  also act as their relay (maintainer decision, 2026-11-26; partly built and run
+  only on loopback; desktop and phone apps use the device relay, with no WebSocket
   routes inside a relay or relay through a standby yet): its
   [public entrance](hub-and-spokes.md#public-entrance) is a separate
   listener, bound to loopback or to the hub's Tailscale address for one named
@@ -1624,8 +1626,9 @@ deployment each need a separate decision.
    or changed identity. Explain why and require explicit reauthorization.
 
 **Optional Connect.** The self-hosted Connect design lists identities without
-listener addresses, and a computer adds only a device the person
-[accepted](octant-connect.md#accept-once). Offer
+listener addresses and shows their names to none that
+[waits to be accepted](octant-connect.md#what-a-sign-in-that-waits-may-do). A
+computer adds only a device the person accepted. Offer
 **Sign in with Octant Connect** only after approval of a browser contract for
 sign-in, discovery and first contact. Show named computers and availability.
 Match a saved selection by host id and fingerprint. For a new computer the

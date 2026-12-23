@@ -63,6 +63,9 @@
   one for each connection it carries. Signing out ends all of it. A phone signed
   in to it asks who is accepted and which computers there are while the app is
   open, once a minute, and dials it for a computer once the direct routes failed.
+  While a passkey or a provider is open in the browser, the host listens on one
+  port of 127.0.0.1 for its answer, and closes it when that came, was cancelled or
+  ran out ([Signing in](octant-connect.md#signing-in)).
   Git traffic is the last kind: the host fetches each active local Code
   Project's delivery remotes in the background (on by default, every 30
   seconds; Settings › Worktrees › Fetch in the background, 0 for off). It
