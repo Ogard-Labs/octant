@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -365,6 +366,82 @@ describe("upgradeHeadlessArtifact", () => {
             ? ["maintenance-acquired", "maintenance-released"]
             : ["stop-requested", "maintenance-acquired", "maintenance-released", "service-started"],
       );
+    },
+  );
+
+  it.each(["health", "maintenance"])(
+    "leaves a concurrent selection intact when it changes during %s",
+    async (phase) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const fixture = upgradeFixture({ candidateHealthy: false });
+      const concurrentInstall = () =>
+        installHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+          installRoot,
+          runtime,
+          signature,
+        });
+      let acquisitions = 0;
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 2 }),
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            observeHealth: async () => {
+              if (phase === "health") await concurrentInstall();
+              return "unready";
+            },
+            acquireMaintenanceOwner: async () => {
+              if (++acquisitions === 2) await concurrentInstall();
+              return fixture.ports.acquireMaintenanceOwner();
+            },
+          },
+        }),
+      ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.2.0"),
+      );
+      expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+      expect(fixture.events.includes("service-stopped")).toBe(phase === "maintenance");
+      expect(fixture.events.some((event) => event.startsWith("store-restored"))).toBe(false);
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([true, false])(
+    "restores prior running state %s when a promoted build cannot switch current",
+    async (running) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const fixture = upgradeFixture();
+      // The versions and staging directories remain writable for promotion,
+      // but the temporary link cannot be created at the install root.
+      try {
+        await expect(
+          upgradeHeadlessArtifact({
+            artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+            installRoot,
+            runtime,
+            signature,
+            ports: {
+              ...fixture.ports,
+              requestOwnerStop: async () => (running ? true : "already-stopped"),
+              acquireMaintenanceOwner: async () => {
+                chmodSync(installRoot, 0o500);
+                return { release: async () => chmodSync(installRoot, 0o700) };
+              },
+            },
+          }),
+        ).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        chmodSync(installRoot, 0o700);
+      }
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.0.0"),
+      );
+      expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+      expect(fixture.events.includes("service-started")).toBe(running);
     },
   );
 

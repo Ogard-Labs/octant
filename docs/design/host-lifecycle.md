@@ -1201,17 +1201,24 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   restart. A terminal accepts `y` or `yes` to continue. Any other reply or
   end of input cancels with exit 2. Scripts and JSON installs require
   `--yes`. A live host may prepare and verify a download before this review.
-  A stopped host checks the signed listing before review and downloads the
-  archive afterwards. It verifies that the selected source still matches the
-  review before staging and again under the maintenance lock. A new copy
-  stays in its own staging directory until that lock is held. If the source
-  changed, Octant keeps the new selection. If this update stopped the
-  service, Octant resumes it after a pre-switch promotion conflict or a
-  verified replacement on the same schema. A changed store schema requires
-  review before restart. A changed source, missing download or changed
-  prepared archive requires a fresh review. The CLI rejects unknown, repeated and conflicting options. Use
-  `--check` to preview an update. Run `--pin [<v>]` or `--unpin` separately
-  from an installation so cancellation leaves the policy unchanged.
+  The CLI rejects unknown, repeated and conflicting options. Use `--check`
+  to preview an update. Run `--pin [<v>]` or `--unpin` separately from
+  installation so cancellation leaves the policy unchanged.
+- **Stopped hosts and recovery:** Only a missing local endpoint and confirmed
+  absence of a host owner permit an offline update. Refused registration
+  ends the command. An offline update checks the signed listing before
+  review, downloads afterwards and rechecks owner absence before switching.
+  A changed source, missing download or changed archive needs a fresh review.
+  The runner verifies the source before staging and again under the
+  maintenance lock. A new copy stays in a private staging directory that
+  cleanup and doctor skip until the runner promotes or discards it.
+  If the update stopped a running service, it can resume the original after a
+  promotion conflict or a failed switch with an intact selection. A changed
+  selection requires verification and the same store schema before restart.
+  After a health failure, the runner confirms that its candidate is still
+  selected before stopping the service and again under the maintenance lock
+  before restoring a backup or switching back. A later selection takes
+  precedence and its files and store stay intact.
 - **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
   healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
   automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping

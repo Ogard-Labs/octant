@@ -47,7 +47,7 @@ import { Schema } from "effect";
 import { parseArgs, runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { runHeadlessArtifactCliCommand } from "./artifactCommand";
-import { rollbackHeadlessArtifact } from "./artifactInstall";
+import { rollbackHeadlessArtifact, upgradeHeadlessArtifact } from "./artifactInstall";
 import { pairedHostSnapshot } from "./fixtures/pairedHostSnapshot";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
 import {
@@ -408,7 +408,9 @@ describe("headless CLI commands", () => {
       interactive: false,
       stdout: out.writer,
       stderr: bufferWriter().writer,
-      openSession: async () => undefined,
+      openSession: async () =>
+        ({ kind: "refuses", reason: "No local endpoint", missingEndpoint: true }) as const,
+      proveNoOwner: async () => true,
       ports: {
         requestOwnerBackup: async () => undefined,
         requestOwnerStop: async () => true,
@@ -500,6 +502,79 @@ describe("headless CLI commands", () => {
     ).toMatchObject({
       patch: { mode: "notify", pinnedVersion: null },
     });
+  });
+
+  it.each(["denied", "unconfirmed", "unavailable"])(
+    "never treats an %s local connection as permission for an offline downgrade",
+    async (response) => {
+      const { options, installRoot } = await localUpdate();
+      const command = resolveUpdateCliCommand(
+        "update",
+        [],
+        { channel: "stable", "allow-downgrade": true, yes: true },
+        installRoot,
+      );
+      if (!command) throw new Error("Missing command");
+      const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }));
+      const proveNoOwner = vi.fn(async () => {
+        if (response === "unavailable") throw new Error("inspection unavailable");
+        return response === "denied";
+      });
+      const code = await runUpdateCliCommand({
+        ...options,
+        command,
+        proveNoOwner,
+        openSession: async () =>
+          response === "denied"
+            ? { kind: "refuses", reason: "Access refused" }
+            : options.openSession(),
+        fetchImpl: Object.assign(fetchImpl, { preconnect: globalThis.fetch.preconnect }),
+      });
+      expect(code).toBe(1);
+      expect(proveNoOwner).toHaveBeenCalledTimes(response === "denied" ? 0 : 1);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a private in-flight copy through cleanup and doctor repair", async () => {
+    const { options, paths, installRoot } = await localUpdate();
+    const previous = writeVersion(installRoot, "0.1.0", 1);
+    symlinkSync(previous, join(installRoot, "current"));
+    const candidate = writeVersion(join(options.home, "incoming"), "0.2.0", 1);
+    const command = resolveDoctorCliCommand(
+      [],
+      { fix: true, yes: true },
+      { installRoot, binDir: join(options.home, "bin") },
+    );
+    if (!command) throw new Error("Missing repair command");
+    const report = await upgradeHeadlessArtifact({
+      artifactRoot: candidate,
+      installRoot,
+      runtime: { platform: "linux", arch: "x64", wireVersion: "1" },
+      signature: { kind: "self-built" },
+      ports: {
+        ...options.ports,
+        requestOwnerStop: async () => {
+          const plan = await planUpdateStorageCleanup({
+            installRoot,
+            cacheDirectory: join(paths.dataDirectory, "headless-builds"),
+          });
+          expect(plan.removals.filter(({ category }) => category === "staging")).toHaveLength(0);
+          await applyUpdateStorageCleanup(plan);
+          await runDoctorCliCommand({
+            ...options,
+            paths,
+            platform: "darwin",
+            command,
+            isDesktopServiceActive: async () => false,
+          });
+          return true;
+        },
+      },
+    });
+    expect(report.outcome).toBe("upgraded");
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "0.2.0"));
+    expect(existsSync(join(installRoot, "staging"))).toBe(false);
   });
 
   it("rejects a stale detached upgrade before inspecting the candidate or stopping its owner", async () => {

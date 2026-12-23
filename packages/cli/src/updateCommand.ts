@@ -38,7 +38,7 @@ import {
   upgradeHeadlessArtifact,
   type HeadlessUpgradePorts,
 } from "./artifactInstall";
-import type { OpenedLocalControlSession } from "./localControl";
+import type { LocalControlSession, OpenedLocalControlSession } from "./localControl";
 import { installedUserServiceIsDesktop } from "./serviceManager";
 import { waitForUpdatePreparation } from "./updatePreparation";
 import {
@@ -368,7 +368,8 @@ export interface RunUpdateCliCommandOptions {
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
   readonly isDesktopServiceActive?: () => Promise<boolean>;
-  readonly openSession: () => Promise<OpenedLocalControlSession | undefined>;
+  readonly openSession: () => Promise<LocalControlSession>;
+  readonly proveNoOwner: () => Promise<boolean>;
   readonly ports: HeadlessUpgradePorts;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly fetchImpl?: typeof globalThis.fetch;
@@ -509,12 +510,33 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     return 0;
   }
 
+  // A missing endpoint alone is inconclusive. Refused registration always
+  // stays a refusal, even if the host exits before the next observation.
+  const proveStopped = () => options.proveNoOwner().catch(() => false);
+  const updateSession = async (): Promise<LocalControlSession | undefined> => {
+    const session = await options.openSession();
+    if (session.kind === "opened" || !session.missingEndpoint) return session;
+    if (await proveStopped()) return undefined;
+    return {
+      kind: "refuses",
+      reason:
+        "Octant could not verify that the host is stopped. Check its service status before retrying.",
+    };
+  };
+  const offlinePorts: HeadlessUpgradePorts = {
+    ...options.ports,
+    // Never stop a new owner that started during confirmation or download.
+    requestOwnerStop: async () => ((await proveStopped()) ? "already-stopped" : false),
+  };
+
   if (command.kind === "policy-set") {
     const decision = evaluateInstallationAction(installation, "change-policy");
     if (!decision.allowed) {
       return emitError(command.json, stdout, stderr, decision.message, 1);
     }
-    const session = await options.openSession();
+    const session = await updateSession();
+    if (session?.kind === "refuses")
+      return emitError(command.json, stdout, stderr, session.reason, 1);
     if (session !== undefined) {
       try {
         const res = await session.send({
@@ -585,7 +607,9 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     const drain = command.stopNow
       ? ({ kind: "stop-now" } as const)
       : ({ kind: "wait", minutes: command.waitMinutes ?? 10 } as const);
-    const session = await options.openSession();
+    const session = await updateSession();
+    if (session?.kind === "refuses")
+      return emitError(command.json, stdout, stderr, session.reason, 1);
     if (session !== undefined) {
       try {
         const requestId = decodeAggregateId(randomUUID());
@@ -620,7 +644,7 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       runtime: { platform: options.platform, arch: options.arch, wireVersion: "1" },
       signature:
         installation.owner === "self-built" ? { kind: "self-built" } : { kind: "release-keys" },
-      ports: options.ports,
+      ports: offlinePorts,
     });
     if (command.json)
       stdout.write(`${JSON.stringify({ ok: report.outcome === "upgraded", report })}\n`);
@@ -674,7 +698,9 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       ? ringForChannelName(command.channel)
       : (policy?.ring ?? installation.signedRing ?? "stable");
 
-  const session = await options.openSession();
+  const session = await updateSession();
+  if (session?.kind === "refuses")
+    return emitError(command.json, stdout, stderr, session.reason, 1);
   if (session !== undefined) {
     try {
       if (command.allowDowngrade) {
@@ -890,7 +916,7 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       installRoot: command.installRoot,
       runtime: { platform: options.platform, arch: options.arch, wireVersion: "1" },
       signature: { kind: "release-keys" },
-      ports: options.ports,
+      ports: offlinePorts,
     });
     if (report.outcome === "upgraded") {
       await pruneUpdateStorageAfterUpgrade({

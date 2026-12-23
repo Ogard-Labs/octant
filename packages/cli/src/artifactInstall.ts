@@ -254,7 +254,8 @@ async function prepareArtifactCopy(
   const stagingRoot = join(
     options.installRoot,
     STAGING_DIRECTORY,
-    `${manifest.artifactVersion}-${randomBytes(6).toString("hex")}`,
+    // Cleanup and doctor reserve hidden names for in-flight work.
+    `.install-${manifest.artifactVersion}-${randomBytes(6).toString("hex")}`,
   );
   await mkdir(stagingRoot, { recursive: true });
   try {
@@ -321,6 +322,10 @@ export async function upgradeHeadlessArtifact(
   ) {
     throw selectionChanged();
   }
+  const matchesSelection = (selected: StagedHeadlessArtifact, expected: StagedHeadlessArtifact) =>
+    resolve(selected.versionRoot) === resolve(expected.versionRoot) &&
+    selected.manifest.artifactVersion === expected.manifest.artifactVersion &&
+    selected.manifest.storeVersion === expected.manifest.storeVersion;
   const candidateManifest = await inspectOrReject(
     options.artifactRoot,
     options.runtime,
@@ -362,11 +367,7 @@ export async function upgradeHeadlessArtifact(
 
     const refusal = await withMaintenanceOwner(ports, async () => {
       const selected = await readCurrentInstallation(options.installRoot);
-      if (
-        selected.versionRoot !== current.versionRoot ||
-        selected.manifest.artifactVersion !== fromVersion ||
-        selected.manifest.storeVersion !== current.manifest.storeVersion
-      ) {
+      if (!matchesSelection(selected, current)) {
         // A changed selection may have migrated the store. Only a verified
         // replacement on the same schema can safely resume the stopped owner.
         if (selected.manifest.storeVersion !== current.manifest.storeVersion)
@@ -390,7 +391,17 @@ export async function upgradeHeadlessArtifact(
           return { error };
         }
       }
-      await switchCurrentLink(options.installRoot, staged.versionRoot);
+      try {
+        await switchCurrentLink(options.installRoot, staged.versionRoot);
+      } catch (error) {
+        // A failed junction replacement may leave no selection. Only resume
+        // service after positively confirming the original is still intact.
+        const intact = await readCurrentInstallation(options.installRoot).catch(() => undefined);
+        if (!intact || !matchesSelection(intact, current)) throw error;
+        if (stopped === true)
+          await inspectOrReject(intact.versionRoot, options.runtime, options.signature);
+        return { error };
+      }
       return undefined;
     });
     if (refusal) {
@@ -404,6 +415,14 @@ export async function upgradeHeadlessArtifact(
   }
   await ports.startService();
   const health = await ports.observeHealth(toVersion);
+  // The maintenance lock is released during startup. Never stop another
+  // runner's selection or restore our old backup over its newer store.
+  const assertCandidateSelected = async () => {
+    if (!matchesSelection(await readCurrentInstallation(options.installRoot), staged)) {
+      throw selectionChanged();
+    }
+  };
+  await assertCandidateSelected();
   if (health === "ready") {
     return { outcome: "upgraded", fromVersion, toVersion, storeMigration };
   }
@@ -415,6 +434,7 @@ export async function upgradeHeadlessArtifact(
   await ports.stopService();
   let rollbackFailed = false;
   await withMaintenanceOwner(ports, async () => {
+    await assertCandidateSelected();
     if (backup !== undefined) {
       try {
         await ports.restoreStore(backup.path);

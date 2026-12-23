@@ -47,7 +47,11 @@ import {
 } from "./serviceManager";
 import { createInterface } from "node:readline/promises";
 import { formatMissingLinuxHostTools, missingLinuxHostTools } from "./linuxHostTools";
-import { runServerLifecycleCommand, type ServerLifecycleAction } from "./serverLifecycle";
+import {
+  createLocalHostLifecycleControl,
+  runServerLifecycleCommand,
+  type ServerLifecycleAction,
+} from "./serverLifecycle";
 import {
   createHostHeadlessUpgradePorts,
   resolveHeadlessArtifactCliCommand,
@@ -939,9 +943,13 @@ export async function runCli(
         stdout: process.stdout,
         stderr: process.stderr,
         isDesktopServiceActive: () => isDesktopServiceActiveForPlatform(context),
-        openSession: async () => {
-          const opened = await openCommandSession(context, { startHost: false });
-          return opened.kind === "opened" ? opened : undefined;
+        openSession: () => openCommandSession(context, { startHost: false }),
+        proveNoOwner: async () => {
+          const control =
+            runtime.platform === "win32"
+              ? createWindowsHostLifecycleControl(runtime.host)
+              : createLocalHostLifecycleControl(runtime.paths);
+          return (await control.proveNoOwner?.()) === true;
         },
         ports: createHeadlessUpgradePortsForRuntime(runtime, context, targetInstallRoot),
       });
@@ -1202,7 +1210,7 @@ async function openCommandSession(
   // `octant-nightly` names the host it attaches to and never offers to
   // start one; `octant` keeps its own wording.
   if (session.kind === "refuses" && !context.mayStartHost && isNotRunning(session.reason)) {
-    return { kind: "refuses", reason: hostNotRunningMessage(context.identity, context.target) };
+    return { ...session, reason: hostNotRunningMessage(context.identity, context.target) };
   }
   return session;
 }

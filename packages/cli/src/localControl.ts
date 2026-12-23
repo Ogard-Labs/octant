@@ -45,7 +45,7 @@ export type LocalControlStream =
 
 export type LocalControlSession =
   | OpenedLocalControlSession
-  | { readonly kind: "refuses"; readonly reason: string };
+  | { readonly kind: "refuses"; readonly reason: string; readonly missingEndpoint?: true };
 
 export interface OpenLocalControlSessionInput {
   readonly host: BridgeSecretFileInput;
@@ -69,6 +69,7 @@ export async function openLocalControlSession(
   if (secret === undefined || info === undefined) {
     return {
       kind: "refuses",
+      missingEndpoint: true,
       reason: "Octant is not running on this host. Start it with `octant server start`.",
     };
   }
