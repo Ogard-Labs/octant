@@ -127,12 +127,19 @@ export function ThemeAppearanceEditor(props: {
   const shownGround = draft?.appBackground.kind;
   const backdropPlain = shownGround === "none" || shownGround === "theme";
   // Bringing a photo back reads the library first, so the answer lands only
-  // while the page is still plain and no newer press has replaced it.
+  // while the page is still plain, no newer press has replaced it and the row
+  // is still on screen: Background can be changed on another page meanwhile.
   const latestBackdropPress = useRef(0);
   const stillPlain = useRef(backdropPlain);
   useEffect(() => {
     stillPlain.current = backdropPlain;
   }, [backdropPlain]);
+  useEffect(
+    () => () => {
+      latestBackdropPress.current += 1;
+    },
+    [],
+  );
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before

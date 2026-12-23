@@ -843,9 +843,10 @@ describe("handing the theme to a project outside Octant", () => {
           />
         );
       }
-      render(<Editor />);
+      const { unmount } = render(<Editor />);
       const row = within(screen.getByRole("group", { name: "Start-screen backdrop" }));
       return {
+        leave: unmount,
         saved,
         photoLibrary,
         plain: () => row.getByRole("button", { name: "Plain" }),
@@ -964,6 +965,28 @@ describe("handing the theme to a project outside Octant", () => {
 
       expect(view.saved).toHaveLength(2);
       expect(view.saved.at(-1)).toEqual(DEFAULT_BACKDROP);
+    });
+
+    it("changes nothing when the library answers after the page was left", async () => {
+      const user = userEvent.setup();
+      let answer: (photos: ReadonlyArray<SidebarBackgroundMetadata>) => void = () => undefined;
+      const view = openBackdrop(
+        { kind: "photo", backgroundId: PHOTO_ID },
+        {
+          list: () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        },
+      );
+
+      await user.click(view.plain());
+      await user.click(view.backdrop());
+      view.leave();
+      await act(async () => answer([]));
+
+      expect(view.saved).toHaveLength(1);
+      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
     });
   });
 });
