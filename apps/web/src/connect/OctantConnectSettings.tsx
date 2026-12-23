@@ -1,6 +1,6 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/connect-words";
-import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
+import type { ConnectHostAccount, ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { useRef, useState } from "react";
 import {
@@ -102,7 +102,16 @@ function ThisComputer(props: ThisComputerProps) {
                 focused={props.focusedSetting === "connect-setup"}
                 host={props.externalUrlHost}
               />
-            ) : null}
+            ) : (
+              <SettingRow
+                description="To change account, sign out here first."
+                label={signedIn.email}
+                scope="host"
+                settingId="connect-account"
+              >
+                <SignOutButton connect={connect} onSignedOut={setEnded} />
+              </SettingRow>
+            )}
           </div>
           {signedIn === undefined ? null : (
             <SettingsState kind="error">
@@ -159,6 +168,68 @@ function drawnSetting(
     : wanted;
 }
 
+/** Whether the list has no computer left without this one. */
+function isOnlyComputer({ accepted, entries, leftBehind }: ConnectHostAccount): boolean {
+  const on = new Set(accepted.map(({ entryId }) => entryId));
+  const others = entries.filter(({ current, role }) => !current && role !== "device");
+  return (
+    !others.some(({ entryId }) => on.has(entryId)) && !leftBehind.some((left) => left.computer)
+  );
+}
+
+function SignOutButton(props: {
+  readonly connect: ConnectHost;
+  /** Then nobody is left to accept it again. */
+  readonly onlyComputer?: boolean;
+  /** What is left to say once nothing is signed in. */
+  readonly onSignedOut: (reason: string | undefined) => void;
+}) {
+  const { connect } = props;
+  const [asking, setAsking] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  return (
+    <>
+      <OctantButton
+        aria-haspopup="dialog"
+        disabled={connect.busy}
+        onClick={(event) => {
+          opener.current = event.currentTarget;
+          setAsking(true);
+        }}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Sign out…
+      </OctantButton>
+      <OctantDialogPresence>
+        {!asking ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Sign out"
+            destructive
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false);
+              void connect.run({ kind: "sign-out" }).then((outcome) => {
+                const left = connectSignedOutWords(outcome);
+                props.onSignedOut(left === undefined ? undefined : `Signed out here. ${left}`);
+              });
+            }}
+            restoreFocus={opener}
+            title="Sign this computer out?"
+          >
+            It leaves your computers, and the ones added through Octant Connect leave this app. What
+            you paired with a code stays paired.{" "}
+            {props.onlyComputer === true
+              ? "This is the only computer on your list. If you sign in again, it starts a new list, and you accept your other devices again."
+              : "If you sign in again, you accept it again."}
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+    </>
+  );
+}
+
 const CONTACT: Readonly<Record<SignedInStatus["contact"], string>> = {
   connected: "In contact",
   connecting: "Trying to get in contact",
@@ -170,15 +241,13 @@ function SignedIn(
     readonly connect: ConnectHost;
     readonly status: ConnectHostStatus;
     readonly signedIn: SignedInStatus;
-    /** What is left to say once nothing is signed in. */
     readonly onSignedOut: (reason: string | undefined) => void;
   },
 ) {
   const { connect, signedIn, status } = props;
   const [name, setName] = useState(signedIn.name);
   const [problem, setProblem] = useState<string>();
-  const [leaving, setLeaving] = useState(false);
-  const leaveOpener = useRef<HTMLElement | null>(null);
+  const [account, setAccount] = useState<ConnectHostAccount>();
   const change = async (command: Parameters<ConnectHost["run"]>[0]) =>
     setProblem((await connect.run(command)).refused);
   const accept = useConnectAcceptDialog(connect, { now: props.now });
@@ -197,19 +266,13 @@ function SignedIn(
             scope="host"
             settingId="connect-address"
           >
-            <OctantButton
-              aria-haspopup="dialog"
-              disabled={connect.busy}
-              onClick={(event) => {
-                leaveOpener.current = event.currentTarget;
-                setLeaving(true);
-              }}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Sign out…
-            </OctantButton>
+            <SignOutButton
+              connect={connect}
+              onlyComputer={
+                status.standing.kind === "in" && account !== undefined && isOnlyComputer(account)
+              }
+              onSignedOut={props.onSignedOut}
+            />
           </SettingRow>
           <SettingRow
             description="What your other apps call it, on Octant Connect only."
@@ -243,7 +306,8 @@ function SignedIn(
         )}
         {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       </SettingsSection>
-      {!needsPerson ? null : (
+      {/* Why the list was not changed is said here too while no row stands yet. */}
+      {!needsPerson && status.notDone === undefined ? null : (
         <SettingsSection
           description="You accept each computer and device once, on a computer you already use."
           title="Accept"
@@ -269,6 +333,7 @@ function SignedIn(
             externalUrlHost={props.externalUrlHost}
             focusedSetting={focusedSetting}
             hub={props.hub}
+            onRead={setAccount}
             signedIn={signedIn}
             status={status}
             {...(props.now === undefined ? {} : { now: props.now })}
@@ -293,27 +358,6 @@ function SignedIn(
           </SettingsSection>
         </>
       )}
-      <OctantDialogPresence>
-        {!leaving ? null : (
-          <OctantConfirmDialog
-            confirmLabel="Sign out"
-            destructive
-            onCancel={() => setLeaving(false)}
-            onConfirm={() => {
-              setLeaving(false);
-              void connect.run({ kind: "sign-out" }).then((outcome) => {
-                const left = connectSignedOutWords(outcome);
-                props.onSignedOut(left === undefined ? undefined : `Signed out here. ${left}`);
-              });
-            }}
-            restoreFocus={leaveOpener}
-            title="Sign this computer out?"
-          >
-            It leaves your computers, and the ones added through Octant Connect leave this app. What
-            you paired with a code stays paired. If you sign in again, you accept it again.
-          </OctantConfirmDialog>
-        )}
-      </OctantDialogPresence>
     </>
   );
 }

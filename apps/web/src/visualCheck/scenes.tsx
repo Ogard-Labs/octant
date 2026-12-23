@@ -1116,7 +1116,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn('[data-setting-id^="connect-entry-00000003"]'),
   },
   { id: "octant-connect-question", render: () => <OctantConnectQuestionScene /> },
-  { id: "octant-connect-accept", render: () => <OctantConnectQuestionScene /> },
+  {
+    id: "octant-connect-accept",
+    render: () => <OctantConnectQuestionScene />,
+    // The notice comes with the host's first answer, and the scene presses a button on it.
+    settled: drawn(".toast__actions button"),
+  },
   {
     id: "settings-octant-connect-waiting",
     render: () => <OctantConnectScene state="waiting" />,

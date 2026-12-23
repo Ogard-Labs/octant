@@ -2,6 +2,7 @@ import {
   connectAddressName,
   connectCodeRefusalWords,
   connectCodeWords,
+  connectRefusalWords,
 } from "@octant/client-runtime/connect-words";
 import { isConnectHostCommand, type ConnectHostSignIn } from "@octant/contracts/octant-connect";
 import { connectAddressFromTyped } from "@octant/domain";
@@ -36,15 +37,16 @@ export function ConnectSignIn(props: {
   /** Why the browser did not sign the person in: it is about no field here. */
   const [browserProblem, setBrowserProblem] = useState<string>();
   const signIn = connect.status?.signIn;
+  /** The sign-in here had ended, and the new one was for someone else. Said until the next try. */
+  const anothers = connect.status?.notDone === "another-account";
   const waiting = signIn?.linking === true ? undefined : signIn;
   // Once it worked, these rows are gone for the ones of a signed-in computer.
   const stopBrowser = useBrowserAnswer(waiting, (over) =>
     setBrowserProblem(connectCodeRefusalWords("code-refused", over)),
   );
+  const told = anothers ? connectRefusalWords("another-account") : browserProblem;
   const browserError =
-    browserProblem === undefined ? null : (
-      <SettingsState kind="error">{browserProblem}</SettingsState>
-    );
+    told === undefined ? null : <SettingsState kind="error">{told}</SettingsState>;
 
   if (waiting?.returns === true) {
     return (
@@ -267,9 +269,10 @@ function ConnectCodeRow(props: {
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
   const enter = async () => {
-    const { refused } = await connect.run({ kind: "enter-code", code: code.trim() });
+    const { kind, refused } = await connect.run({ kind: "enter-code", code: code.trim() });
     // This row is gone if the request ended with the refusal; the step before says why.
-    props.onEnded(refused);
+    // Another account is no fault of a field there, and is said by itself.
+    props.onEnded(kind === "another-account" ? undefined : refused);
     setProblem(refused);
   };
   return (

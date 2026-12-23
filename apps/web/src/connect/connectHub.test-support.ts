@@ -41,12 +41,15 @@ export function connectStatus(change: Partial<ConnectHostStatus> = {}): ConnectH
   };
 }
 
+/** What a host calls every phone of that kind until it is accepted, whatever name it has. */
+export const PHONE_KIND = "iPhone or iPad";
+
 /** A phone that asks to be let in. Its code is on its own screen, so no host has it to tell. */
 export const phoneAsks = (askedAt: string): ConnectHostStatus["asking"][number] =>
   ({
     joinId: JOIN,
     entryId: PHONE,
-    name: "Ada's phone",
+    name: PHONE_KIND,
     platform: "ios",
     computer: false,
     askedAt,

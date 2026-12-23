@@ -24,7 +24,7 @@ export function useConnectAnswers({ run }: ConnectHost): ConnectAnswers {
       const { refused } = await run({ kind: "decline", joinId });
       if (refused === undefined) {
         say?.({
-          title: `${name} is signed out`,
+          title: `The new ${name} is signed out`,
           detail: "If you never signed it in, someone else did. Check who can open your mail.",
           tone: "warning",
         });

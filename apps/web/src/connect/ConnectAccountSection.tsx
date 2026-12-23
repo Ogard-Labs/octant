@@ -15,7 +15,6 @@ import {
   type ConnectHostCommand,
   type ConnectHostStatus,
   type ConnectLeftBehind,
-  type ConnectPasskey,
 } from "@octant/contracts/octant-connect";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatWhen } from "../host/hubEntranceAction";
@@ -63,11 +62,13 @@ export function ConnectAccountSection(props: {
   readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
   readonly status: ConnectHostStatus;
   readonly signedIn: NonNullable<ConnectHostStatus["signedIn"]>;
+  /** The account as it was last read, or nothing when it could not be. */
+  readonly onRead: (account: ConnectHostAccount | undefined) => void;
   readonly externalUrlHost: ExternalUrlHost | undefined;
   readonly focusedSetting?: string | undefined;
   readonly now?: () => number;
 }) {
-  const { connect, signedIn, status } = props;
+  const { connect, onRead, signedIn, status } = props;
   const readAccount = connect.readAccount;
   const windowless = signedIn.role === "computer";
   const inApp = useComputersInApp(
@@ -89,6 +90,7 @@ export function ConnectAccountSection(props: {
 
   const refresh = useCallback(async () => {
     const answer = await readAccount();
+    onRead(typeof answer === "string" ? undefined : answer);
     if (typeof answer === "string") {
       setUnread(answer);
       return undefined;
@@ -96,7 +98,7 @@ export function ConnectAccountSection(props: {
     setAccount(answer);
     setUnread(undefined);
     return answer;
-  }, [readAccount]);
+  }, [onRead, readAccount]);
   // Read again whenever something here changes it, and now and then for the others.
   const changed = JSON.stringify([
     signedIn.name,
@@ -151,7 +153,7 @@ export function ConnectAccountSection(props: {
     const signedOut = refused === undefined || kind === "still-accepted";
     setProblem(
       kind === "still-accepted"
-        ? `${name} is signed out of Octant Connect, but your other computers may still accept it. Sign it out on one of them too.`
+        ? `${name} is signed out of Octant Connect, but your other computers may still accept it. Take it off on one of them.`
         : refused,
     );
     if (signedOut) await refresh();
@@ -191,7 +193,7 @@ export function ConnectAccountSection(props: {
     const by = entries.find(({ entryId }) => entryId === acceptance.by);
     return by === undefined ? `Accepted ${day}.` : `Accepted on ${nameOf(by)}, ${day}.`;
   };
-  /** What stays when a computer goes: whom it let in, the newest first, and the passkeys that do not. */
+  /** Whom a computer let in stays when it goes, the newest first here, and so does a linked account. Its passkeys do not. */
   const leavesBehind = (entry: ConnectAccountEntry): string => {
     const letIn = entries
       .filter((each) => {
@@ -202,9 +204,10 @@ export function ConnectAccountSection(props: {
       .map(nameOf);
     // The window is told no keys, so a name two computers share says nothing.
     const alone = entries.filter(({ computer, name }) => computer && name === entry.name);
-    const added = passkeys?.filter(({ addedOn }) => addedOn === entry.name) ?? [];
+    const added =
+      passkeys?.filter(({ addedOn, notOnList }) => !notOnList && addedOn === entry.name) ?? [];
     const go = acceptances.has(entry.entryId) && alone.length === 1 ? added.length : 0;
-    return `${letInWords(letIn)}${passkeysGoWords(go)}`;
+    return `${letInWords(letIn)}${passkeysGoWords(go)}${linksStayWords(links)}`;
   };
   const acceptedAt = ({ entryId }: ConnectAccountEntry): number =>
     Date.parse(acceptances.get(entryId)?.at ?? "") || 0;
@@ -453,7 +456,7 @@ export function ConnectAccountSection(props: {
                 )}
                 <OctantButton
                   aria-haspopup="dialog"
-                  aria-label={`Remove the passkey added on ${passkey.addedOn}`}
+                  aria-label={`Remove the passkey added on ${passkeyFrom(passkey)}`}
                   disabled={connect.busy}
                   onClick={ask({
                     title: "Remove this passkey?",
@@ -557,11 +560,28 @@ const passkeysGoWords = (count: number): string =>
       ? " The passkey it added goes too."
       : " The passkeys it added go too.";
 
-function passkeyWords({ addedAt, addedOn, lastUsedAt }: ConnectPasskey, now: number): string {
-  const added = `Added on ${addedOn}, ${connectDay(addedAt, now)}.`;
-  return lastUsedAt === undefined
-    ? added
-    : `${added} Last used ${connectUsedAgo(lastUsedAt, now)}.`;
+/** A link does not say which computer made it, so the person looks whether it is theirs. */
+function linksStayWords(links: ConnectHostAccount["providerLinks"]): string {
+  const names = [...new Set(links.map(({ name }) => name))];
+  if (names.length === 0) return "";
+  return names.length === 1
+    ? ` ${names.join()} stays linked. Unlink it under Account if it is not yours.`
+    : ` ${LIST.format(names)} stay linked. Unlink them under Account if they are not yours.`;
+}
+
+type Passkey = NonNullable<ConnectHostAccount["passkeys"]>[number];
+
+/** Whoever added one off the list chose the name it was added under, so that is not shown. */
+const passkeyFrom = ({ addedOn, notOnList }: Passkey): string =>
+  notOnList ? "a computer that is not on your list" : addedOn;
+
+function passkeyWords(passkey: Passkey, now: number): string {
+  const { addedAt, lastUsedAt, notOnList } = passkey;
+  return [
+    `Added on ${passkeyFrom(passkey)}, ${connectDay(addedAt, now)}.`,
+    ...(notOnList ? ["Remove it if you do not know it."] : []),
+    ...(lastUsedAt === undefined ? [] : [`Last used ${connectUsedAgo(lastUsedAt, now)}.`]),
+  ].join(" ");
 }
 
 function entryState(input: {

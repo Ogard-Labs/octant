@@ -1,16 +1,23 @@
 import {
-  PLATFORM_NAMES,
   connectAskedAgo,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
 } from "@octant/client-runtime/connect-words";
 import type { ConnectHostAsking } from "@octant/contracts/octant-connect";
-import { useContext, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { WindowNoticeContext } from "../shell/windowNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { DialogPresenceContext, OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   OctantField,
   OctantFieldDescription,
@@ -24,6 +31,8 @@ import type { ConnectHost } from "./useConnectHost";
 
 /** What an unfinished code is told. It is said once the person presses Accept, not while they type. */
 const UNFINISHED = connectJoinCodeProblem("");
+/** The code from the mail passes six digits on its way to eight, and tries are few. */
+const SENDS_ITSELF_AFTER_MS = 500;
 
 /**
  * Accepting one new phone or computer by typing the code its own screen shows.
@@ -41,6 +50,8 @@ function ConnectAcceptDialog(props: {
 }) {
   const { connect, request } = props;
   const say = useContext(WindowNoticeContext);
+  /** It stays in the page while it fades, and by then the person has put it away. */
+  const leaving = !useContext(DialogPresenceContext).open;
   const { decline } = useConnectAnswers(connect);
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -76,20 +87,25 @@ function ConnectAcceptDialog(props: {
     }
     const { computer, name } = accepted ?? request;
     say?.({
-      title: `${name} is accepted`,
-      detail: `It can now use all your computers.${computer ? " Go back to it and choose Yes." : ""}`,
+      title: `The new ${name} is accepted`,
+      // A computer asks its own person first, and is in once they said yes there.
+      detail: computer
+        ? "Go back to it and choose Yes. Then it can use all your computers."
+        : "It can now use all your computers.",
       tone: "success",
     });
     props.onAnswered();
   };
-  const type = (value: string) => {
-    setTyped(value);
-    const next = connectJoinCodeFrom(value);
-    // Tries are few, so typing a refused code again does not send it again.
-    if (next !== undefined && next !== refusal?.entered && !answering) void accept(next);
-  };
+  const sendItself = useEffectEvent((typedCode: string) => void accept(typedCode));
+  // Typing a refused code again does not send it again.
+  const ready = leaving || answering || gone || refusal?.entered === code ? undefined : code;
+  useEffect(() => {
+    if (ready === undefined) return;
+    const timer = window.setTimeout(() => sendItself(ready), SENDS_ITSELF_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
   const press = () => {
-    if (answering) return;
+    if (leaving || answering) return;
     if (code === undefined) {
       setRefusal({ entered, wrong: false, words: UNFINISHED });
       field.current?.focus();
@@ -103,7 +119,7 @@ function ConnectAcceptDialog(props: {
     setAnswering(false);
   };
 
-  const title = `Accept ${request.name}?`;
+  const title = `Accept a new ${request.name}?`;
   const busy = answering || connect.busy;
   return (
     <OctantDialog
@@ -117,8 +133,8 @@ function ConnectAcceptDialog(props: {
       <OctantDialogHeader
         description={
           gone
-            ? "You already answered this."
-            : `${PLATFORM_NAMES[request.platform]}. Asked ${connectAskedAgo(request.askedAt, props.now)}.`
+            ? "It no longer asks here. If it still shows a code, close this and answer its new question."
+            : `It asked ${connectAskedAgo(request.askedAt, props.now)}.`
         }
         descriptionId={`${id}-asks`}
         title={title}
@@ -136,13 +152,12 @@ function ConnectAcceptDialog(props: {
             <OctantField>
               <OctantFieldLabel htmlFor={`${id}-code`}>Code on its screen</OctantFieldLabel>
               <OctantInput
-                {...(problem === undefined
-                  ? {}
-                  : { "aria-describedby": `${id}-error`, "aria-invalid": true })}
+                {...(problem === undefined ? {} : { "aria-invalid": true })}
+                aria-describedby={problem === undefined ? `${id}-where` : `${id}-error ${id}-where`}
                 autoComplete="off"
                 id={`${id}-code`}
                 inputMode="numeric"
-                onChange={(event) => type(event.target.value)}
+                onChange={(event) => setTyped(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
@@ -157,7 +172,7 @@ function ConnectAcceptDialog(props: {
                 <OctantFieldError id={`${id}-error`}>{problem}</OctantFieldError>
               )}
             </OctantField>
-            <OctantFieldDescription>
+            <OctantFieldDescription id={`${id}-where`}>
               Once accepted, it can use all your computers. Only the Octant app on that device shows
               this code. If it came in a mail, a message or a web page, choose Not mine.
             </OctantFieldDescription>

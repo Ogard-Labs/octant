@@ -8,7 +8,7 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HostFederationStackContext,
   type HostFederationStack,
@@ -18,6 +18,7 @@ import {
   CONNECT_ADDRESS,
   JOIN,
   PHONE,
+  PHONE_KIND,
   THIS_ENTRY,
   connectAdds,
   connectHub,
@@ -38,6 +39,7 @@ const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 beforeEach(() => localStorage.clear());
+afterEach(() => void vi.useRealTimers());
 
 function show(props: Partial<OctantConnectSettingsProps>, stack?: HostFederationStack) {
   const onSettingsChange = vi.fn();
@@ -316,6 +318,9 @@ describe("Settings › Octant Connect", () => {
       account: () => ({
         ...account,
         accepted: account.accepted.filter(({ entryId }) => entryId !== PHONE),
+        entries: account.entries.map((entry) =>
+          entry.entryId === PHONE ? { ...entry, name: PHONE_KIND } : entry,
+        ),
       }),
       answer: (command, status) =>
         command.kind === "accept"
@@ -323,17 +328,25 @@ describe("Settings › Octant Connect", () => {
           : { status: "ok", connect: { ...status, asking: [] } },
     });
     show({ hub });
-    const asks = await screen.findByRole("group", { name: "Accept Ada's phone? setting" });
+    const asks = await screen.findByRole("group", {
+      name: "Accept a new iPhone or iPad? setting",
+    });
     expect(
-      within(asks).getByText("Asked 2 minutes ago. Accept it only if you have it with you."),
+      within(asks).getByText("It asked 2 minutes ago; accept it only if you have it with you."),
     ).toBeVisible();
-    const listed = await screen.findByRole("group", { name: "Ada's phone setting" });
+    // What it is stands in the question, so the rest says only what accepting does.
+    expect(
+      within(asks).getByText(
+        "Accepted, it can use all your computers, the ones you add later too. Not mine signs it out.",
+      ),
+    ).toBeInTheDocument();
+    const listed = await screen.findByRole("group", { name: "iPhone or iPad setting" });
     expect(within(listed).getByText(/Not accepted yet/)).toBeVisible();
     // This computer cannot tell anyone the code: it is on the phone alone.
     expect(document.body.textContent).not.toMatch(/\d{3} \d{3}/);
     await userEvent.click(within(asks).getByRole("button", { name: "Enter its code…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Accept Ada's phone?" });
-    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "123456");
+    const dialog = await screen.findByRole("dialog", { name: "Accept a new iPhone or iPad?" });
+    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "123456{Enter}");
     expect(await within(dialog).findByText("That is not the code on its screen.")).toBeVisible();
     await userEvent.click(within(dialog).getByRole("button", { name: "Not now" }));
     await userEvent.click(within(asks).getByRole("button", { name: "Not mine" }));
@@ -407,6 +420,9 @@ describe("Settings › Octant Connect", () => {
     const { commands } = needsProof({ kind: "waiting" });
     await userEvent.click(await screen.findByRole("button", { name: "Start over…" }));
     const question = await screen.findByRole("dialog");
+    expect(question).toHaveTextContent(
+      "Do this only if none of your computers can accept this one. Every computer and device must be accepted again. Passkeys stay. Afterwards, remove any you do not know.",
+    );
     expect(commands).toEqual([]);
     await userEvent.click(within(question).getByRole("button", { name: "Start over" }));
     const proof = await screen.findByRole("dialog", {
@@ -418,7 +434,7 @@ describe("Settings › Octant Connect", () => {
     );
     const field = await within(proof).findByLabelText("Code from the server");
     expect(proof).toHaveTextContent(
-      "Ask whoever runs octant.example.com to run connect code ada@example.com. A mailed code is not enough while another of your computers is signed in.",
+      "Run connect code ada@example.com where octant.example.com runs, or ask whoever runs it, and type what it prints. A mailed code is not enough while another of your computers is signed in.",
     );
     const asked = [
       { kind: "start-over" },
@@ -467,6 +483,253 @@ describe("Settings › Octant Connect", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("starts a new list by a mailed code where no computer is left on the old one", async () => {
+    const { commands } = needsProof({ kind: "waiting", nobody: true });
+    const row = await screen.findByRole("group", { name: "No computer is on your list setting" });
+    expect(
+      within(row).getByText(
+        "Start a new list with this one. Your other computers and devices are then accepted again.",
+      ),
+    ).toBeVisible();
+    // Nobody is there to ask, so it does not send the person to a computer.
+    expect(screen.queryByText("Asking your computers…")).toBeNull();
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(within(row).getByRole("button", { name: "Start a new list…" }));
+    const question = await screen.findByRole("dialog");
+    expect(question).toHaveTextContent("Every computer and device must be accepted again.");
+    expect(question).not.toHaveTextContent("only if none of your computers can accept this one");
+    await userEvent.click(within(question).getByRole("button", { name: "Start over" }));
+    const proof = await screen.findByRole("dialog", {
+      description: "Sign in again to show that this is you.",
+    });
+    await userEvent.click(await within(proof).findByRole("button", { name: "Use a code" }));
+    const field = await within(proof).findByLabelText("Code");
+    expect(proof).toHaveTextContent(
+      "If ada@example.com may sign in to octant.example.com, an eight-digit code is on its way to that address.",
+    );
+    expect(proof).not.toHaveTextContent("A mailed code is not enough");
+    await userEvent.type(field, "1234 5678{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commands.map(({ kind }) => kind)).toEqual([
+      "start-over",
+      "ask-email-code",
+      "enter-code",
+    ]);
+    expect(commands.at(-1)).toEqual({ kind: "enter-code", code: "1234 5678" });
+  });
+
+  it.each([
+    [
+      "while it waits",
+      { kind: "waiting", ownList: true },
+      "Waiting to be accepted",
+      ["Put my list back", "Start over…"],
+      "Asking your computers…",
+    ],
+    [
+      "though nobody is left on the other one",
+      { kind: "waiting", nobody: true, ownList: true },
+      "No computer is on your list",
+      ["Put my list back", "Start a new list…"],
+      "This computer still has your earlier list. After starting a new one, your other computers and devices are accepted again.",
+    ],
+    [
+      "once its person said no",
+      { kind: "replaced", at: minutesAgo(65) as never, kept: true },
+      "Your list of computers was started over",
+      ["Put my list back", "Use the other list"],
+      "Nothing changed on this computer. Someone else can sign in as you.",
+    ],
+  ] as const)(
+    "puts a computer's own list back by the server's code and no mailed one, %s",
+    async (_when, standing, label, buttons, words) => {
+      const { commands } = needsProof(standing);
+      const row = await screen.findByRole("group", { name: `${label} setting` });
+      expect(
+        within(row)
+          .getAllByRole("button")
+          .map(({ textContent }) => textContent),
+      ).toEqual(buttons);
+      expect(row).toHaveTextContent(words);
+      await userEvent.click(within(row).getByRole("button", { name: "Put my list back" }));
+      const proof = await screen.findByRole("dialog", {
+        name: "Put your list back?",
+        description:
+          "Sign in again to show that this is you. Passkeys and linked accounts added since your list was replaced are removed.",
+      });
+      await userEvent.click(within(proof).getByRole("button", { name: "Code from the server" }));
+      const field = await within(proof).findByLabelText("Code from the server");
+      expect(proof).toHaveTextContent(
+        "and type what it prints. A mailed code is not enough to put a list back.",
+      );
+      const asked = ["put-list-back", "ask-email-code"];
+      await userEvent.type(field, "1234 5678{Enter}");
+      expect(within(proof).getByRole("alert")).toHaveTextContent(
+        /^A mailed code is not enough to put a list back\.$/,
+      );
+      // Nothing is said of other computers, since none may be signed in.
+      expect(proof).not.toHaveTextContent("is signed in");
+      expect(commands.map(({ kind }) => kind)).toEqual(asked);
+      await userEvent.clear(field);
+      await userEvent.type(field, "ABCD-EFGH-JKMN-PQRS{Enter}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(commands.map(({ kind }) => kind)).toEqual([...asked, "enter-code"]);
+    },
+  );
+
+  it("offers only the other list once this computer's own cannot be put back", async () => {
+    const { commands } = needsProof({
+      kind: "replaced",
+      at: minutesAgo(65) as never,
+      kept: true,
+      ownEnded: true,
+    });
+    const row = await screen.findByRole("group", {
+      name: "Your list of computers was started over setting",
+    });
+    expect(
+      within(row).getByText(
+        "This computer was signed out of your own list, so it cannot be put back. Use the other list, or sign out here.",
+      ),
+    ).toBeVisible();
+    const [use, ...more] = within(row).getAllByRole("button");
+    expect(more).toEqual([]);
+    expect(use).toHaveTextContent("Use the other list");
+    await userEvent.click(use!);
+    expect(commands).toEqual([{ kind: "answer-replaced", mine: true }]);
+  });
+
+  it("says what to do when no computer has answered for a while", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    needsProof({ kind: "waiting" });
+    expect(await screen.findByText("Asking your computers…")).toBeVisible();
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(
+      screen.getByText(
+        "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes.",
+      ),
+    ).toBeVisible();
+  });
+
+  /** Goes on to where the browser has the passkey that shows who this is. */
+  async function proveInBrowser(started: ReturnType<typeof needsProof>) {
+    await userEvent.click(await screen.findByRole("button", { name: "Put my list back" }));
+    const proof = await screen.findByRole("dialog", { name: "Put your list back?" });
+    await userEvent.click(await within(proof).findByRole("button", { name: "Use a passkey" }));
+    await within(proof).findByText(/^Finish in your browser\./);
+    const shown: string[] = [];
+    // What was added and gone again within one moment is in the records alone.
+    const watch = new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        addedNodes.forEach((node) => shown.push(node.textContent ?? ""));
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    return {
+      proof,
+      /** Whatever the page has shown since, for a moment too. */
+      shown,
+      browserIsDone: async (next: Partial<ConnectHostStatus>) => {
+        started.change(connectStatus({ signedIn: signedInAs(), ...next }));
+        await act(async () => void (await connectHostOf(started.hub).refresh()));
+      },
+    };
+  }
+  const PUT_BY_OTHERS = { kind: "replaced", at: minutesAgo(65) as never, kept: true } as const;
+
+  it("shows no failure where the browser signed the person in, however soon it looks", async () => {
+    const started = needsProof(PUT_BY_OTHERS, { passkeys: true });
+    const { browserIsDone, shown } = await proveInBrowser(started);
+    // Signed in, and the host has not put the list back yet.
+    await browserIsDone({
+      signedIn: signedInAs({ entryId: WORKSHOP as never }),
+      standing: PUT_BY_OTHERS,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(shown.join("\n")).not.toContain("That did not work");
+  });
+
+  it("says that the list was not changed, and why, once the person signed in for it", async () => {
+    const started = needsProof(PUT_BY_OTHERS, { passkeys: true });
+    const { browserIsDone } = await proveInBrowser(started);
+    await browserIsDone({
+      signedIn: signedInAs({ entryId: WORKSHOP as never }),
+      standing: { kind: "unknown" },
+      notDone: "list-ended",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      screen.getByText(
+        "You are signed in, but your list was not changed. This computer was signed out of that list, so it cannot be put back.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says that another account changed nothing, in the dialog that still stands", async () => {
+    const started = needsProof(PUT_BY_OTHERS, { passkeys: true });
+    const { browserIsDone, proof } = await proveInBrowser(started);
+    await browserIsDone({ standing: PUT_BY_OTHERS, notDone: "another-account" });
+    const words =
+      "That is another account than the one this computer uses, so nothing was changed. To change account, sign out here first.";
+    expect(within(proof).getByRole("alert")).toHaveTextContent(words);
+    expect(within(proof).getByRole("button", { name: "Use a passkey" })).toBeVisible();
+    await userEvent.click(within(proof).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The person did not sign in here, so the row says nothing of that either.
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("leaves the dialog for the row when a typed code signed in and the list stayed", async () => {
+    const status = connectStatus({ signedIn: signedInAs(), standing: PUT_BY_OTHERS });
+    const { hub } = connectHub({
+      status,
+      answer: (command) =>
+        command.kind === "put-list-back"
+          ? { status: "refused", kind: "needs-proof", connect: status }
+          : command.kind === "ask-email-code"
+            ? {
+                status: "ok",
+                connect: {
+                  ...status,
+                  signIn: waiting({ kind: "email", email: command.email, delivery: "not-set-up" }),
+                },
+              }
+            : {
+                status: "refused",
+                kind: "unavailable",
+                connect: {
+                  ...status,
+                  signedIn: signedInAs({ entryId: WORKSHOP as never }),
+                  notDone: "unavailable",
+                },
+              },
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Put my list back" }));
+    const proof = await screen.findByRole("dialog", { name: "Put your list back?" });
+    await userEvent.click(within(proof).getByRole("button", { name: "Code from the server" }));
+    await userEvent.type(
+      await within(proof).findByLabelText("Code from the server"),
+      "ABCD-EFGH-JKMN-PQRS{Enter}",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      screen.getByText(
+        "You are signed in, but your list was not changed. Octant Connect cannot do that right now. Try again later.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("asks about an earlier list that was put back, and says no time", async () => {
+    needsProof({ kind: "replaced", kept: false });
+    const row = await screen.findByRole("group", {
+      name: "An earlier list of your computers was put back setting",
+    });
+    expect(within(row).getByText("Another computer did it. Was it you?")).toBeVisible();
+    await userEvent.click(within(row).getByRole("button", { name: "No" }));
+    expect(await within(row).findByRole("button", { name: "Put my list back" })).toBeVisible();
+  });
+
   it("takes the other list when the person says it is theirs after all", async () => {
     const { commands } = needsProof({ kind: "replaced", at: minutesAgo(65) as never, kept: true });
     await userEvent.click(await screen.findByRole("button", { name: "Use the other list" }));
@@ -483,6 +746,12 @@ describe("Settings › Octant Connect", () => {
     });
     show({ hub });
     expect(await screen.findByText("The code kept changing")).toBeVisible();
+    expect(
+      screen.getByText("Octant stopped showing codes, because they kept changing."),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/ask whoever runs your Octant Connect to look at that server\.$/),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Asking your computers…")).toBeVisible();
     expect(commands).toEqual([{ kind: "ask-again" }]);
@@ -597,7 +866,7 @@ describe("Settings › Octant Connect", () => {
     );
     expect(
       await screen.findByText(
-        "Ada's phone is signed out of Octant Connect, but your other computers may still accept it. Sign it out on one of them too.",
+        "Ada's phone is signed out of Octant Connect, but your other computers may still accept it. Take it off on one of them.",
       ),
     ).toBeVisible();
   });
@@ -612,6 +881,7 @@ describe("Settings › Octant Connect", () => {
       addedAt: minutesAgo(5),
     };
     let entries: ReadonlyArray<object> = [account.entries[0]!, phone!, workshop];
+    const link = { linkId: PASSKEY, name: "Google", linkedAt: minutesAgo(5) };
     let accepted: ReadonlyArray<object> = [
       { entryId: THIS_ENTRY, at: minutesAgo(5), by: THIS_ENTRY },
       { entryId: WORKSHOP, at: minutesAgo(4) },
@@ -619,7 +889,13 @@ describe("Settings › Octant Connect", () => {
     ];
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
-      account: () => ({ ...account, accepted, entries, passkeys: [passkey] }),
+      account: () => ({
+        ...account,
+        accepted,
+        entries,
+        passkeys: [passkey],
+        providerLinks: [link],
+      }),
     });
     show({ hub });
     const row = async (name: string) =>
@@ -636,7 +912,7 @@ describe("Settings › Octant Connect", () => {
     };
     const dialog = await question();
     expect(dialog).toHaveTextContent(
-      "It accepted Ada's phone, which stays accepted. Sign it out too if it is not yours. The passkey it added goes too.",
+      "It accepted Ada's phone, which stays accepted. Sign it out too if it is not yours. The passkey it added goes too. Google stays linked. Unlink it under Account if it is not yours.",
     );
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     // Many are counted rather than listed, the newest named.
@@ -659,6 +935,46 @@ describe("Settings › Octant Connect", () => {
     expect(await question()).toHaveTextContent(
       "It accepted D, C, and 2 others, which stay accepted. Sign them out too if they are not yours.",
     );
+  });
+
+  it("says that a passkey came from a computer off the list, and not what that one was called", async () => {
+    const passkey = {
+      passkeyId: PASSKEY,
+      addedOn: "Anything it says",
+      addedBy: "ef".repeat(32),
+      addedAt: minutesAgo(5),
+      lastUsedAt: minutesAgo(3 * 24 * 60),
+      notOnList: true,
+    };
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({ ...account, passkeys: [passkey] }),
+    });
+    show({ hub });
+    const row = await screen.findByRole("group", { name: "Passkey setting" });
+    expect(
+      within(row).getByText(
+        /^Added on a computer that is not on your list, .*22.*\. Remove it if you do not know it\. Last used 3 days ago\.$/,
+      ),
+    ).toBeVisible();
+    expect(within(row).queryByText(/Anything it says/)).toBeNull();
+    // The one on the list with that same name did not add it, so it does not go with that one.
+    await userEvent.click(screen.getByRole("button", { name: "Sign out Anything it says" }));
+    const question = await screen.findByRole("dialog");
+    expect(question).not.toHaveTextContent("passkey");
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(
+      within(row).getByRole("button", {
+        name: "Remove the passkey added on a computer that is not on your list",
+      }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Remove this passkey?" })).getByRole(
+        "button",
+        { name: "Remove" },
+      ),
+    );
+    await waitFor(() => expect(commands).toEqual([{ kind: "remove-passkey", passkeyId: PASSKEY }]));
   });
 
   it("offers a passkey only where there can be one, and lists and removes the ones there are", async () => {
@@ -817,6 +1133,40 @@ describe("Settings › Octant Connect", () => {
     expect(screen.getByRole("textbox", { name: "Address" })).toBeVisible();
   });
 
+  const ONLY =
+    "This is the only computer on your list. If you sign in again, it starts a new list, and you accept your other devices again.";
+  const AGAIN =
+    "What you paired with a code stays paired. If you sign in again, you accept it again.";
+  const alone = {
+    ...account,
+    accepted: account.accepted.filter(({ entryId }) => entryId !== STUDIO),
+  };
+  it.each([
+    ["its phone alone beside it", alone, ONLY],
+    ["another computer on the list", account, AGAIN],
+    [
+      "another computer that signed out and is still accepted",
+      {
+        ...alone,
+        leftBehind: [{ member: "ef".repeat(32), computer: true, acceptedAt: minutesAgo(5) }],
+      },
+      AGAIN,
+    ],
+    ["an account that cannot be read", { status: "refused", kind: "unreachable" }, AGAIN],
+  ])("says before signing out how it comes back, with %s", async (_with, read, words) => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => read,
+    });
+    show({ hub });
+    await screen.findByText(/^(iPhone or iPad · |Octant Connect did not answer)/);
+    await userEvent.click(screen.getByRole("button", { name: "Sign out…" }));
+    const question = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+    expect(question).toHaveTextContent(words);
+    expect(question.textContent?.match(/If you sign in again/g)).toHaveLength(1);
+    expect(commands).toEqual([]);
+  });
+
   it("offers its share service without turning public links on or replacing one unasked", async () => {
     const { hub } = connectHub({
       status: connectStatus({
@@ -861,6 +1211,74 @@ describe("Settings › Octant Connect", () => {
     );
     expect(screen.getByText(/has ended/)).toBeVisible();
   });
+
+  it.each(["passkey", "code"])(
+    "says that a %s for another account changed nothing, and signs out for it",
+    async (way) => {
+      const status = connectStatus({ signedIn: signedInAs({ contact: "ended" }) });
+      const refused = { ...status, notDone: "another-account" } as const;
+      const { change, commands, hub } = connectHub({
+        status,
+        passkeys: true,
+        answer: (command) => {
+          switch (command.kind) {
+            case "ask-passkey":
+              return { status: "ok", connect: { ...status, signIn: inBrowser("passkey") } };
+            case "ask-email-code":
+              return {
+                status: "ok",
+                connect: {
+                  ...status,
+                  signIn: waiting({ kind: "email", email: command.email, delivery: "mail" }),
+                },
+              };
+            case "enter-code":
+              return { status: "refused", kind: "another-account", connect: refused };
+            default:
+              return { status: "refused", kind: "still-accepted", connect: connectStatus() };
+          }
+        },
+      });
+      show({ hub, externalUrlHost: { openBrowserExternal: async () => {} } });
+      await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+      if (way === "passkey") {
+        await userEvent.click(await screen.findByRole("button", { name: "Use a passkey" }));
+        await screen.findByText("Finish in your browser");
+        change(refused);
+        await act(async () => void (await connectHostOf(hub).refresh()));
+        expect(screen.queryByText("That did not work. Start again.")).toBeNull();
+      } else {
+        await userEvent.type(
+          await screen.findByLabelText("Email address"),
+          "eve@example.com{Enter}",
+        );
+        await userEvent.type(
+          await screen.findByLabelText("Type the code from the mail"),
+          "1234 5678{Enter}",
+        );
+      }
+      // Said once, and where the way to sign in was chosen.
+      expect(
+        await screen.findByText(
+          "That is another account than the one this computer uses, so nothing was changed. To change account, sign out here first.",
+        ),
+      ).toBeVisible();
+      expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid");
+      const uses = screen.getByRole("group", { name: "ada@example.com setting" });
+      await userEvent.click(within(uses).getByRole("button", { name: "Sign out…" }));
+      const question = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+      expect(commands).toHaveLength(way === "passkey" ? 1 : 2);
+      await userEvent.click(within(question).getByRole("button", { name: "Sign out" }));
+      expect(
+        await screen.findByText(
+          "Signed out here. Your other computers may still accept this one. Take it off on one of them.",
+        ),
+      ).toBeVisible();
+      expect(commands.at(-1)).toEqual({ kind: "sign-out" });
+      expect(screen.getByRole("textbox", { name: "Address" })).toHaveValue("");
+      expect(screen.queryByText("ada@example.com")).toBeNull();
+    },
+  );
 
   it("reads no list on a computer signed in from its command line", async () => {
     const { hub, operations } = connectHub({

@@ -928,6 +928,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   // search lands on the address above them, or on Sync my profile.
   "connect-email",
   "connect-code",
+  "connect-account",
   "connect-suggested-name",
   "connect-profile-choice",
   "remote-setup-connect",

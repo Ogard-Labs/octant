@@ -1,4 +1,5 @@
 import { connectAskedAgo } from "@octant/client-runtime/connect-words";
+import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { useContext, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { HostFederationStack } from "../host/useHostFederationLifecycle";
@@ -30,6 +31,8 @@ export default function ConnectInWindow(props: {
   readonly hub: HubAdministrationBridge;
   readonly stack: HostFederationStack | undefined;
   readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
+  /** Opens Settings › Octant Connect where this computer waits to be accepted. */
+  readonly onOpenSettings: () => void;
 }) {
   const { addComputerThroughConnect, hub, stack } = props;
   const store = connectHostOf(hub);
@@ -38,6 +41,12 @@ export default function ConnectInWindow(props: {
   const { status } = connect;
   // Kept here, so a question put away stays away once the page has been open.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(new Set());
+  const [listPutAway, setListPutAway] = useState<string>();
+  // It may happen again once this computer is on a list, and then it is asked anew.
+  const replaced = status?.standing.kind === "replaced";
+  useEffect(() => {
+    if (!replaced) setListPutAway(undefined);
+  }, [replaced]);
 
   // Whatever may have changed which computers are the person's reads them at once.
   const changed =
@@ -66,7 +75,10 @@ export default function ConnectInWindow(props: {
   return connect.pageOpen ? null : (
     <ConnectQuestions
       connect={connect}
+      listPutAway={listPutAway}
+      onOpenSettings={props.onOpenSettings}
       onPutAway={(key) => setPutAway((all) => new Set(all).add(key))}
+      onPutListAway={setListPutAway}
       putAway={putAway}
     />
   );
@@ -77,6 +89,10 @@ function ConnectQuestions(props: {
   readonly connect: ConnectHost;
   readonly putAway: ReadonlySet<string>;
   readonly onPutAway: (key: string) => void;
+  /** The question about another list that was put away, for as long as that one stands. */
+  readonly listPutAway: string | undefined;
+  readonly onPutListAway: (key: string) => void;
+  readonly onOpenSettings: () => void;
 }) {
   const { connect, putAway } = props;
   const say = useContext(WindowNoticeContext);
@@ -94,14 +110,21 @@ function ConnectQuestions(props: {
       if (refused !== undefined) say?.({ title: failed, detail: refused, tone: "danger" });
     });
   };
-  const answerReplaced = (mine: boolean) =>
-    answer("Couldn't do that", async () => {
-      const { refused } = await connect.run({ kind: "answer-replaced", mine });
-      if (refused === undefined) say?.(mine ? OTHER_LIST_IS_MINE : OTHER_LIST_IS_NOT);
-      return refused;
-    });
   const { asking, standing } = status;
   const now = Date.now();
+  const startedOver = standing.kind === "replaced" && standing.at !== undefined;
+  const answerReplaced = (mine: boolean) =>
+    answer("Couldn't do that", async () => {
+      const { refused, status: after } = await connect.run({ kind: "answer-replaced", mine });
+      if (refused !== undefined) return refused;
+      const left = mine ? otherListIsMine(after?.standing, startedOver) : OTHER_LIST_IS_NOT;
+      if (left === undefined) return undefined;
+      const action = { label: "Open Octant Connect", onSelect: props.onOpenSettings };
+      say?.(mine ? { ...left, action } : left);
+      return undefined;
+    });
+  /** One with no time is about an earlier list, and there is one such question at a time. */
+  const replacedKey = (standing.kind === "replaced" ? standing.at : undefined) ?? "earlier-list";
   return (
     <>
       {asking.map((request) =>
@@ -116,14 +139,16 @@ function ConnectQuestions(props: {
               {
                 label: "Not mine",
                 inPlace: true,
-                onSelect: answer(`${request.name} is still signed in`, () => decline(request)),
+                onSelect: answer(`The new ${request.name} is still signed in`, () =>
+                  decline(request),
+                ),
               },
             ]}
             detail={`It asked ${connectAskedAgo(request.askedAt, now)}. Accept it only if you have it with you.`}
             key={request.joinId}
             lasting
             onDismiss={hide(request.joinId)}
-            title={`Accept ${request.name}?`}
+            title={`Accept a new ${request.name}?`}
           />
         ),
       )}
@@ -151,16 +176,19 @@ function ConnectQuestions(props: {
           onDismiss={hide(standing.code)}
         />
       )}
-      {standing.kind !== "replaced" || standing.kept || putAway.has(standing.at) ? null : (
+      {standing.kind !== "replaced" ||
+      standing.kept ||
+      standing.ownEnded === true ||
+      props.listPutAway === replacedKey ? null : (
         <OctantToast
           {...connectReplacedWords(standing.at, now)}
           action={[
             { label: "Yes, it was me", inPlace: true, onSelect: answerReplaced(true) },
             { label: "No", inPlace: true, onSelect: answerReplaced(false) },
           ]}
-          key={standing.at}
+          key={replacedKey}
           lasting
-          onDismiss={hide(standing.at)}
+          onDismiss={() => props.onPutListAway(replacedKey)}
           tone="warning"
         />
       )}
@@ -169,10 +197,40 @@ function ConnectQuestions(props: {
   );
 }
 
-const OTHER_LIST_IS_MINE: WindowNotice = {
-  title: "Waiting to be accepted",
-  detail: "Type this computer's code on the computer that started over.",
-};
+/**
+ * What is left once the person said that the other list is theirs, or nothing
+ * when this computer is on it already. It says where the code is and not the
+ * code, since a notice stays as it was while a code comes and changes.
+ */
+function otherListIsMine(
+  standing: ConnectHostStatus["standing"] | undefined,
+  startedOver: boolean,
+): WindowNotice | undefined {
+  if (standing?.kind === "stopped") {
+    return {
+      title: "The code kept changing",
+      detail: "Octant stopped showing codes. Try again in Settings › Octant Connect.",
+    };
+  }
+  if (standing?.kind !== "waiting") return undefined;
+  if (standing.nobody === true) {
+    return {
+      title: "No computer is on your list",
+      detail:
+        standing.ownList === true
+          ? "This computer still has your earlier list. Put it back, or start a new one, in Settings › Octant Connect."
+          : "Start a new list with this one in Settings › Octant Connect.",
+    };
+  }
+  const code =
+    standing.code === undefined
+      ? "This computer's code will be in Settings › Octant Connect once another of your computers answers."
+      : "This computer's code is in Settings › Octant Connect.";
+  const where = startedOver
+    ? "Type it on the computer that started over."
+    : "Type it on the computer that put the list back.";
+  return { title: "Waiting to be accepted", detail: `${code} ${where}` };
+}
 const OTHER_LIST_IS_NOT: WindowNotice = {
   title: "Nothing changed on this computer",
   detail:

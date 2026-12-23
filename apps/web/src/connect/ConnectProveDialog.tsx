@@ -2,6 +2,7 @@ import {
   connectAddressName,
   connectCodeRefusalWords,
   connectCodeWords,
+  connectRefusalWords,
 } from "@octant/client-runtime/connect-words";
 import type {
   ConnectAfterSignIn,
@@ -33,7 +34,16 @@ const TITLES: Readonly<Record<ConnectAfterSignIn, string>> = {
   "put-list-back": "Put your list back?",
 };
 
-const MAILED = "A mailed code is not enough while another of your computers is signed in.";
+const WHY: Readonly<Record<ConnectAfterSignIn, string>> = {
+  "start-over": "Sign in again to show that this is you.",
+  "put-list-back":
+    "Sign in again to show that this is you. Passkeys and linked accounts added since your list was replaced are removed.",
+};
+
+const MAILED: Readonly<Record<ConnectAfterSignIn, string>> = {
+  "start-over": "A mailed code is not enough while another of your computers is signed in.",
+  "put-list-back": "A mailed code is not enough to put a list back.",
+};
 
 /**
  * Signing in again in a way the person's mail account alone does not give, so
@@ -75,14 +85,22 @@ export function ConnectProveDialog(props: {
   }, [address, look]);
 
   // Another sign-in may wait on this computer, asked from its command line.
-  const { signIn } = props.status;
+  const { notDone, signIn, standing } = props.status;
+  /** With no computer on the list, any new sign-in may begin one. Putting one back takes more. */
+  const mailDoes = then === "start-over" && standing.kind === "waiting" && standing.nobody === true;
   const waiting =
     signIn !== undefined && signIn.requestId === asked?.signIn.requestId ? signIn : undefined;
-  const stop = useBrowserAnswer(waiting, (over) =>
-    setProblem(connectCodeRefusalWords("code-refused", over)),
-  );
   const browserDone =
     asked?.signIn.returns === true && String(signedIn.entryId) !== String(asked.replaces);
+  const stop = useBrowserAnswer(waiting, (over) => {
+    // Signed in, this closes, and the row says it if the list was not changed.
+    if (browserDone) return;
+    setProblem(
+      notDone === undefined
+        ? connectCodeRefusalWords("code-refused", over)
+        : connectRefusalWords(notDone),
+    );
+  });
   useEffect(() => {
     if (browserDone) onClose();
   }, [browserDone, onClose]);
@@ -96,9 +114,11 @@ export function ConnectProveDialog(props: {
   };
   const enter = async () => {
     // It would sign in and then prove nothing, so it is not spent on this.
-    if (readConnectTypedCode(code).kind === "digits") return setProblem(MAILED);
-    const { refused } = await connect.run({ kind: "enter-code", code: code.trim() });
-    if (refused === undefined) onClose();
+    if (!mailDoes && readConnectTypedCode(code).kind === "digits") return setProblem(MAILED[then]);
+    const { refused, status } = await connect.run({ kind: "enter-code", code: code.trim() });
+    const entryId = status?.signedIn?.entryId ?? signedIn.entryId;
+    // Refused after it signed in, it is the list that was not changed, and the row says so.
+    if (refused === undefined || entryId !== signedIn.entryId) onClose();
     else setProblem(refused);
   };
   const close = () => {
@@ -112,7 +132,7 @@ export function ConnectProveDialog(props: {
   const title = TITLES[then];
   const typing = waiting?.via.kind === "email";
   const empty = code.trim() === "";
-  const reason = "Type the code from the server.";
+  const reason = mailDoes ? "Type the code." : "Type the code from the server.";
   const error =
     problem === undefined ? null : (
       <OctantFieldError id={`${id}-error`}>{problem}</OctantFieldError>
@@ -127,7 +147,7 @@ export function ConnectProveDialog(props: {
       restoreFocus={props.restoreFocus}
     >
       <OctantDialogHeader
-        description="Sign in again to show that this is you."
+        description={WHY[then]}
         descriptionId={`${id}-why`}
         title={title}
         titleId={`${id}-title`}
@@ -135,7 +155,9 @@ export function ConnectProveDialog(props: {
       {typing ? (
         <OctantFieldGroup>
           <OctantField>
-            <OctantFieldLabel htmlFor={`${id}-code`}>Code from the server</OctantFieldLabel>
+            <OctantFieldLabel htmlFor={`${id}-code`}>
+              {mailDoes ? "Code" : "Code from the server"}
+            </OctantFieldLabel>
             <OctantInput
               {...(problem === undefined
                 ? {}
@@ -159,8 +181,14 @@ export function ConnectProveDialog(props: {
             {error}
           </OctantField>
           <OctantFieldDescription>
-            Ask whoever runs {connectAddressName(address)} to run <code>connect code {email}</code>.{" "}
-            {MAILED}
+            {mailDoes ? (
+              connectCodeWords(waiting)
+            ) : (
+              <>
+                Run <code>connect code {email}</code> where {connectAddressName(address)} runs, or
+                ask whoever runs it, and type what it prints. {MAILED[then]}
+              </>
+            )}
           </OctantFieldDescription>
         </OctantFieldGroup>
       ) : waiting === undefined ? (
@@ -200,7 +228,7 @@ export function ConnectProveDialog(props: {
               type="button"
               variant={passkeys ? "outline" : "default"}
             >
-              Code from the server
+              {mailDoes ? "Use a code" : "Code from the server"}
             </OctantButton>
             {!passkeys ? null : (
               <OctantButton

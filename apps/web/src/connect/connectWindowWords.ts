@@ -39,11 +39,20 @@ export const connectConfirmWords = (code: string) => ({
   detail: `Say yes only if you typed the code ${code} on one of your other computers.`,
 });
 
-/** Asked on a computer that kept its own list when another one took its place. */
-export const connectReplacedWords = (at: string, now: number) => ({
-  title: "Your list of computers was started over",
-  detail: `Another computer did it ${connectMoment(at, now)}. Was it you?`,
-});
+/**
+ * Asked on a computer that kept its own list when another one took its place.
+ * Without a time the other is no newer than its own, so nobody started over.
+ */
+export const connectReplacedWords = (at: string | undefined, now: number) =>
+  at === undefined
+    ? {
+        title: "An earlier list of your computers was put back",
+        detail: "Another computer did it. Was it you?",
+      }
+    : {
+        title: "Your list of computers was started over",
+        detail: `Another computer did it ${connectMoment(at, now)}. Was it you?`,
+      };
 
 /** What is left to do elsewhere once this computer signed itself out, or nothing. */
 export function connectSignedOutWords({ kind, refused }: ConnectOutcome): string | undefined {

@@ -46,7 +46,8 @@ const ANSWERS: Readonly<Record<string, () => unknown>> = {
       {
         joinId: "77777777-7777-4777-8777-777777777777",
         entryId: entryId(5),
-        name: "Ada's tablet",
+        // Until it is accepted, the host says what it is and not the name it has.
+        name: "iPhone or iPad",
         platform: "ios",
         computer: false,
         askedAt: ago(2 * 60_000),
@@ -119,7 +120,7 @@ const ANSWERS: Readonly<Record<string, () => unknown>> = {
         },
       }),
       entry(3, { name: "Ada's phone", platform: "ios" }),
-      entry(5, { name: "Ada's tablet", platform: "ios" }),
+      entry(5, { name: "iPhone or iPad", platform: "ios" }),
     ],
   }),
 };
@@ -154,6 +155,7 @@ const ENDED: typeof ANSWERS = {
   }),
   "connect-look": () => ({
     status: "ok",
+    passkeys: true,
     about: {
       service: "octant-connect",
       wireVersion: CONNECT_WIRE_VERSION,
@@ -173,7 +175,12 @@ export function OctantConnectQuestionScene(props: { readonly state?: keyof typeo
   }));
   return (
     <div className="toast-stack">
-      <ConnectInWindow addComputerThroughConnect={undefined} hub={hub} stack={undefined} />
+      <ConnectInWindow
+        addComputerThroughConnect={undefined}
+        hub={hub}
+        onOpenSettings={noop}
+        stack={undefined}
+      />
     </div>
   );
 }
