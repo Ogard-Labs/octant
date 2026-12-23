@@ -4016,7 +4016,7 @@ checks checkout recovery and current pull request facts. Projects sharing a
 root can share one Git observation within a read. If no repository connects,
 the pull request snapshot needs no host-wide thread scan.
 
-On the warmed 6,000-thread fixture the combined list fell from 71 to 53
+On the warmed 6,000-thread fixture the combined list fell from 71 to 54
 statements for the same 1,557,309 bytes and 4,200 threads. Work navigation and
 bootstrap use 16 statements each for 1,400 threads. Code navigation uses 29
 and bootstrap 40. Runtime work and linked issues use indexed lookups for the
