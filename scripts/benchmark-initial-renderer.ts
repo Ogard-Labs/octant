@@ -32,11 +32,15 @@ export interface BudgetOverrun {
  * root; each loads with the views that use it. The Canvas contract holds every
  * block and definition schema, so a start-up path that reached it would make
  * every new Canvas field cost first-load bytes (maintainer decision,
- * 2026-12-20). Start-up code reaches it by type only, or through a module that
- * loads lazily. Rolldown keeps a module whole, so one start-up use of any of
- * its schemas brings every schema a lazy view uses from it.
+ * 2026-12-20). Browser grants and thread receipts use only the routine id,
+ * name limit and schedule in `automationSchedule.ts`. Rolldown keeps a module
+ * whole, so one start-up use of a schema from a full contract brings every
+ * schema a lazy view uses from it.
  */
-export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = ["packages/contracts/src/canvas.ts"];
+export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = [
+  "packages/contracts/src/canvas.ts",
+  "packages/contracts/src/automation.ts",
+];
 
 /** The kept-off modules among the ids of modules that render code in the first load. */
 export function keptOffModulesInFirstLoad(
