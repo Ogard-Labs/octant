@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -6,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readlinkSync,
+  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -323,6 +326,111 @@ describe("headless CLI commands", () => {
     expect(code2).toBe(0);
     expect(pairSpy).not.toHaveBeenCalled();
     expect(JSON.parse(out2.read()).listenerOpened).toBe(false);
+  });
+
+  // On macOS the installed-copy path runs without probing the machine's
+  // systemd manager. Both lifecycle commands are disposable test scripts.
+  it.runIf(process.platform === "darwin")(
+    "writes one JSON result when the current CLI prints service reports",
+    { timeout: 40000 },
+    async () => {
+      const root = makeTempDir();
+      const installRoot = join(root, "install");
+      const bin = join(installRoot, "current", "bin");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(
+        join(bin, "octant"),
+        [
+          "#!/bin/sh",
+          'echo "$*" >> "$OCTANT_INSTALL_ROOT/calls"',
+          'echo "Octant server service: ready"',
+        ].join("\n"),
+        { mode: 0o700 },
+      );
+      const { stdout } = await promisify(execFile)(
+        "bun",
+        [join(import.meta.dirname, "bin.ts"), "up", "--yes", "--json"],
+        {
+          env: {
+            ...process.env,
+            HOME: root,
+            OCTANT_INSTALL_ROOT: installRoot,
+            OCTANT_DATA_DIR: makePaths(root).dataDirectory,
+          },
+          timeout: 30000,
+        },
+      );
+      expect(readFileSync(join(installRoot, "calls"), "utf8")).toBe(
+        "server enable\nserver start\n",
+      );
+      expect(JSON.parse(stdout)).toMatchObject({ ok: true, started: true, listenerOpened: false });
+    },
+  );
+
+  it("blocks setup without a manager and can repeat a cancelled pairing on the same install", async () => {
+    const home = makeTempDir();
+    const installRoot = join(home, "install");
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    const stdout = bufferWriter();
+    const stderr = bufferWriter();
+    const enableAndStart = vi.fn(async () => 0);
+    const runPairing = vi.fn(async () => 0).mockResolvedValueOnce(1);
+    const offerAutoUpdateOptIn = vi.fn(async () => {});
+    const command = resolveUpCliCommand([], { pair: true });
+    if (!command) throw new Error("Expected a pairing request");
+    const run = (ready: boolean) =>
+      runUpCliCommand({
+        home,
+        installRoot,
+        command,
+        paths: makePaths(home),
+        platform: "linux",
+        arch: "x64",
+        isDesktopServiceActive: async () => false,
+        interactive: true,
+        stdout: stdout.writer,
+        stderr: stderr.writer,
+        enableAndStart,
+        runPairing,
+        offerAutoUpdateOptIn,
+        probeReadiness: async () => ({
+          platform: "linux",
+          arch: "x64",
+          libc: "glibc",
+          userManagerAvailable: ready,
+          userBusActive: ready,
+          detachedRunnerAvailable: ready,
+          lingering: "disabled",
+          unitEnabled: false,
+          unitActive: false,
+          bootReady: false,
+          gitAvailable: true,
+          missingTools: [],
+          providers: [],
+          credentials: { state: "absent", detail: "No store" },
+          disk: [],
+          warnings: [],
+          blockers: ready ? [] : ["No user service manager"],
+        }),
+      });
+    expect(await run(false)).toBe(1);
+    expect(stdout.read()).toContain("No user service manager");
+    expect(stderr.read()).toContain("rerun");
+    expect(enableAndStart).not.toHaveBeenCalled();
+    expect(runPairing).not.toHaveBeenCalled();
+    expect(await run(true)).toBe(1);
+    expect(offerAutoUpdateOptIn).not.toHaveBeenCalled();
+    expect(await run(true)).toBe(0);
+    expect(enableAndStart.mock.calls).toEqual([[installRoot], [installRoot]]);
+    expect(runPairing).toHaveBeenCalledTimes(2);
+    expect(offerAutoUpdateOptIn).toHaveBeenCalledOnce();
+    expect(stdout.read()).toContain("enable-linger");
   });
 
   it("keeps `octant doctor` read-only by default and tightens owned permissions under --fix --yes", async () => {
