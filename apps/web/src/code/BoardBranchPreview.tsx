@@ -8,6 +8,11 @@ import type { BoardEntry } from "../threadBoard/readThreadBoard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { GitBranch } from "../ui/icons";
 import type { CodeThreadOpenTarget } from "./CodeThreadBoard";
+import {
+  BoardBranchConflicts,
+  type ConflictPair,
+  type ConflictScope,
+} from "./BoardBranchConflicts";
 import "./board-branch-preview.css";
 
 export type PreviewBranches = (
@@ -21,6 +26,7 @@ export interface Choice extends CodeThreadOpenTarget {
   readonly branch: string;
   readonly worktree: string;
   readonly head: string;
+  readonly idle: boolean;
   readonly kind: CodeBoardCard["checkoutKind"];
 }
 
@@ -53,6 +59,16 @@ function choices(entries: Props["entries"]) {
       projectId,
       checkoutId,
       title,
+      idle:
+        card.status !== "done" &&
+        card.statusReason !== "awaiting-input" &&
+        card.statusReason !== "decision-pending" &&
+        !card.childAgents.active &&
+        !(
+          card.changedFiles.kind === "observed" &&
+          card.changedFiles.freshness === "fresh" &&
+          !card.changedFiles.workingTreeClean
+        ),
       branch: card.worktree.head.name,
       worktree: card.worktree.path,
       head: card.worktree.head.oid,
@@ -65,6 +81,7 @@ function choices(entries: Props["entries"]) {
 
 export interface BranchDialogProps extends Omit<Props, "entries"> {
   readonly projects: ReturnType<typeof choices>;
+  readonly initialPair?: ConflictPair;
   readonly initialProject: Choice["projectId"];
   readonly trigger: RefObject<HTMLButtonElement | null>;
   readonly onClose: () => void;
@@ -72,38 +89,61 @@ export interface BranchDialogProps extends Omit<Props, "entries"> {
 
 const BranchDialog = lazy(() => import("./BoardBranchDialog"));
 
-export function BoardBranchPreview(props: Props) {
-  const [openProject, setOpenProject] = useState<Choice["projectId"]>();
+export function useBoardBranchPreview(props: Props | undefined, conflicts?: ConflictScope) {
+  const [open, setOpen] = useState<{
+    readonly projectId: Choice["projectId"];
+    readonly pair?: ConflictPair;
+  }>();
   const trigger = useRef<HTMLButtonElement>(null);
+  if (!props) return {};
   const projects = choices(props.entries);
   const first = projects[0];
-  if (!first && !openProject) return null;
-  return (
-    <>
-      <OctantButton
-        type="button"
-        variant="ghost"
-        title="Preview branches"
-        aria-label="Preview branches"
-        ref={trigger}
-        aria-haspopup="dialog"
-        disabled={!first || !props.ready}
-        onClick={() => setOpenProject(first?.[0])}
-      >
-        <GitBranch aria-hidden="true" size={16} />
-        <span className="board-branch-preview__label">Preview branches</span>
-      </OctantButton>
-      {openProject && (
-        <Suspense fallback={null}>
-          <BranchDialog
-            {...props}
-            projects={projects}
-            initialProject={openProject}
-            trigger={trigger}
-            onClose={() => setOpenProject(undefined)}
-          />
-        </Suspense>
-      )}
-    </>
-  );
+  if (!first && !open) return {};
+  const rows = projects.find(([id]) => id === conflicts?.projectId)?.[1];
+  return {
+    warnings: props.ready && conflicts && rows && (
+      <BoardBranchConflicts
+        scope={conflicts}
+        rows={rows}
+        onPreview={(pair, button) => {
+          trigger.current = button;
+          setOpen({
+            projectId: conflicts.projectId,
+            pair: { baseBranch: pair.baseBranch, sources: pair.sources },
+          });
+        }}
+      />
+    ),
+    button: (
+      <>
+        <OctantButton
+          type="button"
+          variant="ghost"
+          title="Preview branches"
+          aria-label="Preview branches"
+          aria-haspopup="dialog"
+          disabled={!first || !props.ready}
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+            if (first) setOpen({ projectId: first[0] });
+          }}
+        >
+          <GitBranch aria-hidden="true" size={16} />
+          <span className="board-branch-preview__label">Preview branches</span>
+        </OctantButton>
+        {open && (
+          <Suspense fallback={null}>
+            <BranchDialog
+              {...props}
+              projects={projects}
+              initialProject={open.projectId}
+              {...(open.pair ? { initialPair: open.pair } : {})}
+              trigger={trigger}
+              onClose={() => setOpen(undefined)}
+            />
+          </Suspense>
+        )}
+      </>
+    ),
+  };
 }

@@ -2163,6 +2163,11 @@ and one left out is its outline. Its chips, selects and Reset filters are all
 28px, so Reset's words sit on the selects' line. The search is 20rem wide, as
 on the page tables.
 
+[Branch conflicts](workspace.md#boards-and-integrations) share one warning
+row below the controls, with each pair shown once. Thread names and paths
+wrap at narrow widths. Each pair has a **Preview branches** action and
+closing the dialog returns focus to that action while it remains visible.
+
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
 lane's card there (project and age, title, one line of status, the footer).
 Under a status heading, as in a status lane, the card's own status word is

@@ -1,4 +1,6 @@
 import type {
+  CodeBranchConflictQuery,
+  CodeBranchConflicts,
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
@@ -324,6 +326,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     request: CodeConversationTurnStepsRequest,
     signal?: AbortSignal,
   ): Promise<CodeConversationTurnSteps>;
+  branchConflicts?(
+    query: CodeBranchConflictQuery,
+    signal?: AbortSignal,
+  ): Promise<CodeBranchConflicts>;
   previewBranches?(query: CodeBranchPreviewQuery, signal?: AbortSignal): Promise<CodeBranchPreview>;
   queryBoard(query: CodeBoardQuery): Promise<CodeBoardView>;
   queryProjectPullRequests(query: CodeProjectPullRequestQuery): Promise<CodeProjectPullRequestView>;
@@ -788,6 +794,21 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
         validated.terminalId,
         signal,
+      );
+    },
+    async branchConflicts(query, signal) {
+      const { CodeBranchConflicts, decodeCodeBranchConflictQuery } =
+        await import("@octant/contracts/code-branch-preview");
+      return request(
+        fetch,
+        new URL("/api/code/board/branch-conflicts", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(decodeCodeBranchConflictQuery(query)),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CodeBranchConflicts),
       );
     },
     async previewBranches(query, signal) {

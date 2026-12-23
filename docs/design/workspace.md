@@ -2964,6 +2964,17 @@ Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
 
+While the Board is visible, idle Code branches in the active, open Project
+get a [local conflict check](code-worktrees.md#previewing-branches). A
+warning groups the results below the controls. It names both threads and
+shows the conflicting paths Git could confirm. **Preview branches** in a
+warning opens the same dialog with that pair and its common local base
+selected. Their order is the one checked, with no recommendation. Enter
+acceptance criteria to check the current branches. The Board forgets
+warnings on refresh, a change of selection or access, or when hidden.
+A warning expires after one minute. Refresh to check again. Silence
+provides no assurance that all branches fit together.
+
 **Preview branches** appears when the visible Code cards offer at least
 two different local branches in one Project. Choose a Project, enter its
 local base branch and acceptance criteria, and select two to six sources.

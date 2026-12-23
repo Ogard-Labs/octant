@@ -610,6 +610,41 @@ describe("code client", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("posts bounded conflict candidates without client paths and rejects unsafe answers", async () => {
+    const query = {
+      projectId: ids.project,
+      sources: [
+        { threadId: ids.thread, checkoutId: ids.checkout, branch: "feature/one" },
+        {
+          threadId: "10000000-0000-4000-8000-000000000002",
+          checkoutId: "40000000-0000-4000-8000-000000000002",
+          branch: "feature/two",
+        },
+      ],
+    };
+    const pair = {
+      baseBranch: "main",
+      threads: query.sources.map((row) => row.threadId),
+      paths: ["src/shared.ts"],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([pair]))
+      .mockResolvedValueOnce(Response.json([{ ...pair, paths: ["../private"] }]));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    const signal = new AbortController().signal;
+    await expect(client.branchConflicts?.(query as never, signal)).resolves.toEqual([pair]);
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/board/branch-conflicts`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(query), signal }),
+    );
+    await expect(
+      client.branchConflicts?.({ ...query, paths: ["secret"] } as never),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(client.branchConflicts?.(query as never)).rejects.toThrow();
+  });
+
   it("queries the Code Thread Board and decodes the resolved view", async () => {
     const view = {
       version: 1,

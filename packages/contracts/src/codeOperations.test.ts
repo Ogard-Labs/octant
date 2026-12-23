@@ -1,4 +1,9 @@
-import { decodeCodeBranchPreview, decodeCodeBranchPreviewQuery } from "./codeBranchPreview";
+import {
+  decodeCodeBranchConflictQuery,
+  decodeCodeBranchConflicts,
+  decodeCodeBranchPreview,
+  decodeCodeBranchPreviewQuery,
+} from "./codeBranchPreview";
 import { describe, expect, it } from "vitest";
 import {
   CODE_OPERATION_COMMAND_KINDS,
@@ -1789,6 +1794,33 @@ describe("Code board contracts", () => {
     expect(() =>
       decodeCodeBranchPreview({ ...preview, base: { branch: "main", commit: "abc" } }),
     ).toThrow();
+  });
+
+  it("allows only Board choices in a conflict check and bounded pairs with relative paths in the answer", () => {
+    const query = {
+      projectId: boardIds.project,
+      sources: [
+        { threadId: boardIds.thread, checkoutId: boardIds.checkout, branch: "feature/one" },
+        { threadId: boardIds.other, checkoutId: ids.checkout, branch: "feature/two" },
+      ],
+    };
+    expect(decodeCodeBranchConflictQuery(query)).toEqual(query);
+    for (const fields of [
+      { baseBranch: "main" },
+      { execute: true },
+      { sources: query.sources.slice(1) },
+    ]) {
+      expect(() => decodeCodeBranchConflictQuery({ ...query, ...fields })).toThrow();
+    }
+    const pair = {
+      baseBranch: "main",
+      threads: [boardIds.thread, boardIds.other],
+      paths: ["shared.ts"],
+    };
+    expect(decodeCodeBranchConflicts([pair])).toEqual([pair]);
+    expect(() => decodeCodeBranchConflicts(Array(4).fill(pair))).toThrow();
+    for (const paths of [["/private"], ["../elsewhere"], Array(6).fill("shared.ts")])
+      expect(() => decodeCodeBranchConflicts([{ ...pair, paths }])).toThrow();
   });
 
   it("decodes the four board statuses and rejects unknown ones", () => {

@@ -1037,6 +1037,35 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             }
           : {})}
         boardProjects={boardProjects}
+        boardConflicts={
+          threadBoardOpen &&
+          activeProject?.type === "code" &&
+          activeProject.lifecycle === "active" &&
+          codeClient.branchConflicts
+            ? {
+                projectId: activeProject.id,
+                read: codeClient.branchConflicts,
+                revision: JSON.stringify([
+                  activeProject.version,
+                  codeNavigationRows
+                    .filter(
+                      (row) =>
+                        row.projectId === activeProject.id &&
+                        row.lifecycle === "active" &&
+                        !row.executing &&
+                        !row.awaitingInput &&
+                        !row.runningSubagentCount &&
+                        !row.runningTerminalCount &&
+                        !row.completedAt &&
+                        !row.markedDone &&
+                        !row.snooze,
+                    )
+                    .map((row) => [row.threadId, row.updatedAt])
+                    .sort(),
+                ]),
+              }
+            : undefined
+        }
         onCloseThreadBoard={() => actions.setThreadBoardOpen(false)}
         onCloseCodePullRequests={() => {
           actions.setCodePullRequestsOpen(false);

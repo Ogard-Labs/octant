@@ -165,6 +165,7 @@ import {
 } from "../code/codeProfileSkillResolver";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
 import { CodeThreadMetadataService } from "../code/codeThreadMetadataService";
+import { boardBranchConflicts, type BoardConflictAccess } from "../code/boardBranchConflicts";
 import { previewBoardBranches } from "../code/boardBranchPreview";
 import {
   boardMembers,
@@ -5158,53 +5159,79 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
+    const branchAccess = (
+      windowId: WindowId,
+      projectId: ProjectId,
+      signal: AbortSignal,
+      admitted: () => boolean,
+      automatic = false,
+    ): BoardConflictAccess => ({
+      windowId,
+      signal,
+      git: gitObservationPort,
+      current: () =>
+        admitted() &&
+        !isRoutineHostScope(windowId) &&
+        !deps.isRestrictedDeviceScope(windowId) &&
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "code",
+        ),
+      canAccessProject: () => canAccessCodeProject(windowId, projectId),
+      listed: async () => {
+        const navigation = await baseRouteCodeService.navigation(windowId);
+        const busy = new Set(
+          navigation.runtime
+            .filter(
+              (row) =>
+                row.executing ||
+                row.awaitingInput ||
+                (automatic && (row.runningSubagentCount || row.runningTerminalCount)),
+            )
+            .map((row) => row.threadId),
+        );
+        return boardMembers(navigation).filter(
+          (thread) =>
+            !busy.has(thread.id) && !navigation.projectConversationIds?.includes(thread.id),
+        );
+      },
+      currentThread: (thread) => {
+        const project = persistence.readProject(thread.projectId);
+        const live = persistence.readCodeThread(thread.id);
+        return (
+          project?.type === "code" &&
+          project.lifecycle === "active" &&
+          project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+          approvedWorkingFolderRoot(project, thread.workingFolderId) ===
+            project.binding.canonicalRoot &&
+          live?.version === thread.version &&
+          live.checkoutId === thread.checkoutId &&
+          live.bindingRevisionId === thread.bindingRevisionId &&
+          live.repositoryId === thread.repositoryId &&
+          live.projectId === thread.projectId
+        );
+      },
+      checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
+      resolve: async (thread, checkout) =>
+        roots.resolve(windowId, thread, checkout, checkoutProbePath, signal),
+    });
+    // An automatic pass never queues behind another window or delays a manual preview.
+    let checkingConflicts = false;
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
       previewBranches: (windowId, query, signal, admitted) =>
-        previewBoardBranches(query, {
-          windowId,
-          signal,
-          git: gitObservationPort,
-          current: () =>
-            admitted() &&
-            !isRoutineHostScope(windowId) &&
-            !deps.isRestrictedDeviceScope(windowId) &&
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("code"),
-          canAccessProject: () => canAccessCodeProject(windowId, query.projectId),
-          listed: async () => {
-            const navigation = await baseRouteCodeService.navigation(windowId);
-            const busy = new Set(
-              navigation.runtime
-                .filter((row) => row.executing || row.awaitingInput)
-                .map((row) => row.threadId),
-            );
-            return boardMembers(navigation).filter(
-              (thread) =>
-                !busy.has(thread.id) && !navigation.projectConversationIds?.includes(thread.id),
-            );
-          },
-          currentThread: (thread) => {
-            const project = persistence.readProject(thread.projectId);
-            const live = persistence.readCodeThread(thread.id);
-            return (
-              project?.type === "code" &&
-              project.lifecycle === "active" &&
-              project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
-              approvedWorkingFolderRoot(project, thread.workingFolderId) ===
-                project.binding.canonicalRoot &&
-              live?.version === thread.version &&
-              live.checkoutId === thread.checkoutId &&
-              live.bindingRevisionId === thread.bindingRevisionId &&
-              live.repositoryId === thread.repositoryId &&
-              live.projectId === thread.projectId
-            );
-          },
-          checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
-          resolve: async (thread, checkout) =>
-            roots.resolve(windowId, thread, checkout, checkoutProbePath, signal),
-        }),
+        previewBoardBranches(query, branchAccess(windowId, query.projectId, signal, admitted)),
+      branchConflicts: async (windowId, query, signal, admitted) => {
+        if (checkingConflicts) return [];
+        checkingConflicts = true;
+        try {
+          return await boardBranchConflicts(
+            query,
+            branchAccess(windowId, query.projectId, signal, admitted, true),
+          );
+        } finally {
+          checkingConflicts = false;
+        }
+      },
       queryThreadListBoard: async (windowId, navigation) => {
         const entries =
           hostCodeService === undefined

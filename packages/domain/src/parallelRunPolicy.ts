@@ -254,6 +254,22 @@ function validPin({ branch, commit }: BranchPin): boolean {
   );
 }
 
+/** Shared by an explicit ordered review and the Board's idle conflict check. */
+export function branchIntegrationSourceRefusal(
+  base: BranchPin,
+  source: BranchPin,
+  worktree: BranchIntegrationSourceObservation["worktree"],
+) {
+  if (!validPin(base)) return "invalid-base";
+  if (!validPin(source) || source.commit.length !== base.commit.length) return "invalid-source";
+  if (worktree === undefined) return "worktree-unavailable";
+  const { head, status } = worktree;
+  if (head.kind !== "branch" || head.name !== source.branch || head.oid !== source.commit)
+    return "worktree-moved";
+  if (status.length !== 0) return "source-dirty";
+  return undefined;
+}
+
 /** Check fresh host facts against the review. A ready snapshot grants no authority to act. */
 export function preflightBranchIntegration(
   reviewed: BranchIntegrationReview,
@@ -279,9 +295,6 @@ export function preflightBranchIntegration(
   const ordered: IntegrationSource[] = [];
   for (const [index, source] of sources.entries()) {
     const step = index + 1;
-    if (!validPin(source) || source.commit.length !== base.commit.length) {
-      return refuse("invalid-source", step);
-    }
     const { branch, commit, threadId, checkoutId } = source;
     if (ordered.some((prior) => prior.branch === branch || prior.checkoutId === checkoutId)) {
       return refuse("duplicate-source", step);
@@ -293,12 +306,8 @@ export function preflightBranchIntegration(
       return refuse("selection-changed", step);
     }
     if (commit !== live.commit) return refuse("source-moved", step);
-    if (live.worktree === undefined) return refuse("worktree-unavailable", step);
-    const { head, status } = live.worktree;
-    if (head.kind !== "branch" || head.name !== branch || head.oid !== commit) {
-      return refuse("worktree-moved", step);
-    }
-    if (status.length !== 0) return refuse("source-dirty", step);
+    const refusal = branchIntegrationSourceRefusal(base, source, live.worktree);
+    if (refusal) return refuse(refusal, step);
     ordered.push({ branch, commit, threadId, checkoutId });
   }
   return {

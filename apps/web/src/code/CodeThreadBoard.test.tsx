@@ -7,6 +7,8 @@ import type {
   WorkBoardView,
 } from "@octant/contracts";
 import type {
+  CodeBranchConflictQuery,
+  CodeBranchConflicts,
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
@@ -169,6 +171,116 @@ describe("CodeThreadBoard", () => {
       },
     } as CodeBoardCard;
   }
+
+  it.each([false, true])(
+    "groups idle conflicts and opens the pair by keyboard (narrow %s)",
+    async (isNarrow) => {
+      const user = userEvent.setup();
+      const first = branchCard("one", 1);
+      const second = branchCard("two", 2);
+      const third = branchCard("three", 3);
+      const rows = [
+        first,
+        second,
+        third,
+        { ...branchCard("outside", 4), projectId: projectB },
+        { ...branchCard("busy", 5), executing: true },
+        { ...branchCard("done", 6), status: "done" as const },
+      ];
+      const previewBranches = vi.fn();
+      const read = vi.fn(
+        async (_query: CodeBranchConflictQuery): Promise<CodeBranchConflicts> => [
+          {
+            baseBranch: "release",
+            threads: [second.threadId, third.threadId],
+            paths: ["src/shared.ts" as never],
+          },
+          {
+            baseBranch: "release",
+            threads: [third.threadId, second.threadId],
+            paths: ["src/shared.ts" as never],
+          },
+          {
+            baseBranch: "release",
+            threads: [first.threadId, branchCard("outside", 4).threadId],
+            paths: ["private" as never],
+          },
+        ],
+      );
+      render(
+        <CodeThreadBoard
+          projects={projects}
+          isNarrow={isNarrow}
+          loadBoard={async () => view(rows)}
+          previewBranches={previewBranches}
+          conflicts={{ projectId: projectA, revision: "idle", read }}
+        />,
+      );
+      const group = within(await screen.findByRole("status", { name: "Branch conflicts" }));
+      expect(read.mock.calls[0]?.[0].sources.map((row) => row.branch)).toEqual([
+        "one",
+        "two",
+        "three",
+      ]);
+      expect(group.getByText("src/shared.ts")).toBeVisible();
+      expect(group.queryByText(/private/)).toBeNull();
+      const open = group.getByRole("button", {
+        name: /Preview branches.*Work on two.*Work on three/,
+      });
+      open.focus();
+      await user.keyboard("{Enter}");
+      const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+      expect(dialog.getByLabelText("Base branch")).toHaveValue("release");
+      expect(dialog.getByLabelText(/Select two/)).toBeChecked();
+      expect(dialog.getByLabelText(/Select three/)).toBeChecked();
+      expect(dialog.getByLabelText(/Select one/)).not.toBeChecked();
+      expect(dialog.getByRole("button", { name: "Check branches" })).toBeDisabled();
+      expect(previewBranches).not.toHaveBeenCalled();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(open).toHaveFocus());
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("starts on idle, clears a warning on refresh and ignores a late reply after losing the Project", async () => {
+    const first = branchCard("one", 1);
+    const second = branchCard("two", 2);
+    const warning: CodeBranchConflicts = [
+      { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+    ];
+    const loadBoard = vi.fn(async () => view([first, second]));
+    loadBoard.mockResolvedValueOnce(view([first, { ...second, executing: true }]));
+    const previewBranches = vi.fn();
+    const read = vi.fn(async (_query: CodeBranchConflictQuery, _signal: AbortSignal) => warning);
+    const board = (revision?: string) => (
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={loadBoard}
+        previewBranches={previewBranches}
+        {...(revision ? { conflicts: { projectId: projectA, revision, read } } : {})}
+      />
+    );
+    const { rerender } = render(board("busy"));
+    await screen.findByText(first.title);
+    expect(read).not.toHaveBeenCalled();
+    rerender(board("idle"));
+    await screen.findByRole("status", { name: "Branch conflicts" });
+    let finish: ((answer: CodeBranchConflicts) => void) | undefined;
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh board" }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+    rerender(board());
+    expect(read.mock.calls[1]?.[1].aborted).toBe(true);
+    finish?.(warning);
+    await waitFor(() => expect(loadBoard).toHaveBeenCalledTimes(4));
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+  });
 
   it("orders visible sources by keyboard, shows fresh pins, rechecks the same review and opens its source", async () => {
     const user = userEvent.setup();
