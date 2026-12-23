@@ -61,6 +61,14 @@ const ANSWERS: Readonly<Record<string, () => unknown>> = {
     providerLinks: [],
     accepted: [1, 2, 3, 4].map(entryId),
     removedHere: [],
+    leftBehind: [
+      {
+        member: "cd".repeat(32),
+        computer: false,
+        acceptedAt: "2026-01-01T00:00:00.000Z",
+        name: "Old phone",
+      },
+    ],
     entries: [
       entry(1, {
         name: "Ada's laptop",

@@ -229,7 +229,10 @@ function Entries(props: ConnectPanelProps) {
   return (
     <>
       {here === undefined ? (
-        <SkeletonRows plain rows={2} />
+        // What went wrong stands in its place, until the next look reads the list.
+        problem === undefined ? (
+          <SkeletonRows plain rows={2} />
+        ) : null
       ) : (
         <ListSection
           footer="They connect by themselves, at home and away. Touch and hold one to take it off this phone or sign it out."
@@ -245,9 +248,7 @@ function Entries(props: ConnectPanelProps) {
           {here.map((computer, index) => {
             const name =
               hosts.find(({ hostId }) => hostId === computer.hostId)?.label ?? computer.name;
-            const entry = account?.entries.find(
-              (each) => each.computer?.identityFingerprint === computer.identityFingerprint,
-            );
+            const entry = account?.entries.find(({ entryId }) => entryId === computer.entryId);
             const ask = () => askComputer(computer, name, entry);
             const { onOpenComputer } = props;
             const opens =
@@ -273,7 +274,7 @@ function Entries(props: ConnectPanelProps) {
         </ListSection>
       )}
       {problem === undefined ? null : (
-        <ListSection>
+        <ListSection title={here === undefined ? "Your computers" : undefined}>
           <ListNote last testID="mobile-connect-list-problem" text={problem} tone={colors.danger} />
         </ListSection>
       )}

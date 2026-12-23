@@ -35,6 +35,7 @@ async function offer(options: {
   readonly push: Readonly<Record<string, unknown>>;
   readonly permission?: NotificationPermissionStatus;
   readonly available?: boolean;
+  readonly decisionsOnly?: boolean;
 }) {
   const registered: string[] = [];
   const stored = new Map<string, string>();
@@ -70,7 +71,7 @@ async function offer(options: {
         children: createElement(NotificationsOffer, {
           book,
           computers,
-          decisionsOnly: false,
+          decisionsOnly: options.decisionsOnly ?? false,
           permission: {
             ...createUnavailableNotificationPermissionPort("ios"),
             available: options.available ?? true,
@@ -101,6 +102,16 @@ it("turns notifications on for every computer that can send, with one tap", asyn
   expect(registered).toEqual([STUDIO, LAPTOP]);
   expect((await book.list()).map(({ hostId }) => hostId)).toEqual([STUDIO, LAPTOP]);
   expect(container.textContent).toContain("On for Studio Mac, MacBook Pro");
+});
+
+it("promises no more than the focus lets through", async () => {
+  const push = { [STUDIO]: CAN_SEND, [LAPTOP]: CAN_SEND };
+  const usual = await offer({ push });
+  expect(usual.container.textContent).toContain("when a thread finishes, fails or waits for you");
+  await act(async () => root?.unmount());
+  const decisions = await offer({ push, decisionsOnly: true });
+  expect(decisions.container.textContent).toContain("when a thread waits for your decision");
+  expect(decisions.container.textContent).not.toContain("finishes");
 });
 
 it("leaves out a computer that cannot send, and offers nothing when none can", async () => {

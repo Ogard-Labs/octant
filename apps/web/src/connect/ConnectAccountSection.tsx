@@ -7,6 +7,7 @@ import type {
   ConnectAccountEntry,
   ConnectHostAccount,
   ConnectHostStatus,
+  ConnectLeftBehind,
 } from "@octant/contracts/octant-connect";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatWhen } from "../host/hubEntranceAction";
@@ -131,7 +132,7 @@ export function ConnectAccountSection(props: {
             disabled={connect.busy || account === undefined}
             onClick={ask({
               title: "Sign everything out?",
-              body: "Every computer and device, this one included, is signed out and must be accepted again. Only what you paired with a code stays paired.",
+              body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
               confirm: "Sign out everywhere",
               command: { kind: "sign-out-everywhere" },
             })}
@@ -150,7 +151,7 @@ export function ConnectAccountSection(props: {
             <SettingsSkeletonRows label="Reading your computers and devices" rows={2} />
           ) : null}
           {entries.map((entry) => {
-            const here = inApp.computers?.find(({ hostId }) => hostId === entry.computer?.hostId);
+            const here = inApp.computers?.find(({ entryId }) => entryId === entry.entryId);
             const accepted =
               status.standing.kind !== "in" || account?.accepted.includes(entry.entryId) === true;
             const removedHere = account?.removedHere.includes(entry.entryId) === true;
@@ -207,6 +208,35 @@ export function ConnectAccountSection(props: {
                     onCheckedChange={(on) => void inApp.use(here.hostId, on)}
                   />
                 )}
+              </SettingRow>
+            );
+          })}
+          {account?.leftBehind.map((left) => {
+            const name = leftBehindName(left);
+            return (
+              <SettingRow
+                description={`Signed out, but your computers still accept it · Accepted ${formatWhen(Date.parse(left.acceptedAt), now)}`}
+                key={left.member}
+                label={name}
+                scope="host"
+                settingId={`connect-left-${left.member}`}
+              >
+                <OctantButton
+                  aria-haspopup="dialog"
+                  aria-label={`Take off ${name}`}
+                  disabled={connect.busy}
+                  onClick={ask({
+                    title: `Take ${name} off?`,
+                    body: "Your computers take it off, and it reaches them no more on any network. To use it again, sign in on it and accept it.",
+                    confirm: "Take off",
+                    command: { kind: "take-off", member: left.member },
+                  })}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Take off…
+                </OctantButton>
               </SettingRow>
             );
           })}
@@ -321,6 +351,10 @@ export function ConnectAccountSection(props: {
     </>
   );
 }
+
+/** Its name went with its sign-in, unless this computer was given one. */
+const leftBehindName = ({ computer, name }: ConnectLeftBehind): string =>
+  name ?? (computer ? "Earlier computer" : "Earlier device");
 
 const HERE: Readonly<Record<ConnectComputerHere["here"], string>> = {
   on: "In this app",

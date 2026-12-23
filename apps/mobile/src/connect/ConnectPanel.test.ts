@@ -167,6 +167,7 @@ const paired = {
 };
 const studio: ConnectComputerHere = {
   hostId: STUDIO,
+  entryId: "aaaaaaaa-1111-4111-8111-111111111111" as never,
   identityFingerprint: FINGERPRINT,
   name: "whatever it says",
   platform: "macos",
@@ -383,6 +384,38 @@ describe("the person's computers on this phone", () => {
       [LAPTOP, false],
     ]);
     expect(onOpenComputer).toHaveBeenCalledOnce();
+  });
+
+  it("signs out the computer it shows, not another sign-in that calls itself the same", async () => {
+    const same = {
+      hostId: STUDIO,
+      identityFingerprint: FINGERPRINT,
+      online: true,
+      reachable: true,
+    };
+    const { calls, connect } = phone(signedIn, [
+      entry("b", { name: "Rogue", computer: same }),
+      entry("a", { computer: same }),
+    ]);
+    await show({ connect, computers: computersHere([studio]).computers });
+    await hold(`mobile-connect-computer-${STUDIO}`);
+    await answer("Sign out…");
+    await answer("Sign out");
+    expect(calls).toEqual([["sign-out", studio.entryId]]);
+  });
+
+  it("says why the computers could not be read, instead of waiting for ever", async () => {
+    const { connect } = phone(signedIn);
+    const account: PhoneConnect["account"] = async () => ({
+      status: "refused",
+      kind: "unreachable",
+    });
+    const computers = { ...NONE, current: () => undefined };
+    await show({ connect: { ...connect, account }, computers });
+    const problem = seen("mobile-connect-list-problem");
+    expect(problem?.textContent).toContain("Octant Connect did not answer");
+    expect(container.textContent).toContain("Your computers");
+    expect(seen("mobile-connect-sign-out")).not.toBeNull();
   });
 
   it("says when nobody can accept this phone, and when the service is older", async () => {

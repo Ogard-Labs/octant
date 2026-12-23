@@ -67,6 +67,7 @@ const account = {
   providerLinks: [],
   accepted: [THIS_ENTRY, PHONE, STUDIO],
   removedHere: [] as string[],
+  leftBehind: [],
   entries: [
     {
       entryId: THIS_ENTRY,
@@ -377,6 +378,29 @@ describe("Settings › Octant Connect", () => {
     await waitFor(() =>
       expect(commands.at(-1)).toEqual({ kind: "sign-out-entry", entryId: PHONE }),
     );
+  });
+
+  it("takes off who signed out but is still accepted", async () => {
+    const [MEMBER, OTHER] = ["cd".repeat(32), "ef".repeat(32)];
+    const acceptedAt = minutesAgo(5);
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [
+          { member: MEMBER, computer: false, acceptedAt, name: "Old phone" },
+          { member: OTHER, computer: true, acceptedAt },
+        ],
+      }),
+    });
+    show({ hub });
+    expect(await screen.findByText("Earlier computer")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Signed out, but your computers still accept it/)).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Take off Old phone" }));
+    const dialog = screen.getByRole("dialog", { name: "Take Old phone off?" });
+    expect(commands).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Take off" }));
+    await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
   });
 
   it("says when signing out did not reach Octant Connect", async () => {

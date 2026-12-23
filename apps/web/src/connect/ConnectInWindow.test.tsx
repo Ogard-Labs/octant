@@ -50,6 +50,7 @@ const account = {
   providerLinks: [],
   accepted: [THIS_ENTRY, STUDIO],
   removedHere: [],
+  leftBehind: [],
   entries: [studio],
 };
 

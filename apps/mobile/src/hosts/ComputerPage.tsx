@@ -190,8 +190,9 @@ function SectionRows(
 ) {
   const { host, kind, onOpenSection, ready, refreshKey } = props;
   const { colors } = useTheme();
-  // Read from the session, so a phone paired for less is not led to pages it may not use.
-  const [person, setPerson] = useState(true);
+  // Read from the session, so a phone paired for less is not led to pages it
+  // may not use, not even until the answer is there.
+  const [person, setPerson] = useState(false);
   useEffect(() => {
     if (ready === undefined) return;
     let live = true;

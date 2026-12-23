@@ -43,6 +43,7 @@ function phone() {
       value: [
         {
           hostId: STUDIO,
+          entryId: "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11" as never,
           identityFingerprint: FINGERPRINT,
           name: "Studio",
           platform: "macos",

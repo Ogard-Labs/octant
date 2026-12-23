@@ -86,7 +86,13 @@ export function NotificationsOffer(props: {
   };
   return (
     <ListSection
-      footer="Hear when a thread finishes, fails or waits for you, sent straight from your computers. Choose what you hear on each computer's page."
+      footer={`Hear when a thread ${
+        props.decisionsOnly ? "waits for your decision" : "finishes, fails or waits for you"
+      }, sent straight from your computers. ${
+        props.decisionsOnly
+          ? "Your focus is set to decisions only."
+          : "Choose what you hear on each computer's page."
+      }`}
       testID="mobile-notifications-offer"
     >
       <ListRow

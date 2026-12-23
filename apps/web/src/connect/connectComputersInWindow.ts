@@ -104,6 +104,6 @@ async function listComputers(
   return account.entries.flatMap(({ computer, current, entryId, name, platform }) =>
     computer === undefined || current || !accepted.has(entryId)
       ? []
-      : [{ ...computer, name, platform }],
+      : [{ ...computer, entryId, name, platform }],
   );
 }
