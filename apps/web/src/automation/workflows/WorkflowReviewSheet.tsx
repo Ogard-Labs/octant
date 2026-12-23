@@ -609,7 +609,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             />
           )}
           <section className="workflow-sheet__section">
-            <h3>Level and models</h3>
+            <h3>Access and models</h3>
             {showsCommands ? (
               <p className="workflow-sheet__note">
                 {shown?.level === "auto"
@@ -627,7 +627,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             {triggerRevision !== undefined ? (
               <dl className="workflow-sheet__pairs">
                 <div className="workflow-sheet__pair">
-                  <dt>Level</dt>
+                  <dt>Access</dt>
                   <dd>{LEVEL_LABELS[triggerRevision.snapshot.level]}</dd>
                 </div>
                 <div className="workflow-sheet__pair">
@@ -644,9 +644,9 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             ) : shown === undefined ? null : (
               <div className="workflow-sheet__pickers">
                 <label className="workflow-sheet__picker">
-                  <span>Level</span>
+                  <span>Access</span>
                   <OctantSelectField
-                    aria-label="Level"
+                    aria-label="Access"
                     onValueChange={(level) => {
                       const next = SCRIPTED_WORKFLOW_LEVELS.find((value) => value === level);
                       if (next !== undefined) change({ level: next });

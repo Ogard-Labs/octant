@@ -68,7 +68,6 @@ function runList(): ReactNode {
   return (
     <WorkflowRunList
       hasMore
-      now={NOW}
       onLoadMore={noop}
       onSelect={noop}
       projectNames={new Map([[PROJECT_ID, "Docs Project"]])}

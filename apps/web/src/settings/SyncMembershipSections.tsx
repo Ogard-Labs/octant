@@ -56,7 +56,7 @@ export interface SyncMembershipSectionsProps {
 }
 
 /**
- * Settings › Sync on the host: set up a replica or join one, approve another
+ * Settings › Computers & devices › Sync on the host: set up a replica or join one, approve another
  * computer after comparing codes, see who is in it, revoke a computer, and
  * leave the replica.
  *
@@ -190,7 +190,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
 
   if (view === undefined) {
     return (
-      <SettingsSection title="This computer">
+      <SettingsSection title="Sync on this computer">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
           {loadFailed ? "Replica membership could not be read from this computer." : "Reading…"}
         </SettingsState>
@@ -262,10 +262,10 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
           actions={checkStore}
           description={
             here.fresh
-              ? `This computer asked to join as ${here.displayName}. On a computer that already syncs, open Settings › Sync and check the store. Approve there only if both screens show the same code.`
+              ? `This computer asked to join as ${here.displayName}. On a computer that already syncs, open Settings › Computers & devices › Sync and check the store. Approve there only if both screens show the same code.`
               : "This request is more than a day old, so no computer will approve it. Ask again."
           }
-          title="This computer"
+          title="Sync on this computer"
         >
           <div className="setgroup">
             {here.approvers.length === 0 ? (
@@ -431,7 +431,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
       {view.members.length === 0 ? null : (
         <SettingsSection
           description="Revoking a computer writes a signed record. Once your other computers read it, they ignore what that computer writes."
-          title="Computers"
+          title="Synced computers"
           tone="danger"
         >
           <div className="setgroup">
@@ -696,7 +696,7 @@ function StartSection(props: {
           ? "This computer was revoked, or lost its place when the computer that approved it was. It can ask to join again as a new computer."
           : "Set up sync here if this is your first computer. On another computer, ask to join the replica that is already in the store."
       }
-      title="This computer"
+      title="Sync on this computer"
     >
       <div className="setgroup">
         <SettingRow
@@ -1008,7 +1008,7 @@ export function SyncStatusReadOnly(props: { readonly client: ReplicaSyncStatusCl
         status={view.status}
       />
       {view.members.length === 0 ? null : (
-        <SettingsSection title="Computers">
+        <SettingsSection title="Synced computers">
           <SettingsFactList
             facts={view.members.map((entry) => ({
               label: entry.displayName,

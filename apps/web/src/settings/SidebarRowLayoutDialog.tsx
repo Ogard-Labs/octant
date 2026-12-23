@@ -95,7 +95,7 @@ const FIELD_META: Readonly<
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
   "linked-issues": { label: "Linked issues", Icon: Ticket },
   "running-terminals": { label: "Running terminals", Icon: Terminal },
-  "running-subagents": { label: "Running agents", Icon: Bot },
+  "running-subagents": { label: "Working agents", Icon: Bot },
   provider: { label: "Provider", Icon: Cpu },
   "live-step": { label: "Live step", Icon: Activity },
 };
@@ -207,7 +207,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     age: { label: "2m" },
     state: {
       status: "attention",
-      text: "Needs you: question",
+      text: "Needs you: input",
       word: "Input",
       tone: "held",
       glyph: "question",

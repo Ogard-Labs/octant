@@ -40,7 +40,7 @@ type HostFederationTransports = NonNullable<
 >["transports"];
 
 export interface SettingsContainerProps {
-  /** Change feed revisions for Settings › Remote access's access activity and change notices. */
+  /** Change feed revisions for Settings › Computers & devices' access activity and change notices. */
   readonly accessActivityRevisions?: {
     readonly activity: number;
     readonly notices: number;
@@ -278,7 +278,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   };
 
   const usageSurface = (
-    <Suspense fallback={<SurfaceLoading label="Opening usage" measure="reading" />}>
+    <Suspense fallback={<SurfaceLoading label="Opening usage" measure="list" />}>
       <UsageWorkspace
         client={usageDashboardClient}
         {...(localUsageHistoryClient === undefined

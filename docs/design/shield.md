@@ -25,7 +25,7 @@ the provider's own, or Octant Shield. The picker label stays Auto, and Auto
 is offered for every runtime that routes approvals through Octant. The
 default reviewer is the provider's own where it has one (Claude Code, Codex,
 and Mistral Vibe's auto-approve mode) and Octant Shield everywhere else.
-Settings › Code › Access sets "Auto reviewer: Provider's own / Octant Shield" as an
+Settings › Threads › Access sets "Auto reviewer: Provider's own / Octant Shield" as an
 account default with a Project override. Auto falls back to Ask first only
 when no reviewer can run, for example when no Shield model is reachable, and
 the picker says why.
@@ -160,7 +160,7 @@ command to exactly its thread and Project rules.
   too, and never by this host's safe places or protected paths
   ([Server Projects](server-projects.md#threads)).
 
-**Servers as built.** The registry is Settings › Permissions › Your servers: an
+**Servers as built.** The registry is Settings › Computers & devices › Your servers: an
 account list, and per Project an optional list of its own that replaces the
 account list for that Project's threads. A server is its alias, user, profile,
 the deploy commands the person described (Operate and Admin run them exactly
@@ -255,7 +255,7 @@ registered alias via `ssh -G` as well as global `Host *`), and the platform's
 1Password SSH agent socket (`~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock`
 on macOS, `~/.1password/agent.sock` on Linux) when `SSH_AUTH_SOCK` is absent or
 points to an empty launchd agent (maintainer decision, 2026-12-04); it never
-reads or names private key files. Settings › Permissions › Your servers lists
+reads or names private key files. Settings › Computers & devices › Your servers lists
 concrete non-wildcard host aliases discovered from `~/.ssh/config` (and
 detected SSH authentication channels: 1Password SSH agent, SSH agent, or local
 public keys) so the person can whitelist hosts into the server registry first
@@ -452,7 +452,7 @@ sends no telemetry, and its calls count against the existing spend ceilings.
 **Automatic model calls.** The jobs Octant runs on a model without the
 person typing, today the Judge, person memory's distilling and the second
 opinion on decisions, share one
-Settings surface: Settings › Octant Harness › Automatic model calls. For
+Settings surface: Settings › Model jobs › Automatic model calls. For
 each job the person keeps the default (the provider of the thread the work is
 about, with that provider's smallest model, unchanged) or picks one configured
 account and one of its models, an API-key account included. The second opinion has no default and is **off** until the person picks an
@@ -584,8 +584,8 @@ Octant and Shield answers them. Mistral Vibe's own auto-approve mode is
 built, so Shield is its alternative reviewer; Shield is the only reviewer for
 OpenCode, every other ACP agent, and Pi.
 
-The choices are built for Code and Work: Settings › Code › Access and Settings ›
-Work › Access have **Auto reviewer** (Provider's own / Octant Shield, stored as
+The choices are built for Code and Work: Settings › Threads › Access, and that
+page's fold for folder threads, have **Auto reviewer** (Provider's own / Octant Shield, stored as
 `CodeSettings.autoReviewer` and `WorkSettings.autoReviewer`); the Judge's model
 is chosen under Automatic model calls (stored as `CodeSettings.shieldModel`),
 and a Code or Work Project's overview overrides the reviewer

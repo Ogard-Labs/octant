@@ -287,6 +287,9 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       title: `Open ${thread.title}`,
       group: "Threads",
       detail: commandThreadDetail(thread, sources.projectNames),
+      ...(thread.projectId !== undefined && sources.projectNames.has(thread.projectId)
+        ? { projectId: thread.projectId }
+        : {}),
       keywords: [thread.title],
       action: { kind: "run", run: () => sources.onOpenThread(thread) },
     });

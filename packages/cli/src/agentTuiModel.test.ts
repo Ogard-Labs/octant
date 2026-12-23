@@ -105,7 +105,7 @@ describe("agent terminal UI model", () => {
 
   it("sums the footer from the harness session and takes its colours from the app theme", () => {
     expect(statusLineFrom(thread, session)).toBe(
-      "Running · frontier-large · 1 turns · ↑ 1.2k in · ↓ 300 out",
+      "Working · frontier-large · 1 turns · ↑ 1.2k in · ↓ 300 out",
     );
     const dark = paletteFor("octant", "dark");
     const light = paletteFor("octant", "light");
@@ -158,7 +158,7 @@ describe("agent terminal UI model", () => {
       questions: [],
     } as never;
     expect(statusLineFrom(undefined, measured)).toBe(
-      "Running · gpt-5.6-luna · 1 turns · ↑ 48k in · ↓ 3.1k out · cache 92% · 41 tok/s · 0.9 s first token · $0.01 est.",
+      "Working · gpt-5.6-luna · 1 turns · ↑ 48k in · ↓ 3.1k out · cache 92% · 41 tok/s · 0.9 s first token · $0.01 est.",
     );
   });
 
@@ -184,7 +184,7 @@ describe("agent terminal UI model", () => {
       questions: [],
     } as never;
     expect(statusLineFrom(undefined, approximate)).toBe(
-      "Running · frontier-large · 2 turns · ↑ 5k in · ↓ 900 out · ~15 tok/s · 2.4 s first token",
+      "Working · frontier-large · 2 turns · ↑ 5k in · ↓ 900 out · ~15 tok/s · 2.4 s first token",
     );
   });
 

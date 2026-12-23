@@ -1,6 +1,5 @@
 import {
   CUSTOM_THEME_PRESET_ID,
-  DEFAULT_APP_BACKGROUND,
   DEFAULT_THEME_SETTINGS,
   DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
@@ -14,12 +13,7 @@ import {
 } from "@octant/contracts/theme";
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
-import {
-  plainAppBackground,
-  previousAppBackground,
-  requiredPhotoId,
-  type BackgroundImageLibrary,
-} from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -78,15 +72,14 @@ export function ThemeAppearanceEditor(props: {
   /** The control a Settings deep link or search result landed on. */
   readonly focusedSetting?: string;
   /**
-   * Sections the page places among the theme's own: the window's glass after
-   * the colour scheme on Appearance, reading after typography on Text.
+   * Sections the page places among the theme's own: the window's glass and the
+   * background after the colour scheme on Appearance, reading after typography
+   * on Text.
    */
   readonly afterScheme?: ReactNode;
   readonly afterTypography?: ReactNode;
   /** The host's photo library; an imported theme's photo that is not in it is left out. */
   readonly photoLibrary?: BackgroundImageLibrary | undefined;
-  /** Opens Text, which holds the fonts; Appearance says where they are. */
-  readonly onOpenText?: () => void;
 }) {
   const focusedSetting = props.focusedSetting;
   const theme = props.controller;
@@ -124,31 +117,22 @@ export function ThemeAppearanceEditor(props: {
   const [allAccents, setAllAccents] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const paletteId = useId();
-  const shownGround = draft?.appBackground.kind;
-  const backdropPlain = shownGround === "none" || shownGround === "theme";
-  // Bringing a photo back reads the library first, so the answer lands only
-  // while the page is still plain, no newer press has replaced it and the row
-  // is still on screen: Background can be changed on another page meanwhile.
-  const latestBackdropPress = useRef(0);
-  const stillPlain = useRef(backdropPlain);
-  useEffect(() => {
-    stillPlain.current = backdropPlain;
-  }, [backdropPlain]);
-  useEffect(
-    () => () => {
-      latestBackdropPress.current += 1;
-    },
-    [],
-  );
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before
-    // they were placed between its sections.
+    // they were placed between its sections. A read that failed says so and is
+    // not still loading.
     return (
       <>
-        <p className="settings-view__empty" role="status">
-          {look ? "Loading Appearance settings…" : "Loading Text settings…"}
-        </p>
+        {theme.error !== undefined ? (
+          <OctantAlert className="settings-view__error" tone="danger">
+            {theme.error}
+          </OctantAlert>
+        ) : (
+          <p className="settings-view__empty" role="status">
+            {look ? "Loading Appearance settings…" : "Loading Text settings…"}
+          </p>
+        )}
         {look ? props.afterScheme : props.afterTypography}
       </>
     );
@@ -183,36 +167,6 @@ export function ThemeAppearanceEditor(props: {
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
-  const chooseBackdrop = async (selected: "backdrop" | "plain" | undefined) => {
-    latestBackdropPress.current += 1;
-    const press = latestBackdropPress.current;
-    if (selected === "plain" && !backdropPlain) {
-      void theme.applyPatch({ appBackground: plainAppBackground(draft.appBackground) });
-      return;
-    }
-    if (selected !== "backdrop" || !backdropPlain) return;
-    const previous = previousAppBackground(draft.appBackground);
-    const photoId = previous === undefined ? undefined : requiredPhotoId(previous);
-    // A library that cannot be read keeps the photo, as an import does.
-    const photoGone =
-      photoId !== undefined &&
-      props.photoLibrary !== undefined &&
-      (await props.photoLibrary.list().then(
-        (photos) => !photos.some((photo) => String(photo.id) === photoId),
-        () => false,
-      ));
-    if (press !== latestBackdropPress.current || !stillPlain.current) return;
-    void theme.applyPatch({
-      appBackground:
-        previous === undefined || photoGone
-          ? {
-              ...DEFAULT_APP_BACKGROUND,
-              scope: draft.appBackground.scope,
-              coversSidebar: draft.appBackground.coversSidebar,
-            }
-          : previous,
-    });
-  };
   const smoothText = draft.fontSmoothing !== "off";
   const setTypography = (surface: "ui" | "editor" | "terminal", patch: Record<string, unknown>) => {
     void theme.applyPatch({
@@ -510,42 +464,6 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="mono">Mono</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
-              <SettingRow
-                description="Show the atmospheric welcome backdrop, or switch to a plain canvas."
-                focused={focusedSetting === "appearance.scheme.backdrop"}
-                label="Start-screen backdrop"
-                scope="app"
-                settingId="appearance.scheme.backdrop"
-              >
-                <OctantToggleGroup<"backdrop" | "plain">
-                  aria-label="Start-screen backdrop"
-                  onValueChange={(value) => void chooseBackdrop(value[0])}
-                  value={[backdropPlain ? "plain" : "backdrop"]}
-                >
-                  <OctantToggleGroupItem value="backdrop">Backdrop</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="plain">Plain</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-              {/* The fonts live on Text alone; a pointer row here, not a
-                  section of one sentence in a box of its own. */}
-              {props.onOpenText === undefined ? null : (
-                <SettingRow
-                  description="Faces and sizes for the interface, code and terminals."
-                  focused={focusedSetting === "appearance.fonts"}
-                  label="Fonts and sizes"
-                  scope="app"
-                  settingId="appearance.fonts"
-                >
-                  <OctantButton
-                    onClick={props.onOpenText}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Open Text
-                  </OctantButton>
-                </SettingRow>
-              )}
               {/* The theme's own last row, not a page action: in the header it
                   sat beside the title as if it reset the whole page. It discards
                   a person's choices, so a changed theme asks first. */}
@@ -1127,7 +1045,7 @@ function ThemeTransfer(props: {
   );
 }
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";

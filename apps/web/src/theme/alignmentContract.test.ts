@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -265,10 +265,18 @@ describe("the shell's edges and gaps", () => {
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");
   });
 
-  it("gives the Move to Project list one icon box, whether the Project has a picture or not", () => {
-    const mark = rule(projectThreads, ".move-thread__title > :is(svg, .project-icon)");
-    expect(mark).toContain("width: var(--oct-icon-md)");
-    expect(mark).toContain("height: var(--oct-icon-md)");
+  it("gives a Project's mark one box, whether it is the letters or the Project's picture", () => {
+    const mark = rule(shell, ".project-mark,\n.project-icon");
+    expect(mark).toContain("width: calc(var(--project-mark-size, 16) * 1px)");
+    expect(mark).toContain("height: calc(var(--project-mark-size, 16) * 1px)");
+    // The mark's own recipe is the one place it is sized: a list sets its size
+    // by the property, never by a rule for the letters or for the picture.
+    for (const sheet of readdirSync(resolve(import.meta.dirname, "../styles"))) {
+      if (!sheet.endsWith(".css") || sheet === "shell.css") continue;
+      expect(read(sheet), sheet).not.toMatch(
+        /\.project-(?:mark|icon)\b[^{};]*\{[^}]*\b(?:width|height):/,
+      );
+    }
   });
 
   it("ends the account row's chevron on the navigation inset a thread's status mark ends on", () => {
@@ -614,13 +622,20 @@ describe("the shell's edges and gaps", () => {
     expect(open).toMatch(/padding:\s*calc\(var\(--oct-space-3\) - 1px\);/);
   });
 
-  it("ends the To-dos card on the edge the Inbox's cards end on, at every window width", () => {
-    const measure = (sheet: string, selector: string) =>
-      [
-        ...sheet.matchAll(new RegExp(`${selector} \\{\\s*--oct-surface-measure:\\s*(\\d+)px`, "g")),
-      ].map((match) => match[1]);
-    expect(measure(todos, "\\.todos-page")).toEqual(measure(inbox, "\\.inbox-page"));
-    expect(measure(inbox, "\\.inbox-page")).toEqual(["980", "1240"]);
+  it("ends every list page on one edge: one measure, named once, that no page sets for itself", () => {
+    const styles = resolve(import.meta.dirname, "../styles");
+    const set = readdirSync(styles)
+      .filter((file) => file.endsWith(".css"))
+      .flatMap((file) =>
+        [...read(file).matchAll(/--oct-surface-measure:\s*([^;]+);/g)].map(
+          (match) => `${file} ${match[1] ?? ""}`,
+        ),
+      );
+    expect(set).toEqual(["surface.css 1080px"]);
+    // Nor by its own column: only the shell gives a page's column a width.
+    for (const page of [inbox, todos, read("agents-center.css"), read("automation.css")]) {
+      expect(page).not.toMatch(/> \.surface__inner \{[^}]*(?:width|margin-inline):/);
+    }
   });
 
   it("keeps a Review tile's findings blocks 12px apart, as the list keeps its own blocks", () => {

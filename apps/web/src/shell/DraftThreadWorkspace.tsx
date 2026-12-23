@@ -1,4 +1,5 @@
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
+import { ProjectMark } from "../projects/ProjectMark";
 import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import {
   composerTextWasTyped,
@@ -100,7 +101,6 @@ import {
   Bug,
   FileSearch,
   FlaskConical,
-  Folder,
   GitBranch,
   Network,
   ShieldCheck,
@@ -722,8 +722,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           ...(props.mode === "code" && props.codeDefaultFolderThreads !== true
             ? {
                 disabled: true,
-                disabledReason:
-                  "A Git repository is required. Change this in Settings › Threads & files.",
+                disabledReason: "A Git repository is required. Change this in Settings › Threads.",
               }
             : {}),
         } satisfies ComposerProjectEntry)
@@ -1605,6 +1604,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                     {...(props.mode === "chat" || props.projectName === undefined
                       ? {}
                       : { projectName: props.projectName })}
+                    {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
                     {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
                   />
                 }
@@ -1929,6 +1929,7 @@ function DraftContextStrip(props: {
   readonly lastSelectedHealthyHostId?: HostId;
   readonly viewScope?: CreateHostViewScope;
   readonly onSelectHost?: (hostId: HostId) => void;
+  readonly projectId?: ProjectId;
   readonly projectName?: string;
   readonly projectRoot?: string;
 }) {
@@ -1948,7 +1949,10 @@ function DraftContextStrip(props: {
       />
       {props.mode !== "chat" && props.projectName !== undefined ? (
         <span className="draft-thread__context-item" title={props.projectRoot}>
-          <Folder aria-hidden="true" size={16} />
+          <ProjectMark
+            name={props.projectName}
+            {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
+          />
           <span>{props.projectName}</span>
         </span>
       ) : null}

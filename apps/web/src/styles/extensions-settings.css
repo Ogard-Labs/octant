@@ -946,12 +946,6 @@
   overflow-wrap: anywhere;
 }
 
-.shield-servers__profile,
-.shield-servers__deploys {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 .shield-servers__key {
   display: grid;
   flex-basis: 100%;

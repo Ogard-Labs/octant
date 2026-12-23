@@ -5731,7 +5731,7 @@ document as a future version. Frames follow the
   inside, the approval card names the markup it writes, and a themed design
   is drawn in the theme the person's window hands over; this has shipped.
   Markdown export writes the title. A public link is an export too: off until
-  the person turns on Settings › Permissions › Public links, published only from
+  the person turns on Settings › Computers & devices › Public links, published only from
   the approval card in a local window or on a paired device (maintainer
   decision, 2026-11-12; a browser the host's own person paired shows the card
   too) and never by an agent, it carries the

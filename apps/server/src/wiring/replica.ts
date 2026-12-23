@@ -52,7 +52,7 @@ export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
   >;
 
 /**
- * Settings › Sync: the replica's store settings, membership, artifact sync,
+ * Settings › Computers & devices › Sync: the replica's store settings, membership, artifact sync,
  * and the synced artifacts a thread can take. Its routes are product routes,
  * so it is built ahead of the route dispatch the private listener serves.
  */
@@ -76,7 +76,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   // signing keys in their own namespace of the host credential store
   // (Keychain on macOS, Secret Service on Linux), reached through the
   // credential broker's device-key routes, never its provider routes.
-  // Settings › Sync chooses the store; with sync off or no store chosen,
+  // Settings › Computers & devices › Sync chooses the store; with sync off or no store chosen,
   // every command answers `not-configured` and makes no store call.
   const replicaDeviceKeys =
     options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
@@ -425,7 +425,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     service: syncedArtifactService,
     windowAuthorityStore,
   });
-  // Settings › Sync reads membership from the journal alone: no store call,
+  // Settings › Computers & devices › Sync reads membership from the journal alone: no store call,
   // so opening the page never reaches the store.
   const readReplicaMembershipView = () =>
     replicaMembershipView({

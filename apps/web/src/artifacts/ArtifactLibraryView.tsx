@@ -53,8 +53,6 @@ export interface ArtifactLibraryViewProps {
    * one, which hides the action rather than offering a dead gesture.
    */
   readonly onCreate?: () => void;
-  /** Leaves the library for the workspace; absent when it is not a route. */
-  readonly onClose?: () => void;
   /**
    * Opens an artifact's synced versions: which computer wrote each, two
    * versions to choose between, or the threads it can be opened in here.
@@ -136,11 +134,10 @@ const NO_PROJECT = "No Project";
 /** In the By tag arrangement, an artifact that carries no tag files under this. */
 const NO_TAG = "No tags";
 
-/** The Artifacts page's header: the way back and what can be started from here. */
+/** The Artifacts page's header: what can be started from here. */
 export function ArtifactLibraryHeader(
   props: Pick<
     ArtifactLibraryViewProps,
-    | "onClose"
     | "onCreate"
     | "onOpenImageStudio"
     | "onNewDesign"
@@ -207,7 +204,6 @@ export function ArtifactLibraryHeader(
   return (
     <SurfaceHeader
       title="Artifacts"
-      {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
       {...(props.onCreate === undefined &&
       props.onOpenImageStudio === undefined &&
       props.onNewDesign === undefined &&

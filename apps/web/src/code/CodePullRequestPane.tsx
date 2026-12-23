@@ -855,7 +855,7 @@ function CreatePullRequest(
           <p>Plan mode is read-only. Pull request creation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
             <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
-              Change mode
+              Change access
             </OctantButton>
           )}
         </div>

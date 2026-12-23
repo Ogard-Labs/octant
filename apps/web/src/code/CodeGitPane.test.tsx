@@ -587,7 +587,7 @@ describe("CodeGitPane", () => {
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /Stage needs an identity.*Settings.*Your profile/i,
+      /Stage needs an identity.*Settings.*General/i,
     );
   });
 
@@ -638,7 +638,7 @@ describe("CodeGitPane", () => {
     expect(screen.queryByText(/stage completed/i)).not.toBeInTheDocument();
   });
 
-  it("offers Change mode beside the Plan-mode notice and opens the mode menu without changing mode", () => {
+  it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", () => {
     const client = codeClient();
     const onOpenModeMenu = vi.fn();
     render(
@@ -654,7 +654,7 @@ describe("CodeGitPane", () => {
     );
 
     expect(screen.getByText("Plan mode is read-only. Git mutation is unavailable.")).toBeVisible();
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();

@@ -1,3 +1,4 @@
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
@@ -14,10 +15,8 @@ import {
   OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
-import {
-  COORDINATOR_WORKER_STATE_WORDS,
-  type CoordinatorWorkerRow,
-} from "./coordinatorWorkerPanel";
+import { StatusMark } from "../ui/StatusMark";
+import { type CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -114,7 +113,7 @@ export function CoordinatorWorkerCards(props: {
       {props.rows.map((row) => (
         <div key={row.threadId} className="coordinator-worker-card-actions">
           <OctantButton
-            aria-label={`Worker ${row.title}, ${COORDINATOR_WORKER_STATE_WORDS[row.state]}`}
+            aria-label={`Worker ${row.title}, ${WORKER_STATE_PRESENTATION[row.state].label}`}
             className="coordinator-worker-card"
             data-state={row.state}
             onClick={() => props.onOpenWorker(row.threadId)}
@@ -127,7 +126,8 @@ export function CoordinatorWorkerCards(props: {
             </span>
             <span className="coordinator-worker-card__model">{row.modelLabel}</span>
             <span className="coordinator-worker-card__state">
-              {COORDINATOR_WORKER_STATE_WORDS[row.state]}
+              <StatusMark state={WORKER_STATE_PRESENTATION[row.state]} />
+              {WORKER_STATE_PRESENTATION[row.state].label}
             </span>
           </OctantButton>
           {props.onOpenBeside && (

@@ -632,7 +632,7 @@ describe("SyncMembershipSections", () => {
       }),
     );
     renderSections(fake);
-    const computers = await screen.findByRole("region", { name: "Computers" });
+    const computers = await screen.findByRole("region", { name: "Synced computers" });
     expect(within(computers).getByText("Left")).toBeVisible();
     expect(within(computers).queryByText("Revoked")).toBeNull();
   });
@@ -710,7 +710,7 @@ describe("restoring the library", () => {
   });
 });
 
-describe("Settings › Sync off the host", () => {
+describe("Settings › Computers & devices › Sync off the host", () => {
   it("shows status and the computers read-only, with nothing to set up, approve, or revoke", async () => {
     const statusClient: ReplicaSyncStatusClient = {
       read: vi.fn(async () => ({

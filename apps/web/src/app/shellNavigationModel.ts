@@ -21,8 +21,11 @@ export interface ShellNavigationModel {
   readonly markedThreadGroups: ReturnType<typeof sidebarThreadGroupsForMode>;
   readonly providerByThreadId: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly runningThreadIds: ReadonlySet<string>;
-  /** Threads parked on the agent's own approval: not running, needing the person. */
-  readonly needsPersonThreadIds: ReadonlySet<string>;
+  /** Threads parked on the person, by what each asks: not running, needing an answer. */
+  readonly needsPersonByThreadId: ReadonlyMap<
+    string,
+    NonNullable<ChatThreadNavigationItem["awaitingKind"]>
+  >;
   readonly withProviderMark: (thread: ChatThreadNavigationItem) => ChatThreadNavigationItem;
   readonly workProjectThreads: ReadonlyArray<ChatThreadNavigationItem>;
 }

@@ -98,7 +98,7 @@ export function threadProviderDriverKind(
 
 /**
  * The modes in picker order, in the words the native apps use. Each detail
- * fits on one line beside its name in the mode menu; first run shows the
+ * fits on one line beside its name in the Access menu; first run shows the
  * same words.
  */
 export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
@@ -192,8 +192,8 @@ export interface PermissionModePickerProps {
    */
   readonly appliesFromNextMessage?: boolean;
   /**
-   * Registers an imperative opener for this mode menu so a read-only Plan-mode
-   * pane can open the composer's mode menu without changing the mode itself.
+   * Registers an imperative opener for this Access menu so a read-only Plan-mode
+   * pane can open the composer's Access menu without changing the level itself.
    */
   readonly onRegisterOpener?: (open: (() => void) | undefined) => void;
 }
@@ -411,7 +411,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
             without hovering; Full access keeps warning/danger emphasis. */}
         <OctantMenuTrigger
           ref={popupTrigger}
-          aria-label={`Mode: ${triggerLabel}`}
+          aria-label={`Access: ${triggerLabel}`}
           aria-description={triggerDetail}
           className="code-composer-choice__trigger"
           data-mode={shownMode}
@@ -419,8 +419,8 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           render={<OctantButton size="sm" variant="ghost" />}
           title={
             triggerDetail === undefined
-              ? `Mode: ${triggerLabel}`
-              : `Mode: ${triggerLabel}. ${triggerDetail}`
+              ? `Access: ${triggerLabel}`
+              : `Access: ${triggerLabel}. ${triggerDetail}`
           }
         >
           <ModeIcon aria-hidden="true" size={16} />
@@ -462,7 +462,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
               >
                 {/* A caption, not an item: a menu opened from the keyboard
                     still starts on the chosen mode. */}
-                <OctantMenuGroupLabel>Approvals</OctantMenuGroupLabel>
+                <OctantMenuGroupLabel>Access</OctantMenuGroupLabel>
                 {options.map((option) => {
                   const hostRefusal = hostRefusalOf(option.id);
                   const unsupported =

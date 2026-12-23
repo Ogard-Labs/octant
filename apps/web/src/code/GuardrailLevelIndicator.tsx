@@ -83,7 +83,7 @@ export function ThreadGuardrailLevel(props: {
   readonly mode: PermissionMode;
   /**
    * Whether a reviewer can run for this thread. A thread stored at Auto with
-   * none asks first, as the mode picker already says, so the header names
+   * none asks first, as the Access menu already says, so the header names
    * Ask first rather than claim a reviewer is in force.
    */
   readonly autoSupported: boolean;

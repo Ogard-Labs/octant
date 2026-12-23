@@ -1,3 +1,4 @@
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
 import { isLocalDocumentPath, localDocumentBinding } from "./writtenDocuments";
 import {
@@ -859,7 +860,8 @@ export interface WorkspaceViewProps {
     string,
     { readonly versionId: string; readonly originThreadId: string }
   >;
-  readonly waitingThreadIds?: ReadonlySet<string>;
+  /** Threads parked on the person, by whether each asks a question or a permission. */
+  readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   /** Mirrors the sidebar preference for the compact pane tab mark. */
   readonly showProviderIcons?: boolean;
   /** Host names by host id, for the pane title's environment mark. */
@@ -1326,9 +1328,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 {...(props.runningThreadIds === undefined
                   ? {}
                   : { runningThreadIds: props.runningThreadIds })}
-                {...(props.waitingThreadIds === undefined
+                {...(props.waitingThreadAsks === undefined
                   ? {}
-                  : { waitingThreadIds: props.waitingThreadIds })}
+                  : { waitingThreadAsks: props.waitingThreadAsks })}
                 {...(props.showProviderIcons === undefined
                   ? {}
                   : { showProviderIcons: props.showProviderIcons })}
@@ -1598,7 +1600,7 @@ function PaneThreadCards(props: {
       client={client}
       running={props.props.runningThreadIds?.has(threadId) === true}
       threadId={threadId}
-      waiting={props.props.waitingThreadIds?.has(threadId) === true}
+      waiting={props.props.waitingThreadAsks?.has(threadId) === true}
       {...(props.props.projectServerUrl === undefined
         ? {}
         : { serverUrl: props.props.projectServerUrl })}
@@ -2483,7 +2485,7 @@ function renderCodeTab(
                 : {})}
               projects={props.projects}
               {...(props.runningThreadIds?.has(String(tab.threadId)) === true ||
-              props.waitingThreadIds?.has(String(tab.threadId)) === true
+              props.waitingThreadAsks?.has(String(tab.threadId)) === true
                 ? { threadBusy: true }
                 : {})}
               {...(activeThread === undefined

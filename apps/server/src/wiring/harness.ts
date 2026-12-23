@@ -652,7 +652,7 @@ export function wireHarness(deps: HarnessDependencies) {
       platform: "win32",
       windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
     });
-  // On Windows harness commands run in the terminal shell Settings › Code
+  // On Windows harness commands run in the terminal shell Settings › Editor & terminal
   // names; each keeps a receipt beside the other harness commands' so a
   // restart finds and stops what a crash left running.
   const windowsHarnessShellPort =
@@ -1569,7 +1569,7 @@ export function wireHarness(deps: HarnessDependencies) {
     return stored || runningWorkTurnSandbox(threadId) === true;
   };
   // Windows has no Octant sandbox, so every harness command there runs in the
-  // terminal shell Settings › Code names, unconfined, at every level outside
+  // terminal shell Settings › Editor & terminal names, unconfined, at every level outside
   // Strict; the POSIX form runs `/bin/sh` inside a sandbox Windows lacks.
   const windowsHarnessCommandShell =
     windowsHarnessShellPort === undefined

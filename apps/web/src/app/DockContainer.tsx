@@ -187,7 +187,7 @@ export interface DockContainerProps {
   /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
   readonly codeThreadControllers?: CodeThreadControllers;
   readonly codeThreadId?: CodeThreadId;
-  /** Settings › Code's diff layout, for the Review tool's default. */
+  /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
   readonly codeThreadView?: CodeThreadView;
@@ -728,7 +728,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             : writtenDocumentsByThread.get(dockThreadKey)?.documents
         }
         onOpenDocument={actions.openWrittenDocument}
-        onOpenRemoteAccessSettings={() => void actions.openSettings({ section: "remote-access" })}
+        onOpenRemoteAccessSettings={() =>
+          void actions.openSettings({ section: "remote-access", setting: "remote-listener" })
+        }
         onOpenSubagent={actions.openSubagent}
         {...(dockThreadOnThisComputer && remoteAccessAdministration !== undefined
           ? { remoteAccess: remoteAccessAdministration }

@@ -19,7 +19,6 @@ import {
   pullRequestStackPlaces,
 } from "@octant/domain/pull-request-stack-policy";
 import {
-  ArrowLeft,
   GitPullRequest,
   Eye,
   GitPullRequestDraft,
@@ -28,7 +27,6 @@ import {
   Filter,
   Ellipsis,
   Pin,
-  RefreshCw,
   Search,
   X,
   type IconComponent,
@@ -70,7 +68,6 @@ import {
   OctantMenuRoot,
   OctantMenuSeparator,
 } from "../ui/base/OctantMenu";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 import {
   WorkList,
   WorkListGroup,
@@ -80,6 +77,7 @@ import {
   WorkListSortMenu,
   type WorkListState,
 } from "../surface/WorkList";
+import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -193,7 +191,6 @@ export interface CodeProjectPullRequestsProps {
   readonly refresh: (
     command: CodeProjectPullRequestRefreshCommand,
   ) => Promise<CodeProjectPullRequestView>;
-  readonly onClose?: () => void;
   readonly isNarrow?: boolean;
   readonly selectedRowKey?: string;
   readonly onSelectRow?: (row: CodeProjectPullRequestRow) => void;
@@ -836,16 +833,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // On the page the header says when the list last refreshed, as Issues and
   // Linear do; the list keeps only a message that asks something of the
   // person. The dock has no header, so it keeps the line.
-  const headerFreshness =
-    dock || listFreshness === undefined
-      ? undefined
-      : listFreshness.status === "stale"
-        ? "Last refresh failed"
-        : listFreshness.lastSuccessfulRefreshAt === undefined
-          ? undefined
-          : `Updated ${relativeTimeLabel(listFreshness.lastSuccessfulRefreshAt)}`;
+  const refreshedAt = dock ? undefined : listFreshness?.lastSuccessfulRefreshAt;
   const listFreshnessMessage =
-    headerFreshness !== undefined && listFreshness?.status !== "stale" ? "" : freshnessMessage;
+    refreshedAt !== undefined && listFreshness?.status !== "stale" ? "" : freshnessMessage;
   const truncation = view === undefined ? "" : truncationCopy(view, dock);
   const gitlabSignIns = Array.from(signedOutGitlab, ([host, projects]) => {
     const known = gitlabConnection?.hosts.find(
@@ -1362,23 +1352,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         )}
       </>
     ) : null;
-  const refreshAll =
-    ready && !firstLoad ? (
-      <OctantTooltip label="Refresh all pull requests">
-        <OctantButton
-          aria-label="Refresh all"
-          className="work-list__icon-button pr-page__refresh"
-          disabled={busy}
-          onClick={() => void runRefresh({ kind: "refresh-all" })}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <RefreshCw aria-hidden="true" size={16} />
-        </OctantButton>
-      </OctantTooltip>
-    ) : null;
-
   // Babysit pull requests acts on the page's pull requests, so it is one of the
   // header's actions; under the search it stood alone on a row of its own.
   const bulkBabysit =
@@ -1386,12 +1359,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     !firstLoad &&
     watchAction &&
     babysitRows.filter((row) => row.linkedThreads.length > 0).length > 1 ? (
-      <OctantButton
-        className="pr-page__bulk"
-        onClick={() => setBulkRows(babysitRows)}
-        type="button"
-        variant="outline"
-      >
+      <OctantButton onClick={() => setBulkRows(babysitRows)} type="button" variant="outline">
         Babysit pull requests
       </OctantButton>
     ) : null;
@@ -1404,37 +1372,30 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       data-empty={view !== undefined && (!ready || firstLoad) ? "true" : undefined}
     >
       <div className="pr-page__frame">
-        {/* The header spans the page, so its rule runs under the reading pane as
-            it does on Issues and Linear; the title and its icons stay over the
-            list column. */}
-        <header className="pr-page__head">
-          <div className="pr-page__list-head">
-            {/* Back leads the title, as it does on every destination. */}
-            {props.onClose === undefined ? null : (
-              <OctantButton
-                aria-label="Back to workspace"
-                className="work-list__icon-button pr-page__list-back"
-                onClick={props.onClose}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <ArrowLeft aria-hidden="true" size={16} />
-              </OctantButton>
-            )}
-            <h1 className="pr-page__list-title oct-page-title">Pull requests</h1>
-            <div aria-label="List options" className="pr-page__list-actions" role="group">
-              {listActions}
-            </div>
-            {bulkBabysit}
-            {headerFreshness === undefined ? null : (
-              <span className="oct-meta pr-page__freshness" role="status">
-                {busy ? "Checking…" : headerFreshness}
-              </span>
-            )}
-            {refreshAll}
-          </div>
-        </header>
+        <SurfaceHead>
+          <SurfaceHeader
+            actions={bulkBabysit}
+            backLabel="Back to pull requests"
+            onBack={selectedRow === undefined ? undefined : () => setPickedKey(undefined)}
+            {...(ready && !firstLoad
+              ? {
+                  refresh: {
+                    label: "Refresh pull requests",
+                    updatedAt: refreshedAt === undefined ? undefined : Date.parse(refreshedAt),
+                    busy,
+                    failed: listFreshness?.status === "stale",
+                    onRefresh: () => void runRefresh({ kind: "refresh-all" }),
+                  },
+                }
+              : {})}
+            scope={
+              <div aria-label="List options" className="pr-page__list-actions" role="group">
+                {listActions}
+              </div>
+            }
+            title="Pull requests"
+          />
+        </SurfaceHead>
         <div className="pr-page__list">
           {ready && !firstLoad ? (
             <div className="pr-page__list-header">
@@ -1466,20 +1427,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 />
               ) : null
             ) : (
-              <>
-                <div className="pr-page__detail-back">
-                  <OctantButton
-                    onClick={() => setPickedKey(undefined)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ArrowLeft aria-hidden="true" size={16} />
-                    Pull requests
-                  </OctantButton>
-                </div>
-                {props.renderDetail?.(selectedRow)}
-              </>
+              <>{props.renderDetail?.(selectedRow)}</>
             )}
           </div>
         ) : null}

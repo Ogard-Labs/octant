@@ -20,6 +20,7 @@ import {
 import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { useMinuteTick } from "../../polling/useMinuteTick";
+import { ProjectMark } from "../../projects/ProjectMark";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
@@ -986,8 +987,18 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
       : row.chip === row.label || row.label === stateLabel
         ? stateLabel
         : `${stateLabel}, ${row.label}`;
+  const projectMark =
+    row.project === undefined ? undefined : (
+      <ProjectMark name={row.project.name} projectId={row.project.id} />
+    );
+  // A thread's own glyph says nothing its title does not, so its Project's
+  // mark stands there; a row whose glyph is its state keeps it, and the mark
+  // stands before the Project's name in the line under the title.
+  const marked = row.glyph === "thread" && projectMark !== undefined;
   let glyph: ReactNode;
-  if (isKindGlyph(row.glyph)) {
+  if (marked) {
+    glyph = projectMark;
+  } else if (isKindGlyph(row.glyph)) {
     const KindGlyph = KIND_GLYPHS[row.glyph];
     glyph = <KindGlyph aria-hidden="true" size={16} />;
   } else {
@@ -1011,11 +1022,12 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
           {row.title}
         </span>
         <span
-          className="oct-meta home-tile__row-meta"
+          className="oct-meta home-tile__row-meta project-named"
           {...(row.at === undefined
             ? {}
             : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
         >
+          {marked ? null : projectMark}
           {reference === undefined
             ? metaWithWholeAge(row)
             : row.meta

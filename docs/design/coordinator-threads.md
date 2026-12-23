@@ -482,7 +482,7 @@ Not built: an `escalate` reply.
 Coordinators start workers without asking by default. A person who wants to
 restrict that can do it for the whole host or for one Project.
 
-- **Settings › Code › Coordinators** has **Starting workers**, with two values:
+- **Settings › Agents & coordinators** has **Starting workers**, with two values:
   **Start without asking** (the default) and **Propose for approval**.
 - A Code Project's overview has the same choice with a third value, **Use
   Settings**, which is that Project's default. A Project choice wins over
@@ -519,7 +519,7 @@ approval flow with one switch.
 
 - **Open workers.** A coordinator may have at most six open workers (neither
   Done, settled, archived, nor deleted) by default. A person sets this from 1 to
-  16 in Settings › Code › Coordinators; an agent cannot.
+  16 in Settings › Agents & coordinators; an agent cannot.
 - **Starts per hour.** At most 60 `start` calls per coordinator in any hour by
   default, admitted or proposed. A person sets the bound per coordinator, from
   1 to 600; an agent cannot (maintainer request, 2026-11-12). It is one of the
@@ -807,7 +807,7 @@ never starts work the coordinator's agent did not start.
   pane header ([Workspace: Coordinators](workspace.md#coordinators))
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there; the
-  three limits sit in Settings › Octant Harness. Its routes (`/api/playbooks`)
+  three limits sit in Settings › Agents & coordinators. Its routes (`/api/playbooks`)
   take only a session acting as the person: a local window, which reads only
   the runs of a thread in a Project it holds, or a device the host's person
   paired, which reaches every active coordinator thread as it does the rest of

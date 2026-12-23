@@ -107,7 +107,7 @@ const populated: HostDataMap = {
     {
       kind: "thread-export",
       guidance:
-        "Export everything this host holds from Data & privacy. This map does not export or purge.",
+        "Export everything this host holds from Data & storage. This map does not export or purge.",
     },
   ],
 };

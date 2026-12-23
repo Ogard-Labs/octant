@@ -215,7 +215,7 @@ describe("packaged Browser owner native smoke", () => {
   });
 
   it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {
-    const option = "New Project from folder…";
+    const option = "Add Project from folder…";
     const picker = "AXPopUpButton | Project: No project | Project: No project | ";
     expect(projectFolderOptionShown(`${picker}\nAXMenuItem | ${option} |  | `)).toBe(true);
     expect(projectFolderOptionShown(`${picker}\nAXStaticText | ${option} |  | `)).toBe(true);
@@ -260,7 +260,7 @@ describe("packaged Browser owner native smoke", () => {
   });
 
   it.runIf(process.platform === "darwin")(
-    "reveals New thread, reads the create row once in either Electron and clicks Create Project without AXPress",
+    "reveals New thread, reads the create row once in either Electron and clicks Add Project without AXPress",
     async () => {
       expect(
         await runSwiftHelperHarness(String.raw`
@@ -269,7 +269,7 @@ expect(revealTitles.contains("Choose a folder"), "the Code folder button must be
 expect(revealTitles.isDisjoint(with: ["Work", "In a folder", "New thread options"]),
     "the former mode controls and the options menu must stay out of the reveal list")
 
-let option = "New Project from folder…"
+let option = "Add Project from folder…"
 var valueReads = 0
 func counted(_ text: String) -> String { valueReads += 1; return text }
 

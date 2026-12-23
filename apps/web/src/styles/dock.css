@@ -532,10 +532,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: var(--octant-control-pressed);
 }
 
-.dock-card__spinner {
-  color: var(--oct-muted);
-}
-
 .right-utility-dock__tool[hidden] {
   display: none;
 }

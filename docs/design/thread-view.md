@@ -6,17 +6,21 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 
 Every assistant reply in Chat, Work, and Code opens with the same line: who
 answered (provider and model as the picker names them), how the turn stands
-(Working, Needs you, Completed with how long it took, Failed with
-the host's sanitized reason on the line below, in the secondary ink: the status
+in the [state table](../../DESIGN.md#colour-roles-and-surfaces)'s mark and word
+(Working, Input, Permission, Waiting, Limited, Finished with how long it took,
+Failed with the host's sanitized reason on the line below, in the secondary ink: the status
 word alone carries the outcome's colour), and when it last changed at the
-right edge. A turn that waits on the person says **Needs you**, the name its
-sidebar row uses, in the header and in Code's waiting line alike, where both
-said "Waiting for approval"; a Code turn the host parked itself says
-"Waiting". While a turn runs and has a start time, the header holds no status;
+right edge. A turn held on the person says what the card above the composer
+asks, **Input** or **Permission**, with that mark in the held tone, as its
+sidebar row and the title's chip do; Code's waiting line says the same. A turn
+the host parked itself waits on nothing the person can answer and says
+**Waiting**, or **Limited** when a usage limit holds it. While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away
-with the top of a long turn. The clock counts from the turn's own start (not from when the row
+with the top of a long turn. Its spinner and **Working** take the in-progress
+blue, the clock and the step stay in the meta ink, and it stands 12px clear of
+the reply above, so it reads as the turn's state and not as the reply's last line. The clock counts from the turn's own start (not from when the row
 mounted) once a second in tabular digits, so a tick moves nothing and the step
 moves only when the clock gains a place (10s, 1m 00s): a fixed width for the
 longest form left a wide blank before the step all turn ("14s · bun run
@@ -24,9 +28,8 @@ test", 2026-11-29); the step is the title of the newest running tool, left out w
 none runs (a reply that spoke before a tool ran still names it), and clips to an ellipsis. The live
 region holds the step alone, so a change of step is announced politely and the
 clock is never read; the timer stops when the turn settles and when the row
-unmounts. A turn waiting on the person, or one with a label of its own
-("Waiting for your answer"), keeps its status in the header and draws no live
-line. `TurnLiveLine` beside `TurnHeader` draws it, and the header and the line
+unmounts. A turn held on the person keeps its status in the header and draws no live
+line, though the provider may still count it as running. `TurnLiveLine` beside `TurnHeader` draws it, and the header and the line
 ask the same question, so exactly one of them shows a running turn's status.
 
 In Code, when the newest running tool is a visible command, its disclosure
@@ -408,13 +411,12 @@ Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
 alone. While a card above the composer holds the turn on the person, an
-unfinished call shows the clock mark with no running clock, and a Code turn
+unfinished call shows the ask's own mark (the question mark or the shield) in
+the held tone with no running clock, and a Code turn
 with no reply yet shows no "Thinking…" line; a spinner and a ticking timer said
-the call was running while it waited for the answer, and a "Needs you" line
-there said a third time what the title's chip and the card already say. Only
-a person who cannot answer the card (a read-only view) reads "Needs you" there. "Needs you" is the one name for that state, as the
-thread title's chip says it (2026-12-18: "Waiting for you" under the call
-beside "Needs you" in the title read as two states). A call that failed or was stopped still names what it
+the call was running while it waited for the answer. The turn's header and the
+title's chip say what is asked, **Input** or **Permission**, also to a person
+who can only read the thread. A call that failed or was stopped still names what it
 ran ("bash ls -la"), as it did while running. A stopped call ends in "Stopped" in
 the meta ink, or "· stopped" after its time when it has one, and no mark: a
 square at the row's end read as a Stop control. Rows have no line between them
@@ -563,7 +565,7 @@ and nothing hidden is lost.
   Thinking, the fold and every row start open on the summary the transcript
   already holds, still clipped behind Show all past 1,200 characters. While a
   reply streams, its thinking is open and grows as it arrives, and a running
-  turn's tool rows are open; Settings › Chat & Work › Stream replies still alone
+  turn's tool rows are open; Settings › Threads › Stream replies still alone
   decides whether the partial answer shows, at every level.
 
 ### Turn activity rows
@@ -1412,7 +1414,7 @@ screen follows the model menu's choice) and reads the same host observation as
 the rail's rings. A provider that reports
 no window shows none. The box's bottom bar
 ([Composer row](../../DESIGN.md#composer-row)) keeps its controls: the
-approval mode is a labelled pill (its icon, the mode's name and a chevron), the
+access level is a labelled pill (its icon, the level's name and a chevron), the
 model pill names the model and its reasoning level with a chevron, the microphone sits just before send,
 and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
@@ -1592,8 +1594,7 @@ than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
 it says "This file is too large to preview." and offers **Download**. A PDF
 opens its pages in the same dialog, with **Download** beside them (maintainer
 decision, 2026-12-09: real pages must show). For a PDF the dialog takes a
-reading size: the surface reading measure (`--oct-surface-measure`, 880px)
-wide and the window's height, each inside the 24px margin every dialog keeps.
+reading size: 880px wide and the window's height, each inside the 24px margin every dialog keeps.
 The title, **Page N of M**, zoom controls, **Close** and **Download** stay
 outside the scrolling pages. The page at the centre of the view supplies N,
 with the first and last pages taking precedence at the ends. Zoom starts at
@@ -1944,7 +1945,7 @@ set of tiers is a row and menu like the rest. The composer's trigger reads
 "Model · Level": the model's name in the text ink, then a middle dot and the
 level in the meta ink, on one line, the name truncating first; a model with no
 reasoning levels reads its name alone, and a picker that cannot set options
-(Settings, a role's model) names only a level someone chose. The mode menu and
+(Settings, a role's model) names only a level someone chose. The Access menu and
 the other composer-row menus and popovers open 8px above the composer's top
 edge and never over the composer.
 Choosing a model keeps the menu open, since the
@@ -1960,7 +1961,7 @@ scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.
 
-## Mode menu
+## Access menu
 
 `Mod+Shift+A` opens this menu from anywhere in the window, on the composer in
 front; on a Code start composer `Mod+Shift+X` opens Where and `Mod+Shift+G`
@@ -1968,18 +1969,23 @@ opens Where on its Start from list (Where alone while This checkout is chosen;
 [Reserved keybindings](workspace-presentation.md#reserved-keybindings)). The person still
 picks.
 
-The mode control in the composer bar always pairs its semantic icon with the
-current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
+**Access** is the one name for what an agent may do without asking, here, on
+first run, in Settings, in a Project, and for an automation's and a workflow's
+runs (maintainer decision, 2026-12-23). "Mode" is Chat, Work or Code and nothing
+else; the control was called Mode, Approvals and Permissions in different places.
+
+The access control in the composer bar always pairs its semantic icon with the
+current level's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
 `Plan`, `Full access`, plus `· Strict` when Strict is active); Full access takes
 the danger ink (or the strong ink when sandboxed). Its name and tooltip say the
-mode and what it does, and that a wider mode applies from the next message
+level ("Access: Auto") and what it does, and that a wider level applies from the next message
 while a running turn keeps a narrower one. Its menu is a compact 332px float
 opening 8px above the composer's top edge at the foot of a thread (aligned to
 the trigger's start) and below it on a start screen (aligned to the trigger's end), never
 wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
-- An **Approvals** caption, then one two-line choice card per mode in picker
+- An **Access** caption, then one two-line choice card per level in picker
   order, each with a leading semantic icon (a bolt in the danger ink on **Full
   access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
   when supported), wrapped description beneath, subtle active fill, and a
@@ -1987,11 +1993,11 @@ wider than the composer. The menu reads, from the top
   approves" or "Octant Shield approves, asks if unsure"), **Ask
   first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
   asks before commands"), **Plan** ("Read-only: no commands or edits") and
-  **Full access** ("No sandbox or prompts, still recorded"). A mode the thread
+  **Full access** ("No sandbox or prompts, still recorded"). A level the thread
   cannot use stays listed and disabled, with its reason in place of its line
   (Auto where no reviewer can run, a level the host's platform refuses). On
   Windows a level below Full access adds the line that the provider's own
-  approvals decide. The modes offered, their order and which are enabled are the
+  approvals decide. The levels offered, their order and which are enabled are the
   thread's, as before: a coordinator proposal caps them at the level it
   requested.
 - Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
@@ -2014,9 +2020,9 @@ wider than the composer. The menu reads, from the top
   window offers the panel; and, for a thread started under a profile, the
   caption "Started under" the profile.
 
-A pick is the thread's mode from then on; the first Full access pick shows the
+A pick is the thread's access from then on; the first Full access pick shows the
 one-time warning, and the host journals the choice and decides what it may do.
-First run describes each mode in the same words.
+First run describes each level in the same words.
 
 ## Context meter
 

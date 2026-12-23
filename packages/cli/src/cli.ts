@@ -804,7 +804,7 @@ export async function runCli(
       process.stderr.write(
         "Pair each computer directly with `" +
           context.identity.commandName +
-          " pair`, then review the link in Settings → Remote access → Connections. Existing pairings stay in place.\n",
+          " pair`, then review the link in Settings → Computers & devices → Connections. Existing pairings stay in place.\n",
       );
       return 1;
     }

@@ -347,7 +347,7 @@ describe("AgentsCenter", () => {
     const open = await screen.findByRole("button", { name: summary.task });
     const head = container.querySelector(".agents-table__head");
     expect(head).toHaveTextContent("AgentStatusStartedRun timeUsage");
-    expect(open).toHaveTextContent("Completed");
+    expect(open).toHaveTextContent("Finished");
     expect(open).toHaveTextContent("15k");
     // A stopped run carries no end time, so its run time is a dash that says so.
     expect(container.querySelector("[id$='-time']")).toHaveTextContent("—No run time");

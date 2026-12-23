@@ -114,7 +114,7 @@ function ApprovedFields(props: {
   return (
     <dl className="workflow-sheet__pairs">
       <div className="workflow-sheet__pair">
-        <dt>Level</dt>
+        <dt>Access</dt>
         <dd>{LEVEL_LABELS[snapshot.level]}</dd>
       </div>
       <div className="workflow-sheet__pair">
@@ -177,7 +177,7 @@ function changeSentences(
     }
     if (next.snapshot.level !== approved.level) {
       sentences.push(
-        `The level is now ${LEVEL_LABELS[next.snapshot.level]}; this run keeps ${LEVEL_LABELS[approved.level]}.`,
+        `Access is now ${LEVEL_LABELS[next.snapshot.level]}; this run keeps ${LEVEL_LABELS[approved.level]}.`,
       );
     }
     if (next.snapshot.defaultModel.model !== approved.defaultModel.model) {

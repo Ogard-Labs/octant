@@ -11,6 +11,10 @@ import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-statu
  * in one place and blue in another, and "checks running" was amber on Home
  * while it was blue in the sidebar. Pure data: a client maps the tone to its
  * own ink through `STATUS_TONE_ROLE` and the glyph name to its own icon.
+ *
+ * The groups a list of threads is cut into and the states of a run are in
+ * `workPresentation.ts`, which reads this file and which only the pages that
+ * list work load.
  */
 
 /**
@@ -53,6 +57,7 @@ export const STATUS_GLYPHS = [
   "check-circle",
   "cross",
   "x-circle",
+  "pause",
   "dot",
   "pull-request",
   "pull-request-draft",
@@ -72,8 +77,9 @@ export interface StatusPresentation {
 }
 
 /**
- * A thread's state as the sidebar resolves it, and `done` for a thread whose
- * work finished and was looked at, which Home's pinned list still names.
+ * A thread's state as the sidebar resolves it, and `done` for a thread the
+ * person confirmed. `unread` is a turn that ended and nobody has looked at:
+ * it is Finished, and only the person makes it Done.
  */
 export type ThreadPresentationState = SidebarThreadStatus | "done";
 
@@ -87,7 +93,7 @@ export const THREAD_STATUS_PRESENTATION = {
   // Waiting on a watch, not on the person.
   waiting: { tone: "neutral", glyph: "clock-fading", label: "Waiting" },
   woke: { tone: "neutral", glyph: "clock", label: "Snooze ended" },
-  unread: { tone: "positive", glyph: "check-circle", label: "Ready" },
+  unread: { tone: "positive", glyph: "check-circle", label: "Finished" },
   done: { tone: "positive", glyph: "check-circle", label: "Done" },
 } as const satisfies Readonly<Record<ThreadPresentationState, StatusPresentation>>;
 

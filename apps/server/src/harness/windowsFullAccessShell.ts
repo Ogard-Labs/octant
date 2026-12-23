@@ -15,7 +15,7 @@ import type { SandboxedProcessPort } from "./nativeHarnessShell";
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export interface WindowsFullAccessShellOptions {
-  /** The shell Settings › Code names, by absolute path; read as each command runs. */
+  /** The shell Settings › Editor & terminal names, by absolute path; read as each command runs. */
   readonly shell: () => string;
   /** The harness script directory; only a script one level inside it runs. */
   readonly scriptDirectory: string;
@@ -116,7 +116,7 @@ function scriptArguments(shell: string, script: string): ReadonlyArray<string> |
  * The harness shell tool's form at Full access on a Windows host. Full access
  * uses no sandbox, and the POSIX form runs `/bin/sh`, which Windows lacks, so
  * a command runs in the shell the person chose for terminals (Windows
- * PowerShell unless Settings › Code names another), never a guessed POSIX
+ * PowerShell unless Settings › Editor & terminal names another), never a guessed POSIX
  * shell. A timeout or cancellation ends the command's whole tree through the
  * Windows tree stop. It is used only at Full access with the sandbox off; the
  * levels below refuse on Windows before a command is planned.

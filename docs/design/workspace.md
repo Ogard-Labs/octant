@@ -198,7 +198,7 @@ alone and the window says it could not open it.
 **Home** leads the icon rail above Inbox. It also appears in the sidebar
 when the rail is hidden. Home and Mod+Shift+H open the same
 [page](#new-thread-and-home) over whichever conversation or draft is in
-front. Back returns to the workspace with an unsent draft intact.
+front. The window's Back returns to the workspace with an unsent draft intact.
 
 **A new thread takes the whole window.** Started while the window shows a split,
 New thread (the sidebar header's or the window controls' button, the key, the palette, a Project's own
@@ -266,6 +266,24 @@ time pins are saved, but only once the Project list is loaded and complete; a sa
 made while it loads keeps every other pin, and two quick pin actions both land. The More menu does not list pins: it holds only the
 destinations the rail does not show.
 
+<a id="project-mark"></a>
+**Project mark.** A Project has one mark, drawn by one component wherever it is
+named beside a thread or listed: its own icon, or two letters in white on a
+rounded square in its colour. The letters are the first of the name's first two
+words, or the first two of a single word. The mark is 12px on a thread row, 16px
+beside a name, 20px on the rail and in a list, and 24px on a card. A thread with
+no Project gets the folder glyph in the meta ink.
+
+The colour is the one a person picked. Left on **Automatic**, Octant assigns one
+of seven hues, spread over the circle, oldest Project first and the least used
+hue first, so no two Projects share one until all seven are taken and a new
+Project never recolours an older one (maintainer decision, 2026-12-23). The hue
+came from the id alone, and two of a person's few Projects often drew the same
+one. Orange and yellow are never assigned, because amber means held and every row
+carries a mark; a person may still pick them. A picked colour is drawn on the
+mark everywhere, not only on the Project's page. The mark says which Project and
+never a state. Under Mono it is grey.
+
 **Project icons.** A Project shows its own icon wherever Projects are listed:
 the sidebar's Project rows, the icon rail's Project tiles, the Projects
 directory, the Project options in the composer's Project picker and in the move
@@ -304,10 +322,9 @@ ellipsis), one primary button per view, and panels that open as one inset
 section under their row with the row's label not repeated. The renderer draws it as an `<img>` at
 the row's own icon size (a step of the [icon scale](../../DESIGN.md#icons)) with a small radius; it never
 inlines SVG markup. The picture is fetched once per Project per session, not
-per render or per navigation poll. The row's letter tile or folder glyph shows
+per render or per navigation poll. The [mark](#project-mark)'s letters show
 while it loads, when the Project has none, and when the image fails. A Project's
-colour still shows in its overview and menus but not on a row that shows an
-icon. A thread with no Project keeps the folder glyph and asks for nothing, and
+colour still shows in its menus but not on a mark that shows an icon. A thread with no Project keeps the folder glyph and asks for nothing, and
 many rows in one Project share the one request. Nothing is fetched from a
 network, and a thread's authority does not change: the host shows the person
 their own files.
@@ -330,9 +347,8 @@ header keeps the Project's name, since nothing else names the pane. The page
 starts 24px under the header (16px at 680px and under) and scrolls under it;
 it pads itself on the page gutter every destination uses, and its pane's panel
 adds nothing. The
-page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), standing on the
-content's left edge where a destination's Back glyph stands, so the name, the
-editable title, starts 30px in like every page title; and one quiet line under
+page's own header sits on the page: the Project's [mark](#project-mark) at 20px (the colour picker), standing on the
+content's left edge, with the name, the editable title, 30px in after it; and one quiet line under
 it, the kind ("Code Project"). The page has no Back: it is a pane's tab, and
 the pane header's **Conversation** switch is the way back. The folder is said
 once, in the Repository (Folders) card, in the ordinary face, cut in the middle
@@ -427,21 +443,17 @@ full path beside the size (in Code, each extra folder is a tree of its own benea
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
 in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
 row of one line: the title, then the Follow-up and Pinned tags,
-then the status as a small dot and a word in
-a column of its own. A thread the sidebar lists reads exactly as its sidebar
-row does (`threadRowState`), with a finished turn not yet read saying
-**Finished**, so one thread never has two words: the page once read the
-Board's lane and said Waiting beside the sidebar's Finished. With no state to
-show, the row says the Board's lane (In progress, Done) but never its wait; a
-card the sidebar does not list keeps the Board's reading (semantic tokens under Colour: `--oct-success` for ready,
-`--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
-`--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
-falling back to neutral ink in Mono). A request reads **Input** for an
+then the state as its mark and word in
+a column of its own, both from the
+[state table](../../DESIGN.md#colour-roles-and-surfaces). A thread the sidebar lists reads exactly as its sidebar
+row does (`threadRowState`), so one thread never has two words. With no state to
+show, the row says the Board's lane (Working, Finished, Paused, Done) but never its wait; a
+card the sidebar does not list keeps the Board's reading. A request reads **Input** for an
 answer or **Permission** for an approval. When only Board reports a request
-and does not specify its kind, use **Needs you**. Count all three under
-**Needs you** above the list. A dependency reads **Waiting** and counts
-separately. **Recovering** and **Interrupted** describe the run and count
-in neither group. Then comes the age in its short form (`2m`, `1d`): the
+and does not specify its kind, use **Needs you**. The line above the list counts
+them in the rows' own words ("24 threads · 2 need you · 1 waiting · 3 finished"),
+with a dependency under **Waiting** and an ended thread under **Finished**. **Recovering** and **Interrupted** describe the run and count
+in no group. Then comes the age in its short form (`2m`, `1d`): the
 thread's own time through the sidebar row's formatter, so the page and the
 sidebar never give one thread two ages (the Board card's last activity said
 `6m` beside a sidebar row's `1d`); the card's time stands in only for a
@@ -502,7 +514,7 @@ by a person. It controls saved Project actions. The thread's tools still
 follow the [guardrail level](approvals.md#guardrail-levels-and-strict).
 A local Work Project's terminal remains available either way
 ([Project terminals](#project-and-provider-terminals)). On a server Work Project its
-existing Settings → Permissions → Servers row instead offers the same default-off
+existing Settings → Computers & devices → Your servers row instead offers the same default-off
 presentation choice for saved actions; that row offers the person's Project
 terminal whatever the switch says outside Strict, and only with it on under
 Strict.
@@ -519,8 +531,11 @@ registered server stays under **On your servers**
 ([Server Projects](server-projects.md)). A Project action opens a draft for
 that binding, including older Chat and Work bindings.
 
-**Add folder** opens the folder picker even with an older Chat thread in
-front. The folder browser reads one directory at a time from the confined
+**Add Project** opens the folder picker even with an older Chat thread in
+front. The plus beside the sidebar's Projects, the Projects page, thread search,
+the composer's Project menu and the dialog all say Add Project (maintainer
+decision, 2026-12-23): Add folder, New Project and Create Project named one
+action, and Add folder also adds an extra folder to a Project that exists. The folder browser reads one directory at a time from the confined
 home root.
 Because a filesystem call on a cloud-synced or network-mounted entry can block
 indefinitely, the host checks a few entries at a time, bounds each entry's checks
@@ -663,9 +678,8 @@ and **Allow once**, the approval card's own words, with the approving answer
 last. Deny has an edge and Allow once is drawn in the ink, each at least 72px
 wide; in the accent and at the compact size they read as tags (maintainer
 decision, 2026-12-03). Nothing is drawn under the row. A row whose thread waits
-shows the glyph of what it asks, named **Needs you: permission** or **Needs
-you: question** (a host that does not say which is an older one and reads
-permission), and keeps its height, so a thread
+shows the glyph and the word of what it asks, **Permission** or **Input** (a host that does not say which is an older one and reads
+Permission), and keeps its height, so a thread
 that starts or stops waiting moves no other row; the answers stood under the row
 until the maintainer asked for that (2026-12-03). The row's right-click menu and
 its overflow menu lead with Allow once and Deny, which is how the keyboard
@@ -800,9 +814,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   are listed neither under it nor among the Project's other threads, and the
   row always reports how many of them are working and how many need input,
   through the [sidebar status policy](#sidebar-thread-status), so a hidden
-  worker never hides a request. It says them in the rows' own words ("1 needs
-  you, 2 working"; "2 need you"), never the policy's "needs attention", since
-  a thread that waits for the person is called Needs you everywhere. With it on, the row has a fold button
+  worker never hides a request. It says them in the groups' own words ("1 needs
+  you, 2 working"; "2 need you"). With it on, the row has a fold button
   (`aria-expanded`) that shows or hides its workers beneath it; folded, the row
   reports the same counts. Its workers are listed only under it, never again
   among the Project's other threads; finished workers follow the ordinary
@@ -876,12 +889,12 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Agents & coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Code › Coordinators › **Show workers** is one
+- **Show workers.** Settings › Agents & coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
   (worker cards and the Coordinator filter) or **Sidebar and board**. Two
@@ -914,12 +927,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). If
   the panel or the dialog cannot load, its slot says so in one line with
   **Retry**, and the rest of the pane keeps working.
-  Sections, in order: **Needs you**, **Working**, **In review** (delivered
+  Sections, in order: **Needs you**, **Working**, **Finished** (its turn ended
+  and nobody has looked at it), **Idle** (nothing runs and nothing is new), **In review** (delivered
   with a pull request still open), **Done** (marked Done, or its pull request
   merged or closed; folded as "Done · N" with **Show more**), and **Settled**
   (settled without either, folded the same way; settling is not Done). The
-  heading gives the group's state and count once. Idle workers in Working
-  keep their own **Idle** label. Each row has the title, the model
+  heading gives the group's mark, state and count once, and a section with no
+  worker is not drawn. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
   pull request link when there is one, and when it last changed; a row opens
   the worker. A worker waiting on a person is always under Needs you, whatever
@@ -927,8 +941,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
 - **Worker cards.** In the coordinator's transcript, each worker it started
-  has a small card (title, model with that note, live state: Working, Needs you, In review,
-  Done) at the end of the turn that was running when the host created the
+  has a small card (title, model with that note, live state in the panel's words) at the end of the turn that was running when the host created the
   worker, from host facts, never agent text. Clicking a card opens the worker.
   A worker the transcript cannot place (created before the first turn, or turns
   not loaded yet) is listed at the end of the transcript. A worker started from
@@ -997,13 +1010,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
-`limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
+`limited` (Limited), `failed` (Failed), `woke` (Snooze ended), `unread`
 (Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
-with a spinner, the glyph alone for Needs you (a shield, or a question
-mark, named Needs you: permission or Needs you: question; a wait on the person is not a failure, so the alert mark is kept for
+with a spinner, Permission with a shield or Input with a question mark for
+Needs you (maintainer decision, 2026-12-23; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
 Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
@@ -1011,7 +1024,7 @@ the plain age; with no state the line ends in the age alone. A pin, a rename
 and a snooze move none of these ages
 ([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
-Needs you: question. A turn that ended unread is Finished wherever it is said:
+Needs you: input. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
 its Project's page, each with the row's check mark in the row's ink, and in the
 status heading and the filter that keep such threads (maintainer decision,
@@ -1048,8 +1061,8 @@ cannot rank the same facts differently.
   while the provider named a reset still ahead, and the word alone, named
   "Limited", when it named none or the stop is a billing one, which no clock
   clears. It ranks below Needs you, because a
-  question or an approval is more urgent, and above Snooze ended and Ready for
-  review. The thread stays in the active list; the list's status headings give
+  question or an approval is more urgent, and above Snooze ended and
+  Finished. The thread stays in the active list; the list's status headings give
   it no heading of its own. The host decides which stop is current by the
   same rule as
   [the strip above the composer](thread-view.md#usage-limit-strip) (the latest
@@ -1065,8 +1078,7 @@ cannot rank the same facts differently.
 - **Failed** says the host reported that the thread's latest turn failed and no
   retry or later turn has replaced it (maintainer decision, 2026-12-13: rows
   read Failed until a later turn replaces it, not only while unread). The row
-  draws a crossed circle in the danger tone with the word "Failed", its tooltip
-  and accessible name "Turn failed". It ranks after Limited, which already
+  draws a crossed circle in the danger tone with the word "Failed". It ranks after Limited, which already
   takes precedence over a failure in the stop notice, and above Snooze ended
   and Finished. A running turn reads Working and a question reads Needs
   you, so a failure behind them shows again when they end. A snoozed or settled
@@ -1657,13 +1669,13 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
 them and the page's rows never disagree. Empty, it says so in those terms, "No
-unread finished threads": "Nothing waiting for review" read as nothing waiting
-anywhere while Agents listed an opened thread waiting on the Board. A Code thread's
+unread finished threads": a thread a person has opened leaves this list and
+still stands under Finished on the Board until it is marked done. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
 the menu offers Reset); Settings ›
-Code supplies the default only while that thread has no stored choice. Rows run oldest
+Editor & terminal supplies the default only while that thread has no stored choice. Rows run oldest
 first, by the host's reported finish time where it has one. The detail panel
 reads the thread's last reply, the Code board's check facts, an Octant-run
 check after the last turn where one exists, and the checkout's diff; Chat rows
@@ -1920,17 +1932,18 @@ drops to its mark (the mark stays, and the slash goes with the name) only once n
 inline; in a window showing several Projects the name folds the same way, and
 its 10ch cap applies only at 680px and under. The title then truncates and keeps
 its full text in the tooltip. The branch is not repeated here: it
-is in the line under the composer, beside the thread it runs. While the host projects the thread as executing, a "Running" chip (a neutral wash, not the theme's tint) with
+is in the line under the composer, beside the thread it runs. While the host projects the thread as executing, a **Working** chip (a neutral wash, not the theme's tint) with
 a spinner follows them; it carries no elapsed time because the host does not
 report when the turn began. A thread whose turn is parked on the agent's own
-approval, or on a question the turn asked, is not running: the chip reads
-"Needs you", with no spinner, until someone decides or answers. A surface that is not a thread shows no environment mark.
+approval, or on a question the turn asked, is not working: the chip reads
+**Permission** with a shield or **Input** with a question mark, as its sidebar
+row does, until someone decides or answers. A surface that is not a thread shows no environment mark.
 With content tabs open the bar holds the drag handle and the tabs alone: the
-Project and the Running or Needs you chip leave it. A Project name ahead of
+Project and the state chip leave it. A Project name ahead of
 the tabs read as one more tab, so it moves into the handle's tooltip ("Project
 · Drag to move or split"), and the line under the composer still names it; each tab
-carries its own thread's state, a spinner in place of its provider mark while
-it runs and a small warning dot after its title while it waits on the person.
+carries its own thread's state in place of its provider mark: a spinner while
+it runs, and the ask's own glyph in the warning ink while it waits on the person.
 At phone width (680px and below) the title row drops both chips so the title
 stays readable; the line under the composer names the
 Project and branch there.
@@ -2531,7 +2544,7 @@ specifies each widget's rows, wording and reads.
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
-  and Back returns to the workspace. Chat, Work and Code open the same board. The
+  and the window's Back returns to the workspace. Chat, Work and Code open the same board. The
   default overview presents decisions first. Needs you, Working now,
   Recent work, the running count and To review use the enabled conversations
   this window may read, independent of the open pane and saved view. Match
@@ -2593,9 +2606,9 @@ grey, named "Draft pull request"; merged and closed cannot occur. On the
 Inbox page the number stands on the title's line, as on Issues and Pull
 requests, and each source tab counts its unseen rows as Needs you counts its
 own (a count on one tab and a dot on the next read as two kinds of news).
-Every tab has the same controls: the named **Filter** and Refresh at the end
-of the tabs' row, both 28px. Refresh stood alone on the title's row, and its
-tooltip fell over Filter under it. Needs you filters by what waits; GitHub and Linear
+Every tab has the same control at the end of the tabs' row, the named
+**Filter** at 28px; **Refresh Inbox** reads every source and stands in the
+[page header](../../DESIGN.md#page-shell). Needs you filters by what waits; GitHub and Linear
 filter to **All** or **Unseen**. Filter opens its chips in a row under the
 tabs, starting on the tabs' own left edge, and reads as expanded, naming that
 row, while it is open. A Linear row's identifier is in the one meta
@@ -2723,15 +2736,18 @@ each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
-The Inbox opens on **Needs you** on the shared page measure, ending on the
-same right edge as To-dos; a question and its choices keep their own reading
-measure inside it. With nothing waiting it is a page with nothing on it: the
+The Inbox opens on **Needs you** on the shared list measure; a question and its choices keep their own reading
+measure inside it. It holds requests alone. The threads that came to an end
+stand under it in a list of their own, [Finished](#inbox-finished). With nothing
+to answer the list says "Nothing needs an answer", which claims no more than it
+knows: when finished threads stand below, the line adds how many ("8 finished
+threads to look at."), and with neither it is a page with nothing on it, the
 `OctantEmpty` line centred under the tabs, with **Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
 pick (no fill, no hover), and the filter is a named **Filter** button.
 The title retains today's date and the waiting and urgent counts when
-anything waits. Refresh sits at the trailing edge when there are connected
-sources. Each connected source (**GitHub**, **Linear**) has a separate tab.
+anything waits. How old the page is and **Refresh Inbox** end the header when it
+reads anything beyond the window's own threads. Each connected source (**GitHub**, **Linear**) has a separate tab.
 Its dot indicates unseen work. Hover, keyboard focus and the tab's accessible
 name give the unseen count and reason. GitHub distinguishes review requests,
 assigned issues and pull request updates. Its pull request feed includes both
@@ -2745,8 +2761,10 @@ workspace's own state name stays visible, in the quiet chip the Linear page
 draws, so a state has one colour, its glyph's: a purple check beside a green
 Done chip gave it two.
 
-**Needs you** carries the waiting count. Its filter control reveals All,
-Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you.
+**Needs you** carries the count of what asks something. Its filter control reveals All,
+Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you. All
+lists the requests with the finished threads under them and counts the requests;
+Finished lists the finished threads alone.
 The [triage order](start-screen.md#needs-you-across-surfaces) determines the
 first open question or decision with choices. Other such requests show their
 thread and question. Opening one folds the previous one. A single open
@@ -2777,8 +2795,20 @@ group heading. The title opens the thread.
   question. It counts in the waiting count and under All and Decide, and never
   under Urgent or Stuck. Answering reads the list again, and the row leaves
   once the run takes the answer.
-- An empty Needs you offers Start a thread. An empty filter offers Show all.
+- An empty Needs you with no finished thread offers Start a thread. An empty filter offers Show all.
   Plan usage stays on its existing surfaces outside the Inbox.
+- <a id="inbox-finished"></a>**Finished.** The threads the Board lists under
+  [Finished](workspace-presentation.md#board), from the Board's own read, so the
+  two never count different threads: a turn that ended and that nobody has marked
+  done (maintainer decision, 2026-12-23). The heading has the state's mark, the
+  count and "Not marked done yet"; a row has the title, the Project and the age.
+  A row opens the thread, **Mark done** at its end marks it, and the context menu
+  offers both. Marking one reads the list again; a refusal keeps the row and says
+  why where thread notices are shown. The first 25 are drawn, then **Show all**.
+  A finished thread asks nothing, so it counts neither in the page's count, the
+  sidebar's and the rail's, nor on the dock badge. A Chat has no delivery to
+  confirm and is never listed here. A window that cannot read the Board has no
+  such list and no Finished filter.
 
 ## Tool lifecycles
 
@@ -2864,9 +2894,14 @@ need an answer. Active work follows the sidebar's Environments filter.
 When the person selects computers, it reads, lists and names only those
 (maintainer decision, 2026-11-26).
 
-- **Rows** stand under the Board's own headings, Waiting, In progress and Ready,
-  newest first, and say the Board's own state: the same derivation, and for a
-  waiting row the Board's own reason. No other status word exists here. A
+- **Rows** stand under the [Board](workspace-presentation.md#board)'s own headings in its order, Needs you,
+  Working, Finished, Waiting and Paused,
+  newest first, and say the Board's own state: the same derivation, the same
+  marks and counts, and beside a title only what its group leaves out (what it
+  asks, that it was cut off, that it is catching up). A heading with no row is
+  not drawn. A finished Work or Code thread of this computer offers **Mark done**
+  under the pointer or focus and in its context menu; another computer's threads
+  are marked done there. A
   heading's count stands 8px after its name, as a Home tile's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row
   is a thread, a coordinator, a subagent under the thread it works for, or a
@@ -2886,7 +2921,7 @@ When the person selects computers, it reads, lists and names only those
   asking window or device already lists there
   ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
-  read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is In progress, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is Waiting: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
+  read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
   paired computer opens in that computer's Code start screen, as under "On your
   other computers"; a Work or Chat thread there cannot be shown by that screen,
@@ -2914,7 +2949,8 @@ When the person selects computers, it reads, lists and names only those
 ## Boards and integrations
 
 The desktop **Board** combines the host's Work and Code cards in one
-set of Ready, In progress, Waiting and Done columns. The same Board opens
+set of lanes: Needs you, Working, Finished, Waiting, Paused and Done
+([Board](workspace-presentation.md#board)). The same Board opens
 over an older Chat. Chat threads have no delivery state and appear in
 Home, Inbox and To review as applicable. The host decides each card's
 status. Dragging cannot move a thread between columns. Only Code cards
@@ -2969,13 +3005,13 @@ each Code thread's Environment group, scoped to the active Code thread's
 Project. The list is a cached read of a
 private host-local snapshot: navigating, ordinary board queries, the dock's
 tool and a visit to the page with a cached check do not call GitHub. GitHub is
-reached only by an explicit Refresh all or per-Project refresh, by the page's
+reached only by an explicit Refresh pull requests or per-Project refresh, by the page's
 first visit, or — for Projects that opted in — by a bounded background refresh
 cadence, all through the installed authenticated `gh` CLI. The first visit
 fetches once, as Refresh does (maintainer decision, 2026-11-29): when the Pull
 requests page opens with GitHub connected and its pull-request read allowed, at
 least one listed Project is on GitHub, and no listed Project has a cached
-check (a failed one counts), it starts the same Refresh all, through the same
+check (a failed one counts), it starts the same refresh of every Project, through the same
 route, authority and rate-limit handling, and shows its refreshing state and
 any refusal as Refresh does. A window starts this at most once while it stays
 loaded; every later visit reads the cache. It is the person opening the page,
@@ -3009,7 +3045,7 @@ window still omits them. The [phone app](mobile-maturity.md) requests
 GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
-GitHub login, or the page is GitLab-only, it runs Refresh all (asking for
+GitHub login, or the page is GitLab-only, it refreshes every Project (asking for
 GitLab when the page shows it). Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
@@ -3057,15 +3093,16 @@ request created** and **Open merge request !12**. User-facing copy says
 "address" for a GitLab server and never "host".
 
 **The Pull requests and Issues lists.** The Pull requests destination is a
-list column and a reading pane, not a full-width list. The list column is
-384px with its own scroll (the same width whether or not a row is chosen, so choosing one moves
-nothing): a header with Back first when the page can close (its glyph on the
-column's left edge, as on every destination; maintainer request, 2026-11-16),
-then the title, **Saved views** in words, a **…** menu for Repository
-settings (only while the list is not grouped) and Refresh, with **Filter** and
-**Sort** as words at the end of the count row, on a 16px inset line
-that the title, the count, the search field and the chips share, the icons ending on the search
-field's right edge, the count under the title; a search field that also takes
+list column and a reading pane, not a full-width list. One
+[page header](../../DESIGN.md#page-shell) stands over both, as on every
+destination: the title, **Saved views** in words and a **…** menu for Repository
+settings (only while the list is not grouped), then how old the list is with
+**Refresh pull requests**. Under 760px, where a chosen pull
+request takes the list's place, **Back to pull requests** leads the title. The
+list column is 384px with its own scroll (the same width whether or not a row is
+chosen, so choosing one moves nothing): the count with **Filter** and **Sort** as
+words at the end of its row, on a 16px inset line that the count, the search field
+and the chips share; a search field that also takes
 a pasted pull-request link and narrows the list to the one it names; quiet
 status chips with counts (All, Open, Drafts, bound to the Filter menu's
 Status; each counts the rows the list would hold under every other choice, so a
@@ -3201,14 +3238,14 @@ change-feed, settings, and workspace signals, and never on a timer. A card is
 matched to its request by thread and mode. A thread whose live turn waits on an
 approval or a question, or on the agent's own harness approval or Work
 question, files under
-Waiting with the awaiting-input reason, not In progress: the provider session stays open while it waits, so the host
+Needs you (the `waiting` status with the awaiting-input reason), not Working: the provider session stays open while it waits, so the host
 reads the wait from the running turn's open approvals and questions (Code) or
 the open request (Work) rather than from the turn's running record. Those are
 the requests the pending-requests read lists, so the board read that follows an
-answer already files the thread back under In progress. Other work still running beside a parked turn (a
-terminal, a child run) keeps the thread In progress. A card with no listed
+answer already files the thread back under Working. Other work still running beside a parked turn (a
+terminal, a child run) keeps the thread under Working. A card with no listed
 request is drawn as before. A thread whose latest finished turn closed with a
-decision files under Waiting with the decision-pending reason and carries the
+decision files under Needs you with the decision-pending reason and carries the
 decision row; awaiting-input keeps meaning a live request on an open turn, and
 a thread with both shows the live request. A decision never moves a thread out
 of Done, changes no priority, and completes nothing. A thread with several requests shows the oldest
@@ -3218,7 +3255,7 @@ through the listed handle and hold no new authority. A refused answer shows one
 line on the card, and the card does not move: it changes column only when the
 host's next board read says so, and the board re-reads when the set of waiting
 requests changes (answered here or elsewhere, or newly raised). With Status
-grouping the Waiting column lists the oldest waiting request first, then cards
+grouping the Needs you lane lists the oldest waiting request first, then cards
 with no listed request in their usual order. The list layout (narrow width, or
 Code's List view) carries the same actions in its rows. A window with no
 pending-request reader (a remote window) draws cards exactly as before.
@@ -3229,8 +3266,7 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says “No threads yet” once above its columns. The columns
-stay. A ready, unfiltered Board offers **New thread** when the window can
+An empty Board says “No threads yet” once and draws no lane. A ready, unfiltered Board offers **New thread** when the window can
 open the usual draft. It sends nothing. A filtered Board offers **Clear
 filters** instead. Clearing the filters returns focus to **Search threads**.
 **Filters** opens a bar under the toolbar
@@ -3242,8 +3278,7 @@ so its dot stands inside a chip as the others' do. A status the filters leave
 out has no lane and is not named among the empty ones. **Filters** carries no
 count: the row of active filters under the toolbar names each one, and a count
 beside it said the same thing twice. Inside the bar, **Reset filters** keeps it open and
-focuses the first status chip as Reset becomes disabled. **Refresh** is named
-in words beside View; it was the toolbar's one unnamed icon. In side-by-side columns an empty lane says "No threads" in one quiet
+focuses the first status chip as Reset becomes disabled. In side-by-side columns an empty lane says "No threads" in one quiet
 line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 
@@ -3280,8 +3315,8 @@ fail closed. See
 
 **GitHub repository onboarding.** The managed clone flow turns one or more confirmed GitHub
 repositories into ordinary Code Projects (or disk-only clones when the person opts out of Code
-Project creation). Entry points are the composer's Project menu ("New Project from GitHub
-repository", targeting the host's managed repository inventory), the Create Project dialog's
+Project creation). Entry points are the composer's Project menu ("Add Project from GitHub
+repository", targeting the host's managed repository inventory), the Add Project dialog's
 Folder | GitHub source switch, the Projects directory's "Clone repositories" button, the Command
 Palette's "Clone repositories" command, the paired phone app's "Clone repositories" screen (from
 Home or Computers, targeting any host-person-paired Full computer), and "Clone from GitHub…" on the
@@ -3331,7 +3366,7 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** Code's Create Project dialog offers "Add several folders…" (the
+**Several local folders.** Code's Add Project dialog offers "Add several folders…" (the
 quiet action at the start of its footer, as Import HTML… is in New Canvas), and
 the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
@@ -3555,14 +3590,14 @@ The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
 (under it in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
-on its way. Above the conversation in the main workspace Navigator shows what is waiting and what is
-in progress on every computer the window reaches inside a grouped hairline card, in the Board's words: one
-line that counts them, up to four waiting threads that each open their thread,
+on its way. Above the conversation in the main workspace Navigator shows what needs the person and what is
+working on every computer the window reaches inside a grouped hairline card, in the Board's words: one
+line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
-is waiting or in progress. These are the facts the window already reads for
+asks and nothing works. Its counts are Active work's own. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
-On Zen's desk each waiting thread on this computer also offers **Pin**, which
+On Zen's desk each asking thread on this computer also offers **Pin**, which
 puts it on the desk as a thread card through the desk's own pin, unless it is
 there already. A person hands Navigator a thread by typing `#` in its composer, which offers
 the threads any composer in this window reaches. When opened as a thread dock tab, Navigator's composer shows a chip
@@ -3597,8 +3632,8 @@ thread or a Settings page, Navigator opens it in the window at once, with no
 card, stepping out of Navigator's workspace view to show it.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
-this computer's active work in the Board's words (or Finished once it is no
-longer active) and opening on a click. **Report back** sends, as the person's
+this computer's active work in the Board's groups and words (or Finished once
+it is no longer listed) and opening on a click. **Report back** sends, as the person's
 own turn, a fixed request for a report on them; **Clear** forgets the list,
 which a host restart also forgets. Navigator takes no turn of its own to
 report (maintainer decision, 2026-12-01: a following list and a report the
@@ -3873,7 +3908,7 @@ A waiting questionnaire is found from everywhere a person looks for what waits
 on them. A Needs you, Inbox or Home row says how many questions wait, with
 their headers, and offers only **Open**, so the set is answered whole on its
 own card; a Work agent's own set and a subagent's set are counted the same way. A sidebar row whose thread waits on a question says **Input**, and an
-approval keeps **Needs you**. The phone shows the same one card in Work,
+approval says **Permission**. The phone shows the same one card in Work,
 native-harness, Chat and Code threads, keeps its unsent draft in memory per
 request while the person leaves the thread and comes back, and its rows say
 **Input** for a waiting question. On the phone a set of several is one at a
@@ -4278,7 +4313,7 @@ menu bar: they are not notifications, and a stop is not in them.
 
 The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
 It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
-**Working**, and **Done since you looked**, at most six rows each. Empty
+**Working**, and **Finished since you looked**, at most six rows each. Empty
 sections disappear. A row names the thread title, its mode, and its Project,
 and choosing it opens and focuses that thread in the main window, opening the
 window first when none is open. Local host contains status, browser access,
@@ -4320,7 +4355,7 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   running is listed once, as needs you.
 - **Working** is each mode's own navigation run state, the journaled fold the
   sidebar and board already use, so it is `journal`.
-- **Done since you looked** is the one state the host cannot know, because only
+- **Finished since you looked** is the one state the host cannot know, because only
   the shell knows when the person last opened a thread. A thread that leaves the
   host's list between two successful reads finished; it stays done until the
   thread is opened in a window or from the menu bar, or runs again. A focused
@@ -4738,7 +4773,7 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
   submodules), file rewind on a worktree set covers the conversation only, and
   forking or moving a worktree-set thread to another computer is refused with a
-  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  clear explanation; Settings › Worktrees lists archived worktree sets
   alongside single-repository worktrees.
   Language services, debug sessions and repository tests also
   cover an extra folder: a file there is named by its absolute path, and the
@@ -5224,7 +5259,7 @@ only, with no telemetry and no copy kept by the shell.
   2026-12-07 and 2026-12-08).
 
 - **Terminal shell configuration.** On Windows a terminal opens the shell
-  Settings › Code › Terminal shell names, only at Full access (the
+  Settings › Editor & terminal › Terminal shell names, only at Full access (the
   [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is
   the person's login shell (`-l`), and its read roots add, read-only and only
   where they exist, the shell's rc and login files, the framework trees they

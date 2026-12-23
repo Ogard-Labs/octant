@@ -4,7 +4,7 @@
  * This sits beside the environment selection for the same reason: a list that
  * gathers from several environments needs one vocabulary for arranging what it
  * gathered, or the sidebar, the routines list, and the artifact library each
- * grow their own idea of what "needs attention" or "by environment" means.
+ * grow their own idea of what "needs you" or "by environment" means.
  *
  * Like the environment selection, it is view state and nothing more. Narrowing
  * a list never changes what anything may do, and grouping by environment never
@@ -53,7 +53,7 @@ export interface ArrangedGroup<TItem extends ArrangeableItem> {
 export const LIST_STATUS_LABELS: Record<ListStatusFilter, string> = {
   any: "Any status",
   active: "Active",
-  "needs-attention": "Needs attention",
+  "needs-attention": "Needs you",
   finished: "Finished",
 };
 

@@ -3297,62 +3297,27 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    many. Both draw the same .board-card facts — status, PR, checks,
    changed files, sub-agents — so switching view never loses information.
 
-   Columns are the app's own: ready, in-progress, waiting, done.
+   Columns are the state groups of threadBoardPolicy, in its order.
    ══════════════════════════════════════════════════════════════════════ */
 
-/* ─── status dot ──────────────────────────────────────────────────────
-   Every status also carries a word somewhere. Colour is never the only
-   thing distinguishing two states. */
-.st {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--oct-radius-pill);
-  flex: 0 0 auto;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-  background: transparent;
-}
-.st-ready {
-  color: var(--oct-muted);
-}
-.st-in-progress {
-  color: var(--oct-accent-fg);
-  background: currentColor;
-}
-.st-waiting {
-  color: var(--oct-muted);
-}
-.st-done {
-  color: var(--oct-success-fg);
-  background: currentColor;
-}
-
 /* ─── kanban ──────────────────────────────────────────────────────────
-   The four status columns are soft wells: a faint tint of the text ink over
+   The state columns are soft wells: a faint tint of the text ink over
    the workspace colour inside a hairline, with the head and the cards
-   resting in it. They share the board's width equally, empty or full, so a
-   sparse board never accordions. Under ~1100px four readable columns no
-   longer fit; the board keeps its column width and the scroll container
-   around it scrolls sideways, never the page. Project grouping stacks
-   full-width sections instead. */
+   resting in it. The lanes share the board's width and scroll sideways in
+   their own row when they do not fit (board.css), never the page. Project
+   grouping stacks full-width sections instead. */
 .board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
   align-items: stretch;
   overflow: visible;
 }
 .board[data-grouping="project"] {
-  grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 .board:not([data-grouping="project"]) .board-col {
   min-height: min(calc(100vh - 260px), 520px);
-}
-@media (max-width: 1100px) {
-  .board {
-    grid-template-columns: repeat(4, minmax(240px, 1fr));
-  }
 }
 .board-col {
   /* One definition of the well's paint, read by the head too so the sticky
@@ -6643,17 +6608,6 @@ html[data-octant-reduced-motion="true"] .callout {
 .ctimeline li:last-child {
   padding-bottom: 0;
 }
-/* deliberate override: the dot straddles the timeline rule, so the second
-   ring is the page colour and punches a hole in the line behind it */
-.ctimeline .st {
-  position: absolute;
-  left: calc(-1 * var(--oct-space-5) + 3px);
-  top: 5px;
-  transform: translateX(-50%);
-  box-shadow:
-    inset 0 0 0 1.5px currentColor,
-    0 0 0 3px var(--oct-bg);
-}
 .ctimeline-title {
   display: block;
   font-family: var(--oct-font-transcript);
@@ -7459,14 +7413,6 @@ html[data-octant-desktop-window="true"]
   padding-block: var(--oct-space-1);
   font-size: var(--oct-text-sm);
   color: var(--oct-fg-2);
-}
-/* deliberate override: the dot sits in a 14px gutter beside small text, and
-   at the standard 8px it reads as a bullet rather than as a state */
-.plan-list .st {
-  align-self: center;
-  width: 7px;
-  height: 7px;
-  margin-inline: var(--oct-space-1);
 }
 .plan-list li[data-state="done"] {
   color: var(--oct-meta);

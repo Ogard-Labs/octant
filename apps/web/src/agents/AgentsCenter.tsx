@@ -9,6 +9,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildAgentRunForest, isAgentRunActiveStatus } from "@octant/domain";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import {
   AgentRunClientFailure,
   type AgentRunClient,
@@ -20,6 +21,7 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { InfoTip } from "../shell/PaneBar";
+import { ProjectNamed } from "../projects/ProjectMark";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
@@ -38,7 +40,6 @@ import {
   agentRunAcknowledgementLabel,
   agentRunAuthoritySummary,
   agentRunCenterThreadTarget,
-  agentRunLifecycleLabel,
   agentRunModeLabel,
   agentRunRecoveryLabel,
   agentRunRouteLabel,
@@ -52,7 +53,7 @@ import {
   type AgentsCenterController,
   type AgentsListQuestion,
 } from "./useAgentsCenterController";
-import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, startedCell, usageCell } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
 import { AgentsCenterGraph } from "./AgentsCenterGraph";
 
@@ -67,7 +68,6 @@ export interface AgentsCenterProps {
     readonly canvasId: CanvasId;
     readonly projectId: ProjectId;
   }) => void;
-  readonly onClose?: () => void;
   /** Unused by the page: an empty Runs or Graph says when agents appear rather than offering Start a thread. */
   readonly onStartThread?: () => void;
   readonly narrow?: boolean;
@@ -165,7 +165,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
     <Surface
       ariaLabel="Agents"
       className="agents-center"
-      measure="wide"
+      // The graph and a run beside the list take the page's full width; the
+      // list alone ends where every list does.
+      measure={showGraph || (view !== "active" && detailOpen) ? "wide" : "list"}
       header={
         <SurfaceHeader
           title="Agents"
@@ -181,7 +183,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
                   />
                 ),
               })}
-          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
     >
@@ -485,13 +486,10 @@ function AgentsCenterListBody(props: {
       </div>
     );
   }
-  const contextLabel = (item: AgentRunCenterSummary) => {
-    const project =
-      item.projectId === undefined
-        ? "No Project"
-        : (props.projectNames.get(String(item.projectId)) ?? "Project");
-    return `${agentRunModeLabel(item.mode)} · ${project}`;
-  };
+  const contextOf = (item: AgentRunCenterSummary) => ({
+    mode: agentRunModeLabel(item.mode),
+    project: agentRunProject(item, props.projectNames),
+  });
   // While a filter refreshes, the rows can still belong to the previous query.
   const [first] = controller.visibleItems;
   const sharedContext =
@@ -500,7 +498,7 @@ function AgentsCenterListBody(props: {
     controller.visibleItems.every(
       (item) => item.mode === first.mode && item.projectId === first.projectId,
     )
-      ? contextLabel(first)
+      ? contextOf(first)
       : undefined;
   const contextDescription = sharedContext === undefined ? "" : ` ${contextId}`;
   return (
@@ -509,8 +507,9 @@ function AgentsCenterListBody(props: {
         <span className="agents-table__agent">
           Agent
           {sharedContext === undefined ? null : (
-            <span id={contextId} title={sharedContext}>
-              {sharedContext}
+            <span id={contextId} title={`${sharedContext.mode} · ${sharedContext.project.name}`}>
+              {`${sharedContext.mode} · `}
+              <ProjectNamed {...sharedContext.project} />
             </span>
           )}
         </span>
@@ -533,6 +532,7 @@ function AgentsCenterListBody(props: {
           const rowId = `agents-row-${String(summary.runId)}`;
           const needsAcknowledgement =
             summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
+          const context = contextOf(summary);
           const usage = usageCell(summary);
           const runTime = runTimeCell(summary, now);
           const selected = controller.selectedId === String(summary.runId);
@@ -559,7 +559,13 @@ function AgentsCenterListBody(props: {
                   <span className="oct-row-label surface-table__label">{summary.task}</span>
                   <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
                     {`${summary.parentThreadTitle} · `}
-                    {sharedContext === undefined ? `${contextLabel(summary)} · ` : null}
+                    {sharedContext !== undefined ? null : (
+                      <>
+                        {`${context.mode} · `}
+                        <ProjectNamed {...context.project} />
+                        {" · "}
+                      </>
+                    )}
                     <span className="agents-center-row__provider">
                       <RanOn providerLabels={props.providerLabels} route={summary.route} />
                     </span>
@@ -569,10 +575,10 @@ function AgentsCenterListBody(props: {
                   <OctantStatusChip
                     className="agents-center-row__state"
                     data-lifecycle={summary.lifecycleStatus}
-                    {...(summary.lifecycleStatus === "running" ? { glyph: "spinner" } : {})}
-                    tone={agentStatusTone(summary.lifecycleStatus)}
+                    glyph={RUN_STATUS_PRESENTATION[summary.lifecycleStatus].glyph}
+                    tone={RUN_STATUS_PRESENTATION[summary.lifecycleStatus].tone}
                   >
-                    {agentRunLifecycleLabel(summary.lifecycleStatus)}
+                    {RUN_STATUS_PRESENTATION[summary.lifecycleStatus].label}
                   </OctantStatusChip>
                   <span className="agents-center-row__quiet">
                     {needsAcknowledgement ? "Needs acknowledgement" : ""}
@@ -636,6 +642,20 @@ function AgentsCenterListBody(props: {
   );
 }
 
+interface AgentRunProject {
+  readonly projectId?: string;
+  readonly name: string;
+}
+
+function agentRunProject(
+  run: Pick<AgentRunCenterSummary, "projectId">,
+  names: ReadonlyMap<string, string>,
+): AgentRunProject {
+  if (run.projectId === undefined) return { name: "No Project" };
+  const projectId = String(run.projectId);
+  return { projectId, name: names.get(projectId) ?? "Project" };
+}
+
 /**
  * A cell with nothing to report: a dash in the meta ink, so the column reads
  * as answered. Blank cells left two of five columns empty on most rows and
@@ -690,7 +710,7 @@ function AgentsCenterDetail(props: {
 
       <p className="agents-center-detail__state">
         <span data-lifecycle={props.summary.lifecycleStatus}>
-          {agentRunLifecycleLabel(props.summary.lifecycleStatus)}
+          {RUN_STATUS_PRESENTATION[props.summary.lifecycleStatus].label}
         </span>
         <span>{agentRunAcknowledgementLabel(props.summary.resultAcknowledgement)}</span>
         <span>{agentRunUsageQualityLabel(props.summary.usageQuality)}</span>
@@ -858,9 +878,7 @@ function AgentsCenterDetail(props: {
         <div>
           <dt>Project</dt>
           <dd>
-            {props.summary.projectId === undefined
-              ? "No Project"
-              : (props.projectNames.get(String(props.summary.projectId)) ?? "Project")}
+            <ProjectNamed {...agentRunProject(props.summary, props.projectNames)} />
           </dd>
         </div>
         <div>

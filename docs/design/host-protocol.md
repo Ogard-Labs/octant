@@ -8,7 +8,7 @@
   offered.
   Artifact sync, when the person turns it on, uses a store that person owns.
   Octant operates none of it; an S3-compatible store is contacted only at the
-  endpoint the person configured and only while the Settings › Sync switch is
+  endpoint the person configured and only while the Settings › Computers & devices › Sync switch is
   on. Remote access is host-to-device over the user's
   own network; traffic among a person's own hub and spokes there is not a
   third-party call ([Hub and spokes](hub-and-spokes.md), built). A

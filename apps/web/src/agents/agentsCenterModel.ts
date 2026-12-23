@@ -1,7 +1,6 @@
 import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
-  AgentRunLifecycleStatus,
   AgentRunUsageQuality,
   OctantMode,
 } from "@octant/contracts";
@@ -16,21 +15,6 @@ export interface AgentsCenterThreadTarget {
   readonly threadId: string;
   /** When present, open the Code child worktree thread instead of the parent. */
   readonly childThreadId?: string;
-}
-
-const lifecycleLabels: Record<AgentRunLifecycleStatus, string> = {
-  queued: "Queued",
-  starting: "Starting",
-  running: "Running",
-  waiting: "Waiting",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  interrupted: "Interrupted",
-};
-
-export function agentRunLifecycleLabel(status: AgentRunLifecycleStatus): string {
-  return lifecycleLabels[status];
 }
 
 const usageQualityLabels: Record<AgentRunUsageQuality, string> = {

@@ -88,8 +88,8 @@ export const noProjectPickerReady = (snapshot: string): boolean => {
 // it as AXStaticText. The Swift reader reports it under either role with the
 // fixed name as its title, and reports no other static text.
 export const projectFolderOptionShown = (snapshot: string): boolean =>
-  hasNamedControl(snapshot, "AXMenuItem", "New Project from folder…") ||
-  hasNamedControl(snapshot, "AXStaticText", "New Project from folder…");
+  hasNamedControl(snapshot, "AXMenuItem", "Add Project from folder…") ||
+  hasNamedControl(snapshot, "AXStaticText", "Add Project from folder…");
 
 // The folder dialog is shared with Work. Only Code offers Git initialization.
 export const codeFolderDialogReady = (snapshot: string): boolean =>
@@ -1162,7 +1162,7 @@ end run`;
             await wait("project-folder-picker", projectFolderOptionShown);
             // The owned fixture has no saved Projects, so the create row is
             // already on screen. Native click still proves its exact bounds.
-            await native("click", "New Project from folder…");
+            await native("click", "Add Project from folder…");
             await wait("project-choose-folder", codeFolderDialogReady);
             await native("reveal", "Choose a folder");
             if (ownerBirth === undefined)
@@ -1637,7 +1637,7 @@ end run`;
                     pickerSelection: "one normal chooser click; exact binding verified separately",
                     subsequentInteractionDispatched: true,
                     subsequentInteraction:
-                      "fixed owned location, normal Go, chooser and Create Project only",
+                      "fixed owned location, normal Go, chooser and Add Project only",
                     fixedOwnedFieldValueCompared: true,
                     rawValueCaptured: false,
                   }

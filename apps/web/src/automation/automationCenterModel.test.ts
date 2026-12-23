@@ -56,11 +56,11 @@ describe("automationCenterModel labels", () => {
 
   it("names every run lifecycle in plain text", () => {
     expect(automationRunStatusLabel("queued")).toBe("Queued");
-    expect(automationRunStatusLabel("dispatching")).toBe("Dispatching");
+    expect(automationRunStatusLabel("dispatching")).toBe("Starting");
     expect(automationRunStatusLabel("recovering-dispatch")).toBe("Recovering");
-    expect(automationRunStatusLabel("running")).toBe("Running");
-    expect(automationRunStatusLabel("waiting")).toBe("Waiting for you");
-    expect(automationRunStatusLabel("completed")).toBe("Completed");
+    expect(automationRunStatusLabel("running")).toBe("Working");
+    expect(automationRunStatusLabel("waiting")).toBe("Needs you");
+    expect(automationRunStatusLabel("completed")).toBe("Finished");
     expect(automationRunStatusLabel("failed")).toBe("Failed");
     expect(automationRunStatusLabel("cancelled")).toBe("Cancelled");
     expect(automationRunStatusLabel("interrupted")).toBe("Interrupted");

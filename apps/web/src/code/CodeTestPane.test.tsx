@@ -178,7 +178,7 @@ describe("CodeTestPane", () => {
         scope={scope}
       />,
     );
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();

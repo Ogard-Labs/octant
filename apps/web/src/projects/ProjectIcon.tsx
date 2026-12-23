@@ -1,7 +1,15 @@
-import { createContext, useContext, useEffect, useReducer, useState, type ReactNode } from "react";
-
-/** The sizes apps/web draws icons at; a Project's own icon follows the same scale. */
-export type ProjectIconSize = 12 | 16 | 20;
+import type { ProjectSummary } from "@octant/contracts/projects";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { projectMarkHues } from "./projectMarkHues";
 
 /**
  * Where a Project's icon comes from. `peek` answers at once from what this
@@ -33,6 +41,9 @@ export type ProjectIconChange =
   | { readonly status: "refused"; readonly message: string };
 
 export const ProjectIconContext = createContext<ProjectIconSource | undefined>(undefined);
+
+/** The colour of every known Project's mark, by Project id. */
+export const ProjectHuesContext = createContext<ReadonlyMap<string, number>>(new Map());
 
 /**
  * The icon request carries the window credential in a header, which an image
@@ -175,9 +186,18 @@ export function createProjectIconSource(input: {
   };
 }
 
-export function ProjectIconProvider(props: {
+/**
+ * What every Project mark in the window draws from: the Project's own icon and
+ * its colour. It asks for every known Project's icon as soon as the Project is
+ * known, not when a row that shows it first mounts. The sidebar lists one
+ * mode's threads at a time, so a Project seen only in the other mode had no
+ * answer yet: switching mode drew its letters and swapped to the picture about
+ * 200ms later. `load` keeps each answer for the session, so this asks once.
+ */
+export function ProjectMarksProvider(props: {
   readonly serverUrl: string;
   readonly windowCapability: string | undefined;
+  readonly projects: ReadonlyArray<ProjectSummary>;
   readonly children: ReactNode;
 }) {
   const [owned, setOwned] = useState<{
@@ -199,24 +219,17 @@ export function ProjectIconProvider(props: {
     owned?.serverUrl === props.serverUrl && owned.windowCapability === props.windowCapability
       ? owned.source
       : undefined;
-  return <ProjectIconContext.Provider value={source}>{props.children}</ProjectIconContext.Provider>;
-}
-
-/**
- * Asks for every known Project's icon as soon as the Project is known, not when
- * a row that shows it first mounts. The sidebar lists one mode's threads at a
- * time, so a Project seen only in the other mode had no answer yet: switching
- * mode drew its letter tile and swapped to the picture about 200ms later.
- * `load` keeps each answer for the session, so this asks once per Project.
- */
-export function ProjectIconPrefetch(props: { readonly projectIds: ReadonlyArray<string> }) {
-  const source = useContext(ProjectIconContext);
-  const ids = props.projectIds.join("\n");
+  const hues = useMemo(() => projectMarkHues(props.projects), [props.projects]);
+  const ids = props.projects.map((project) => String(project.id)).join("\n");
   useEffect(() => {
     if (source === undefined || ids === "") return;
     for (const projectId of ids.split("\n")) void source.load(projectId);
   }, [source, ids]);
-  return null;
+  return (
+    <ProjectIconContext.Provider value={source}>
+      <ProjectHuesContext.Provider value={hues}>{props.children}</ProjectHuesContext.Provider>
+    </ProjectIconContext.Provider>
+  );
 }
 
 /**
@@ -255,8 +268,8 @@ export function useProjectIconSource(): ProjectIconSource | undefined {
  */
 export function ProjectIcon(props: {
   readonly projectId: string;
-  readonly size: ProjectIconSize;
   readonly fallback: ReactNode;
+  readonly style?: CSSProperties;
 }) {
   const source = useContext(ProjectIconContext);
   const [loaded, setLoaded] = useState<{
@@ -292,10 +305,9 @@ export function ProjectIcon(props: {
       alt=""
       className="project-icon"
       draggable={false}
-      height={props.size}
       onError={() => setBroken(url)}
       src={url}
-      width={props.size}
+      style={props.style}
     />
   );
 }

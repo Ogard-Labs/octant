@@ -1,4 +1,8 @@
 import type { AgentObservedChild } from "@octant/contracts";
+import {
+  WORKER_STATE_PRESENTATION,
+  type WorkerPresentationState,
+} from "@octant/theme/work-presentation";
 import { ObservedChildRow } from "./ObservedChildActivity";
 import { useMemo } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
@@ -68,7 +72,7 @@ export interface SubagentWorker {
   readonly model?: string;
   /** Why the host did not start the role's main model, or the coordinator's why. */
   readonly choiceNote?: string;
-  readonly state: "working" | "attention" | "done" | "idle";
+  readonly state: WorkerPresentationState;
   readonly runs: ReadonlyArray<AgentRunGraphRow>;
   /** The worker has more runs than the host listed. */
   readonly runsTruncated: boolean;
@@ -76,15 +80,6 @@ export interface SubagentWorker {
 
 /** A worker as the window's thread list names it, before the host's run facts are joined. */
 export type SubagentWorkerThread = Omit<SubagentWorker, "runs" | "runsTruncated">;
-
-// A worker that waits on the person says "Needs you", the sidebar row's name
-// for it; the two stand side by side when the Agents tool is open.
-const WORKER_STATE_WORDS: Readonly<Record<SubagentWorker["state"], string>> = {
-  working: "Working",
-  attention: "Needs you",
-  done: "Done",
-  idle: "Idle",
-};
 
 export function AgentHierarchyPanel(props: {
   readonly entries: ReadonlyArray<AgentHierarchyInputEntry>;
@@ -326,7 +321,7 @@ function workerFacts(worker: SubagentWorker): string {
     isActiveAgentHierarchyStatus(run.lifecycleStatus),
   ).length;
   return [
-    WORKER_STATE_WORDS[worker.state],
+    WORKER_STATE_PRESENTATION[worker.state].label,
     worker.model,
     worker.choiceNote,
     worker.runs.length === 0
@@ -562,7 +557,7 @@ function durationFact(row: SubagentRow, now: number): string {
   return since === "" ? "Time unavailable" : `Updated ${since} ago`;
 }
 
-/** "Done · Review · Codex · gpt-6-astra · 3m ago": state in words first, then what ran it. */
+/** "Finished · Review · Codex · gpt-6-astra · 3m ago": state in words first, then what ran it. */
 function rowFacts(row: Extract<SubagentRow, { kind: "octant-started" }>): string {
   return [
     subagentStatusWord(row.lifecycleStatus),

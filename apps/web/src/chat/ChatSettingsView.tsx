@@ -5,9 +5,9 @@ import type {
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -28,12 +28,18 @@ export interface ChatSettingsViewProps {
   readonly onUpdate: (command: UpdateChatSettingsCommand) => Promise<boolean> | boolean;
   /** The row a link named, which takes focus and comes into view. */
   readonly focusedSetting?: string | undefined;
+  /** Rows the page puts first in the group: whether these conversations show at all. */
+  readonly leading?: ReactNode;
   /** Opens Providers & Models, for a model row when no provider is ready. */
   readonly onOpenProviders?: (() => void) | undefined;
 }
 
 const characterCount = new Intl.NumberFormat("en-US");
 
+/**
+ * What a new text conversation starts with, as one group of the fold that
+ * keeps the earlier thread kinds on Settings › Threads.
+ */
 export function ChatSettingsView(props: ChatSettingsViewProps) {
   const personalityId = useId();
   const personalityCountId = useId();
@@ -206,218 +212,210 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
   }
 
   return (
-    <SettingsSection
-      className="chat-settings"
-      description="New text conversations start with these defaults."
-      title="Text conversations"
+    <form
+      aria-label="Text conversations"
+      className="setgroup chat-settings"
+      noValidate
+      onSubmit={(event) => {
+        // Enter in a text field submits without blurring it, so the commit
+        // that blur would have made has to happen here too.
+        event.preventDefault();
+        void commit({});
+      }}
     >
-      <form
-        aria-label="Text conversations"
-        className="setgroup"
-        noValidate
-        onSubmit={(event) => {
-          // Enter in a text field submits without blurring it, so the commit
-          // that blur would have made has to happen here too.
-          event.preventDefault();
-          void commit({});
-        }}
+      <div className="setgroup-head">Text conversations</div>
+      {props.leading}
+      <SettingRow
+        description="The provider and model for new text conversations."
+        label="Default provider and model"
+        scope="host"
+        focused={props.focusedSetting === "chat-default-model"}
+        settingId="chat-default-model"
       >
-        <SettingRow
-          description="The provider and model for new text conversations."
-          label="Default provider and model"
-          scope="host"
-          focused={props.focusedSetting === "chat-default-model"}
-          settingId="chat-default-model"
-        >
+        <ComposerModelPicker
+          rememberChoice={false}
+          menuSide="bottom"
+          unselectedLabel="Choose model"
+          ariaLabel="Default provider and model for text conversations"
+          groups={groups}
+          onOpenSettings={props.onOpenProviders}
+          onSelect={(selection) => {
+            const change = {
+              defaultProviderInstanceId: String(selection.providerInstanceId),
+              defaultModelId: String(selection.modelId),
+            };
+            setDraft((current) => ({ ...current, ...change }));
+            setFormError(undefined);
+            void commit(change);
+          }}
+          selectedModelId={selectedModelId}
+          selectedProviderInstanceId={selectedProviderInstanceId}
+          setupVariant="secondary"
+        />
+      </SettingRow>
+      {/* The server already routes a turn to this model when the default
+            provider cannot serve it, but nothing in Settings could set it. */}
+      <SettingRow
+        description="Optional: answers when the default provider cannot."
+        label="Fallback model"
+        scope="host"
+        focused={props.focusedSetting === "chat-fallback-model"}
+        settingId="chat-fallback-model"
+      >
+        <div className="chat-settings__fallback">
           <ComposerModelPicker
             rememberChoice={false}
             menuSide="bottom"
-            unselectedLabel="Choose model"
-            ariaLabel="Default provider and model for text conversations"
-            groups={groups}
+            unselectedLabel="None"
+            ariaLabel="Fallback provider and model for text conversations"
+            groups={fallbackGroups}
             onOpenSettings={props.onOpenProviders}
             onSelect={(selection) => {
               const change = {
-                defaultProviderInstanceId: String(selection.providerInstanceId),
-                defaultModelId: String(selection.modelId),
+                fallbackProviderInstanceId: String(selection.providerInstanceId),
+                fallbackModelId: String(selection.modelId),
               };
               setDraft((current) => ({ ...current, ...change }));
-              setFormError(undefined);
               void commit(change);
             }}
-            selectedModelId={selectedModelId}
-            selectedProviderInstanceId={selectedProviderInstanceId}
+            selectedModelId={
+              draft.fallbackModelId === "" ? undefined : (draft.fallbackModelId as ProviderModelId)
+            }
+            selectedProviderInstanceId={
+              draft.fallbackProviderInstanceId === ""
+                ? undefined
+                : (draft.fallbackProviderInstanceId as ProviderInstanceId)
+            }
             setupVariant="secondary"
           />
-        </SettingRow>
-        {/* The server already routes a turn to this model when the default
-            provider cannot serve it, but nothing in Settings could set it. */}
-        <SettingRow
-          description="Optional: answers when the default provider cannot."
-          label="Fallback model"
-          scope="host"
-          focused={props.focusedSetting === "chat-fallback-model"}
-          settingId="chat-fallback-model"
-        >
-          <div className="chat-settings__fallback">
-            <ComposerModelPicker
-              rememberChoice={false}
-              menuSide="bottom"
-              unselectedLabel="None"
-              ariaLabel="Fallback provider and model for text conversations"
-              groups={fallbackGroups}
-              onOpenSettings={props.onOpenProviders}
-              onSelect={(selection) => {
-                const change = {
-                  fallbackProviderInstanceId: String(selection.providerInstanceId),
-                  fallbackModelId: String(selection.modelId),
-                };
+          {draft.fallbackModelId === "" ? null : (
+            <OctantButton
+              disabled={busy}
+              onClick={() => {
+                const change = { fallbackProviderInstanceId: "", fallbackModelId: "" };
                 setDraft((current) => ({ ...current, ...change }));
                 void commit(change);
               }}
-              selectedModelId={
-                draft.fallbackModelId === ""
-                  ? undefined
-                  : (draft.fallbackModelId as ProviderModelId)
-              }
-              selectedProviderInstanceId={
-                draft.fallbackProviderInstanceId === ""
-                  ? undefined
-                  : (draft.fallbackProviderInstanceId as ProviderInstanceId)
-              }
-              setupVariant="secondary"
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Clear
+            </OctantButton>
+          )}
+        </div>
+      </SettingRow>
+      <SettingRow
+        description="Turns on research for new text conversations."
+        label="Research by default"
+        scope="host"
+        focused={props.focusedSetting === "chat-research-enabled"}
+        settingId="chat-research-enabled"
+      >
+        <OctantSwitch
+          checked={draft.defaultResearchEnabled}
+          disabled={busy}
+          label="Enable research by default"
+          onCheckedChange={(defaultResearchEnabled) => {
+            setDraft((current) => ({ ...current, defaultResearchEnabled }));
+            void commit({ defaultResearchEnabled });
+          }}
+        />
+      </SettingRow>
+      <SettingRow
+        description="Where research requests go when a thread does not choose."
+        label="Default research backend"
+        scope="host"
+        focused={props.focusedSetting === "chat-research-backend"}
+        settingId="chat-research-backend"
+      >
+        <OctantSelectField
+          aria-label="Default research backend"
+          className="settings-view__select window-no-drag"
+          disabled={busy}
+          onValueChange={(value) => {
+            const defaultResearchRouting = value as ChatSettings["defaultResearchRouting"];
+            setDraft((current) => ({
+              ...current,
+              defaultResearchRouting,
+            }));
+            void commit({ defaultResearchRouting });
+          }}
+          options={[
+            { id: "automatic", label: "Automatic" },
+            { id: "searxng", label: "Octant web search" },
+            { id: "provider-native", label: "Provider-native" },
+          ]}
+          value={draft.defaultResearchRouting}
+        />
+      </SettingRow>
+      {/* The same field as Your instructions and Orchestration on Instructions:
+            the text under its label at the row's width, its count and Save on
+            one line beneath. */}
+      <div className="octant-instructions-row">
+        <SettingRow
+          description="Sets the tone for new text conversations."
+          htmlFor={personalityId}
+          label="Instructions for text conversations"
+          scope="host"
+          focused={props.focusedSetting === "chat-personality"}
+          settingId="chat-personality"
+        >
+          <div className="octant-instructions-field">
+            <OctantTextarea
+              aria-describedby={`chat-personality-description ${personalityCountId}`}
+              disabled={busy}
+              id={personalityId}
+              onChange={(event) => {
+                const defaultPersonalityInstructions = event.currentTarget.value;
+                setDraft((current) => ({
+                  ...current,
+                  defaultPersonalityInstructions,
+                }));
+              }}
+              rows={6}
+              value={draft.defaultPersonalityInstructions}
             />
-            {draft.fallbackModelId === "" ? null : (
+            <div className="octant-instructions-field__foot">
+              <span className="octant-instructions-field__count" id={personalityCountId}>
+                {characterCount.format(draft.defaultPersonalityInstructions.length)} characters
+              </span>
               <OctantButton
-                disabled={busy}
-                onClick={() => {
-                  const change = { fallbackProviderInstanceId: "", fallbackModelId: "" };
-                  setDraft((current) => ({ ...current, ...change }));
-                  void commit(change);
-                }}
-                size="sm"
+                disabled={
+                  busy ||
+                  draft.defaultPersonalityInstructions.trim() === "" ||
+                  draft.defaultPersonalityInstructions ===
+                    props.settings.defaultPersonalityInstructions
+                }
+                onClick={() => void commit({})}
                 type="button"
-                variant="ghost"
+                variant="secondary"
               >
-                Clear
+                Save
               </OctantButton>
-            )}
+            </div>
           </div>
         </SettingRow>
-        <SettingRow
-          description="Turns on research for new text conversations."
-          label="Research by default"
-          scope="host"
-          focused={props.focusedSetting === "chat-research-enabled"}
-          settingId="chat-research-enabled"
-        >
-          <OctantSwitch
-            checked={draft.defaultResearchEnabled}
-            disabled={busy}
-            label="Enable research by default"
-            onCheckedChange={(defaultResearchEnabled) => {
-              setDraft((current) => ({ ...current, defaultResearchEnabled }));
-              void commit({ defaultResearchEnabled });
-            }}
-          />
-        </SettingRow>
-        <SettingRow
-          description="Where research requests go when a thread does not choose."
-          label="Default research backend"
-          scope="host"
-          focused={props.focusedSetting === "chat-research-backend"}
-          settingId="chat-research-backend"
-        >
-          <OctantSelectField
-            aria-label="Default research backend"
-            className="settings-view__select window-no-drag"
-            disabled={busy}
-            onValueChange={(value) => {
-              const defaultResearchRouting = value as ChatSettings["defaultResearchRouting"];
-              setDraft((current) => ({
-                ...current,
-                defaultResearchRouting,
-              }));
-              void commit({ defaultResearchRouting });
-            }}
-            options={[
-              { id: "automatic", label: "Automatic" },
-              { id: "searxng", label: "Octant web search" },
-              { id: "provider-native", label: "Provider-native" },
-            ]}
-            value={draft.defaultResearchRouting}
-          />
-        </SettingRow>
-        {/* The same field as Your instructions and Orchestration above it: the
-            text under its label at the row's width, its count and Save on one
-            line beneath. Saved on blur, with no count, it was the one
-            instructions box on the page that behaved differently. */}
-        <div className="octant-instructions-row">
-          <SettingRow
-            description="Sets the tone for new text conversations."
-            htmlFor={personalityId}
-            label="Instructions for text conversations"
-            scope="host"
-            focused={props.focusedSetting === "chat-personality"}
-            settingId="chat-personality"
-          >
-            <div className="octant-instructions-field">
-              <OctantTextarea
-                aria-describedby={`chat-personality-description ${personalityCountId}`}
-                disabled={busy}
-                id={personalityId}
-                onChange={(event) => {
-                  const defaultPersonalityInstructions = event.currentTarget.value;
-                  setDraft((current) => ({
-                    ...current,
-                    defaultPersonalityInstructions,
-                  }));
-                }}
-                rows={6}
-                value={draft.defaultPersonalityInstructions}
-              />
-              <div className="octant-instructions-field__foot">
-                <span className="octant-instructions-field__count" id={personalityCountId}>
-                  {characterCount.format(draft.defaultPersonalityInstructions.length)} characters
-                </span>
-                <OctantButton
-                  disabled={
-                    busy ||
-                    draft.defaultPersonalityInstructions.trim() === "" ||
-                    draft.defaultPersonalityInstructions ===
-                      props.settings.defaultPersonalityInstructions
-                  }
-                  onClick={() => void commit({})}
-                  type="button"
-                  variant="secondary"
-                >
-                  Save
-                </OctantButton>
-              </div>
-            </div>
-          </SettingRow>
-        </div>
-        <SettingRow
-          description="Resumes an interrupted answer when Octant opens again."
-          more="This applies to all text conversations after a crash, quit or restart. You can turn it off in a conversation’s menu."
+      </div>
+      <SettingRow
+        description="Resumes an interrupted answer when Octant opens again."
+        more="This applies to all text conversations after a crash, quit or restart. You can turn it off in a conversation’s menu."
+        label="Continue text conversations after restart"
+        scope="mode"
+        focused={props.focusedSetting === "chat-restart-continuation"}
+        settingId="chat-restart-continuation"
+      >
+        <OctantSwitch
+          checked={draft.restartContinuation}
+          disabled={busy}
           label="Continue text conversations after restart"
-          scope="mode"
-          focused={props.focusedSetting === "chat-restart-continuation"}
-          settingId="chat-restart-continuation"
-        >
-          <OctantSwitch
-            checked={draft.restartContinuation}
-            disabled={busy}
-            label="Continue text conversations after restart"
-            onCheckedChange={(restartContinuation) => {
-              setDraft((current) => ({ ...current, restartContinuation }));
-              void commit({ restartContinuation });
-            }}
-          />
-        </SettingRow>
-      </form>
-      {/* Outside the card so the reserved line never reads as an empty row. */}
-      <div className="settings-feedback-slot" aria-live="polite">
+          onCheckedChange={(restartContinuation) => {
+            setDraft((current) => ({ ...current, restartContinuation }));
+            void commit({ restartContinuation });
+          }}
+        />
+      </SettingRow>
+      <div aria-live="polite" className="settings-group-message">
         {props.message === undefined ? null : (
           <OctantAlert className="provider-settings__alert" tone="warning">
             {props.message}
@@ -429,7 +427,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
           </OctantAlert>
         )}
       </div>
-    </SettingsSection>
+    </form>
   );
 }
 

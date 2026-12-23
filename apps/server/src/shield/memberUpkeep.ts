@@ -355,7 +355,7 @@ export class MemberUpkeepService {
     if (!listener.direct && !this.#options.hub.hellosFrom(listener)) {
       return refused(
         "not-a-member",
-        `This hub does not list ${server.alias} as a member, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Remote access, then open the sheet again.`,
+        `This hub does not list ${server.alias} as a member, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Computers & devices, then open the sheet again.`,
       );
     }
     const read = await this.#readInstall(server, member);
@@ -475,7 +475,7 @@ export class MemberUpkeepService {
     if (!found.member.direct && !this.#options.hub.hellosFrom(listenerOf(found.member))) {
       return refused(
         "not-a-member",
-        `This hub does not list ${found.server.alias} as a member now, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Remote access, then open the sheet again.`,
+        `This hub does not list ${found.server.alias} as a member now, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Computers & devices, then open the sheet again.`,
       );
     }
     // The build is checked again: the file the sheet named may have changed since.
@@ -564,7 +564,7 @@ export class MemberUpkeepService {
     if (listed && !this.#options.hub.roleOn()) {
       return refused(
         "unavailable",
-        `This computer's hub role is off, and its roster cannot change until it is on, so ${server.alias} cannot leave it. Turn on the hub in Settings › Remote access, then remove Octant from ${server.alias}.`,
+        `This computer's hub role is off, and its roster cannot change until it is on, so ${server.alias} cannot leave it. Turn on the hub in Settings › Computers & devices, then remove Octant from ${server.alias}.`,
       );
     }
     const read = await this.#readInstall(server, member);
@@ -1002,7 +1002,7 @@ export class MemberUpkeepService {
               alreadyLeft
                 ? `${plan.alias} has already left the hub, but the hub still lists its old address`
                 : `${plan.alias} could not confirm it left the hub${left.ok ? "" : ` (${left.message})`}`
-            }, and Octant holds no verified hub identity for it, so the hub removed no member. Remove it from the hub's members in Settings › Remote access, then try again.`,
+            }, and Octant holds no verified hub identity for it, so the hub removed no member. Remove it from the hub's members in Settings › Computers & devices, then try again.`,
           };
         }
         // `octant hub leave` exits 0 even when it could not reach the hub (it

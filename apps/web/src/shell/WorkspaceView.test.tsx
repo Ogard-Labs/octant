@@ -2418,7 +2418,7 @@ describe("WorkspaceView Code draft integrations", () => {
     // GitHub lives inside the Project menu as a way to make a new Project.
     fireEvent.click(await screen.findByRole("button", { name: "Project: Choose a Project" }));
     expect(
-      await screen.findByRole("option", { name: "New Project from GitHub repository…" }),
+      await screen.findByRole("option", { name: "Add Project from GitHub repository…" }),
     ).toBeVisible();
   });
 });

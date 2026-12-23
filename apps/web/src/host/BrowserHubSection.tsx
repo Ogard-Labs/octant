@@ -110,35 +110,37 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   const pairingHost = isPrivateListenerOrigin(origin) ? new URL(origin).host : undefined;
   const pairing = (
     <SettingsSection title="Pair another computer">
-      <SettingRow
-        label="Computer address"
-        scope="app"
-        settingId="browser-computer-address"
-        htmlFor={addressId}
-        description="Open its private HTTPS address in a new tab and enter the pairing code there."
-      >
-        <div className="settings-panel__stack">
-          <OctantInput
-            aria-label="Computer address"
-            id={addressId}
-            type="url"
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="https://10.0.0.5:8443"
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-          />
-          {pairingHost ? (
-            <a href={`https://${pairingHost}`} target="_blank" rel="noopener noreferrer">
-              Open pairing page
-            </a>
-          ) : address.trim() ? (
-            <span role="status">
-              Use a private HTTPS address without a path, pairing link or code.
-            </span>
-          ) : null}
-        </div>
-      </SettingRow>
+      <div className="setgroup">
+        <SettingRow
+          label="Computer address"
+          scope="app"
+          settingId="browser-computer-address"
+          htmlFor={addressId}
+          description="Open its private HTTPS address in a new tab and enter the pairing code there."
+        >
+          <div className="settings-panel__stack">
+            <OctantInput
+              aria-label="Computer address"
+              id={addressId}
+              type="url"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="https://10.0.0.5:8443"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+            />
+            {pairingHost ? (
+              <a href={`https://${pairingHost}`} target="_blank" rel="noopener noreferrer">
+                Open pairing page
+              </a>
+            ) : address.trim() ? (
+              <span role="status">
+                Use a private HTTPS address without a path, pairing link or code.
+              </span>
+            ) : null}
+          </div>
+        </SettingRow>
+      </div>
     </SettingsSection>
   );
   if (!state) return pairing;

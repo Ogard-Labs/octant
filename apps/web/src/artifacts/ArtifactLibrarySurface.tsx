@@ -41,7 +41,6 @@ export interface ArtifactLibrarySurfaceProps {
   /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
   readonly fetch?: typeof globalThis.fetch;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
-  readonly onClose: () => void;
   /** Absent on a host that cannot start one, which hides the create action. */
   readonly onCreate?: () => void;
   /** Opens the host-wide image generation studio directly from Artifacts. */
@@ -175,7 +174,6 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
       ariaLabel="Artifact library"
       header={
         <ArtifactLibraryHeader
-          onClose={props.onClose}
           {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}
           {...(props.onOpenImageStudio === undefined
             ? {}
@@ -190,7 +188,6 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
               })}
         />
       }
-      measure="wide"
     >
       <ArtifactLibraryView
         pageHeader="shell"
@@ -210,7 +207,6 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
           setView(next);
           writeArtifactLibraryView(next, storage);
         }}
-        onClose={props.onClose}
         onFiltersChange={library.setFilters}
         onOpen={props.onOpen}
         {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}

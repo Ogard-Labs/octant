@@ -1,7 +1,7 @@
 import type { AgentRunCenterSummary } from "@octant/contracts";
 import { buildAgentRunForest } from "@octant/domain";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import {
-  agentRunLifecycleLabel,
   agentRunModeLabel,
   agentRunRouteLabel,
   type AgentsCenterThreadTarget,
@@ -118,7 +118,7 @@ function GraphCard(props: {
         <span className="agents-center-graph__eyebrow">
           <span>{provider}</span>
           <span data-lifecycle={box.summary.lifecycleStatus}>
-            {agentRunLifecycleLabel(box.summary.lifecycleStatus)}
+            {RUN_STATUS_PRESENTATION[box.summary.lifecycleStatus].label}
           </span>
         </span>
         <span className="agents-center-graph__title">{box.summary.task}</span>

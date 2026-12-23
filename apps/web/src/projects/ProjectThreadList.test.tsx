@@ -311,8 +311,7 @@ describe("ProjectThreadRows", () => {
           state.activity === "attention" ? "Needs you: permission" : state.word,
         ),
       );
-      // A thread that waits on the person shows its glyph alone.
-      expect(words[0]).toHaveTextContent(state.activity === "attention" ? "" : state.word);
+      expect(words[0]).toHaveTextContent(state.word);
     },
   );
 

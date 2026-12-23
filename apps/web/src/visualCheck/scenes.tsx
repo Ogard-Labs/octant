@@ -1004,7 +1004,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     },
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "general" }}
+        initialDeepLink={{ section: "code", setting: "next-message-suggestions-work" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1047,7 +1047,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-background-custom",
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "background", setting: "app-background" }}
+        initialDeepLink={{ section: "appearance", setting: "app-background" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1073,7 +1073,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-workflows",
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "host", setting: "workflows" }}
+        initialDeepLink={{ section: "experimental", setting: "workflows" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1297,7 +1297,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       <Pane>
         <ProjectsDirectory
           onAddProject={noop}
-          onBack={noop}
           onCloneRepositories={noop}
           onOpenProject={noop}
           projects={DIRECTORY_PROJECTS}

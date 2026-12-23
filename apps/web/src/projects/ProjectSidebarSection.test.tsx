@@ -25,6 +25,8 @@ import {
 } from "../shell/useWorkspaceTabDrag";
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
+import { ProjectHuesContext } from "./ProjectIcon";
+import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
 
@@ -138,7 +140,6 @@ describe("ProjectSidebarSection chat thread nesting", () => {
   it("keeps one empty Projects affordance and hides an empty Archive", () => {
     render(
       <ProjectSidebarSection
-        addProjectLabel="folder"
         archivedProjects={[]}
         availabilityByProject={new Map()}
         onAddProject={vi.fn()}
@@ -152,11 +153,11 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Projects" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add folder" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add Project" })).toBeVisible();
     // The heading is not left hanging over nothing: one quiet line says so,
     // and offers the one thing to do.
     expect(screen.getByText(/No Projects yet\./)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add a folder" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add a Project" })).toBeVisible();
     expect(screen.queryByText("No Projects in this mode.")).toBeNull();
     expect(screen.queryByText("Archive")).toBeNull();
   });
@@ -212,7 +213,6 @@ describe("ProjectSidebarSection chat thread nesting", () => {
 
     render(
       <ProjectSidebarSection
-        addProjectLabel="folder"
         archivedProjects={[]}
         availabilityByProject={new Map()}
         onAddProject={vi.fn()}
@@ -235,7 +235,6 @@ describe("ProjectSidebarSection chat thread nesting", () => {
   it("keeps the empty Projects line when no mode has Projects", () => {
     render(
       <ProjectSidebarSection
-        addProjectLabel="folder"
         archivedProjects={[]}
         availabilityByProject={new Map()}
         onAddProject={vi.fn()}
@@ -1927,14 +1926,14 @@ describe("ProjectSidebarSection activity view", () => {
       // The quiet head names what the list holds; "List" over a list said nothing.
       expect(screen.getByText("Threads")).toBeVisible();
       expect(
-        within(screen.getByRole("button", { name: /Pick one/ })).getByRole("img", {
-          name: "Needs you: question",
-        }),
+        within(screen.getByRole("button", { name: /Pick one.*Needs you: input/ })).getByText(
+          "Input",
+        ),
       ).toBeVisible();
       expect(
-        within(screen.getByRole("button", { name: /Approve access/ })).getByRole("img", {
-          name: "Needs you: permission",
-        }),
+        within(
+          screen.getByRole("button", { name: /Approve access.*Needs you: permission/ }),
+        ).getByText("Permission"),
       ).toBeVisible();
       // Finished, not Done: Done is the Board's word for a thread the person confirmed.
       expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
@@ -3016,7 +3015,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("button", { name: /Octant task/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Aurora task/ })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Add folder" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
     expect(onAddProject).toHaveBeenCalledOnce();
   });
 
@@ -3729,51 +3728,15 @@ describe("ProjectSidebarSection Code and Work recents", () => {
       />,
     );
 
-    const add = screen.getByRole("button", { name: "Add folder" });
+    const add = screen.getByRole("button", { name: "Add Project" });
     expect(add).toHaveClass("project-section__add");
-    expect(add).not.toHaveTextContent("Add folder");
+    expect(add).not.toHaveTextContent("Add Project");
     expect(add.compareDocumentPosition(screen.getByRole("heading", { name: "Projects" }))).toBe(
       Node.DOCUMENT_POSITION_PRECEDING,
     );
     expect(screen.getByRole("button", { name: "Collapse Recents" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Collapse No Project" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /hei/i })).toBeVisible();
-    await user.click(add);
-    expect(onAddProject).toHaveBeenCalledOnce();
-  });
-
-  it("puts a discrete New Chat Project control on the Projects header", async () => {
-    const user = userEvent.setup();
-    const onAddProject = vi.fn();
-
-    render(
-      <ProjectSidebarSection
-        addProjectLabel="chat-project"
-        archivedProjects={[]}
-        availabilityByProject={new Map()}
-        onAddProject={onAddProject}
-        onArchive={vi.fn()}
-        onMove={vi.fn()}
-        onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
-        onRestore={vi.fn()}
-        projects={[chatProjectA]}
-        threads={[
-          {
-            projectId: String(chatProjectA.id),
-            threadId: "thread-a",
-            title: "Planning",
-          },
-        ]}
-      />,
-    );
-
-    const add = screen.getByRole("button", { name: "New Chat Project" });
-    expect(add).toHaveClass("project-section__add");
-    expect(add).not.toHaveTextContent("New Chat Project");
-    expect(add.compareDocumentPosition(screen.getByRole("heading", { name: "Projects" }))).toBe(
-      Node.DOCUMENT_POSITION_PRECEDING,
-    );
     await user.click(add);
     expect(onAddProject).toHaveBeenCalledOnce();
   });
@@ -4659,31 +4622,34 @@ describe("ProjectSidebarSection colour", () => {
     return onColorChange;
   }
 
-  it("shows the Project's first letter on a tile in its colour, and a neutral tile without one", () => {
+  it("shows each Project's mark, in the colour picked or the one assigned", () => {
+    const projects = [{ ...chatProjectA, color: "teal" as const }, chatProjectB];
+    const hues = projectMarkHues(projects);
     render(
-      <ProjectSidebarSection
-        archivedProjects={[]}
-        availabilityByProject={new Map()}
-        onArchive={vi.fn()}
-        onMove={vi.fn()}
-        onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
-        onRestore={vi.fn()}
-        projects={[{ ...chatProjectA, color: "teal" }, chatProjectB]}
-      />,
+      <ProjectHuesContext.Provider value={hues}>
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          projects={projects}
+        />
+      </ProjectHuesContext.Provider>,
     );
 
-    const colouredTile = screen
-      .getByRole("button", { name: /Collapse Test/ })
-      .querySelector(".project-tile");
-    expect(colouredTile).toHaveTextContent("T");
-    expect(colouredTile).toHaveAttribute("data-view-color", "teal");
-    const neutralTile = screen
-      .getByRole("button", { name: /Collapse Research/ })
-      .querySelector(".project-tile");
-    expect(neutralTile).toHaveTextContent("R");
-    expect(neutralTile).toHaveAttribute("data-project-color", "none");
-    expect(neutralTile).not.toHaveAttribute("data-view-color");
+    const mark = (name: RegExp) =>
+      screen.getByRole("button", { name }).querySelector<HTMLElement>(".project-mark");
+    expect(mark(/Collapse Test/)).toHaveTextContent("TE");
+    expect(mark(/Collapse Test/)?.style.getPropertyValue("--project-mark-hue")).toBe(
+      String(PROJECT_COLOR_HUES.teal),
+    );
+    expect(mark(/Collapse Research/)).toHaveTextContent("RE");
+    expect(mark(/Collapse Research/)?.style.getPropertyValue("--project-mark-hue")).toBe(
+      String(hues.get(String(chatProjectB.id))),
+    );
   });
 
   it("picks a colour and clears it from the row menu", async () => {
@@ -4706,7 +4672,7 @@ describe("ProjectSidebarSection colour", () => {
     await user.keyboard(" ");
     expect(onColorChange).toHaveBeenCalledWith(chatProjectA.id, "green");
 
-    await chooseColour("No colour");
+    await chooseColour("Automatic");
     await user.keyboard(" ");
     expect(onColorChange).toHaveBeenLastCalledWith(chatProjectA.id, null);
   });

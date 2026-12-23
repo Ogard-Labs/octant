@@ -63,7 +63,7 @@ const STEP_HEADING: Record<FirstRunStepId, string> = {
   providers: "Choose your providers",
   project: "Choose a project folder",
   model: "Pick a starting model",
-  mode: "Set the default mode",
+  mode: "Set the default access",
 };
 
 export interface FirstRunOnboardingProps {

@@ -2093,7 +2093,7 @@ function TerminalWorkspaceSurface(
       {...(props.threadPolicy === "plan"
         ? props.onOpenModeMenu === undefined
           ? {}
-          : { action: { label: "Change mode", onClick: props.onOpenModeMenu } }
+          : { action: { label: "Change access", onClick: props.onOpenModeMenu } }
         : { action: { label: "Start terminal", onClick: () => void start() } })}
       // A pane's state: one line and one reason. The eyebrow "Code terminal"
       // named the pane a third time, under its own bar.

@@ -8,8 +8,7 @@ import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { ProjectIcon } from "./ProjectIcon";
-import { ProjectTile } from "./ProjectTile";
+import { ProjectMark } from "./ProjectMark";
 import { isScratchProject } from "./scratchProject";
 
 export interface ProjectsDirectoryProps {
@@ -21,8 +20,6 @@ export interface ProjectsDirectoryProps {
   readonly threadCountByProject?: ReadonlyMap<string, number>;
   readonly onAddProject?: () => void;
   readonly onCloneRepositories?: () => void;
-  /** Leaves the page for the workspace; the same ghost control every destination page offers. */
-  readonly onBack?: () => void;
   readonly onDismiss?: () => void;
   readonly onOpenProject: (project: ProjectSummary) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
@@ -102,14 +99,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       ariaLabel="Projects"
       className="projects-directory"
       landmark="nav"
-      measure="wide"
-      header={
-        <SurfaceHeader
-          title="Projects"
-          {...(actions === undefined ? {} : { actions })}
-          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-        />
-      }
+      header={<SurfaceHeader title="Projects" {...(actions === undefined ? {} : { actions })} />}
     >
       {/* A page with nothing on it is its empty state alone: search appears once there is something to filter. */}
       {props.projects.length === 0 ? null : (
@@ -177,11 +167,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                     variant="bare"
                   >
                     <span className="projects-table__project">
-                      <ProjectIcon
-                        fallback={<ProjectTile project={project} projectId={String(project.id)} />}
-                        projectId={String(project.id)}
-                        size={20}
-                      />
+                      <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
                       <span className="projects-table__name">
                         <span className="oct-row-label surface-table__label">{project.name}</span>
                         {!where ? null : (

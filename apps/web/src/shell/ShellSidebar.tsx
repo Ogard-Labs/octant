@@ -636,11 +636,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 ) : null}
                 {props.chatErrorMessage === undefined ? null : (
                   <OctantButton
-                    onClick={() => props.onOpenSettings({ section: "chat-work" })}
+                    onClick={() =>
+                      props.onOpenSettings({ section: "code", setting: "chat-default-model" })
+                    }
                     type="button"
                     variant="ghost"
                   >
-                    Open Instructions &amp; replies
+                    Open Threads settings
                   </OctantButton>
                 )}
               </div>

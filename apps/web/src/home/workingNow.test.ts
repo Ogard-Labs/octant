@@ -80,7 +80,7 @@ describe("the work in progress a start screen lists", () => {
 
     expect(rows.map((row) => row.title)).toEqual(["Newer", "Older"]);
     expect(rows[1]).toMatchObject({
-      projectName: "octant",
+      project: { name: "octant" },
       provider: { displayName: "Codex", driverKind: "codex" },
       activeAt: "2026-10-06T08:00:00.000Z",
     });
@@ -277,7 +277,7 @@ describe("the work in progress a start screen lists", () => {
         mode: "code",
         threadId: "child-1",
         title: "Wire the board",
-        projectName: "octant",
+        project: { id: "project-1", name: "octant" },
         step: "reviewer: Check the failing test",
         startedAt: "2026-10-06T09:00:00.000Z",
         activeAt: "2026-10-06T09:05:00.000Z",

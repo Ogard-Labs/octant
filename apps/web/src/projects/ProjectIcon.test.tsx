@@ -1,12 +1,12 @@
-import { render, waitFor } from "@testing-library/react";
+import type { ProjectSummary } from "@octant/contracts/projects";
+import { act, render, waitFor } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import {
   ProjectIcon,
   ProjectIconContext,
-  ProjectIconPrefetch,
-  ProjectIconProvider,
+  ProjectMarksProvider,
   createProjectIconSource,
 } from "./ProjectIcon";
 
@@ -35,7 +35,7 @@ function sourceFor(...statuses: ReadonlyArray<number | "throw">) {
 function mount(source: ReturnType<typeof createProjectIconSource>) {
   return render(
     <ProjectIconContext.Provider value={source}>
-      <ProjectIcon fallback={<span data-testid="glyph" />} projectId="p1" size={16} />
+      <ProjectIcon fallback={<span data-testid="glyph" />} projectId="p1" />
     </ProjectIconContext.Provider>,
   );
 }
@@ -89,9 +89,13 @@ describe("Project icon", () => {
       .mockImplementation(async () => new Response("icon"));
     const tree = (capability: string) => (
       <StrictMode>
-        <ProjectIconProvider serverUrl="http://127.0.0.1:1" windowCapability={capability}>
-          <ProjectIcon fallback={<span>fallback</span>} projectId="p1" size={16} />
-        </ProjectIconProvider>
+        <ProjectMarksProvider
+          projects={[]}
+          serverUrl="http://127.0.0.1:1"
+          windowCapability={capability}
+        >
+          <ProjectIcon fallback={<span>fallback</span>} projectId="p1" />
+        </ProjectMarksProvider>
       </StrictMode>
     );
     const view = render(tree("first"));
@@ -144,7 +148,7 @@ describe("Project icon", () => {
       await first.findByTestId("glyph");
       first.rerender(
         <ProjectIconContext.Provider value={source}>
-          <ProjectIcon fallback={<span data-testid="glyph" />} projectId="p1" size={16} />
+          <ProjectIcon fallback={<span data-testid="glyph" />} projectId="p1" />
         </ProjectIconContext.Provider>,
       );
       expect(fetcher).toHaveBeenCalledTimes(1);
@@ -232,19 +236,34 @@ describe("Project icon", () => {
 
   it("draws a Project's picture on the first frame after a mode switch because it was asked for before any row showed it", async () => {
     URL.createObjectURL = vi.fn(() => "blob:prefetched");
-    const { source, fetcher } = sourceFor(200);
-    const projects = render(
-      <ProjectIconContext.Provider value={source}>
-        <ProjectIconPrefetch projectIds={["p1", "p2"]} />
-      </ProjectIconContext.Provider>,
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response("icon"));
+    const known = ["p1", "p2"].map(
+      (id) =>
+        ({ id, type: "code", createdAt: "2026-01-01T00:00:00.000Z" }) as unknown as ProjectSummary,
     );
-    await waitFor(() => expect(source.peek("p2")).toBe("blob:prefetched"));
-    projects.unmount();
+    const tree = (row: boolean) => (
+      <ProjectMarksProvider
+        projects={known}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="capability"
+      >
+        {row ? <ProjectIcon fallback={<span data-testid="glyph" />} projectId="p1" /> : null}
+      </ProjectMarksProvider>
+    );
+    try {
+      const view = render(tree(false));
+      await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(2));
+      await act(async () => {});
 
-    // The other mode's list mounts its rows now: the first render has the image, never the letter tile.
-    const view = mount(source);
-    expect(view.queryByTestId("glyph")).toBeNull();
-    expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:prefetched");
-    expect(fetcher).toHaveBeenCalledTimes(2);
+      // The other mode's list mounts its rows now: the first render has the image, never the letters.
+      view.rerender(tree(true));
+      expect(view.queryByTestId("glyph")).toBeNull();
+      expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:prefetched");
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      fetcher.mockRestore();
+    }
   });
 });

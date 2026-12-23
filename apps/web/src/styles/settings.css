@@ -870,6 +870,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   line-height: 1.45;
 }
 
+/* What a group's host answered, last in the group: it takes no room until it
+   has something to say, since the region stays drawn to be announced. */
+.settings-group-message:not(:empty) {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-3);
+}
+
 /* Compound editors (multi-field controls) stack under their label instead of
    hanging off the right edge as a one-line value. Background's rebuilt rows
    are ordinary value rows, so only its catalog is compound, and the row no
@@ -972,6 +980,36 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .settings-view .setadd__line > .contents > [data-slot="select-trigger"] {
   width: 180px;
   flex: 0 0 auto;
+}
+
+/* Where a row stacks its control under its sentence, its add form stacks too
+   and its line breaks, and so does a tray of choices: beside the name the form
+   ran over the sentence, and a fifth choice ended past the window. */
+@media (max-width: 560px) {
+  .setrow:has(> .setrow-control > .setadd) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .setrow:has(> .setrow-control > .setadd) > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    margin-top: var(--oct-space-3);
+  }
+
+  .setadd {
+    justify-items: stretch;
+  }
+
+  .setadd__line,
+  .settings-view .setrow-control [data-slot="toggle-group"] {
+    flex-wrap: wrap;
+  }
+
+  .settings-view .setrow-control [data-slot="toggle-group"] {
+    max-inline-size: 100%;
+  }
 }
 
 /* A speech endpoint is three fields and two actions; they read as one form
@@ -1287,14 +1325,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    shrinks below zero, so the stack's gap still opened a blank row above the
    first section. Taken out of flow, the slot occupies no track at all. */
 .settings-theme-editor,
-.settings-background-page,
 .host-settings,
 .settings-view .provider-settings {
   position: relative;
 }
 
 .settings-theme-editor > .settings-feedback-slot:first-child,
-.settings-background-page > .settings-feedback-slot:first-child,
 .host-settings > .settings-feedback-slot:first-child,
 .settings-view .provider-settings > .provider-settings__message-slot:first-child {
   position: absolute;
@@ -1310,7 +1346,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    over the page's tab row, so enabling a provider failed with no reason. A
    status line still fits the strip and keeps the reserved geometry. */
 .settings-theme-editor > .settings-feedback-slot:first-child:has(.callout),
-.settings-background-page > .settings-feedback-slot:first-child:has(.callout),
 .host-settings > .settings-feedback-slot:first-child:has(.callout),
 .settings-view .provider-settings > .provider-settings__message-slot:first-child:has(.callout) {
   position: static;
@@ -2705,6 +2740,22 @@ textarea.settings-view__text-input {
   min-width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
   field-sizing: content;
+}
+
+/* Where the page's rows stack, these do too: beside a 288px field the hint
+   stood one word to a line and the label ran under the field. */
+@media (max-width: 560px) {
+  .settings-view .profile-editor__field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-view .profile-editor__field > input,
+  .settings-view .profile-editor__field:not(:has(> .profile-editor__hint)) > input {
+    grid-area: auto;
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 /* A floated legend is an ordinary child, so the colour row lays out as the
@@ -5083,12 +5134,6 @@ html[data-octant-increased-contrast="true"]
   font-variant-numeric: tabular-nums;
 }
 
-.settings-app-background__source {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
 /* Touch keeps the 16px dot but widens the hit area to the 44px target. */
 @media (pointer: coarse) {
   .setrow-more__summary {
@@ -5878,6 +5923,24 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 .setfold__body > .setgroup > * + *,
 .setfold__body > .setrow + .setrow,
 .settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-start) 0;
+  background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
+}
+
+/* Two lists in one fold each keep their name, which stands on the rows' own
+   edge with no line under it; the line is between the lists. */
+.setfold__body > .setgroup > .setgroup-head {
+  border-bottom: 0;
+  padding: var(--oct-space-4) var(--oct-settings-row-inset) 0 var(--oct-settings-row-start);
+}
+
+.setfold__body > .setgroup > .setgroup-head + * {
+  background-image: none;
+}
+
+.setfold__body > .setgroup + .setgroup {
   background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-start) 0;

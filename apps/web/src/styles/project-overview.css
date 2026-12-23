@@ -125,11 +125,6 @@
   margin-block-start: calc((var(--project-overview-title-line) - 20px) / 2);
 }
 
-.project-overview[data-project-type] .project-overview__identity .project-tile {
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-}
-
 .project-overview[data-project-type] .project-overview__heading {
   gap: 0;
 }
@@ -733,10 +728,8 @@
   }
 }
 
-/* The status is a small dot and a word in a column of its own, so a list of
-   threads reads down its right edge. Each state uses its semantic dot token
-   under Colour (blue for In progress, amber for Waiting, green for Ready,
-   red for Interrupted) while Mono falls back to neutral ink. */
+/* The status is its mark and word in a column of its own, so a list of threads
+   reads down its right edge. The mark carries the tone; the word stays quiet. */
 .code-project-thread__status {
   display: inline-flex;
   min-width: 5.75rem;
@@ -746,66 +739,6 @@
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
-}
-
-.code-project-thread__status-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: currentColor;
-}
-
-.code-project-thread__status[data-state="quiet"] {
-  color: var(--oct-meta);
-}
-
-.code-project-thread__status[data-state="quiet"] .code-project-thread__status-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-.code-project-thread__status[data-state="ready"] {
-  color: var(--oct-fg-2);
-}
-
-.code-project-thread__status[data-state="ready"] .code-project-thread__status-dot {
-  background: var(--oct-success);
-}
-
-/* A turn that ended unread is the sidebar row's check and word, in its ink. */
-.code-project-thread__status[data-finished] {
-  color: var(--oct-success-fg);
-}
-
-.code-project-thread__status[data-state="active"] {
-  color: var(--oct-fg);
-}
-
-.code-project-thread__status[data-state="active"] .code-project-thread__status-dot {
-  background: var(--oct-in-progress);
-}
-
-.code-project-thread__status[data-state="attention"] {
-  color: var(--oct-fg);
-}
-
-.code-project-thread__status[data-state="attention"] .code-project-thread__status-dot {
-  background: var(--octant-warning-text);
-}
-
-.code-project-thread__status[data-state="danger"] {
-  color: var(--octant-danger-text);
-}
-
-:root[data-octant-style="mono"]
-  .code-project-thread__status:is(
-    [data-state="ready"],
-    [data-state="active"],
-    [data-state="attention"]
-  )
-  .code-project-thread__status-dot {
-  background: currentColor;
 }
 
 /* An empty list is one row: the words, and New thread at its end. */

@@ -17,7 +17,6 @@ import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import type { ImageGenerationProfileView } from "@octant/contracts";
-import { ImageLibraryView } from "../image/ImageLibraryView";
 import { lazy, Suspense, type ReactNode } from "react";
 import type { AgentsCenterProps } from "../agents/AgentsCenter";
 import type { AgentsCenterThreadTarget } from "../agents/agentsCenterModel";
@@ -29,7 +28,8 @@ import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullReques
 import type { CodeThreadOpenTarget } from "../code/CodeThreadBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
-import type { CodeBoardCoordinators } from "../code/codeBoardGrouping";
+import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
+import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
@@ -57,6 +57,9 @@ const ArtifactLibrarySurface = lazy(() =>
   import("../artifacts/ArtifactLibrarySurface").then((module) => ({
     default: module.ArtifactLibrarySurface,
   })),
+);
+const ImageLibraryView = lazy(() =>
+  import("../image/ImageLibraryView").then((module) => ({ default: module.ImageLibraryView })),
 );
 const AutomationCenter = lazy(() =>
   import("../automation/AutomationCenter").then((module) => ({
@@ -102,15 +105,12 @@ export interface WorkspaceRailLayersProps {
   readonly codePullRequestsOpen: boolean;
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
-  readonly onCloseLinearIssues: () => void;
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly activeMode: OctantMode;
   readonly codeClient: CodeClient;
   /** Omitted if this host has disabled its existing Work threads. */
   readonly workBoard?: Pick<WorkThreadBoardProps, "loadBoard" | "unreadThreadIds">;
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
-  readonly onCloseThreadBoard: () => void;
-  readonly onCloseCodePullRequests: () => void;
   readonly onOpenCodeBoardThread: (target: CodeThreadOpenTarget) => void;
   readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
@@ -129,6 +129,8 @@ export interface WorkspaceRailLayersProps {
     readonly setEnabled: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   };
   readonly agentForgeChoices?: CodeProjectPullRequestsProps["agentForgeChoices"];
+  /** Mark done from a finished thread on the Board or in the Inbox. */
+  readonly onMarkThreadDone?: MarkThreadDone;
   readonly onSelectBoardPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly selectedProjectPullRequestKey?: string;
   readonly unreadThreadIds?: ReadonlySet<string>;
@@ -144,11 +146,9 @@ export interface WorkspaceRailLayersProps {
   readonly archiveCodeClient?: ArchiveViewProps["codeClient"];
   readonly archiveWorkClient?: ArchiveViewProps["workClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
-  readonly onCloseArchive?: () => void;
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
   readonly onRestoreArchivedThread?: ArchiveViewProps["onRestoreThread"];
   readonly artifactLibraryOpen: boolean;
-  readonly onCloseArtifactLibrary: () => void;
   readonly imageLibraryOpen: boolean;
   readonly onCloseImageLibrary: () => void;
   readonly imageGenerationClient?: ImageGenerationClient;
@@ -170,7 +170,6 @@ export interface WorkspaceRailLayersProps {
   readonly localHostId: string;
   readonly isNarrow: boolean;
   readonly notificationClient: AutomationNotificationClient;
-  readonly onCloseAutomationCenter: () => void;
   readonly automationCenterFocusId?: string;
   readonly automationWorkflows?: AutomationCenterProps["workflows"];
   readonly onOpenAutomationThread: (
@@ -183,14 +182,12 @@ export interface WorkspaceRailLayersProps {
   readonly projectNames: ReadonlyMap<string, string>;
   /** The work on every computer this window reaches, for the Agents page. */
   readonly activeWork?: NonNullable<AgentsCenterProps["activeWork"]>;
-  readonly onCloseAgentsCenter: () => void;
   readonly onOpenAgentsThread: (
     target: AgentsCenterThreadTarget & { readonly title: string },
   ) => void;
   readonly onOpenAgentsCanvas?: AgentsCenterProps["onOpenCanvas"];
   /** The Inbox is mode-independent: what waits on the user spans every mode. */
   readonly inboxOpen: boolean;
-  readonly onCloseInbox: () => void;
   readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReadonlyArray<InboxAttentionItem>;
   /** Decisions finished turns asked, answered in the Inbox; absent without a reader. */
@@ -252,7 +249,12 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
-              onClose={props.onCloseInbox}
+              finished={{
+                loadCode: (query) => props.codeClient.queryBoard(query),
+                loadWork: props.workBoard?.loadBoard,
+                coordinators: props.codeBoardCoordinators,
+                onMarkDone: props.onMarkThreadDone,
+              }}
               onOpenThread={props.onOpenInboxThread}
               {...(props.loadAssignedGithubWork === undefined
                 ? {}
@@ -289,7 +291,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               getIssue={(input, accountRef) => props.linearClient.getIssue(input, accountRef)}
               listIssueFilters={(accountRef) => props.linearClient.listIssueFilters(accountRef)}
               listIssues={(input, accountRef) => props.linearClient.listIssues(input, accountRef)}
-              onClose={props.onCloseLinearIssues}
               {...(props.onStartLinearThread === undefined
                 ? {}
                 : { onStartThread: props.onStartLinearThread })}
@@ -308,7 +309,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               babysitClient={props.codeClient}
               isNarrow={props.isNarrow}
               load={(query) => props.codeClient.queryProjectPullRequests(query)}
-              onClose={props.onCloseCodePullRequests}
               refresh={(command) => props.codeClient.refreshProjectPullRequests(command)}
               {...(props.onStartPullRequestThread === undefined
                 ? {}
@@ -356,9 +356,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { work: { ...props.workBoard, onOpenThread: props.onOpenWorkBoardThread } })}
               projects={props.boardProjects}
-              onClose={props.onCloseThreadBoard}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
+              onMarkDone={props.onMarkThreadDone}
               {...(props.onSelectBoardPullRequest === undefined
                 ? {}
                 : { onSelectPullRequest: props.onSelectBoardPullRequest })}
@@ -381,7 +381,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       ) : null}
       {props.archiveOpen === true &&
       props.archiveProjects !== undefined &&
-      props.onCloseArchive !== undefined &&
       props.onOpenArchivedThread !== undefined ? (
         <div className="archive-layer">
           <LazyRailSurface label="Archive">
@@ -395,7 +394,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.archiveWorkClient === undefined
                 ? {}
                 : { workClient: props.archiveWorkClient })}
-              onClose={props.onCloseArchive}
               onOpenThread={props.onOpenArchivedThread}
               {...(props.onRestoreArchivedThread === undefined
                 ? {}
@@ -423,7 +421,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         <div className="artifact-library-layer">
           <LazyRailSurface label="Artifacts">
             <ArtifactLibrarySurface
-              onClose={props.onCloseArtifactLibrary}
               onCreate={props.onCreateArtifact}
               {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
               {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
@@ -454,7 +451,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               localHostId={props.localHostId}
               narrow={props.isNarrow}
               notificationClient={props.notificationClient}
-              onClose={props.onCloseAutomationCenter}
               {...(props.automationCenterFocusId === undefined
                 ? {}
                 : { focusAutomationId: props.automationCenterFocusId })}
@@ -476,7 +472,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { messagingClient: props.agentMessageClient })}
               narrow={props.isNarrow}
-              onClose={props.onCloseAgentsCenter}
               onOpenThread={props.onOpenAgentsThread}
               {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
               {...(props.onOpenAgentsCanvas === undefined

@@ -204,9 +204,8 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
   whose it is.
 - A computer whose listener serves a certificate the person pasted is not added
   this way. Its pin changes outside Octant's sight, so it is paired with a code.
-- **Taken off on one computer stays off there.** Revoking such a device under
-  Paired devices keeps that computer from adding it again until the person
-  chooses **Let back in** in Settings › Octant Connect there.
+- **Taken off on one computer stays off there.** Revoking such a device keeps that computer from adding it again until the person
+  chooses **Let back in** in Settings › Computers & devices there.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
@@ -478,7 +477,7 @@ computers the person does not have, and that none of their own ever asked.
   Nothing is contacted before the person continues from the address.
 - **Any desktop window** asks whether to accept a new device, on whatever page is
   open, and adds the person's computers to its list by itself.
-- **Settings › Octant Connect** holds the same question and choices, the computers
+- **Settings › Computers & devices** holds the same question and choices, the computers
   and devices, linking a provider, the profile copy, a guide to setting a service
   up and Sign out ([Settings](settings.md#octant-connect)). A paired browser says
   that a computer is signed in on that computer.

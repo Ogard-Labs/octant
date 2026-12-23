@@ -245,7 +245,7 @@ describe("WorkspaceRailLayers", () => {
     await screen.findByText("Catalogue search");
     await user.click(screen.getByRole("button", { name: "Closed" }));
     await waitFor(() => expect(issueReads).toBe(2));
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("region", { name: "GitHub issues" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Issues" }));
     expect(await screen.findByText("Catalogue search")).toBeVisible();
@@ -300,7 +300,7 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
     expect(await screen.findByRole("button", { name: "Nightly build check" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("heading", { name: "Automation Center" })).not.toBeInTheDocument();
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
     await user.click(screen.getByRole("button", { name: "More destinations" }));

@@ -4,7 +4,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { navigationIcon } from "./SidebarNavigation";
-import { ProjectIcon } from "../projects/ProjectIcon";
+import { ProjectMark } from "../projects/ProjectMark";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
 import { BotStatusMark } from "../bots/BotStatusMark";
@@ -208,7 +208,12 @@ export function SidebarRail(props: SidebarRailProps) {
           {props.onOpenProjects === undefined && props.more === undefined ? null : <RailDivider />}
           {props.onOpenProjects === undefined ? null : (
             <RailButton
-              active={props.projectsActive === true}
+              // One place is marked: a Project's page is its tile where the
+              // rail draws one, and Projects where it does not.
+              active={
+                props.projectsActive === true &&
+                ![...pins, ...others].some((project) => project.active)
+              }
               icon={Folders}
               label="Projects"
               onSelect={props.onOpenProjects}
@@ -271,15 +276,7 @@ function RailProject(props: { readonly project: SidebarRailProject }) {
       label={project.unread ? `${project.name}, unread` : project.name}
       onSelect={project.onOpen}
     >
-      <ProjectIcon
-        fallback={
-          <span aria-hidden="true" className="sidebar-rail__project">
-            {projectInitial(project.name)}
-          </span>
-        }
-        projectId={String(project.id)}
-        size={16}
-      />
+      <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
       {project.unread && (
         <span className="project-rail-unread" aria-hidden="true">
           ●
@@ -287,11 +284,6 @@ function RailProject(props: { readonly project: SidebarRailProject }) {
       )}
     </RailButton>
   );
-}
-
-function projectInitial(name: string): string {
-  const letter = name.trim().match(/[\p{L}\p{N}]/u)?.[0];
-  return letter === undefined ? "·" : letter.toLocaleUpperCase();
 }
 
 function RailDivider() {

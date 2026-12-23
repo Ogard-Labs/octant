@@ -29,7 +29,7 @@ function host(rows: ReadonlyArray<ActiveWorkRow>): ActiveWorkHost {
 }
 
 describe("the active-work digest", () => {
-  it("counts what is waiting and running, lists the waiting threads, and opens one", async () => {
+  it("counts what needs the person and what works, lists the asking threads, and opens one", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const onShowAll = vi.fn();
@@ -58,8 +58,8 @@ describe("the active-work digest", () => {
     );
 
     const digest = await screen.findByRole("region", { name: "Active work" });
-    expect(within(digest).getByRole("heading")).toHaveTextContent("1 waiting · 1 in progress");
-    // Only what is waiting takes a row; the rest is a count and the overview.
+    expect(within(digest).getByRole("heading")).toHaveTextContent("1 needs you · 1 working");
+    // Only what asks something takes a row; the rest is a count and the overview.
     expect(within(digest).queryByText("Index rebuild")).not.toBeInTheDocument();
     expect(within(digest).queryByText("Idle draft")).not.toBeInTheDocument();
 
@@ -70,7 +70,7 @@ describe("the active-work digest", () => {
     expect(onShowAll).toHaveBeenCalledOnce();
   });
 
-  it("offers to pin a waiting row only where the surface says the desk can hold it", async () => {
+  it("offers to pin an asking row only where the surface says the desk can hold it", async () => {
     const user = userEvent.setup();
     const onPin = vi.fn();
     const pinnable = row({
@@ -101,7 +101,7 @@ describe("the active-work digest", () => {
     expect(onPin).toHaveBeenCalledWith(expect.objectContaining({ hostId: "studio" }), pinnable);
   });
 
-  it("says nothing when nothing is waiting or running", async () => {
+  it("says nothing when nothing asks and nothing works", async () => {
     const quiet = host([row({ title: "Idle draft" })]);
     render(<ActiveWorkDigest canOpen={() => true} hosts={[quiet]} onOpen={() => undefined} />);
 

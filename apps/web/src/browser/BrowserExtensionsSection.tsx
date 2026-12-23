@@ -43,7 +43,7 @@ type Pending =
   | { readonly kind: "remove"; readonly extension: BrowserExtensionSummary };
 
 /**
- * Settings › Data & privacy › Browser extensions: the extensions installed on
+ * Settings › Browser › Browser extensions: the extensions installed on
  * this Mac, where each runs, and the ways to change that. An extension is off
  * until the person enables it in one profile after reading, in plain words, what
  * it can read and change there. It never runs in a Private page.

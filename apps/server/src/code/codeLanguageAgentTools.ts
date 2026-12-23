@@ -386,7 +386,7 @@ const REFUSAL_MESSAGES: Readonly<
   "sandbox-read-denied":
     "Sandbox restrictions block this host-owned file read. Continue without language diagnostics for it.",
   "no-reach": "This thread cannot read its checkout from here.",
-  "turned-off": "Language services are turned off in Settings › Code.",
+  "turned-off": "Language services are turned off in Settings › Editor & terminal.",
   "no-language-server": "No language server reads this kind of file.",
   "confinement-unavailable":
     "The host cannot confine a language server, so none runs. Continue without it.",

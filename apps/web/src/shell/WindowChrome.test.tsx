@@ -680,7 +680,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    // Project dialogs take the shared width: at 380px Create Project's
+    // Project dialogs take the shared width: at 380px Add Project's
     // answers were cut off at the trailing edge.
     expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
@@ -1026,7 +1026,7 @@ describe("WindowChrome", () => {
     }
   });
 
-  it("paints nothing over a scrolled page: its header stands over the scroller, under the stage's top row", () => {
+  it("paints nothing over a scrolled page: its header stands over the scroller, in the stage's top row", () => {
     // A header pinned inside the scroller hid the rows under it with an opaque
     // fill, a dark bar across a see-through page, 80px tall once it covered
     // the stage's top row as well.
@@ -1042,10 +1042,18 @@ describe("WindowChrome", () => {
     expect(rule(".surface__head .surface-header")).toMatch(
       /position: static;.*animation: none; background-color: transparent;/,
     );
-    // The header keeps the stage's top row clear, where the window's clusters
-    // stand, and both columns keep a scroll bar's room so their edges agree.
+    // The header stands in the stage's top row, on the line a thread's title
+    // stands on. With the sidebar hidden the window's clusters stand there
+    // too, and the title starts after them, as the first pane's header does.
+    // Both columns keep a scroll bar's room so their edges agree.
     expect(flattened).toContain(
-      ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4)); }",
+      ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: 0px; --oct-surface-header-h: var(--oct-pane-header-h); }",
+    );
+    expect(flattened).toMatch(
+      /\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.surface__head, \.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.workspace-pane\[data-top-left-pane="true"\] > \.workspace-pane__header:not\(\[data-header-kind="tools"\]\) \{ --pane-header-inset: /,
+    );
+    expect(rule(".surface__head .surface-header")).toContain(
+      "padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
     );
     expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
     for (const column of [".surface__head", ".surface__body"]) {

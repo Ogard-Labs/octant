@@ -10,7 +10,7 @@ export type SurfaceLoadingProps =
       /** What is opening, as assistive technology hears it: "Opening Inbox". */
       readonly label: string;
       /** The measure of the page that is on its way; most destinations are wide. */
-      readonly measure?: "reading" | "wide";
+      readonly measure?: "list" | "wide";
     }
   | ({ readonly variant: "board" } & HomeBoardOutlineProps);
 
@@ -29,7 +29,7 @@ export function SurfaceLoading(props: SurfaceLoadingProps) {
     <div
       aria-label={props.label}
       className={
-        props.measure === "reading"
+        props.measure === "list"
           ? "surface surface-loading"
           : "surface surface--wide surface-loading"
       }
@@ -73,23 +73,21 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
   return (
     <div
       aria-label="Opening Home"
-      className={`surface surface--wide surface--headed home-page${props.overview ? " home-page--overview" : ""}`}
+      className={`surface surface--headed home-page${props.overview ? " home-page--overview" : " surface--wide"}`}
       role="status"
     >
       <span className="sr-only">Opening Home…</span>
       <div aria-hidden="true" className="surface__head">
         <div className="surface__inner">
           <div className="surface-header">
-            {/* Back's place, so the title starts where the page puts it. */}
-            <span className="surface-header__back" />
             <div className="surface-header__copy">
               <p className="oct-page-title">Home</p>
               <p className="oct-meta surface-header__detail">{homeDateLabel(Date.now())}</p>
             </div>
             <div className="surface-header__actions">
-              {props.timeframe ? <span className="home-page__timeframe" /> : null}
-              {/* Refresh, Customize and New thread. */}
+              {/* Refresh, the timeframe, Customize and New thread. */}
               <span className="home-page__control" />
+              {props.timeframe ? <span className="home-page__timeframe" /> : null}
               <span className="home-page__action home-page__customize" />
               <span className="home-page__action" />
             </div>

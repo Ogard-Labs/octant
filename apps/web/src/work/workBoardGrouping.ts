@@ -1,8 +1,6 @@
-import type { WorkBoardCard, WorkBoardStatus, WorkBoardStatusReason } from "@octant/contracts";
+import type { WorkBoardCard } from "@octant/contracts";
 import {
   groupThreadBoardCards,
-  threadBoardStatusLabel,
-  threadBoardStatusReasonLabel,
   type GroupThreadBoardCardsOptions,
   type ThreadBoardColumn,
   type ThreadBoardGrouping,
@@ -14,9 +12,6 @@ export type WorkBoardColumn = ThreadBoardColumn<WorkBoardCard>;
 export type WorkBoardProjectRef = ThreadBoardProjectRef;
 export type GroupWorkBoardCardsOptions = GroupThreadBoardCardsOptions;
 
-export const workBoardStatusLabel = threadBoardStatusLabel;
-export const workBoardStatusReasonLabel = threadBoardStatusReasonLabel;
-
 export function groupWorkBoardCards(
   cards: readonly WorkBoardCard[],
   grouping: WorkBoardGrouping,
@@ -24,5 +19,3 @@ export function groupWorkBoardCards(
 ): readonly WorkBoardColumn[] {
   return groupThreadBoardCards(cards, grouping, options);
 }
-
-export type { WorkBoardStatus, WorkBoardStatusReason };

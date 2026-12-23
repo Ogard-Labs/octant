@@ -1,5 +1,7 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowRouteQuestion } from "@octant/contracts/scripted-workflow-routes";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +9,7 @@ import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from 
 import {
   WORKFLOW_BUTTON_WORDS,
   WORKFLOW_PAUSE_WORDS,
-  workflowRunStatusLabel,
+  workflowRunState,
 } from "./workflowPresentation";
 import { WorkflowRunDetail, type WorkflowRunDetailProps } from "./WorkflowRunDetail";
 import { WorkflowRunList } from "./WorkflowRunList";
@@ -284,16 +286,16 @@ describe("the workflow run detail", () => {
     expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull();
   });
 
-  it("an agent step says where its turn is, waits for you when its thread asks, and opens its thread", async () => {
+  it("an agent step says where its turn is, needs you when its thread asks, and opens its thread", async () => {
     const user = userEvent.setup();
     const answer = workflowRunFixture("waiting-turn");
     const { unmount } = render(<WorkflowRunDetail {...baseProps(answer)} />);
-    expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Working").length).toBeGreaterThan(0);
     unmount();
     const props = renderDetail(answer, {
       threadsAwaitingPerson: new Set(["work:thread-fixture-1"]),
     });
-    expect(screen.getAllByText("Waiting for you in its thread").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Needs you in its thread").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Open thread" }));
     expect(props.onOpenThread).toHaveBeenCalledWith({
       mode: "work",
@@ -439,7 +441,6 @@ describe("the workflow run list", () => {
         ]}
         projectNames={new Map([["1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f", "Docs Project"]])}
         hasMore
-        now={NOW}
         threadsAwaitingPerson={none}
         onSelect={onSelect}
         onLoadMore={vi.fn()}
@@ -450,7 +451,7 @@ describe("the workflow run list", () => {
       "triage",
       "3e9c6d85",
       "Docs Project",
-      "Running",
+      "Working",
       "Person",
       "3 agent turns",
     ]) {
@@ -463,26 +464,43 @@ describe("the workflow run list", () => {
   });
 
   it("names what a waiting run waits for", () => {
-    const status = (waiting: Parameters<typeof workflowRunStatusLabel>[0]["waiting"]) =>
-      workflowRunStatusLabel(
-        workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }),
-        NOW,
-        none,
-      );
-    expect(status({ on: "question" })).toBe("Needs you");
-    expect(status({ on: "command" })).toBe("Running a command");
-    expect(status({ on: "signal" })).toBe("Waiting for a signal");
-    expect(status({ on: "child" })).toBe("Waiting for a child workflow");
+    const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
+      workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
+    expect(state({ on: "question" })).toEqual(ASK_PRESENTATION["user-input"]);
+    expect(state({ on: "command" }).label).toBe("Running a command");
+    expect(state({ on: "signal" })).toMatchObject({
+      tone: "neutral",
+      label: "Waiting for a signal",
+    });
+    expect(state({ on: "child" }).label).toBe("Waiting for a child workflow");
   });
 
-  it("a Code step waiting on its thread reads as waiting for you only when the pending request is a Code one", () => {
+  it("a Code step waiting on its thread reads as needing the person only when the pending request is a Code one", () => {
     const run = workflowRunSummaryFixture({
       waiting: { on: "turn", threadId: "code-thread-1", mode: "code" },
     });
-    expect(workflowRunStatusLabel(run, NOW, new Set(["code:code-thread-1"]))).toBe(
-      "Waiting for you in its thread",
+    expect(workflowRunState(run, new Set(["code:code-thread-1"]))).toMatchObject({
+      tone: "held",
+      label: "Needs you in its thread",
+    });
+    expect(workflowRunState(run, new Set(["work:code-thread-1"]))).toEqual(
+      RUN_STATUS_PRESENTATION.running,
     );
-    expect(workflowRunStatusLabel(run, NOW, new Set(["work:code-thread-1"]))).toBe("Running");
+  });
+
+  it("holds the person's amber for a run that goes on only when they say so", () => {
+    const paused = workflowPausedRunFixture("step-failed").run;
+    expect(workflowRunState(paused, none)).toMatchObject({
+      tone: "held",
+      glyph: "pause",
+      label: "Paused: Step failed",
+    });
+    expect(
+      workflowRunState(workflowRunSummaryFixture({ overlay: "suspended" }), none),
+    ).toMatchObject({ tone: "neutral", label: "Suspended" });
+    expect(
+      workflowRunState(workflowRunSummaryFixture({ status: "ended", outcome: "completed" }), none),
+    ).toEqual(RUN_STATUS_PRESENTATION.completed);
   });
 });
 

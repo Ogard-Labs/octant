@@ -21,7 +21,7 @@ palette, type scale, radius or control.
 | Screen or tool                                                                                                                            | Owner                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
-| Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
+| Turn header, transcript, composer behaviour, model picker, access picker, context meter, message queue                                    | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
 | Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                     |
 | The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                 |
@@ -93,9 +93,10 @@ dates follow the locale. An empty state's title has no closing period. Copy
 about the host says "this Mac" and "Keychain" only when the host reports macOS,
 "this computer" and "credential store" otherwise. Vocabulary: `this computer`,
 `Project`, `thread`, `Agents`, `Automations`, `checkout`, `worktree`, `base
-branch`, `Environment`, `mode` (Auto / Ask first / Accept edits / Plan / Full
-access), `delivery` (Investigation / Local implementation / Pull request /
-Merged). Octant calls one thing by one name: the computer Octant runs on is
+branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
+access: what an agent may do without asking; `mode` is Chat, Work or Code and
+nothing else), `delivery` (Investigation / Local implementation / Pull request /
+Merged), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
 `this computer` (or `this Mac` on macOS, or `that computer` / `paired computer`
 from a paired browser) rather than "host", "machine", or "server" (keeping
 network hosts and SSH host aliases, cloud machines and state machines, and
@@ -293,8 +294,9 @@ draws its mark in neutral ink whatever went wrong; warning colour is for an
 actionable warning only.
 
 **One colour per meaning.** A state's tone, glyph and word come from one table
-(`statusPresentation.ts` in the theme package), so the same state reads the
-same in the sidebar, on Home and in Environment. The phone reads the same
+(`statusPresentation.ts` and `workPresentation.ts` in the theme package), so the
+same state reads the same everywhere it is shown. No surface keeps a word, a
+glyph or an ink of its own for a state. The phone reads the same
 table: `apps/mobile/src/ui/statusPresentation.ts` gives each tone the phone's
 colour of the same role and each glyph an Ionicons name, which iOS draws as the
 system symbol `symbols.ts` names for it. There are five tones:
@@ -302,15 +304,39 @@ system symbol `symbols.ts` names for it. There are five tones:
 | Tone        | Means                                                                                   | Ink                                                                       |
 | ----------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Held        | Something waits until the person acts: an ask, an approval, a question, a reached limit | `--octant-warning-text`; `--oct-held-wash` (10%) where it needs a ground  |
-| In progress | A running turn, running checks, a busy device                                           | `--oct-in-progress`, the palette's blue; the accent swatch never moves it |
-| Positive    | Open, passed, approved, added, ready                                                    | `--oct-success-fg`                                                        |
+| In progress | Work under way: a turn, a run, an agent, checks, a busy device                          | `--oct-in-progress`, the palette's blue; the accent swatch never moves it |
+| Positive    | Open, passed, approved, added, finished, done                                           | `--oct-success-fg`                                                        |
 | Negative    | Closed, failed, changes requested, removed, cannot run                                  | `--oct-danger-fg`                                                         |
-| Neutral     | Everything else: idle, queued, draft, modified, renamed, stale, close to a limit        | The text inks                                                             |
+| Neutral     | Everything else: paused, waiting on something, queued, draft, modified, stale           | The text inks                                                             |
 
-Amber is the held tone and nothing else. Running, queued, modified, favourite
+The state table, the same for a thread, a turn, an agent, a coordinator's
+worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
+
+| Word       | Means                                                                     | Glyph         | Tone        |
+| ---------- | ------------------------------------------------------------------------- | ------------- | ----------- |
+| Needs you  | The group of what asks something of the person; each item says what       | question mark | Held        |
+| Input      | It asked a question, or to decide how to go on                            | question mark | Held        |
+| Permission | It asks to be allowed something                                           | shield        | Held        |
+| Working    | A turn or run is under way, never Running or In progress                  | spinner       | In progress |
+| Finished   | It came to an end. Of a thread: the person has not marked it done         | check circle  | Positive    |
+| Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
+| Paused     | Stopped before it was finished, with nothing under way                    | pause         | Neutral     |
+| Done       | The person said so. Only a thread is ever Done, and only a person says it | check circle  | Positive    |
+| Failed     | It stopped on an error                                                    | cross circle  | Negative    |
+| Limited    | A provider's usage limit holds it                                         | alert         | Held        |
+
+A run adds words a thread has no use for: Queued, Starting, Interrupted,
+Cancelled, Stopped and Skipped, and a worker adds Idle, In review and Settled.
+A run the host paused until the person answers keeps the pause glyph in the held
+tone. A list cut into groups draws them in the domain policy's order, Needs you,
+Working, Finished, Waiting, Paused, Done, and leaves out a group with nothing in
+it. A group's heading says once what its items share, so no row or card under it
+repeats the state.
+
+Amber is the held tone and nothing else. Working, queued, modified, favourite
 and remaining capacity are never amber, and nothing takes an amber border. No
-card, notice or chip carries amber: a notice's warning mark is the strong ink,
-and a word chip that says Running or Waiting is neutral. A pull request's glyph
+card, notice or word chip is amber: a notice's warning mark is the strong ink,
+and a held or working chip's word keeps the neutral ink while its glyph takes the tone. A pull request's glyph
 takes the host's state colours (`--oct-pr-*`) for its state alone; its checks
 and its review say theirs in a word or a mark of their own (maintainer
 decisions, 2026-12-07 and 2026-12-08).
@@ -632,8 +658,9 @@ transparent desktop window can skip that blur.
   depth without frost.
 - **Inbox and Board** wrap the question so a person can read it before
   choosing. Inbox pairs each shortcut with its option and sends on Reply.
-  Board uses an Answer action. In Focus, narrow boards collect empty lanes
-  under one summary. All columns shows each lane. Give the selected mode
+  Board uses an Answer action. Focus, the default, draws the lanes that hold a
+  thread and names the empty ones in one line under them. All columns shows
+  each lane. Give the selected mode
   a check in the menu. See [Boards](docs/design/workspace.md#boards-and-integrations).
 - **Settings** fills the window with the same two grounds, both opaque: its
   navigation on the sidebar's and its pages on the page's. No background
@@ -965,7 +992,8 @@ at the 14px default root) so they grow with the interface size. They were
 written for a 13px root, and the 14px default drew every recipe control 2px
 tall of its row (a 30px button in a 28px row, a 26px segment in a 24px tray)
 until the recipes were rebased (2026-11-16). Other shell heights:
-`--oct-rail-tab-h` 30, `--oct-statusbar-h` 26, `--oct-surface-header-h` 40.
+`--oct-rail-tab-h` 30, `--oct-statusbar-h` 26, `--oct-surface-header-h` 40 (in
+the stage, the pane header's own height).
 `--oct-control-height` (44) and `--oct-control-height-sm` (34) are touch and
 compact field heights; a new desktop control takes a recipe height.
 
@@ -1288,7 +1316,7 @@ grab edge at 4. A new surface takes a token, never a number of its own.
 ### Appearance
 
 What a person can change about the look, and how each choice reaches the
-tokens above. Settings › Appearance, Background and Text draw these controls; their placement and
+tokens above. Settings › Appearance and Text draw these controls; their placement and
 copy are in [Settings](docs/design/settings.md).
 
 **A theme from a few seeds.** Every surface, wash and line in this document is
@@ -1424,18 +1452,21 @@ and the title gives way to them. Kept to a line with a row of tools at the stage
 corner, a 140px title was cut to 55px in a 900px window beside 524px of empty
 header (2026-12-03).
 
-A destination page has no header in the top row. Its own 40px page header
-([Page shell](#page-shell)) stands 16px under it, over what scrolls and not in it: the page
-holds still and its body scrolls, so the scroller's own edge cuts the rows where the header
-ends and nothing is painted over them. The header's ground is the page's, unbroken, in an
-opaque window and under Glass. The Pull requests reading pane does the same with its tab
-bar, and the Linear page with its header.
+A destination page's header ([Page shell](#page-shell)) is its top row, as a thread's
+is: the title and the page's actions stand at the row's height on the line a thread's
+title stands on (maintainer decision, 2026-12-23). Under it the row stood empty and the
+heading dropped 57px on the way from a thread to a page. With the sidebar hidden the title
+starts after the window's controls. The header stands over what scrolls and not in it: the
+page holds still and its body scrolls, so the scroller's own edge cuts the rows where the
+header ends and nothing is painted over them. The header's ground is the page's, unbroken,
+in an opaque window and under Glass. Its controls take the press and the rest of it moves
+the window. The Pull requests reading pane cuts its rows the same way under its tab bar.
 
 _Why nothing is painted._ A header pinned inside its scroller has to hide the rows passing
 under it, and Glass ignores `backdrop-filter` in the packaged window, so the cover was the
 page's opaque colour: a dark bar across a see-through page. Stretched over the top row,
-so that no clear strip stood above it, the bar was 80px tall with the page's title pressed
-against the row (maintainer, 2026-12-03: "hideous"). Cutting needs no colour to match.
+so that no clear strip stood above it, the bar was 80px tall (maintainer, 2026-12-03:
+"hideous"). Cutting needs no colour to match.
 
 _Native window buttons._ Leave the macOS traffic lights at their native
 position. Changing their position can enlarge the title-bar overlay and
@@ -1586,9 +1617,9 @@ the search or changing scope removes them immediately. When they have
 no custom Project views, the scope row stays hidden in Project tree view and the
 quiet **Project tree** heading (**Threads** over the list, **Folders** over
 folders) carries the subtle `24×24` hairline-free
-Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
+Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
 directly. The heading and its controls share secondary ink at rest. The
-trailing glyphs of Search, New thread and Add folder line up. The Work and
+trailing glyphs of Search, New thread and Add Project line up. The Work and
 Code switch is 54px wide, with a 6% ink tray and a 12% selected face so the
 current mode stays distinct even over glass. While the sidebar is hidden,
 the window controls use the compact outline split button in Code and reserve its
@@ -1663,7 +1694,7 @@ keeps the title and time together above the details. Saved custom layouts keep t
   2026-12-07): the state's 16px mark and one word, in the state's colour and
   the medium weight, end the first line before the time, which stays in the
   muted ink at weight 400: Permission (a shield)
-  in the warning tone, Input (a question mark) in a blue-violet mix,
+  and Input (a question mark) in the warning tone,
   Limited and a usage limit's alert mark in the warning tone, Working and the
   spinner in the in-progress blue; Finished (a check mark) for a finished turn
   nobody has looked at, in the passing colour; Waiting (a fading clock) and
@@ -1676,10 +1707,9 @@ keeps the title and time together above the details. Saved custom layouts keep t
   changes state ([Workspace](docs/design/workspace-presentation.md#sidebar)).
 
 Colour is spent on the state, linked work and the Project's mark
-only; the row's other facts keep the ink roles. A Project's mark takes a hue
-derived from the Project, the same on every row and across launches, and never
-one in the amber and yellow band, which means held: a hue that falls there
-moves to the reds or greens beside it. Under Mono the mark is grey. The list's default row gives the Project and machine
+only; the row's other facts keep the ink roles. A Project has one mark
+([Project mark](docs/design/workspace.md#project-mark)), the same wherever it is
+named and across launches. The list's default row gives the Project and machine
 13px type on 18px, keeps 2px between lines and uses 8px top and bottom
 insets (4px and tighter leading in Compact). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
@@ -1849,15 +1879,15 @@ float follows [Translucency](#translucency).
 ### OctantStatusChip
 
 - **Purpose.** Every status chip: a state's word, with its glyph where one helps
-  (a pull request's checks, a Home row, a pane's Running, an agent's state).
+  (a pull request's checks, a Home row, a pane's Working, an agent's state).
 - **Anatomy.** `OctantStatusChip` in `ui/base/` takes a `StatusTone` from the
   shared status presentation, an optional glyph and the word.
 - **Tokens.** 20px tall, `--oct-radius-sm`, 8px inline padding, 4px gap,
   `--oct-fg-soft` fill, no border; the word at the small size (13px), weight 500;
-  a 12px glyph. Ink by tone: `positive` `--oct-success-fg`, `negative`
+  a 16px glyph. Ink by tone: `positive` `--oct-success-fg`, `negative`
   `--oct-danger-fg`; `held`, `progress` and `neutral` the neutral ink
-  (`--oct-fg-2`). A chip never carries amber or the accent; the amber of a wait
-  on the person lives on the row's glyph, never a chip.
+  (`--oct-fg-2`), with the held or in-progress colour on the glyph alone. The
+  word and the fill never carry amber or the accent.
 - **Accessibility.** The word carries the state; the glyph is decorative.
 - **Don't** round a chip into a pill: the round badge is for a count or a tag.
 
@@ -2275,10 +2305,21 @@ is costly to render mounts only while open.
   a parent's state attribute; render the spinner for that state. The one
   thing that turns by another keyframe is a model endpoint's status ring.
 
+### StatusMark
+
+- **Purpose.** One entry of the [state table](#colour-roles-and-surfaces) as a
+  mark: a list's group heading, a row, a turn's header, a helper thread's header.
+- **Anatomy.** The state's 16px glyph in its tone's ink (`ui/StatusMark.tsx`),
+  beside the state's word. Working turns; `still` holds it for a heading over a
+  group where nothing runs.
+- **Accessibility.** Hidden from a screen reader, which reads the word.
+- **Don't** pick a glyph or an ink for a state in a feature: take the entry.
+
 ### OctantStatusDot
 
-- **Purpose.** The dot that says what state something is in: an agent run, a
-  host's connection, a listening server, an active filter.
+- **Purpose.** The dot that says what state something is in: a
+  host's connection, a listening server, an active filter. A thread's or a run's
+  state is a [status mark](#statusmark).
 - **Anatomy.** A filled circle, 8px beside a row's text or 6px (`small`) in a
   chip or a dense list. `tone` is `neutral` (resting or unknown, the
   default), `active` (running or connected with nothing to report),
@@ -2591,9 +2632,9 @@ the window leaves it and scrolls its rows past that, as a select and a combobox
 do; it is at most `--oct-menu-max-w` (360px) wide, and its sub-menus the same
 (maintainer request, 2026-11-16). A thread row's menu and its sub-menus stand
 at least 248px wide, the room Code's longest row needs, so the same menu is one
-width in every mode. The composer's mode menu is the one exception:
+width in every mode. The composer's Access menu is the one exception:
 it is as wide as its longest line and never wider than its composer, so each
-mode's description stays on its name's line. Every popup that opens from a control (menu,
+level's description stays on its name's line. Every popup that opens from a control (menu,
 popover, select, combobox) stands 4px from its trigger; a caller passes no
 offset of its own. A context menu opens at the pointer, as a native one does.
 A popup that prefers to open upward (the composer's, whose button usually
@@ -2604,14 +2645,14 @@ from…, Where) takes the menu inset (`--oct-menu-inset`, 4px) so its rows stand
 on the menu rows' edges.
 
 **Groups.** A menu of several kinds of row names each group with the shared
-group label and puts one separator between groups (the Account menu, the Mode
+group label and puts one separator between groups (the Account menu, the Access
 menu's switches). A short list with one trailing action, as More destinations,
 is one plain list and one separator, no labels. A switch that is not one of the
-modes above it (Strict, Keep the sandbox) stands under a separator so it does
-not read as another mode.
+levels above it (Strict, Keep the sandbox) stands under a separator so it does
+not read as another level.
 
 **Choice and switch rows.** A short list of choices a person reads at a glance
-(the composer's mode menu) is a choice list: one line per choice, its name and
+(the composer's Access menu) is a choice list: one line per choice, its name and
 then what it does on the same line in the menu detail, a check on the chosen
 one, and every description starting on one edge. A caption above the choices
 names them as a group label, not an item, so a menu opened from the keyboard
@@ -2870,7 +2911,7 @@ narrowest pane's width.
     targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
-    when selectable, and "Create from…"). The model, approval mode, voice,
+    when selectable, and "Create from…"). The model, access, voice,
     draft actions and Send anchor the right side. **Saved drafts** opens the picker.
     Once there is content it becomes an icon beside **Save draft**. When
     the controls share a narrow row, both actions use icons with accessible
@@ -2878,7 +2919,7 @@ narrowest pane's width.
     in place while typing. Show the action label there when it fits.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
-    labeled approval pill (icon, mode name, and chevron on the same resting
+    labeled access pill (icon, level name, and chevron on the same resting
     fill and hover step, since two neighbouring pickers in two looks read as
     two kinds of control) anchor the left side;
     the neutral **Outside content** mark (the outside-content glyph in the
@@ -2894,7 +2935,7 @@ narrowest pane's width.
     Settings define a model pool or the thread already uses one. Without
     either it opened onto a single disabled switch. It is a menu: each
     declared option is a row with its choice at the end, and **Use multiple
-    models** is the Approvals menu's switch row (icon, name, one meta line
+    models** is the Access menu's switch row (icon, name, one meta line
     saying what it does or how many models share the turns, a switch at the
     end). The row opens the pool's models; the switch turns the pool off at
     once, or on by asking for them, since a pool of one is none. _Why:_ a grey
@@ -2937,8 +2978,8 @@ narrowest pane's width.
 Every list, board, reader and preference page is a `Surface`:
 
 ```
-Surface (measure 880px, or wide)
-  SurfaceHeader   40px toolbar: Back · title · detail · actions
+Surface (measure 1080px, or wide)
+  SurfaceHeader   the top row: title · detail · scope · freshness, Refresh · actions
   surface-toolbar search · filters · view switch
   SurfaceSection  the page section heading: 15px/600 in the reading ink
                   over a hairline
@@ -2954,17 +2995,42 @@ Surface (measure 880px, or wide)
   600, strong ink, snug tracking, one line that ends in an ellipsis. It is
   drawn by `SurfaceHeader` (Settings by its own header in the same role), and
   no page sets another size, weight or tracking on it, Home included (a
-  contract test holds this). The title stands on the content's left edge, or
-  30px after Back's glyph where the page has Back. Its detail stands after it
-  on the same baseline in the detail role (14px, secondary) and drops under the
-  title when the row is narrow. The header's actions end on the content's right
-  edge, on the title's row. The page starts 16px under the stage's top row,
-  which holds the window's controls. Detail is a fact that changes (a count, a
-  time zone), never a sentence about the page.
+  contract test holds this). The title stands on the content's left edge. Its
+  detail stands after it on the same baseline in the detail role (14px,
+  secondary) and drops under the title when the row is narrow. The header's
+  actions end on the content's right edge, on the title's row. Detail is a fact
+  that changes (a count, a date), never a sentence about the page.
+- **One order.** Every header reads the title, its detail, what the page shows
+  where a person picks it there (a repository, a saved view), how fresh that is
+  with Refresh, and then the page's actions, with the one filled action last
+  (maintainer decision, 2026-12-23). Search, **Filter** and the view stand on the
+  toolbar row under it. Refresh stood in five places in three forms, so a person
+  looked for it on each page.
+- **Refresh** is one icon button in the header, named by the page ("Refresh
+  board"), with "Updated 3m ago" before it. The age counts from the last
+  answer, the page's own reads included, and says "Checking…" before a first
+  answer and "Last refresh failed" in place of an age that no longer holds.
+  While it reads, the glyph is the spinner and another press does nothing, so
+  the button keeps its focus. A header under 592px keeps the button and drops
+  the words. Home, Inbox, Board, Issues, Linear and Pull requests have it; a
+  page that is always current has none.
+- **Back belongs to a page opened from another page** (To review, Usage, the
+  Image generator, an issue read in a narrow window): a 28px ghost icon button
+  before the title, its glyph on the content's left edge, named by where it
+  leads. A page the rail opens has none (maintainer decision, 2026-12-23): the
+  rail marks where the person is, and the window's Back steps through the pages
+  they came by. Two arrows a few centimetres apart led to two different places.
 - **One left edge.** A page's column starts on the gutter (24px in from the
-  pane), not centred in the pane, whether it keeps the reading measure or is
+  pane), not centred in the pane, whether it keeps the list measure or is
   wide: a narrower page ends sooner, it does not start later. So every
   destination's title and first row stand at one x in a given window.
+- **One right edge.** Every list page ends on one measure
+  (`--oct-surface-measure`, 1080px): Home, Inbox, To-dos, Projects, Agents,
+  Automations, Artifacts, Archive. No page sets its own; four pages had four
+  right edges in one window. Boards, and pages with a reader beside their list,
+  take the pane's full width (`measure="wide"`): the Board, a person's own Home
+  board, To review, Issues, Linear, Pull requests, the agents graph, workflow
+  runs, and Agents and Automations while a detail is open.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
   it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
@@ -2972,7 +3038,6 @@ Surface (measure 880px, or wide)
   so the header's edges stay on the content's and a page does not shift when it first
   has enough to scroll. Only a header inside a scroller of its own, on a page outside
   the stage, pins and takes the page's opaque colour once a row passes beneath.
-- Back is a 28px ghost icon control at the leading edge.
 - **A page section heading** is `SurfaceSection`'s label: 15px/600 in the
   reading ink (`--oct-fg`), with a hairline under it, on every page and over
   rows and cards alike (Automations, the Project page, Artifacts, Usage). A
@@ -3008,7 +3073,7 @@ Surface (measure 880px, or wide)
 - **Page edges.** A page is laid out on one grid, and its header sits on the
   content's edges, never beside them:
   - The page title's text and the first row of content start on the content's
-    left edge (Back's glyph stands on it, the title 30px after).
+    left edge; on a page with Back, its glyph stands there and the title 30px after.
   - The header's last action, the search field and the toolbar's last control end
     on the content's right edge.
   - A card's label, its rows' glyphs and text, and its notes stand on one inset
@@ -3019,10 +3084,6 @@ Surface (measure 880px, or wide)
     on the right edge, so the search ends at one x on all four, and each view
     switch is in words. On hovered and selected table rows, mix secondary
     ink with 20% primary for metadata so it keeps at least 4.5∶1 contrast.
-  - Sibling destinations end their content on the same right edge, so the
-    Inbox and To-dos open to the same width, and a list page whose header holds
-    an icon cluster ends it on the search field's right edge (Issues as Pull
-    requests).
   - A thread's header starts the mark 20px in, on the transcript's and the
     composer's own edge at ordinary widths, and ends with the thread's own
     controls 8px before its end (see
@@ -3043,11 +3104,11 @@ The kit is `settings/primitives.tsx`; contents are in
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Every page of four sections or more (General,
-  Notifications, Appearance, Keybindings, Chat & Work, Code, Worktrees,
-  Providers & Models, Octant Harness, Compaction, Voice & images, Computer use,
-  Integrations, Permissions, Limits, Memory, Secret stores, Browser, Remote
-  access, This computer, Diagnostics; the list is
-  `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries
+  Notifications, Appearance, Keybindings, Providers & Models, Model jobs, Voice,
+  images & video, Threads, Agents & coordinators, Compaction, Worktrees, Editor
+  & terminal, Integrations, Browser, Computer use, Permissions, Limits, Secret
+  stores, Memory, Computers & devices, This computer, Data &
+  storage, Diagnostics and Experimental; the list is `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries
   a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
   `--oct-fill-4`, a hover wash, the section in view marked as the page
   scrolls. Every link shows,
@@ -3057,8 +3118,7 @@ The kit is `settings/primitives.tsx`; contents are in
   alone under a full line: eight chips read four and four, not seven and
   one. Its slot keeps at least 28px on those pages, so chips arriving as
   sections mount do not push the page down. Other
-  pages, and any page whose sections change with a sub-tab or a first step
-  (Sync shows one section until a store is chosen), have no row; Skills &
+  pages, and any page whose sections change with a sub-tab, have no row; Skills &
   Extensions' view chips stand in the same slot, so its row starts on the
   same line.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px

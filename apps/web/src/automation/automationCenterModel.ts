@@ -22,6 +22,8 @@ import {
   type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
+import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -43,28 +45,32 @@ export function automationLifecycleLabel(lifecycle: AutomationLifecycle): string
   return lifecycleLabels[lifecycle];
 }
 
-const runStatusLabels: Record<AutomationRunLifecycle, string> = {
-  queued: "Queued",
-  "awaiting-confirmation": "Needs confirmation",
-  dispatching: "Dispatching",
-  "recovering-dispatch": "Recovering",
-  running: "Running",
-  waiting: "Waiting for you",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  interrupted: "Interrupted",
-  skipped: "Skipped",
+/** Each run state in the shared state table, so a routine's run reads as any other run does. */
+export const AUTOMATION_RUN_PRESENTATION: Readonly<
+  Record<AutomationRunLifecycle, StatusPresentation>
+> = {
+  completed: RUN_STATUS_PRESENTATION.completed,
+  failed: RUN_STATUS_PRESENTATION.failed,
+  interrupted: RUN_STATUS_PRESENTATION.interrupted,
+  "awaiting-confirmation": ASK_PRESENTATION.approval,
+  // Its thread asks for something, which only the thread names.
+  waiting: WORK_GROUP_PRESENTATION["needs-you"],
+  running: RUN_STATUS_PRESENTATION.running,
+  dispatching: RUN_STATUS_PRESENTATION.starting,
+  "recovering-dispatch": { ...RUN_STATUS_PRESENTATION.starting, label: "Recovering" },
+  queued: RUN_STATUS_PRESENTATION.queued,
+  cancelled: RUN_STATUS_PRESENTATION.cancelled,
+  skipped: RUN_STATUS_PRESENTATION.skipped,
 };
 
 export function automationRunStatusLabel(lifecycle: AutomationRunLifecycle): string {
-  return runStatusLabels[lifecycle];
+  return AUTOMATION_RUN_PRESENTATION[lifecycle].label;
 }
 
 const runResultLabels: Record<AutomationRunResultOutcome, string> = {
   succeeded: "Succeeded",
   "nothing-to-do": "Nothing to do",
-  "needs-attention": "Needs attention",
+  "needs-attention": "Needs you",
   failed: "Did not succeed",
 };
 
@@ -346,7 +352,7 @@ export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   { id: "auto-accept-edits", label: "Accept edits" },
   { id: "auto", label: "Auto" },
   { id: "full-access", label: "Full access" },
-  { id: "project", label: "The Project's mode" },
+  { id: "project", label: "The Project's access" },
 ];
 
 /** How a proposal card names the level each run of an automation takes. */

@@ -21,9 +21,19 @@
   /* 384px: at the old 320px a title was cut after about 25 characters. One
      width for every state, so choosing a row moves nothing. */
   grid-template-columns: 384px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  padding-top: var(--oct-pane-header-h);
+}
+
+/* The page's header spans the columns, at the full width a page with a reader
+   beside its list takes. */
+.pr-page__frame > .surface__head {
+  grid-column: 1 / -1;
+}
+
+.pr-page__frame > .surface__head > .surface__inner {
+  width: calc(100% - var(--oct-surface-gutter) * 2);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -39,14 +49,6 @@
 
 .pr-page[data-empty="true"] .pr-page__detail {
   display: none;
-}
-
-/* The title row keeps the list column's width, so it stays where it is when a
-   refresh or a repository fills the page. Across a 1104px page it left the back
-   arrow and the icons at the far right, away from the title. */
-.pr-page[data-empty="true"] .pr-page__head > .pr-page__list-head {
-  width: 384px;
-  max-width: 100%;
 }
 
 .pr-page[data-empty="true"]
@@ -68,63 +70,13 @@
   /* The column starts on the page gutter every destination starts on
      (surface.css), so its title stands where theirs do: at 16px it stood 8px
      left of To-dos, Board and Projects. */
-  padding: 0 var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
+  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
 }
 
 /* The column scrolls; its parts keep their own height instead of shrinking
    into each other. */
 .pr-page__list > * {
   flex-shrink: 0;
-}
-
-/* Pull requests' header spans the page on the frame's own columns, as Issues'
-   and Linear's do, and the title and its icons stay over the list column. It
-   draws no rule under itself: Projects, To-dos and Board have none, and the
-   list and the reading pane start on the same ground under it. */
-.pr-page__frame:has(> .pr-page__head) {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.pr-page__head {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-}
-
-.pr-page__head > .pr-page__list-head {
-  padding-inline: var(--oct-surface-gutter) var(--oct-space-4);
-  border-bottom: 0;
-}
-
-/* The header runs the page's width with the title and its list options at
-   the start and the freshness and Refresh at the end, as on Issues and
-   Linear. */
-.pr-page__head > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk)) {
-  grid-column: 1 / -1;
-  flex-wrap: nowrap;
-}
-
-.pr-page__head
-  > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk))
-  > .pr-page__list-title {
-  flex: none;
-}
-
-/* Refresh ends the header at every width; the freshness stands just before
-   it, and Babysit pull requests, where it shows, before that. */
-.pr-page__bulk,
-.pr-page__freshness,
-.pr-page__refresh {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-:is(.pr-page__bulk, .pr-page__freshness) + :is(.pr-page__freshness, .pr-page__refresh) {
-  margin-inline-start: 0;
-}
-
-.pr-page__head + .pr-page__list {
-  padding-top: var(--oct-space-2);
 }
 
 .pr-page__list-header {
@@ -135,28 +87,6 @@
 
 .pr-page__list > .code-project-pull-requests {
   gap: var(--oct-space-2);
-}
-
-.pr-page__list-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  /* The title stands where every other page's header puts it: a gap under the
-     window's row, centred on a header row (surface.css). At a plain 12px it
-     stood 10px higher than Inbox's, and the title jumped between pages. */
-  padding-block: calc(
-      var(--oct-space-4) + (var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2
-    )
-    var(--oct-space-3);
-}
-
-/* The page title role (oct-page-title), as on every destination: at the
-   reader's 17px the Issues and Pull requests titles read as a pane's heading
-   beside 22px titles on their sibling pages. */
-.pr-page__list-head .pr-page__list-title {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 /* Keep the count and Repository together while both fit under the title. */
@@ -189,15 +119,6 @@
   flex-wrap: wrap;
   max-width: 100%;
   align-items: center;
-}
-
-/* Back leads the title, its glyph on the column's left edge: the 16px glyph
-   sits 6px inside its 28px button, so the button reaches that far past the
-   edge, as a page header's Back does. Among the trailing icons it pointed left
-   from the right end of the row, the one destination where Back was not first. */
-.pr-page__list-back {
-  flex: 0 0 auto;
-  margin-inline-start: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
 }
 
 /* The column's own 8px gap spaces the search, the chips and the rows. The
@@ -380,9 +301,9 @@
   align-content: center;
 }
 
-.pr-page__detail-back {
+/* Beside its list the reader needs no way back to it. */
+.pr-page .surface-header__back {
   display: none;
-  padding: var(--oct-space-1) var(--oct-space-3);
 }
 
 /* One column under 760px: the list or the pull request, with a way back. The
@@ -393,13 +314,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pr-page[data-detail="open"] :is(.pr-page__list, .pr-page__head),
+  .pr-page[data-detail="open"] .pr-page__list,
   .pr-page[data-detail="none"] .pr-page__detail {
     display: none;
   }
 
-  .pr-page__detail-back {
-    display: block;
+  .pr-page .surface-header__back {
+    display: inline-flex;
   }
 }
 

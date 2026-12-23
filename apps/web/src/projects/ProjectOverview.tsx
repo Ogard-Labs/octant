@@ -43,7 +43,8 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { ProjectIcon, useProjectIconDetails, useProjectIconSource } from "./ProjectIcon";
+import { useProjectIconDetails, useProjectIconSource } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 import { FolderPicker } from "./FolderPicker";
 import { ProjectMemorySection } from "./ProjectMemorySection";
 import { ProjectThreadsSection } from "./ProjectThreadsSection";
@@ -77,10 +78,9 @@ import { ProjectProviderPolicySection } from "./ProjectProviderPolicySection";
 import { ProjectNativeProvidersSection } from "./ProjectNativeProvidersSection";
 import {
   PROJECT_COLOR_MENU_ITEMS,
-  ProjectTile,
   projectColorFromMenuValue,
   projectColorMenuValue,
-} from "./ProjectTile";
+} from "./projectColorMenu";
 import {
   ProjectSpendCeilingSection,
   useProjectSpendCeilingSet,
@@ -235,17 +235,6 @@ export interface ProjectOverviewProps {
 
 const MAX_ICON_BYTES = 262_144;
 
-/** The Project's own icon when its folder has one, else the coloured tile; the colour menu opens from either. */
-function ProjectPageMark(props: { readonly project: ProjectOverviewProps["project"] }) {
-  return (
-    <ProjectIcon
-      fallback={<ProjectTile project={props.project} projectId={String(props.project.id)} />}
-      projectId={String(props.project.id)}
-      size={20}
-    />
-  );
-}
-
 export function ProjectOverview(props: ProjectOverviewProps) {
   const projectCeilingSet = useProjectSpendCeilingSet(
     props.spendCeilingClient,
@@ -260,6 +249,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [picking, setPicking] = useState(false);
   const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
   const archived = props.project.lifecycle === "archived";
+  const pageMark = (
+    <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={20} />
+  );
   const connectionStale = props.connectionStale === true;
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
@@ -494,7 +486,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         <header className="project-overview__toolbar">
           <div className="project-overview__identity">
             {props.onColorChange === undefined || archived || connectionStale ? (
-              <ProjectPageMark project={props.project} />
+              pageMark
             ) : (
               <OctantMenu
                 items={PROJECT_COLOR_MENU_ITEMS}
@@ -502,7 +494,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   const color = projectColorFromMenuValue(value);
                   if (color !== undefined) void props.onColorChange?.(props.project.id, color);
                 }}
-                trigger={<ProjectPageMark project={props.project} />}
+                trigger={pageMark}
                 triggerClassName="project-overview__color"
                 triggerLabel={`Project colour for ${props.project.name}`}
                 value={projectColorMenuValue(props.project.color)}

@@ -6,7 +6,7 @@ Size: Full: a new remote principal, a credential, a listener surface, a
 server-hosted MCP endpoint, Settings, and a CLI enrollment step.
 Owner: maintainer · Started: 2026-11-11
 Build status: all six slices are built: grants, the endpoint, the bridge,
-direct keys, visibility (Settings › Remote access › Agent access, "Started
+direct keys, visibility (Settings › Computers & devices › Agent access, "Started
 by" on threads and in Needs you, push labels, and the paired-device view and
 revoke), with each turn an agent sent named for it, and local MCP clients.
 OAuth sign-in (the fourth way to connect) is built on the host: its routes,
@@ -127,7 +127,7 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
 
 ### Enrolling an agent
 
-1. In **Settings › Remote access › Agent access**, or with
+1. In **Settings › Computers & devices › Agent access**, or with
    `octant agent-access create <name> --project <name>…`, the person makes a
    grant and chooses its scope (section 4). This is done from a local window,
    the loopback CLI, or a device the host's own person paired, whose Host
@@ -536,7 +536,7 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
 
 ### Visibility
 
-- Settings › Remote access › Agent access lists each grant: name, scope,
+- Settings › Computers & devices › Agent access lists each grant: name, scope,
   connection kinds (bridge, direct, and `oauth` when an app is signed in),
   enrolled key fingerprints, last use with where it came
   from (this computer, the LAN, or Tailscale),

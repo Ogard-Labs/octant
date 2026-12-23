@@ -296,7 +296,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                     type="button"
                     variant="outline"
                   >
-                    Change mode
+                    Change access
                   </OctantButton>
                 )}
               </div>

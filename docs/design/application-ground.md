@@ -1,6 +1,6 @@
 # Application ground
 
-The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Background. The two flat grounds it lies on are in [DESIGN.md: Window frame](../../DESIGN.md#window-frame), and what window glass does to it in [Translucency](../../DESIGN.md#translucency).
+The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Appearance. The two flat grounds it lies on are in [DESIGN.md: Window frame](../../DESIGN.md#window-frame), and what window glass does to it in [Translucency](../../DESIGN.md#translucency).
 
 ## The ground
 
@@ -115,7 +115,7 @@ and fades in over 1.2 seconds once it has drawn. Reduced motion, or Motion Still
 holds its first frame, the same one on every load. A click on a start screen sends the same pushing, accent-lit ring
 through it at twenty-four frames a second for under two seconds. The effect
 (Pixelate or Dither), cell size, shade count and scope are set as for any print,
-and Settings › Background lists the ASCII field and the Pixel ground
+and Settings › Appearance lists the ASCII field and the Pixel ground
 side by side, the latter with its scene; choosing it from another ground opens Ridges at four shades. Flowing is a drawn ground of large, soft, edgeless
 colour that drifts like ink in water, and only when a person picks it. Four
 stops are taken from the theme's accent in OKLCH — a near-black deep tone, a
@@ -135,7 +135,7 @@ shows on a fresh install: a canvas of small monospace letters and digits in the
 theme's primary ink, at most 15% opaque, that shows only inside slowly drifting
 patches and leaves the rest empty. Three patterns (round blotches, long
 horizontal currents, rings) take turns every twenty seconds and cross-fade over
-the last four. A person can set what the field draws (Settings › Background ›
+the last four. A person can set what the field draws (Settings › Appearance ›
 Customize, shown while the ASCII field is the ground): its pattern (all in turn, as before, or blotches, currents or rings held alone, with no cross-fade; saved on pick), its characters (one to 64, one
 code point per cell; whitespace and repeats are dropped, and controls, bidi and
 format characters, combining marks and emoji are refused, so a refused text keeps the last good set),
@@ -150,11 +150,13 @@ just as it does on the page.
 Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy.
 A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
 page also keeps which ground it replaced (its kind, and the picture or photo it
-named), saved with the theme so it holds across a restart. **Backdrop** on
-Settings › Appearance brings that ground back as it was: the same picture, its
+named), saved with the theme so it holds across a restart. Picking a **Source** on
+Settings › Appearance again brings that ground back as it was: the same picture, its
 dials and where it shows. A remembered photo is not showing, so it can be removed;
-Backdrop then shows the default ground, as it does for a plain page that replaced
-nothing. Settings › Background shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
+picking a source then shows that source's default, as it does for a plain page that
+replaced nothing. The switch to a plain page is the Source select's **None** and has
+no row of its own: a second switch for one choice let a person lose their picture
+to a click meant for the look (maintainer decision, 2026-12-23). Settings › Appearance shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
 A theme file carries the whole ground, and a plain page as a plain page: what it
 replaced stays in the saved settings and is not written to the file. Importing one on a computer whose photo library lacks the photo it
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
@@ -226,7 +228,7 @@ the Environment rows (maintainer requests 2026-11-15 and 2026-11-16). The veil i
 pane kind and the destination layers, never a colour per screen; a page drawn
 over the panes clears their veil so the two never stack. Increased contrast turns the ground off; reduced motion
 shows an animated picture's still frame. It is chosen in Settings ›
-Background. The phone shares the same pictures and print effect under
+Appearance. The phone shares the same pictures and print effect under
 Appearance › Background.
 When the ground runs behind everything, a start screen's reading column
 carries a soft wash of the page's colour that fades out before the edges (under

@@ -15,54 +15,15 @@ import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/stat
 import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
 import type { IconComponent } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
-import { threadRowAwaitsWord } from "./threadRowAsk";
 import { threadRowShortAge } from "./threadRowShortAge";
 
 /**
- * Each status as the renderer names it. The policy calls a thread that waits
- * on the person "Needs attention"; every list, filter and rule here says
- * "Needs you", the one name the row's mark and its tooltip use.
- */
-export const THREAD_STATUS_NAME: Readonly<Record<SidebarThreadStatus, string>> = {
-  ...SIDEBAR_THREAD_STATUS_LABEL,
-  attention: "Needs you",
-};
-
-/**
- * The one word for a turn that ended and waits for the person: its row, the
- * row's tooltip and accessible name, its hover card, its Project page row, the
- * Status heading and the filter all say it (maintainer decision, 2026-12-20).
- */
-export const THREAD_FINISHED_WORD = SIDEBAR_THREAD_STATUS_LABEL.unread;
-
-/** A status as a row names it, alone or among the thread's other states. */
-function rowStatusName(status: SidebarThreadStatus): string {
-  return SIDEBAR_THREAD_STATUS_LABEL[status];
-}
-
-/**
  * How many threads are in one status, said as part of a sentence: "1 needs
- * you", "2 need you", "3 working". A coordinator's count of its workers once
- * said "1 needs attention" beside rows that say "Needs you".
+ * you", "2 need you", "3 working".
  */
 export function threadStatusCount(status: "attention" | "working", count: number): string {
   if (status === "working") return `${String(count)} working`;
   return `${String(count)} ${count === 1 ? "needs" : "need"} you`;
-}
-
-/**
- * A folded Project's roll-up read aloud, in the words its rows use. The count
- * is said only when it adds something: "(1 thread)" invites the reader to
- * wonder what the other threads are doing.
- */
-export function describeProjectRollup(
-  projectName: string,
-  rollup: { readonly status: SidebarThreadStatus; readonly count: number },
-): string {
-  const name = THREAD_STATUS_NAME[rollup.status];
-  return rollup.count > 1
-    ? `${projectName}: ${name} (${String(rollup.count)} threads)`
-    : `${projectName}: ${name}`;
 }
 
 /**
@@ -174,16 +135,14 @@ export function threadRowState(props: {
   const facts = sidebarThreadStatusInput({ ...props, now });
   const status = resolveSidebarThreadStatus(facts);
   if (status === undefined) return {};
-  const statuses = sidebarThreadStatuses(facts).map(rowStatusName);
+  const statuses = sidebarThreadStatuses(facts);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
-  const named = rowStatusName(status);
   // The group says Needs you. Its rows name what the person can answer.
-  const word =
+  const shown =
     status === "attention"
-      ? threadRowAwaitsWord(props.awaitingKind)
-      : status === "unread"
-        ? THREAD_FINISHED_WORD
-        : THREAD_STATUS_PRESENTATION[status].label;
+      ? ASK_PRESENTATION[props.awaitingKind ?? "approval"]
+      : THREAD_STATUS_PRESENTATION[status];
+  const word = shown.label;
   const age =
     status === "working"
       ? shortAgeSince(props.startedAt, now)
@@ -194,11 +153,10 @@ export function threadRowState(props: {
           : status === "limited"
             ? limitedAge(props.limited?.resetsAt, now)
             : undefined;
-  // One name for a thread that waits on the person: "Needs you", with what it
-  // asks. The row draws only the kind's glyph, so the title keeps the room a
-  // word took; these words are its tooltip and accessible name. The policy's
-  // own label ("Needs attention") is renamed here, where the row says it.
-  const needsYou = `Needs you: ${props.awaitingKind === "user-input" ? "question" : "permission"}`;
+  // The row shows the kind's glyph and word; its tooltip and accessible name
+  // put the group's name before that word, so the row is heard as waiting on
+  // the person and still by the word it shows.
+  const needsYou = `${SIDEBAR_THREAD_STATUS_LABEL.attention}: ${word.toLowerCase()}`;
   const text =
     status === "attention"
       ? needsYou
@@ -206,13 +164,13 @@ export function threadRowState(props: {
         ? `${word} ${age}`
         : word;
   // The row draws the age at the end of its title line, so its accessible name
-  // says it in words after the status it belongs to: "Working, 5 minutes". It
-  // also names the word the row shows, which "Needs attention" alone does not.
+  // says it in words after the status it belongs to: "Working, 5 minutes".
   const spoken = age === undefined ? undefined : spokenAge(age);
   const label = [
     ...statuses.map((each) => {
-      if (each !== named) return each;
-      const said = status === "attention" ? needsYou : each;
+      const name = SIDEBAR_THREAD_STATUS_LABEL[each];
+      if (each !== status) return name;
+      const said = status === "attention" ? needsYou : name;
       if (spoken === undefined) return said;
       return status === "limited" ? `${said}, resets in ${spoken}` : `${said}, ${spoken}`;
     }),
@@ -224,11 +182,8 @@ export function threadRowState(props: {
       text,
       word,
       ...(age === undefined ? {} : { age }),
-      tone: THREAD_STATUS_PRESENTATION[status].tone,
-      glyph:
-        status === "attention"
-          ? ASK_PRESENTATION[props.awaitingKind ?? "approval"].glyph
-          : THREAD_STATUS_PRESENTATION[status].glyph,
+      tone: shown.tone,
+      glyph: shown.glyph,
     },
     label,
   };

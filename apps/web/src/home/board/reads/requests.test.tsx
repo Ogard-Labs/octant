@@ -277,7 +277,6 @@ describe("Needs you on Home", () => {
       <HomePage
         counts={{ needYou: 0, working: 0 }}
         customization={{ order: [], visibility: [] }}
-        onClose={vi.fn()}
         onCustomizationChange={onCustomizationChange}
         onNewThread={onNewThread}
         pullRequestsPart
@@ -322,7 +321,6 @@ describe("Needs you on Home", () => {
       <HomePage
         counts={{ needYou: 0, working: 0 }}
         customization={{ order: [], visibility: [] }}
-        onClose={vi.fn()}
         onCustomizationChange={vi.fn()}
         onNewThread={vi.fn()}
         pullRequestsPart

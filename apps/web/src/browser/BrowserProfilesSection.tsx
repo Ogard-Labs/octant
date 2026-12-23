@@ -33,7 +33,7 @@ type Loaded =
   | { readonly kind: "unavailable"; readonly message: string };
 
 /**
- * Settings › Data & privacy › Browser profiles: the sign-ins this Mac keeps for
+ * Settings › Browser › Browser profiles: the sign-ins this Mac keeps for
  * Browser pages, each with its size and a way to sign out. Nothing here reads a
  * cookie; a profile is known by its name and the space it occupies.
  */

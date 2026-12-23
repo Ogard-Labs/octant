@@ -344,7 +344,7 @@ function ProjectViewStatusMenu(props: {
   );
 }
 
-/** The same two choices Settings › Code offers for the Project view switcher. */
+/** The same two choices Settings › Sidebar offers for the Project view switcher. */
 const PROJECT_VIEW_PRESENTATION_OPTIONS = [
   { id: "dropdown", label: "Dropdown" },
   { id: "inline", label: "Buttons" },

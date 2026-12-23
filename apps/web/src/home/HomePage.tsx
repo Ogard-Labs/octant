@@ -12,10 +12,9 @@ import {
 } from "@octant/domain/home-board";
 import { useEffect, useRef, useState } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
-import { IconButton } from "../shell/IconButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Plus, RefreshCw, SlidersHorizontal, SquarePen } from "../ui/icons";
+import { Plus, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { HomeBoard, homeWidgetName, type HomeBoardArranging } from "./board/HomeBoard";
 import { HomeWidgetGallery } from "./board/HomeWidgetGallery";
 import type { HomeBoardSources } from "./board/reads/sources";
@@ -34,11 +33,6 @@ export interface HomePageProps {
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open: GitHub is on. */
   readonly pullRequestsPart: boolean;
-  /**
-   * Back to the workspace Home covers, where New thread's unsent text still
-   * is; focus goes back there too. Customize Home draws no Back: Done leaves it.
-   */
-  readonly onClose: () => void;
 }
 
 /**
@@ -110,11 +104,6 @@ export function HomePage(props: HomePageProps) {
   const [generation, setGeneration] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
   useMinuteTick();
-  const now = Date.now();
-  const detail =
-    updatedAt === undefined
-      ? homeDateLabel(now)
-      : `${homeDateLabel(now)} · Updated ${updatedAgo(updatedAt, now)}`;
   // Opened from New thread's foot or by the chord in its composer, focus sat
   // in the workspace this page hides and fell to the body: Tab started again
   // at the window's top and a screen reader heard nothing of the page. The
@@ -237,12 +226,6 @@ export function HomePage(props: HomePageProps) {
             actions={
               <>
                 {timeframe}
-                <IconButton
-                  icon={RefreshCw}
-                  label="Refresh Home"
-                  onClick={() => setGeneration((count) => count + 1)}
-                  type="button"
-                />
                 <OctantButton
                   aria-label="Customize Home"
                   className="home-page__action home-page__customize window-no-drag"
@@ -270,14 +253,18 @@ export function HomePage(props: HomePageProps) {
                 )}
               </>
             }
-            detail={detail}
-            onBack={props.onClose}
+            detail={homeDateLabel(Date.now())}
+            refresh={{
+              label: "Refresh Home",
+              updatedAt,
+              onRefresh: () => setGeneration((count) => count + 1),
+            }}
             title="Home"
             titleRef={titleRef}
           />
         )
       }
-      measure="wide"
+      measure={overview ? "list" : "wide"}
     >
       <HomeBoard
         arranging={arranging ? arrangingBoard : undefined}
@@ -293,15 +280,4 @@ export function HomePage(props: HomePageProps) {
       />
     </Surface>
   );
-}
-
-/** "just now", "3 minutes ago", "2 hours ago", "4 days ago". */
-function updatedAgo(at: number, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)} ${minutes === 1 ? "minute" : "minutes"} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)} ${hours === 1 ? "hour" : "hours"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${String(days)} ${days === 1 ? "day" : "days"} ago`;
 }

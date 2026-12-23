@@ -39,7 +39,7 @@ export interface SandboxRestrictionsSettingsProps {
 }
 const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
   { id: "code", label: "General threads", scope: { kind: "settings", mode: "code" } },
-  { id: "work", label: "Older folder threads", scope: { kind: "settings", mode: "work" } },
+  { id: "work", label: "Folder threads", scope: { kind: "settings", mode: "work" } },
 ];
 /**
  * The characters of a scope's name that two lines of its 180px list hold.

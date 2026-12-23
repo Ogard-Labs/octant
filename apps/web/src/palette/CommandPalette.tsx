@@ -8,6 +8,7 @@ import {
 } from "@octant/domain";
 import { isApplePlatform } from "../platform";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { ProjectNamed } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -309,7 +310,9 @@ export function CommandPalette() {
                         <span className="command-palette__result-copy">
                           <span className="command-palette__result-title">{command.title}</span>
                           {command.detail === undefined ? null : (
-                            <span className="command-palette__result-detail">{command.detail}</span>
+                            <span className="command-palette__result-detail">
+                              <ProjectNamed name={command.detail} projectId={command.projectId} />
+                            </span>
                           )}
                         </span>
                         {shortcut === undefined ? null : (

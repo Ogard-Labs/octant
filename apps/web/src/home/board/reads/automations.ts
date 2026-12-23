@@ -1,32 +1,13 @@
-import type { AutomationRunLifecycle } from "@octant/contracts";
 import { useMemo } from "react";
 import {
+  AUTOMATION_RUN_PRESENTATION,
   automationNextRunLabel,
   automationRunStatusLabel,
 } from "../../../automation/automationCenterModel";
 import { clockInZone, isoDateInZone } from "../../../automation/routineCalendarModel";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
-import type { HomeListTone } from "../../homeListModel";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { useLoaded, type HomeBoardSources, type HomeSharedReads } from "./sources";
-
-function toneOf(lifecycle: AutomationRunLifecycle | undefined): HomeListTone {
-  switch (lifecycle) {
-    case "failed":
-    case "interrupted":
-      return "negative";
-    case "running":
-    case "dispatching":
-      return "progress";
-    // Confirming a run waits on the person; a run that waits on anything else does not.
-    case "awaiting-confirmation":
-      return "held";
-    case "completed":
-      return "positive";
-    default:
-      return "neutral";
-  }
-}
 
 /** The automations on this host: when each runs next and how its last run went. */
 export function useAutomationsReading(
@@ -49,12 +30,12 @@ export function useAutomationsReading(
         return {
           id: `automation:${String(automation.id)}`,
           glyph: "automation",
-          tone: toneOf(last),
+          tone: last === undefined ? "neutral" : AUTOMATION_RUN_PRESENTATION[last].tone,
           label: last === undefined ? "Not run yet" : automationRunStatusLabel(last),
           title: automation.displayName,
           meta: [
             `Next ${automationNextRunLabel(automation.nextDueAt)}`,
-            last === undefined ? "" : `Last ${automationRunStatusLabel(last).toLowerCase()}`,
+            last === undefined ? "" : `Last run: ${automationRunStatusLabel(last).toLowerCase()}`,
           ],
           onOpen: () => source.onOpen(String(automation.id)),
         };
@@ -114,13 +95,13 @@ export function useRoutinesDueTodayReading(
         return {
           id: `routine-due:${String(routine.id)}`,
           glyph: "automation",
-          tone: toneOf(last),
+          tone: last === undefined ? "neutral" : AUTOMATION_RUN_PRESENTATION[last].tone,
           label: last === undefined ? "Scheduled today" : automationRunStatusLabel(last),
           title: routine.displayName,
           meta: [
             clockInZone(dueMs, timeZone),
             projectName,
-            last === undefined ? "" : `Last ${automationRunStatusLabel(last).toLowerCase()}`,
+            last === undefined ? "" : `Last run: ${automationRunStatusLabel(last).toLowerCase()}`,
           ],
           at: nextDueAt,
           onOpen: () => source.onOpen(String(routine.id)),

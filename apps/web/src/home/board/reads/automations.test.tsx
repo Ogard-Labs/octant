@@ -128,7 +128,7 @@ describe("Routines due today on Home", () => {
     );
     expect(titles).toEqual(["Morning triage", "Afternoon release check"]);
     expect(within(tile).getByText("9:00 · Docs")).toBeVisible();
-    expect(within(tile).getByText("16:15 · Octant · Last completed")).toBeVisible();
+    expect(within(tile).getByText("16:15 · Octant · Last run: finished")).toBeVisible();
     expect(within(tile).getByText("2")).toBeVisible();
 
     await user.click(within(tile).getByRole("button", { name: /Morning triage/ }));

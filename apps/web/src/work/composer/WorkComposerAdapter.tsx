@@ -53,7 +53,8 @@ import {
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
-import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { TriangleAlert, X } from "../../ui/icons";
+import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
@@ -527,7 +528,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <Folder aria-hidden="true" size={16} />
+        <ProjectMark name={props.projectName} projectId={String(props.projectId)} />
         <span>{props.projectName}</span>
       </span>
     ) : (

@@ -22,7 +22,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingAnchor, SettingRow, SettingsSection, SettingsState } from "./primitives";
 import { SyncMembershipSections, SyncStatusReadOnly } from "./SyncMembershipSections";
 
 type StoreKind = ReplicaStoreSettingsView["store"]["kind"];
@@ -71,7 +71,7 @@ const FIRST_STEP_SETTINGS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Settings › Sync: the store and the switch, then this computer's replica -
+ * Settings › Computers & devices › Sync: the store and the switch, then this computer's replica -
  * set up, join, approve, the computers in it, revoke - and status. Off the
  * host it shows status only.
  */
@@ -82,7 +82,8 @@ export function SyncSettingsSection(props: SyncSettingsSectionProps) {
   const [storeSetUp, setStoreSetUp] = useState<"reading" | "nothing" | "set-up">("reading");
   const showRest =
     storeSetUp === "set-up" ||
-    (props.focusedSetting !== undefined && !FIRST_STEP_SETTINGS.has(props.focusedSetting));
+    (props.focusedSetting?.startsWith("sync-") === true &&
+      !FIRST_STEP_SETTINGS.has(props.focusedSetting));
   // Bumped when membership changes, so the store section re-reads its lock.
   const [membershipRevision, setMembershipRevision] = useState(0);
   const onMembershipChange = useCallback(() => setMembershipRevision((value) => value + 1), []);
@@ -225,15 +226,17 @@ function SyncStoreSections(
 
   if (client === undefined) {
     return (
-      <SettingsSection
-        description="Choose a store and turn sync on in the Octant app on the computer running Octant."
-        title="Store"
-      />
+      <SettingAnchor settingId="sync-store">
+        <SettingsSection
+          description="Choose a store and turn sync on in the Octant app on the computer running Octant."
+          title="Sync"
+        />
+      </SettingAnchor>
     );
   }
   if (view === undefined) {
     return (
-      <SettingsSection title="Store">
+      <SettingsSection title="Sync">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
           {loadFailed
             ? "Sync settings could not be read from this computer."
@@ -257,7 +260,7 @@ function SyncStoreSections(
           under it; that Octant runs no store of its own is the row's More. */}
       <SettingsSection
         description="Keep artifact versions and comments the same on your computers."
-        title="Store"
+        title="Sync"
       >
         <div className="setgroup">
           <SettingRow
@@ -326,7 +329,7 @@ function SyncStoreSections(
       {draftKind === "s3" ? (
         <SettingsSection
           description="An S3-compatible bucket you own. Its access key and secret are kept in Keychain or Secret Service, never in a file."
-          title="Bucket"
+          title="Sync bucket"
         >
           <BucketForm
             busy={busy}

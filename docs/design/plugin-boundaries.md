@@ -225,7 +225,7 @@ assume package files on disk:
   Zen's routes and tool likewise read its switch on every request. Work and Code
   thread board services compose through typed projection ports without direct
   concrete projection coupling. In the renderer, the switch hides the
-  GitHub Issues destination, Settings section, and Create Project tab, and
+  GitHub Issues destination, Settings section, and Add Project tab, and
   Home's GitHub widgets say it is off; the Work and Code boards and every way to open them; and Zen's
   window and openers. Pull requests stay a host-owned destination, and the
   board's data and the tools that read it stay available, as the owning

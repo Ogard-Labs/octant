@@ -73,7 +73,7 @@ export function ProviderComputerPicker(props: {
   readonly remoteSlots: ReadonlyArray<FederatedHostTransportSlot>;
   readonly selectedHostId: string;
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
-  readonly subject: "providers" | "model endpoints";
+  readonly subject: "providers" | "model jobs";
   readonly onSelect: (hostId: string) => void;
 }) {
   if (props.remoteSlots.length === 0) return null;
@@ -87,7 +87,9 @@ export function ProviderComputerPicker(props: {
   const description =
     props.selectedRemote === undefined
       ? `Choose which computer's ${props.subject} to view and set up.`
-      : `Viewing and changing ${props.subject} on ${props.selectedRemote.displayName}.`;
+      : props.subject === "providers"
+        ? `Viewing and changing providers on ${props.selectedRemote.displayName}.`
+        : "Each computer runs its own model jobs.";
   return (
     <div className="setgroup">
       <SettingRow

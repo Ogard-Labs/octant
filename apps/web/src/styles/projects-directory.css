@@ -1,25 +1,6 @@
 /* The Projects page. Its own sheet, loaded with the page, so the window's
    first paint does not carry it (scripts/initial-renderer-budget.json). */
 
-/* Left-aligned editorial reading measure matching Inbox, Agents, and
-   Automations, capped cleanly so the three-column Projects table fills its
-   frame without leaving an empty right band at 1280px or stretching across
-   ultrawide monitors. */
-.projects-directory {
-  --oct-surface-measure: 980px;
-}
-
-@media (min-width: 1200px) {
-  .projects-directory {
-    --oct-surface-measure: 1080px;
-  }
-}
-
-.projects-directory > :is(.surface__head, .surface__body) > .surface__inner {
-  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
-  margin-inline: var(--oct-surface-gutter) auto;
-}
-
 /* The Projects page is the page table (surface-table.css): the Project (its
    mark, name and folder), and how many threads it holds. */
 .projects-table {
@@ -59,10 +40,6 @@
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-3);
-}
-
-.projects-table__project > :is(.project-tile, .project-mark, .project-icon) {
-  flex: none;
 }
 
 .projects-table__name {

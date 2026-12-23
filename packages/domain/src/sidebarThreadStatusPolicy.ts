@@ -49,15 +49,16 @@ export const SIDEBAR_THREAD_STATUS_ORDER = [
 ] as const satisfies ReadonlyArray<SidebarThreadStatus>;
 
 /**
- * What each status is called wherever it is named. Silence has no label: a row
- * that wears "Idle" reads as a state someone chose rather than as nothing to
- * report.
+ * What a group of threads in each status is called: a sidebar heading, a
+ * Project's roll-up, a filter. One row that needs the person says what it asks
+ * for instead (Input or Permission). Silence has no label: a row that wears
+ * "Idle" reads as a state someone chose rather than as nothing to report.
  */
 export const SIDEBAR_THREAD_STATUS_LABEL: Readonly<Record<SidebarThreadStatus, string>> = {
   working: "Working",
-  attention: "Needs attention",
+  attention: "Needs you",
   limited: "Limited",
-  failed: "Turn failed",
+  failed: "Failed",
   waiting: "Waiting",
   woke: "Snooze ended",
   unread: "Finished",

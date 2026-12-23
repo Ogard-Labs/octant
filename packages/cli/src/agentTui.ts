@@ -1062,7 +1062,7 @@ class AgentScreen {
     );
     const groupOf = (thread: AgentNavigationThread) =>
       thread.awaitingInput
-        ? "Needs input"
+        ? "Needs you"
         : thread.executing
           ? "Working"
           : thread.readyForReview
@@ -1071,7 +1071,7 @@ class AgentScreen {
     this.#sidebar.content = [
       "Threads · /new",
       "",
-      ...["Needs input", "Working", "Finished", "Idle"].flatMap((group) => {
+      ...["Needs you", "Working", "Finished", "Idle"].flatMap((group) => {
         const threads = projectThreads.filter((thread) => groupOf(thread) === group);
         return threads.length === 0
           ? []

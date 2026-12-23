@@ -122,8 +122,9 @@ since its tab alone no longer says where it came from. The selected tab uses a m
 with a hairline edge. A pane tab's own button spans the whole tab with
 the × laid over its end, so the shared keyboard focus edge outlines the whole
 tab: drawn on the label alone it boxed the title and left the × outside. A tab whose
-thread runs shows a spinner in place of its provider mark; one waiting on the
-person ends in a small dot in the warning ink. A tab picked for side by side (Cmd/Ctrl- or
+thread runs shows a spinner in place of its provider mark; one that asks
+something of the person shows the ask's glyph there (a question mark for Input,
+a shield for Permission) in the warning ink. A tab picked for side by side (Cmd/Ctrl- or
 Shift-click) sits a step between the two, with a fainter edge. Dock tool tabs
 follow the [side panel recipe](#side-panel-tabs). Close controls retain their
 width; inactive controls appear on hover or keyboard focus and stay visible on
@@ -133,11 +134,13 @@ computer, cloud for another host), the thread title as a navigation name (14px
 at the default interface size, medium weight), a chip naming the Project in meta ink, and in Code a second
 chip naming the checkout's branch in the mono identifier face — no provider
 mark. The two chips shrink before the title does. While the host projects the
-thread as executing, a "Running" chip with a small spinner follows the chips.
+thread as executing, a **Working** chip with a small spinner follows the chips.
 The host reports that a turn is executing but not when it began, so the chip
-names the state and claims no elapsed time. A thread parked on the agent's own
-approval, or on a question its turn asked, shows "Needs you" in its place,
-without the spinner. See
+names the state and claims no elapsed time. A thread parked on the person says
+which in its place, **Input** with a question mark or **Permission** with a
+shield, the glyph and the word its sidebar row shows. The chip's word is neutral
+and its glyph alone takes the state's colour
+([DESIGN.md: Colour roles](../../DESIGN.md#colour-roles-and-surfaces)). See
 [Workspace](workspace.md).
 
 A GitLab merge request opens in the right dock's review with comment,
@@ -270,8 +273,8 @@ width, and Home and End show it at the minimum and maximum. No key hides it from
 the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
 The directory provides search and All, Chat, Work, and Code filters, and is the
-[page table](../../DESIGN.md#lists-and-rows): a row is the Project's mark (its
-icon, else its letter tile), its name over its folder in a short form (read
+[page table](../../DESIGN.md#lists-and-rows): a row is the Project's
+[mark](workspace.md#project-mark), its name over its folder in a short form (read
 from home, a long one folded to its first and last folders, the whole path in
 a tooltip; a whole build path filled the line),
 with Relink required, Unverified or Archived after it and a healthy Project
@@ -352,7 +355,7 @@ and a live preview that switches between curated samples and the current
 sidebar's real threads. Available tokens cover Thread title (required on one
 line), Time and status, Project icon and Project name (List only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
-terminals, Running agents, Provider, and Live step. A hidden item is omitted
+terminals, Working agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping a snooze's remaining time or **Indefinitely** pinned at the end of
 the top line. This label can grow beyond the usual action slot so the full
@@ -428,7 +431,7 @@ leaves a line out only when it is empty for that thread.
    If fewer than five characters fit and the local name would be truncated,
    show just the monitor. Keep its name on hover and in the accessible name.
    A remote computer keeps its label.
-   Show the running agent count, pull request, issue and provider mark at
+   Show the working agent count, pull request, issue and provider mark at
    the trailing edge when present and enabled. A branch explicitly enabled
    in older preferences stays beside the computer.
 
@@ -507,13 +510,13 @@ age 24px short of the rows without one). The provider mark and the title's trunc
 never move when the pointer arrives. The Project tree and the list draw
 the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
-the row. Each row says its state once with a mark and a label (Working,
-Limited, Failed, Finished, Waiting or Snooze ended); a thread that waits on the
-person is the one exception, its kind's glyph alone in the attention ink, named
-**Needs you: question** for an answer and **Needs you: permission** for an
-approval in its tooltip and accessible name, because the word took room the
-title needs and "Needs you" is the one name the thread's own side and the
-group use for the same wait. A long title keeps its ending whole, never
+the row. Each row says its state once with a mark and a word: Input (a question
+mark) or Permission (a shield) in the warning ink for a thread that asks
+something of the person, else Working, Limited, Failed, Finished, Waiting or
+Snooze ended. The tooltip and the accessible name put the group's name before an
+ask (**Needs you: input**, **Needs you: permission**). A glyph alone, which
+asks wore until 2026-12-23, left a person to learn two marks before the row
+said what was wanted (maintainer decision). A long title keeps its ending whole, never
 wrapped to its last word beside blank room, so two titles that differ only at
 the end stay apart. Its start gives up letters at its own end, under its own
 ellipsis, down to its first three letters ("Cart prot… (phone size)", "Car…
@@ -535,10 +538,9 @@ state: its rows show their age and nothing more (maintainer decision,
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
 an unread finished turn, and the row's tooltip, its accessible name and the
-thread's hover card say the same word; it is
-not Done, the Board's word for a thread the person confirmed, because the
-same thread stood under the Board's Waiting beside a sidebar row that said
-Done. It does
+thread's hover card say the same word, which is the lane the
+[Board](#board) lists the thread under. It is not Done, which only the person
+says of a thread. It does
 not change the thread's completion state. The list's default row keeps ages for requests and unread results in
 the accessible name. It shows time beside Working, Waiting and Limited
 when the line has room. On lines narrower than 11em, the state takes
@@ -678,17 +680,11 @@ draws no checkout headings. A hovered row takes the soft ink wash and the row
 the workspace is showing takes a stronger neutral ink wash (never the
 theme-tinted selection or control fill, which drew a coloured slab on tinted
 presets), the same two states the thread tab strip draws, so pointing never looks like
-being there. Provider identity remains at the leading edge. A Project row leads with a 20px
-rounded letter tile: the Project's first letter, white, on the colour the person
-picked from the theme palette. With no colour set it is the sidebar's Project
-mark, the same two letters on the same hue the sidebar draws, so a Project
-looks the same in the sidebar, the Projects page and its own page. The same tile
+being there. Provider identity remains at the leading edge. A Project row leads with the Project's
+[mark](workspace.md#project-mark), so a Project looks the same in the sidebar, on
+the rail, on the Projects page and on its own page. The same mark
 heads the Project overview, where it is the colour picker; the row's actions menu
-offers Colour with a No colour choice, and an archived Project cannot change it.
-A Project with an icon (one a person chose, else the favicon or app icon in its
-folder) shows that picture, drawn as an image at the same 20px, in place of the
-tile (and in place of the folder glyph in lists); the tile and glyph remain for a
-Project without one.
+offers Colour with an Automatic choice, and an archived Project cannot change it.
 The colour is identity, never status: it never stands in for a warning, a
 selection, or an activity mark. One fixed trailing
 status position shows a working spinner, an attention symbol, a clock when a
@@ -753,7 +749,9 @@ opens that thread's side panel. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
 once, including due suggestions, follow-ups, approvals, questions and subagent
 requests, plus workflow questions and unseen GitHub and Linear rows. Finished
-turns alone do not count. The dock badge counts the threads alone. The window reads the assigned
+threads do not count here or on the dock badge: they ask nothing, and the Inbox
+lists them under a count of their own
+([Inbox](workspace.md#inbox-page)). The dock badge counts the asking threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
@@ -1038,22 +1036,24 @@ dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. Plugins is not a destination on the rail,
 in More or in the account menu: it is the Skills & Extensions page in Settings,
 and the command palette still finds it by the name Plugins. Settings › Sidebar
-does not list it either; a stored order that names it keeps its place. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
-context menu on a pinned one unpins it. An arrangement of the list is not a rail place: it is
+does not list it either; a stored order that names it keeps its place. A pinned Project shows its
+[mark](workspace.md#project-mark) at 20px on the rail's own 36px rounded face, with no
+tile or outline behind it; a
+context menu on a pinned one unpins it. The rail marks one place at a time: while
+a page is open, the page's button and not the Project of the thread under it. An arrangement of the list is not a rail place: it is
 chosen on the list itself, because a rail button for one changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its compact head (the mode
 switch and the collapsed Search action on Row 1, the full-width borderless New thread action row on
 Row 2, and custom Project views in the scope slot when saved; with no custom
 views, the list's quiet heading carries Collapse/Expand all, Sort &
-Filter, and Add folder inline,
+Filter, and Add Project inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
 control, so nothing is offered twice. Where no rail shows (a narrow window),
 the sidebar's foot holds that same round face, not a row with the name
 beside it: the person control keeps one form at every width, and its tooltip
-and the account menu's first line name the person. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
+and the account menu's first line name the person. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's mark at 20px),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A
@@ -1381,7 +1381,7 @@ the thread runs (the host, the Project, the branch with Worktree when it runs
 in one) and the mode at its right, and, in the desktop app's own window for a
 thread on this computer, a **Remote access** switch read once from the host's
 listener status: on turns the listener off through the same host action
-Settings uses, and off opens Settings › Remote access, where the address and
+Settings uses, and off opens Settings › Computers & devices, where the address and
 certificate enabling needs are chosen and confirmed; **Local servers** lists the servers this
 thread's checkout is serving, each a dot (the success ink when it answers) and
 its name with the port, from one observation when the overview opens, never a
@@ -1401,7 +1401,7 @@ folded under one "N finished" row; each row shows its run time at the trailing
 edge in a fixed-width slot, by the same rule as the transcript's subagent rows
 ([Thread view: Subagents in a thread](thread-view.md#subagents-in-a-thread)); a
 row opens that run in Agents.
-**Running now** lists the other threads the window knows are working (any
+**Working now** lists the other threads the window knows are working (any
 mode, at most five, newest first, never the thread on screen), each a spinner,
 title, Project, and age, and opens that thread. Model and access are not
 repeated here: they are on the composer. Tools open from the side panel's +, whose menu opens in a
@@ -2145,8 +2145,46 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ## Board
 
-Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. The lanes share the width evenly, each at least 240px, and
+Work and Code share four server-authoritative statuses and the reason the host
+gives for each. The view draws them as six lanes, a pure reading of status and
+reason in the domain policy (`threadBoardGroup`), in this order (maintainer
+decision, 2026-12-23):
+
+| Lane          | What it holds                                                          | Mark          |
+| ------------- | ---------------------------------------------------------------------- | ------------- |
+| **Needs you** | Waits on an answer, a permission or a decision from the person         | question mark |
+| **Working**   | A turn is under way                                                    | spinner       |
+| **Finished**  | Came to an end and is not marked done yet                              | check circle  |
+| **Waiting**   | Waits on something that is not the person, such as a restart           | fading clock  |
+| **Paused**    | Stopped before it was finished, or was cut off, with nothing under way | pause         |
+| **Done**      | The person marked it done                                              | check circle  |
+
+Until then the lanes were the four statuses. Waiting held a thread that asked
+beside one that had simply finished, so it said nothing about either, and a
+paused thread stood under Ready.
+
+A lane with no thread in it is not drawn: an empty one took a fifth of the board
+to say so. **Focus**, the default, names the empty ones in one line under the
+lanes ("Empty Waiting · Paused"), at every width. **All columns** draws all six
+in the same order. The header shows the current choice and its
+menu checks that choice. It applies only to the open status board, including
+its narrow layout. Project grouping and Code's List layout keep their own
+presentation. A board with no thread at all says so once and draws no lane.
+
+The heading says once what the lane's cards share: a mark and tone from the
+[state table](../../DESIGN.md#colour-roles-and-surfaces), the name, the count
+and, where the name leaves something out, a quiet note ("Not marked done yet"
+under Finished, "On something else" under Waiting, "Not finished" under Paused).
+A card adds only what is its own: what it asks, that it was cut off, or that it
+is catching up after a restart.
+
+A finished card has **Mark done**, the host's own command
+([Thread lifecycle](thread-lifecycle.md#thread-hierarchy-finish-receipts-and-done)), while the pointer is on it or focus
+is inside it, always where there is no pointer to hover with, and in its context
+menu. The board then reads again. The card keeps its place while the pointer
+rests on the board, as every card does, and stands under Done once it leaves.
+
+The lanes share the width evenly, each at least 240px and at most 440px, and
 the row scrolls sideways when they do not fit. Side by side they run from the
 toolbar to the foot of the page, whatever the window's height, and each scrolls
 inside itself under its heading. A lane's foot fades over 24px while more cards
@@ -2154,19 +2192,14 @@ lie below and is clear once the lane fits or stands at its end. No lane has a
 height of its own: a fixed cap cut a card in half over a blank page. When less
 than 240px is left for the lanes the page scrolls. Under Project grouping, in
 the List layout and where the lanes stack, the page scrolls and every group is as
-tall as its cards. **Focus** collects empty lanes
-under one summary where the board is narrow. **All columns** shows all four,
-including any empty lanes hidden in View. Switching back
-restores the saved preference. The header shows the current choice and its
-menu checks that choice. It applies only to the open status board, including
-its narrow layout. Project grouping and Code's List layout keep their own presentation.
-Search, Filters, View and Refresh stay on one compact toolbar where space
-allows. View holds grouping, the empty-group preference and Code's layout, and
-is a named button like Filters, since an unnamed sliders mark beside Refresh
-said nothing. Its popover sets the labels in one column and the switches in
-the next, so both switches start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
-the toolbar rather than leaving it; a chosen status in it is a filled chip
-and one left out is its outline. Its chips, selects and Reset filters are all
+tall as its cards. Search, Filters and View stay on one compact toolbar where space
+allows, and **Refresh board** stands in the
+[page header](../../DESIGN.md#page-shell) with the board's age. View holds
+grouping and Code's layout, and
+is a named button like Filters, since an unnamed sliders mark said nothing. Its popover sets the labels in one column and the controls in
+the next, so both controls start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
+the toolbar rather than leaving it; its status chips are the six lanes, a chosen one filled
+and one left out its outline, and a lane left out is neither drawn nor named among the empty ones. Its chips, selects and Reset filters are all
 28px, so Reset's words sit on the selects' line. The search is up to 20rem wide,
 as on the page tables, and narrows to 10em before a button drops to a second line.
 
@@ -2174,28 +2207,18 @@ A narrow window stacks the lanes as a grouped list, and each thread keeps the
 lane's card there (project and age, title, one line of status, the footer),
 12px apart as in a lane.
 Under a status heading, as in a status lane, the card's own status word is
-said only to a screen reader: a Waiting card under Waiting said the word three
-times;
+said only to a screen reader, which the heading already says to everyone else;
 the full row of facts, with its checkout, delivery, plan and review, is the
 List layout's, chosen in View. There the provider is named rather than the
 model's id (the id stays on hover), delivery reads in words ("Local
-implementation, waiting for you to confirm"), a stale read says "Details may
+implementation, not marked done"), a stale read says "Details may
 be out of date", times use the app's date style, and what the thread waits on
-is a meta line, not a framed box. A thread the agent has finished but the
-person has not confirmed waits with the reason "Finished, waiting for you to
-confirm": Done on the board is the person's confirmation, so the sidebar may
-already show the agent's Done while the card waits.
+is a meta line, not a framed box.
 
-Each status heading has a mark, name, count and fine rule. Ready uses a ring,
-In progress a clock that turns into a spinner while a thread executes, Waiting
-a question mark and Done a check in a circle. Under Colour the last three use
-blue, purple and green. Lanes stand 16px apart on the page. An empty lane
+Working's mark turns while a thread in the lane executes. Lanes stand 12px apart
+on the page. Under All columns an empty lane
 says "No threads" in one quiet meta line under its heading, with no box. This is a
-reading surface and cards cannot be dragged. The lanes stack when four readable
-columns and their gaps no longer fit at the pane's interface text size. In
-stacked lanes and the narrow grouped list, Focus puts work first and names
-the remaining empty statuses together below it when empty groups are enabled.
-All columns keeps every heading in workflow order.
+reading surface and cards cannot be dragged.
 
 The card uses the in-page card fill (`--octant-card-surface`), the
 [depth](../../DESIGN.md#depth) the person chose, a hairline, `--oct-radius-md` and 12px of padding, and takes
@@ -2327,9 +2350,10 @@ and includes the date and time of the last successful refresh when known.
 Provider usage follows the same
 provider-neutral context/limit model and preserves unavailable values.
 
-The Issues header stays in view above the list and reader. Back leads the
-title, then a searchable repository chooser, the age of the last successful
-list read and Refresh. The age gives way first in a narrow window. The chooser
+The Issues header stays in view above the list and reader, in the
+[page header](../../DESIGN.md#page-shell)'s order: the title, a searchable
+repository chooser, then the age of the last successful
+list read with **Refresh issues**. The age gives way first in a narrow window. The chooser
 offers All repositories when the host has recent repositories, then the real
 catalogue with folders, a check beside the choice, search, paste, paging and
 access details. With no recent repository, the page asks for a choice. A new
@@ -2393,15 +2417,13 @@ the reader; they are drawn as a thread's are, a hairline under each row and a
 firmer one under the head, with no rim and no filled head row. Type follows
 the person's UI size.
 
-Issues, Linear and Pull requests say when the list last refreshed at the
-header's trailing edge beside its Refresh ("Updated 6m ago", or "Last refresh
-failed"), never in the list. Refresh ends the header at every width. On Pull
-requests the freshness keeps its words in a 900px window too; only a page too
-narrow for them lets it step aside. Like Projects, To-dos and Board, these
+Issues, Linear and Pull requests say when the list last refreshed in the
+header before its Refresh ("Updated 6m ago", or "Last refresh
+failed"), never in the list. Refresh stays at every width; only a page too
+narrow for the words lets them step aside. Like Projects, To-dos and Board, these
 headers draw no rule under themselves. Beside its title Pull requests carries
 **Saved views** in words and one **…** menu holding the repositories'
-settings, and **Babysit pull requests** joins the header's actions before the
-freshness; **Filter** and **Sort**, which shape the list, end the list's count
+settings, and **Babysit pull requests** joins the header's actions; **Filter** and **Sort**, which shape the list, end the list's count
 row as words, where Issues and Linear keep **Sort**. No bare icon stands beside
 the title or on the count row, the side panel's list included: four icons there
 read as one unlabelled cluster, and two left alone still had to be hovered to

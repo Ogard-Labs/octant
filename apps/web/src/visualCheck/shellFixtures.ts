@@ -91,7 +91,8 @@ export const SHELL_THREADS = [
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     activity: "attention" as const,
-    awaitingKind: "user-input" as const,
+    // The pane beside the list shows this thread's permission card.
+    awaitingKind: "approval" as const,
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   ...SIDEBAR_THREADS.filter((thread) =>

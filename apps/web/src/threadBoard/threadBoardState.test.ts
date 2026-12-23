@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   lastUsefulView,
-  readStoredBoolean,
   readStoredValue,
   type BoardStorage,
   type ThreadBoardState,
@@ -24,13 +23,6 @@ describe("thread board state helpers", () => {
         value === "status" || value === "project" ? value : undefined,
       ),
     ).toBeUndefined();
-  });
-
-  it("round-trips a stored boolean", () => {
-    const storage = memoryStorage();
-    storage.setItem("show-empty-groups", "true");
-
-    expect(readStoredBoolean(storage, "show-empty-groups")).toBe(true);
   });
 
   it("returns the stale view from an error state", () => {

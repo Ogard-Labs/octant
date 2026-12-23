@@ -543,7 +543,7 @@ describe("UsageWorkspace", () => {
     );
 
     await userEvent.click(screen.getByRole("combobox", { name: "Filter usage by thread type" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("out of scope"));
     // The refused filter must not be sitting above the previous filter's rows.

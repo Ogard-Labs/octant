@@ -343,6 +343,29 @@ describe("CommandPalette", () => {
     expect(detail).toHaveTextContent("Every preference in one place");
     expect(detail?.parentElement).toHaveClass("command-palette__result-copy");
     expect(detail?.parentElement?.firstElementChild).toHaveTextContent("Open Settings");
+    expect(detail?.querySelector(".project-mark")).toBeNull();
+  });
+
+  it("names a thread's Project behind the Project's mark", async () => {
+    const user = userEvent.setup();
+    harness([
+      {
+        id: "thread:code:t1",
+        title: "Open Round prices",
+        detail: "Harbor",
+        projectId: "p-1",
+        group: "Threads",
+        action: { kind: "run", run: openSettings },
+      },
+    ]);
+
+    await openPalette(user);
+
+    const detail = screen
+      .getByRole("option", { name: /Open Round prices/ })
+      .querySelector(".command-palette__result-detail");
+    expect(detail?.querySelector(".project-mark")).toHaveTextContent("HA");
+    expect(detail).toHaveTextContent("Harbor");
   });
 
   it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {

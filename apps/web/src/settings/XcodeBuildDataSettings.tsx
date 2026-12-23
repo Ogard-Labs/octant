@@ -23,7 +23,7 @@ function size(entry: XcodeBuildData): string | undefined {
 }
 
 /**
- * Settings › Code › Xcode build data, on a Mac only: elsewhere the host has no
+ * Settings › Data & storage › Xcode build data, on a Mac only: elsewhere the host has no
  * DerivedData and the section is left out. Remove asks first, and the host
  * reads each folder again and keeps one Xcode has opened since.
  */

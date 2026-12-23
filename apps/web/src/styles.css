@@ -4543,17 +4543,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 24px;
   min-width: 24px;
 }
-/* A thread parked on the person: a small dot after the title, in the tab. */
-.workspace-content-tabs :is(.content-tab__busy, .content-tab__attention) {
+.workspace-content-tabs .content-tab__busy {
   margin-left: 0;
-}
-.content-tab__attention {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-left: var(--oct-space-1);
-  background: var(--octant-warning-text);
-  border-radius: var(--oct-radius-pill);
 }
 /* A terminal tab whose shell is running a program, which a close would stop. */
 .content-tab__busy {

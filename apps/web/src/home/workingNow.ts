@@ -4,6 +4,7 @@ import { isLoopbackHostname } from "../shell/capabilityTransport";
 import { liveStepLine } from "./liveStepLine";
 import type { ChatThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import { isRunningThread } from "../shell/runningNow";
+import { homeRowProject, type HomeRowProject } from "./homeListModel";
 
 /** Rows the card lists before it says "+N more". */
 export const WORKING_NOW_ROW_LIMIT = 5;
@@ -18,7 +19,7 @@ export interface WorkingNowRow {
   /** The thread a click opens: a Code child run opens its own worktree thread. */
   readonly threadId: string;
   readonly title: string;
-  readonly projectName?: string;
+  readonly project?: HomeRowProject | undefined;
   /**
    * The latest line about what is happening: the running turn's own step when
    * the host reports one, otherwise the board's activity line or a running
@@ -160,8 +161,6 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
           ? `${String(own.length)} agents: ${agentLine(latestRun)}`
           : agentLine(latestRun)) ??
       facts?.planProgress;
-    const projectName =
-      thread.projectId === undefined ? undefined : input.projectNames.get(thread.projectId);
     const provider = threadProvider(thread, input.providers);
     const activeAt = facts?.activeAt ?? thread.updatedAt;
     rows.push({
@@ -169,7 +168,7 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
       mode,
       threadId: thread.threadId,
       title: thread.title,
-      ...(projectName === undefined ? {} : { projectName }),
+      project: homeRowProject(thread.projectId, input.projectNames),
       ...(step === undefined ? {} : { step }),
       ...(live === undefined ? {} : { stepKind: live.kind }),
       ...(thread.turnStartedAt === undefined ? {} : { startedAt: thread.turnStartedAt }),
@@ -181,8 +180,6 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
 
   for (const run of activeRuns) {
     if (claimedRuns.has(String(run.runId))) continue;
-    const projectName =
-      run.projectId === undefined ? undefined : input.projectNames.get(String(run.projectId));
     const provider = input.providers.get(String(run.route.executionProviderInstanceId));
     rows.push({
       key: `run:${String(run.runId)}`,
@@ -190,7 +187,10 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
       mode: run.mode,
       threadId: String(run.childThreadId ?? run.parentThreadId),
       title: run.parentThreadTitle,
-      ...(projectName === undefined ? {} : { projectName }),
+      project: homeRowProject(
+        run.projectId === undefined ? undefined : String(run.projectId),
+        input.projectNames,
+      ),
       step: agentLine(run),
       startedAt: run.createdAt,
       activeAt: run.updatedAt,

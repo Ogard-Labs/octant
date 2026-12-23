@@ -136,6 +136,7 @@ export function DockThreadOverviewContent(props: DockThreadOverviewContentProps)
         id: entry.runId,
         task: entry.task,
         state: subagentNeedsReview(entry) ? "To review" : subagentStatusWord(entry.lifecycleStatus),
+        lifecycleStatus: entry.lifecycleStatus,
         runTime: row === undefined ? "" : subagentRunTime(row, now),
         onOpen: () => open?.(entry.runId),
       };

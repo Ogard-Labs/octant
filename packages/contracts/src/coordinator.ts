@@ -15,7 +15,7 @@ import { ProjectId } from "./projects";
  * setting, its bounds, and the `start` operation of `octant_threads`.
  */
 
-/** Settings › Code › Coordinators › Starting workers. */
+/** Settings › Agents & coordinators › Starting workers. */
 export const CoordinatorStartingChoice = Schema.Literals([
   "start-without-asking",
   "propose-for-approval",
@@ -37,7 +37,7 @@ export const CoordinatorStartingByProject = Schema.Record(
 export type CoordinatorStartingByProject = typeof CoordinatorStartingByProject.Type;
 
 /**
- * Settings › Code › Coordinators › Show workers: where a coordinator's workers
+ * Settings › Agents & coordinators › Show workers: where a coordinator's workers
  * are listed outside the coordinator's own thread
  * (docs/design/workspace.md#coordinators). A view preference only; it never
  * changes what a worker may do or who sees its requests. Both default to off.

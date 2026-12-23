@@ -56,7 +56,6 @@ function renderBrowser(
       getIssue={getIssue}
       listIssueFilters={listIssueFilters}
       listIssues={listIssues}
-      onClose={() => undefined}
       {...(options.onStartThread === undefined ? {} : { onStartThread: options.onStartThread })}
     />,
   );
@@ -102,7 +101,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={vi.fn(async () => filters)}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     await waitFor(() =>
@@ -457,7 +455,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={listIssueFilters}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     expect(await screen.findByLabelText("Workspace")).toBeInTheDocument();
@@ -481,7 +478,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={listIssueFilters}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     await waitFor(() => expect(listIssues).toHaveBeenCalledWith({}, "acct-company"));

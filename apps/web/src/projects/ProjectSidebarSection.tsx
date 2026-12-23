@@ -2,10 +2,8 @@ import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
-  describeProjectRollup,
   NO_THREAD_ROW_STATE,
   sidebarThreadStatusIcon,
-  THREAD_STATUS_NAME,
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
@@ -66,11 +64,10 @@ import {
 import { ContextHealthWarning } from "../context/ContextHealthWarning";
 import {
   PROJECT_COLOR_MENU_ITEMS,
-  ProjectTile,
   projectColorFromMenuValue,
   projectColorMenuValue,
-} from "./ProjectTile";
-import { ProjectIcon } from "./ProjectIcon";
+} from "./projectColorMenu";
+import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -153,7 +150,9 @@ import {
 } from "../shell/activityViewModel";
 import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
+  describeSidebarProjectStatus,
   rollUpSidebarProjectStatus,
+  SIDEBAR_THREAD_STATUS_LABEL,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
 import {
@@ -274,7 +273,7 @@ export interface ThreadFoldersSidebarBinding {
 const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   normalizeFilters: normalizeProjectViewFilters,
   statusOrder: SIDEBAR_THREAD_STATUS_ORDER,
-  statusLabel: THREAD_STATUS_NAME,
+  statusLabel: SIDEBAR_THREAD_STATUS_LABEL,
   ThreadListViewGroup,
 };
 
@@ -381,7 +380,6 @@ export interface ProjectSidebarSectionProps {
   readonly onAddProject?: () => void;
   /** Account › Archive, where archived threads are listed; the archived Projects view links to it. */
   readonly onOpenArchive?: () => void;
-  readonly addProjectLabel?: "chat-project" | "folder";
   readonly onProjectOpen: (project: ProjectSummary) => void;
   readonly onSelectThread?: SelectSidebarThread;
   /** What a thread row offers on right-click. Absent leaves the rows without a menu. */
@@ -983,9 +981,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {...(options.allowAdd === true && props.onAddProject !== undefined
           ? { onAddProject: props.onAddProject }
           : {})}
-        {...(options.allowAdd === true && props.addProjectLabel !== undefined
-          ? { addProjectLabel: props.addProjectLabel }
-          : {})}
         {...(canToggleAll
           ? { allCollapsed: allProjectsCollapsed, onToggleAllProjects: toggleAllProjects }
           : {})}
@@ -1252,13 +1247,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {projectViewFilterMenu}
         {props.onAddProject === undefined ? null : (
           <OctantButton
-            aria-label={
-              props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"
-            }
+            aria-label="Add Project"
             className="project-section__add"
             onClick={props.onAddProject}
             size="icon-sm"
-            title={props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"}
+            title="Add Project"
             type="button"
             variant="ghost"
           >
@@ -1748,7 +1741,6 @@ function ProjectGroup(props: {
   readonly onToggleAllProjects?: () => void;
   readonly filterMenu?: ReactNode;
   readonly onAddProject?: () => void;
-  readonly addProjectLabel?: "chat-project" | "folder";
   readonly onArchive: (projectId: ProjectId) => void;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => void;
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
@@ -1823,13 +1815,11 @@ function ProjectGroup(props: {
             )}
             {props.onAddProject === undefined ? null : (
               <OctantButton
-                aria-label={
-                  props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"
-                }
+                aria-label="Add Project"
                 className="project-section__add"
                 onClick={props.onAddProject}
                 size="icon-sm"
-                title={props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"}
+                title="Add Project"
                 type="button"
                 variant="ghost"
               >
@@ -1846,7 +1836,7 @@ function ProjectGroup(props: {
             <>
               {" "}
               <OctantButton onClick={props.onAddProject} type="button" variant="link">
-                {props.addProjectLabel === "chat-project" ? "Start one" : "Add a folder"}
+                Add a Project
               </OctantButton>
             </>
           )}
@@ -1913,11 +1903,7 @@ function ProjectGroup(props: {
                 type="button"
                 variant="bare"
               >
-                <ProjectIcon
-                  fallback={<ProjectTile project={project} />}
-                  projectId={String(project.id)}
-                  size={16}
-                />
+                <ProjectMark name={project.name} projectId={String(project.id)} />
                 <span className="project-row__copy">
                   <span>
                     {project.name}
@@ -2051,7 +2037,7 @@ function ProjectStatusRollup(props: {
     props.threads.map((thread) => threadRowStatusInput(thread, now)),
   );
   if (rollup === undefined) return null;
-  const label = describeProjectRollup(props.projectName, rollup);
+  const label = describeSidebarProjectStatus(props.projectName, rollup);
   const Icon = sidebarThreadStatusIcon(rollup.status);
   return (
     <span aria-label={label} className="project-row__rollup" role="img" title={label}>

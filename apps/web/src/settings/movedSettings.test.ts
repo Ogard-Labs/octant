@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { SettingsSectionId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { currentSettingsLink } from "./movedSettings";
@@ -172,7 +174,244 @@ const PAGES_BEFORE_THE_REGROUPING: Readonly<
   ],
 };
 
+/**
+ * Every page as it stood on 2026-12-23, the day the pages were set in seven
+ * groups and thirty became twenty-nine, with every setting each one held.
+ */
+const PAGES_BEFORE_THE_SEVEN_GROUPS = {
+  general: `
+    enable-chat enable-work next-message-suggestions while-turn-runs
+    next-message-suggestions-chat next-message-suggestions-work next-message-suggestions-code
+    background-host open-at-login app-updates paired-host-updates-select
+    quit-shortcut-second-press default-folder put-away-when-done completed-thread-archive
+    app-update-automatic-checks app-update-ring app-update-nightly app-nightly-data
+    app-nightly-octant-import app-nightly-test-data user-profile hide-account-identities
+  `,
+  notifications: `
+    desktop-notifications desktop-notifications-in-app host-phone-notifications
+    host-automation-notifications
+  `,
+  appearance: `
+    sidebar-material glass-tint appearance.scheme.mode appearance.scheme.light-preset
+    appearance.scheme.dark-preset appearance.scheme.contrast appearance.custom
+    appearance.density appearance.depth appearance.scheme.style
+    appearance.accessibility.increased-contrast appearance.theme-import-export reset-appearance
+    appearance.scheme.accent appearance.scheme.backdrop appearance.accessibility.reduced-motion
+    appearance.accessibility.reduced-transparency appearance.fonts
+  `,
+  background: `
+    app-background app-background-motion app-background-effect app-background-effect-cell
+    app-background-scene app-background-effect-tones app-background-characters
+    app-background-character-pattern app-background-character-density
+    app-background-character-speed app-background-photo app-background-photo-opacity
+    app-background-scope
+  `,
+  text: `
+    appearance.typography.smoothing appearance.typography.ui.family
+    appearance.typography.editor.family appearance.typography.terminal.family
+    appearance.typography.ui.size appearance.typography.editor.size
+    appearance.typography.editor.line-height appearance.typography.editor.ligatures
+    appearance.typography.terminal.size appearance.typography.terminal.line-height
+    appearance.typography.terminal.ligatures transcript-text-size transcript-width reply-detail
+    terminal-scrollback terminal-confirm-stop
+  `,
+  sidebar: `
+    sidebar-width sidebar-destinations sidebar-more sidebar-list-headings sidebar-collapsed
+    sidebar-usage thread-provider-icons sidebar-activity-rows sidebar-projects-rows
+    sidebar-background
+  `,
+  keybindings: `
+    keybindings keybindings.json send-key markdown-as-you-type
+  `,
+  "chat-work": `
+    your-instructions orchestration-instructions stream-replies chat-default-model
+    chat-fallback-model chat-personality chat-research-enabled chat-research-backend
+    chat-restart-continuation work-default-model work-default-access work-auto-reviewer
+    work-strict work-restart-continuation
+  `,
+  code: `
+    code-default-model code-require-git code-default-diff-layout code-restart-continuation
+    code-language-services code-android-snapshot-boot code-coordinator-starting
+    code-coordinator-show-workers code-coordinator-open-workers project-view-switcher
+    code-default-access code-auto-reviewer code-strict code-terminal-shell
+    code-editor-executable code-editor-arguments xcode-build-data open-in-applications
+  `,
+  worktrees: `
+    code-worktree-scope code-worktree-location code-worktree-start-from-origin
+    code-worktree-clone-dependencies code-worktree-clone-env-files code-background-fetch
+    code-auto-pull-default-branch code-worktree-branch-prefix code-worktree-branch-naming
+    code-worktree-cleanup-archive code-worktree-cleanup-merged code-worktree-cleanup-inactivity
+    code-worktree-cleanup-days code-worktree-cleanup-settled code-worktree-cleanup-settled-days
+    code-worktree-cleanup-unchanged code-worktree-cleanup-ignored-files
+    code-worktree-cleanup-run-now archived-worktrees cleaned-up-worktrees host-worktrees
+  `,
+  providers: `
+    providers-computer model-endpoints stalled-turn-limit full-access-stalled-turn-limit
+    provider-tool-call-pause-limit background-session-idle-limit claude-in-chrome
+    provider-own-telemetry provider-self-update provider-credential-pass-through
+    provider-credential-pass-through-add agent-eligible-models opencode-managed-update
+    provider-display-name provider-binary-path provider-authentication provider-api-key
+    provider-base-url provider-protocol provider-manual-model-ids provider-claude-account
+    provider-claude-artifacts provider-web-tools provider-native-setup provider-own-memory
+  `,
+  harness: `
+    harness-computer model-roles subagent-creation-posture subagent-concurrency-on-host
+    subagent-concurrency-per-thread subagent-working-minutes subagent-no-limit-full-access
+    subagent-provider-wait-minutes playbook-steps playbook-count playbook-result-bytes
+    default-model automatic-model-thread-title automatic-model-thread-title-model
+    automatic-model-judge automatic-model-memory automatic-model-decision-review
+  `,
+  compaction: `
+    auto-compact-octant auto-compact-runtime auto-compact-idle claude-quiet-compaction
+    claude-cache-compaction auto-compact-limit background-compaction account-compaction
+  `,
+  voice: `
+    transcription dictation-language dictation-dictionary microphone microphone-test synthesis
+    custom-image-sources image-profile-full-access video-profile-full-access default-model
+    model-allowlist quality size aspect-ratio resolution api-key
+  `,
+  skills: `
+    marketplace-fetches skill-folder-claude skill-folder-codex provider-tooling-account
+    provider-tooling-configured skill-folders-added
+  `,
+  "computer-use": `
+    computer-use-enabled computer-use-setup computer-use-test computer-use-accessibility
+    computer-use-screen-recording computer-use-version computer-use-automatic-updates
+    computer-use-permission-actions computer-use-update-check computer-use-remembered-apps
+    computer-use-remembered-desktop-files desktop-spend-cap desktop-confirm-billed
+    desktop-leases-per-thread desktop-leases-on-host desktop-cua-spaces
+    managed-tools-automatic-updates managed-tools-update-check
+  `,
+  integrations: `
+    web-search-policy web-search-provider-search web-search-add github-connection github-logout
+    gitlab-connection linear-connection linear-projects linear-disconnect
+  `,
+  permissions: `
+    sandbox-restrictions sandbox-policy-summary sandbox-policy-folders sandbox-policy-add-folder
+    sandbox-policy-blocked-actions sandbox-policy-network sandbox-policy-services
+    sandbox-policy-local-services sandbox-policy-credentials sandbox-policy-denials
+    sandbox-policy-save protected-files protected-files-add blocked-tools blocked-tools-add
+    public-links public-link-service public-link-setup browser-site-approvals tool-call-records
+    tool-approvals network-limits safe-networks shield-servers-list shield-servers-add
+    shield-servers-ssh-discovery server-projects
+  `,
+  limits: `
+    tool-steps-per-turn tool-steps-per-turn-full-access runtime-turns-per-turn
+    thread-wakeups-waiting thread-wakeups-run-missed message-wakes-per-hour message-wake-rounds
+    thread-messages-per-turn sibling-thread-reads-per-turn sibling-thread-waits-per-turn
+    coordinators-per-project pull-request-watch-wakes pull-request-watch-days auto-fix-attempts
+    browser-wait-limit browser-recording-frame-rate browser-recording-size-limit
+    pick-component-property-reads pick-component-depth child-run-wait-limit
+    sibling-thread-wait-limit shield-denials-in-a-row shield-denials-per-thread
+    follow-up-lateness-limit workflow-steps-per-run workflow-agent-turns-per-run
+    workflow-script-seconds tooling-command-confirm agent-routines-start-active
+    agent-in-thread-routines-card
+  `,
+  memory: `
+    person-memory person-memory-sync person-memory-sync-computer person-memory-sync-enroll
+    past-thread-search person-memory-exclude person-memory-excluded-project
+    person-memory-untraced person-memory-entry person-memory-forget
+  `,
+  "secret-stores": `
+    secret-store-link secret-store-check secret-store-aws-cli secret-store-aws-cli-key-id
+    secret-store-aws-cli-secret secret-store-google-cli secret-store-google-cli-email
+    secret-store-google-cli-reference secret-store-google-cli-scopes credential-commands
+    thread-secrets-active thread-secrets-remembered
+  `,
+  data: `
+    data-folder data-folder-previous host-backup host-restore host-export thread-retention
+    todo-list-host
+  `,
+  browser: `
+    browser-extensions browser-profiles browser-accounts browser-session-permissions
+    browser-download-permissions browser-upload-permissions browser-agent-downloads
+    browser-transfer-file-limit browser-held-download-limit browser-upload-file-count-limit
+    browser-captures-per-thread persistent-browser-owner browser-flows
+  `,
+  sync: `
+    sync-store sync-enabled sync-test-connection sync-folder sync-bucket sync-computer-name
+    sync-create-replica sync-join-replica sync-leave-without-store sync-members
+  `,
+  "remote-access": `
+    tailscale-setup cloudflare-setup remote-setup-checks remote-listener remote-pairing
+    access-activity remote-paired-device-lifetime remote-access-pause hub-role
+    hub-tailscale-certificate hub-wake-service hub-paired-merge-unlock
+    hub-owner-approval-answer-unlock hub-confirm-new-members hub-push-sender hub-offers
+    hub-auto-apply browser-computer-address desktop-local-environment direct-setup-offers
+    placement-enabled placement-project placement-forget paired-computers-code
+    paired-computers-find agent-access agent-access-connect-an-app
+  `,
+  "octant-connect": `
+    connect-address connect-name connect-accept connect-reach connect-profile connect-share
+    connect-devices connect-provider connect-profile-copy connect-setup
+  `,
+  host: `
+    resource-limits resource-maxCommands resource-maxWorkers resource-maxAgents
+    resource-cpuTargetPercent resource-memoryReservePercent resource-save resource-pause
+    resource-keepAwake resource-refresh reset-layout reset-window-bounds host-automatic-startup
+    host-memory-limits host-lifecycle
+  `,
+  usage: `
+    spend-ceiling-shown usage-limit-resume-by-default usage-limit-snooze-by-default
+  `,
+  diagnostics: `
+    data-map troubleshoot-octant save-diagnostics export-diagnostics journal-growth
+  `,
+  experimental: `
+    bots workflows thread-folders thread-folders-agent-proposals thread-folders-auto-file
+    browser-page-tools cloud-machine-provisioning hub-public-entrance hub-visitor-links
+    hub-webhook-endpoints hub-device-relay claude-code-mode codex-background-compaction
+  `,
+} satisfies Partial<Record<SettingsSectionId, string>>;
+
+/** The settings whose row became part of another, by the row that does the job now. */
+const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
+  "appearance.fonts": "appearance.typography.ui.family",
+  "appearance.scheme.backdrop": "app-background",
+  "thread-provider-icons": "sidebar-activity-rows",
+};
+
+/** A window that offers everything a page can hold, so nothing is lost to what it lacks. */
+const everything = {
+  ...capabilities,
+  diskCleanupAvailable: true,
+  envFileCloningOffered: true,
+  worktreeListsAvailable: true,
+};
+
 describe("a link written for an earlier Settings layout", () => {
+  it("lands on the row of every setting the thirty pages held", () => {
+    const lost: string[] = [];
+    for (const [page, held] of Object.entries(PAGES_BEFORE_THE_SEVEN_GROUPS)) {
+      for (const setting of held.trim().split(/\s+/)) {
+        const resolved = resolveDeepLink(
+          octantSettingsRegistry,
+          everything,
+          currentSettingsLink({ section: page as SettingsSectionId, setting: settingId(setting) }),
+        );
+        if (resolved?.settingId !== (ROWS_TAKEN_IN[setting] ?? setting)) {
+          lost.push(`${page}/${setting}`);
+        }
+      }
+    }
+    expect(lost).toEqual([]);
+  });
+
+  it("opens a page of its own, or the page that took it in, for every one of the thirty", () => {
+    const opened = Object.keys(PAGES_BEFORE_THE_SEVEN_GROUPS).map((page) => {
+      const link = currentSettingsLink({ section: page as SettingsSectionId });
+      expect(resolveDeepLink(octantSettingsRegistry, everything, link)?.section.id, page).toBe(
+        link.section,
+      );
+      return link.section === page ? undefined : [page, link.section];
+    });
+    expect(opened.filter((moved) => moved !== undefined)).toEqual([
+      ["background", "appearance"],
+      ["sync", "remote-access"],
+      ["octant-connect", "remote-access"],
+    ]);
+  });
+
   it("lands on the row of every setting a folded or split page held", () => {
     const lost: string[] = [];
     for (const [page, settings] of Object.entries(PAGES_BEFORE_THE_REGROUPING)) {
@@ -189,19 +428,25 @@ describe("a link written for an earlier Settings layout", () => {
   });
 
   it.each([
-    ["chat", "chat-work"],
-    ["work", "chat-work"],
-    ["device-tools", "computer-use"],
-    ["github", "integrations"],
-    ["linear", "integrations"],
-    ["web-search", "integrations"],
-    ["todos", "data"],
-  ] as const)("opens the page that took %s in when it names no setting", (page, holder) => {
-    expect(currentSettingsLink({ section: page })).toEqual({ section: holder });
-    expect(
-      resolveDeepLink(octantSettingsRegistry, capabilities, currentSettingsLink({ section: page }))
-        ?.section.id,
-    ).toBe(holder);
+    ["access", "permissions", undefined],
+    ["profile", "general", undefined],
+    ["background", "appearance", "app-background"],
+    ["chat", "code", "chat-default-model"],
+    ["work", "code", "work-default-model"],
+    ["octant-connect", "remote-access", "connect-address"],
+    ["sync", "remote-access", "sync-store"],
+    ["public-entrance", "experimental", "hub-public-entrance"],
+    ["device-tools", "computer-use", "managed-tools-automatic-updates"],
+    ["github", "integrations", "github-connection"],
+    ["linear", "integrations", "linear-connection"],
+    ["web-search", "integrations", "web-search-policy"],
+    ["todos", "data", "todo-list-host"],
+  ] as const)("opens what took %s in when it names no setting", (page, holder, part) => {
+    const link = currentSettingsLink({ section: page });
+    expect(link).toEqual({ section: holder, ...(part === undefined ? {} : { setting: part }) });
+    const landed = resolveDeepLink(octantSettingsRegistry, everything, link);
+    expect(landed?.section.id).toBe(holder);
+    expect(landed?.settingId).toBe(part);
   });
 
   it("sends a limit's old Permissions link to Limits and leaves a permission's alone", () => {
@@ -214,9 +459,28 @@ describe("a link written for an earlier Settings layout", () => {
 
   it.each([
     ["general", "resource-pause", "host"],
-    ["appearance", "app-background-photo", "background"],
+    ["background", "app-background-photo", "appearance"],
     ["appearance", "appearance.typography.ui.size", "text"],
-    ["appearance", "reply-detail", "text"],
+    ["appearance", "reply-detail", "code"],
+    ["text", "reply-detail", "code"],
+    ["text", "terminal-scrollback", "editor"],
+    ["code", "code-language-services", "editor"],
+    ["code", "code-coordinator-starting", "coordinators"],
+    ["code", "project-view-switcher", "sidebar"],
+    ["code", "xcode-build-data", "data"],
+    ["harness", "subagent-creation-posture", "coordinators"],
+    ["harness", "playbook-steps", "coordinators"],
+    ["limits", "coordinators-per-project", "coordinators"],
+    ["providers", "stalled-turn-limit", "coordinators"],
+    ["limits", "browser-recording-size-limit", "browser"],
+    ["permissions", "tool-call-records", "data"],
+    ["permissions", "public-links", "remote-access"],
+    ["permissions", "shield-servers-list", "remote-access"],
+    ["octant-connect", "connect-address", "remote-access"],
+    ["sync", "sync-store", "remote-access"],
+    ["chat-work", "chat-default-model", "code"],
+    ["chat", "stream-replies", "code"],
+    ["general", "put-away-when-done", "code"],
     ["general", "auto-compact-idle", "compaction"],
     ["general", "claude-quiet-compaction", "compaction"],
     ["general", "background-compaction", "compaction"],
@@ -284,10 +548,7 @@ describe("a link written for an earlier Settings layout", () => {
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });
 
-  it("opens Experimental for a link to the Public entrance page and Notifications for its own", () => {
-    expect(currentSettingsLink({ section: "public-entrance" })).toEqual({
-      section: "experimental",
-    });
+  it("leaves a link to Notifications, a page of its own again, alone", () => {
     const notifications = { section: "notifications" } as const;
     expect(currentSettingsLink(notifications)).toBe(notifications);
   });
@@ -317,5 +578,33 @@ describe("a link written for an earlier Settings layout", () => {
       setting: "safe-networks",
       sandboxScope: { kind: "settings", mode: "work" },
     });
+  });
+});
+
+describe("a link the app itself writes", () => {
+  const source = resolve(__dirname, "..");
+  const links = readdirSync(source, { encoding: "utf8", recursive: true })
+    .filter((path) => /\.tsx?$/.test(path) && !/test|visualCheck/.test(path))
+    .flatMap((path) =>
+      [
+        ...readFileSync(join(source, path), "utf8").matchAll(
+          /section: "([a-z-]+)",\s*setting: (?:settingId\(\s*)?"([^"]+)"/g,
+        ),
+      ].map(([, page = "", setting = ""]) => {
+        const written = { section: page as SettingsSectionId, setting: settingId(setting) };
+        // Settings follows its own links as they are written. Everything else
+        // hands them over, and an earlier page's name is still answered there.
+        const own = /^(shell\/(SettingsView|ComputersSettingsPage)|settings\/)/.test(path);
+        return { path, link: own ? written : currentSettingsLink(written) };
+      }),
+    );
+
+  it("names a setting that is on the page it opens", () => {
+    expect(links.length).toBeGreaterThan(30);
+    const lost = links.filter(
+      ({ link }) =>
+        resolveDeepLink(octantSettingsRegistry, everything, link)?.settingId !== link.setting,
+    );
+    expect(lost).toEqual([]);
   });
 });

@@ -275,7 +275,7 @@ export class CanvasPublicShareService {
       return {
         kind: "refused",
         code: "not-connected",
-        message: "Set a service address in Settings › Permissions › Public links first.",
+        message: "Set a service address in Settings › Computers & devices › Public links first.",
       };
     }
     const secrets = this.#dependencies.secrets;

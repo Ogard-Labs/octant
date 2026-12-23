@@ -41,7 +41,7 @@ export function ThreadInfoSubagents() {
         <span className="thread-info__value">
           {running.length === 0
             ? `${String(previous.length)} earlier`
-            : `${String(running.length)} running`}
+            : `${String(running.length)} working`}
         </span>
       </p>
       {running.map((row) => (

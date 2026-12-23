@@ -107,7 +107,7 @@ export function ConnectAcceptance(props: {
               lineHeight: 19,
             }}
           >
-            Nothing asks? Open Settings › Octant Connect on that computer.
+            Nothing asks? Open Settings › Computers & devices on that computer.
           </Text>
           <StepLinks links={[signOut]} />
         </ConnectStep>
@@ -148,7 +148,7 @@ function NoComputer(props: {
     <ConnectStep
       body={
         older === undefined
-          ? `None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${props.email}. Then accept this phone there.`
+          ? `None of your computers is signed in yet. On one, open Octant › Settings › Computers & devices and sign in as ${props.email}. Then accept this phone there.`
           : `${older} is signed in, but its Octant is older than this app. Update Octant there, and it asks about this phone.`
       }
       step={CONNECT_STEPS}

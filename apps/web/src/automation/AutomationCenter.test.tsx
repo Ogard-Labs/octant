@@ -391,9 +391,9 @@ describe("AutomationCenter detail disclosure", () => {
 
     await userEvent.click(within(detail).getByText("Run history"));
     const historyList = await within(detail).findByRole("list", { name: "Run history" });
-    expect(within(historyList).getByText("Completed")).toBeVisible();
+    expect(within(historyList).getByText("Finished")).toBeVisible();
     expect(
-      within(historyList).getByText("Agent reported: Needs attention. Two invoices lack a total."),
+      within(historyList).getByText("Agent reported: Needs you. Two invoices lack a total."),
     ).toBeVisible();
   });
 
@@ -406,7 +406,7 @@ describe("AutomationCenter detail disclosure", () => {
     const historyList = await within(detail).findByRole("list", { name: "Run history" });
     const entries = within(historyList).getAllByRole("listitem");
 
-    const completedEntry = entries.find((entry) => within(entry).queryByText("Completed"))!;
+    const completedEntry = entries.find((entry) => within(entry).queryByText("Finished"))!;
     await userEvent.click(within(completedEntry).getByRole("button", { name: "Open thread" }));
     expect(onOpenThread).toHaveBeenCalledWith({
       mode: "work",
@@ -1041,7 +1041,7 @@ describe("AutomationCenter arranging", () => {
     renderWithRemote();
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
@@ -1080,7 +1080,7 @@ describe("AutomationCenter arranging", () => {
     });
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     expect(screen.queryByRole("list", { name: /Automations/ })).toBeNull();
     const empty = screen.getByRole("status");
@@ -1141,7 +1141,7 @@ describe("AutomationCenter arranging", () => {
     expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
   });
 
-  it("includes an enabled routine awaiting confirmation under the Needs attention filter", async () => {
+  it("includes an enabled routine awaiting confirmation under the Needs you filter", async () => {
     const waitingSummary = automationSummaryFixture({
       id: "aa000000-0000-4000-8000-000000000099" as never,
       displayName: "Needs confirm",
@@ -1157,7 +1157,7 @@ describe("AutomationCenter arranging", () => {
     });
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);

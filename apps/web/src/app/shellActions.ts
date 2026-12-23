@@ -22,6 +22,7 @@ import type { SavedComposerDraft } from "../composer/composerStashStore";
 import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
+import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import type { HostId } from "@octant/contracts/host";
@@ -132,6 +133,12 @@ export type ShellActions = {
     },
     onUndone?: () => void,
   ) => Promise<boolean>;
+  /**
+   * Mark done for a finished Work or Code thread from a page that lists it,
+   * with Undo; true once the host accepted it, and `onUndone` once its Undo
+   * took the mark back.
+   */
+  readonly markThreadDone: MarkThreadDone;
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
   readonly closeBottomPanelTab: (surface: RightUtilityDockSurfaceId) => void;
@@ -150,8 +157,6 @@ export type ShellActions = {
     tabIds?: ReadonlyArray<string>,
   ) => void;
   readonly closePane: ShellController["closePane"];
-  /** Back from Home, with focus back where it was in the workspace. */
-  readonly closeHome: () => void;
   readonly closeWorkspaceReaders: () => void;
   readonly commitSplitResize: ShellController["commitSplitResize"];
   readonly completeChatThread: ChatController["completeThread"];
@@ -379,7 +384,6 @@ export type ShellActions = {
   readonly sendBackCodeTurn: CodeController["sendBackTurn"];
   readonly sendPullRequestLineNotes: CodeController["sendPullRequestLineNotes"];
   readonly setAgentsCenterOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setArchiveOpen: Dispatch<SetStateAction<boolean>>;
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
   readonly setThreadBoardOpen: Dispatch<SetStateAction<boolean>>;
@@ -439,7 +443,6 @@ export type ShellActions = {
   readonly setProjectWorkStatusFile: ProjectController["setWorkStatusFile"];
   readonly setProjectOwnToolchain: ProjectController["setCodeOwnToolchain"];
   readonly setProjectWorkDeveloperTools: ProjectController["setWorkDeveloperTools"];
-  readonly setProjectsListOpen: Dispatch<SetStateAction<boolean>>;
   readonly setRailPlaceholder: Dispatch<
     SetStateAction<{ readonly title: string; readonly message: string } | undefined>
   >;

@@ -863,7 +863,6 @@ function ShellWindowScene(props: {
                     <InboxView
                       {...SHELL_INBOX_SOURCES}
                       attentionItems={inboxItems}
-                      onClose={noop}
                       onOpenThread={noop}
                       onStartThread={noop}
                     />
@@ -922,7 +921,7 @@ function ShellWindowScene(props: {
                     }
                     showSinglePaneHeader
                     totalWorkspacePaneCount={3}
-                    waitingThreadIds={new Set([SHELL_THREAD_ID])}
+                    waitingThreadAsks={new Map([[SHELL_THREAD_ID, "approval"]])}
                   />
                 </main>
               </div>

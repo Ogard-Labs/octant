@@ -149,7 +149,6 @@ describe("ArtifactLibrarySurface export", () => {
     const user = userEvent.setup();
     render(
       <ArtifactLibrarySurface
-        onClose={vi.fn()}
         onOpen={vi.fn()}
         serverUrl="http://127.0.0.1:1"
         windowCapability="capability"
@@ -181,7 +180,6 @@ describe("ArtifactLibrarySurface export", () => {
     const user = userEvent.setup();
     render(
       <ArtifactLibrarySurface
-        onClose={vi.fn()}
         onOpen={vi.fn()}
         serverUrl="http://127.0.0.1:1"
         windowCapability="capability"
@@ -217,7 +215,6 @@ describe("ArtifactLibrarySurface tags", () => {
   function surface() {
     render(
       <ArtifactLibrarySurface
-        onClose={vi.fn()}
         onOpen={vi.fn()}
         serverUrl="http://127.0.0.1:1"
         windowCapability="capability"
@@ -316,7 +313,6 @@ describe("ArtifactLibrarySurface synced artifacts", () => {
     render(
       <ArtifactLibrarySurface
         execute={execute}
-        onClose={vi.fn()}
         onOpen={vi.fn()}
         serverUrl="http://127.0.0.1:1"
         windowCapability="capability"
@@ -364,7 +360,6 @@ describe("ArtifactLibrarySurface synced artifacts", () => {
     render(
       <ArtifactLibrarySurface
         execute={execute}
-        onClose={vi.fn()}
         onOpen={onOpen}
         serverUrl="http://127.0.0.1:1"
         windowCapability="capability"

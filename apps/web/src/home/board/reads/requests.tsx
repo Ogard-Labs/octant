@@ -70,7 +70,7 @@ export function useWaitingRequestsReading(
         : { waitingThreadRowId: threadListId(String(request.threadId), request.mode) }),
       glyph: "ask",
       tone: "held",
-      label: "Waiting for you",
+      label: "Needs you",
       title: request.threadTitle,
       meta: [],
       ...(request.kind === "decision" && !unlisted && !deferred
@@ -109,7 +109,7 @@ export function useWaitingRequestsReading(
       id: `workflow-question:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
       glyph: "ask",
       tone: "held",
-      label: "Waiting for you",
+      label: "Needs you",
       title: workflowQuestionHeadline(question),
       meta: [],
       custom: () => (
@@ -129,7 +129,7 @@ export function useWaitingRequestsReading(
       waitingThreadRowId: threadListId(String(ask.threadId), ask.mode),
       glyph: "ask",
       tone: "held",
-      label: "Waiting for you",
+      label: "Needs you",
       title: ask.threadTitle,
       meta: [],
       custom: (held) => (
@@ -159,7 +159,7 @@ export function useWaitingRequestsReading(
       id: `other-computer:${ask.hostId}:${"askId" in ask.request ? `ask:${String(ask.request.askId)}` : pendingRequestKey(ask.request)}`,
       glyph: "ask",
       tone: "held",
-      label: "Waiting for you",
+      label: "Needs you",
       title: ask.request.threadTitle,
       meta: [ask.computer, ask.readOnly ? "Not connected" : ask.request.text],
       at: String(ask.request.requestedAt),

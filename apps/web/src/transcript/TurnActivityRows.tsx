@@ -56,9 +56,11 @@ import {
   toolPreview,
 } from "@octant/domain/tool-kinds";
 import { reviewVerdictWords, toolCallStopped } from "@octant/domain/turn-outcome-words";
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
@@ -80,10 +82,11 @@ export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
   readonly running: boolean;
   /**
-   * The turn is held on a card that asks the person. Its unfinished calls
-   * wait with it, so they show the waiting mark and no running clock.
+   * What the card that holds the turn on the person asks. The turn's
+   * unfinished calls wait with it, so they show the ask's mark and no running
+   * clock.
    */
-  readonly waitingOnPerson?: boolean;
+  readonly heldOn?: AskPresentationState | undefined;
   readonly liveCommand?: RunningCommand | undefined;
   /**
    * When true, runs of completed actions can fold. Pending work and diffs
@@ -586,13 +589,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           row={row}
           turnStartedAt={
             running &&
-            props.waitingOnPerson !== true &&
+            props.heldOn === undefined &&
             row.kind === "tool" &&
             row.id === props.liveCommand?.id
               ? props.liveCommand.turnStartedAt
               : undefined
           }
-          waitingOnPerson={running && props.waitingOnPerson === true}
+          heldOn={running ? props.heldOn : undefined}
           settled={settled && !running}
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
@@ -991,16 +994,19 @@ function ActivityDisclosure(props: {
   readonly onLoadRecords?: () => void;
   readonly findOpen?: boolean;
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
-  readonly waitingOnPerson?: boolean;
+  readonly heldOn: AskPresentationState | undefined;
 }) {
   const { row } = props;
-  // A call held on the person's answer waits with the turn: the clock mark,
-  // not a spinner beside a running timer.
-  const heldOnPerson =
-    props.waitingOnPerson === true &&
+  // A call held on the person's answer waits with the turn: the mark of what
+  // is asked, not a spinner beside a running timer.
+  const held =
+    props.heldOn !== undefined &&
     row.kind === "tool" &&
-    (row.state === "started" || row.state === "running");
-  const stateIcon = heldOnPerson ? Clock : outcomeIcon(row, props.settled);
+    (row.state === "started" || row.state === "running")
+      ? ASK_PRESENTATION[props.heldOn]
+      : undefined;
+  const stateIcon =
+    held === undefined ? outcomeIcon(row, props.settled) : STATUS_GLYPH_ICONS[held.glyph];
   const KindIcon = rowKindIcon(row);
   // The original tool name determines grouping, counts and which argument
   // becomes the preview. Only its label may be replaced.
@@ -1023,7 +1029,7 @@ function ActivityDisclosure(props: {
       className="turn-activity__disclosure"
       data-kind={row.kind}
       data-state={
-        heldOnPerson
+        held !== undefined
           ? "waiting"
           : unfinishedTool(row, props.settled)
             ? "unfinished"
@@ -1037,8 +1043,8 @@ function ActivityDisclosure(props: {
       <summary
         aria-expanded={props.open}
         aria-label={
-          heldOnPerson && row.kind === "tool"
-            ? `${name}, needs you`
+          held !== undefined
+            ? `${name}, needs you: ${held.label.toLowerCase()}`
             : disclosureName(row, name, props.settled)
         }
         onKeyDown={props.onKeyDown}
@@ -1069,7 +1075,7 @@ function ActivityDisclosure(props: {
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">
-            {heldOnPerson ? "needs you" : outcomeLabel(row, props.settled)}
+            {held === undefined ? outcomeLabel(row, props.settled) : held.label.toLowerCase()}
           </span>
           <StatusMark icon={stateIcon} />
         </span>

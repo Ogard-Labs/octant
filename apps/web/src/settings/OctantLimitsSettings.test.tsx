@@ -2,36 +2,96 @@ import { defaultShellSettings } from "@octant/domain";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { OctantLimitsSettings } from "./OctantLimitsSettings";
+import {
+  AgentAutomationSettings,
+  AgentWaitSettings,
+  BrowserCaptureLimitSettings,
+  CoordinatorsPerProjectSetting,
+  OctantLimitsSettings,
+} from "./OctantLimitsSettings";
 
 describe("Octant's own limits in Settings", () => {
-  it("shows each limit at its default and sends a change as a settings replacement", async () => {
-    const onSettingsChange = vi.fn();
+  it("shows each limit at its default, with the default named beside the stepper", () => {
     render(
       <OctantLimitsSettings
         focusedSetting={undefined}
-        onSettingsChange={onSettingsChange}
+        onSettingsChange={vi.fn()}
         settings={defaultShellSettings()}
       />,
     );
     expect(screen.queryByRole("spinbutton", { name: "Steps per workflow run" })).toBeNull();
-    const user = userEvent.setup();
-    const coordinators = screen.getByRole("spinbutton", { name: "Coordinators per Project" });
-    await user.clear(coordinators);
-    await user.type(coordinators, "5");
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ coordinatorsPerProject: 5 });
-    await user.click(
-      screen.getByRole("switch", { name: "Start agent-created automations active at Full access" }),
-    );
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      agentRoutinesStartActiveAtFullAccess: false,
-    });
     // The default is named beside the stepper, not in the sentence, and hidden
     // while the value is the default.
     const waiting = screen.getByRole("group", { name: "Wake-ups waiting per thread setting" });
     expect(waiting.querySelector(".setrow-default")).toHaveTextContent("Default 8");
     expect(waiting.querySelector(".setrow-default")).toHaveAttribute("data-at-default", "true");
     expect(screen.getByText(/A recurring wake-up may fire as often as every minute/)).toBeTruthy();
+  });
+
+  it("leaves what belongs to agents, coordinators and the Browser to their own pages", () => {
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={{ ...defaultShellSettings(), workflowsEnabled: true }}
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Wake-ups and messages", "Octant Shield", "Pull requests", "Waiting", "Workflows"]);
+    for (const name of ["Coordinators per Project", "Property reads per picked element"]) {
+      expect(screen.queryByRole("spinbutton", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("group", { name: "Browser recording, size limit" })).toBeNull();
+  });
+
+  it("sets how many coordinators a Project has and how long a thread waits for an agent", async () => {
+    const onSettingsChange = vi.fn();
+    const limits = {
+      focusedSetting: undefined,
+      onSettingsChange,
+      settings: defaultShellSettings(),
+    };
+    render(
+      <>
+        <CoordinatorsPerProjectSetting {...limits} />
+        <AgentWaitSettings {...limits} />
+      </>,
+    );
+    const user = userEvent.setup();
+    for (const [label, nextValue, patch] of [
+      ["Coordinators per Project", "5", { coordinatorsPerProject: 5 }],
+      ["Longest wait for an agent, in seconds", "300", { childRunWaitLimitSeconds: 300 }],
+      [
+        "Longest wait for another thread, in seconds",
+        "300",
+        { siblingThreadWaitLimitSeconds: 300 },
+      ],
+    ] as const) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
+      expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
+    }
+  });
+
+  it("turns off starting agent-created automations active at Full access", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <AgentAutomationSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    await userEvent.setup().click(
+      screen.getByRole("switch", {
+        name: "Start agent-created automations active at Full access",
+      }),
+    );
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      agentRoutinesStartActiveAtFullAccess: false,
+    });
     expect(
       screen.getByText(
         /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Outside Strict, one requested in a text conversation that has read outside content waits for your card\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
@@ -42,7 +102,7 @@ describe("Octant's own limits in Settings", () => {
   it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <AgentAutomationSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -65,7 +125,7 @@ describe("Octant's own limits in Settings", () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -84,7 +144,7 @@ describe("Octant's own limits in Settings", () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -101,7 +161,7 @@ describe("Octant's own limits in Settings", () => {
 
   it("names the default beside a limit once it has been changed from it", () => {
     render(
-      <OctantLimitsSettings
+      <CoordinatorsPerProjectSetting
         focusedSetting={undefined}
         onSettingsChange={vi.fn()}
         settings={{ ...defaultShellSettings(), coordinatorsPerProject: 6 }}
@@ -113,12 +173,19 @@ describe("Octant's own limits in Settings", () => {
   });
 
   it("says every limit in one sentence, with no default in it", () => {
+    const limits = {
+      focusedSetting: undefined,
+      onSettingsChange: vi.fn(),
+      settings: defaultShellSettings(),
+    };
     render(
-      <OctantLimitsSettings
-        focusedSetting={undefined}
-        onSettingsChange={vi.fn()}
-        settings={defaultShellSettings()}
-      />,
+      <>
+        <OctantLimitsSettings {...limits} />
+        <CoordinatorsPerProjectSetting {...limits} />
+        <AgentWaitSettings {...limits} />
+        <AgentAutomationSettings {...limits} />
+        <BrowserCaptureLimitSettings {...limits} />
+      </>,
     );
     for (const hint of document.querySelectorAll(".setrow-hint")) {
       // The sentence alone, without the scope label the hint line also carries.
@@ -193,10 +260,10 @@ describe("Octant's own limits in Settings", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserWaitLimitMinutes: 11 });
   });
 
-  it("changes the picker's property reads and depth on Settings › Limits", async () => {
+  it("changes the picker's property reads and depth on Settings › Browser", async () => {
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}

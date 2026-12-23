@@ -13,7 +13,7 @@ describe("SettingsNavigation", () => {
       { id: "general", label: "General" },
       { id: "appearance", label: "Appearance" },
       { id: "keybindings", label: "Keybindings" },
-      { id: "chat-work", label: "Instructions & replies" },
+      { id: "chat-work", label: "Instructions" },
       { id: "providers", label: "Providers" },
     ];
     render(
@@ -27,7 +27,7 @@ describe("SettingsNavigation", () => {
       "Appearance",
       "Keybindings",
       "Providers",
-      "Instructions & replies",
+      "Instructions",
     ]);
     expect(screen.queryByRole("button", { name: /theme|typography|extensions/i })).toBeNull();
   });
@@ -35,7 +35,7 @@ describe("SettingsNavigation", () => {
   it("keeps a filtered rail in navigation order, groups and pages alike", () => {
     const sections: SettingsNavigationItem[] = [
       { id: "browser", label: "Browser" },
-      { id: "remote-access", label: "Remote access" },
+      { id: "remote-access", label: "Computers & devices" },
       { id: "data", label: "Data & storage" },
       { id: "limits", label: "Limits" },
     ];
@@ -46,7 +46,7 @@ describe("SettingsNavigation", () => {
       within(navigation)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Limits", "Data & storage", "Browser", "Remote access"]);
+    ).toEqual(["Browser", "Limits", "Computers & devices", "Data & storage"]);
   });
 
   it("marks the active section with aria-current and switches on click", () => {
@@ -107,9 +107,11 @@ describe("SettingsNavigation", () => {
       .map((row) => row.split("|").map((cell) => cell.trim()))
       .map(([, group, pages]) => ({
         group,
-        pages: (pages ?? "").split(",").map((page) => page.trim()),
+        // A page may have a comma in its own name, so a middle dot parts them.
+        pages: (pages ?? "").split("·").map((page) => page.trim()),
       }));
-    expect(specified).toHaveLength(6);
+    expect(specified).toHaveLength(7);
+    expect(specified.flatMap(({ pages }) => pages)).toHaveLength(29);
 
     render(
       <SettingsNavigation

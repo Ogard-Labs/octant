@@ -1,5 +1,6 @@
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import type { SettingsSettingId } from "@octant/contracts";
+import type { ReactNode } from "react";
 import { settingId } from "../settings/registry";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -12,18 +13,24 @@ import {
 } from "./terminalPreferences";
 
 /**
- * The Text page's terminal rows. They are this client's own: scrollback is
- * memory in this window, so a phone and a desktop keep different amounts, and
- * the question before a stop is about the person at this keyboard.
+ * Settings › Editor & terminal › Terminal. The scrollback and the question
+ * before a stop are this client's own: scrollback is memory in this window, so
+ * a phone and a desktop keep different amounts, and the question is about the
+ * person at this keyboard. The shell is the host's, on Windows only.
  */
-export function TerminalTextSettings(props: {
+export function TerminalSettings(props: {
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly store?: TerminalPreferenceStore;
+  /** The host's Terminal shell row, which leads the group. */
+  readonly shell?: ReactNode;
+  /** What the host answered when the shell could not be saved. */
+  readonly feedback?: ReactNode;
 }) {
   const [preferences, update] = useTerminalPreferences(props.store);
   return (
     <SettingsSection title="Terminal">
       <div className="setgroup">
+        {props.shell}
         <SettingRow
           atDefault={preferences.scrollbackLines === DEFAULT_TERMINAL_SCROLLBACK_LINES}
           defaultValue={`${DEFAULT_TERMINAL_SCROLLBACK_LINES.toLocaleString("en-US")} lines`}
@@ -62,6 +69,7 @@ export function TerminalTextSettings(props: {
           />
         </SettingRow>
       </div>
+      {props.feedback}
     </SettingsSection>
   );
 }

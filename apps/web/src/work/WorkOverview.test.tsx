@@ -42,14 +42,14 @@ describe("WorkOverview Project icon", () => {
     );
   });
 
-  it("keeps the folder glyph when the host has no icon", async () => {
+  it("draws the Project's letters when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = overview(source);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(container.querySelector(".work-overview__context-item img.project-icon")).toBeNull();
-    expect(
-      container.querySelector(".work-overview__context-item svg.octant-icon-folder"),
-    ).not.toBeNull();
+    expect(container.querySelector(".work-overview__context-item .project-mark")).toHaveTextContent(
+      "HA",
+    );
   });
 });
 

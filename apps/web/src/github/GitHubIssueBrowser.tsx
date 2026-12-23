@@ -21,7 +21,6 @@ import type {
   GithubRepositoryRow,
 } from "@octant/contracts";
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   CircleCheck,
@@ -30,7 +29,6 @@ import {
   Folder,
   Issue,
   Layers,
-  RefreshCw,
   Search,
   SquarePen,
 } from "../ui/icons";
@@ -38,8 +36,6 @@ import "../code/pull-request-page.css";
 import { GitHubRepositoryPicker } from "../code/GitHubRepositoryPicker";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { useMinuteTick } from "../polling/useMinuteTick";
 import { Markdown } from "../markdown/Markdown";
 import {
   WorkList,
@@ -48,6 +44,7 @@ import {
   WorkListSortMenu,
   type WorkListState,
 } from "../surface/WorkList";
+import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
 import {
   defaultBoardStorage,
   readStoredValue,
@@ -58,7 +55,6 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { IssueListNotice } from "../tracker/IssueListNotice";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { describeGithubRemediation, retryAfterWords } from "./githubRemediation";
 import {
@@ -82,7 +78,6 @@ import {
 export interface GitHubIssueBrowserProps {
   readonly client: GithubClient;
   readonly open?: boolean;
-  readonly onClose?: () => void;
   /**
    * The current Project's one GitHub remote. When the host has used it, the page
    * opens on that repository instead of on every recent one.
@@ -980,62 +975,21 @@ function IssueReader(props: GitHubIssueBrowserProps) {
       data-empty={scope !== undefined && !browsing ? "true" : undefined}
     >
       <div className="pr-page__frame">
-        <header className="pr-page__list-head github-issue-browser__bar">
-          {reading === undefined ? null : (
-            <OctantButton
-              aria-label="Back to issues"
-              className="github-issue-browser__back"
-              onClick={clearSelection}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-          {/* Back leads the title, as it does on every destination. */}
-          {props.onClose === undefined ? null : (
-            <OctantButton
-              aria-label="Back to workspace"
-              className="work-list__icon-button pr-page__list-back"
-              onClick={props.onClose}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-          <h1 className="pr-page__list-title oct-page-title">Issues</h1>
-          {chooser}
-          <span className="oct-meta github-issue-browser__freshness" role="status">
-            {busy && (refreshFailed || updatedAt === undefined) ? (
-              "Checking…"
-            ) : refreshFailed ? (
-              "Last refresh failed"
-            ) : updatedAt !== undefined ? (
-              <IssueAge at={updatedAt} />
-            ) : null}
-          </span>
-          {browsing ? (
-            <OctantTooltip label="Refresh issues">
-              <OctantButton
-                aria-label="Refresh issues"
-                disabled={busy || detailBusy}
-                onClick={reload}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                {busy || detailBusy ? (
-                  <OctantSpinner label="Refreshing issues" />
-                ) : (
-                  <RefreshCw aria-hidden="true" size={16} />
-                )}
-              </OctantButton>
-            </OctantTooltip>
-          ) : null}
-        </header>
+        <SurfaceHead>
+          <SurfaceHeader
+            backLabel="Back to issues"
+            onBack={reading === undefined ? undefined : clearSelection}
+            refresh={{
+              label: "Refresh issues",
+              updatedAt,
+              busy: busy || detailBusy,
+              failed: refreshFailed,
+              onRefresh: browsing ? reload : undefined,
+            }}
+            scope={chooser}
+            title="Issues"
+          />
+        </SurfaceHead>
         <div className="pr-page__list" ref={listPane}>
           {browsing ? (
             <>
@@ -1156,15 +1110,6 @@ function AcrossNotes(props: {
 function issueStateWords(issue: Pick<GithubIssueRow, "state" | "stateReason">): string {
   if (issue.state === "open") return "Open";
   return issue.stateReason === undefined ? "Closed" : CLOSED_REASON_WORDS[issue.stateReason];
-}
-
-function IssueAge({ at }: { readonly at: number }) {
-  const now = useMinuteTick();
-  return (
-    <time title={absoluteTimeFormatter.format(at)}>
-      Updated {relativeTimeLabel(new Date(at).toISOString(), now.getTime())}
-    </time>
-  );
 }
 
 const IssueRow = memo(function IssueRow(props: {

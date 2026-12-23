@@ -151,7 +151,7 @@ export function OctantMenuSwitchItem(props: OctantMenuSwitchItemProps) {
         {props.description === undefined ? null : (
           // The line wraps at the width the menu's other rows set rather
           // than widening the menu: a provider's one-sentence reason for
-          // refusing Strict would otherwise stretch the mode menu to the
+          // refusing Strict would otherwise stretch the Access menu to the
           // composer's width.
           <span className="oct-menu-detail [contain:inline-size]" id={`${id}-description`}>
             {props.description}
@@ -224,7 +224,7 @@ export interface OctantMenuProps {
 export function OctantMenu(props: OctantMenuProps) {
   // An item's accessible name is its label alone; the description is exposed
   // as a description. Naming from content ran the two together ("Work Work
-  // with local files and documents") and left the mode menu unnamed in the
+  // with local files and documents") and left the Access menu unnamed in the
   // shell's accessibility tree.
   const menuId = useId();
   const labelId = (index: number) => `${menuId}-item-${index}-label`;

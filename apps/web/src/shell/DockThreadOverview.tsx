@@ -10,12 +10,15 @@ import {
   Radio,
 } from "../ui/icons";
 import { useState, type ReactNode } from "react";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { SubagentStatusIcon } from "../agents/subagentStatus";
+import { ProjectNamed } from "../projects/ProjectMark";
 import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { RunningThreadFact } from "./dockThreadOverviewModel";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
+import { StatusMark } from "../ui/StatusMark";
 
 export interface DockThreadFacts {
   readonly project?: string;
@@ -54,8 +57,10 @@ export interface DockThreadOutput {
 export interface DockThreadBackgroundTask {
   readonly id: string;
   readonly task: string;
-  /** "Working", "Done", "To review": the word the Environment tab uses. */
+  /** "Working", "Finished", "To review": the word the Environment tab uses. */
   readonly state: string;
+  /** The host's own status, which picks the row's mark from the state table. */
+  readonly lifecycleStatus: string;
   /** How long the run took or has run so far, such as "4m 05s"; empty when unreadable. */
   readonly runTime: string;
   readonly onOpen: () => void;
@@ -265,7 +270,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
         <BackgroundTasksCard finished={finishedTasks} running={runningTasks} />
       )}
       {props.running.length === 0 ? null : (
-        <DockCard title="Running now">
+        <DockCard title="Working now">
           {props.running.map((thread) => (
             <OctantButton
               className="dock-card__row dock-card__action"
@@ -274,10 +279,12 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
               type="button"
               variant="bare"
             >
-              <OctantSpinner className="dock-card__spinner" size={16} />
+              <StatusMark state={THREAD_STATUS_PRESENTATION.working} />
               <span className="dock-card__label">{thread.title}</span>
               {thread.projectName === undefined ? null : (
-                <span className="dock-card__meta">{thread.projectName}</span>
+                <span className="dock-card__meta">
+                  <ProjectNamed name={thread.projectName} projectId={thread.projectId} />
+                </span>
               )}
               {thread.age === undefined ? null : (
                 <span className="dock-card__meta">{thread.age}</span>
@@ -304,7 +311,7 @@ function BackgroundTasksCard(props: {
     <DockCard
       {...(props.running.length === 0
         ? {}
-        : { meta: `${props.running.length.toLocaleString("en")} running` })}
+        : { meta: `${props.running.length.toLocaleString("en")} working` })}
       title="Agents"
     >
       {props.running.map((task) => (
@@ -342,11 +349,7 @@ function TaskRow(props: { readonly task: DockThreadBackgroundTask; readonly runn
       type="button"
       variant="bare"
     >
-      {props.running ? (
-        <OctantSpinner className="dock-card__spinner" size={16} />
-      ) : (
-        <Check aria-hidden="true" className="dock-card__icon" size={16} />
-      )}
+      <SubagentStatusIcon lifecycleStatus={task.lifecycleStatus} />
       <span className="dock-card__label">{task.task}</span>
       {props.running ? null : <span className="dock-card__meta">{task.state}</span>}
       <span aria-hidden="true" className="dock-card__meta dock-card__time">

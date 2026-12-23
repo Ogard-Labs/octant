@@ -26,7 +26,7 @@ import {
   type SettingsSettingId,
 } from "@octant/contracts";
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -39,6 +39,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
+import { TerminalSettings } from "./TerminalSettings";
 
 export interface CodeSettingsUpdate {
   readonly defaultModel?: CodeSettings["defaultModel"] | null;
@@ -77,7 +78,7 @@ export interface CodeSettingsUpdate {
   readonly windowsTerminalShell?: WindowsTerminalShell;
 }
 
-/** Settings › Code › Coordinators › Starting workers (docs/design/coordinator-threads.md). */
+/** Settings › Agents & coordinators › Starting workers (docs/design/coordinator-threads.md). */
 export const COORDINATOR_STARTING_OPTIONS: ReadonlyArray<{
   readonly id: CoordinatorStartingChoice;
   readonly label: string;
@@ -86,7 +87,7 @@ export const COORDINATOR_STARTING_OPTIONS: ReadonlyArray<{
   { id: "propose-for-approval", label: "Propose for approval" },
 ];
 
-/** Settings › Code › Terminal shell, offered on a Windows host only. */
+/** Settings › Editor & terminal › Terminal shell, offered on a Windows host only. */
 export const WINDOWS_TERMINAL_SHELL_OPTIONS: ReadonlyArray<{
   readonly id: WindowsTerminalShell;
   readonly label: string;
@@ -191,6 +192,15 @@ interface CodeSettingsDraft {
 }
 
 export interface CodeSettingsViewProps {
+  /**
+   * The page that draws these: general threads' own settings are kept as one
+   * document on the host, and each page shows its part of it. Threads has how
+   * a new thread starts, Agents & coordinators how a coordinator works, Editor
+   * & terminal where files open, and Computer use the emulators.
+   */
+  readonly part: "threads" | "coordinators" | "editor" | "devices";
+  /** Rows the page adds to the Coordinators group; no other part reads them. */
+  readonly children?: ReactNode;
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
   /** Opens Providers & Models, for a model row when no provider is ready. */
@@ -535,9 +545,237 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     setFeedback(updated ? undefined : { section, message: "Thread settings could not be saved." });
   }
 
+  if (props.part === "coordinators") {
+    return (
+      <div className="code-settings">
+        <SettingsSection
+          description="A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you."
+          title="Coordinators"
+        >
+          <div className="setgroup">
+            <SettingRow
+              description="Whether a coordinator starts workers itself or asks you first."
+              more="Projects can choose their own, for this and for Show workers."
+              focused={props.focusedSetting === "code-coordinator-starting"}
+              label="Starting workers"
+              scope="mode"
+              settingId="code-coordinator-starting"
+            >
+              <OctantSelectField
+                aria-label="Starting workers"
+                className="settings-view__select window-no-drag"
+                onValueChange={(value) => {
+                  const option = COORDINATOR_STARTING_OPTIONS.find(
+                    (candidate) => candidate.id === value,
+                  );
+                  if (option === undefined || option.id === coordinatorStarting) return;
+                  setCoordinatorStarting(option.id);
+                  void commit("coordinators", { coordinatorStarting: option.id });
+                }}
+                options={COORDINATOR_STARTING_OPTIONS}
+                value={coordinatorStarting}
+              />
+            </SettingRow>
+            <SettingRow
+              description="Where else workers show, besides their coordinator's thread."
+              more="Workers live in their coordinator's thread. Their requests always reach Needs you. Projects can choose their own."
+              focused={props.focusedSetting === "code-coordinator-show-workers"}
+              label="Show workers"
+              scope="mode"
+              settingId="code-coordinator-show-workers"
+            >
+              <CoordinatorWorkerListingSelect
+                label="Show workers"
+                onChange={(next) => {
+                  setWorkerListing(next);
+                  void commit("coordinators", { coordinatorWorkerListing: next });
+                }}
+                value={workerListing}
+              />
+            </SettingRow>
+            <SettingRow
+              description="How many workers one coordinator may have open."
+              more="Done, settled, and archived workers don't count."
+              focused={props.focusedSetting === "code-coordinator-open-workers"}
+              label="Open workers per coordinator"
+              scope="mode"
+              settingId="code-coordinator-open-workers"
+            >
+              <OctantSelectField
+                aria-label="Open workers per coordinator"
+                className="settings-view__select window-no-drag"
+                onValueChange={(value) => {
+                  const limit = Number(value);
+                  if (!isOpenWorkerLimit(limit) || limit === openWorkerLimit) return;
+                  setOpenWorkerLimit(limit);
+                  void commit("coordinators", { coordinatorOpenWorkerLimit: limit });
+                }}
+                options={OPEN_WORKER_LIMIT_OPTIONS}
+                value={String(openWorkerLimit)}
+              />
+            </SettingRow>
+            {props.children}
+          </div>
+          <CodeSettingsFeedbackSlot feedback={feedback} section="coordinators" />
+        </SettingsSection>
+      </div>
+    );
+  }
+  if (props.part === "devices") {
+    return (
+      <div className="code-settings">
+        <SettingsSection title="Devices">
+          <div className="setgroup">
+            <SettingRow
+              description="Let an Android emulator Octant boots start from its saved quickboot snapshot."
+              more="Off, every boot is cold and takes about a minute; a saved snapshot can leave the emulator offline for minutes after it loads, so the boot times out."
+              label="Android snapshot boot"
+              focused={props.focusedSetting === "code-android-snapshot-boot"}
+              scope="mode"
+              settingId="code-android-snapshot-boot"
+            >
+              <OctantSwitch
+                checked={androidSnapshotBoot}
+                label="Android snapshot boot"
+                onCheckedChange={(checked) => {
+                  setAndroidSnapshotBoot(checked);
+                  void commit("devices", { androidEmulatorSnapshotBoot: checked });
+                }}
+              />
+            </SettingRow>
+          </div>
+          <CodeSettingsFeedbackSlot feedback={feedback} section="devices" />
+        </SettingsSection>
+      </div>
+    );
+  }
+  if (props.part === "editor") {
+    return (
+      <div className="code-settings">
+        <SettingsSection title="Editor">
+          <div className="setgroup">
+            <SettingRow
+              description="Used when a thread has no saved diff layout."
+              label="Default diff layout"
+              focused={props.focusedSetting === "code-default-diff-layout"}
+              scope="mode"
+              settingId="code-default-diff-layout"
+            >
+              <OctantToggleGroup<CodeDiffLayout>
+                aria-label="Default diff layout"
+                onValueChange={(value) => {
+                  const selected = value[0];
+                  if (selected === undefined) return;
+                  setDefaultDiffLayout(selected);
+                  void commit("editor", { defaultDiffLayout: selected });
+                }}
+                value={[defaultDiffLayout]}
+              >
+                <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="side-by-side">Side by side</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </SettingRow>
+            <SettingRow
+              description="Type errors and go to definition across the checkout, from the TypeScript server bundled with Octant."
+              more="It reads the checkout and cannot write, run other programs, or reach the network."
+              label="Language services"
+              focused={props.focusedSetting === "code-language-services"}
+              scope="mode"
+              settingId="code-language-services"
+            >
+              <OctantSwitch
+                checked={bundledLanguageServer}
+                label="Language services"
+                onCheckedChange={(checked) => {
+                  setBundledLanguageServer(checked);
+                  void commit("editor", { bundledLanguageServer: checked });
+                }}
+              />
+            </SettingRow>
+          </div>
+          <CodeSettingsFeedbackSlot feedback={feedback} section="editor" />
+        </SettingsSection>
+        <TerminalSettings
+          focusedSetting={props.focusedSetting}
+          {...(hostPlatform !== "win32"
+            ? {}
+            : {
+                shell: (
+                  <SettingRow
+                    description="The shell for thread and Project terminals."
+                    more="On Windows, terminals run only at Full access."
+                    focused={props.focusedSetting === "code-terminal-shell"}
+                    label="Terminal shell"
+                    scope="mode"
+                    settingId="code-terminal-shell"
+                  >
+                    <OctantSelectField
+                      aria-label="Terminal shell"
+                      className="settings-view__select window-no-drag"
+                      onValueChange={(value) => {
+                        const option = WINDOWS_TERMINAL_SHELL_OPTIONS.find(
+                          (candidate) => candidate.id === value,
+                        );
+                        if (option === undefined || option.id === windowsShell) return;
+                        setWindowsShell(option.id);
+                        void commit("terminal", { windowsTerminalShell: option.id });
+                      }}
+                      options={WINDOWS_TERMINAL_SHELL_OPTIONS}
+                      value={windowsShell}
+                    />
+                  </SettingRow>
+                ),
+                feedback: <CodeSettingsFeedbackSlot feedback={feedback} section="terminal" />,
+              })}
+        />
+        <SettingsSection title="External editor">
+          <div className="setgroup">
+            <SettingRow
+              description="An absolute path to the editor Octant opens files in."
+              label="External editor executable"
+              scope="app"
+              settingId="code-editor-executable"
+            >
+              <OctantInput
+                aria-label="External editor executable"
+                className="settings-view__text-input"
+                id="code-editor-executable"
+                onBlur={() => void commit("external-editor", {})}
+                onChange={(event) => setExecutable(event.currentTarget.value)}
+                placeholder="/usr/local/bin/code"
+                type="text"
+                value={executable}
+              />
+            </SettingRow>
+            <SettingRow
+              description={
+                <>
+                  One argument per line, with the placeholders {"{file}"}, {"{line}"} and{" "}
+                  {"{column}"}.
+                </>
+              }
+              label="External editor arguments"
+              scope="app"
+              settingId="code-editor-arguments"
+            >
+              <OctantTextarea
+                aria-label="External editor arguments"
+                className="settings-view__text-input"
+                id="code-editor-arguments"
+                onBlur={() => void commit("external-editor", {})}
+                onChange={(event) => setArgumentsText(event.currentTarget.value)}
+                placeholder={"--goto\n{file}:{line}:{column}"}
+                value={argumentsText}
+              />
+            </SettingRow>
+          </div>
+          <CodeSettingsFeedbackSlot feedback={feedback} section="external-editor" />
+        </SettingsSection>
+      </div>
+    );
+  }
   return (
-    <section aria-label="General thread settings" className="code-settings">
-      <h2 className="sr-only">General thread settings</h2>
+    <div className="code-settings">
       <SettingsSection
         description="The access level new threads start with unless a Project sets its own."
         title="Access"
@@ -545,13 +783,14 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <div className="setgroup">
           <SettingRow
             description="Auto lets a reviewer approve actions: the provider's own or Octant Shield."
-            more="Auto is the recommended mode. If no reviewer can run, threads ask you."
-            label="Default mode"
+            more="Auto is the recommended level. If no reviewer can run, threads ask you."
+            focused={props.focusedSetting === "code-default-access"}
+            label="Default access"
             scope="mode"
             settingId="code-default-access"
           >
             <OctantSelectField
-              aria-label="Default mode"
+              aria-label="Default access"
               className="settings-view__select window-no-drag"
               onValueChange={(value) => {
                 const option = MODE_OPTIONS.find((candidate) => candidate.id === value);
@@ -614,10 +853,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <CodeSettingsFeedbackSlot feedback={feedback} section="access" />
       </SettingsSection>
       {fullAccessWarning.dialog}
-      <SettingsSection
-        description="How general threads start and display changes."
-        title="Thread defaults"
-      >
+      <SettingsSection title="New threads">
         <div className="setgroup">
           <SettingRow
             description="The provider and model for new threads in the app and terminal."
@@ -670,27 +906,6 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Used when a thread has no saved diff layout."
-            label="Default diff layout"
-            focused={props.focusedSetting === "code-default-diff-layout"}
-            scope="mode"
-            settingId="code-default-diff-layout"
-          >
-            <OctantToggleGroup<CodeDiffLayout>
-              aria-label="Default diff layout"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected === undefined) return;
-                setDefaultDiffLayout(selected);
-                void commit("thread-defaults", { defaultDiffLayout: selected });
-              }}
-              value={[defaultDiffLayout]}
-            >
-              <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="side-by-side">Side by side</OctantToggleGroupItem>
-            </OctantToggleGroup>
-          </SettingRow>
-          <SettingRow
             description="When Octant stops in the middle of a turn, the thread picks the turn up by itself when Octant opens again."
             more="That covers a crash, a quit, or a restart of this computer. A thread whose push or pull request may have gone out waits for you. A thread can turn this off from its menu."
             focused={props.focusedSetting === "code-restart-continuation"}
@@ -710,193 +925,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         </div>
         <CodeSettingsFeedbackSlot feedback={feedback} section="thread-defaults" />
       </SettingsSection>
-      <SettingsSection
-        description="A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you."
-        title="Coordinators"
-      >
-        <div className="setgroup">
-          <SettingRow
-            description="Whether a coordinator starts workers itself or asks you first."
-            more="Projects can choose their own, for this and for Show workers."
-            focused={props.focusedSetting === "code-coordinator-starting"}
-            label="Starting workers"
-            scope="mode"
-            settingId="code-coordinator-starting"
-          >
-            <OctantSelectField
-              aria-label="Starting workers"
-              className="settings-view__select window-no-drag"
-              onValueChange={(value) => {
-                const option = COORDINATOR_STARTING_OPTIONS.find(
-                  (candidate) => candidate.id === value,
-                );
-                if (option === undefined || option.id === coordinatorStarting) return;
-                setCoordinatorStarting(option.id);
-                void commit("coordinators", { coordinatorStarting: option.id });
-              }}
-              options={COORDINATOR_STARTING_OPTIONS}
-              value={coordinatorStarting}
-            />
-          </SettingRow>
-          <SettingRow
-            description="Where else workers show, besides their coordinator's thread."
-            more="Workers live in their coordinator's thread. Their requests always reach Needs you. Projects can choose their own."
-            focused={props.focusedSetting === "code-coordinator-show-workers"}
-            label="Show workers"
-            scope="mode"
-            settingId="code-coordinator-show-workers"
-          >
-            <CoordinatorWorkerListingSelect
-              label="Show workers"
-              onChange={(next) => {
-                setWorkerListing(next);
-                void commit("coordinators", { coordinatorWorkerListing: next });
-              }}
-              value={workerListing}
-            />
-          </SettingRow>
-          <SettingRow
-            description="How many workers one coordinator may have open."
-            more="Done, settled, and archived workers don't count."
-            focused={props.focusedSetting === "code-coordinator-open-workers"}
-            label="Open workers per coordinator"
-            scope="mode"
-            settingId="code-coordinator-open-workers"
-          >
-            <OctantSelectField
-              aria-label="Open workers per coordinator"
-              className="settings-view__select window-no-drag"
-              onValueChange={(value) => {
-                const limit = Number(value);
-                if (!isOpenWorkerLimit(limit) || limit === openWorkerLimit) return;
-                setOpenWorkerLimit(limit);
-                void commit("coordinators", { coordinatorOpenWorkerLimit: limit });
-              }}
-              options={OPEN_WORKER_LIMIT_OPTIONS}
-              value={String(openWorkerLimit)}
-            />
-          </SettingRow>
-        </div>
-        <CodeSettingsFeedbackSlot feedback={feedback} section="coordinators" />
-      </SettingsSection>
-      <SettingsSection title="Editor">
-        <div className="setgroup">
-          <SettingRow
-            description="Type errors and go to definition across the checkout, from the TypeScript server bundled with Octant."
-            more="It reads the checkout and cannot write, run other programs, or reach the network."
-            label="Language services"
-            focused={props.focusedSetting === "code-language-services"}
-            scope="mode"
-            settingId="code-language-services"
-          >
-            <OctantSwitch
-              checked={bundledLanguageServer}
-              label="Language services"
-              onCheckedChange={(checked) => {
-                setBundledLanguageServer(checked);
-                void commit("editor", { bundledLanguageServer: checked });
-              }}
-            />
-          </SettingRow>
-        </div>
-        <CodeSettingsFeedbackSlot feedback={feedback} section="editor" />
-      </SettingsSection>
-      <SettingsSection title="Devices">
-        <div className="setgroup">
-          <SettingRow
-            description="Let an Android emulator Octant boots start from its saved quickboot snapshot."
-            more="Off, every boot is cold and takes about a minute; a saved snapshot can leave the emulator offline for minutes after it loads, so the boot times out."
-            label="Android snapshot boot"
-            focused={props.focusedSetting === "code-android-snapshot-boot"}
-            scope="mode"
-            settingId="code-android-snapshot-boot"
-          >
-            <OctantSwitch
-              checked={androidSnapshotBoot}
-              label="Android snapshot boot"
-              onCheckedChange={(checked) => {
-                setAndroidSnapshotBoot(checked);
-                void commit("devices", { androidEmulatorSnapshotBoot: checked });
-              }}
-            />
-          </SettingRow>
-        </div>
-        <CodeSettingsFeedbackSlot feedback={feedback} section="devices" />
-      </SettingsSection>
-      {hostPlatform === "win32" ? (
-        <SettingsSection title="Terminal">
-          <div className="setgroup">
-            <SettingRow
-              description="The shell for thread and Project terminals."
-              more="On Windows, terminals run only at Full access."
-              focused={props.focusedSetting === "code-terminal-shell"}
-              label="Terminal shell"
-              scope="mode"
-              settingId="code-terminal-shell"
-            >
-              <OctantSelectField
-                aria-label="Terminal shell"
-                className="settings-view__select window-no-drag"
-                onValueChange={(value) => {
-                  const option = WINDOWS_TERMINAL_SHELL_OPTIONS.find(
-                    (candidate) => candidate.id === value,
-                  );
-                  if (option === undefined || option.id === windowsShell) return;
-                  setWindowsShell(option.id);
-                  void commit("terminal", { windowsTerminalShell: option.id });
-                }}
-                options={WINDOWS_TERMINAL_SHELL_OPTIONS}
-                value={windowsShell}
-              />
-            </SettingRow>
-          </div>
-          <CodeSettingsFeedbackSlot feedback={feedback} section="terminal" />
-        </SettingsSection>
-      ) : null}
-      <SettingsSection title="External editor">
-        <div className="setgroup">
-          <SettingRow
-            description="An absolute path to the editor Octant opens files in."
-            label="External editor executable"
-            scope="app"
-            settingId="code-editor-executable"
-          >
-            <OctantInput
-              aria-label="External editor executable"
-              className="settings-view__text-input"
-              id="code-editor-executable"
-              onBlur={() => void commit("external-editor", {})}
-              onChange={(event) => setExecutable(event.currentTarget.value)}
-              placeholder="/usr/local/bin/code"
-              type="text"
-              value={executable}
-            />
-          </SettingRow>
-          <SettingRow
-            description={
-              <>
-                One argument per line, with the placeholders {"{file}"}, {"{line}"} and {"{column}"}
-                .
-              </>
-            }
-            label="External editor arguments"
-            scope="app"
-            settingId="code-editor-arguments"
-          >
-            <OctantTextarea
-              aria-label="External editor arguments"
-              className="settings-view__text-input"
-              id="code-editor-arguments"
-              onBlur={() => void commit("external-editor", {})}
-              onChange={(event) => setArgumentsText(event.currentTarget.value)}
-              placeholder={"--goto\n{file}:{line}:{column}"}
-              value={argumentsText}
-            />
-          </SettingRow>
-        </div>
-        <CodeSettingsFeedbackSlot feedback={feedback} section="external-editor" />
-      </SettingsSection>
-    </section>
+    </div>
   );
 }
 

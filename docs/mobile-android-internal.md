@@ -76,7 +76,7 @@ Treat the states independently:
    and `app.octant.mobile` in production. Keep sender credentials out of builds,
    repositories and testers' hands. Pair the physical phone, opt in for the
    computer and allow notifications.
-3. **Send.** In **Settings › Remote access**, use **Send test** for that device
+3. **Send.** In **Settings › Computers & devices**, use **Send test** for that device
    and check the provider result. Credentials for an unrelated Firebase project
    or Apple team cannot send to this build.
 4. **Device receipt.** Confirm the alert appears on the backgrounded phone and

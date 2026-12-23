@@ -292,7 +292,7 @@ describe("the Workflows page", () => {
     await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "release-notes" });
     await user.click(within(row).getByRole("button", { name: "Review" }));
-    await user.click(await screen.findByRole("combobox", { name: "Level" }));
+    await user.click(await screen.findByRole("combobox", { name: "Access" }));
     await user.click(await screen.findByRole("option", { name: "Auto" }));
     expect(await screen.findByLabelText("Command check")).toHaveTextContent("bun run test");
     await user.click(screen.getByRole("button", { name: "Enable" }));

@@ -145,7 +145,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Permissions: rules only this Settings page uses. */
+/* Permissions: rules only this Settings page uses, and what Your servers on
+   Computers & devices draws as it does. */
 
 /* Configure protections' second group is as wide as its longest choice,
    "Follow Safe networks settings", so no select there is cut. */
@@ -171,20 +172,20 @@
 }
 
 /* A section's card and the group of fold rows under it are a card's step apart. */
-#settings-permissions .settings-panel__body + .setgroup {
+:is(#settings-permissions, #settings-remote-access) .settings-panel__body + .setgroup {
   margin-top: var(--oct-space-3);
 }
 
 /* What a list of servers or bound folders says, in a group of rows, is padded
    to the rows' inset; inside a fold the fold pads it. */
-#settings-permissions .setgroup > .shield-servers__block {
+:is(#settings-permissions, #settings-remote-access) .setgroup > .shield-servers__block {
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
-#settings-permissions .shield-servers__block > .shield-servers__note,
-#settings-permissions .setfold__body > .shield-servers__note {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .shield-servers__note,
+:is(#settings-permissions, #settings-remote-access) .setfold__body > .shield-servers__note {
   max-width: none;
   margin: 0;
 }
@@ -192,7 +193,7 @@
 /* An empty list's line under a sentence in that block adds no inset of its
    own: the block already pads to the content edge (a fold that holds no rows
    does the same for its line in settings.css). */
-#settings-permissions .shield-servers__block > .setempty {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .setempty {
   min-height: 0;
   padding: 0;
 }
@@ -200,7 +201,7 @@
 /* A missing SSH agent is the group's notice row, on the block's inset and in
    the size of the notes under it: the empty-state face drew it at 15px, above
    every other line of the group. */
-#settings-permissions .shield-servers__block > .callout--row {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .callout--row {
   padding-inline: 0;
   font-size: var(--oct-text-xs);
 }
@@ -241,7 +242,7 @@
 /* A Project picker is a row in a fold that also holds that Project's list:
    the fold pads both once, so the select ends on the list's edge. */
 #settings-permissions .safe-networks__picker > .setrow,
-#settings-permissions .shield-servers__picker > .setrow {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__picker > .setrow {
   padding: 0;
 }
 
@@ -251,6 +252,13 @@
    and the button it broke as "Privacy &" / "Security → Accessibility". */
 #settings-computer-use .computer-use-setup__path {
   white-space: nowrap;
+}
+
+/* Under 560px the unit is wider than the row, and ran past the card. */
+@media (max-width: 560px) {
+  #settings-computer-use .computer-use-setup__path {
+    white-space: normal;
+  }
 }
 
 /* This computer: rules only this Settings page uses. */

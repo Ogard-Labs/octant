@@ -26,7 +26,16 @@ import type {
   ServerProjectsView,
 } from "@octant/contracts/server-projects";
 import type { ShieldServer } from "@octant/contracts/shield-servers";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -35,7 +44,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { SettingsEmptyRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
-import { ShieldServersSettings } from "./ShieldServersSettings";
+import { ShieldServers, type ShieldServersParts } from "./ShieldServersSettings";
 
 export interface ServerProjectsSettingsProps {
   /** Absent off this computer: the catalog is host authority. */
@@ -76,7 +85,7 @@ export const SERVER_PROJECTS_INTRO =
   "A Project whose files and commands are on one of your servers. Octant connects with your own SSH agent and never falls back to this computer.";
 
 /**
- * Settings › Permissions › Your servers: the Code and Work Projects bound to a folder on one of
+ * Settings › Computers & devices: the Code and Work Projects bound to a folder on one of
  * the registered servers. The host checks the folder over SSH before it binds
  * anything, and its refusal is shown beside the form as it arrived.
  */
@@ -565,11 +574,17 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
   );
 }
 
+/** The registry's pieces, and the Projects on those servers as a section. */
+export interface ServerAccessParts extends ShieldServersParts {
+  readonly projects: ReactNode;
+}
+
 /**
- * Settings › Permissions › Your servers: the registry and the server Projects below it,
- * which read the registry again whenever it changes above.
+ * The servers and the Projects on them, for Settings › Computers & devices to
+ * lay out. The Projects read the registry again whenever it changes here.
  */
-export function ServerAccessSettings(props: {
+export function ServerAccess(props: {
+  readonly children: (parts: ServerAccessParts) => ReactNode;
   readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   readonly terminalClient?: ProjectTerminalClient;
   readonly actionStoragePrefix?: string;
@@ -603,34 +618,36 @@ export function ServerAccessSettings(props: {
           },
     [servers],
   );
+  const projects = (
+    <ServerProjectsSettings
+      cloudMachineProvisioningEnabled={props.cloudMachineProvisioningEnabled}
+      codeProjectId={props.codeProjectId}
+      workProjectId={props.workProjectId}
+      {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}
+      {...(props.onOpenServerProject === undefined
+        ? {}
+        : { onOpenServerProject: props.onOpenServerProject })}
+      {...(props.onOpenRelayedPreview === undefined
+        ? {}
+        : { onOpenRelayedPreview: props.onOpenRelayedPreview })}
+      {...(props.terminalClient === undefined ? {} : { terminalClient: props.terminalClient })}
+      {...(props.actionStoragePrefix === undefined
+        ? {}
+        : { actionStoragePrefix: props.actionStoragePrefix })}
+      client={props.projects}
+      focusedSetting={props.focusedSetting}
+      registryRevision={registryRevision}
+      servers={servers}
+    />
+  );
   return (
-    <>
-      <ShieldServersSettings
-        client={watched}
-        focusedSetting={props.focusedSetting}
-        onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
-        projectNames={props.projectNames}
-      />
-      <ServerProjectsSettings
-        cloudMachineProvisioningEnabled={props.cloudMachineProvisioningEnabled}
-        codeProjectId={props.codeProjectId}
-        workProjectId={props.workProjectId}
-        {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}
-        {...(props.onOpenServerProject === undefined
-          ? {}
-          : { onOpenServerProject: props.onOpenServerProject })}
-        {...(props.onOpenRelayedPreview === undefined
-          ? {}
-          : { onOpenRelayedPreview: props.onOpenRelayedPreview })}
-        {...(props.terminalClient === undefined ? {} : { terminalClient: props.terminalClient })}
-        {...(props.actionStoragePrefix === undefined
-          ? {}
-          : { actionStoragePrefix: props.actionStoragePrefix })}
-        client={props.projects}
-        focusedSetting={props.focusedSetting}
-        registryRevision={registryRevision}
-        servers={servers}
-      />
-    </>
+    <ShieldServers
+      client={watched}
+      focusedSetting={props.focusedSetting}
+      onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
+      projectNames={props.projectNames}
+    >
+      {(parts) => props.children({ ...parts, projects })}
+    </ShieldServers>
   );
 }

@@ -74,7 +74,6 @@ function Page(props: {
   return (
     <TodosView
       list={list}
-      onClose={() => undefined}
       projects={[{ id: WEB, name: "Octant web" }]}
       {...(props.start === undefined ? {} : { start: props.start })}
     />
@@ -482,9 +481,7 @@ describe("a list host that cannot be reached", () => {
         key: "other-host:studio",
         ...(props.away ? { unreachable: "Studio Mac cannot be reached." } : {}),
       });
-      return (
-        <TodosView list={list} onClose={() => undefined} projects={[]} readOnly={props.away} />
-      );
+      return <TodosView list={list} projects={[]} readOnly={props.away} />;
     }
     const view = render(<Unreachable away={false} />);
     await screen.findByRole("checkbox", { name: "Already there" });
@@ -514,9 +511,7 @@ describe("a list host that cannot be reached", () => {
         key: "other-host:studio",
         ...(props.away ? { unreachable: "Studio Mac cannot be reached." } : {}),
       });
-      return (
-        <TodosView list={list} onClose={() => undefined} projects={[]} readOnly={props.away} />
-      );
+      return <TodosView list={list} projects={[]} readOnly={props.away} />;
     }
     const view = render(<Unreachable away={false} />);
     await screen.findByText("No to-dos yet");
@@ -538,7 +533,7 @@ describe("a list host that cannot be reached", () => {
       const list = useTodoList(props.onHub ? second.client : first.client, undefined, {
         key: props.onHub ? "other-host:hub" : "this-host",
       });
-      return <TodosView list={list} onClose={() => undefined} projects={[]} />;
+      return <TodosView list={list} projects={[]} />;
     }
     const view = render(<Moving onHub={false} />);
     await screen.findByRole("checkbox", { name: "On this computer" });
@@ -558,15 +553,7 @@ describe("unsent drafts", () => {
         key: props.listKey,
         unreachable: "That computer cannot be reached.",
       });
-      return (
-        <TodosView
-          list={list}
-          listKey={props.listKey}
-          onClose={() => undefined}
-          projects={[]}
-          readOnly
-        />
-      );
+      return <TodosView list={list} listKey={props.listKey} projects={[]} readOnly />;
     }
     const view = render(<Held listKey="other-host:studio" />);
     await user.type(
@@ -594,13 +581,7 @@ describe("unsent drafts in two windows", () => {
       });
       return (
         <section aria-label={props.label}>
-          <TodosView
-            list={list}
-            listKey="other-host:studio"
-            onClose={() => undefined}
-            projects={[]}
-            readOnly
-          />
+          <TodosView list={list} listKey="other-host:studio" projects={[]} readOnly />
         </section>
       );
     }

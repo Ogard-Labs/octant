@@ -18,7 +18,7 @@ const TERMINAL_SHELL_CANDIDATES = ["/bin/zsh", "/bin/bash", "/bin/sh"] as const;
 
 /**
  * The shell a terminal opens on this host. A Windows host opens the shell
- * Settings › Code names (Windows PowerShell when nothing is chosen), never a
+ * Settings › Editor & terminal names (Windows PowerShell when nothing is chosen), never a
  * POSIX shell guessed from what might be installed; macOS and Linux keep the
  * login shell above.
  */

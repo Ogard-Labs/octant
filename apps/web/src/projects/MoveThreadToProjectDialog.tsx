@@ -12,8 +12,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { Folder } from "../ui/icons";
-import { ProjectIcon } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "./scratchProject";
 
 export type MoveThreadOutcome =
@@ -66,7 +65,7 @@ export interface MoveThreadToProjectDialogProps {
     when?: "after-turn" | "stop-now",
   ) => Promise<MoveThreadOutcome>;
   readonly onClose: () => void;
-  /** Opens Create Project in this thread's mode: the step a dialog with no other Project offers. */
+  /** Opens Add Project in this thread's mode: the step a dialog with no other Project offers. */
   readonly onCreateProject?: () => void;
 }
 
@@ -279,11 +278,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
                   <span aria-hidden="true" className="code-where__dot" />
                   <span className="move-thread__text">
                     <span className="move-thread__title">
-                      <ProjectIcon
-                        fallback={<Folder aria-hidden="true" size={16} />}
-                        projectId={String(project.id)}
-                        size={16}
-                      />
+                      <ProjectMark name={project.name} projectId={String(project.id)} />
                       <span className="move-thread__name">{project.name}</span>
                     </span>
                     <span className="move-thread__folder">{bound(project)}</span>
@@ -307,7 +302,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         {candidates.length === 0 ? (
           props.onCreateProject === undefined ? null : (
             <OctantButton disabled={busy} onClick={props.onCreateProject} type="button">
-              Create Project
+              Add Project
             </OctantButton>
           )
         ) : (

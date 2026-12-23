@@ -201,7 +201,6 @@ function renderWorkspace(
       {...(options.isNarrow === undefined ? {} : { isNarrow: options.isNarrow })}
       load={load}
       refresh={refresh}
-      onClose={() => undefined}
       storage={options.storage ?? memoryStorage()}
       {...(options.onSelectRow === undefined ? {} : { onSelectRow: options.onSelectRow })}
       {...(options.backgroundRefresh === undefined
@@ -859,7 +858,7 @@ describe("CodeProjectPullRequests", () => {
     const title = await screen.findByText("No Code Projects yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
     expect(screen.getByText("Add a Code Project to see pull requests here.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Refresh all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
   });
 
@@ -1339,7 +1338,7 @@ describe("CodeProjectPullRequests", () => {
     });
     await screen.findByText("List active pull requests");
 
-    await user.click(screen.getByRole("button", { name: "Refresh all" }));
+    await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all" }));
 
     await user.click(await screen.findByRole("button", { name: "octant/octant settings" }));
@@ -1650,7 +1649,7 @@ describe("CodeProjectPullRequests", () => {
 
     // The failure is said, and the page is the list again: its Refresh and its
     // repository settings are not left behind the one-sentence state.
-    expect(await screen.findByRole("button", { name: "Refresh all" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Refresh pull requests" })).toBeVisible();
     expect(document.querySelector(".pr-page")).not.toHaveAttribute("data-empty");
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
     expect(document.querySelector(".code-project-pull-requests__status")).not.toBeNull();
@@ -1804,7 +1803,7 @@ describe("CodeProjectPullRequests", () => {
       const { refresh } = visit({ refresh: async () => refused });
 
       expect(await screen.findByText(/GitHub rate-limited the last refresh/)).toBeVisible();
-      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -1818,7 +1817,7 @@ describe("CodeProjectPullRequests", () => {
       expect(
         await screen.findByText(new PullRequestControlsUnavailableError().message),
       ).toBeVisible();
-      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
   });
@@ -2100,16 +2099,16 @@ describe("CodeProjectPullRequests", () => {
 
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     // The dock names the surface in its own tab, so the list repeats neither a
-    // page title nor a Back to workspace control.
+    // page title nor a way back.
     expect(screen.queryByRole("heading", { name: "Pull requests" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back to workspace" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to pull requests" })).toBeNull();
     // Another Project's notice is not this thread's business, and its absent
     // rows must not be reported as this Project's count.
     expect(screen.queryByRole("note")).toBeNull();
     expect(screen.getByText("1 pull request")).toBeVisible();
     // A single-Project list refreshes that Project; there is nothing for a
-    // cross-Project "Refresh all" or the page's sort and settings to add.
-    expect(screen.queryByRole("button", { name: "Refresh all" })).toBeNull();
+    // cross-Project "Refresh pull requests" or the page's sort and settings to add.
+    expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sort pull requests" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Repository settings" })).toBeNull();
 
@@ -2751,7 +2750,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     // GitHub's row keeps its own words.
     expect(screen.getByRole("button", { name: "Pin pull request #12" })).toBeVisible();
     expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
-    await userEvent.click(screen.getByRole("button", { name: "Refresh all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh pull requests" }));
     expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
   });
 
@@ -2817,7 +2816,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
       forges: ["gitlab"],
     });
     // The answer is still unchecked here, and the visit does not ask twice.
-    await screen.findByRole("button", { name: "Refresh all" });
+    await screen.findByRole("button", { name: "Refresh pull requests" });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

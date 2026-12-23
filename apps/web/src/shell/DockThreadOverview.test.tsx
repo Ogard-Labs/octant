@@ -58,7 +58,7 @@ describe("the thread dock overview", () => {
       within(overview)
         .getAllByRole("region")
         .map((card) => card.getAttribute("aria-label")),
-    ).toEqual(["Environment", "Local servers", "Context", "Changes", "Running now"]);
+    ).toEqual(["Environment", "Local servers", "Context", "Changes", "Working now"]);
 
     const environment = within(screen.getByRole("region", { name: "Environment" }));
     expect(environment.getByText("Code")).toBeVisible();
@@ -109,7 +109,7 @@ describe("the thread dock overview", () => {
     );
 
     expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
-    for (const missing of ["Local servers", "Context", "Changes", "Running now"]) {
+    for (const missing of ["Local servers", "Context", "Changes", "Working now"]) {
       expect(screen.queryByRole("region", { name: missing })).toBeNull();
     }
     expect(screen.queryByRole("meter")).toBeNull();

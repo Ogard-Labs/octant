@@ -97,7 +97,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
       onChanged,
     });
 
-    expect(document.body.textContent).toContain("Mode: Ask first");
+    expect(document.body.textContent).toContain("Access: Ask first");
     await press("Full access");
     expect(sent).toEqual([]);
     expect(alertText()).toContain("with no sandbox");
@@ -144,7 +144,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     await press("Plan");
     expect(sent).toHaveLength(1);
     expect(onChanged).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("The host did not change this thread's mode.");
+    expect(document.body.textContent).toContain("The host did not change this thread's access.");
   });
 
   it("offers a Work thread Plan and sends it as the Work level change", async () => {

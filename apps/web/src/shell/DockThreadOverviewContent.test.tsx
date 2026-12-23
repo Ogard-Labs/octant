@@ -211,7 +211,7 @@ describe("the dock overview's subagents", () => {
 
     const card = await screen.findByRole("region", { name: "Agents" });
     expect(screen.queryByRole("region", { name: "Background tasks" })).toBeNull();
-    expect(card).toHaveTextContent("1 running");
+    expect(card).toHaveTextContent("1 working");
     // Requested 07:55, still working at 08:00: five minutes, not the age of its last update.
     const live = within(card).getByRole("button", { name: /^Check the sync test/ });
     expect(live).toHaveTextContent("5m 00s");

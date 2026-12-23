@@ -99,7 +99,6 @@ function renderPage(sources: HomeBoardSources, customization: HomeCardCustomizat
     <HomePage
       counts={COUNTS}
       customization={choices}
-      onClose={vi.fn()}
       onCustomizationChange={vi.fn()}
       pullRequestsPart
       sources={next}

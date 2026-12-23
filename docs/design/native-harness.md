@@ -16,7 +16,7 @@
   provider account and model for a new Chat thread before its first prompt.
   Work and Code also list enabled text providers, including native coding runtimes.
   Code and Work read their host-configured provider/model defaults. The Code
-  first-run model choice and Settings › Code's Default model are saved in Code settings (`defaultModel`), shared
+  first-run model choice and the Default model on Settings › Threads are saved in Code settings (`defaultModel`), shared
   with the terminal; the app's current draft choice remains a local preference.
   Without a usable default,
   an interactive terminal offers a picker. Noninteractive callers without a usable default must supply
@@ -565,8 +565,7 @@ the model at another size.
   the endpoint lists or the profile configures, and only a Foundry profile's
   configured deployments, because its catalogue lists base models that are not
   deployments. The model picker marks an unverified model "Chat only" with a "Verify
-  tools" action (in Chat, on the selected model), and Settings → Octant
-  Harness says the same for a slot's chosen model. The host also runs the
+  tools" action (in Chat, on the selected model), and Settings → Model jobs says the same for a slot's chosen model. The host also runs the
   verification by itself the first time a model is used, because it is a
   capability probe, not a grant; the manual action stays (maintainer request,
   2026-11-12). `verifyModelToolsOnFirstUse` on the provider service is that
@@ -832,8 +831,8 @@ the model at another size.
   it with `executing` false and the `approval` kind, and Code's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
   turn asks, its provider's question (`user-input`) included, so the sidebar mark and
-  the pane header say the thread needs the person (**Needs you**, not
-  **Running**) and the thread's attention signal reads "Waiting for your
+  the pane header say what the thread asks of the person (**Permission** or
+  **Input**, not **Working**) and the thread's attention signal reads "Waiting for your
   approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
@@ -855,9 +854,9 @@ the model at another size.
   navigation row carries `awaitingInput` with `executing` false and
   `awaitingKind` naming the wait (`approval` or `user-input`) for any turn
   parked on a question this process can still answer, so a Chat question,
-  the lead's or a provider's, reads "Waiting for your answer" in the sidebar
+  the lead's or a provider's, reads **Input** in the sidebar
   mark, the pane header, and the Inbox. A Work lead's question waits in
-  `NativeHarnessQuestionStore`: Work's board files the thread under Waiting
+  `NativeHarnessQuestionStore`: Work's board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
   exactly as for a pending Work question (a pending Work request, then the
   lead's approval, names the wait first), so the same sidebar mark and Inbox

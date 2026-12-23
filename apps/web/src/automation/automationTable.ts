@@ -1,73 +1,45 @@
 import type { AutomationRunLifecycle, AutomationSummary } from "@octant/contracts";
-import type { AutomationFormatOptions } from "./automationCenterModel";
+import type { StatusPresentation, StatusTone } from "@octant/theme/status-presentation";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { AUTOMATION_RUN_PRESENTATION, type AutomationFormatOptions } from "./automationCenterModel";
 
 /** How many recent runs a row draws, oldest on the left. */
 export const RUN_STRIP_LENGTH = 7;
 
-export type RunStripTone = "success" | "failure" | "active" | "quiet";
-
 export interface RunStripCell {
-  readonly tone: RunStripTone;
+  readonly tone: StatusTone;
   readonly lifecycle?: AutomationRunLifecycle;
   readonly at?: string;
 }
 
 type RecentRun = { readonly lifecycle: AutomationRunLifecycle; readonly at: string };
 
-function runTone(lifecycle: AutomationRunLifecycle): RunStripTone {
-  switch (lifecycle) {
-    case "completed":
-      return "success";
-    case "failed":
-    case "interrupted":
-      return "failure";
-    case "queued":
-    case "awaiting-confirmation":
-    case "dispatching":
-    case "recovering-dispatch":
-    case "running":
-    case "waiting":
-      return "active";
-    case "cancelled":
-    case "skipped":
-      return "quiet";
-  }
-}
-
 /**
- * The last runs, oldest first, at most seven. Only runs that happened are
- * drawn: a routine that never ran says "No runs yet" instead of seven outlined
- * cells, which read as a loading skeleton on every row (maintainer request,
- * 2026-11-29). The strip starts under its column's name, as the words do.
+ * The last runs, oldest first, at most seven, each in its state's tone. Only
+ * runs that happened are drawn: a routine that never ran says "No runs yet"
+ * instead of seven outlined cells, which read as a loading skeleton on every
+ * row (maintainer request, 2026-11-29). The strip starts under its column's
+ * name, as the words do.
  */
 export function runStripCells(
   recentRuns: ReadonlyArray<RecentRun> | undefined,
 ): ReadonlyArray<RunStripCell> {
-  return (recentRuns ?? [])
-    .slice(-RUN_STRIP_LENGTH)
-    .map((run) => ({ tone: runTone(run.lifecycle), lifecycle: run.lifecycle, at: run.at }));
+  return (recentRuns ?? []).slice(-RUN_STRIP_LENGTH).map((run) => ({
+    tone: AUTOMATION_RUN_PRESENTATION[run.lifecycle].tone,
+    lifecycle: run.lifecycle,
+    at: run.at,
+  }));
 }
 
-/** The strip in words, for its accessible name: "Last 7 runs: 5 completed, 2 failed". */
+/** The strip in words, for its accessible name: "Last 7 runs: 5 finished, 2 failed". */
 export function runStripSummary(recentRuns: ReadonlyArray<RecentRun> | undefined): string {
   if (recentRuns === undefined) return "Run history unavailable";
   const runs = recentRuns.slice(-RUN_STRIP_LENGTH);
   if (runs.length === 0) return "No runs yet";
-  const counts = new Map<string, number>();
-  for (const run of runs) {
-    const word =
-      runTone(run.lifecycle) === "success"
-        ? "completed"
-        : runTone(run.lifecycle) === "failure"
-          ? "failed"
-          : runTone(run.lifecycle) === "active"
-            ? "running"
-            : "skipped";
-    counts.set(word, (counts.get(word) ?? 0) + 1);
-  }
-  const parts = ["completed", "failed", "running", "skipped"].flatMap((word) => {
-    const count = counts.get(word);
-    return count === undefined ? [] : [`${String(count)} ${word}`];
+  // In the table's order, so the outcomes lead whichever run was last.
+  const parts = Object.entries(AUTOMATION_RUN_PRESENTATION).flatMap(([lifecycle, { label }]) => {
+    const count = runs.filter((run) => run.lifecycle === lifecycle).length;
+    return count === 0 ? [] : [`${String(count)} ${label.toLowerCase()}`];
   });
   return `Last ${String(runs.length)} ${runs.length === 1 ? "run" : "runs"}: ${parts.join(", ")}`;
 }
@@ -90,6 +62,8 @@ export interface NextRunCell {
   /** The quiet second line: how far off, or how long since the last run. */
   readonly secondary?: string;
   readonly tone: "default" | "paused" | "quiet";
+  /** Drawn before the word when the schedule is stopped or waits on the person. */
+  readonly mark?: StatusPresentation;
 }
 
 /** Keep the schedule separate from the reason a routine has no next time. */
@@ -112,9 +86,10 @@ export function nextRunCell(
         : `last ${sinceSpan} ago`;
   if (summary.lifecycle === "paused") {
     return {
-      state: "Paused",
+      state: WORK_GROUP_PRESENTATION.paused.label,
       ...(since === undefined ? {} : { secondary: since }),
       tone: "paused",
+      mark: WORK_GROUP_PRESENTATION.paused,
     };
   }
   if (summary.lifecycle === "archived") {
@@ -159,6 +134,7 @@ export function nextRunCell(
           secondary:
             remoteComputer === undefined ? "needs decision" : `${remoteComputer} · needs decision`,
           tone: "paused",
+          mark: WORK_GROUP_PRESENTATION["needs-you"],
         };
       case "unavailable":
         return {

@@ -810,7 +810,7 @@ describe("Chat questions", () => {
     expect(next instanceof HTMLElement && within(next).queryAllByRole("textbox").length > 0).toBe(
       true,
     );
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
   });
 });
 

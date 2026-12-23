@@ -22,7 +22,7 @@ export const ARCHIVED_WORKTREES_FACT =
   "Archiving a thread removes its worktree when it has no uncommitted changes and its branch is pushed or merged. These are the ones archiving kept.";
 
 /**
- * Settings › Code › Worktrees. Lists the managed worktrees archived threads
+ * Settings › Worktrees. Lists the managed worktrees archived threads
  * still keep on this computer, largest first. Remove asks once, because the
  * folder's ignored files (build output, installed dependencies) go with it;
  * the host still refuses a worktree with uncommitted changes and keeps the

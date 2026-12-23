@@ -87,6 +87,23 @@ describe("SyncSettingsSection", () => {
     expect(screen.queryByRole("button", { name: "Test connection" })).not.toBeInTheDocument();
   });
 
+  it("stays at one step for a link to another part of Computers & devices", async () => {
+    const { fake } = client(view());
+    const sync = (focusedSetting: string) => (
+      <SyncSettingsSection
+        client={fake}
+        focusedSetting={focusedSetting}
+        folderBrowse={folderBrowse}
+      />
+    );
+    const { rerender } = render(sync("remote-listener"));
+    expect(await screen.findByRole("combobox", { name: "Store" })).toBeVisible();
+    expect(screen.queryByRole("switch", { name: "Sync artifacts" })).not.toBeInTheDocument();
+
+    rerender(sync("sync-enabled"));
+    expect(await screen.findByRole("switch", { name: "Sync artifacts" })).toBeVisible();
+  });
+
   it("states that the provider can read the files and keeps the switch off until a store is saved", async () => {
     const user = userEvent.setup();
     const { fake } = client(view());

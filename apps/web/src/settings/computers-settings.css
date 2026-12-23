@@ -1,4 +1,4 @@
-/* This computer, Remote access and Data & storage: the rules only these
+/* This computer, Computers & devices and Data & storage: the rules only these
    pages use, loaded with Settings. */
 
 /* A computer's address can be long; it wraps rather than widening the row. */
@@ -6,7 +6,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Remote access: the listener's fields are rows. A hostname or a PEM block
+/* Remote listener: its fields are rows. A hostname or a PEM block
    does not fit the 180px column, so it takes the wide one, 288px, as Sync's
    addresses do (at twice a select's width it was a third field width); the
    port is the shared number field and the certificate the shared select. */
@@ -34,12 +34,10 @@
   line-height: var(--oct-leading-meta);
 }
 
-/* Paired devices keeps its groups 12px apart, so its heading takes the same
-   12px to its sentence as every other section's, not that gap and its own. */
-.settings-view
-  .settings-card-section.settings-card-section--open.remote-devices-section
-  > :is(h2, .settings-section-note) {
-  padding-bottom: 0;
+/* Why a paired computer cannot be reached stands under its row, on the
+   row's inset. */
+.settings-view .paired-computer-diagnosis {
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
 /* How it works opens into the fold's own inset, with no second gap above. */

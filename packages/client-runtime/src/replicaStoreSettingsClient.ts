@@ -30,7 +30,7 @@ export class ReplicaStoreSettingsClientFailure extends Error {
 }
 
 /**
- * Client for Settings › Sync on this host.
+ * Client for Settings › Computers & devices › Sync on this host.
  *
  * Store setup is host authority, so the client refuses any base URL that is
  * not loopback: a remote client never gets one and Settings says the section

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type {
   FederatedHostLifecycleSnapshot,
   HostFederationLifecycle,
@@ -12,9 +19,9 @@ import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
- * Post-preview B6: Settings surface for per-host compatibility / auth /
- * expiry / reconnect / revocation. One host failing never blocks the list or
- * actions on healthy hosts.
+ * The computers a browser is connected to, which open Computers & devices
+ * there; the desktop app lists them with everything else it is paired with.
+ * One computer failing never blocks the list or actions on healthy ones.
  */
 
 export interface FederatedHostsLifecyclePanelProps {
@@ -31,6 +38,9 @@ const STATE_LABELS: Readonly<Record<FederatedHostLifecycleSnapshot["state"], str
   unauthorized: "Not allowed",
   unavailable: "Can't be reached",
 };
+
+export const hostStateLabel = (state: FederatedHostLifecycleSnapshot["state"]): string =>
+  STATE_LABELS[state];
 
 export function hostConnectionGuidance(
   snapshot: FederatedHostLifecycleSnapshot,
@@ -89,12 +99,9 @@ export function DisconnectComputer({ host }: { readonly host: FederatedHostLifec
   );
 }
 
-/** Where the computer is, after its name; the host id is the row's key, not a word to read. */
-function identityFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
+/** How the computer came to this device, where a hub introduced them. */
+export function hubFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
   const parts: string[] = [];
-  if (snapshot.origin !== undefined) {
-    parts.push(snapshot.origin);
-  }
   // The hub itself is one of the computers the hub introduced this device to,
   // and holds it to its own Act list rather than a member's Act item.
   if (snapshot.role === "hub") parts.push("hub");
@@ -104,7 +111,22 @@ function identityFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<
   return parts;
 }
 
-function useLifecycleSnapshots(
+const THIS_COMPUTER = "This computer";
+
+/**
+ * What the computer is to this browser and where it is, after its name; the
+ * host id is the row's key, not a word to read.
+ */
+function identityFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
+  const here = snapshot.hostId === LOCAL_HOST_ID;
+  return [
+    ...(here ? (snapshot.displayName === THIS_COMPUTER ? [] : [THIS_COMPUTER]) : ["Paired"]),
+    ...(snapshot.origin === undefined ? [] : [snapshot.origin]),
+    ...hubFacts(snapshot),
+  ];
+}
+
+export function useLifecycleSnapshots(
   lifecycle: HostFederationLifecycle,
 ): ReadonlyArray<FederatedHostLifecycleSnapshot> {
   return useSyncExternalStore(
@@ -114,7 +136,12 @@ function useLifecycleSnapshots(
   );
 }
 
-export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanelProps) {
+export function FederatedHostsLifecyclePanel(
+  props: FederatedHostsLifecyclePanelProps & {
+    /** What else the page's one list holds, after the computers. */
+    readonly children?: ReactNode;
+  },
+) {
   const snapshots = useLifecycleSnapshots(props.lifecycle);
   const [busyHostId, setBusyHostId] = useState<string>();
   const [message, setMessage] = useState<string>();
@@ -193,7 +220,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
       className="federated-hosts-lifecycle"
       description="Each computer keeps its own connection: a problem with one never blocks the others. Only a lost, revoked or expired key needs a new pairing."
       id="settings-federated-hosts"
-      title="Connected computers"
+      title="Your computers and devices"
     >
       <ul className="setgroup federated-hosts-lifecycle__list">
         {snapshots.map((snapshot) => {
@@ -303,6 +330,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
           );
         })}
       </ul>
+      {props.children}
       <OctantDialogPresence>
         {asking === undefined ? null : (
           <OctantConfirmDialog

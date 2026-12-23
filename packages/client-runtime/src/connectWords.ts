@@ -28,7 +28,7 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "code-refused": "That code did not work. Check it, or ask for a new one.",
   "provider-refused": "That account may not sign in here.",
   "provider-not-linked":
-    "That address already has an account here. Sign in with an email code, then link the account on a computer, in Settings › Octant Connect.",
+    "That address already has an account here. Sign in with an email code, then link the account on a computer, in Settings › Computers & devices.",
   "too-many": "Too many tries. Wait a while and try again.",
   "profile-changed": "The profile changed on another computer. Look at it again and choose.",
   "circle-changed": "Another of your computers changed this just now. Look again.",
@@ -54,11 +54,11 @@ const ADD_REFUSALS: Readonly<Partial<Record<ConnectAddRefusal, string>>> = {
   offline: "It is offline, or its Octant is closed.",
   "not-accepted": "It does not know yet that this device was accepted. Try again in a moment.",
   "removed-there":
-    "This device was removed there. Let it back in there, in Settings › Octant Connect.",
+    "This device was removed there. Let it back in there, in Settings › Computers & devices.",
   "clock-differs": "The time there differs from the time here. Set both automatically.",
   "not-reachable": "Remote access or reaching it through Connect is off there.",
   "own-certificate":
-    "It uses a certificate of its own, so pair with it once, in its Remote access.",
+    "It uses a certificate of its own, so pair with it once, in its Settings › Computers & devices.",
 };
 
 /** Why one of the person's computers did not add this device. */

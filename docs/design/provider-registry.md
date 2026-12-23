@@ -708,7 +708,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   through `/api/image/` when an enabled image profile exists (a dedicated
   image provider, a profile added from an outside image driver the host
   admits ([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)),
-  or a custom image source named in Settings › Voice & images, which every
+  or a custom image source named in Settings › Voice, images & video, which every
   renderer surface lists alongside them). The
   composer of an open Chat, Work, or Code thread also carries a **Create
   image…** icon beside attach and dictate. It opens the same generation sheet,
@@ -743,7 +743,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   with "Ask again", which drops it. A local window or a Full person-paired
   device sets or drops it and answers the card (maintainer decision,
   2026-11-12; built for local windows and Full person-paired browsers under
-  Default modes and Chat generation choices, journaled as that device, while
+  Default access and Chat generation choices, journaled as that device, while
   restricted, read-only, hub-introduced, and agent-grant sessions are refused).
   A Chat thread
   outside a Project has no Project to hold a choice and keeps it for that
@@ -827,7 +827,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   Project uses the same confined write: in Work it saves under the bound
   Project folder, and in Code it saves under the thread's checkout, including
   its own worktree. A Code thread in Plan cannot save an image.
-  With no image profile ready the icon opens Settings › Voice & images
+  With no image profile ready the icon opens Settings › Voice, images & video
   instead, and it is absent where the host serves no image generation. Work and
   Code keep their existing saves of a result: a Save click is the consent in
   Work, and Code confirms. The start-screen and draft composers have no

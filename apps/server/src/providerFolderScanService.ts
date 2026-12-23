@@ -549,7 +549,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           status: "refused",
           reason: "requires-git",
           message:
-            "This folder is not a Git repository. Use Choose a folder… to initialize Git, or allow non-Git folders in Settings › Code.",
+            "This folder is not a Git repository. Use Choose a folder… to initialize Git, or allow non-Git folders in Settings › Threads.",
         });
         continue;
       }

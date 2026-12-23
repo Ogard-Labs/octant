@@ -5,7 +5,8 @@ import {
   decodeTodoId,
   type TodoCommand,
 } from "@octant/contracts/todos";
-import { Folder, Hash, X } from "../ui/icons";
+import { ProjectMark } from "../projects/ProjectMark";
+import { Hash, X } from "../ui/icons";
 import { useId, useState, type RefObject } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -157,7 +158,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         <ul aria-label="Added with this to-do" className="todo-chips">
           {draft.projects.map((link) => (
             <li className="todo-chip" key={projectKey(link)}>
-              <Folder aria-hidden="true" size={16} />
+              <ProjectMark name={link.name} projectId={String(link.projectId)} />
               <span>{link.name}</span>
               <OctantButton
                 aria-label={`Remove ${link.name}`}

@@ -4,12 +4,21 @@ import {
   type EnvironmentSelection,
 } from "@octant/client-runtime/environment-selection";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import { HostTower } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
 
-const STATE_LABEL: Readonly<Record<PairedComputerThreadPayload["state"], string | undefined>> = {
-  working: "Working",
-  "needs-you": "Needs you",
+/** The other computer says that a thread needs the person, not what it asks for. */
+const STATE: Readonly<
+  Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
+> = {
+  working: THREAD_STATUS_PRESENTATION.working,
+  "needs-you": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
   idle: undefined,
 };
 
@@ -57,7 +66,7 @@ export function PairedComputersSidebarGroup(props: {
             </div>
             <ul aria-label={`Threads on ${computer}`} className="project-thread-list">
               {threads.map((item) => {
-                const state = STATE_LABEL[item.payload.state];
+                const state = STATE[item.payload.state];
                 return (
                   <li key={item.payload.threadId}>
                     <OctantButton
@@ -71,7 +80,9 @@ export function PairedComputersSidebarGroup(props: {
                     >
                       <span className="project-thread-row__title">{item.title}</span>
                       {state === undefined ? null : (
-                        <span className="project-thread-row__meta">{state}</span>
+                        <span className="project-thread-row__meta">
+                          <StatusMark state={state} /> {state.label}
+                        </span>
                       )}
                     </OctantButton>
                   </li>

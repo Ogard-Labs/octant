@@ -55,6 +55,8 @@ export interface OctantCommand {
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
+  /** The Project `detail` names, which stands behind that Project's mark. */
+  readonly projectId?: string;
   readonly keywords?: ReadonlyArray<string>;
   readonly action: OctantCommandAction;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type {
   BackgroundHostChange,
   BackgroundHostState,
@@ -9,7 +9,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
 /**
- * Settings → General: keep the host running in the background, and open the
+ * Settings › General › Starting and quitting: keep the host running in the background, and open the
  * app at login. Both are off until turned on. The rows exist only where the
  * desktop app offers them; a remote client and Octant Nightly have neither,
  * so a paired device can never change them. Each switch shows what the main
@@ -19,8 +19,9 @@ export function BackgroundHostSettings(props: {
   readonly bridge:
     | Pick<OctantHostBridge, "readBackgroundHost" | "changeBackgroundHost">
     | undefined;
-  readonly focused?: boolean;
   readonly focusedSetting?: string | undefined;
+  /** Draws the group around the rows, or around none where they do not exist. */
+  readonly frame?: (rows: ReactNode) => ReactNode;
 }) {
   const read = props.bridge?.readBackgroundHost;
   const change = props.bridge?.changeBackgroundHost;
@@ -41,7 +42,9 @@ export function BackgroundHostSettings(props: {
     };
   }, [read]);
 
-  if (state === undefined || state.status !== "available" || change === undefined) return null;
+  if (state === undefined || state.status !== "available" || change === undefined) {
+    return props.frame?.(null) ?? null;
+  }
 
   async function apply(request: BackgroundHostChange): Promise<void> {
     if (change === undefined) return;
@@ -57,12 +60,12 @@ export function BackgroundHostSettings(props: {
     }
   }
 
-  return (
+  const rows = (
     <>
       <SettingRow
         description="Starts Octant without a window when you sign in."
         more="Open a window from the Octant icon in the menu bar or system tray. Paired devices stay connected when you close the window. Choose Quit Octant to stop it."
-        focused={props.focused === true || props.focusedSetting === "background-host"}
+        focused={props.focusedSetting === "background-host"}
         label="Keep Octant running in the background"
         scope="app"
         settingId="background-host"
@@ -99,4 +102,5 @@ export function BackgroundHostSettings(props: {
       )}
     </>
   );
+  return props.frame === undefined ? rows : props.frame(rows);
 }

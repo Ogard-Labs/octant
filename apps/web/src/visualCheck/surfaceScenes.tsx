@@ -871,7 +871,6 @@ function HomePageScene() {
         <HomePage
           counts={{ needYou: 1, working: 2 }}
           customization={{ order: [], visibility: [] }}
-          onClose={noop}
           onCustomizationChange={noop}
           onNewThread={noop}
           pullRequestsPart
@@ -942,7 +941,6 @@ function HomeEmptyScene() {
         <HomePage
           counts={{ needYou: 0, working: 0 }}
           customization={{ order: [], visibility: [] }}
-          onClose={noop}
           onCustomizationChange={noop}
           onNewThread={noop}
           pullRequestsPart

@@ -1,5 +1,5 @@
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
-import type { AccessActivitySettings } from "../host/RemoteAccessSettingsSection";
+import type { AccessActivitySettings } from "../host/AccessActivitySection";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
 import type { ServerProjectRelayedPreviewOpener } from "../settings/ServerProjectPreviewTunnel";

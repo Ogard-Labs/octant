@@ -98,7 +98,9 @@ describe("FederatedHostsLifecyclePanel", () => {
     const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
     render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
 
-    expect(await screen.findByRole("heading", { name: "Connected computers" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Your computers and devices" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("This Mac")).toBeInTheDocument();
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.queryByText(/\blocal\b/)).toBeNull();
@@ -117,6 +119,22 @@ describe("FederatedHostsLifecyclePanel", () => {
     await waitFor(() => {
       expect(lifecycle.removeLocal).toHaveBeenCalledWith(LAPTOP.hostId);
     });
+  });
+
+  it("says what each computer is to this browser first, and never this computer's name twice", () => {
+    const lifecycle = createLifecycle([{ ...LOCAL, displayName: "This computer" }, LAPTOP]);
+    const { unmount } = render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
+    expect(screen.getByText("This computer").closest("li")).toHaveTextContent(
+      /^This computerConnected/,
+    );
+    expect(screen.getByText(LAPTOP.displayName).closest("li")).toHaveTextContent(
+      `${LAPTOP.displayName}Paired · ${String(LAPTOP.origin)}`,
+    );
+    unmount();
+    render(<FederatedHostsLifecyclePanel lifecycle={createLifecycle([LOCAL])} />);
+    expect(screen.getByText("This Mac").closest("li")).toHaveTextContent(
+      "This MacThis computer · Connected",
+    );
   });
 
   it("shows revoke only when the snapshot allows it", async () => {

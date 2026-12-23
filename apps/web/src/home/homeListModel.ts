@@ -31,6 +31,21 @@ export type HomeListFact =
       readonly prefix?: string;
     };
 
+/** The Project a row is drawn with. */
+export interface HomeRowProject {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A thread's Project as a row shows it: none for a thread outside every named Project. */
+export function homeRowProject(
+  projectId: string | undefined,
+  names: ReadonlyMap<string, string>,
+): HomeRowProject | undefined {
+  const name = projectId === undefined ? undefined : names.get(projectId);
+  return projectId === undefined || name === undefined ? undefined : { id: projectId, name };
+}
+
 export interface HomeListRow {
   /** Stable across reads, so a row keeps its slot when a read answers again. */
   readonly id: string;
@@ -44,6 +59,8 @@ export interface HomeListRow {
   /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
   readonly label: string;
   readonly title: string;
+  /** The Project a thread row belongs to, whose mark the row draws; its name is also the first fact. */
+  readonly project?: HomeRowProject | undefined;
   /** Facts for the one quiet line under the title, in order. */
   readonly meta: ReadonlyArray<HomeListFact>;
   /** One word in a chip at the title's edge: where the row stands, such as "Failing" or "Waiting". */

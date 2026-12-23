@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, startedCell, usageCell } from "./agentsTable";
 
 const now = "2026-08-01T12:00:00.000Z";
 
@@ -46,19 +46,5 @@ describe("agent table cells", () => {
     });
     expect(usageCell({ usageQuality: "unavailable" })).toEqual({ primary: "", secondary: "" });
     expect(usageCell({ usageQuality: "stale" })).toEqual({ primary: "", secondary: "" });
-  });
-
-  it("marks a running run as work under way, apart from a cancelled one, and never in the accent", () => {
-    // Running and cancelled were both grey, so the run that mattered did not stand out.
-    expect(agentStatusTone("running")).toBe("progress");
-    expect(agentStatusTone("cancelled")).toBe("neutral");
-  });
-
-  it("gives failed and interrupted runs one tone and a cancelled run a neutral one", () => {
-    expect(agentStatusTone("failed")).toBe("negative");
-    expect(agentStatusTone("interrupted")).toBe("negative");
-    expect(agentStatusTone("cancelled")).toBe("neutral");
-    expect(agentStatusTone("waiting")).toBe("neutral");
-    expect(agentStatusTone("completed")).toBe("positive");
   });
 });

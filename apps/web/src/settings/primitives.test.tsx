@@ -6,12 +6,15 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ScopeIndicator,
   scopeLabel,
+  SettingAnchor,
   SettingGroup,
   SettingRow,
   SettingsCompactRow,
   SettingsDisclosure,
   SettingsFactList,
   SettingsFold,
+  SettingsLinkedSetting,
+  SettingsLinkedWhole,
   SettingsOutlineRegistration,
   SettingsOutputWell,
   SettingsSkeletonRows,
@@ -42,6 +45,29 @@ describe("ScopeIndicator", () => {
     expect(screen.getByText("This computer")).toBeInTheDocument();
     // No host id, name, or address is rendered.
     expect(screen.queryByText(/host-|localhost|127\./i)).not.toBeInTheDocument();
+  });
+});
+
+describe("SettingAnchor", () => {
+  it("lands a link on a section's first control, or on the section when that control undoes something", () => {
+    const { unmount } = render(
+      <SettingsLinkedSetting.Provider value="data-map">
+        <SettingAnchor settingId="data-map">
+          <button type="button">Octant's own files</button>
+        </SettingAnchor>
+      </SettingsLinkedSetting.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Octant's own files" })).toHaveFocus();
+    unmount();
+
+    const { container } = render(
+      <SettingsLinkedSetting.Provider value="access-activity">
+        <SettingAnchor landsOn="section" settingId="access-activity">
+          <button type="button">Undo</button>
+        </SettingAnchor>
+      </SettingsLinkedSetting.Provider>,
+    );
+    expect(container.querySelector('[data-setting-id="access-activity"]')).toHaveFocus();
   });
 });
 
@@ -112,6 +138,31 @@ describe("SettingRow", () => {
     const row = screen.getByText("Sidebar width").closest("[data-setting-id]");
     expect(row).toHaveAttribute("data-focused", "true");
     expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveFocus();
+  });
+
+  it("stands in for a part of it that is not drawn, and leaves a drawn part the focus", () => {
+    const page = (partDrawn: boolean) => (
+      <SettingsLinkedSetting.Provider value="sync-bucket">
+        <SettingsLinkedWhole.Provider value="sync-store">
+          <SettingRow label="Store" scope="host" settingId="sync-store">
+            <button type="button">Choose a store</button>
+          </SettingRow>
+          {partDrawn ? (
+            <SettingRow label="Bucket" scope="host" settingId="sync-bucket">
+              <button type="button">Edit the bucket</button>
+            </SettingRow>
+          ) : null}
+        </SettingsLinkedWhole.Provider>
+      </SettingsLinkedSetting.Provider>
+    );
+    const { rerender, unmount } = render(page(false));
+    expect(screen.getByRole("button", { name: "Choose a store" })).toHaveFocus();
+    // The part arrives once the page has read what is chosen.
+    rerender(page(true));
+    expect(screen.getByRole("button", { name: "Edit the bucket" })).toHaveFocus();
+    unmount();
+    render(page(true));
+    expect(screen.getByRole("button", { name: "Edit the bucket" })).toHaveFocus();
   });
 
   it("does not steal focus when not focused", () => {

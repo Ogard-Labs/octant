@@ -1,19 +1,29 @@
 import "../styles/board.css";
 import "./active-work.css";
 import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/contracts/active-work";
-import type { ThreadBoardStatus } from "@octant/contracts/thread-board";
-import { THREAD_BOARD_PROJECT_STATUS_ORDER } from "@octant/domain/thread-board-policy";
-import { useContext, useState } from "react";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
-import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
 import {
-  threadBoardStatusLabel,
-  threadBoardStatusReasonLabel,
+  THREAD_BOARD_OPEN_GROUP_ORDER,
+  threadBoardGroup,
+  type ThreadBoardGroup,
+} from "@octant/domain/thread-board-policy";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { useContext, useMemo, useState } from "react";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { ProjectNamed } from "../projects/ProjectMark";
+import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
+import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
+import {
+  threadBoardGroupLabel,
+  threadBoardGroupNote,
+  threadBoardReasonBesideGroup,
 } from "../threadBoard/threadBoardGrouping";
+import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { activeWorkMarkDoneTarget } from "./openActiveWork";
 import { useActiveWork, type ActiveWorkHost, type ActiveWorkReading } from "./useActiveWork";
 
 /** Rows a section shows before Show all, so a long idle list stays below what needs the person. */
@@ -25,8 +35,6 @@ const KIND_LABEL: Readonly<Record<ActiveWorkKind, string | undefined>> = {
   subagent: "Agent",
   "routine-run": "Automation run",
 };
-
-const SECTIONS = THREAD_BOARD_PROJECT_STATUS_ORDER.filter((status) => status !== "done");
 
 interface ListedRow {
   readonly host: ActiveWorkHost;
@@ -40,16 +48,40 @@ export interface ActiveWorkViewProps {
   /** Whether this window can open a thread of that kind on that computer. */
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
   readonly onOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => void;
+  /** Sends Mark done for a finished thread of this computer; absent where the window cannot. */
+  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onStartThread?: () => void;
 }
 
 /**
  * The work that is not Done on every computer this window reaches, in the
- * Board's words. Each computer answers for itself; one that does not answer is
+ * Board's groups and words. Each computer answers for itself; one that does not answer is
  * named as that, with no rows.
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
-  const readings = useActiveWork(props.hosts);
+  // Marking a thread Done here asks its computer again, as its change signal does.
+  const [marked, setMarked] = useState(0);
+  const hosts = useMemo(
+    () =>
+      marked === 0
+        ? props.hosts
+        : props.hosts.map((host) =>
+            host.hostId === String(LOCAL_HOST_ID)
+              ? { ...host, revision: `${String(host.revision)}:${String(marked)}` }
+              : host,
+          ),
+    [marked, props.hosts],
+  );
+  const readings = useActiveWork(hosts);
+  const { onMarkDone } = props;
+  const markDone = (host: ActiveWorkHost, row: ActiveWorkRow) => {
+    const target = activeWorkMarkDoneTarget(host, row);
+    if (onMarkDone === undefined || target === undefined) return undefined;
+    const read = () => setMarked((count) => count + 1);
+    return async () => {
+      if (await onMarkDone(target, read)) read();
+    };
+  };
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
@@ -65,23 +97,24 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
   });
   return (
     <div className="active-work">
-      {SECTIONS.map((status) => (
+      {THREAD_BOARD_OPEN_GROUP_ORDER.map((group) => (
         <ActiveWorkSection
           canOpen={props.canOpen}
-          key={status}
+          group={group}
+          key={group}
+          markDone={markDone}
           now={now}
           onOpen={props.onOpen}
           rows={listed
-            .filter(({ row }) => row.board.status === status)
+            .filter(({ row }) => threadBoardGroup(row.board) === group)
             .toSorted((left, right) => right.at.localeCompare(left.at))}
-          status={status}
         />
       ))}
       {listed.length > 0 ? null : reading ? (
         <OctantEmpty layout="line" title="Reading active work…" />
       ) : (
         <OctantEmpty
-          detail="Threads that are running or waiting on you show here."
+          detail="Threads that are working, need you or have finished show here."
           icon={<Bot size={20} />}
           layout="line"
           title={
@@ -126,34 +159,53 @@ export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>)
 }
 
 function ActiveWorkSection(props: {
-  readonly status: ThreadBoardStatus;
+  readonly group: ThreadBoardGroup;
   readonly rows: ReadonlyArray<ListedRow>;
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
+  readonly markDone: (
+    host: ActiveWorkHost,
+    row: ActiveWorkRow,
+  ) => (() => Promise<unknown>) | undefined;
 }) {
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
-  const label = threadBoardStatusLabel(props.status);
+  const label = threadBoardGroupLabel(props.group);
   const shown = all ? props.rows : props.rows.slice(0, SECTION_ROWS);
   return (
     <section aria-label={`${label} (${String(props.rows.length)})`}>
-      <header className="active-work__head oct-meta">
-        <h2>{label}</h2>
-        <span aria-hidden="true">{props.rows.length}</span>
+      <header className="active-work__head">
+        <ThreadGroupHeading
+          count={props.rows.length}
+          group={props.group}
+          label={label}
+          note={threadBoardGroupNote(props.group)}
+          running={props.rows.some(({ row }) => row.board.reason === "executing")}
+        />
       </header>
       <ul className="active-work__rows">
-        {shown.map(({ host, row, at }) => (
-          <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-            <ActiveWorkRowItem
-              at={at}
-              host={host}
-              now={props.now}
-              row={row}
-              {...(props.canOpen(host, row) ? { onOpen: () => props.onOpen(host, row) } : {})}
-            />
-          </li>
-        ))}
+        {shown.map(({ host, row, at }) => {
+          const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
+          const onMarkDone = props.markDone(host, row);
+          const item = (
+            <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
+          );
+          return (
+            <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
+              {onMarkDone === undefined ? (
+                item
+              ) : (
+                <MarkDoneMenu onMarkDone={onMarkDone} onOpenThread={onOpen}>
+                  <div className="active-work__finished">
+                    {item}
+                    <MarkDoneButton onMarkDone={onMarkDone} title={row.title ?? "Thread"} />
+                  </div>
+                </MarkDoneMenu>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {shown.length === props.rows.length ? null : (
         <OctantButton onClick={() => setAll(true)} type="button" variant="ghost">
@@ -164,22 +216,29 @@ function ActiveWorkSection(props: {
   );
 }
 
-/** One row of active work, as the overview and Navigator's digest both show it. */
+/**
+ * One row of active work, as the overview and Navigator's digest both show it.
+ * Under a group's heading the heading carries the mark, and the row keeps its
+ * column so the titles stand under the group's name.
+ */
 export function ActiveWorkRowItem(props: {
   readonly host: ActiveWorkHost;
   readonly row: ActiveWorkRow;
   readonly now: number;
-  readonly onOpen?: () => void;
+  readonly onOpen?: (() => void) | undefined;
   /** When the row's work last moved; the host's time when absent. */
   readonly at?: string;
+  /** Draws the group's mark on the row, for a list with no group headings. */
+  readonly marked?: boolean;
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
-  const facts = [
+  const place = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
     host.name,
-    row.projectName,
+  ].filter((fact) => fact !== undefined);
+  const details = [
     row.repository,
     row.branch === undefined
       ? undefined
@@ -193,18 +252,32 @@ export function ActiveWorkRowItem(props: {
     ...row.issues.map((issue) => issueLabel(row, issue)),
     props.onOpen === undefined ? `Open it on ${host.name}` : undefined,
   ].filter((fact) => fact !== undefined);
+  const project = row.projectName === undefined ? [] : [row.projectName];
   const body = (
     <>
-      <ThreadBoardStatusMark
-        executing={row.board.reason === "executing"}
-        status={row.board.status}
-      />
+      {props.marked === true ? (
+        <StatusMark
+          state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
+          still={row.board.reason !== "executing"}
+        />
+      ) : (
+        <span aria-hidden="true" />
+      )}
       <span className="active-work__title">{row.title ?? "Agent"}</span>
       <span className="active-work__reason oct-meta">
-        {row.board.status === "waiting" ? threadBoardStatusReasonLabel(row.board.reason) : null}
+        {threadBoardReasonBesideGroup(row.board.reason)}
       </span>
       <span className="active-work__facts oct-meta">
-        <span className="active-work__facts-text">{facts.join(" · ")}</span>
+        <span className="active-work__facts-text">
+          {place.join(" · ")}
+          {row.projectName === undefined ? null : (
+            <>
+              {" · "}
+              <ProjectNamed name={row.projectName} projectId={row.projectId} />
+            </>
+          )}
+          {details.map((fact) => ` · ${fact}`).join("")}
+        </span>
         <time dateTime={at} title={absoluteTimeFormatter.format(new Date(at))}>
           {threadRowShortAge(at, props.now)}
         </time>
@@ -217,7 +290,7 @@ export function ActiveWorkRowItem(props: {
     <OctantButton
       className="active-work__row"
       onClick={props.onOpen}
-      title={facts.join(" · ")}
+      title={[...place, ...project, ...details].join(" · ")}
       type="button"
       variant="bare"
     >

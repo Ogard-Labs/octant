@@ -31,28 +31,51 @@ export interface ThreadBoardDerivation {
 }
 
 /**
- * Fixed column order for the Status grouping: configured/idle work first, then
- * active execution, then blocked/waiting work, then satisfied work. `Done` is a
- * first-class visible column and is never suppressed.
+ * What a person sees a thread as. The status is the wire value a host derives;
+ * its Waiting holds three different things (an ask, a finished turn nobody has
+ * confirmed, and a wait on something else), so every view reads the group.
  */
-export const THREAD_BOARD_STATUS_COLUMN_ORDER = [
-  "ready",
-  "in-progress",
-  "waiting",
-  "done",
-] as const satisfies ReadonlyArray<ThreadBoardStatus>;
+export type ThreadBoardGroup = "needs-you" | "working" | "finished" | "waiting" | "paused" | "done";
 
 /**
- * Card sort priority within a Project column. Actionable work is surfaced first
- * — Waiting, then In Progress, then Ready — while every Done card remains fully
- * visible below it rather than being hidden.
+ * The one order every view of threads by state uses, most pressing first: what
+ * the person has to answer, what runs, what is finished and waits to be looked
+ * at, what waits on something else, what stopped before it was finished, and
+ * what is done.
  */
-export const THREAD_BOARD_PROJECT_STATUS_ORDER = [
+export const THREAD_BOARD_GROUP_ORDER = [
+  "needs-you",
+  "working",
+  "finished",
   "waiting",
-  "in-progress",
-  "ready",
+  "paused",
   "done",
-] as const satisfies ReadonlyArray<ThreadBoardStatus>;
+] as const satisfies ReadonlyArray<ThreadBoardGroup>;
+
+/** The groups of work that is not Done, in the same order. */
+export const THREAD_BOARD_OPEN_GROUP_ORDER = [
+  "needs-you",
+  "working",
+  "finished",
+  "waiting",
+  "paused",
+] as const satisfies ReadonlyArray<ThreadBoardGroup>;
+
+/**
+ * The statuses a host holds a group's threads under. A query names statuses,
+ * so a view that asks for one group asks for these and keeps the group's own.
+ */
+export const THREAD_BOARD_GROUP_STATUSES: Readonly<
+  Record<ThreadBoardGroup, ReadonlyArray<ThreadBoardStatus>>
+> = {
+  "needs-you": ["waiting"],
+  working: ["in-progress"],
+  finished: ["waiting"],
+  waiting: ["waiting"],
+  // An interrupted turn is held under Waiting; it is as paused as an idle one.
+  paused: ["ready", "waiting"],
+  done: ["done"],
+};
 
 /**
  * Authoritative runtime signals used to derive a board status. All four wait
@@ -120,31 +143,50 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
   return { status: "ready", reason: "idle-unmet-delivery" };
 }
 
-export function threadBoardProjectStatusRank(status: ThreadBoardStatus): number {
-  return THREAD_BOARD_PROJECT_STATUS_ORDER.indexOf(status);
+/** The group a derivation belongs to, from the reason the host gave for it. */
+export function threadBoardGroup(derivation: ThreadBoardDerivation): ThreadBoardGroup {
+  switch (derivation.reason) {
+    case "delivery-satisfied":
+      return "done";
+    case "executing":
+      return "working";
+    case "awaiting-input":
+    case "decision-pending":
+      return "needs-you";
+    case "delivery-waiting":
+      return "finished";
+    case "recovering":
+      return "waiting";
+    case "interrupted":
+    case "idle-unmet-delivery":
+      return "paused";
+  }
 }
 
-export interface ThreadBoardProjectSortItem {
-  readonly status: ThreadBoardStatus;
+export function threadBoardGroupRank(derivation: ThreadBoardDerivation): number {
+  return THREAD_BOARD_GROUP_ORDER.indexOf(threadBoardGroup(derivation));
+}
+
+export interface ThreadBoardProjectSortItem extends ThreadBoardDerivation {
   readonly lastMeaningfulActivityAtMs: number | null;
 }
 
 /**
- * Compare two cards for the Project grouping: by the approved status priority
- * (Waiting → In Progress → Ready → Done), then by most recent meaningful
- * activity within the same status. Cards with no recorded activity sort last.
+ * Compare two cards for the Project grouping: by the group order (Needs you
+ * first, Done last), then by most recent meaningful activity within the same
+ * group. Cards with no recorded activity sort last.
  */
 export function compareThreadBoardProjectOrder(
   a: ThreadBoardProjectSortItem,
   b: ThreadBoardProjectSortItem,
 ): number {
-  const rank = threadBoardProjectStatusRank(a.status) - threadBoardProjectStatusRank(b.status);
+  const rank = threadBoardGroupRank(a) - threadBoardGroupRank(b);
   if (rank !== 0) return rank;
   return compareRecencyDescending(a.lastMeaningfulActivityAtMs, b.lastMeaningfulActivityAtMs);
 }
 
 /**
- * Compare two cards for a Status column: purely by most recent meaningful
+ * Compare two cards for a state column: purely by most recent meaningful
  * activity (descending). Cards with no recorded activity sort last.
  */
 export function compareThreadBoardActivityDescending(

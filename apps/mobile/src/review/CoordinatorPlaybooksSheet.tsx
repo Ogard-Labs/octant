@@ -18,9 +18,9 @@ import type { CoordinatorPlaybooksState, WaitingPlaybookAsk } from "./useCoordin
 
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
   pending: "Not started",
-  running: "Running",
-  "waiting-for-person": "Waiting for you",
-  done: "Done",
+  running: "Working",
+  "waiting-for-person": "Needs you",
+  done: "Finished",
   unanswered: "Unanswered",
   failed: "Failed",
 };

@@ -589,7 +589,7 @@ describe("ChatTranscript", () => {
         <ChatPendingQuestions onAnswerQuestion={vi.fn()} view={view} />
       </ReplyDetailContext.Provider>,
     );
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(await screen.findByLabelText("Provider question")).toHaveTextContent("Proceed?");
     expect(screen.queryByRole("button", { name: /Web search/ })).not.toBeInTheDocument();
   });
@@ -867,7 +867,7 @@ describe("ChatTranscript", () => {
       "Queued",
       // A streaming attempt counts its time from when it started.
       "Working",
-      "Needs you",
+      "Waiting",
       "Interrupted",
       "Failed",
       "You stopped this turn",
@@ -1406,7 +1406,7 @@ describe("ChatTranscript", () => {
       </>,
     );
 
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(screen.getByText("Question 1 of 2")).toBeVisible();
     const card = screen.getByLabelText("Provider question");
     expect(card).toHaveTextContent("Proceed?");
@@ -1651,7 +1651,7 @@ describe("ChatTranscript", () => {
     });
     render(<ChatTranscript readOnly view={view} />);
 
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(screen.getByText("Proceed?")).toBeVisible();
     expect(screen.queryByLabelText("Provider question")).not.toBeInTheDocument();
   });

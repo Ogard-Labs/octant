@@ -292,7 +292,7 @@ describe("RemoteComputerProviderScope", () => {
 });
 
 describe("SettingsView provider computer switching", () => {
-  it("switches Providers & Models to a paired computer, hides local-only sections, and keeps the selection across Octant Harness", async () => {
+  it("switches Providers & Models to a paired computer, hides local-only sections, and keeps the selection across Model jobs", async () => {
     const user = userEvent.setup();
     const sent: URL[] = [];
     const bridge = await readyPairedBridge(sent, {
@@ -364,16 +364,12 @@ describe("SettingsView provider computer switching", () => {
       expect(await screen.findByText("Devbox Claude")).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Stalled turns" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Provider channels" })).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/Stalled turns and provider channel settings are changed on/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Provider channel settings are changed on/)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Octant Harness" }));
-      expect(await screen.findByText("Octant Harness on devbox01.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Model jobs" }));
+      expect(await screen.findByText("Model jobs on devbox01.")).toBeInTheDocument();
       expect(
-        screen.getByText(
-          /Model roles, agent settings, Navigator models, and automatic model calls are changed on/,
-        ),
+        screen.getByText(/Model roles, Navigator models, and automatic model calls are changed on/),
       ).toBeInTheDocument();
       expect(sent.map((url) => url.pathname)).toContain("/api/providers/discovery/scan");
     } finally {

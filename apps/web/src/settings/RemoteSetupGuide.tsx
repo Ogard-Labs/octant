@@ -122,8 +122,8 @@ export function RemoteSetupGuide(props: {
               <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
-                    Register the server's SSH alias and login user under Permissions › Your servers.
-                    Registration does not test a connection.
+                    Register the server's SSH alias and login user under Your servers. Registration
+                    does not test a connection.
                   </li>
                   <li>
                     Verify its identity with your own first SSH connection. Octant refuses unknown
@@ -150,9 +150,9 @@ export function RemoteSetupGuide(props: {
                 {intent !== "server-folder" ? null : (
                   <p>
                     Saved actions, extra folders, Project-level guardrail/reviewer settings and some
-                    panes for older folder threads are unavailable for server Projects. Thread and
-                    account levels still apply. Other provider runtimes act on this computer and
-                    cannot run a server Project's thread.
+                    panes for folder threads are unavailable for server Projects. Thread and account
+                    levels still apply. Other provider runtimes act on this computer and cannot run
+                    a server Project's thread.
                   </p>
                 )}
                 <p>
@@ -174,7 +174,7 @@ export function RemoteSetupGuide(props: {
           )}
           {chosen === undefined ? null : intent === "control-host" && !props.canConfigureHost ? (
             <SettingRow
-              description="Open Settings › Remote access in the Octant desktop app on that computer."
+              description="Open Settings › Computers & devices in the Octant desktop app on that computer."
               more="Listener and pairing controls are unavailable in this client."
               label="Next step"
               scope="host"
@@ -212,7 +212,7 @@ export function RemoteSetupGuide(props: {
                 type="button"
                 variant="secondary"
               >
-                Open Octant Connect
+                Go to Octant Connect
               </OctantButton>
             </SettingRow>
           )}
@@ -281,7 +281,7 @@ export function RemoteSetupGuide(props: {
                 address from that device, then continue to server registration. For an Octant
                 computer,
                 {props.canConfigureHost
-                  ? " enable its HTTPS listener on the routed private address and pair through Remote access."
+                  ? " enable its HTTPS listener on the routed private address and pair under Pair a device."
                   : " enable its HTTPS listener on the routed private address in Settings on that computer, then pair this device."}{" "}
                 Browser pairing needs a certificate trusted for that address.
               </li>

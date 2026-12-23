@@ -1,9 +1,6 @@
 import { useOctantCommands } from "../palette/CommandRegistry";
-import type { ChangeNoticeLocalActions } from "../host/ChangeNotices";
-import { AgentAccessResult, decodeAgentAccessCommand, decodeHostAnswer } from "@octant/contracts";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
-import type { AccessActivitySettings } from "../host/RemoteAccessSettingsSection";
-import { AccessActivitySection } from "../host/RemoteAccessSettingsSection";
+import type { AccessActivitySettings } from "../host/AccessActivitySection";
 import { SandboxRestrictionsSettings } from "../settings/SandboxRestrictionsSettings";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
@@ -54,7 +51,6 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
-import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
 import { glassOffNote } from "./useShellPresentation";
@@ -66,7 +62,6 @@ import {
   stopProviderCliInstall,
 } from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
-import { OctantAlert } from "../ui/base/OctantAlert";
 
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -76,8 +71,6 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SliderField } from "../settings/SliderField";
 import { DefaultFolderSettings } from "../settings/DefaultFolderSettings";
-import { NextMessageSuggestionsSettings } from "../settings/NextMessageSuggestionsSettings";
-import { TurnSendSettings } from "../settings/TurnSendSettings";
 import { HideAccountIdentitiesSettings } from "../settings/HideAccountIdentitiesSettings";
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
 import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
@@ -101,12 +94,6 @@ import { BrowserExtensionsSection } from "../browser/BrowserExtensionsSection";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { RememberedBrowserProfileSite } from "@octant/contracts/shell";
 import { browserProfileKey } from "@octant/domain";
-import { ChatSettingsView } from "../chat/ChatSettingsView";
-import {
-  REPLY_DETAIL_DESCRIPTIONS,
-  REPLY_DETAIL_LABELS,
-  REPLY_DETAIL_LEVELS,
-} from "../transcript/replyDetail";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import { CodeSettingsView } from "../code/CodeSettingsView";
@@ -156,12 +143,8 @@ import {
   type PrivacyTarget,
 } from "../host/HostSettingsSection";
 import { RememberedToolApprovalsPanel } from "../extensions/RememberedToolApprovalsPanel";
-import { BrowserHubSection } from "../host/BrowserHubSection";
 import { BrowserUploadsAndDownloadsSettings } from "../browser/BrowserUploadsAndDownloadsSettings";
-import { RemoteAccessSettingsSection } from "../host/RemoteAccessSettingsSection";
-import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
-import { PublicLinkSettings } from "../settings/PublicLinkSettings";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import { SecretStoresSettingsSection } from "../settings/SecretStoresSettingsSection";
 import { AutomaticModelSettings } from "../settings/AutomaticModelSettings";
@@ -174,7 +157,6 @@ import { ArchivedWorktreesSettings } from "../settings/ArchivedWorktreesSettings
 import { CleanedUpWorktreesSettings } from "../settings/CleanedUpWorktreesSettings";
 import { HostWorktreesSettings } from "../settings/HostWorktreesSettings";
 import { XcodeBuildDataSettings } from "../settings/XcodeBuildDataSettings";
-import { SyncSettingsSection } from "../settings/SyncSettingsSection";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ReplicaMembershipClient } from "@octant/client-runtime/replica-membership-client";
 import type { ReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
@@ -183,13 +165,11 @@ import type { ProviderToolingClient } from "@octant/client-runtime/provider-tool
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import type { ServerProjectRelayedPreviewOpener } from "../settings/ServerProjectPreviewTunnel";
-import { ServerAccessSettings } from "../settings/ServerProjectsSettings";
-import { RemoteSetupGuide } from "../settings/RemoteSetupGuide";
+import { ServerPermissionsSettings } from "../settings/ShieldServersSettings";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import { AutomationNotificationSettings } from "../host/AutomationNotificationSettings";
 import { PhoneNotificationSettings } from "../host/PhoneNotificationSettings";
 import { DesktopNotificationSettings } from "../settings/DesktopNotificationSettings";
-import { FederatedHostsLifecyclePanel } from "../host/FederatedHostsLifecyclePanel";
 import { useHostFederationStack } from "../host/useHostFederationLifecycle";
 import {
   type SettingsNativeCapabilities,
@@ -205,7 +185,15 @@ import {
 } from "../settings/registry";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { currentSettingsLink } from "../settings/movedSettings";
-import { OctantLimitsSettings } from "../settings/OctantLimitsSettings";
+import {
+  AgentAutomationSettings,
+  AgentWaitSettings,
+  BrowserCaptureLimitSettings,
+  CoordinatorsPerProjectSetting,
+  OctantLimitsSettings,
+} from "../settings/OctantLimitsSettings";
+import { StalledTurnSettings } from "../settings/StalledTurnSettings";
+import { ThreadsSettings } from "../settings/ThreadsSettings";
 import { KeybindingSettings } from "../keybindings/KeybindingSettings";
 import { NavigatorAssistantSettingsView } from "../settings/NavigatorAssistantSettingsView";
 import { VoiceSettingsView } from "../settings/VoiceSettingsView";
@@ -223,6 +211,8 @@ import {
   ScopeIndicator,
   SettingRow,
   SettingsFold,
+  SettingsLinkedSetting,
+  SettingsLinkedWhole,
   SettingsOutlineRegistration,
   SettingsPageScope,
   SettingsSection,
@@ -231,12 +221,10 @@ import {
 } from "../settings/primitives";
 import {
   resolveSidebarRowLayouts,
-  setSidebarRowProviderVisibility,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
 } from "@octant/domain";
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
-import { WorkSettingsView } from "../work/WorkSettingsView";
 import type { WorkSettingsController } from "../work/useWorkSettings";
 import {
   AppBackgroundSettings,
@@ -249,7 +237,10 @@ import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
+import {
+  AgentRunSettingsPanel,
+  CoordinatorPlaybookSettings,
+} from "../agents/AgentRunSettingsPanel";
 import {
   NativeHarnessRoutingPanel,
   nativeHarnessSlotsUsing,
@@ -279,14 +270,9 @@ import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
-  pairedComputersOf,
   hubAdministrationOf,
-  ownerUnlockOf,
   remoteAccessAdministrationOf,
-  agentAccessAdministrationOf,
-  type AgentAccessAdministrationBridge,
   type OctantHostBridge,
-  type RemoteAccessAdministrationBridge,
 } from "./hostBridge";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
@@ -301,7 +287,7 @@ import {
 } from "../settings/ProviderComputerPicker";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { TerminalTextSettings } from "../code/TerminalTextSettings";
+import { TerminalSettings } from "../code/TerminalSettings";
 import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
@@ -322,7 +308,7 @@ export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
 
 // The public entrance's page and its screens load only when it is opened.
 const LazyPublicEntranceSettings = lazy(() => import("../host/PublicEntranceSettingsSection"));
-const LazyOctantConnectSettings = lazy(() => import("../connect/OctantConnectSettings"));
+const LazyComputersSettingsPage = lazy(() => import("./ComputersSettingsPage"));
 // Remote provider setup clients load only after the person picks a paired computer.
 const LazyRemoteComputerProviderScope = lazy(async () => ({
   default: (await import("../settings/RemoteComputerProviders")).RemoteComputerProviderScope,
@@ -372,7 +358,7 @@ export interface SettingsViewProps {
   readonly diagnosticsExportClient?: DiagnosticsExportClient;
   readonly hostControlClient?: HostControlClient;
   readonly hostUpdatePort?: HostUpdateClientOptions;
-  /** Settings › Data & privacy › Browser profiles; absent where the host keeps none. */
+  /** Settings › Browser › Browser profiles; absent where the host keeps none. */
   readonly browserAutomationClient?: Pick<
     BrowserAutomationClient,
     "manageExtensions" | "manageFlows" | "manageProfiles"
@@ -394,23 +380,23 @@ export interface SettingsViewProps {
   readonly personMemoryClient?: PersonMemoryClient;
   /** Your instructions for Octant, under Your identity. */
   readonly octantInstructionsClient?: OctantInstructionsClient;
-  /** Settings › Data & privacy › Public links; absent where the host has no such surface. */
+  /** Settings › Computers & devices › Public links; absent where the host has no such surface. */
   readonly canvasClient?: Pick<CanvasClient, "publicLinkSettings" | "setPublicLinkSettings">;
   /** Settings › Computer use › the monthly cap for desktops that bill; absent where the host has no route to it. */
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
-  /** Settings › Sync on this host; absent off it, where store setup is not offered. */
+  /** Settings › Computers & devices › Sync on this host; absent off it, where store setup is not offered. */
   readonly replicaStoreSettingsClient?: ReplicaStoreSettingsClient;
   /** Absent off the host: linking a secret store and pointing a key at it are host authority. */
   /** Settings › Permissions › Safe networks; absent where the host has no such route. */
   readonly safeNetworksClient?: SafeNetworksClient;
   readonly secretStoresClient?: SecretStoresClient;
-  /** Settings › Permissions › Your servers; absent off this computer. */
+  /** Settings › Computers & devices › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
   /** Settings › Skills & Extensions › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
   /** Code Projects on a registered server; absent off this computer. */
   readonly serverProjectsClient?: ServerProjectsClient;
-  /** Agent grants for Settings › Remote access › Agent access, from any window. */
+  /** Agent grants for Settings › Computers & devices › Agent access, from any window. */
   readonly agentGrantClient?: AgentGrantClient;
   /** The local server's address, which Agent access offers an app to sign in at. */
   readonly serverUrl?: string;
@@ -475,38 +461,36 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
 );
 
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
-  general: "Your profile, defaults, updates, and threads.",
+  general: "Your profile, updates, and how Octant starts and quits.",
   notifications: "What Octant tells you, on this computer and on your phone.",
-  "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
-  voice: "Speech, text-to-speech, and image providers.",
-  providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  harness: "Which model does each job, and how agents and playbooks run.",
-  skills: "Review skills, then trust and enable only what you want.",
-  background: "What Octant draws behind your work.",
+  appearance: "Theme, colors, transparency, and what is drawn behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
-  integrations: "The services Octant connects to on this computer.",
-  host: "Octant's background service, and how much of this computer it may use.",
-  "remote-access": "Pair devices and other computers.",
-  "octant-connect": "Sign in to a service you run, to find and reach your computers.",
-  experimental: "Try features that are still in development.",
-  permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
-  limits: "How far an agent runs on its own before Octant stops it or asks you.",
-  memory: "What Octant remembers about you, and how to keep things out.",
-  data: "What this computer stores and how to back it up.",
-  browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
-  diagnostics: "Reports to send with a problem, versions, and where each file lives.",
-  "secret-stores": "Use a password manager for API keys.",
-  sync: "Where artifact versions go when sync is on.",
-  appearance: "Theme, colors, and how the window looks.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
-  code: "How new threads start and where files open.",
-  worktrees: "Where worktrees are made, and when Octant cleans them up.",
-  compaction: "How a long thread's history is summarized to make room.",
+  providers: "Accounts, API providers and model endpoints, and the models each offers.",
+  harness: "Which model does each job.",
+  voice: "Speech, text-to-speech, image and video providers.",
   usage: "What your threads used, how turns went, and model benchmarks.",
+  code: "How a new thread starts, what sending does, and when a thread settles.",
+  "chat-work": "Guidance for agents across threads.",
+  coordinators: "How threads split work between agents, and when one has gone quiet.",
+  compaction: "How a long thread's history is summarized to make room.",
+  worktrees: "Where worktrees are made, and when Octant cleans them up.",
+  editor: "Where files open, how changes are drawn, and what terminals keep.",
+  skills: "Review skills, then trust and enable only what you want.",
+  integrations: "The services Octant connects to on this computer.",
+  browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
+  permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
+  limits: "How far an agent runs on its own before Octant stops it or asks you.",
+  "secret-stores": "Use a password manager for API keys.",
+  memory: "What Octant remembers about you, and how to keep things out.",
+  "remote-access": "Your computers, phones and servers, and how they reach this computer.",
+  host: "Octant's background service, and how much of this computer it may use.",
+  data: "What this computer stores and how to back it up.",
+  diagnostics: "Reports to send with a problem, versions, and where each file lives.",
+  experimental: "Try features that are still in development.",
 };
 
-const SIDEBAR_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "sidebar")!;
 const HOST_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "host")!;
 
 export function SettingsView(props: SettingsViewProps) {
@@ -712,6 +696,11 @@ export function SettingsView(props: SettingsViewProps) {
     const first = searchSettings(availableSections, capabilities, props.search)[0];
     if (first !== undefined) handleSearchSelect(searchResultLink(first));
   };
+  const linkedPage = findSection(octantSettingsRegistry, route.activeSection);
+  const linkedWhole =
+    linkedPage === undefined || route.focusedSetting === undefined
+      ? undefined
+      : findSetting(linkedPage, route.focusedSetting)?.partOf;
   // A page says once which scope it applies to; its rows then only name a
   // scope that differs (see SettingsPageScope).
   const activeSectionScope =
@@ -723,7 +712,7 @@ export function SettingsView(props: SettingsViewProps) {
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
         ? `Providers and model endpoints on ${selectedRemoteProviderHost.displayName}.`
-        : `Octant Harness on ${selectedRemoteProviderHost.displayName}.`
+        : `Model jobs on ${selectedRemoteProviderHost.displayName}.`
       : route.activeSection === "computer-use"
         ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
         : SECTION_DESCRIPTIONS[route.activeSection];
@@ -897,7 +886,7 @@ export function SettingsView(props: SettingsViewProps) {
                   </h1>
                   {/* The page scope stands in for every matching row's own mark,
                       so it shows whether or not the page has a description:
-                      Remote access has none, and its host-scoped rows had no
+                      a page without one left its host-scoped rows with no
                       scope at all. The description keeps to one line and the
                       scope sits outside its ellipsis, so a long one never hides
                       the scope. */}
@@ -940,25 +929,29 @@ export function SettingsView(props: SettingsViewProps) {
             ) : (
               <SettingsOutlineRegistration.Provider value={registerSection}>
                 <SettingsPageScope.Provider value={activeSectionScope}>
-                  <SecretStoresClientContext.Provider value={props.secretStoresClient}>
-                    <ActiveSectionContent
-                      activeSection={route.activeSection}
-                      capabilities={capabilities}
-                      focusedSetting={route.focusedSetting}
-                      localProviderComputerLabel={localProviderComputerLabel}
-                      onApplyDeepLink={route.applyDeepLink}
-                      onHarnessEndpointChange={setHarnessEndpoint}
-                      onCatalogEntryChange={setCatalogEntry}
-                      onSelectProviderHost={selectProviderHost}
-                      harnessEndpointOpen={subPage !== undefined}
-                      catalogEntryOpen={catalogEntry !== undefined}
-                      integrationEntryPoints={integrationEntryPoints}
-                      props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
-                      remoteProviderComputers={remoteProviderComputers}
-                      selectedProviderHostId={effectiveProviderHostId}
-                      selectedRemoteProviderHost={selectedRemoteProviderHost}
-                    />
-                  </SecretStoresClientContext.Provider>
+                  <SettingsLinkedSetting.Provider value={route.focusedSetting}>
+                    <SettingsLinkedWhole.Provider value={linkedWhole}>
+                      <SecretStoresClientContext.Provider value={props.secretStoresClient}>
+                        <ActiveSectionContent
+                          activeSection={route.activeSection}
+                          capabilities={capabilities}
+                          focusedSetting={route.focusedSetting}
+                          localProviderComputerLabel={localProviderComputerLabel}
+                          onApplyDeepLink={route.applyDeepLink}
+                          onHarnessEndpointChange={setHarnessEndpoint}
+                          onCatalogEntryChange={setCatalogEntry}
+                          onSelectProviderHost={selectProviderHost}
+                          harnessEndpointOpen={subPage !== undefined}
+                          catalogEntryOpen={catalogEntry !== undefined}
+                          integrationEntryPoints={integrationEntryPoints}
+                          props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
+                          remoteProviderComputers={remoteProviderComputers}
+                          selectedProviderHostId={effectiveProviderHostId}
+                          selectedRemoteProviderHost={selectedRemoteProviderHost}
+                        />
+                      </SecretStoresClientContext.Provider>
+                    </SettingsLinkedWhole.Provider>
+                  </SettingsLinkedSetting.Provider>
                 </SettingsPageScope.Provider>
               </SettingsOutlineRegistration.Provider>
             )}
@@ -1155,7 +1148,7 @@ function ActiveSectionContent({
             {...(props.hostControlClient === undefined ? {} : { client: props.hostControlClient })}
             {...(focusedSetting === undefined ? {} : { focusedSetting })}
             onOpenResearchRoute={() =>
-              onApplyDeepLink({ section: "chat-work", setting: settingId("chat-research-backend") })
+              onApplyDeepLink({ section: "code", setting: settingId("chat-research-backend") })
             }
           />
           {integrationEntryPoints.map((entryPoint) => (
@@ -1174,15 +1167,16 @@ function ActiveSectionContent({
       );
     case "appearance":
     case "background":
-    case "text":
       return (
         <AppearanceSection
           capabilities={capabilities}
           focusedSetting={focusedSetting}
-          onOpenText={() => onApplyDeepLink({ section: "text" })}
-          page={activeSection}
           props={props}
         />
+      );
+    case "text":
+      return (
+        <TextSection capabilities={capabilities} focusedSetting={focusedSetting} props={props} />
       );
     case "sidebar":
       return (
@@ -1191,14 +1185,13 @@ function ActiveSectionContent({
     case "keybindings":
       return <KeybindingsSection focusedSetting={focusedSetting} />;
     case "chat-work":
-    case "chat":
-    case "work":
-      // Stream replies is this app's own preference, so it stays on the page
-      // while the host's Chat defaults are still loading or unreachable. It
-      // covers every mode's transcript, so it follows both sets of defaults.
       return (
-        <div className="settings-section-stack" id="settings-chat-work">
-          <SettingsSection description="Guidance for agents across threads." title="Instructions">
+        <section
+          aria-label="Instructions"
+          className="settings-section-stack"
+          id="settings-instructions"
+        >
+          <SettingsSection title="For every thread">
             <div className="setgroup">
               <OctantInstructionsSettings
                 client={props.octantInstructionsClient}
@@ -1206,98 +1199,80 @@ function ActiveSectionContent({
               />
             </div>
           </SettingsSection>
-          {props.chatController?.bootstrap === undefined ? null : (
-            <ChatSettingsView
-              {...(props.chatController.settingsMessage === undefined
-                ? {}
-                : { message: props.chatController.settingsMessage })}
-              focusedSetting={focusedSetting}
-              onOpenProviders={openProviders}
-              onUpdate={props.chatController.updateSettings}
-              {...(props.providerController?.snapshot === undefined
-                ? {}
-                : { providerSnapshot: props.providerController.snapshot })}
-              settings={props.chatController.bootstrap.settings}
-            />
-          )}
-          {props.workSettings === undefined ? (
-            <p className="settings-view__empty" role="status">
-              Settings for older folder threads are unavailable on this computer.
-            </p>
-          ) : (
-            <WorkSettingsView
-              controller={props.workSettings}
-              focusedSetting={focusedSetting}
-              onOpenProviders={openProviders}
-              providerSnapshot={props.providerController?.snapshot}
-            />
-          )}
-          <SettingsSection title="Replies">
-            <div className="setgroup">
-              <SettingRow
-                label="Stream replies"
-                description="Show answers as they arrive."
-                more="Off waits for the full answer; reasoning stays expandable."
-                scope="app"
-                settingId="stream-replies"
-                focused={focusedSetting === settingId("stream-replies")}
-              >
-                <OctantSwitch
-                  label="Stream replies"
-                  checked={props.settings.streamReplies !== false}
-                  onCheckedChange={(checked) => props.onSettingsChange({ streamReplies: checked })}
-                />
-              </SettingRow>
-            </div>
-          </SettingsSection>
-        </div>
+        </section>
       );
     case "code":
+    case "chat":
+    case "work":
       return (
-        <div className="settings-code-stack" id="settings-code">
-          {props.codeController?.bootstrap === undefined ? null : (
+        <ThreadsSettings
+          chatController={props.chatController}
+          codeController={props.codeController}
+          focusedSetting={focusedSetting}
+          onOpenProviders={openProviders}
+          onSettingsChange={props.onSettingsChange}
+          providerController={props.providerController}
+          settings={props.settings}
+          workSettings={props.workSettings}
+        />
+      );
+    case "coordinators": {
+      const limits = {
+        focusedSetting,
+        onSettingsChange: props.onSettingsChange,
+        settings: props.settings,
+      };
+      return (
+        <div className="settings-section-stack" id="settings-coordinators">
+          {props.agentRunSettingsClient === undefined ? null : (
+            <AgentRunSettingsPanel
+              client={props.agentRunSettingsClient}
+              focused={focusedSetting === settingId("subagent-creation-posture")}
+            />
+          )}
+          <AgentWaitSettings {...limits} />
+          {props.codeController?.bootstrap === undefined ? (
+            <SettingsSection title="Coordinators">
+              <div className="setgroup">
+                <CoordinatorsPerProjectSetting {...limits} />
+              </div>
+            </SettingsSection>
+          ) : (
             <CodeSettingsView
-              providerSnapshot={props.providerController?.snapshot}
               focusedSetting={focusedSetting}
-              onOpenProviders={openProviders}
               onUpdate={props.codeController.updateSettings}
+              part="coordinators"
+              settings={props.codeController.bootstrap.settings}
+            >
+              <CoordinatorsPerProjectSetting {...limits} />
+            </CodeSettingsView>
+          )}
+          {props.agentRunSettingsClient === undefined ? null : (
+            <CoordinatorPlaybookSettings client={props.agentRunSettingsClient} />
+          )}
+          <StalledTurnSettings {...limits} />
+          <AgentAutomationSettings {...limits} />
+        </div>
+      );
+    }
+    case "editor":
+      return (
+        <div className="settings-section-stack" id="settings-editor">
+          {props.codeController?.bootstrap === undefined ? (
+            <TerminalSettings focusedSetting={focusedSetting} />
+          ) : (
+            <CodeSettingsView
+              focusedSetting={focusedSetting}
+              onUpdate={props.codeController.updateSettings}
+              part="editor"
               settings={props.codeController.bootstrap.settings}
             />
           )}
-          <XcodeBuildDataSettings
-            client={props.diskCleanupClient}
-            focusedSetting={focusedSetting}
-          />
           <OpenInApplicationSettings
             applications={props.settings.openInApplications}
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             onChange={(openInApplications) => props.onSettingsChange({ openInApplications })}
           />
-          <SettingsSection title="Sidebar">
-            <div className="setgroup">
-              <SettingRow
-                description="How the sidebar shows saved Project views."
-                focused={focusedSetting === settingId("project-view-switcher")}
-                label="Project view switcher"
-                scope="app"
-                settingId="project-view-switcher"
-              >
-                <OctantToggleGroup<ShellSettings["projectViewSwitcherPresentation"]>
-                  aria-label="Project view switcher"
-                  onValueChange={(value) => {
-                    const selected = value[0];
-                    if (selected !== undefined) {
-                      props.onSettingsChange({ projectViewSwitcherPresentation: selected });
-                    }
-                  }}
-                  value={[props.settings.projectViewSwitcherPresentation]}
-                >
-                  <OctantToggleGroupItem value="dropdown">Dropdown</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="inline">Buttons</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-            </div>
-          </SettingsSection>
         </div>
       );
     case "worktrees":
@@ -1310,7 +1285,7 @@ function ActiveSectionContent({
       );
     case "voice":
       // Voice, image and video generation all pick a provider to send media
-      // through, so they share one page under AI.
+      // through, so they share one page under Models.
       return (
         <div className="settings-section-stack" id="settings-voice">
           <VoiceSettingsView
@@ -1349,7 +1324,7 @@ function ActiveSectionContent({
     case "computer-use":
     case "device-tools":
       return (
-        <>
+        <div className="settings-section-stack">
           <ComputerUseSettingsView
             focusedSetting={focusedSetting}
             settings={props.settings.computerUse}
@@ -1372,11 +1347,19 @@ function ActiveSectionContent({
               />
             </>
           )}
+          {props.codeController?.bootstrap === undefined ? null : (
+            <CodeSettingsView
+              focusedSetting={focusedSetting}
+              onUpdate={props.codeController.updateSettings}
+              part="devices"
+              settings={props.codeController.bootstrap.settings}
+            />
+          )}
           <ManagedToolsSettingsView
             {...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge })}
             focusedSetting={focusedSetting}
           />
-        </>
+        </div>
       );
     case "providers": {
       // The catalog of every provider Octant can set up sits under the ones
@@ -1474,7 +1457,7 @@ function ActiveSectionContent({
                       providerController={remote.providerController}
                     />
                     <p className="oct-meta" hidden={harnessEndpointOpen}>
-                      Stalled turns and provider channel settings are changed on{" "}
+                      Provider channel settings are changed on{" "}
                       {selectedRemoteProviderHost.displayName}. Each computer keeps its own sign-ins
                       and API keys.
                     </p>
@@ -1546,88 +1529,12 @@ function ActiveSectionContent({
                   />
                 )}
               </div>
-              <div hidden={harnessEndpointOpen} id="settings-stalled-turns">
-                <SettingsSection title="Stalled turns">
-                  <div className="setgroup">
-                    <SettingRow
-                      description="Notices a turn when its provider sends nothing for this long, and ends it under Strict."
-                      more="A tool call the provider reports as running is not silence, up to the tool-call pause limit. Changes to this limit and the two below apply from the next turn."
-                      focused={focusedSetting === settingId("stalled-turn-limit")}
-                      label="Stalled-turn limit"
-                      scope="host"
-                      settingId="stalled-turn-limit"
-                    >
-                      <StalledTurnLimitSelect
-                        minutes={props.settings.stalledTurnLimitMinutes}
-                        onChange={(minutes) =>
-                          props.onSettingsChange({ stalledTurnLimitMinutes: minutes })
-                        }
-                      />
-                    </SettingRow>
-                    {/* The other three limits are rarely changed; in a closed fold
-                        row they no longer stand between the providers and
-                        their channels. */}
-                    <SettingsFold title="More limits">
-                      <SettingRow
-                        description="How long a turn can stall at Full access."
-                        atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
-                        defaultValue="Off"
-                        more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
-                        focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
-                        label="Stalled-turn limit at Full access"
-                        scope="host"
-                        settingId="full-access-stalled-turn-limit"
-                      >
-                        <StalledTurnLimitSelect
-                          id="full-access-stalled-turn-limit"
-                          label="Stalled-turn limit at Full access"
-                          minutes={props.settings.fullAccessStalledTurnLimitMinutes}
-                          onChange={(minutes) =>
-                            props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
-                          }
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
-                        focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
-                        label="Tool-call pause limit"
-                        scope="host"
-                        settingId="provider-tool-call-pause-limit"
-                      >
-                        <ProviderToolCallPauseLimitSelect
-                          minutes={props.settings.providerToolCallPauseLimitMinutes}
-                          onChange={(minutes) =>
-                            props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
-                          }
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        description="Stops a provider session that only runs background work once its thread has had no turn for this long."
-                        more="Background work is something like a dev server. Its tasks stop with it."
-                        focused={focusedSetting === settingId("background-session-idle-limit")}
-                        label="Background work limit"
-                        scope="host"
-                        settingId="background-session-idle-limit"
-                      >
-                        <ProviderToolCallPauseLimitSelect
-                          id="background-session-idle-limit"
-                          label="Background work limit"
-                          minutes={props.settings.backgroundSessionIdleLimitMinutes}
-                          onChange={(minutes) =>
-                            props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
-                          }
-                        />
-                      </SettingRow>
-                    </SettingsFold>
-                  </div>
-                </SettingsSection>
-              </div>
               <div hidden={harnessEndpointOpen} id="settings-claude-code">
                 <SettingsSection title="Claude Code">
                   <div className="setgroup">
                     <SettingRow
                       description="Lets Claude Code use your signed-in browser through its installed extension."
-                      more="Applies to subscription accounts on this computer for general and older folder threads with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
+                      more="Applies to subscription accounts on this computer for general and folder threads with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
                       focused={focusedSetting === settingId("claude-in-chrome")}
                       label="Claude in Chrome"
                       scope="host"
@@ -1726,10 +1633,9 @@ function ActiveSectionContent({
         />
       );
     case "harness":
-      // What the Octant Harness decides lives on this one page: which model
-      // does which job, and whether its model may start helper agents (the
-      // one place the creation posture's Ask and Automatic differ). The model
-      // endpoints it calls are providers, so they are on Providers & Models.
+      // Which model does which job. The model endpoints those jobs call are
+      // providers, so they are on Providers & Models; how agents run is on
+      // Agents & coordinators.
       return (
         <div className="settings-section-stack" id="settings-harness">
           {remoteProviderComputers.length === 0 ? null : (
@@ -1742,7 +1648,7 @@ function ActiveSectionContent({
                 selectedHostId={selectedProviderHostId}
                 selectedRemote={selectedRemoteProviderHost}
                 settingId="harness-computer"
-                subject="model endpoints"
+                subject="model jobs"
               />
             </div>
           )}
@@ -1758,9 +1664,9 @@ function ActiveSectionContent({
               >
                 {() => (
                   <p className="oct-meta" hidden={harnessEndpointOpen}>
-                    Model roles, agent settings, Navigator models, and automatic model calls are
-                    changed on {selectedRemoteProviderHost.displayName}. Its model endpoints are
-                    under Providers &amp; Models.
+                    Model roles, Navigator models, and automatic model calls are changed on{" "}
+                    {selectedRemoteProviderHost.displayName}. Its model endpoints are under
+                    Providers &amp; Models.
                   </p>
                 )}
               </LazyRemoteComputerProviderScope>
@@ -1780,14 +1686,6 @@ function ActiveSectionContent({
                     {...(props.providerController === undefined
                       ? {}
                       : { onVerifyTools: props.providerController.verifyModelTools })}
-                  />
-                </div>
-              )}
-              {props.agentRunSettingsClient === undefined ? null : (
-                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                  <AgentRunSettingsPanel
-                    client={props.agentRunSettingsClient}
-                    focused={focusedSetting === settingId("subagent-creation-posture")}
                   />
                 </div>
               )}
@@ -1910,131 +1808,20 @@ function ActiveSectionContent({
         </div>
       );
     }
-    case "remote-access": {
-      if (props.hostBridge?.managedInOctant === true)
-        return (
-          <section aria-label="Remote access" id="settings-remote-access">
-            <p className="settings-managed-in-octant">
-              Managed in Octant. Remote access, paired computers and hubs are set up in the Octant
-              app.
-            </p>
-          </section>
-        );
-      const administration = remoteAccessAdministrationOf(props.hostBridge);
-      const agentAccessAdministration = agentAccessAdministrationOf(props.hostBridge);
-      const agentAccess = (
-        <AgentAccessSettingsSection
-          {...(agentAccessAdministration === undefined
-            ? {}
-            : { administration: agentAccessAdministration })}
-          {...(props.agentGrantClient === undefined ? {} : { client: props.agentGrantClient })}
-          endpoints={{
-            ...(props.serverUrl === undefined ? {} : { loopbackUrl: props.serverUrl }),
-            ...(administration === undefined
-              ? {}
-              : { readListener: administration.getPrivateListenerStatus }),
-          }}
-          projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-        />
-      );
-      const setupGuide = (
-        <RemoteSetupGuide
-          externalUrlHost={props.hostBridge}
-          focusedSetting={focusedSetting}
-          canConfigureHost={administration !== undefined}
-          checks={props.serverProjectsClient}
-          servers={props.shieldServersClient}
-          readHostStatus={administration?.getPrivateListenerStatus}
-          onOpenConnect={
-            administration === undefined
-              ? undefined
-              : () => onApplyDeepLink({ section: "octant-connect" })
-          }
-          onContinue={(intent) =>
-            onApplyDeepLink(
-              intent === "control-host"
-                ? { section: "remote-access", setting: settingId("remote-listener") }
-                : {
-                    section: "permissions",
-                    setting: settingId(
-                      intent === "server-folder" ? "server-projects" : "shield-servers-add",
-                    ),
-                  },
-            )
-          }
-        />
-      );
-      return administration !== undefined ? (
-        <div className="settings-section-stack">
-          {setupGuide}
-          <RemoteAccessSettingsSection
-            bridge={administration}
-            focusedSetting={focusedSetting}
-            hub={hubAdministrationOf(props.hostBridge)}
-            onPairedDeviceLifetimeChange={(lifetime) =>
-              props.onSettingsChange({ pairedDeviceLifetime: lifetime })
-            }
-            ownerUnlock={ownerUnlockOf(props.hostBridge)}
-            pairedComputers={pairedComputersOf(props.hostBridge)}
-            projectNames={props.actProjectNames ?? NO_PROJECT_NAMES}
-            pairedDeviceLifetime={props.settings.pairedDeviceLifetime}
-            newDeviceAlerts={props.newDeviceAlertsClient}
-            accessActivity={
-              props.accessActivity === undefined
-                ? undefined
-                : {
-                    ...props.accessActivity,
-                    ...changeNoticeLocalActionsOf(
-                      props.hostBridge,
-                      administration,
-                      agentAccessAdministration,
-                    ),
-                  }
-            }
-          />
-          {agentAccess}
-        </div>
-      ) : (
-        <div className="settings-section-stack">
-          {setupGuide}
-          <section aria-label="Remote access" id="settings-remote-access">
-            <p>
-              Turn on the remote listener and pair devices on the computer running Octant, in the
-              Octant desktop app or with the <code>octant pair</code> and <code>octant auth</code>{" "}
-              commands.
-            </p>
-            <BrowserHubSection hubAdministration={hubAdministrationOf(props.hostBridge)} />
-            <AccessActivitySection accessActivity={props.accessActivity} />
-          </section>
-          {agentAccess}
-        </div>
-      );
-    }
-    case "octant-connect": {
-      if (props.hostBridge?.managedInOctant === true)
-        return (
-          <p className="settings-managed-in-octant">
-            Managed in Octant. Sign in to Octant Connect in the Octant app.
-          </p>
-        );
-      // A paired browser reads the page's one line: only a window on this
-      // computer, holding the host's bridge, may sign it in.
-      const local = remoteAccessAdministrationOf(props.hostBridge) !== undefined;
-      const hub = local ? hubAdministrationOf(props.hostBridge) : undefined;
+    case "remote-access":
+    case "octant-connect":
+    case "sync":
       return (
-        <Suspense fallback={<SettingsState kind="loading">Loading Octant Connect…</SettingsState>}>
-          <LazyOctantConnectSettings
-            addComputerThroughConnect={props.hostBridge?.addComputerThroughConnect}
-            externalUrlHost={props.hostBridge}
+        <Suspense
+          fallback={<SettingsState kind="loading">Loading Computers & devices…</SettingsState>}
+        >
+          <LazyComputersSettingsPage
             focusedSetting={focusedSetting}
-            hub={hub}
-            onSettingsChange={props.onSettingsChange}
-            publicLinks={props.canvasClient}
-            settings={props.settings}
+            onApplyDeepLink={onApplyDeepLink}
+            view={props}
           />
         </Suspense>
       );
-    }
     case "host": {
       const resources =
         props.agentRunSettingsClient === undefined ? undefined : (
@@ -2058,9 +1845,6 @@ function ActiveSectionContent({
         <HostSettingsSection
           view="computer"
           client={props.hostControlClient}
-          {...(props.hostFederationLifecycle === undefined
-            ? {}
-            : { hostFederationLifecycle: props.hostFederationLifecycle })}
           maintenance={maintenance}
           {...(resources === undefined ? {} : { resources })}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
@@ -2069,9 +1853,6 @@ function ActiveSectionContent({
         <section aria-label="This computer" className="settings-section-stack" id="settings-host">
           {resources}
           <p>Background service controls are available on the computer running Octant only.</p>
-          {props.hostFederationLifecycle === undefined ? null : (
-            <FederatedHostsLifecyclePanel lifecycle={props.hostFederationLifecycle} />
-          )}
           {maintenance}
         </section>
       );
@@ -2117,16 +1898,6 @@ function ActiveSectionContent({
           focusedSetting={focusedSetting}
         />
       );
-    case "sync":
-      return (
-        <SyncSettingsSection
-          client={props.replicaStoreSettingsClient}
-          focusedSetting={focusedSetting}
-          folderBrowse={props.folderBrowseClient}
-          membership={props.replicaMembershipClient}
-          status={props.replicaSyncStatusClient}
-        />
-      );
     case "permissions":
     case "access":
       return (
@@ -2147,67 +1918,16 @@ function ActiveSectionContent({
             projectNames={props.projectNames ?? NO_PROJECT_NAMES}
             {...(focusedSetting === undefined ? {} : { focusedSetting })}
           />
-          <ServerAccessSettings
-            cloudMachineProvisioningEnabled={props.settings.cloudMachineProvisioningEnabled}
-            codeProjectId={props.codeProjectId}
-            workProjectId={props.workProjectId}
-            {...(props.workSettings?.settings?.defaultStrict === undefined
-              ? {}
-              : { workStrict: props.workSettings.settings.defaultStrict })}
-            {...(props.onOpenServerProject === undefined
-              ? {}
-              : { onOpenServerProject: props.onOpenServerProject })}
-            {...(props.onOpenRelayedServerProjectPreview === undefined
-              ? {}
-              : { onOpenRelayedPreview: props.onOpenRelayedServerProjectPreview })}
-            {...(props.projectTerminalClient === undefined
-              ? {}
-              : { terminalClient: props.projectTerminalClient })}
-            {...(props.projectActionStoragePrefix === undefined
-              ? {}
-              : { actionStoragePrefix: props.projectActionStoragePrefix })}
+          <ServerPermissionsSettings
+            client={props.shieldServersClient}
             focusedSetting={focusedSetting}
-            onOpenPrivateNetworkGuide={() =>
+            onOpenServers={() =>
               onApplyDeepLink({
                 section: "remote-access",
-                setting: settingId("remote-setup-checks"),
+                setting: settingId("shield-servers-list"),
               })
             }
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-            projects={props.serverProjectsClient}
-            servers={props.shieldServersClient}
           />
-          <SettingsSection title="Tool-call records">
-            <div className="setgroup">
-              <SettingRow
-                description="Shows a limited copy of each tool call’s input and output in text conversations and older folder threads."
-                more="Kept on this computer outside the journal, with keys redacted, and removed when its thread is purged. Off keeps no new records; the ones already kept stay until their threads go."
-                focused={focusedSetting === settingId("tool-call-records")}
-                label="Keep tool inputs and outputs"
-                scope="host"
-                settingId="tool-call-records"
-              >
-                <OctantSwitch
-                  checked={props.settings.keepToolCallRecords}
-                  label="Keep tool inputs and outputs"
-                  onCheckedChange={(checked) =>
-                    props.onSettingsChange({ keepToolCallRecords: checked })
-                  }
-                />
-              </SettingRow>
-            </div>
-          </SettingsSection>
-          {props.canvasClient?.publicLinkSettings === undefined ? null : (
-            <SettingsSection title="Public links">
-              <div className="setgroup">
-                <PublicLinkSettings
-                  externalUrlHost={props.hostBridge}
-                  client={props.canvasClient}
-                  focusedSetting={focusedSetting}
-                />
-              </div>
-            </SettingsSection>
-          )}
           {/* What the person chose to always allow, as one group of fold
               rows, each closed line saying how much is remembered. */}
           <SettingsSection title="Remembered approvals">
@@ -2361,6 +2081,30 @@ function ActiveSectionContent({
               </section>
             </>
           )}
+          <SettingsSection title="Tool-call records">
+            <div className="setgroup">
+              <SettingRow
+                description="Shows a limited copy of each tool call’s input and output in text conversations and folder threads."
+                more="Kept on this computer outside the journal, with keys redacted, and removed when its thread is purged. Off keeps no new records; the ones already kept stay until their threads go."
+                focused={focusedSetting === settingId("tool-call-records")}
+                label="Keep tool inputs and outputs"
+                scope="host"
+                settingId="tool-call-records"
+              >
+                <OctantSwitch
+                  checked={props.settings.keepToolCallRecords}
+                  label="Keep tool inputs and outputs"
+                  onCheckedChange={(checked) =>
+                    props.onSettingsChange({ keepToolCallRecords: checked })
+                  }
+                />
+              </SettingRow>
+            </div>
+          </SettingsSection>
+          <XcodeBuildDataSettings
+            client={props.diskCleanupClient}
+            focusedSetting={focusedSetting}
+          />
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </div>
       );
@@ -2414,8 +2158,11 @@ function ActiveSectionContent({
               </SettingRow>
             </div>
           </SettingsSection>
-          {/* Named for what it keeps, not "Background": Look & feel has a
-              Background page that sets something else. */}
+          <BrowserCaptureLimitSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
           <SettingsSection title="Without windows">
             <div className="setgroup">
               <SettingRow
@@ -2516,7 +2263,7 @@ function RememberedBrowserOriginsPanel(props: {
         <SettingsState kind="empty">No remembered websites.</SettingsState>
       ) : (
         <div className="setgroup">
-          {props.profileSites.map((site) => {
+          {props.profileSites.map((site, index) => {
             const key = `${browserProfileKey(site.profile)}\0${site.origin}`;
             const profileName =
               site.profile.kind === "personal"
@@ -2533,6 +2280,8 @@ function RememberedBrowserOriginsPanel(props: {
                     ? `Browser acts as you on every site in the ${profileName}, without asking.`
                     : `Browser acts as you on this site in the ${profileName}, without asking.`
                 }
+                // Every site shares one setting, so a link lands on the first.
+                focused={props.focusedSetting === "browser-site-approvals" && index === 0}
                 key={key}
                 label={`${everySite ? "All sites" : site.origin} · ${profileName}`}
                 scope="host"
@@ -2553,7 +2302,11 @@ function RememberedBrowserOriginsPanel(props: {
           {props.origins.map((origin, index) => (
             <SettingRow
               description="Browser opens this site without asking."
-              focused={props.focusedSetting === "browser-site-approvals" && index === 0}
+              focused={
+                props.focusedSetting === "browser-site-approvals" &&
+                index === 0 &&
+                props.profileSites.length === 0
+              }
               key={origin}
               label={origin}
               scope="host"
@@ -2868,186 +2621,12 @@ function ProviderCatalogSection(props: {
   );
 }
 
-/**
- * The provider-instance props every Settings page that lists provider
- * instances shares: Providers & Models lists agent runtimes and Octant
- * Harness lists model endpoints, over the same controller.
- */
+/** What a page shows of its provider instances before the first snapshot arrives. */
 const NO_OBSERVED_STATES: ReadonlyMap<ProviderInstanceId, ProviderObservedState> = new Map();
 
 interface SectionProps {
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly props: SettingsViewProps;
-}
-
-/** One switch for each rule that settles a thread on its own. */
-const SETTLE_RULE_ROWS = [
-  {
-    settingId: "put-away-on-done",
-    key: "whenMarkedDone",
-    field: "markedDone",
-    label: "When you mark it Done",
-    description: "Marking a thread Done also settles it.",
-  },
-  {
-    settingId: "put-away-on-report",
-    key: "whenFinishedReport",
-    field: "finishedReport",
-    label: "When its agent reports it finished",
-    description: "Settles a thread when its agent files a finished report and that turn completes.",
-  },
-  {
-    settingId: "put-away-on-merge",
-    key: "whenPullRequestMerges",
-    field: "merge",
-    label: "When its pull request merges",
-    description: "Settles a thread once a pull request it delivers merges.",
-  },
-  {
-    settingId: "put-away-on-pr-closed",
-    key: "whenPullRequestClosesUnmerged",
-    field: "closed",
-    label: "When its pull request closes without merging",
-    description: "Settles a thread whose only pull request was closed.",
-    more: "An agent that closes a pull request to open a replacement can be settled in the gap before the new one opens.",
-  },
-  {
-    settingId: "keep-with-open-pr",
-    key: "keepWithOpenPullRequest",
-    field: "keepOpen",
-    label: "Keep threads that have an open pull request",
-    description: "Holds a finished report's settle while its pull request is open.",
-    more: "Marking the thread Done or settling it yourself still works.",
-  },
-] as const;
-
-const INACTIVE_SETTLE_CHOICES: ReadonlyArray<1 | 3 | 7 | 14 | 30> = [1, 3, 7, 14, 30];
-
-/** Quiet days before a thread settles by itself, plus Off. */
-function InactiveSettleSelect(props: {
-  readonly afterDays: 1 | 3 | 7 | 14 | 30 | undefined;
-  readonly disabled: boolean;
-  readonly onChange: (afterDays: 1 | 3 | 7 | 14 | 30 | undefined) => void;
-}) {
-  return (
-    <OctantSelectField
-      aria-label="Settle after no activity"
-      disabled={props.disabled}
-      id="put-away-when-inactive"
-      onValueChange={(value) => {
-        const days = INACTIVE_SETTLE_CHOICES.find((count) => String(count) === value);
-        props.onChange(days);
-      }}
-      options={[
-        { id: "off", label: "Off" },
-        ...INACTIVE_SETTLE_CHOICES.map((count) => ({
-          id: String(count),
-          label: count === 1 ? "After 1 day" : `After ${String(count)} days`,
-        })),
-      ]}
-      value={props.afterDays === undefined ? "off" : String(props.afterDays)}
-    />
-  );
-}
-
-const COMPLETED_THREAD_ARCHIVE_CHOICES: ReadonlyArray<number> = [1, 3, 7, 14, 30, 90];
-
-/**
- * The window before a settled thread is archived, as a short list of
- * choices plus Never. A value chosen elsewhere that the list lacks is still
- * shown as itself rather than snapping to the nearest choice.
- */
-function CompletedThreadArchiveSelect(props: {
-  readonly afterDays: number | null;
-  readonly onChange: (afterDays: number | null) => void;
-}) {
-  const days =
-    props.afterDays === null || COMPLETED_THREAD_ARCHIVE_CHOICES.includes(props.afterDays)
-      ? COMPLETED_THREAD_ARCHIVE_CHOICES
-      : [...COMPLETED_THREAD_ARCHIVE_CHOICES, props.afterDays].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label="Archive settled threads"
-      id="completed-thread-archive"
-      onValueChange={(value) => props.onChange(value === "never" ? null : Number(value))}
-      options={[
-        { id: "never", label: "Never" },
-        ...days.map((count) => ({
-          id: String(count),
-          label: count === 1 ? "After 1 day" : `After ${String(count)} days`,
-        })),
-      ]}
-      value={props.afterDays === null ? "never" : String(props.afterDays)}
-    />
-  );
-}
-
-const STALLED_TURN_LIMIT_CHOICES: ReadonlyArray<number> = [5, 15, 30, 60, 120, 240, 480];
-
-/** How long a turn may go without a provider event before it is cut off, plus Off. */
-function StalledTurnLimitSelect(props: {
-  readonly minutes: number | null;
-  readonly onChange: (minutes: number | null) => void;
-  readonly label?: string;
-  readonly id?: string;
-}) {
-  const choices =
-    props.minutes === null || STALLED_TURN_LIMIT_CHOICES.includes(props.minutes)
-      ? STALLED_TURN_LIMIT_CHOICES
-      : [...STALLED_TURN_LIMIT_CHOICES, props.minutes].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label={props.label ?? "Stalled-turn limit"}
-      id={props.id ?? "stalled-turn-limit"}
-      onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
-      options={[
-        ...choices.map((minutes) => ({ id: String(minutes), label: durationChoiceLabel(minutes) })),
-        { id: "off", label: "Off" },
-      ]}
-      value={props.minutes === null ? "off" : String(props.minutes)}
-    />
-  );
-}
-
-const PROVIDER_TOOL_CALL_PAUSE_LIMIT_CHOICES: ReadonlyArray<number> = [30, 60, 120, 240, 480, 1440];
-
-/**
- * How long one provider tool call may pause the stalled-turn limit, plus Off.
- * The background work limit offers the same lengths under its own name.
- */
-function ProviderToolCallPauseLimitSelect(props: {
-  readonly id?: string;
-  readonly label?: string;
-  readonly minutes: number | null;
-  readonly onChange: (minutes: number | null) => void;
-}) {
-  const choices =
-    props.minutes === null || PROVIDER_TOOL_CALL_PAUSE_LIMIT_CHOICES.includes(props.minutes)
-      ? PROVIDER_TOOL_CALL_PAUSE_LIMIT_CHOICES
-      : [...PROVIDER_TOOL_CALL_PAUSE_LIMIT_CHOICES, props.minutes].sort(
-          (left, right) => left - right,
-        );
-  return (
-    <OctantSelectField
-      aria-label={props.label ?? "Tool-call pause limit"}
-      id={props.id ?? "provider-tool-call-pause-limit"}
-      onValueChange={(value) => props.onChange(value === "off" ? null : Number(value))}
-      options={[
-        ...choices.map((minutes) => ({ id: String(minutes), label: durationChoiceLabel(minutes) })),
-        { id: "off", label: "Off" },
-      ]}
-      value={props.minutes === null ? "off" : String(props.minutes)}
-    />
-  );
-}
-
-/** A turn limit's choice, read as the length it allows; both turn limits share it. */
-function durationChoiceLabel(minutes: number): string {
-  return minutes < 60
-    ? `${String(minutes)} minutes`
-    : minutes === 60
-      ? "1 hour"
-      : `${String(minutes / 60)} hours`;
 }
 
 function GeneralSection({ focusedSetting, props }: SectionProps) {
@@ -3060,14 +2639,26 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
   );
   // The profile is kept on the host, so the host's platform names its computer.
   const hostPlatform = useHostPlatform();
-  // The rules as the host reads them while the main switch is on, so each
-  // switch shows its own choice even while the main switch is off.
-  const settleRules = effectiveThreadSettleRules({
-    putAwayThreadsWhenDone: true,
-    ...(props.settings.threadSettleRules === undefined
-      ? {}
-      : { threadSettleRules: props.settings.threadSettleRules }),
-  });
+  // Only the Mac app has the ⌘Q menu accelerator the second press guards.
+  const quitRow =
+    props.hostBridge?.setQuitShortcutSecondPress === undefined || !isApplePlatform() ? null : (
+      <SettingRow
+        description="The first ⌘Q shows a notice; a second one soon after quits."
+        more="Off: one press quits. Choosing Quit from a menu always quits at once, and Octant still asks before stopping running work."
+        focused={focusedSetting === settingId("quit-shortcut-second-press")}
+        label="Press ⌘Q twice to quit"
+        scope="app"
+        settingId="quit-shortcut-second-press"
+      >
+        <OctantSwitch
+          checked={props.settings.quitShortcutNeedsSecondPress}
+          label="Press ⌘Q twice to quit"
+          onCheckedChange={(checked) =>
+            props.onSettingsChange({ quitShortcutNeedsSecondPress: checked })
+          }
+        />
+      </SettingRow>
+    );
   return (
     <section aria-label="General" className="settings-section-stack" id="settings-general">
       <SettingsSection
@@ -3091,53 +2682,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           <HideAccountIdentitiesSettings
             focused={focusedSetting === settingId("hide-account-identities")}
           />
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Available features">
-        <div className="setgroup">
-          <SettingRow
-            description="Show conversations without file or shell access."
-            more="Hidden threads stay saved."
-            focused={focusedSetting === settingId("enable-chat")}
-            label="Text conversations"
-            scope="app"
-            settingId="enable-chat"
-          >
-            <OctantSwitch
-              checked={props.settings.chatEnabled}
-              label="Show text conversations"
-              onCheckedChange={(checked) => props.onSettingsChange({ chatEnabled: checked })}
-            />
-          </SettingRow>
-          <SettingRow
-            description="Keep access to earlier folder-based conversations and their Projects."
-            more="Hidden threads stay saved."
-            focused={focusedSetting === settingId("enable-work")}
-            label="Older folder threads"
-            scope="app"
-            settingId="enable-work"
-          >
-            <OctantSwitch
-              checked={props.settings.workEnabled}
-              label="Show older folder threads"
-              onCheckedChange={(checked) => props.onSettingsChange({ workEnabled: checked })}
-            />
-          </SettingRow>
-          <BackgroundHostSettings
-            bridge={props.hostBridge}
-            focused={focusedSetting === settingId("background-host")}
-            focusedSetting={focusedSetting}
-          />
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Composer">
-        <div className="setgroup">
-          <NextMessageSuggestionsSettings
-            focusedSetting={focusedSetting}
-            onChange={(next) => props.onSettingsChange({ nextMessageSuggestions: next })}
-            value={props.settings.nextMessageSuggestions}
-          />
-          <TurnSendSettings focused={focusedSetting === settingId("while-turn-runs")} />
         </div>
       </SettingsSection>
       <SettingsSection
@@ -3186,29 +2730,20 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           />
         </div>
       </SettingsSection>
-      {/* Only the Mac app has the ⌘Q menu accelerator the second press guards. */}
-      {props.hostBridge?.setQuitShortcutSecondPress === undefined || !isApplePlatform() ? null : (
-        <SettingsSection title="Quitting">
-          <div className="setgroup">
-            <SettingRow
-              description="The first ⌘Q shows a notice; a second one soon after quits."
-              more="Off: one press quits. Choosing Quit from a menu always quits at once, and Octant still asks before stopping running work."
-              focused={focusedSetting === settingId("quit-shortcut-second-press")}
-              label="Press ⌘Q twice to quit"
-              scope="app"
-              settingId="quit-shortcut-second-press"
-            >
-              <OctantSwitch
-                checked={props.settings.quitShortcutNeedsSecondPress}
-                label="Press ⌘Q twice to quit"
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({ quitShortcutNeedsSecondPress: checked })
-                }
-              />
-            </SettingRow>
-          </div>
-        </SettingsSection>
-      )}
+      <BackgroundHostSettings
+        bridge={props.hostBridge}
+        focusedSetting={focusedSetting}
+        frame={(rows) =>
+          rows === null && quitRow === null ? null : (
+            <SettingsSection title="Starting and quitting">
+              <div className="setgroup">
+                {rows}
+                {quitRow}
+              </div>
+            </SettingsSection>
+          )
+        }
+      />
       <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
@@ -3222,89 +2757,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
             <DefaultFolderSettings
               folder={props.settings.defaultFolder}
               onFolderChange={(folder) => props.onSettingsChange({ defaultFolder: folder })}
-            />
-          </SettingRow>
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Threads">
-        <div className="setgroup">
-          <SettingRow
-            description="Moves a thread to Settled by the rules below."
-            more="Turning this off settles nothing on its own, whatever the rules say. You can still settle a thread yourself, and set a single thread to Never from its menu. Un-settle brings a thread back."
-            focused={focusedSetting === settingId("put-away-when-done")}
-            label="Settle threads automatically"
-            scope="host"
-            settingId="put-away-when-done"
-          >
-            <OctantSwitch
-              checked={props.settings.putAwayThreadsWhenDone}
-              label="Settle threads automatically"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ putAwayThreadsWhenDone: checked })
-              }
-            />
-          </SettingRow>
-          {SETTLE_RULE_ROWS.map((rule) => (
-            <SettingRow
-              dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-              description={rule.description}
-              {...("more" in rule ? { more: rule.more } : {})}
-              focused={focusedSetting === settingId(rule.settingId)}
-              key={rule.settingId}
-              label={rule.label}
-              scope="host"
-              settingId={rule.settingId}
-            >
-              <OctantSwitch
-                checked={settleRules[rule.field]}
-                disabled={!props.settings.putAwayThreadsWhenDone}
-                label={rule.label}
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({
-                    threadSettleRules: {
-                      ...props.settings.threadSettleRules,
-                      [rule.key]: checked,
-                    },
-                  })
-                }
-              />
-            </SettingRow>
-          ))}
-          <SettingRow
-            dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-            description="Settles a thread that has had no activity for this long."
-            more="A queued follow-up, a wake-up or an automation that waits on the thread keeps it open. Settled threads are archived by the setting below."
-            focused={focusedSetting === settingId("put-away-when-inactive")}
-            label="Settle after no activity"
-            scope="host"
-            settingId="put-away-when-inactive"
-          >
-            <InactiveSettleSelect
-              afterDays={props.settings.threadSettleRules?.afterInactiveDays}
-              disabled={!props.settings.putAwayThreadsWhenDone}
-              onChange={(afterInactiveDays) => {
-                const { afterInactiveDays: _previous, ...others } =
-                  props.settings.threadSettleRules ?? {};
-                props.onSettingsChange({
-                  threadSettleRules:
-                    afterInactiveDays === undefined ? others : { ...others, afterInactiveDays },
-                });
-              }}
-            />
-          </SettingRow>
-          <SettingRow
-            description="A settled thread rests under Settled, then moves to the archive."
-            more="Archiving keeps everything."
-            focused={focusedSetting === settingId("completed-thread-archive")}
-            label="Archive settled threads"
-            scope="host"
-            settingId="completed-thread-archive"
-          >
-            <CompletedThreadArchiveSelect
-              afterDays={props.settings.completedThreadArchiveAfterDays}
-              onChange={(afterDays) =>
-                props.onSettingsChange({ completedThreadArchiveAfterDays: afterDays })
-              }
             />
           </SettingRow>
         </div>
@@ -3355,7 +2807,7 @@ function NotificationsSection({
               type="button"
               variant="secondary"
             >
-              Open Remote access
+              Open Computers & devices
             </OctantButton>
           </SettingRow>
         </div>
@@ -3539,26 +2991,24 @@ interface AppearanceSectionProps extends SectionProps {
   readonly capabilities: SettingsNativeCapabilities;
 }
 
+/** Whether a page's setting exists in this window, by its id. */
+function settingAvailability(
+  page: SettingsSectionId,
+  capabilities: SettingsNativeCapabilities,
+): (id: string) => boolean {
+  const section = findSection(octantSettingsRegistry, page);
+  return (id) => {
+    const setting = section === undefined ? undefined : findSetting(section, settingId(id));
+    return setting !== undefined && isSettingAvailable(setting, capabilities);
+  };
+}
+
 /**
- * Appearance, Background and Text: one page held all three until it reached
- * forty settings. Appearance is the colours and the material, Background is
- * what is drawn behind the window's content, and Text is how type is set.
+ * Settings › Appearance: the colours, the window's material and what is drawn
+ * behind the work. How text is set is on Text.
  */
-function AppearanceSection({
-  focusedSetting,
-  props,
-  capabilities,
-  page,
-  onOpenText,
-}: AppearanceSectionProps & {
-  readonly page: "appearance" | "background" | "text";
-  readonly onOpenText?: () => void;
-}) {
-  const isAvailable = (id: string) =>
-    isSettingAvailable(
-      findSetting(findSection(octantSettingsRegistry, page)!, settingId(id))!,
-      capabilities,
-    );
+function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
+  const isAvailable = settingAvailability("appearance", capabilities);
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
   // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
@@ -3717,7 +3167,50 @@ function AppearanceSection({
       </div>
     </SettingsSection>
   );
-  const readingSection = () => (
+  const theme = props.themeController;
+  // A change made before the theme has been read has no draft to join and
+  // would be dropped without a word, so the background's controls wait for it.
+  const background =
+    theme?.draft === undefined || !isAvailable("app-background") ? null : (
+      <AppBackgroundSettings
+        background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
+        focused={focusedSetting === settingId("app-background")}
+        increasedContrast={theme.draft.increasedContrast === true}
+        library={props.backgroundImageLibrary}
+        onChange={(appBackground) => {
+          void theme.applyPatch({ appBackground });
+        }}
+        onPreview={(appBackground) => {
+          theme.updateDraft({ appBackground });
+        }}
+      />
+    );
+  return (
+    <section aria-label="Appearance" className="settings-section-stack" id="settings-appearance">
+      {theme === undefined ? (
+        windowSection()
+      ) : (
+        <ThemeAppearanceEditor
+          afterScheme={
+            <>
+              {windowSection()}
+              {background}
+            </>
+          }
+          controller={theme}
+          part="look"
+          photoLibrary={props.backgroundImageLibrary}
+          {...(focusedSetting === undefined ? {} : { focusedSetting })}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Settings › Text: how type is set, in the app and in what you read. */
+function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
+  const isAvailable = settingAvailability("text", capabilities);
+  const reading = (
     <SettingsSection title="Reading">
       <div className="setgroup">
         {isAvailable("transcript-text-size") ? (
@@ -3765,124 +3258,18 @@ function AppearanceSection({
             </OctantToggleGroup>
           </SettingRow>
         ) : null}
-        {isAvailable("reply-detail") ? (
-          <SettingRow
-            description={REPLY_DETAIL_DESCRIPTIONS[props.settings.replyDetail]}
-            more="Every thread starts here unless it sets its own."
-            focused={focusedSetting === settingId("reply-detail")}
-            label="Reply detail"
-            scope="app"
-            settingId="reply-detail"
-          >
-            <OctantToggleGroup<ShellSettings["replyDetail"]>
-              aria-label="Reply detail"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected !== undefined) props.onSettingsChange({ replyDetail: selected });
-              }}
-              value={[props.settings.replyDetail]}
-            >
-              {REPLY_DETAIL_LEVELS.map((level) => (
-                <OctantToggleGroupItem key={level} value={level}>
-                  {REPLY_DETAIL_LABELS[level]}
-                </OctantToggleGroupItem>
-              ))}
-            </OctantToggleGroup>
-          </SettingRow>
-        ) : null}
       </div>
     </SettingsSection>
   );
-  const terminalSection = () =>
-    isAvailable("terminal-scrollback") ? (
-      <TerminalTextSettings focusedSetting={focusedSetting} />
-    ) : null;
-  if (page === "background") {
-    const theme = props.themeController;
-    return (
-      <section
-        aria-label="Background"
-        className="settings-section-stack settings-background-page"
-        id="settings-background"
-      >
-        {/* A refused save answers here, in the slot the theme editor gives it
-            on Appearance and Text: that editor is not on this page. */}
-        <div aria-live="polite" className="settings-feedback-slot">
-          {theme?.error === undefined ? null : (
-            <OctantAlert className="settings-view__error" tone="danger">
-              {theme.error}
-            </OctantAlert>
-          )}
-        </div>
-        {theme === undefined || !isAvailable("app-background") ? (
-          <SettingsSection title="What is drawn">
-            <SettingsState kind="empty">
-              The background cannot be changed in this window.
-            </SettingsState>
-          </SettingsSection>
-        ) : theme.draft === undefined ? (
-          // A change made before the theme has been read has no draft to
-          // join and would be dropped without a word, so the controls wait.
-          // A read that failed says so above and is not still "loading".
-          theme.status === "loading" ? (
-            <p className="settings-view__empty" role="status">
-              Loading Background settings…
-            </p>
-          ) : theme.error === undefined ? (
-            <SettingsState kind="empty">Background settings are unavailable.</SettingsState>
-          ) : null
-        ) : (
-          <AppBackgroundSettings
-            background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
-            focused={focusedSetting === settingId("app-background")}
-            increasedContrast={theme.draft.increasedContrast === true}
-            library={props.backgroundImageLibrary}
-            onChange={(appBackground) => {
-              void theme.applyPatch({ appBackground });
-            }}
-            onPreview={(appBackground) => {
-              theme.updateDraft({ appBackground });
-            }}
-          />
-        )}
-      </section>
-    );
-  }
-  if (page === "text") {
-    return (
-      <section aria-label="Text" className="settings-section-stack" id="settings-text">
-        {props.themeController === undefined ? (
-          <>
-            {readingSection()}
-            {terminalSection()}
-          </>
-        ) : (
-          <ThemeAppearanceEditor
-            afterTypography={
-              <>
-                {readingSection()}
-                {terminalSection()}
-              </>
-            }
-            controller={props.themeController}
-            part="text"
-            {...(focusedSetting === undefined ? {} : { focusedSetting })}
-          />
-        )}
-      </section>
-    );
-  }
   return (
-    <section aria-label="Appearance" className="settings-section-stack" id="settings-appearance">
+    <section aria-label="Text" className="settings-section-stack" id="settings-text">
       {props.themeController === undefined ? (
-        windowSection()
+        reading
       ) : (
         <ThemeAppearanceEditor
-          afterScheme={windowSection()}
+          afterTypography={reading}
           controller={props.themeController}
-          {...(onOpenText === undefined ? {} : { onOpenText })}
-          part="look"
-          photoLibrary={props.backgroundImageLibrary}
+          part="text"
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
         />
       )}
@@ -3963,8 +3350,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
     resolvedBackground !== undefined &&
     resolvedBackground.kind !== "none" &&
     resolvedBackground.coversSidebar;
-  const isAvailable = (id: string) =>
-    isSettingAvailable(findSetting(SIDEBAR_SECTION(), settingId(id))!, capabilities);
+  const isAvailable = settingAvailability("sidebar", capabilities);
   return (
     <section aria-label="Sidebar" className="settings-section-stack" id="settings-sidebar">
       <SettingsSection title="Layout">
@@ -4091,33 +3477,27 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
-          {isAvailable("thread-provider-icons") ? (
-            <SettingRow
-              description="Show a compact provider mark before each thread title."
-              focused={focusedSetting === settingId("thread-provider-icons")}
-              label="Provider icons in thread list"
-              scope="app"
-              settingId="thread-provider-icons"
+          <SettingRow
+            description="How the sidebar shows saved Project views."
+            focused={focusedSetting === settingId("project-view-switcher")}
+            label="Project view switcher"
+            scope="app"
+            settingId="project-view-switcher"
+          >
+            <OctantToggleGroup<ShellSettings["projectViewSwitcherPresentation"]>
+              aria-label="Project view switcher"
+              onValueChange={(value) => {
+                const selected = value[0];
+                if (selected !== undefined) {
+                  props.onSettingsChange({ projectViewSwitcherPresentation: selected });
+                }
+              }}
+              value={[props.settings.projectViewSwitcherPresentation]}
             >
-              <OctantSwitch
-                checked={props.settings.showThreadProviderIcons}
-                label="Provider icons in thread list"
-                onCheckedChange={(showThreadProviderIcons) => {
-                  const nextLayouts =
-                    props.settings.sidebarRowLayouts === undefined
-                      ? undefined
-                      : setSidebarRowProviderVisibility(
-                          props.settings.sidebarRowLayouts,
-                          showThreadProviderIcons,
-                        );
-                  props.onSettingsChange({
-                    showThreadProviderIcons,
-                    ...(nextLayouts === undefined ? {} : { sidebarRowLayouts: nextLayouts }),
-                  });
-                }}
-              />
-            </SettingRow>
-          ) : null}
+              <OctantToggleGroupItem value="dropdown">Dropdown</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="inline">Buttons</OctantToggleGroupItem>
+            </OctantToggleGroup>
+          </SettingRow>
         </div>
       </SettingsSection>
       <SettingsSection title="Background">
@@ -4669,43 +4049,4 @@ function privacyThreadsFromSettings(props: SettingsViewProps): ReadonlyArray<Pri
       mode: "code" as const,
     })),
   ];
-}
-
-/**
- * A desktop window's own key, device and grant controls for a change notice:
- * the host takes these from a window only with the desktop bridge's secret,
- * which the desktop adds and a renderer never holds. Absent elsewhere, where
- * a window's notice routes refuse them.
- */
-function changeNoticeLocalActionsOf(
-  hostBridge: OctantHostBridge | undefined,
-  administration:
-    | Pick<RemoteAccessAdministrationBridge, "revokeRemoteDevice" | "undoAccessChangeNotice">
-    | undefined,
-  agentAccess: AgentAccessAdministrationBridge | undefined,
-): { readonly localActions?: ChangeNoticeLocalActions } {
-  if (hostBridge === undefined || administration === undefined || agentAccess === undefined) {
-    return {};
-  }
-  // An older build's bridge has no Undo; it stays absent so the action
-  // refuses rather than removing the key outright.
-  const undoAccessChangeNotice = administration.undoAccessChangeNotice;
-  return {
-    localActions: {
-      ...(undoAccessChangeNotice === undefined ? {} : { undoAccessChangeNotice }),
-      revokeDevice: (deviceId) => administration.revokeRemoteDevice(deviceId),
-      endAgentGrant: async (grantId) => {
-        const answer = await agentAccess.agentAccessRequest({
-          kind: "command",
-          command: decodeAgentAccessCommand({
-            kind: "revoke",
-            grantId,
-            stopRunningTurns: false,
-          }),
-        });
-        const result = decodeHostAnswer(AgentAccessResult)(answer.body);
-        if (result.kind === "refused") throw new Error(result.message);
-      },
-    },
-  };
 }

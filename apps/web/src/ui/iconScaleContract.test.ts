@@ -94,9 +94,15 @@ const AT_20: ReadonlyMap<string, string> = new Map([
 
 /**
  * Components whose `size` is not an icon's. An avatar's diameter answers to the
- * row it sits in, not to the icon scale.
+ * row it sits in, not to the icon scale, and a Project's mark has four sizes of
+ * its own, which its type holds.
  */
-const SIZED_BY_SOMETHING_ELSE = new Set(["UserAvatar", "ProviderMark", "ProviderGlyph"]);
+const SIZED_BY_SOMETHING_ELSE = new Set([
+  "UserAvatar",
+  "ProviderMark",
+  "ProviderGlyph",
+  "ProjectMark",
+]);
 
 /**
  * The files that may give a drawing its own stroke or fill, and why. Each is a

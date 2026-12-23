@@ -323,7 +323,7 @@ describe("HostSettingsSection", () => {
     await waitFor(() => expect(retention).toContainElement(document.activeElement as HTMLElement));
   });
 
-  it("shows the data inventory openly on Data & privacy, beside retention and backup", async () => {
+  it("shows the data inventory openly on Data & storage, beside retention and backup", async () => {
     render(<HostDataSettingsSection client={makeClient()} />);
     expect(await screen.findByRole("region", { name: "Thread retention" })).toHaveClass(
       "settings-card-section--open",
@@ -459,7 +459,7 @@ describe("HostSettingsSection", () => {
     await user.click(mode);
     expect(await screen.findAllByRole("option")).toHaveLength(3);
     expect(screen.getByRole("option", { name: "Text conversations" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "Older folder threads" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Folder threads" })).toBeVisible();
     expect(screen.getByRole("option", { name: "General threads" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "Text conversations" }));
 
@@ -515,15 +515,11 @@ describe("HostSettingsSection", () => {
     // A thread's own window is shown, also at a length the list does not offer;
     // a thread without one shows no choice, so any choice is a change to save.
     await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
-    await chooseSelectFieldOption(
-      user,
-      screen.getByLabelText("Thread type"),
-      "Older folder threads",
-    );
-    await user.click(screen.getByRole("button", { name: "Dive plan (Older folder threads)" }));
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     expect(window).toHaveTextContent("14 days");
     await user.clear(screen.getByLabelText("Find a thread"));
-    await user.click(screen.getByRole("button", { name: "Dive log (Older folder threads)" }));
+    await user.click(screen.getByRole("button", { name: "Dive log (Folder threads)" }));
     expect(window).toHaveTextContent("Not set");
 
     // Back on this computer the saved window can be cleared in one choice.
@@ -1058,10 +1054,10 @@ describe("HostSettingsSection", () => {
     await user.click(screen.getByLabelText("Scope"));
     await user.click(await screen.findByRole("option", { name: "One thread" }));
     await user.click(screen.getByLabelText("Thread type"));
-    await user.click(await screen.findByRole("option", { name: "Older folder threads" }));
+    await user.click(await screen.findByRole("option", { name: "Folder threads" }));
     await user.type(screen.getByLabelText("Find a thread"), "dive");
     expect(screen.getByLabelText("Retention window")).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Dive plan (Older folder threads)" }));
+    await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     expect(screen.getByLabelText("Find a thread")).toHaveValue("Dive plan");
     expect(
       screen.queryByRole("button", { name: "Dive notes (Text conversations)" }),

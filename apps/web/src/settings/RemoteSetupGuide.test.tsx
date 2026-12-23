@@ -74,7 +74,9 @@ describe("remote setup", () => {
     await user.click(screen.getByRole("radio", { name: "Control an Octant computer" }));
 
     expect(
-      screen.getByText(/Open Settings › Remote access in the Octant desktop app on that computer/),
+      screen.getByText(
+        /Open Settings › Computers & devices in the Octant desktop app on that computer/,
+      ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Continue to pairing" })).toBeNull();
     expect(open).not.toHaveBeenCalled();

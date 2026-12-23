@@ -356,7 +356,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...sandboxField,
         },
-        "Work Project default mode updated.",
+        "Work Project default access updated.",
       );
     }
     return execute(
@@ -367,7 +367,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         ...(permissionMode === undefined ? {} : { permissionMode }),
         ...sandboxField,
       },
-      "Code Project default mode updated.",
+      "Code Project default access updated.",
     );
   }
 

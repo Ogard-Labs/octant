@@ -13,6 +13,7 @@ import {
   SHIELD_SERVERS_ALWAYS_ASK_NOTE,
   SHIELD_SERVERS_ALWAYS_ASK_STATE,
   SHIELD_SSH_AGENT_MISSING_NOTE,
+  ServerPermissionsSettings,
   ShieldServersSettings,
 } from "./ShieldServersSettings";
 
@@ -89,18 +90,14 @@ function setup(options: {
 }
 
 describe("ShieldServersSettings", () => {
-  it("lists each registered server on one line with its profile, and opens its login, runbook and deploy count", async () => {
+  it("gives each registered server a row with its login, profile and deploy count, and its runbook behind More", async () => {
     const { user } = setup({});
 
-    const list = await screen.findByRole("list", { name: "Registered servers" });
-    expect(within(list).getByText("Operate · 1 deploy command")).toBeVisible();
-    expect(within(list).queryByText("deploy@web-1")).toBeNull();
-    const toggle = within(list).getByRole("button", { name: "web-1" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(within(list).getByText("deploy@web-1")).toBeVisible();
-    expect(within(list).getByText("/Users/me/notes/web-1.md")).toBeVisible();
+    const row = await screen.findByRole("group", { name: "web-1 setting" });
+    expect(within(row).getByText("deploy@web-1 · Operate · 1 deploy command")).toBeVisible();
+    expect(within(row).getByText("/Users/me/notes/web-1.md")).not.toBeVisible();
+    await user.click(within(row).getByLabelText("More about web-1"));
+    expect(within(row).getByText("/Users/me/notes/web-1.md")).toBeVisible();
     // What every profile shares is the profile fold's closed line, whole inside it.
     const profiles = screen
       .getByText("What each profile allows", { selector: ".setfold__title" })
@@ -222,13 +219,13 @@ describe("ShieldServersSettings", () => {
           : { kind: "shield-servers-updated", view: view() },
     });
 
-    const list = await screen.findByRole("list", { name: "Registered servers" });
+    const show = await screen.findByRole("button", { name: "Show the key for db-1" });
     // A server that signs in with the person's agent has no key to show.
-    expect(within(list).queryByRole("button", { name: "Show the key for web-1" })).toBeNull();
-    await user.click(within(list).getByRole("button", { name: "Show the key for db-1" }));
+    expect(screen.queryByRole("button", { name: "Show the key for web-1" })).toBeNull();
+    await user.click(show);
 
-    expect(await within(list).findByText(publicKey)).toBeVisible();
-    expect(within(list).getByText(/for ops on db-1/)).toBeVisible();
+    expect(await screen.findByText(publicKey)).toBeVisible();
+    expect(screen.getByText(/for ops on db-1/)).toBeVisible();
     expect(command).toHaveBeenCalledWith({ kind: "show-server-key", serverId: keyed.serverId });
   });
 
@@ -307,6 +304,50 @@ describe("ShieldServersSettings", () => {
     });
   });
 
+  it("says a refusal at the server it is about, not beside the form that adds one", async () => {
+    const { user } = setup({
+      answer: () => ({
+        kind: "shield-servers-refused",
+        reason: "server-has-projects",
+        message: "web-1 holds a server Project.",
+      }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Remove web-1" }));
+
+    const refusal = await screen.findByText("web-1 holds a server Project.");
+    expect(refusal).toBeVisible();
+    expect(
+      within(screen.getByRole("form", { name: "Add a server" })).queryByRole("alert"),
+    ).toBeNull();
+    expect(
+      refusal.compareDocumentPosition(screen.getByText("Add a server", { selector: "span" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("keeps on Permissions only what agents may do there, with a way to the servers", async () => {
+    const onOpenServers = vi.fn();
+    render(
+      <ServerPermissionsSettings
+        client={{ read: async () => view(), command: vi.fn() }}
+        onOpenServers={onOpenServers}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole("switch", { name: "Share local SSH config with agents" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("What each profile allows", { selector: ".setfold__title" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("form", { name: "Add a server" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change web-1" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Computers & devices" }));
+    expect(onOpenServers).toHaveBeenCalledOnce();
+  });
+
   it("removes a server", async () => {
     const { command, user } = setup({
       answer: () => ({ kind: "shield-servers-updated", view: view({ servers: [] }) }),
@@ -326,9 +367,9 @@ describe("ShieldServersSettings", () => {
 
     await chooseProject(userEvent.setup(), "Atlas");
 
-    const own = await screen.findByRole("list", { name: "Atlas servers" });
-    expect(within(own).getByRole("button", { name: "db-1" })).toBeVisible();
-    expect(within(own).getByText("Read-only")).toBeVisible();
+    const own = await screen.findByRole("group", { name: "Atlas servers" });
+    const row = within(own).getByRole("group", { name: "db-1 setting" });
+    expect(within(row).getByText("ops@db-1 · Read-only")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Use servers for this Project only" }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -356,7 +397,7 @@ describe("ShieldServersSettings", () => {
       projectId: PROJECT_ID,
       servers: [WEB_FIELDS],
     });
-    expect(await screen.findByRole("list", { name: "Atlas servers" })).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Atlas servers" })).toBeVisible();
   });
 
   it("sends the Project's whole list when a server is added to it", async () => {
@@ -415,7 +456,7 @@ describe("ShieldServersSettings", () => {
         projectId: PROJECT_ID,
       }),
     );
-    await waitFor(() => expect(screen.queryByRole("list", { name: "Atlas servers" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Atlas servers" })).toBeNull());
     expect(screen.getByRole("button", { name: "Use the account's servers" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -444,11 +485,11 @@ describe("ShieldServersSettings", () => {
     render(<ShieldServersSettings client={{ read, command }} projectNames={PROJECTS} />);
 
     await chooseProject(user, "Atlas");
-    expect(await screen.findByRole("list", { name: "Atlas servers" })).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Atlas servers" })).toBeVisible();
     await chooseProject(user, "Beacon");
 
     expect(await screen.findByText("Reading this Project's servers…")).toBeVisible();
-    expect(screen.queryByRole("list", { name: "Atlas servers" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Atlas servers" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Use the account's servers" })).toBeNull();
     expect(command).not.toHaveBeenCalled();
 
@@ -490,7 +531,7 @@ describe("ShieldServersSettings", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.queryByRole("list", { name: "Atlas servers" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Atlas servers" })).toBeNull();
     expect(screen.queryByText("No servers registered.")).toBeNull();
   });
 

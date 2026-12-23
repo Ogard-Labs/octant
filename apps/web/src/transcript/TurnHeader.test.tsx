@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +28,7 @@ describe("TurnHeader", () => {
       expect(
         screen.getByText(
           outcome === "waiting"
-            ? "Needs you"
+            ? "Waiting"
             : outcome === "cancelled"
               ? "You stopped this turn"
               : outcome[0]?.toUpperCase() + outcome.slice(1),
@@ -33,6 +36,23 @@ describe("TurnHeader", () => {
       ).toBeVisible();
     },
   );
+
+  it.each([
+    ["approval", "Permission"],
+    ["user-input", "Input"],
+  ] as const)("says what a turn held on an %s asks, and draws no live line", (ask, word) => {
+    const at = { held: ASK_PRESENTATION[ask], startedAt: "2026-01-02T03:04:05.000Z" };
+    const { container } = render(
+      <>
+        <TurnHeader outcome="running" {...at} />
+        <TurnLiveLine outcome="running" {...at} />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(word);
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(container.querySelector(".octant-spinner")).toBeNull();
+  });
 
   it("keeps provider details out of the transcript row while exposing them with the timestamp on hover", () => {
     const provider = "Pi RPC — GPT-5.3 Codex Spark";
@@ -171,14 +191,30 @@ describe("TurnHeader", () => {
         unmount();
       }
       const { container } = render(
-        <TurnLiveLine label="Waiting for your answer" outcome="running" startedAt={startedAt} />,
+        <TurnLiveLine
+          held={ASK_PRESENTATION["user-input"]}
+          outcome="running"
+          startedAt={startedAt}
+        />,
       );
       expect(container).toBeEmptyDOMElement();
     });
 
+    it("draws its mark and word in the in-progress blue, 12px clear of the reply above", () => {
+      runningAt(5);
+      render(<TurnLiveLine outcome="running" startedAt={startedAt} step="Read" />);
+      const word = screen.getByText("Working");
+      expect(word).toHaveClass("turn-header__live-word");
+      expect(word.previousElementSibling).toHaveAttribute("data-tone", "progress");
+      expect(word.closest(".turn-live-line")).not.toBeNull();
+      const css = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
+      expect(css).toMatch(/\n\.turn-live-line \{\s*margin-block-start: var\(--oct-space-3\);\s*\}/);
+      expect(css).toMatch(/\n\.turn-header__live-word \{\s*color: var\(--oct-in-progress\);\s*\}/);
+    });
+
     it("keeps the plain line for a turn with no start time", () => {
       render(<TurnHeader outcome="running" />);
-      expect(screen.getByText("Working…")).toBeVisible();
+      expect(screen.getByText("Working")).toBeVisible();
     });
   });
 });

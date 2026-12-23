@@ -369,7 +369,7 @@ describe("agent grants", () => {
     );
     expect(ticket).toMatchObject({ kind: "refused", reason: "listener-off" });
     if (ticket.kind !== "refused") throw new Error(ticket.kind);
-    expect(ticket.message).toContain("Settings › Remote access");
+    expect(ticket.message).toContain("Settings › Computers & devices");
     expect(ticket.message).toContain("octant listener enable");
 
     const direct = service.execute(
@@ -378,7 +378,7 @@ describe("agent grants", () => {
     );
     expect(direct).toMatchObject({ kind: "refused", reason: "listener-off" });
     if (direct.kind !== "refused") throw new Error(direct.kind);
-    expect(direct.message).toContain("Settings › Remote access");
+    expect(direct.message).toContain("Settings › Computers & devices");
     expect(direct.message).toContain("octant listener enable");
   });
 

@@ -270,8 +270,8 @@ repository catalogue without changing any approval, verification, or revocation 
 ### Where onboarding starts
 
 Two entry points exist and both end in the same managed-clone pipeline. The composer's Project menu
-keeps "New Project from GitHub repository" with the host's managed repository inventory as the
-destination. The Create Project dialog gains a Folder | GitHub source switch for Code Projects;
+keeps "Add Project from GitHub repository" with the host's managed repository inventory as the
+destination. The Add Project dialog gains a Folder | GitHub source switch for Code Projects;
 its GitHub side asks for a parent folder through the same host-issued binding receipt a bound
 Project uses — the native picker where one exists, the home-confined host folder browser on a
 paired browser or a headless host — plus one folder-name segment, so the same flow works when no

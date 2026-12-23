@@ -46,8 +46,9 @@ member over SSH, without visiting it
 
 ## Setup entry
 
-Settings › Remote access begins with three explicit journeys: control an Octant
-host, run a command on a registered server, or work in a server folder. Selecting
+Until something is paired, Settings › Computers & devices offers three explicit
+journeys: control an Octant host, run a command on a registered server, or work
+in a server folder. A link to the guide always shows it. Selecting
 one shows execution/data locations, prerequisites and a read-only first task;
 Continue opens the existing pairing, server registry or server-Project binding
 controls. Continuing to local listener setup focuses its real form. A client
@@ -112,7 +113,7 @@ checks never change registry/configuration or journal state.
 ## Terms
 
 - **Registered server.** A server in the person's Octant Shield registry
-  (Settings › Permissions › Your servers): a host alias from their SSH config and a user
+  (Settings › Computers & devices › Your servers): a host alias from their SSH config and a user
   ([Octant Shield](shield.md#octant-shield-1)).
 - **Server Project.** A Code Project whose folder is an absolute path on one
   registered server. It has no folder on this host.
@@ -549,7 +550,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   server nothing does: Octant has no sandbox there, and the person opening
   their own shell is the approval, as it is for a local Project terminal.
   A Code Project opens it in Zen. A Work Project opens
-  **Open terminal** in its Settings → Permissions → Servers row, only while this
+  **Open terminal** in its Settings → Computers & devices → Your servers row, only while this
   live local window holds that Work Project. Outside Strict it is offered
   whatever the default-off **Developer tools** choice says; under Strict
   (Work's default in Settings, since a server Project has no Strict choice of
@@ -569,7 +570,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   same. The terminal reuses ordinary input, resize, Stop and exit rendering.
   A dropped session is never restarted; closing SSH cannot prove every
   program on the server ended. Unknown replies never replay a start or input.
-- **Saved Project actions.** Settings → Permissions → Servers edits up to
+- **Saved Project actions.** Settings → Computers & devices → Your servers edits up to
   twelve saved commands on the server Project's own catalog record. Action
   saves have an optimistic revision and a journaled `server-projects.actions-replaced@1`
   event; old records remain valid. Root package scripts and Makefile targets
@@ -620,7 +621,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   transition as Code, while manual action edits remain available.
 
   The Work server Project's **Show developer tools** switch is off by default
-  in its existing Settings → Permissions → Servers row. A
+  in its existing Settings → Computers & devices → Your servers row. A
   `set-server-work-developer-tools` command, from a local window or a paired
   device (maintainer decision, 2026-11-12; built), journals who and when as
   `server-projects.work-developer-tools-changed@1`. It reveals the action editor,
@@ -740,7 +741,7 @@ Octant's window on their own computer. This placement is available in Code Proje
   window's access withholds the result; no local folder is tried instead. The
   binding, registry and window authority are checked again after the remote
   read. Paired-device callers are refused.
-- **Views.** Settings › Permissions › Your servers binds one with **Project kind: Work**.
+- **Views.** Settings › Computers & devices › Your servers binds one with **Project kind: Work**.
   The Work sidebar lists it under **On your servers** with its threads; the
   Work composer offers it, with only Octant Harness models choosable and no
   issue or terminal session to start from; and its thread view names its
@@ -1163,7 +1164,7 @@ service stays out of scope
   While a machine's last reported state is `suspended`, a turn in its Project
   is refused before it launches, and every call, terminal and preview stream
   to its server is refused before ssh starts, with "This machine is suspended;
-  resume it first in Settings › Permissions › Your servers." instead of failing as
+  resume it first in Settings › Computers & devices › Your servers." instead of failing as
   an unreachable server. Opening that server Project (a new draft, an existing
   Code or Work thread, a thread's Terminal/Git/Files/Tests tab, or Project
   tools) at a local window or a person-paired device sends
@@ -1174,14 +1175,14 @@ service stays out of scope
   concurrent opens of the same Project (and an in-flight Settings resume)
   share one provider call, and agents, routines, and restricted or read-only
   devices are refused `needs-person`. The Project's row in Settings ›
-  Permissions › Your servers also says so and offers Resume there.
+  Computers & devices › Your servers also says so and offers Resume there.
 - **Reported cost only.** A target may report the provider's own hourly
   cost (`costPerHour`: the amount as the provider wrote it, an ISO 4217
   currency, and the provider record it came from), with creation or any
   later answer. The host journals it with the answer and shows it as
   reported, with its source and when it was read; it never estimates,
   converts or totals a cost, and shows none when the provider reports none.
-- **Screen.** Settings › Permissions › Your servers lists the machines (state,
+- **Screen.** Settings › Computers & devices › Your servers lists the machines (state,
   target, when the provider last answered, reported cost, endpoint and
   whether its key is pinned) with Refresh, Suspend, Resume, Bind Project and
   Destroy. Destroy asks for the host's one-time confirmation in a dialog.
@@ -1242,7 +1243,7 @@ cannot stand in for the person's answer.
 ## Person-operated dev-server previews
 
 A local person can open **Dev server preview** under a bound Project in Settings
-› Permissions › Your servers. Choose the port of an already running HTTP dev server on
+› Computers & devices › Your servers. Choose the port of an already running HTTP dev server on
 that server's literal `127.0.0.1`, and a local port, or `0` to choose a free one.
 The effective local URL and remote port are visible. Where a paired Octant
 host already owns the dev server, use its existing paired-host preview. An SSH
@@ -1316,7 +1317,7 @@ restored on restart. Opening a new preview requires another person action.
 ## Person-operated port forwards
 
 A local person can open **Forward a port** under a bound Project in Settings ›
-Permissions › Your servers, beside the dev-server preview, and type a port on that
+Computers & devices › Your servers, beside the dev-server preview, and type a port on that
 server's literal `127.0.0.1`, such as `5432` for a database. The forward carries
 raw TCP to this computer's `127.0.0.1`, on the same port number when this
 computer has it free and another free port otherwise, so a database client, a
@@ -1369,7 +1370,7 @@ Octant connects with this host's own `ssh`, the person's SSH config, and their
 agent: keys stay with the host, nothing is forwarded, an unknown host key is
 refused, and a call that cannot reach the server fails with nothing run on
 this host instead. Built: the catalog, the connection, and the folder check
-at binding (Settings › Permissions › Your servers); Code threads there, which run only
+at binding (Settings › Computers & devices › Your servers); Code threads there, which run only
 on the Octant Harness, with file tools, commands, and Git on the server under
 the same levels, approvals, and journal as a local Project; thread
 terminals that are logins on the server; the Git tab, whose Git runs on

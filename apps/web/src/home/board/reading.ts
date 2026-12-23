@@ -6,7 +6,12 @@ import type {
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
 import type { StatusGlyph } from "@octant/theme/status-presentation";
-import type { HomeListFact, HomeListPullRequestState, HomeListTone } from "../homeListModel";
+import type {
+  HomeListFact,
+  HomeListPullRequestState,
+  HomeListTone,
+  HomeRowProject,
+} from "../homeListModel";
 
 /** The glyph of a row whose kind decides it, rather than a state. */
 export type HomeBoardKindGlyph =
@@ -45,6 +50,8 @@ export interface HomeBoardRow {
   /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
   readonly label: string;
   readonly title: string;
+  /** The Project a thread row belongs to, whose mark the row draws; its name is also the first fact. */
+  readonly project?: HomeRowProject | undefined;
   /** Facts for the line under the title, joined by a middle dot. */
   readonly meta: ReadonlyArray<HomeListFact>;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */

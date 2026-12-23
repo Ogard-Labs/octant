@@ -116,8 +116,8 @@ function SettingsGroup() {
  */
 function PageTable() {
   const rows = [
-    ["Summarize the design", "Design chat · Chat · No Project", "Running", "20m ago"],
-    ["Compare the two pricing pages", "Pricing review · Chat · Storefront", "Completed", "1h ago"],
+    ["Summarize the design", "Design chat · Chat · No Project", "Working", "20m ago"],
+    ["Compare the two pricing pages", "Pricing review · Chat · Storefront", "Finished", "1h ago"],
     [
       "List the open accessibility issues",
       "Release checklist · Code · Octant",

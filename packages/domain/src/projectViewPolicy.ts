@@ -169,7 +169,7 @@ export function filterProjectsForView<T extends ProjectViewProjectLike>(
  * status is one it selected.
  *
  * The status test reads the thread's strongest status rather than any status it
- * holds, so asking for "Needs attention" shows the threads that are waiting on
+ * holds, so asking for "Needs you" shows the threads that are waiting on
  * the reader, not the ones that are already running and happen to also be
  * unread. That matches what the row and the Project heading show.
  */

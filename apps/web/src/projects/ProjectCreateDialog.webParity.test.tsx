@@ -78,7 +78,7 @@ describe("ProjectCreateDialog web folder parity", () => {
       <ProjectCreateDialog mode="chat" onClose={vi.fn()} onCreate={vi.fn()} onCreated={vi.fn()} />,
     );
 
-    const confirm = screen.getByRole("button", { name: "Create Project" });
+    const confirm = screen.getByRole("button", { name: "Add Project" });
     expect(confirm).toHaveAttribute("data-variant", "default");
     expect(confirm.className).toContain("bg-(--oct-fg-strong)");
     expect(confirm.className).not.toContain("project-button");
@@ -108,7 +108,7 @@ describe("ProjectCreateDialog web folder parity", () => {
 
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     expect(await screen.findByText("Choose an accessible directory.")).toBeVisible();
-    expect(screen.getByRole("dialog", { name: "Create Project" })).toHaveClass(
+    expect(screen.getByRole("dialog", { name: "Add Project" })).toHaveClass(
       "octant-dialog__popup",
       "project-dialog",
     );

@@ -31,7 +31,7 @@ const signal = (overrides: Partial<ThreadAttentionSignal>): ThreadAttentionSigna
 });
 
 describe("buildInboxAttentionItems", () => {
-  it("lists what needs the person and names the Project, with finished turns last", () => {
+  it("lists what needs the person and names the Project, leaving finished turns out", () => {
     const items = buildInboxAttentionItems(
       [
         signal({ threadId: "t1", reason: "turn-finished", title: "Done turn" }),
@@ -46,7 +46,6 @@ describe("buildInboxAttentionItems", () => {
       "approval-required",
       "question-asked",
       "follow-up-due",
-      "turn-finished",
     ]);
     expect(items[0]?.projectName).toBe("Octant");
     expect(items[1]?.projectName).toBeUndefined();
@@ -81,22 +80,20 @@ describe("buildInboxAttentionItems", () => {
       );
 
     expect(meta("work")).toEqual([
-      "Chat thread: Asked a question · Ideas",
-      "Code thread: Asked a question · Octant · Code",
-      "Work thread: Asked a question · Notes",
+      "Chat thread: Input · Ideas",
+      "Code thread: Input · Octant · Code",
+      "Work thread: Input · Notes",
     ]);
     expect(meta("code")).toEqual([
-      "Chat thread: Asked a question · Ideas · Work",
-      "Code thread: Asked a question · Octant",
-      "Work thread: Asked a question · Notes · Work",
+      "Chat thread: Input · Ideas · Work",
+      "Code thread: Input · Octant",
+      "Work thread: Input · Notes · Work",
     ]);
   });
 
   it("still names the mode of a thread whose Project is not known", () => {
     const [item] = buildInboxAttentionItems([signal({ source: "code" })], new Map(), "work");
-    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe(
-      "Asked a question · Code",
-    );
+    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe("Input · Code");
   });
 });
 
@@ -197,13 +194,13 @@ describe("inbox filters", () => {
     NOW,
   );
 
-  it("counts each chip from the same waiting items, keeping a finished turn out of All", () => {
-    expect(inboxFilterCounts(waiting)).toEqual({
+  it("counts each chip from the same waiting items, keeping finished threads out of All", () => {
+    expect(inboxFilterCounts(waiting, 0, 8)).toEqual({
       all: 5,
       urgent: 1,
       decide: 2,
       stuck: 2,
-      finished: 1,
+      finished: 8,
     });
   });
 
@@ -280,7 +277,7 @@ describe("groupInboxByProject", () => {
     deferred: false,
     since: undefined,
     kind: "attention",
-    item: { signal: signal({}) },
+    item: { signal: { ...signal({}), reason: "question-asked" } },
     ...overrides,
   });
   const names = new Map([

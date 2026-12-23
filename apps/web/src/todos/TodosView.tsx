@@ -10,7 +10,8 @@ import {
   type TodoThreadLink,
 } from "@octant/contracts/todos";
 import type { OctantMode } from "@octant/contracts";
-import { Check, Ellipsis, Folder, Hash, SquareCheck } from "../ui/icons";
+import { ProjectMark } from "../projects/ProjectMark";
+import { Check, Ellipsis, Hash, SquareCheck } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { FilterMenu } from "../surface/FilterMenu";
@@ -90,7 +91,6 @@ export interface TodosPageProps {
   readonly list: TodoList;
   /** This host's active Projects; an archived or deleted one reads "Project removed". */
   readonly projects: ReadonlyArray<TodoProjectSource>;
-  readonly onClose: () => void;
   readonly start?: TodoStartProps;
   /** This host's own id, which names its Projects and threads; defaults to the list's host. */
   readonly thisHostId?: StableHostId;
@@ -221,7 +221,6 @@ export function TodosView(props: TodosPageProps) {
       className="todos-page"
       header={
         <SurfaceHeader
-          onBack={props.onClose}
           title="To-dos"
           {...(stateSentence === undefined ? {} : { detail: stateSentence })}
         />
@@ -570,7 +569,7 @@ function TodoRow(props: TodoRowProps) {
               ) : null}
               {todo.projects.map((link) => (
                 <span className="todo-chip" key={projectKey(link)}>
-                  <Folder aria-hidden="true" size={16} />
+                  <ProjectMark name={link.name} projectId={String(link.projectId)} />
                   {projectLabel(link, props.hostId, props.projects)}
                 </span>
               ))}

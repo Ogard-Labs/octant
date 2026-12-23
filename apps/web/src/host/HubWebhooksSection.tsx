@@ -22,7 +22,7 @@ import {
 import "../styles/hub-entrance.css";
 
 /**
- * Settings › Remote access › Webhook endpoints: this computer's endpoints for
+ * Settings › Computers & devices › Webhook endpoints: this computer's endpoints for
  * its routines, made, rotated and removed through the loopback hub
  * administration. The host mints each secret and the window shows it once;
  * it is never read back. Stripe mints its own, so a Stripe endpoint shows

@@ -26,7 +26,7 @@ moved into this repository for one-command deploys (see
 
 ## Off until the person turns it on
 
-- Settings › Permissions › **Public links** is off by default, and no service
+- Settings › Computers & devices › **Public links** is off by default, and no service
   address is set by default: Octant operates no share service, so the person
   enters the address of one they run or trust (the reference app at
   `apps/share`). A computer signed in to [Octant Connect](octant-connect.md#share-links)
@@ -430,7 +430,7 @@ the fingerprint on the published `latest` index. A match skips building and
 publishing. Missing evidence triggers a build. This catches a missed release
 even if the next push changes only documentation.
 
-Settings › Permissions › Public links includes a
+Settings › Computers & devices › Public links includes a
 Compose setup guide for the two HTTPS origins, the operator token and abuse
 contact, the viewer health check, and a test publish with embedded content. It reads the share document from this repository's
 `@octant/contracts` and draws blocks with the `@octant/domain` layout code

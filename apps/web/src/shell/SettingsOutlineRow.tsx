@@ -7,17 +7,18 @@ import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/
  * pages, so the chips arriving as sections mount (some load late) do not move
  * the page down; every other page has no row and no slot. Worktrees with six
  * sections and no row beside This computer with eight and a row read as two
- * rules. A page whose sections change with a sub-tab or a first step (Skills
- * & Extensions, Sync, Octant Connect) is not on the list: its row would change with them.
+ * rules. A page whose sections change with a sub-tab (Skills & Extensions) is
+ * not on the list: its row would change with them.
  */
 export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "general",
   "notifications",
   "appearance",
   "keybindings",
-  "chat-work",
   "code",
+  "coordinators",
   "worktrees",
+  "editor",
   "providers",
   "harness",
   "compaction",
@@ -31,6 +32,7 @@ export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "browser",
   "remote-access",
   "host",
+  "data",
   "diagnostics",
   "experimental",
 ]);

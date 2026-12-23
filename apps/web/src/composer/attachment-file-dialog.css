@@ -46,7 +46,7 @@
    the height left and scroll inside it, so the dialog itself never scrolls.
    At the text preview's 480px a page at 1280×800 showed less than a page. */
 .attachment-file-dialog--pdf {
-  --octant-dialog-width: var(--oct-surface-measure);
+  --octant-dialog-width: 880px;
   --octant-dialog-height: 100dvh;
 
   display: flex;

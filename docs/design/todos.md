@@ -223,8 +223,8 @@ option.
    that fails to start still leaves a linked thread. If the list host refuses or cannot
    be reached, the row says "Thread started, not linked" with a Link button;
    the thread itself is unaffected.
-5. **State.** The row shows the newest linked thread's state (Running,
-   Waiting on you, PR #n, Done) by joining the link to that host's read model
+5. **State.** The row shows the newest linked thread's state (Working,
+   Needs you, PR #n, Done) by joining the link to that host's read model
    in the client. No host projects another host's threads. Done wins, then a
    running turn, then a wait on the person, then the first pull request of a
    Code thread; otherwise the row says Started. The state opens the thread; a

@@ -332,6 +332,9 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   pointer-events: none;
 }
 
+/* A page's header stands in the row too. Its controls are the pages' own, so
+   they are named by what they are rather than each by the class. */
+.surface__head :is(button, a, input, select, label),
 .window-no-drag,
 .window-no-drag * {
   -webkit-app-region: no-drag;
@@ -675,31 +678,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .rail-account__left[data-level="spent"] {
   color: var(--octant-warning-text);
-}
-
-/* A Project letter is drawn at icon size, as an outline in the icons' meta
-   ink. Filled 28px tiles in full ink were the loudest thing in the rail, five
-   bright blocks that outweighed the places beside them. */
-.sidebar-rail__project {
-  display: flex;
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 22%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.sidebar-rail__button:hover .sidebar-rail__project,
-.sidebar-rail__button:focus-visible .sidebar-rail__project,
-.sidebar-rail__button[aria-current="page"] .sidebar-rail__project {
-  border-color: color-mix(in oklab, var(--oct-fg) 40%, transparent);
-  color: var(--oct-fg);
 }
 
 /* The context-menu trigger around a pinned Project tile; it adds no box of its own. */
@@ -1538,17 +1516,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 /* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
-   Its two letters are decoration beside the name that follows them. The
-   neutral folder is a glyph, which is never scaled, so it keeps its 16px. */
-:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
-  :is(.project-mark:not([data-neutral="true"]), .project-icon) {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-
-:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) .project-mark__letters {
-  scale: 0.66;
+   Its two letters are decoration beside the name that follows them. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) {
+  --project-mark-size: 12;
 }
 
 .sidebar-navigation__thread-copy {
@@ -1859,20 +1829,31 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
-/* A Project with no icon of its own gets two letters on a small rounded square
-   whose hue comes from the Project, so it is the same colour on every row. It
-   is the one colour a row spends besides its state. */
-.project-mark {
-  --project-mark-hue: 250;
-  --project-mark-fill: oklch(0.42 0.07 var(--project-mark-hue));
-  --project-mark-ink: oklch(0.93 0.03 var(--project-mark-hue));
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
+/* A Project's mark: its own icon, or two letters on a rounded square in the
+   Project's colour, so it is the same colour everywhere. It is the one colour
+   a row spends besides its state. One fill serves both schemes: dark enough
+   for the white letters, and clear of a light and a dark ground alike. The
+   letters follow the mark's size. */
+.project-mark,
+.project-icon {
+  width: calc(var(--project-mark-size, 16) * 1px);
+  height: calc(var(--project-mark-size, 16) * 1px);
   flex: none;
+  border-radius: 4px;
+}
+
+/* The picture keeps its proportions rather than being cropped to a square. */
+.project-icon {
+  display: block;
+  object-fit: contain;
+}
+
+.project-mark {
+  --project-mark-fill: oklch(0.54 0.14 var(--project-mark-hue));
+  --project-mark-ink: white;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
   background: var(--project-mark-fill);
   color: var(--project-mark-ink);
   font-family: var(--oct-font-display);
@@ -1881,25 +1862,34 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-strong);
   letter-spacing: 0;
   line-height: 1;
+  /* A line that may break anywhere put one letter under the other. */
+  white-space: nowrap;
 }
 
 /* The initials are part of a fixed-size icon. Scaling them with the text
    would let them overlap the Project name at larger interface sizes. */
 .project-mark__letters {
   display: block;
-  scale: 0.84;
+  scale: calc(var(--project-mark-size, 16) * 0.0525);
 }
 
-:root[data-octant-theme-mode="light"] .project-mark {
-  --project-mark-fill: oklch(0.92 0.045 var(--project-mark-hue));
-  --project-mark-ink: oklch(0.38 0.1 var(--project-mark-hue));
-}
-
-/* A thread with no Project draws the folder glyph alone: a 16px drawing fills
-   the tile, so the tile would only be an edge around it. */
+/* A thread with no Project draws the folder glyph alone, never scaled: a 16px
+   drawing fills the tile, so the tile would only be an edge around it. */
 .project-mark[data-neutral="true"] {
+  --project-mark-size: 16;
   background: transparent;
   color: var(--oct-meta);
+}
+
+/* A mark in a line of words, before the Project's name: 12px, as on a row. */
+.project-named {
+  --project-mark-size: 12;
+}
+
+.project-named > :is(.project-mark, .project-icon) {
+  display: inline-flex;
+  margin-inline-end: var(--oct-space-1);
+  vertical-align: middle;
 }
 
 /* The title line: the thread's name, one line, the strongest text in the row,
@@ -2128,10 +2118,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   padding-block: var(--feed-inset);
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-state-word[data-glyph="question"] {
-  color: color-mix(in oklab, var(--oct-in-progress), var(--oct-pr-merged) 45%);
-}
-
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-state-word[data-activity="working"]
   + .sidebar-navigation__thread-state-time {
@@ -2172,16 +2158,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--feed-caption-h);
 }
 
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-project-icon
-  :is(.project-mark:not([data-neutral="true"]), .project-icon) {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  border-radius: 4px;
-}
-
-.project-nav[data-activity-feed] .project-mark__letters {
-  scale: 0.8;
+.project-nav[data-activity-feed] .sidebar-navigation__thread-project-icon {
+  --project-mark-size: 16;
 }
 
 .project-nav[data-activity-feed]
@@ -2680,8 +2658,9 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     --octant-window-surface: var(--octant-stage-ground);
   }
 
-  /* The first pane starts after the floating controls. Count the chevron
-     only for Code, where the two faces share a one-pixel seam. */
+  /* The first pane, or a page's title, starts after the floating controls.
+     Count the chevron only for Code, where the two faces share a one-pixel
+     seam. */
   .shell-frame.shell--sidebar-collapsed {
     --window-actions: calc(4 * var(--oct-rail-button-h));
     --window-leading: calc(var(--oct-rail-w) + var(--oct-space-4));
@@ -2698,6 +2677,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     );
   }
 
+  .shell-frame.shell--sidebar-collapsed .primary-workspace-layer .surface__head,
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
     .workspace-pane[data-top-left-pane="true"]
@@ -2977,11 +2957,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     background: var(--oct-meta);
   }
 
-  /* The window's clusters float over the stage's top row. A destination page's
-     header started inside that row and crowded the controls, so the page keeps
-     the row clear and its header stands a gap under it. */
+  /* The window's clusters float over the stage's top row. A page's title and
+     actions stand in that row, on the line a thread's title stands on: under it
+     the row stood empty, and the heading dropped 57px on the way from a thread
+     to a page. With the sidebar hidden the title starts after the clusters. */
   .shell-frame .primary-workspace-layer {
-    --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4));
+    --oct-surface-head-pad: 0px;
+    --oct-surface-header-h: var(--oct-pane-header-h);
   }
 
   /* The list a hidden sidebar shows while the pointer rests on Home in the

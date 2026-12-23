@@ -78,8 +78,8 @@ export function HostNoticeToasts(props: {
           action={{ label: "Review", onSelect: props.onReview }}
           detail={
             newest.kind === "provider-key-replaced"
-              ? "Revoke who did it in Settings › Remote access. A replaced key has no Undo."
-              : "Undo it or revoke who did it in Settings › Remote access."
+              ? "Revoke who did it in Settings › Computers & devices. A replaced key has no Undo."
+              : "Undo it or revoke who did it in Settings › Computers & devices."
           }
           key={newest.noticeId}
           onDismiss={() => void act("dismiss", newest.noticeId)}

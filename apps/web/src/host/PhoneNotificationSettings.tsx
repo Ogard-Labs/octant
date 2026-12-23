@@ -590,7 +590,7 @@ function readReceivingDevices(body: unknown): ReadonlyArray<ReceivingDeviceView>
 }
 
 /**
- * Settings › Remote access: each phone that receives this computer's
+ * Settings › Computers & devices: each phone that receives this computer's
  * notifications, how its last one ended, what to change when it failed, and a
  * way to stop one or send it a test. Present only in a local desktop window.
  */

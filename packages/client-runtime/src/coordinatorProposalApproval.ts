@@ -36,7 +36,7 @@ export interface CoordinatorProposalDecisionPort {
   ) => Promise<CodeEvidenceReference>;
   readonly executeOperation: (command: CodeOperationCommand) => Promise<CodeOperationResult>;
   /**
-   * The branch prefix the person chose in Settings › Code › Worktrees. Without
+   * The branch prefix the person chose in Settings › Worktrees. Without
    * it, or when it cannot be read, the worker's branch gets the default prefix.
    */
   readonly readBranchPrefix?: () => Promise<string | undefined>;

@@ -153,18 +153,16 @@ function mount(overrides: Partial<FirstRunOnboardingProps> = {}) {
   };
 }
 
-function railStep(title: "Providers" | "Project" | "Model" | "Mode" | "First thread") {
+function railStep(title: "Providers" | "Project" | "Model" | "Access" | "First thread") {
   // The rail step reads as its title followed by its summary; a bare title is
   // the readiness view's fact button, not the rail.
   return screen.getByRole("button", {
-    // "Mode" is also the start of "Model".
-    name: (name) =>
-      name.startsWith(title) && name !== title && !(title === "Mode" && name.startsWith("Model")),
+    name: (name) => name.startsWith(title) && name !== title,
   });
 }
 
 async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(railStep("Mode"));
+  await user.click(railStep("Access"));
   await user.click(screen.getByRole("button", { name: "Continue" }));
 }
 
@@ -635,7 +633,7 @@ describe("FirstRunOnboarding", () => {
     expect(railStep("Providers")).toHaveAttribute("aria-current", "step");
     expect(railStep("Project")).toBeVisible();
     expect(railStep("Model")).toBeVisible();
-    expect(railStep("Mode")).toBeVisible();
+    expect(railStep("Access")).toBeVisible();
     expect(screen.queryByRole("button", { name: /About you|Workspace|Navigator/ })).toBeNull();
     expect(screen.queryByLabelText("Name")).toBeNull();
     await waitFor(() =>
@@ -654,7 +652,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Pick a starting model" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: "Set the default mode" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Set the default access" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
 
@@ -794,7 +792,7 @@ describe("FirstRunOnboarding", () => {
     expect(railStep("Project")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByText("Step 3 of 4")).toBeVisible();
-    expect(railStep("Mode")).toHaveAttribute("aria-current", "step");
+    expect(railStep("Access")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(railStep("Project")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
@@ -1107,8 +1105,8 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
 
-    await user.click(railStep("Mode"));
-    const modes = screen.getByRole("radiogroup", { name: "Mode for new threads" });
+    await user.click(railStep("Access"));
+    const modes = screen.getByRole("radiogroup", { name: "Access for new threads" });
     expect(within(modes).getByRole("radio", { name: /Auto/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -1129,7 +1127,7 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => false, onSetDefaultMode });
 
-    await user.click(railStep("Mode"));
+    await user.click(railStep("Access"));
     const auto = screen.getByRole("radio", { name: /Auto/ });
     expect(auto).toBeDisabled();
     expect(auto).toHaveAccessibleDescription(
@@ -1148,7 +1146,7 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     mount(readyHandoff());
 
-    await user.click(railStep("Mode"));
+    await user.click(railStep("Access"));
     expect(screen.getByText("Step 4 of 5")).toBeVisible();
     const back = screen.getByRole("button", { name: "Back" });
     const backVariant = back.getAttribute("data-variant");
@@ -1281,7 +1279,7 @@ describe("FirstRunOnboarding", () => {
     // Walking past a step is not the same fact as answering it.
     await user.click(railStep("Project"));
     await user.click(railStep("Model"));
-    await user.click(railStep("Mode"));
+    await user.click(railStep("Access"));
     expect(railStep("Providers")).toHaveAttribute("data-progress", "completed");
     expect(railStep("Project")).toHaveAttribute("data-progress", "pending");
     expect(railStep("Model")).toHaveAttribute("data-progress", "pending");
@@ -1295,14 +1293,14 @@ describe("FirstRunOnboarding", () => {
     for (const [title, number] of [
       ["Project", "2"],
       ["Model", "3"],
-      ["Mode", "4"],
+      ["Access", "4"],
     ] as const) {
       expect(railStep(title)).toHaveAttribute("data-progress", "pending");
       expect(railStep(title).querySelector(".first-run__rail-marker")).toHaveTextContent(number);
     }
 
     // Jumping ahead on the rail passes only the step that was left.
-    await user.click(railStep("Mode"));
+    await user.click(railStep("Access"));
     expect(railStep("Providers")).toHaveAttribute("data-progress", "completed");
     expect(railStep("Project")).toHaveAttribute("data-progress", "pending");
   });
@@ -1311,10 +1309,10 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     mount({ ...readyHandoff(), onSetDefaultMode: vi.fn(async () => false) });
 
-    await user.click(railStep("Mode"));
+    await user.click(railStep("Access"));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    await waitFor(() => expect(railStep("Mode")).toHaveAttribute("data-progress", "pending"));
+    await waitFor(() => expect(railStep("Access")).toHaveAttribute("data-progress", "pending"));
   });
 
   it("marks the current setup step and leaves unanswered steps pending", async () => {

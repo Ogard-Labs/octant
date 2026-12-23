@@ -3,7 +3,7 @@ const STATUS_WORDS: Readonly<Record<string, string>> = {
   starting: "Starting",
   running: "Working",
   waiting: "Waiting",
-  completed: "Done",
+  completed: "Finished",
   failed: "Failed",
   interrupted: "Interrupted",
   cancelled: "Cancelled",

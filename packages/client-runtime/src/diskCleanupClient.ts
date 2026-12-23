@@ -23,7 +23,7 @@ export class DiskCleanupClientFailure extends Error {
   }
 }
 
-/** Settings › Code: the worktrees and Xcode build data on this computer that Octant did not make. */
+/** Settings › Worktrees and Data & storage: the worktrees and Xcode build data on this computer that Octant did not make. */
 export interface DiskCleanupClient {
   worktrees(signal?: AbortSignal): Promise<HostWorktreeScan>;
   scanWorktrees(signal?: AbortSignal): Promise<HostWorktreeScan>;

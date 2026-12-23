@@ -1,3 +1,9 @@
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type AskPresentationState,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { paneTerminalSlot, TerminalSlot } from "./terminalSlot";
 import { ProjectMark } from "../projects/ProjectMark";
@@ -84,8 +90,8 @@ import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { StatusMark } from "../ui/StatusMark";
 
 /** The surfaces that show a thread itself: what a resting pane's tool buttons open their tools for. */
 const TOOL_OWNER_SURFACE_KINDS: ReadonlySet<string> = new Set([
@@ -194,10 +200,10 @@ export interface SplitWorkspaceProps {
    */
   readonly runningThreadIds?: ReadonlySet<string>;
   /**
-   * Threads parked on the person: the agent's own approval waits. They are not
-   * running, so the pane says they need the person.
+   * Threads parked on the person, by what each asks: a question or a
+   * permission. They are not running, so the pane says which of the two it is.
    */
-  readonly waitingThreadIds?: ReadonlySet<string>;
+  readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   /**
    * Selects a pull request named on a pane tab for the dock's Review pane.
    * Without it the chip is a mark with nowhere to go.
@@ -500,21 +506,24 @@ function paneEnvironment(
   return label === undefined ? { kind: "remote" } : { kind: "remote", label };
 }
 
-/** What a tab says about its own thread: executing, or parked on the person. */
-function tabState(
+/**
+ * What a pane or a tab says about its own thread, from the shared state table
+ * as its sidebar row does: Working, or the Input or Permission it asks for.
+ */
+function threadState(
   entry: WorkspaceTab,
   props: {
     readonly runningThreadIds?: ReadonlySet<string>;
-    readonly waitingThreadIds?: ReadonlySet<string>;
+    readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   },
-): "running" | "waiting" | undefined {
+): StatusPresentation | undefined {
   if (!("threadId" in entry) || entry.threadId === null || entry.threadId === undefined) {
     return undefined;
   }
   const thread = String(entry.threadId);
-  if (props.runningThreadIds?.has(thread) === true) return "running";
-  if (props.waitingThreadIds?.has(thread) === true) return "waiting";
-  return undefined;
+  if (props.runningThreadIds?.has(thread) === true) return THREAD_STATUS_PRESENTATION.working;
+  const ask = props.waitingThreadAsks?.get(thread);
+  return ask === undefined ? undefined : ASK_PRESENTATION[ask];
 }
 
 const threadTab = { name: "thread", icon: MessageCircle };
@@ -750,16 +759,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             facts?.projectName !== undefined
           ? facts.projectId
           : paneProjectId;
-  const running =
-    environment !== undefined &&
-    "threadId" in surface &&
-    surface.threadId !== undefined &&
-    props.runningThreadIds?.has(String(surface.threadId)) === true;
-  const waiting =
-    environment !== undefined &&
-    "threadId" in surface &&
-    surface.threadId !== undefined &&
-    props.waitingThreadIds?.has(String(surface.threadId)) === true;
+  const state = environment === undefined ? undefined : threadState(surface, props);
   const showHeader = props.layout.kind !== "pane" || props.showSinglePaneHeader !== false;
   // The thread's own controls (Environment and the panels' toggles) stand at
   // the right end of its header. The focused pane draws them whatever it
@@ -1029,30 +1029,20 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         {pullRequestChecksChip}
                       </>
                     )}
-                    {showTabs ? null : running ? (
+                    {showTabs || state === undefined ? null : (
                       // The host reports that a turn is executing, not when it
                       // began, so the chip names the state and no elapsed time.
                       // With tabs open, each tab carries its own thread's state.
-                      // Needs you is told by its word in the neutral chip: an
-                      // amber pill here broke the rule that a chip never
-                      // carries amber.
+                      // The word stays neutral and the glyph alone carries the
+                      // tone: an amber pill here shouted over the thread.
                       <OctantStatusChip
                         className="workspace-pane__status"
-                        data-status="running"
-                        glyph="spinner"
-                        tone="progress"
+                        glyph={state.glyph}
+                        tone={state.tone}
                       >
-                        Running
+                        {state.label}
                       </OctantStatusChip>
-                    ) : waiting ? (
-                      <OctantStatusChip
-                        className="workspace-pane__status"
-                        data-status="waiting"
-                        tone="held"
-                      >
-                        Needs you
-                      </OctantStatusChip>
-                    ) : null}
+                    )}
                   </span>
                 ) : null}
                 {showTabs ? (
@@ -1085,7 +1075,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         // them apart. One Canvas tab read "Canvas" while the next read
                         // its name, so the strip named Canvases two ways.
                         const shown = title;
-                        const state = tabState(entry, props);
+                        const tabState = threadState(entry, props);
                         const provider =
                           props.showProviderIcons !== false &&
                           TOOL_OWNER_SURFACE_KINDS.has(entry.kind) &&
@@ -1136,10 +1126,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               value={entry.id}
                               title={tabTooltip(entry, label)}
                             >
-                              {state === "running" ? (
-                                <OctantSpinner size={16} />
-                              ) : (
+                              {tabState === undefined ? (
                                 <PaneTabMark entry={entry} provider={provider} />
+                              ) : (
+                                <StatusMark state={tabState} />
                               )}
                               <span aria-hidden={label !== shown}>{shown}</span>
                               {label !== shown ? <span className="sr-only">{label}</span> : null}
@@ -1151,12 +1141,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                                   role="img"
                                 />
                               ) : null}
-                              {state === "waiting" ? (
-                                <span aria-hidden="true" className="content-tab__attention" />
-                              ) : null}
-                              {state === undefined ? null : (
+                              {tabState === undefined ? null : (
                                 <span className="sr-only">
-                                  {state === "running" ? ", running" : ", needs you"}
+                                  {tabState.tone === "held"
+                                    ? `, needs you: ${tabState.label.toLowerCase()}`
+                                    : `, ${tabState.label.toLowerCase()}`}
                                 </span>
                               )}
                               {selectedTabIds.has(String(entry.id)) ? (
@@ -1307,7 +1296,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         (active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind)) ? (
           <div
             className="workspace-pane__environment"
-            data-waiting={waiting ? "true" : undefined}
+            data-waiting={state?.tone === "held" ? "true" : undefined}
             ref={holdThreadEnvironmentCardHost}
           />
         ) : null}

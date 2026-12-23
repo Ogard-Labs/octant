@@ -174,6 +174,7 @@ import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import {
+  markThreadDone,
   restoreArchivedThread,
   threadRestRowActions,
   type ThreadRestOutcome,
@@ -601,7 +602,7 @@ import type { NewThreadProjectChoice } from "./shell/NewThreadProjectList";
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
-import { ProjectIconPrefetch, ProjectIconProvider } from "./projects/ProjectIcon";
+import { ProjectMarksProvider } from "./projects/ProjectIcon";
 import {
   type ProjectThreadsAccess,
   ProjectThreadsProvider,
@@ -852,7 +853,7 @@ import {
   decisionWakeTimes,
   inboxNeedsYouCount,
 } from "./decisions/decisionAccess";
-import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
+import { coordinatorTitleByWorker } from "./code/codeBoardCoordinators";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import {
@@ -1688,7 +1689,8 @@ function LaunchedShell(
   // above, so New thread's unsent text waits under it; moving between modes
   // keeps it, as it keeps the Inbox.
   const [homeOpen, setHomeOpen] = useState(false);
-  // What had focus in the workspace when Home covered it, for Back to give back.
+  // What had focus in the workspace when Home covered it, for the window's
+  // Back to give back.
   const homeReturnFocus = useRef<HTMLElement | null>(null);
   // What last had focus in the workspace, whatever has it now. A press on the
   // rail's Home moves focus to the rail before Home opens (Chromium focuses a
@@ -3272,8 +3274,8 @@ function LaunchedShell(
   // person's pick: clearing the filter must not keep an offline computer the
   // person never chose.
   const createHostFromFilter = useRef(false);
-  // The Create Project dialog's GitHub tab rides the same host-scoped GitHub
-  // clients the composer's "New Project from GitHub repository" uses. Disabled
+  // The Add Project dialog's GitHub tab rides the same host-scoped GitHub
+  // clients the composer's "Add Project from GitHub repository" uses. Disabled
   // GitHub contributes no tab, exactly as it contributes no composer row.
   const projectCreateGithub = useMemo(() => {
     if (!githubPluginEffective) return undefined;
@@ -4583,7 +4585,6 @@ function LaunchedShell(
     ...(todoThisHostId === undefined ? {} : { thisHostId: todoThisHostId }),
     readOnly: todoListReadOnly,
     projects: todoProjects,
-    onClose: () => setTodosOpen(false),
     start: {
       otherProjects: remoteTodoProjects.map((destination) => ({
         hostId: destination.hostId,
@@ -7892,17 +7893,20 @@ function LaunchedShell(
         awaitingInput: thread.awaitingKind !== undefined,
       }),
     }));
-    // The pane header says "Running" for exactly the threads the sidebar's
+    // The pane header says "Working" for exactly the threads the sidebar's
     // status mark calls working, so the two never disagree.
     const runningThreadIds = new Set<string>();
-    // A thread parked on the agent's own approval is not running: its pane says
-    // it needs the person, and the sidebar's attention mark says the same.
-    const needsPersonThreadIds = new Set<string>();
+    // A thread parked on its agent's own ask is not running: its pane says Input
+    // or Permission, as its sidebar row does.
+    const needsPersonByThreadId = new Map<
+      string,
+      NonNullable<ChatThreadNavigationItem["awaitingKind"]>
+    >();
     for (const rows of [codeProjectThreads, workProjectThreads, markedChatNavigation]) {
       for (const thread of rows) {
         if (thread.activity === "working") runningThreadIds.add(thread.threadId);
         else if (thread.activity === "attention" && thread.awaitingKind !== undefined) {
-          needsPersonThreadIds.add(thread.threadId);
+          needsPersonByThreadId.set(thread.threadId, thread.awaitingKind);
         }
       }
     }
@@ -7920,7 +7924,7 @@ function LaunchedShell(
       markedThreadGroups,
       providerByThreadId,
       runningThreadIds,
-      needsPersonThreadIds,
+      needsPersonByThreadId,
       withProviderMark,
       workProjectThreads,
     };
@@ -8064,10 +8068,6 @@ function LaunchedShell(
           .filter((project) => project.type !== "chat" && !isScratchProject(project))
           .map((project) => [String(project.id), project.name]),
       ),
-    [projectController.allProjects],
-  );
-  const projectIconIds = useMemo(
-    () => projectController.allProjects.map((project) => String(project.id)),
     [projectController.allProjects],
   );
   const workingNowProjectNames = useMemo(
@@ -8289,6 +8289,7 @@ function LaunchedShell(
       restoreChatThread: chatController.restoreThread,
       restoreCodeThread: codeController.restoreThread,
       restoreArchivedThread: (entry, onUndone) => restoreArchivedThread(actions, entry, onUndone),
+      markThreadDone: (thread, onUndone) => markThreadDone(actions, thread, onUndone),
       clearFocus: controller.clearFocus,
       closeBottomPanel,
       closeBottomPanelTab,
@@ -8299,7 +8300,6 @@ function LaunchedShell(
       closeDockTab,
       closeToolTab,
       closePane: controller.closePane,
-      closeHome,
       closeWorkspaceReaders,
       commitSplitResize: controller.commitSplitResize,
       completeChatThread: chatController.completeThread,
@@ -8460,7 +8460,6 @@ function LaunchedShell(
       sendBackCodeTurn: codeController.sendBackTurn,
       sendPullRequestLineNotes: codeController.sendPullRequestLineNotes,
       setAgentsCenterOpen,
-      setArchiveOpen,
       setArtifactLibraryOpen,
       setAutomationCenterOpen,
       setThreadBoardOpen,
@@ -8513,7 +8512,6 @@ function LaunchedShell(
       setProjectWorkStatusFile: projectController.setWorkStatusFile,
       setProjectOwnToolchain: projectController.setCodeOwnToolchain,
       setProjectWorkDeveloperTools: projectController.setWorkDeveloperTools,
-      setProjectsListOpen,
       setRailPlaceholder,
       setRequestedAgentReview,
       setRequestedAgentView,
@@ -9112,7 +9110,7 @@ function LaunchedShell(
         : 0;
     return Math.max(
       listed,
-      navigationModel.needsPersonThreadIds.has(id) ? 1 : 0,
+      navigationModel.needsPersonByThreadId.has(id) ? 1 : 0,
       activeMode === "code" ? (codeProviderRequestsByThreadId[id]?.length ?? 0) : 0,
     );
   }, [
@@ -9120,7 +9118,7 @@ function LaunchedShell(
     codeProviderRequestsByThreadId,
     dockEnvironmentOpen,
     dockThreadId,
-    navigationModel.needsPersonThreadIds,
+    navigationModel.needsPersonByThreadId,
     subagentWaitRead,
   ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
@@ -9325,14 +9323,16 @@ function LaunchedShell(
       open();
       return true;
     }
-    closeWorkspaceReaders();
     // Going back from a page to the tab under it only has to close the page:
     // the pane still shows that tab, which is not among its other open tabs.
     const shown =
       controller.workspace === undefined
         ? undefined
         : findWorkspacePane(controller.workspace.layouts[place.mode], place.paneId)?.surface;
-    if (shown !== undefined && String(shown.id) === String(place.tabId)) return true;
+    const under = shown !== undefined && String(shown.id) === String(place.tabId);
+    if (under && homeOpen) closeHome();
+    else closeWorkspaceReaders();
+    if (under) return true;
     return controller.activateContentTab(place.paneId, place.tabId);
   }
 
@@ -10812,14 +10812,17 @@ function LaunchedShell(
     setHomeOpen(true);
   }
 
-  // Back from Home. Focus was on the page, which unmounting dropped on the
-  // body, and the composer whose unsent text waited under the page never had
-  // it back: its own focus runs only when it mounts. It goes back to what had
-  // it in the workspace, else to the active pane.
+  // The window's Back from Home to the workspace under it. Focus was on the
+  // page, which unmounting dropped on the body, and the composer whose unsent
+  // text waited under the page never had it back: its own focus runs only when
+  // it mounts. It goes back to what had it in the workspace, else to the
+  // active pane. A person who pressed Back with the keyboard keeps the button:
+  // their next Enter would otherwise send the text.
   function closeHome() {
     flushSync(closeWorkspaceReaders);
     const returning = homeReturnFocus.current;
     homeReturnFocus.current = null;
+    if (document.activeElement?.matches(":focus-visible") === true) return;
     const target =
       returning?.isConnected === true && returning.closest("[hidden]") === null
         ? returning
@@ -13006,6 +13009,7 @@ function LaunchedShell(
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={homeOpen || (reviewOpen && !threadBoardAvailable)}
+                  pageOpen={readerOpen}
                   archiveActive={archiveOpen}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
@@ -13135,7 +13139,6 @@ function LaunchedShell(
                             key={issueScope}
                             client={githubClient}
                             open={githubIssuesOpen && !navigatorWorkspaceOpen}
-                            onClose={() => setGithubIssuesOpen(false)}
                             {...(issueRemote === undefined
                               ? {}
                               : {
@@ -14078,7 +14081,12 @@ function LaunchedShell(
               host={launchedClients.hostControlClient}
               onOpenHost={() => void controller.openSettings({ section: "host" })}
               onOpenThread={openCommandThread}
-              onReview={() => void controller.openSettings({ section: "remote-access" })}
+              onReview={() =>
+                void controller.openSettings({
+                  section: "remote-access",
+                  setting: "access-activity",
+                })
+              }
               port={launchedClients.accessActivityPort}
               restartThreads={navigationThreads}
             />
@@ -14460,15 +14468,13 @@ function LaunchedShell(
                                                   <SidebarThreadTabsContext.Provider
                                                     value={sidebarThreadTabs}
                                                   >
-                                                    <ProjectIconProvider
+                                                    <ProjectMarksProvider
+                                                      projects={projectController.allProjects}
                                                       serverUrl={props.launch.serverUrl}
                                                       windowCapability={
                                                         props.projectWindowCapability
                                                       }
                                                     >
-                                                      <ProjectIconPrefetch
-                                                        projectIds={projectIconIds}
-                                                      />
                                                       <StableProjectThreadsProvider
                                                         value={projectThreadsAccess}
                                                       >
@@ -14656,7 +14662,7 @@ function LaunchedShell(
                                                           </NewTaskDraftsContext.Provider>
                                                         </ThreadReferencesContext.Provider>
                                                       </StableProjectThreadsProvider>
-                                                    </ProjectIconProvider>
+                                                    </ProjectMarksProvider>
                                                   </SidebarThreadTabsContext.Provider>
                                                 </SidebarThreadDragContext.Provider>
                                               </TrackerReferenceProvider>

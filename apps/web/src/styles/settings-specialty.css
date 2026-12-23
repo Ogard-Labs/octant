@@ -606,7 +606,7 @@
 /* A long notice row keeps its icon beside the sentence: with the body's own
    width as its basis it wrapped under the icon on Permissions. */
 .settings-view
-  :is(#settings-permissions, #settings-computer-use)
+  :is(#settings-permissions, #settings-computer-use, #settings-remote-access)
   .setgroup
   > .callout--row
   > .callout__body {

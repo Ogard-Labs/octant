@@ -312,7 +312,7 @@ export function OverlaySections() {
         <Specimen
           adapters={["OctantMenuChoiceList", "OctantMenuChoiceItem", "OctantMenuSwitchItem"]}
           props={`open; a caption over a choice list (name and description on one line, the check on the chosen one, a disabled choice), separator, a switch row with a line under it`}
-          note="the popup takes w-max so it is as wide as its longest line, as the mode menu is"
+          note="the popup takes w-max so it is as wide as its longest line, as the Access menu is"
         >
           <OpenStage>
             <OpenChoiceMenu />

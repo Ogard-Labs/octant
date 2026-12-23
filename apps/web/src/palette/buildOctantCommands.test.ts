@@ -387,14 +387,19 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("settings: linear")[0]).toBe("Integrations");
     expect(found("settings: web search")[0]).toBe("Integrations");
     expect(found("web search")[0]).toBe("Integrations");
-    expect(found("settings: work")[0]).toBe("Instructions & replies");
-    expect(found("settings: chat")[0]).toBe("Instructions & replies");
-    expect(found("settings: code")[0]).toBe("Threads & files");
+    expect(found("settings: work")[0]).toBe("Threads");
+    expect(found("settings: chat")[0]).toBe("Threads");
+    expect(found("settings: code")[0]).toBe("Threads");
+    expect(found("settings: background")[0]).toBe("Appearance");
+    expect(found("settings: octant harness")[0]).toBe("Model jobs");
+    expect(found("settings: remote access")[0]).toBe("Computers & devices");
+    expect(found("settings: sync")[0]).toBe("Computers & devices");
+    expect(found("settings: octant connect")[0]).toBe("Computers & devices");
     expect(found("settings: device tools")[0]).toBe("Computer use");
     expect(found("settings: to-dos")[0]).toBe("Data & storage");
     expect(found("github")[0]).toBe("Integrations");
     expect(found("limits")[0]).toBe("Limits");
-    expect(found("work")).toContain("Instructions & replies");
+    expect(found("work")).toContain("Threads");
     for (const name of ["chat", "work", "code"]) {
       expect(found(name)).not.toContainEqual(expect.stringMatching(/^Switch to /));
     }

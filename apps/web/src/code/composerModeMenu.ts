@@ -6,9 +6,9 @@ const PENDING_OPEN_TTL_MS = 5_000;
 
 /**
  * Window-local registry connecting a Code thread's Plan-mode panes (Git, Pull
- * request, Terminal, Tests) to that thread's composer mode menu.
+ * request, Terminal, Tests) to that thread's composer Access menu.
  *
- * Clicking "Change mode" opens the composer's mode menu so the person chooses
+ * Clicking "Change access" opens the composer's Access menu so the person chooses
  * the next mode themselves — nothing switches automatically. If the thread's
  * composer is currently unmounted (for example, when Git or Pull request holds
  * the thread's tab slot), a brief pending request opens the menu once the

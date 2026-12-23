@@ -1,7 +1,12 @@
 import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import type { ThreadAttentionSignal } from "../notifications/threadAttention";
+import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import {
+  needsThePerson,
+  type AskingThreadSignal,
+  type ThreadAttentionSignal,
+} from "../notifications/threadAttention";
 import type {
   ThreadPendingRequest,
   WaitingAsk,
@@ -24,14 +29,14 @@ export function inboxThreadKey(
 }
 
 /**
- * One thread waiting on the user, ready to render: the raw signal plus the
+ * One thread that needs the person, ready to render: the raw signal plus the
  * Project name the sidebar already knows, so a row can say where the thread
  * lives without the view re-deriving it. `modeName` is set only when the
  * thread lives in the other mode: the Inbox lists every mode's threads, and a
  * row from elsewhere has to say where it is.
  */
 export interface InboxAttentionItem {
-  readonly signal: ThreadAttentionSignal;
+  readonly signal: AskingThreadSignal;
   readonly projectName?: string;
   readonly modeName?: string;
 }
@@ -41,28 +46,28 @@ const VISIBLE_MODE_NAMES: Readonly<Record<VisibleMode, string>> = {
   code: "Code",
 };
 
-/**
- * An approval or question stops an agent cold, so it outranks a due follow-up,
- * and a finished turn only waits for what is next. A finished turn is listed
- * only under the Finished filter; see `matchesInboxFilter`.
- */
-const REASON_PRIORITY: Readonly<Record<ThreadAttentionSignal["reason"], number>> = {
+/** An approval or question stops an agent cold, so it outranks a due follow-up. */
+const REASON_PRIORITY: Readonly<Record<AskingThreadSignal["reason"], number>> = {
   "approval-required": 0,
   "question-asked": 1,
   "follow-up-due": 2,
-  "turn-finished": 3,
 };
 
-const ATTENTION_REASON_LABELS: Readonly<Record<ThreadAttentionSignal["reason"], string>> = {
-  "approval-required": "Waiting for approval",
-  "question-asked": "Asked a question",
-  "follow-up-due": "Follow-up due",
-  "turn-finished": "Finished a turn",
+/** Why the thread is listed, from the shared state table; a due follow-up is no thread state. */
+const ATTENTION_REASONS: Readonly<Record<AskingThreadSignal["reason"], StatusPresentation>> = {
+  "approval-required": ASK_PRESENTATION.approval,
+  "question-asked": ASK_PRESENTATION["user-input"],
+  "follow-up-due": { tone: "neutral", glyph: "clock", label: "Follow-up due" },
 };
+
+/** The mark and word a row wears for what the thread asks. */
+export function inboxAttentionState(item: InboxAttentionItem): StatusPresentation {
+  return ATTENTION_REASONS[item.signal.reason];
+}
 
 /** The meta line under a row: why it is here, then where the thread lives. */
 export function inboxAttentionMeta(item: InboxAttentionItem): string {
-  return [ATTENTION_REASON_LABELS[item.signal.reason], item.projectName, item.modeName]
+  return [inboxAttentionState(item).label, item.projectName, item.modeName]
     .filter((part) => part !== undefined)
     .join(" · ");
 }
@@ -75,6 +80,9 @@ export function buildInboxAttentionItems(
   const seen = new Set<string>();
   const items: InboxAttentionItem[] = [];
   for (const signal of signals) {
+    // A finished turn asks nothing. The Inbox lists it under Finished, from the
+    // Board's own read, so the two never count different threads.
+    if (!needsThePerson(signal)) continue;
     const key = `${signal.threadId} ${signal.reason}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -180,12 +188,12 @@ export const INBOX_FILTERS: ReadonlyArray<{
   {
     id: "all",
     label: "All",
-    empty: "Threads that need an answer, an approval or a look show up here.",
+    empty: "Threads that need an answer or an approval show here.",
   },
   { id: "urgent", label: "Urgent", empty: "Nothing urgent." },
   { id: "decide", label: "Decide", empty: "No decisions waiting." },
   { id: "stuck", label: "Stuck", empty: "Nothing stuck." },
-  { id: "finished", label: "Finished", empty: "No finished turns waiting." },
+  { id: "finished", label: "Finished", empty: "No finished threads." },
 ];
 
 /**
@@ -257,18 +265,17 @@ export function inboxWaitingItems(
 }
 
 /**
- * All is what waits on the person today; a finished turn waits for what is
- * next, so only its own filter lists it. Stuck is every wait that is not a
- * decision: approvals, questions, waiting subagents, and the asks a host
- * service holds other than a proposal. A memory or routine proposal is a
- * decision the person makes, so Decide lists it, and so is a scripted
- * workflow's question: it asks the person to choose how a run goes on.
+ * Everything here asks something of the person; finished threads are a list of
+ * their own below it. Stuck is every wait that is not a decision: approvals,
+ * questions, waiting subagents, and the asks a host service holds other than a
+ * proposal. A memory or routine proposal is a decision the person makes, so
+ * Decide lists it, and so is a scripted workflow's question: it asks the person
+ * to choose how a run goes on.
  */
 export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter): boolean {
-  const finished = item.kind === "attention" && item.item.signal.reason === "turn-finished";
   switch (filter) {
     case "all":
-      return !finished;
+      return true;
     case "urgent":
       return item.urgent;
     case "decide":
@@ -283,13 +290,15 @@ export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter):
         : item.item.signal.reason === "approval-required" ||
             item.item.signal.reason === "question-asked";
     case "finished":
-      return finished;
+      return false;
   }
 }
 
+/** All counts what asks something; the finished threads have their own count beside it. */
 export function inboxFilterCounts(
   items: ReadonlyArray<InboxWaitingItem>,
   suggestions = 0,
+  finished = 0,
 ): Readonly<Record<InboxFilter, number>> {
   const count = (filter: InboxFilter) =>
     items.filter((item) => matchesInboxFilter(item, filter)).length;
@@ -298,7 +307,7 @@ export function inboxFilterCounts(
     urgent: count("urgent"),
     decide: count("decide") + suggestions,
     stuck: count("stuck"),
-    finished: count("finished"),
+    finished,
   };
 }
 

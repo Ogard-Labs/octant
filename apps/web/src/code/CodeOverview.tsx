@@ -1,5 +1,7 @@
 import { DiffStat } from "../ui/DiffStat";
-import { StatusGlyph } from "../ui/StatusGlyph";
+import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { StatusMark } from "../ui/StatusMark";
 import "../styles/code-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
@@ -30,8 +32,8 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
-import { threadRowAwaitsWord } from "../projects/threadRowAsk";
-import { threadRowState } from "../projects/threadRowState";
+import { THREAD_DELIVERY_WORDS, threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
+import { threadRowState, threadStatusCount } from "../projects/threadRowState";
 import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
@@ -516,20 +518,20 @@ function CodeProjectSessions(props: {
   ].slice(0, MAX_PROJECT_OVERVIEW_CARDS);
   // Counted from the rows on the page, not every card the board holds: the
   // list is capped, and "24 threads · 25 waiting" is not a sentence.
-  let requests = 0;
-  let waiting = 0;
-  for (const row of rows) {
-    const wait = threadState(row)?.wait;
-    if (wait === "request") requests++;
-    if (wait === "dependency") waiting++;
-  }
+  const counted = rows.map((row) => threadState(row)?.counted);
+  const inGroup = (group: ThreadStateReading["counted"]) =>
+    counted.filter((entry) => entry === group).length;
+  const needsYou = inGroup("needs-you");
+  const waiting = inGroup("waiting");
+  const finished = inGroup("finished");
   const count =
     rows.length === 0
       ? undefined
       : [
           `${rows.length} ${rows.length === 1 ? "thread" : "threads"}`,
-          requests > 0 && `Needs you ${requests}`,
+          needsYou > 0 && threadStatusCount("attention", needsYou),
           waiting > 0 && `${waiting} waiting`,
+          finished > 0 && `${finished} finished`,
         ]
           .filter(Boolean)
           .join(" · ");
@@ -699,97 +701,61 @@ function CodeProjectThreadRow(props: {
 
 /**
  * A thread the navigation carries reads as its sidebar row does
- * (`threadRowState`), so one thread has one word in both places; the Board's
- * card spoke of its lane instead, and a finished, unread turn read Waiting
- * here beside Finished in the sidebar. With no state to show, the row says
- * the card's lane (In progress, Done) but never its wait. A card whose thread
- * the navigation does not carry keeps the board's reading. Every fact is server-reported, never invented.
+ * (`threadRowState`), so one thread has one word in both places. With no state
+ * to show there, the row says the card's group on the Board (Working, Finished,
+ * Paused, Done) but never its wait, which is the thread's own live state. A card
+ * whose thread the navigation does not carry keeps the Board's reading. Every
+ * fact is server-reported, never invented, and every mark, tone and word is the
+ * shared state table's.
  */
 function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
   const state = threadState(row);
   if (state === undefined) return null;
-  // A turn that ended unread wears the check and the ink its sidebar row
-  // does: a dot and a grey word beside that row read as another state.
   return (
-    <span
-      className="code-project-thread__status"
-      data-state={state.tone}
-      {...(state.finished === true ? { "data-finished": "" } : {})}
-    >
-      {state.finished === true ? (
-        <StatusGlyph glyph="check-circle" size={16} />
-      ) : (
-        <span aria-hidden="true" className="code-project-thread__status-dot" />
-      )}
-      {state.label}
+    <span className="code-project-thread__status">
+      <StatusMark state={state.shown} />
+      {state.shown.label}
     </span>
   );
 }
 
-type ThreadStateTone = "ready" | "active" | "attention" | "done" | "danger" | "quiet";
+interface ThreadStateReading {
+  readonly shown: StatusPresentation;
+  /** The group the thread counts in on the page's own line; absent when it counts in none. */
+  readonly counted?: "needs-you" | "waiting" | "finished";
+}
 
-function threadState({ card, thread }: ThreadRowModel):
-  | {
-      readonly label: string;
-      readonly tone: ThreadStateTone;
-      readonly wait?: "request" | "dependency";
-      /** The turn ended unread, which the row marks as the sidebar does. */
-      readonly finished?: true;
-    }
-  | undefined {
+function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | undefined {
   if (thread !== undefined) {
     const state = sidebarRowState(thread);
     if (state !== undefined) {
-      return {
-        label: state.word,
-        tone: SIDEBAR_TONE[state.tone],
-        ...(state.status === "unread" ? { finished: true as const } : {}),
-        ...(state.status === "attention"
-          ? { wait: "request" as const }
-          : state.status === "waiting"
-            ? { wait: "dependency" as const }
-            : {}),
-      };
-    }
-    // Nothing live to say: the card's lane still says where the work stands,
-    // but not a wait, which is the thread's own state and the row's above.
-    return card === undefined || card.status === "waiting"
-      ? undefined
-      : { label: boardStatusLabel(card.status), tone: boardStatusTone(card.status) };
-  }
-  if (card?.status === "waiting") {
-    switch (card.statusReason) {
-      case "awaiting-input":
-      case "decision-pending":
-        return {
-          label:
-            card.statusReason === "decision-pending"
-              ? threadRowAwaitsWord("user-input")
-              : "Needs you",
-          tone: "attention",
-          wait: "request",
-        };
-      case "recovering":
-        return { label: "Recovering", tone: "quiet" };
-      case "interrupted":
-        return { label: "Interrupted", tone: "danger" };
-      case "delivery-waiting":
-        return { label: "Waiting", tone: "attention", wait: "dependency" };
+      const shown = { tone: state.tone, glyph: state.glyph, label: state.word };
+      return state.status === "attention"
+        ? { shown, counted: "needs-you" }
+        : state.status === "waiting"
+          ? { shown, counted: "waiting" }
+          : state.status === "unread"
+            ? { shown, counted: "finished" }
+            : { shown };
     }
   }
-  if (card !== undefined) {
-    return { label: boardStatusLabel(card.status), tone: boardStatusTone(card.status) };
+  if (card === undefined) return undefined;
+  const group = threadBoardCardGroup(card);
+  const shown = WORK_GROUP_PRESENTATION[group];
+  if (thread !== undefined && (group === "needs-you" || group === "waiting")) return undefined;
+  switch (card.statusReason) {
+    case "decision-pending":
+      return { shown: ASK_PRESENTATION["user-input"], counted: "needs-you" };
+    case "awaiting-input":
+      return { shown, counted: "needs-you" };
+    case "interrupted":
+      return { shown: RUN_STATUS_PRESENTATION.interrupted };
+    case "recovering":
+      return { shown: { ...shown, label: "Recovering" } };
+    default:
+      return group === "finished" ? { shown, counted: "finished" } : { shown };
   }
-  return undefined;
 }
-
-const SIDEBAR_TONE = {
-  progress: "active",
-  held: "attention",
-  negative: "danger",
-  neutral: "quiet",
-  positive: "ready",
-} as const satisfies Record<string, ThreadStateTone>;
 
 /** The state the sidebar's row for this thread shows, from the same facts. */
 function sidebarRowState(thread: CodeThreadNavigationItem) {
@@ -913,7 +879,7 @@ function detailThreadFacts(
   }
   facts.push({
     label: "Delivery",
-    value: `${deliveryOutcomeLabel(card.outcomeKind)} · ${capitalize(card.deliverySatisfaction)}`,
+    value: `${deliveryOutcomeLabel(card.outcomeKind)} · ${capitalize(THREAD_DELIVERY_WORDS[card.deliverySatisfaction])}`,
   });
   if (card.childAgents.latestSummary !== undefined) {
     facts.push({ label: "Latest agent", value: card.childAgents.latestSummary });
@@ -952,19 +918,6 @@ function childAgentsLabel(agents: CodeBoardCard["childAgents"]): string | undefi
   if (agents.completed > 0) parts.push(`${agents.completed} completed`);
   if (agents.failed > 0) parts.push(`${agents.failed} failed`);
   return parts.length === 0 ? undefined : parts.join(" · ");
-}
-
-function boardStatusTone(status: CodeBoardCard["status"]): ThreadStateTone {
-  switch (status) {
-    case "ready":
-      return "ready";
-    case "in-progress":
-      return "active";
-    case "waiting":
-      return "attention";
-    case "done":
-      return "done";
-  }
 }
 
 function CodeProjectQuickStart(props: {
@@ -1077,19 +1030,6 @@ function CodeProjectQuickStart(props: {
       )}
     </section>
   );
-}
-
-function boardStatusLabel(status: CodeBoardCard["status"]): string {
-  switch (status) {
-    case "ready":
-      return "Ready";
-    case "in-progress":
-      return "In progress";
-    case "waiting":
-      return "Waiting";
-    case "done":
-      return "Done";
-  }
 }
 
 function deliveryOutcomeLabel(kind: CodeBoardCard["outcomeKind"]): string {

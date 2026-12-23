@@ -17,7 +17,11 @@ import { decodeHostId } from "@octant/contracts/host";
 import type { DiscoverComputersOutcome, PairedComputersBridge } from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
 import { MoveLinkReview } from "./MoveLinkReview";
-import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
+import {
+  PairedComputersParts,
+  PairedComputersSettingsSection,
+  type PairedComputerOnConnect,
+} from "./PairedComputersSettingsSection";
 import { HostFederationStackContext, type HostFederationStack } from "./useHostFederationLifecycle";
 
 const studio = { origin: "https://100.101.102.103:8443", displayName: "Studio Mac" };
@@ -148,13 +152,23 @@ function renderSection(
   bridge: PairedComputersBridge,
   stack: HostFederationStack | undefined,
   pairingClient?: RemotePairingClient,
+  onConnect: (hostId: string) => PairedComputerOnConnect | undefined = () => undefined,
 ) {
   return render(
     <HostFederationStackContext.Provider value={stack}>
-      <PairedComputersSettingsSection
+      <PairedComputersParts
         bridge={bridge}
         {...(pairingClient === undefined ? {} : { pairingClient })}
-      />
+      >
+        {({ feedback, pairing, pairingFeedback, rows }) => (
+          <>
+            {rows(onConnect)}
+            {feedback}
+            {pairing}
+            {pairingFeedback}
+          </>
+        )}
+      </PairedComputersParts>
     </HostFederationStackContext.Provider>,
   );
 }
@@ -313,9 +327,12 @@ describe("finding computers on Tailscale", () => {
 
     expect(screen.getByLabelText("Pairing code")).toHaveFocus();
     expect(
-      screen.getByText("Paste the pairing code made on Studio Mac in Settings › Remote access.", {
-        exact: false,
-      }),
+      screen.getByText(
+        "Paste the pairing code made on Studio Mac in Settings › Computers & devices.",
+        {
+          exact: false,
+        },
+      ),
     ).toBeTruthy();
     expect(bridge.pairWithPairingCode).not.toHaveBeenCalled();
   });
@@ -519,6 +536,40 @@ describe("forgetting a paired computer", () => {
     expect(bridge.forgetPairedComputer).not.toHaveBeenCalled();
     expect(await stack.registry.get(HOST_ID)).toBeDefined();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says that a listed computer is paired, and ends this app's access only after asking", async () => {
+    const stack = await pairedStack();
+    const revoke = vi.spyOn(stack.lifecycle, "revoke").mockResolvedValue(undefined as never);
+    renderSection(bridgeWith({ listPairedComputers: async () => [studio] }), stack);
+
+    const row = await screen.findByRole("group", { name: "Studio Mac setting" });
+    expect(within(row).getByText(/^Paired · https:/)).toBeVisible();
+    await userEvent.click(
+      await within(row).findByRole("button", { name: "Revoke access to Studio Mac" }),
+    );
+    const question = screen.getByRole("dialog", { name: "Revoke access to Studio Mac?" });
+    expect(revoke).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole("button", { name: "Revoke access" }));
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith(HOST_ID));
+  });
+
+  it("leaves signing out to Octant Connect for a computer that is on it too", async () => {
+    const stack = await pairedStack();
+    renderSection(
+      bridgeWith({ listPairedComputers: async () => [studio] }),
+      stack,
+      undefined,
+      (hostId) =>
+        hostId === HOST_ID
+          ? { note: "macOS", controls: <button type="button">Sign out Studio Mac</button> }
+          : undefined,
+    );
+
+    const row = await screen.findByRole("group", { name: "Studio Mac setting" });
+    expect(await within(row).findByText(/^Paired · macOS · https:/)).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Sign out Studio Mac" })).toBeVisible();
+    expect(within(row).queryByRole("button", { name: /Revoke|Forget/ })).toBeNull();
   });
 
   it("removes the computer from this window and from the desktop on confirm", async () => {

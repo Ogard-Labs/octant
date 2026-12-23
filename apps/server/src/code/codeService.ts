@@ -377,7 +377,7 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
   "server-unreachable":
     "The connection to the server failed, so whether a worktree was made there is unknown. Nothing ran on this computer.",
   "server-not-registered":
-    "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
+    "This Project's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.",
   "not-repository-top":
     "A worktree on a server needs the Project's folder to be its repository's top folder.",
   "worktree-unavailable": "Git on the server could not make the worktree, so nothing was created.",

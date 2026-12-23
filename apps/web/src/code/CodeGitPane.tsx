@@ -166,7 +166,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             : result.state === "rejected" && result.reason === "no-remote-branch"
               ? "Pull refused: the remote has no branch with this name."
               : result.state === "rejected" && result.reason === "identity-missing"
-                ? `${label} needs an identity: set your name and email in Settings → Your profile, or add user.name and user.email to the checkout.`
+                ? `${label} needs an identity: set your name and email in Settings → General, or add user.name and user.email to the checkout.`
                 : result.state === "failed" && result.unconfirmed === true
                   ? `${label} may have reached the remote: the connection ended before Git confirmed it. Refresh to check the remote branch before pushing again.`
                   : result.state === "failed" && result.detail !== undefined
@@ -361,7 +361,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           <p>Plan mode is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
             <OctantButton onClick={props.onOpenModeMenu} type="button" variant="outline">
-              Change mode
+              Change access
             </OctantButton>
           )}
         </div>

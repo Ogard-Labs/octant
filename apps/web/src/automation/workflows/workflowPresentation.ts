@@ -3,6 +3,8 @@ import type {
   ScriptedWorkflowRouteButton,
   ScriptedWorkflowRouteRunSummary,
 } from "@octant/contracts/scripted-workflow-routes";
+import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { elapsedLabel } from "../../lib/relativeTime";
 import { formatAutomationInstant } from "../automationCenterModel";
 
@@ -137,90 +139,96 @@ export function workflowButtonNote(
   return undefined;
 }
 
-const OUTCOME_LABELS: Readonly<Record<string, string>> = {
-  completed: "Completed",
-  stopped: "Stopped",
-  skipped: "Skipped",
-  failed: "Failed",
-  cancelled: "Cancelled",
+/** What a run or a step says while the thread it works in asks the person something. */
+export const WORKFLOW_THREAD_ASKS: StatusPresentation = {
+  ...WORK_GROUP_PRESENTATION["needs-you"],
+  label: "Needs you in its thread",
 };
 
-export function workflowWaitingLabel(
+const ENDED_RUN: Readonly<Record<string, StatusPresentation>> = {
+  completed: RUN_STATUS_PRESENTATION.completed,
+  stopped: RUN_STATUS_PRESENTATION.stopped,
+  skipped: RUN_STATUS_PRESENTATION.skipped,
+  failed: RUN_STATUS_PRESENTATION.failed,
+  cancelled: RUN_STATUS_PRESENTATION.cancelled,
+};
+
+function waitingRunState(
   waiting: NonNullable<ScriptedWorkflowRouteRunSummary["waiting"]>,
-  _now: number,
   threadsAwaitingPerson: ReadonlySet<string>,
-): string {
+): StatusPresentation {
+  const waitsFor = (label: string): StatusPresentation => ({
+    ...RUN_STATUS_PRESENTATION.waiting,
+    label,
+  });
   switch (waiting.on) {
     case "time":
-      return waiting.until === undefined
-        ? "Waiting for a time"
-        : `Waiting until ${formatAutomationInstant(waiting.until)}`;
+      return waitsFor(
+        waiting.until === undefined
+          ? "Waiting for a time"
+          : `Waiting until ${formatAutomationInstant(waiting.until)}`,
+      );
     case "signal":
-      return "Waiting for a signal";
+      return waitsFor("Waiting for a signal");
     case "thread":
-      return "Waiting for a thread";
+      return waitsFor("Waiting for a thread");
     case "pull-request":
-      return "Waiting for a pull request";
+      return waitsFor("Waiting for a pull request");
     case "child":
-      return "Waiting for a child workflow";
+      return waitsFor("Waiting for a child workflow");
     case "command":
-      return "Running a command";
+      return { ...RUN_STATUS_PRESENTATION.running, label: "Running a command" };
     case "question":
-      return "Needs you";
+      return ASK_PRESENTATION["user-input"];
     case "evidence":
-      return waiting.since === undefined
-        ? "Checking on its turn"
-        : `Checking on its turn since ${formatAutomationInstant(waiting.since)}`;
+      return waitsFor(
+        waiting.since === undefined
+          ? "Checking on its turn"
+          : `Checking on its turn since ${formatAutomationInstant(waiting.since)}`,
+      );
     case "turn":
       return waiting.threadId !== undefined &&
         threadsAwaitingPerson.has(`${waiting.mode ?? "work"}:${waiting.threadId}`)
-        ? "Waiting for you in its thread"
-        : "Running";
+        ? WORKFLOW_THREAD_ASKS
+        : RUN_STATUS_PRESENTATION.running;
   }
 }
 
-export function workflowRunStatusLabel(
+/**
+ * Where a run stands, from the shared state table: its mark, its tone and the
+ * word, which adds what a waiting or paused run is held on.
+ */
+export function workflowRunState(
   run: ScriptedWorkflowRouteRunSummary,
-  now: number,
   threadsAwaitingPerson: ReadonlySet<string>,
-): string {
-  if (run.overlay === "revoked") return "Revoked";
-  if (run.overlay === "suspended") return "Suspended";
+): StatusPresentation {
+  // A revoked run goes on only once the person reauthorizes it; a suspended
+  // one goes on when Workflows is on again.
+  if (run.overlay === "revoked") return { ...RUN_STATUS_PRESENTATION.held, label: "Revoked" };
+  if (run.overlay === "suspended") return { ...RUN_STATUS_PRESENTATION.paused, label: "Suspended" };
   switch (run.status) {
     case "queued":
-      return "Queued";
+      return RUN_STATUS_PRESENTATION.queued;
     case "running":
       return run.waiting === undefined
-        ? "Running"
-        : workflowWaitingLabel(run.waiting, now, threadsAwaitingPerson);
-    case "paused":
-      return run.pause === undefined
-        ? "Paused"
-        : `Paused: ${WORKFLOW_PAUSE_WORDS[run.pause.reason].label}`;
+        ? RUN_STATUS_PRESENTATION.running
+        : waitingRunState(run.waiting, threadsAwaitingPerson);
+    case "paused": {
+      const { pause } = run;
+      if (pause === undefined) return RUN_STATUS_PRESENTATION.held;
+      return {
+        // A run the host continues by itself waits for its time, not for the person.
+        ...(pause.scheduledAt === undefined
+          ? RUN_STATUS_PRESENTATION.held
+          : RUN_STATUS_PRESENTATION.paused),
+        label: `Paused: ${WORKFLOW_PAUSE_WORDS[pause.reason].label}`,
+      };
+    }
     case "cancelling":
-      return "Cancelling";
+      return { ...RUN_STATUS_PRESENTATION.cancelled, label: "Cancelling" };
     case "ended":
-      return OUTCOME_LABELS[run.outcome ?? ""] ?? "Ended";
+      return ENDED_RUN[run.outcome ?? ""] ?? { ...RUN_STATUS_PRESENTATION.stopped, label: "Ended" };
   }
-}
-
-/** The tone of the dot beside a status: what needs the person, what went wrong, what is fine. */
-export function workflowRunStatusTone(
-  run: ScriptedWorkflowRouteRunSummary,
-  now: number,
-  threadsAwaitingPerson: ReadonlySet<string>,
-): "neutral" | "active" | "success" | "warning" | "danger" {
-  if (run.overlay !== "none") return "warning";
-  if (run.status === "paused") return "warning";
-  if (run.status === "ended") {
-    if (run.outcome === "completed") return "success";
-    return run.outcome === "failed" ? "danger" : "neutral";
-  }
-  if (run.waiting?.on === "question") return "warning";
-  if (workflowRunStatusLabel(run, now, threadsAwaitingPerson) === "Waiting for you in its thread") {
-    return "warning";
-  }
-  return run.status === "running" ? "active" : "neutral";
 }
 
 export function workflowStepDuration(

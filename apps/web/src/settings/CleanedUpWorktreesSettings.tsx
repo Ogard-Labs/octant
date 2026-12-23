@@ -24,7 +24,7 @@ const STATE_COPY: Record<CleanedUpWorktree["state"], string> = {
 };
 
 /**
- * Settings › Code › Worktrees › Cleaned up. Lists the threads whose worktree
+ * Settings › Worktrees › Cleaned up. Lists the threads whose worktree
  * the host removed and can bring back. Restore recreates the folder on the
  * recorded branch and commit; the host refuses it when the branch has moved.
  */

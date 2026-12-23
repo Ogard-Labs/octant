@@ -26,7 +26,7 @@ describe("the run strip", () => {
       { lifecycle: "failed", at: at(48) },
       { lifecycle: "completed", at: at(24) },
     ]);
-    expect(cells.map((cell) => cell.tone)).toEqual(["failure", "success"]);
+    expect(cells.map((cell) => cell.tone)).toEqual(["negative", "positive"]);
     expect(runStripCells(undefined)).toEqual([]);
     expect(
       runStripCells(
@@ -44,7 +44,7 @@ describe("the run strip", () => {
         { lifecycle: "interrupted", at: at(2) },
         { lifecycle: "completed", at: at(1) },
       ]),
-    ).toBe("Last 3 runs: 2 completed, 1 failed");
+    ).toBe("Last 3 runs: 2 finished, 1 interrupted");
   });
 });
 
@@ -74,7 +74,12 @@ describe("the next run cell", () => {
       },
       NOW,
     );
-    expect(cell).toEqual({ state: "Paused", secondary: "last 50d ago", tone: "paused" });
+    expect(cell).toMatchObject({
+      state: "Paused",
+      secondary: "last 50d ago",
+      tone: "paused",
+      mark: { tone: "neutral", glyph: "pause" },
+    });
     const unscheduled = nextRunCell(
       { lifecycle: "enabled", trigger: weekly, nextDueAt: null },
       NOW,

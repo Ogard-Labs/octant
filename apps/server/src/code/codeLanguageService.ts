@@ -363,7 +363,7 @@ export interface CodeLanguageServiceOptions {
   readonly components: () => ReadonlyArray<CodeLanguageServerComponent>;
   /**
    * Components that would serve Code but that the person turned off in
-   * Settings › Code. They contribute nothing; a file only they would read is
+   * Settings › Editor & terminal. They contribute nothing; a file only they would read is
    * answered `turned-off` so the editor can say where the switch is.
    */
   readonly turnedOffComponents?: () => ReadonlyArray<CodeLanguageServerComponent>;

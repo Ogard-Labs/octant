@@ -987,7 +987,7 @@ channel is missing from it:
     menu-bar item, and Octant's lists the host's threads.
 - The preload of a Nightly client window omits every member that reaches an
   Octant-only channel, so the shared renderer hides those screens as it does
-  for a remote client. Where Settings › Remote access would be, it shows one
+  for a remote client. Where Settings › Computers & devices would be, it shows one
   quiet line: "Managed in Octant", naming what is set up there. Settings ›
   Experimental › Public entrance keeps its disabled switch with the same
   explanation. Search results for its services lead to that switch.

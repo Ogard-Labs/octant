@@ -141,7 +141,7 @@ export class ReplicaStoreSettingsService {
     return this.#settings;
   }
 
-  /** What Settings › Sync shows. The credential reference stays here. */
+  /** What Settings › Computers & devices › Sync shows. The credential reference stays here. */
   async view(): Promise<ReplicaStoreSettingsView> {
     const settings = this.#settings;
     const store = settings.store;

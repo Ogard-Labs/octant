@@ -35,6 +35,7 @@ import {
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
+import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
@@ -88,7 +89,7 @@ import {
 } from "@octant/domain/code-worktree-source-policy";
 import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
 import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
-import { FolderOpen, HostTower, X, type IconComponent } from "../../ui/icons";
+import { HostTower, X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -161,7 +162,7 @@ import { CodeBranchNameField, type BranchSuggestionStatus } from "./CodeBranchNa
 import { useComposerSendKeys } from "../../composer/composerSendKey";
 
 export interface CodeComposerAdapterProps {
-  /** Settings › Code › Worktrees: the prefix and naming a new worktree's branch follows. */
+  /** Settings › Worktrees: the prefix and naming a new worktree's branch follows. */
   readonly worktreeSettings?: CodeWorktreeSettings;
   readonly stashSource?: ComposerStashSource;
   readonly stashTodo?: ComposerStashTodoSource;
@@ -1484,7 +1485,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.folderControl ??
     (props.projectName === undefined ? null : (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <FolderOpen aria-hidden="true" size={16} />
+        <ProjectMark
+          name={props.projectName}
+          {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
+        />
         <span>{props.projectName}</span>
       </span>
     ));

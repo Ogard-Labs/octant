@@ -15,6 +15,12 @@ function worker(
   return { threadId, title: `Worker ${threadId}`, coordinatorThreadId: "coordinator", ...more };
 }
 
+const pullRequest = (state: string) =>
+  ({
+    items: [{ identity: { number: 7 }, state, checks: "passing" }],
+    hiddenCount: 0,
+  }) as never;
+
 describe("coordinatorWorkersOf", () => {
   it("names a coordinator's workers with the state the thread list shows for each", () => {
     const workers = coordinatorWorkersOf(
@@ -27,6 +33,10 @@ describe("coordinatorWorkersOf", () => {
         worker("b", { activity: "attention" }),
         worker("c", { completedAt: "2026-11-10T12:00:00.000Z" }),
         worker("d", { unread: true }),
+        worker("g", { markedDone: true, completedAt: "2026-11-10T12:00:00.000Z" }),
+        worker("h", {}),
+        worker("i", { unread: true, pullRequests: pullRequest("open") }),
+        worker("j", { pullRequests: pullRequest("merged") }),
         // Another coordinator's worker, and an ordinary thread.
         { threadId: "e", title: "Elsewhere", coordinatorThreadId: "other" },
         { threadId: "f", title: "On its own" },
@@ -41,9 +51,14 @@ describe("coordinatorWorkersOf", () => {
         provider: { driverKind: "codex", displayName: "Codex" },
         state: "working",
       },
-      { threadId: "b", title: "Worker b", state: "attention" },
-      { threadId: "c", title: "Worker c", state: "done" },
-      { threadId: "d", title: "Worker d", state: "idle" },
+      { threadId: "b", title: "Worker b", state: "needs-you" },
+      { threadId: "c", title: "Worker c", state: "put-away" },
+      { threadId: "d", title: "Worker d", state: "finished" },
+      { threadId: "g", title: "Worker g", state: "done" },
+      { threadId: "h", title: "Worker h", state: "idle" },
+      // As the Workers panel says them: an open pull request is In review, a merged one Done.
+      { threadId: "i", title: "Worker i", state: "in-review" },
+      { threadId: "j", title: "Worker j", state: "done" },
     ]);
   });
 

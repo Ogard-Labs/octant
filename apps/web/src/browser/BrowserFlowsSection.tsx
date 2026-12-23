@@ -18,7 +18,7 @@ type Loaded =
   | { readonly kind: "unavailable"; readonly message: string };
 
 /**
- * Settings › Data & privacy › Browser flows: the checks an agent saved in a
+ * Settings › Browser › Browser flows: the checks an agent saved in a
  * Project, each with its step count and where it starts, and a way to delete
  * it. A person can review a run in an existing task or delete a saved flow.
  */

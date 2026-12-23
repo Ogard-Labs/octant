@@ -83,7 +83,7 @@ export type MobileThreadLevelChange =
 
 const REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change this thread's mode.",
+  message: "The host did not change this thread's access.",
 };
 
 /** Sends one change against the version the phone read; a refusal is never retried. */
@@ -156,7 +156,7 @@ export function mobileProjectLevel(project: MobileLevelProject): PermissionMode 
 
 const PROJECT_REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change this Project's mode.",
+  message: "The host did not change this Project's access.",
 };
 
 /**
@@ -210,7 +210,7 @@ export function mobileDefaultLevel(subject: MobileDefaultLevelSubject): Permissi
 
 const DEFAULT_REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change the default mode.",
+  message: "The host did not change the default access.",
 };
 
 /** Sets the level new threads start at on this host, against the settings version read. */

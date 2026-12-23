@@ -47,7 +47,7 @@ export interface DockReviewToolProps {
   readonly client?: CodeClient;
   /** The thread as its own controller last read it. */
   readonly view?: CodeThreadView;
-  /** Settings › Code's diff layout, the default while the thread has no stored choice. */
+  /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: CodeThreadId;
   readonly checkoutId?: CodeCheckoutId;

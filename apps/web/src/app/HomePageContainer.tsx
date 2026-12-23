@@ -61,7 +61,6 @@ export interface HomePageContainerProps {
   /** GitLab merge requests, in a window on this computer. */
   readonly gitlab?: GitlabPullRequestReads | undefined;
   readonly onStartThread: (start: HomeThreadStart) => void;
-  readonly onClose: () => void;
 }
 
 const NO_BOARD_FACTS: ReadonlyMap<string, WorkingNowBoardFacts> = new Map();
@@ -78,7 +77,6 @@ export function HomePageContainer({
   rows,
   gitlab,
   onStartThread,
-  onClose,
 }: HomePageContainerProps) {
   const { codeNavigationRevision, counts, loadCodeBoard, ...boardSources } = sources;
   const continueCards = useContinueCards(loadCodeBoard, codeNavigationRevision);
@@ -144,7 +142,6 @@ export function HomePageContainer({
     <HomePage
       counts={counts}
       customization={customization}
-      onClose={onClose}
       onCustomizationChange={changeCustomization}
       onNewThread={actions.startNewThread}
       pullRequestsPart={boardSources.githubPluginEffective}

@@ -13,7 +13,7 @@ Update this specification with an approved change, following the
 ## First-run steps
 
 First run is a short run of counted steps: Providers, Project, Model (only
-when a model is on offer) and Mode, then **Your first thread**, the readiness
+when a model is on offer) and Access, then **Your first thread**, the readiness
 view, which is the last step on the rail and in the count ("Step 5 of 5") and
 has the same footer as the others: Back and Skip setup outlined, the step's
 action filled, all 28px as a dialog's answers are. Setting up a provider from the Providers
@@ -421,17 +421,17 @@ and Code open the same board.
 
 - **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
   and New thread's foot line open Home. It is a reader page over the workspace,
-  like the Inbox. **Back** returns to the workspace it covers, where a
-  draft's unsent words still are. Home keeps
-  that arrow although it is the first page a window opens: it is the one-step
-  way back to the draft under it, and the other reader pages have it too.
-  Customize Home draws none, since **Done** leaves it, but its title keeps
-  Home's place 30px in, so it does not jump sideways as Customize opens and
-  closes.
+  like the Inbox. The window's **Back** returns to the workspace it covers,
+  where a draft's unsent words still are, from the first page a window opens
+  too. Home draws no arrow of its own, as no page the rail opens does (maintainer
+  decision, 2026-12-23): it stood a few centimetres from the window's Back and
+  led somewhere else ([Page shell](../../DESIGN.md#page-shell)). **Done** leaves
+  Customize Home, and its title stands where Home's does.
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
-  opens; opened from the rail, focus stays on the rail. Back returns focus to
-  what held it in the workspace, else to the active pane.
+  opens; opened from the rail, focus stays on the rail. The window's Back
+  returns focus to what held it in the workspace, else to the active pane. A
+  person who pressed Back from the keyboard keeps their place on it.
 - **Leaving for a row.** A row that opens a thread, and a server's Open that
   places a Browser tab, close Home first, so the thread or the tab does not
   open out of sight under it. An Open that fails leaves Home up, so its row can
@@ -455,12 +455,13 @@ counts as holding none.
 
 ### The page
 
-- **Header.** The default page puts the date and last update below "Home".
-  The header offers **Refresh Home**, **Customize Home** and **New thread**.
-  New thread, the page's one primary button, opens the shared draft. Customize is a named
-  icon button on the overview. Both actions use icons on narrow pages. The
-  actions can move below the title when space is tight. An update to the time
-  keeps the header's height.
+- **Header.** The title "Home", the date, then how old the board's reads are
+  with **Refresh Home**, then **Customize Home** and **New thread**, on one row
+  ([Page shell](../../DESIGN.md#page-shell)). New thread, the page's one primary
+  button, opens the shared draft. Customize is a named
+  icon button on the overview. Both actions use icons on narrow pages, where
+  Refresh Home keeps its button and drops its words. The
+  actions can move below the title when space is tight.
 - **Status line.** Only the grid has a summary under its header, "2 threads
   need you · 3 working · 5 open pull requests". Counts wrap whole on narrow
   pages, and a line never starts with a separator, so a wrapped line reads as
@@ -477,8 +478,9 @@ counts as holding none.
 
 ### The board
 
-**Default overview.** Home centres a measure up to 1,000px wide. When a
-request waits, **Needs you** spans the measure in a single card at the [depth](../../DESIGN.md#depth) the person chose. The
+**Default overview.** Home keeps the list measure and stands on the page
+gutter, as every list page does. A person's own board takes the pane's width.
+When a request waits, **Needs you** spans the measure in a single card at the [depth](../../DESIGN.md#depth) the person chose. The
 overview counts requests where it lists them. A separate thread total could
 say nobody needed an answer when a decision was waiting. On narrow cards the
 answers sit below the request. **Working now** appears only while work is
@@ -713,7 +715,7 @@ appears when the agent marked the decision urgent; it is the agent's claim and
 changes no order. **Add note** reveals a short text field. The note goes with
 the chosen option when sent, and Escape closes it. Number keys type into
 the field rather than pick. When the person has chosen a
-second-opinion model (Settings › Octant Harness › Automatic model calls,
+second-opinion model (Settings › Model jobs › Automatic model calls,
 off by default), a decision also shows who asked and who reviewed: inside the
 recommended option's button, under its detail, a small muted line with the
 asking thread's provider mark and model and "· asking thread", and inside the
@@ -757,7 +759,7 @@ pending-request reader ("This window cannot see what waits for you.").
 #### Working now
 
 **Working now** lists the threads executing now (the navigation rows the host
-projects as `working`, the sidebar's Running rule, so a snoozed or completed
+projects as `working`, the sidebar's Working rule, so a snoozed or completed
 row is never listed) and the agent runs in progress from the AgentRun
 projection, most recently moved first. Home and the New thread footer
 count the same running threads across the enabled kinds. A run joins a
@@ -769,7 +771,7 @@ the most live thing the host knows, in this order: the running turn's own step
 for your answer" in plain text), the board's activity line on Code, the task of
 the agent run working in the thread, how far its plan has come, or the Project
 name when the host said nothing. A turn the host reports a start time for says
-how long it has run ("Running 12m"), as does an agent run; a thread whose host
+how long it has run ("Working 12m"), as does an agent run; a thread whose host
 reports none (an older host) says when it last moved ("Active 4m ago"). A fact
 the host does not report is left out rather than invented. The time is read at
 minute resolution from the shell's once-a-minute clock. A host name appears
@@ -852,8 +854,9 @@ of the snapshot.
 #### Recent work, New issues and Open issues
 
 **Recent work** combines Code cards with the Chat and Work rows the window
-lists, newest activity first. A card keeps its Project, branch and delivery
-state. Its age, and so its place, is the one the thread's sidebar row shows
+lists, newest activity first. A card keeps its Project, branch and state, the
+word and mark of the [Board](workspace-presentation.md#board) lane it stands under (Working,
+Finished, Paused, Done). Its age, and so its place, is the one the thread's sidebar row shows
 ([Workspace: one age on every surface](workspace.md#thread-visibility-and-completion)).
 A delayed or refused card read leaves the other rows available.
 Threads running or waiting on the person are left out because they appear on
@@ -1059,7 +1062,7 @@ that host without figures, and closing the page cancels the reads in flight.
 #### Automations
 
 **Automations** lists the automations on this host: when each runs next and how
-its last run went. A row opens that automation.
+its last run went ("Last run: finished"), in the state table's words. A row opens that automation.
 
 #### CI failures
 
@@ -1271,8 +1274,8 @@ requests open in Agents and agent approvals in their thread. The **Needs you**
 tab opens one set of choices at a time. Choosing an option previews it until
 **Reply** sends it. The filters (**All**, **Urgent**, **Decide**, **Stuck**,
 **Finished**, each with its count) narrow that tab. Urgent is the decisions marked urgent, Decide every decision,
-proposal and workflow question, Stuck every other approval, question and waiting subagent, and Finished the threads
-whose turn ended and wait for what is next. A chip with nothing stays in place
+proposal and workflow question, Stuck every other approval, question and waiting subagent, and Finished the
+[finished threads](workspace.md#inbox-finished) the Board lists. A chip with nothing stays in place
 with a count of 0, and its list says so in one line. Assigned GitHub and
 Linear work have their own tabs. A due follow-up shows under All only. The
 waiting items are grouped under their Project (a folder mark, the Project name,
@@ -1280,9 +1283,9 @@ its count, and "N urgent" when any), with waits that belong to no Project under
 "No Project". A group holding an urgent item that is not deferred comes first, then the group that
 has waited longest; inside a group urgent items lead, then the oldest, then
 deferred ones, urgent or not. The choice lives in the open Inbox and is not remembered. A
-finished turn is never counted by the Inbox's tile or the dock badge, and All
-does not list it; it belongs to To review (the Finished chip is the one place the
-Inbox lists it), and its one-shot banner is unchanged. The list is read at a local
+finished turn is never counted by the page, the Inbox's tile or the dock badge.
+All lists it under the requests, in the Finished list with its own count
+(maintainer decision, 2026-12-23), and its one-shot banner is unchanged. The list is read at a local
 window or a paired device, which reads under its own scope. Home's Needs you and the
 Inbox also list the host's waiting asks (an MCP tool approval, a Project
 memory or routine proposal, an image offer, a Browser approval or sign-in
@@ -1298,7 +1301,7 @@ decides and Decide lists. Each ask's thread counts once toward the Inbox's count
 palette and the Review page list requests only. What the list includes and leaves out is in
 [Architecture: pending requests across modes](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads
-as its **Needs you** section, beside **Working** and **Done since you looked**;
+as its **Needs you** section, beside **Working** and **Finished since you looked**;
 a row opens the thread. It is described in
 [Architecture: desktop menu bar](workspace.md#desktop-menu-bar).
 
@@ -1335,9 +1338,9 @@ name its Project in the question, keeping the full name available to assistive
 technology when it truncates. Fresh installs open welcome screens on the
 Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
-respecting Reduced Motion and Increased Contrast) with a one-click **Plain**
-toggle on Settings › Appearance and Settings › Background. **Backdrop** beside it
-brings back the background Plain replaced
+respecting Reduced Motion and Increased Contrast). **None** as the background's
+Source on Settings › Appearance gives the plain page, and picking a source again
+brings back what it last drew
 ([Application ground](application-ground.md)). On start screens the
 composer holds destination controls (host, Project, branch, worktree, Create
 from…) in a hairline-divided top context strip inside the card, above the prompt
@@ -1402,7 +1405,7 @@ for this Project** as a check, where it can be recorded; and **Worktree
 options…**, a small dialog with the **Branch name** field (maintainer decision,
 2026-11-25), "Start from origin", the Remote and what the source resolved to,
 reachable once New worktree is chosen. The field shows the exact name the thread
-will get, the prefix and short id or words from the draft as Settings › Code ›
+will get, the prefix and short id or words from the draft as Settings ›
 Worktrees chose, numbered when a branch, a remote branch or a tag of that name
 exists, and the person may edit it: a name Git would reject, one Windows
 reserves, or one that exists or sits above or below one that does, is refused in
@@ -1436,8 +1439,8 @@ always offer the computer menu. Other create composers show Environment only
 when more than one host is known, with a label for a Project's fixed host.
 Workspace remains on that rear card after the three primary choices;
 nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
-control is one menu: saved Projects to search, then New Project from folder
-and New Project from GitHub repository. Choosing GitHub swaps the menu's body
+control is one menu: saved Projects to search, then Add Project from folder
+and Add Project from GitHub repository. Choosing GitHub swaps the menu's body
 for the managed-clone flow in place, so there is no second repository control
 beside the Project. Access is
 a titled menu in the row under the prompt card, and carries the
@@ -1478,12 +1481,12 @@ First-run setup asks only what a first task needs — a usable provider, a
 Project folder, a model, and the
 [mode](../architecture.md#security-and-authority) new threads start in
 (Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
-and Full access, in that order, each with the mode menu's line; Full access
+and Full access, in that order, each with the Access menu's line; Full access
 reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto uses the provider's own reviewer or
 [Octant Shield](shield.md#octant-shield-1), so it is listed for every
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread
-until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a thread,
+until changed in Settings › Threads, or for one Project) — and ends in one primary action, Start a thread,
 that opens the new-thread composer in that Project. Setup also asks once whether
 Octant may check for updates, and does not ask again whatever the answer
 (maintainer request, 2026-11-12). The question is an Updates card on the
@@ -1509,10 +1512,10 @@ if the draft already holds a source.
 
 Profile, the mode switches, and Navigator are not first-run steps. Profile
 lives in Settings › General, Appearance in Settings › Appearance, and
-Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
+Navigator's models in a section of Settings › Model jobs. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
-The first-run rail lists Providers, Project, Model when available, and Mode.
+The first-run rail lists Providers, Project, Model when available, and Access.
 An uncounted readiness view titled **Your first thread** follows these steps.
 The provider step explains how to skip setup and write a draft. The rail,
 step count, Continue and Back omit Model unless a provider can answer and
@@ -1530,7 +1533,7 @@ again, Check connection); filled grey, they were a third look beside the
 outlined Cancel of the app's other dialogs. **Check again** is a quiet ghost
 button straight after Set up a provider, because both act on the one list:
 at the row's far end it stood 405px from its partner. None is bare text. A group of
-answers is drawn as a Settings group (inset rows, rounded card), and the Mode
+answers is drawn as a Settings group (inset rows, rounded card), and the Access
 step's choices are left-aligned rows that each lead with a radio mark. A
 check means the person moved forward from that step and the host holds its
 answer. A step nobody has reached stays pending even when its answer already

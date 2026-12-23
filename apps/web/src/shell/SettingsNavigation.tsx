@@ -6,28 +6,27 @@ import {
   Puzzle,
   Brain,
   ChevronsDownUp,
-  Cloud,
   ChartNoAxesColumnIncreasing,
-  Code,
   Database,
+  FileText,
   FlaskConical,
-  FolderSync,
   Gauge,
   Hexagon,
-  Image,
   Keyboard,
   Link,
   MessagesSquare,
   MousePointerClick,
   Mic,
+  Monitor,
+  Network,
   PanelLeft,
   Palette,
   Plug,
-  Radio,
   HostTower,
   SlidersHorizontal,
   KeyRound,
   ShieldCheck,
+  Terminal,
   Type,
   Worktree,
   type IconComponent,
@@ -49,24 +48,21 @@ export interface SettingsNavigationProps {
   readonly onSelect: (sectionId: SettingsSectionId) => void;
 }
 
-/* Six groups, each one question a person brings to Settings. General is who
-   you are and what Octant tells you; Look & feel is how it looks and is
-   driven; AI is which model answers, how its threads are compacted and how
-   each mode starts; Tools is what a running agent may reach; Safety is what
-   an agent may touch, reach and remember, and how far it runs unattended;
-   Data & devices is what this computer stores and the other machines it
-   talks to.
-
-   Privacy & data had grown to seven pages that answered three different
-   questions (permissions, storage, other devices), Modes stood apart from the
-   models its pages choose, and Advanced held two pages. */
+/* Seven groups, each one question a person brings to Settings. General is who
+   you are and what Octant tells you; Look is how it looks and is driven;
+   Models is which provider and model does each job and what it costs; Threads
+   is how threads start, run, compact and end, and what they open; Tools is
+   what a running agent may use; Safety is what an agent may touch, reach and
+   remember, and how far it runs unattended; This computer is the machine
+   itself, what it stores and the other machines it talks to. */
 const SETTINGS_GROUPS = [
   "General",
-  "Look & feel",
-  "AI",
+  "Look",
+  "Models",
+  "Threads",
   "Tools",
   "Safety",
-  "Data & devices",
+  "This computer",
 ] as const;
 
 interface SettingsPagePlace {
@@ -80,34 +76,33 @@ interface SettingsPagePlace {
 const SETTINGS_PAGE_PLACES = {
   general: { group: "General", icon: SlidersHorizontal },
   notifications: { group: "General", icon: Bell },
-  appearance: { group: "Look & feel", icon: Palette },
-  background: { group: "Look & feel", icon: Image },
-  text: { group: "Look & feel", icon: Type },
-  sidebar: { group: "Look & feel", icon: PanelLeft },
-  keybindings: { group: "Look & feel", icon: Keyboard },
-  providers: { group: "AI", icon: Plug },
-  harness: { group: "AI", icon: Hexagon },
-  compaction: { group: "AI", icon: ChevronsDownUp },
-  voice: { group: "AI", icon: Mic },
-  "chat-work": { group: "AI", icon: MessagesSquare },
-  code: { group: "AI", icon: Code },
-  worktrees: { group: "AI", icon: Worktree },
+  appearance: { group: "Look", icon: Palette },
+  text: { group: "Look", icon: Type },
+  sidebar: { group: "Look", icon: PanelLeft },
+  keybindings: { group: "Look", icon: Keyboard },
+  providers: { group: "Models", icon: Plug },
+  harness: { group: "Models", icon: Hexagon },
+  voice: { group: "Models", icon: Mic },
+  usage: { group: "Models", icon: ChartNoAxesColumnIncreasing },
+  code: { group: "Threads", icon: MessagesSquare },
+  "chat-work": { group: "Threads", icon: FileText },
+  coordinators: { group: "Threads", icon: Network },
+  compaction: { group: "Threads", icon: ChevronsDownUp },
+  worktrees: { group: "Threads", icon: Worktree },
+  editor: { group: "Threads", icon: Terminal },
   skills: { group: "Tools", icon: Puzzle },
-  "computer-use": { group: "Tools", icon: MousePointerClick },
   integrations: { group: "Tools", icon: Link },
+  browser: { group: "Tools", icon: Globe },
+  "computer-use": { group: "Tools", icon: MousePointerClick },
   permissions: { group: "Safety", icon: ShieldCheck },
   limits: { group: "Safety", icon: Gauge },
   "secret-stores": { group: "Safety", icon: KeyRound },
   memory: { group: "Safety", icon: Brain },
-  data: { group: "Data & devices", icon: Database },
-  browser: { group: "Data & devices", icon: Globe },
-  sync: { group: "Data & devices", icon: FolderSync },
-  "remote-access": { group: "Data & devices", icon: Radio },
-  "octant-connect": { group: "Data & devices", icon: Cloud },
-  host: { group: "Data & devices", icon: HostTower },
-  usage: { group: "Data & devices", icon: ChartNoAxesColumnIncreasing },
-  diagnostics: { group: "Data & devices", icon: Activity },
-  experimental: { group: "Data & devices", icon: FlaskConical },
+  "remote-access": { group: "This computer", icon: Monitor },
+  host: { group: "This computer", icon: HostTower },
+  data: { group: "This computer", icon: Database },
+  diagnostics: { group: "This computer", icon: Activity },
+  experimental: { group: "This computer", icon: FlaskConical },
 } satisfies Record<keyof typeof octantSettingsNavigation, SettingsPagePlace>;
 
 const placeOf: Readonly<Partial<Record<SettingsSectionId, SettingsPagePlace>>> =

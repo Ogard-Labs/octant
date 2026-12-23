@@ -166,10 +166,11 @@ describe("TurnActivityRows", () => {
         }}
         liveCommand={{ id: "ls", turnStartedAt: new Date(Date.now() - 6_000).toISOString() }}
         running
-        waitingOnPerson
+        heldOn="approval"
       />,
     );
-    expect(screen.getByRole("button", { name: "bash, needs you" })).toBeInTheDocument();
+    const call = screen.getByRole("button", { name: "bash, needs you: permission" });
+    expect(call.closest("details")).toHaveAttribute("data-state", "waiting");
     expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector(".turn-activity__duration")).toBeNull();
   });

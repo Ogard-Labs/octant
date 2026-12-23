@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts/scripted-workflow-routes";
 import type { HostPlatform } from "@octant/contracts/host";
 import type { ShellSettings } from "@octant/contracts";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -607,7 +608,6 @@ function RunsTab(props: {
                 loadingMore={controller.loadingMoreRuns}
                 loadMoreFailure={controller.loadMoreRunsFailure}
                 leftOut={controller.runsLeftOut}
-                now={props.now}
                 onLoadMore={controller.loadMoreRuns}
                 onSelect={(runId) => {
                   if (props.narrow) pendingFocus.current = { runId };
@@ -687,9 +687,9 @@ function RunsTab(props: {
 }
 
 const STATUS_FILTER_LABELS: Readonly<Record<ScriptedWorkflowRouteRunStatus, string>> = {
-  queued: "Queued",
-  running: "Running",
-  paused: "Paused",
+  queued: RUN_STATUS_PRESENTATION.queued.label,
+  running: RUN_STATUS_PRESENTATION.running.label,
+  paused: RUN_STATUS_PRESENTATION.paused.label,
   cancelling: "Cancelling",
   ended: "Ended",
 };

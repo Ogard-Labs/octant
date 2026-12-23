@@ -8,23 +8,6 @@
    (the suite asserts it). Motion is limited to color transitions and
    respects prefers-reduced-motion. */
 
-/* Match Inbox, Projects, and Agents on a left-aligned destination reading
-   measure; open to full width when the split detail pane is visible. */
-.automation-center {
-  --oct-surface-measure: 1240px;
-}
-
-.automation-center > :is(.surface__head, .surface__body) > .surface__inner {
-  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
-  margin-inline: var(--oct-surface-gutter) auto;
-}
-
-.automation-center:has(.automation-center__body[data-detail-open="true"])
-  > :is(.surface__head, .surface__body)
-  > .surface__inner {
-  width: calc(100% - var(--oct-surface-gutter) * 2);
-}
-
 .automation-center__notice {
   display: flex;
   align-items: center;
@@ -237,19 +220,23 @@
   background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
-.automation-row__run[data-tone="success"] {
+.automation-row__run[data-tone="positive"] {
   background: var(--oct-success);
 }
 
-.automation-row__run[data-tone="failure"] {
+.automation-row__run[data-tone="negative"] {
   background: var(--oct-danger);
 }
 
-.automation-row__run[data-tone="active"] {
-  background: color-mix(in oklab, var(--oct-fg) 45%, transparent);
+.automation-row__run[data-tone="progress"] {
+  background: var(--oct-in-progress);
 }
 
-.automation-row__run[data-tone="quiet"] {
+.automation-row__run[data-tone="held"] {
+  background: var(--octant-warning-text);
+}
+
+.automation-row__run[data-tone="neutral"] {
   background: color-mix(in oklab, var(--oct-fg) 22%, transparent);
 }
 
@@ -278,8 +265,8 @@
   gap: var(--oct-space-2);
 }
 
-/* Paused is a resting state, not a warning: the word in the meta ink beside a
-   neutral dot, as Agents marks its states. In the warning hue it was the one
+/* Paused is a resting state, not a warning: the word in the meta ink beside
+   its neutral mark. In the warning hue it was the one
    coloured word in a calm table (maintainer request, 2026-11-29). */
 .automation-row__state:is([data-tone="paused"], [data-tone="quiet"]) {
   color: var(--oct-meta);
@@ -571,8 +558,10 @@
   font-size: var(--oct-text-xs);
 }
 
-.automation-history__status[data-run-lifecycle="failed"] {
-  color: var(--oct-danger-fg);
+.automation-history__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
 }
 
 .automation-history__failure {

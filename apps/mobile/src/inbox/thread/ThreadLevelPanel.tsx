@@ -137,11 +137,11 @@ export function ThreadLevelPanel(props: ThreadLevelPanelProps) {
       onChanged={props.onChanged}
       onPick={async (level) =>
         level === undefined
-          ? { status: "refused", message: "A thread always has a mode." }
+          ? { status: "refused", message: "A thread always has an access level." }
           : changeMobileThreadLevel({ transport, subject, level })
       }
       testID="mobile-thread-level"
-      title="Mode"
+      title="Access"
       warnings={props.warnings}
     />
   );

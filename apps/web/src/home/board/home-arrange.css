@@ -80,33 +80,6 @@
   }
 }
 
-/* The instruction stands under the title, as every page's detail does, and
-   the title keeps the row the header gives it, as on Home itself. Customize
-   draws no Back, since Done leaves it, but its title keeps Home's place 30px
-   in (Back's room and the header's gap): standing on the edge, it jumped
-   sideways each time Customize opened or closed. */
-.home-page--arranging .surface-header {
-  align-items: flex-start;
-}
-
-.home-page--arranging .surface-header .surface-header__copy {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 0;
-  /* Where Home's back button puts the title: the button's width, pulled 6px
-     out, and the 8px gap after it. */
-  padding-inline-start: calc(var(--oct-rail-button-h) + 2px);
-}
-
-.home-page--arranging .oct-page-title {
-  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
-}
-
-.home-page--arranging .surface-header__actions {
-  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
-}
-
 /* The tile picked up stays in its place, quietly, until it is dropped; the
    tile it would take the place of carries the accent edge. */
 .home-tile[data-dragging="true"] {

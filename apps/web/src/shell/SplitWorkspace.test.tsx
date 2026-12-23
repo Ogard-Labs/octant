@@ -347,7 +347,7 @@ describe("a pane's tab bar", () => {
     );
     // The running thread's own tab says so; the bar carries no separate chip.
     expect(screen.getByRole("tab", { name: /^Thread 1/ })).toHaveAccessibleName(
-      "Thread 1, running",
+      "Thread 1, working",
     );
     expect(document.querySelector(".workspace-pane__status")).toBeNull();
   });
@@ -578,7 +578,7 @@ describe("SplitWorkspace", () => {
     expect(screen.getByRole("img", { name: "Runs on a remote host" })).toBeVisible();
   });
 
-  it("says Running beside the title of a thread whose turn is executing, and nothing else", () => {
+  it("says Working beside the title of a thread whose turn is executing, and nothing else", () => {
     const threadId = "00000000-0000-4000-8000-000000000614";
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
@@ -602,10 +602,10 @@ describe("SplitWorkspace", () => {
     );
 
     const handle = screen.getByTitle("Drag to move or split");
-    expect(within(handle).getByText("Running")).toBeVisible();
+    expect(within(handle).getByText("Working")).toBeVisible();
     // The host says a turn is executing but not when it began, so the chip
     // claims no elapsed time.
-    expect(within(handle).getByText("Running")).not.toHaveTextContent(/\d/);
+    expect(within(handle).getByText("Working")).not.toHaveTextContent(/\d/);
 
     rerender(
       <SplitWorkspace
@@ -615,10 +615,13 @@ describe("SplitWorkspace", () => {
         runningThreadIds={new Set()}
       />,
     );
-    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
   });
 
-  it("says Needs you, not Running, beside a thread whose agent waits on the person", () => {
+  it.each([
+    ["approval", "Permission"],
+    ["user-input", "Input"],
+  ] as const)("names the %s a thread asks for beside its title as %s", (ask, word) => {
     const threadId = "00000000-0000-4000-8000-000000000614";
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
@@ -637,25 +640,29 @@ describe("SplitWorkspace", () => {
         {...splitCallbacks()}
         layout={layout}
         renderSurface={(surface) => surface.title}
-        waitingThreadIds={new Set([threadId])}
+        waitingThreadAsks={new Map([[threadId, ask]])}
       />,
     );
 
     const handle = screen.getByTitle("Drag to move or split");
-    expect(within(handle).getByText("Needs you")).toBeVisible();
-    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    const chip = within(handle).getByText(word);
+    expect(chip).toBeVisible();
+    // The word keeps the neutral ink; the tone reaches the glyph alone.
+    expect(chip).toHaveAttribute("data-tone", "held");
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
     // The chip states the wait; it has no spinner to suggest work is going on.
-    expect(handle.querySelector("svg.octant-spinner")).toBeNull();
+    expect(chip.querySelector("svg.octant-spinner")).toBeNull();
+    expect(chip.querySelector("svg")).not.toBeNull();
 
     rerender(
       <SplitWorkspace
         {...splitCallbacks()}
         layout={layout}
         renderSurface={(surface) => surface.title}
-        waitingThreadIds={new Set()}
+        waitingThreadAsks={new Map()}
       />,
     );
-    expect(screen.queryByText("Needs you")).not.toBeInTheDocument();
+    expect(screen.queryByText(word)).not.toBeInTheDocument();
   });
 
   it("shows a thread's new title on a pane that was opened under its old one", () => {

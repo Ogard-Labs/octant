@@ -128,7 +128,7 @@ function memoryStore(): MemoryStore {
 
 /** One simulated computer: its own journal, keychain, and identity, sharing a store. */
 function computer(options: {
-  /** A function when the test changes the selection, as Settings › Sync would. */
+  /** A function when the test changes the selection, as Settings › Computers & devices › Sync would. */
   readonly store: ReplicaStoreSelection | (() => ReplicaStoreSelection);
   readonly now?: () => number;
   /** The host stops (every later journal append throws) right after this event. */
@@ -147,7 +147,7 @@ function computer(options: {
   const credentials = memoryCredentialStore();
   let uuid = 0;
   const power = { stopAfter: options.stopAfter, stopped: false };
-  /** Settings › Sync's switch as leaving sees it: each refusal fails one try. */
+  /** Settings › Computers & devices › Sync's switch as leaving sees it: each refusal fails one try. */
   const syncSwitch = { calls: 0, refusals: 0 };
   const selection = options.store;
   const service = new ReplicaMembershipService({
@@ -1419,7 +1419,7 @@ describe("replica membership service", () => {
   });
 });
 
-describe("membership as Settings › Sync shows it", () => {
+describe("membership as Settings › Computers & devices › Sync shows it", () => {
   const viewOf = (host: Computer) =>
     replicaMembershipView({ state: host.projection.state(), now: NOW, computerName: "Desk" });
 

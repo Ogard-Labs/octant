@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -272,6 +272,14 @@ describe("a subagent waiting on its person", () => {
 
     expect(await screen.findByText("Which branch should I rebase onto?")).toBeVisible();
     expect(screen.queryByText("Someone else's question")).not.toBeInTheDocument();
+    // The header and the composer say the same as the card: it waits on the person.
+    const heading = screen.getByRole("heading", { name: "Find the flaky test" });
+    const headerElement = heading.closest("header");
+    if (headerElement === null) throw new Error("The helper thread has no header");
+    const header = within(headerElement);
+    expect(header.getByText("Input")).toBeVisible();
+    expect(header.queryByText("Working")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Answer above, or reply")).toBeVisible();
     await userEvent.click(screen.getByRole("radio", { name: "release" }));
     await userEvent.click(screen.getByRole("button", { name: "Submit" }));
 
@@ -283,5 +291,7 @@ describe("a subagent waiting on its person", () => {
     await waitFor(() =>
       expect(screen.queryByText("Which branch should I rebase onto?")).not.toBeInTheDocument(),
     );
+    expect(header.getByText("Working")).toBeVisible();
+    expect(screen.getByPlaceholderText("Steer it while it works")).toBeVisible();
   });
 });

@@ -208,7 +208,7 @@ describe("PDF attachment viewer", () => {
         `(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`,
       ).exec(styles)?.[1] ?? "";
     const dialog = rule(".attachment-file-dialog--pdf");
-    expect(dialog).toMatch(/--octant-dialog-width:\s*var\(--oct-surface-measure\);/);
+    expect(dialog).toMatch(/--octant-dialog-width:\s*880px;/);
     expect(dialog).toMatch(/--octant-dialog-height:\s*100dvh;/);
     expect(dialog).toMatch(/flex-direction:\s*column;/);
     expect(rule(".attachment-file-dialog--pdf > .attachment-file-dialog__body")).toMatch(

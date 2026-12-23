@@ -437,8 +437,7 @@ describe("ShellSidebar", () => {
       expect(head?.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(projects.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(container.querySelector(".sidebar__utility--filled")).toBeNull();
-      expect(screen.queryByRole("button", { name: "Add folder" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "New Chat Project" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add Project" })).not.toBeInTheDocument();
 
       await user.click(profile);
       await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
@@ -575,8 +574,11 @@ describe("ShellSidebar", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Configure a default Chat provider and model before creating a conversation.",
     );
-    await user.click(screen.getByRole("button", { name: "Open Instructions & replies" }));
-    expect(onOpenSettings).toHaveBeenCalledWith({ section: "chat-work" });
+    await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({
+      section: "code",
+      setting: "chat-default-model",
+    });
   });
 
   it("keeps Search and New thread together above the shared list controls", () => {

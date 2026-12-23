@@ -53,6 +53,7 @@ describe("the threads a Code start screen offers to continue", () => {
           worktree: { kind: "unavailable" },
           executing: false,
           status: "ready",
+          statusReason: "idle-unmet-delivery",
         } as unknown as CodeBoardCard,
       ]),
     );

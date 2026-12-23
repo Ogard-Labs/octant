@@ -126,16 +126,6 @@ html[data-octant-increased-contrast="true"] .device-rows {
   border-top: 0;
 }
 
-/* The section's groups (alerts, pause, devices, Revoke all) stand 12px apart,
-   as a note does from its card. */
-.settings-card-section.remote-devices-section {
-  gap: var(--oct-space-3);
-}
-
-.settings-card-section.remote-devices-section > :is(h2, .settings-section-note) {
-  padding-bottom: 0;
-}
-
 /* A paired browser's device list: its groups 12px apart. */
 .remote-paired-devices {
   display: grid;

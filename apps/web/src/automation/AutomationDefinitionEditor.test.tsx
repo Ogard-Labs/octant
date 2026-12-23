@@ -555,7 +555,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
 
     expect(screen.getByText(/Full access means no sandbox and no prompts/)).toBeVisible();
-    await chooseLabeledOption("Mode for each run", "The Project's mode");
+    await chooseLabeledOption("Access for each run", "The Project's access");
 
     const draft = await savedDraft(props);
     expect(draft.projectLevel).toBe("opted-in");
@@ -567,7 +567,7 @@ describe("AutomationDefinitionEditor creation", () => {
     render(<AutomationDefinitionEditor {...props} />);
     await fillWorkRoutine();
 
-    await chooseLabeledOption("Mode for each run", "Accept edits");
+    await chooseLabeledOption("Access for each run", "Accept edits");
 
     const draft = await savedDraft(props);
     expect(draft.runLevel).toBe("auto-accept-edits");
@@ -579,7 +579,7 @@ describe("AutomationDefinitionEditor creation", () => {
     render(<AutomationDefinitionEditor {...props} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Chat" }));
-    expect(screen.queryByLabelText("Mode for each run")).toBeNull();
+    expect(screen.queryByLabelText("Access for each run")).toBeNull();
     expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
     // A Chat routine may also continue in a Chat thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
@@ -897,7 +897,7 @@ describe("choosing where a routine runs", () => {
     const { unmount } = render(<AutomationDefinitionEditor {...kept} />);
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Continues in a thread");
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Inbox triage");
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Follow the thread");
     await userEvent.click(screen.getByLabelText("Thread"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Choose a thread",
@@ -925,7 +925,7 @@ describe("choosing where a routine runs", () => {
     render(<AutomationDefinitionEditor {...out} />);
     await chooseLabeledOption("Each run", "Starts a new thread");
     expect(screen.queryByLabelText("Thread")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Ask first");
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Ask first");
     const [outDraft, outPlacement] = await save(out);
     expect(outDraft.targetPolicy).toBe("new-thread");
     expect(outDraft.runLevel).toBe("ask-first");
@@ -958,9 +958,11 @@ describe("choosing where a routine runs", () => {
     });
     const props = editorProps({ initial: inThread, catalog: catalog({ threads }) });
     render(<AutomationDefinitionEditor {...props} />);
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
-    expect(screen.getByText(/Follow the thread runs each turn at its thread's mode/)).toBeVisible();
-    await userEvent.click(screen.getByLabelText("Mode for each run"));
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Follow the thread");
+    expect(
+      screen.getByText(/Follow the thread runs each turn with its thread's access/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByLabelText("Access for each run"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Follow the thread",
       "Ask first",

@@ -1,19 +1,7 @@
 import type { ProjectId } from "@octant/contracts";
-import type { CoordinatorWorkerRow, CoordinatorWorkerState } from "../code/coordinatorWorkerPanel";
+import { listedWorkerStanding } from "../agents/coordinatorWorkers";
+import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-
-/**
- * Live state for a Work coordinator's worker, read from the same projection
- * facts the sidebar status uses and never from agent text.
- */
-export function workCoordinatorWorkerState(
-  thread: Pick<ChatThreadNavigationItem, "activity" | "completedAt" | "workDone">,
-): CoordinatorWorkerState {
-  if (thread.activity === "attention") return "needs-you";
-  if (thread.workDone === true) return "done";
-  if (thread.completedAt !== undefined) return "put-away";
-  return thread.activity === "working" ? "working" : "idle";
-}
 
 /**
  * The Work coordinator's workers from the window's Work thread list, newest
@@ -36,7 +24,7 @@ export function workCoordinatorWorkerRows(
         threadId: thread.threadId,
         title: thread.title,
         projectId: thread.projectId as ProjectId,
-        state: workCoordinatorWorkerState(thread),
+        state: listedWorkerStanding(thread),
         modelLabel: modelLabel(thread),
         ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
         ...(thread.createdAt === undefined ? {} : { createdAt: thread.createdAt }),

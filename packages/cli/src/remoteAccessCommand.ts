@@ -617,7 +617,7 @@ async function printPairingCode(
           ]
         : []),
       "A browser can't check this computer's own certificate, so there is no browser link.",
-      "Paste the code into Octant's desktop app (Settings, Remote access, Other computers), or scan the QR code with the phone app.",
+      "Paste the code into Octant's desktop app (Settings, Computers & devices, Other computers), or scan the QR code with the phone app.",
       "",
     ].join("\n"),
   );

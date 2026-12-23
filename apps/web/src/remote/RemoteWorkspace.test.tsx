@@ -325,7 +325,7 @@ describe("RemoteWorkspace", () => {
     await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
     // Making a Project from a folder stays with the host's own person.
-    expect(screen.queryByRole("button", { name: /New Project from a folder/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add Project from a folder/ })).toBeNull();
     unmount();
 
     const none = coordinatorFixture();

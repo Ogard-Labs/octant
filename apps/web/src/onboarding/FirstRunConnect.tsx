@@ -27,7 +27,7 @@ export interface FirstRunConnectProps {
 
 /**
  * Your other devices: one row that opens the same sign-in and choices as
- * Settings › Octant Connect. It stands in view rather than among the folds,
+ * Settings › Computers & devices. It stands in view rather than among the folds,
  * since on a second computer it is the answer that brings the others here.
  * Leaving it is how to go without it, and nothing is read before it is opened.
  */

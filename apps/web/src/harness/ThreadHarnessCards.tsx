@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import {
   createThreadMessageQueueClient,
   type ThreadMessageQueueClient,
@@ -121,12 +122,16 @@ export function useShownThreadHarnessRead(): ThreadHarnessRead | undefined {
 }
 
 /**
- * Whether the lead's own approval or question stands above the composer, read
- * without counting as shown, so the thread can say its turn waits on the person.
+ * What the lead's own approval or question above the composer asks, read
+ * without counting as shown, so the thread can say what its turn waits on.
  */
-export function useThreadHarnessAsksPerson(): boolean {
+export function useThreadHarnessAsk(): AskPresentationState | undefined {
   const view = useContext(ThreadHarnessReadContext)?.view;
-  return leadApproval(view) !== undefined || threadLeadQuestion(view) !== undefined;
+  return leadApproval(view) !== undefined
+    ? "approval"
+    : threadLeadQuestion(view) !== undefined
+      ? "user-input"
+      : undefined;
 }
 
 /**

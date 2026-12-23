@@ -614,7 +614,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </p>
       ) : (
         <div className="automation-editor__field">
-          <label htmlFor={ids.runLevel}>Mode for each run</label>
+          <label htmlFor={ids.runLevel}>Access for each run</label>
           <OctantSelectField
             className="select"
             id={ids.runLevel}
@@ -624,8 +624,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           />
           <p className="automation-editor__note" id={ids.runLevelNote}>
             {inThread
-              ? "Follow the thread runs each turn at its thread's mode when it runs, Full access included if the thread is raised to it. Any other mode picked here is the one each run uses, above or below its thread's. "
-              : "A run uses the mode picked here, even above the Project's. "}
+              ? "Follow the thread runs each turn with its thread's access when it runs, Full access included if the thread is raised to it. Any other access picked here is what each run uses, above or below its thread's. "
+              : "A run uses the access picked here, even above the Project's. "}
             Full access means no sandbox and no prompts, so a run may change files and run commands
             with nobody asked. Ask first, every run asks.
           </p>

@@ -35,8 +35,8 @@ export interface CanvasExportTargetRegistration {
    */
   readonly gist?: GistExportTargetDependencies;
   /**
-   * Public links. The destination is bound only while Settings › Data &
-   * privacy › Public links is on, so with it off nothing is offered and nothing is sent.
+   * Public links. The destination is bound only while Settings › Computers &
+   * devices › Public links is on, so with it off nothing is offered and nothing is sent.
    */
   readonly publicLinks?: CanvasPublicShareService;
   /**

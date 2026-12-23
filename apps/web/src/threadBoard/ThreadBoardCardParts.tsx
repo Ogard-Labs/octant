@@ -2,37 +2,10 @@ import type { ThreadBoardFinishedMark } from "@octant/contracts";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectMark } from "../projects/ProjectMark";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
-import { Check, CircleCheck, CircleHelp, Clock, GitBranch } from "../ui/icons";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { Check, GitBranch } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
-
-/** Each status has a distinct shape even when colour is off. */
-export function ThreadBoardStatusMark(props: {
-  readonly status: string;
-  readonly executing: boolean;
-}) {
-  const turning = props.status === "in-progress" && props.executing;
-  return (
-    <span
-      aria-hidden="true"
-      className="board-status-mark"
-      data-executing={turning ? "true" : "false"}
-      data-status={props.status}
-    >
-      {turning ? (
-        <OctantSpinner size={16} />
-      ) : props.status === "done" ? (
-        <CircleCheck size={16} />
-      ) : props.status === "waiting" ? (
-        <CircleHelp size={16} />
-      ) : props.status === "in-progress" ? (
-        <Clock size={16} />
-      ) : (
-        <span className="board-status-mark__dot" data-fill="hollow" />
-      )}
-    </span>
-  );
-}
 
 export function ThreadBoardCardEyebrow(props: {
   readonly projectId: string;
@@ -128,31 +101,28 @@ export function ThreadBoardDiff(props: {
 export function ThreadBoardCardLive(props: { readonly summary: string | undefined }) {
   return (
     <span className="board-card-live">
-      <OctantSpinner size={16} />
+      <StatusMark state={THREAD_STATUS_PRESENTATION.working} />
       <span className="board-card-live__text" title={props.summary}>
-        {props.summary ?? "Working…"}
+        {props.summary ?? `${THREAD_STATUS_PRESENTATION.working.label}…`}
       </span>
     </span>
   );
 }
 
 /**
- * Compact mark shown on a Work or Code board card when the thread holds a
- * fresh finished-with-proof receipt. Never changes the card's board column,
- * and disappears automatically when later file changes mark the receipt stale.
+ * How many of its claims a thread's fresh finished-with-proof receipt proves.
+ * That the thread is finished is its lane's word, so a receipt with nothing
+ * proven adds nothing. It never changes the card's lane, and goes when later
+ * file changes mark the receipt stale.
  */
 export function ThreadBoardCardFinishedMark(props: {
   readonly mark: ThreadBoardFinishedMark | undefined;
 }) {
-  if (props.mark === undefined) return null;
-  const label =
-    props.mark.provenCount > 0
-      ? `Finished · ${props.mark.provenCount.toLocaleString("en")} proven`
-      : "Finished";
+  if (props.mark === undefined || props.mark.provenCount === 0) return null;
   return (
     <span className="board-card-finished" data-board-finished-mark="true">
       <Check aria-hidden="true" size={12} />
-      <span>{label}</span>
+      <span>{`${props.mark.provenCount.toLocaleString("en")} proven`}</span>
     </span>
   );
 }

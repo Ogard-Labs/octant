@@ -1878,6 +1878,49 @@ describe("WorkThreadWorkspace", () => {
     });
   });
 
+  it("says a running turn held on a question waits for Input, and draws no Working line", async () => {
+    render(
+      <WorkThreadWorkspace
+        requestClient={
+          {
+            list: vi.fn(async () => ({
+              requests: [
+                {
+                  requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                  projectId: "20000000-0000-4000-8000-000000000101",
+                  threadId,
+                  status: "pending",
+                  detail: { kind: "user-input", prompt: "May I pair?", options: ["Allow"] },
+                  version: 1,
+                },
+              ],
+            })),
+            execute: vi.fn(),
+          } as never
+        }
+        threadClient={
+          { bootstrap: vi.fn(async () => ({ threads: [workThread()] })), execute: vi.fn() } as never
+        }
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={
+          {
+            transcript: vi.fn(async () => ({
+              threadId,
+              turns: [workTurn({ status: "running" })],
+              liveCursor: 0,
+            })),
+            cancelFirstTurn: vi.fn(),
+          } as never
+        }
+      />,
+    );
+    await screen.findByRole("region", { name: "Provider question" });
+    expect(await within(screen.getByRole("log")).findByText("Input")).toBeVisible();
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(document.querySelector(".turn-live-line")).toBeNull();
+  });
+
   it("disables Stop turn for a running turn from another thread", async () => {
     const otherThreadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000102");
     const running = workTurn({ status: "running", threadId: otherThreadId });
@@ -1925,7 +1968,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: /^Mode:/ }));
+    await user.click(await screen.findByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /^Plan/ }));
 
     expect(execute).toHaveBeenCalledWith({
@@ -1935,7 +1978,7 @@ describe("WorkThreadWorkspace", () => {
       access: "plan",
     });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Plan"),
+      expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName("Access: Plan"),
     );
   });
 
@@ -1963,8 +2006,8 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    const mode = await screen.findByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Ask first");
+    const mode = await screen.findByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Ask first");
     await user.click(mode);
     await user.click(await screen.findByRole("menuitemradio", { name: /^Full access/ }));
 
@@ -1975,8 +2018,8 @@ describe("WorkThreadWorkspace", () => {
       access: "full-access",
     });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-        "Mode: Full access",
+      expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+        "Access: Full access",
       ),
     );
   });

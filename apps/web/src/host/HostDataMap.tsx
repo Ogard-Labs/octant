@@ -8,6 +8,7 @@ import type {
 } from "@octant/contracts/host-data-map";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import {
+  SettingAnchor,
   SettingsCompactRow,
   SettingsFactList,
   SettingsFold,
@@ -51,7 +52,7 @@ export function HostDataMapView({ report }: HostDataMapViewProps) {
   // their own they were a second fold look beside the page's rows.
   return (
     <DataFolder.Provider value={dataFolderOf(places)}>
-      <div className="host-data-map" data-setting-id="data-map">
+      <SettingAnchor className="host-data-map" settingId="data-map">
         <SettingsSection
           description="What this computer stores, and where. Names and places only, never secrets. Read-only."
           id="settings-data-map"
@@ -67,7 +68,7 @@ export function HostDataMapView({ report }: HostDataMapViewProps) {
             <ProjectList report={report} />
           </div>
         </SettingsSection>
-      </div>
+      </SettingAnchor>
     </DataFolder.Provider>
   );
 }

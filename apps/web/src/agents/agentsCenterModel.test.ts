@@ -4,7 +4,6 @@ import {
   agentRunCenterThreadTarget,
   agentRunCommandFailureMessage,
   agentRunAuthoritySummary,
-  agentRunLifecycleLabel,
   agentRunModeLabel,
   filterAgentsCenterRows,
 } from "./agentsCenterModel";
@@ -58,8 +57,7 @@ describe("agentsCenterModel", () => {
     ).toMatch(/^Ask for approvals · /);
   });
 
-  it("names lifecycle and mode in plain text", () => {
-    expect(agentRunLifecycleLabel("running")).toBe("Running");
+  it("names the mode in plain text", () => {
     expect(agentRunModeLabel("work")).toBe("Work");
   });
 

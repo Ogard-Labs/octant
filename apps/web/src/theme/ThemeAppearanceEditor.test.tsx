@@ -1,20 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_THEME_SETTINGS,
-  decodeAppBackground,
-  decodeSidebarBackgroundId,
   decodeThemePresetId,
-  decodeThemeSettings,
-  type SidebarBackgroundMetadata,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
 import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
 import { glassGround } from "./ThemeSettingsProvider";
@@ -450,18 +444,22 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
   });
 
-  it("keeps the font pickers on Text and opens Text from Appearance's Fonts and sizes row", async () => {
-    const onOpenText = vi.fn();
-    const user = userEvent.setup();
-    render(<ThemeAppearanceEditor part="look" controller={controller()} onOpenText={onOpenText} />);
+  it("keeps the font pickers on Text, with nothing on Appearance that stands for them", () => {
+    render(<ThemeAppearanceEditor part="look" controller={controller()} />);
 
     expect(screen.queryByRole("combobox", { name: "UI font" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Code font" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("spinbutton", { name: "Interface typography font size" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Text" }));
-    expect(onOpenText).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Open Text" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the background to its own rows, with no second switch for it among the theme's", () => {
+    render(<ThemeAppearanceEditor part="look" controller={controller()} />);
+
+    expect(screen.queryByRole("group", { name: "Start-screen backdrop" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plain" })).not.toBeInTheDocument();
   });
 
   it("offers the Octant appearance pack while that plugin is effective", async () => {
@@ -737,293 +735,5 @@ describe("handing the theme to a project outside Octant", () => {
       }),
     });
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("strips photo and preset identifiers when switching Start-screen backdrop to Plain", async () => {
-    const user = userEvent.setup();
-    const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
-    const photoBackground = decodeAppBackground({
-      kind: "photo",
-      backgroundId: "00000000-0000-4000-8000-000000000401",
-      scope: "everywhere",
-      coversSidebar: true,
-    });
-    const builtinBackground = decodeAppBackground({
-      kind: "builtin",
-      presetId: "soft-glow",
-      scope: "welcome",
-    });
-    const picturePixelsBackground = decodeAppBackground({
-      kind: "pixels",
-      scene: "picture",
-      backgroundId: "00000000-0000-4000-8000-000000000402",
-      scope: "welcome",
-    });
-
-    const { rerender } = render(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromPhoto = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromPhoto).toBeDefined();
-    expect(decodeAppBackground(fromPhoto)).toMatchObject({
-      kind: "none",
-      scope: "everywhere",
-      coversSidebar: true,
-    });
-    expect(fromPhoto).not.toHaveProperty("backgroundId");
-
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromBuiltin = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromBuiltin).toBeDefined();
-    expect(decodeAppBackground(fromBuiltin)).toMatchObject({
-      kind: "none",
-      scope: "welcome",
-    });
-    expect(fromBuiltin).not.toHaveProperty("presetId");
-
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromPixels = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromPixels).toBeDefined();
-    expect(decodeAppBackground(fromPixels)).toMatchObject({
-      kind: "none",
-      scope: "welcome",
-    });
-    expect(fromPixels).not.toHaveProperty("backgroundId");
-  });
-
-  describe("Start-screen backdrop", () => {
-    const PHOTO_ID = "00000000-0000-4000-8000-000000000401";
-    const DEFAULT_BACKDROP = DEFAULT_THEME_SETTINGS.appBackground;
-
-    /** The editor over a theme it can really change, as the window holds it. */
-    function openBackdrop(
-      background: Parameters<typeof decodeAppBackground>[0],
-      library: Partial<BackgroundImageLibrary> = {},
-    ) {
-      const saved: Array<ThemeSettings["appBackground"]> = [];
-      const photoLibrary: BackgroundImageLibrary = {
-        list: vi.fn(async () => [
-          {
-            id: decodeSidebarBackgroundId(PHOTO_ID),
-            displayName: "harbour.png",
-            mediaType: "image/png" as const,
-            byteLength: 4 as SidebarBackgroundMetadata["byteLength"],
-            width: 2 as SidebarBackgroundMetadata["width"],
-            height: 2 as SidebarBackgroundMetadata["height"],
-            uploadedAt: "2026-09-06T10:00:00.000Z" as SidebarBackgroundMetadata["uploadedAt"],
-          },
-        ]),
-        upload: vi.fn(),
-        fetch: vi.fn(),
-        ...library,
-      };
-      function Editor() {
-        const [draft, setDraft] = useState<ThemeSettings>({
-          ...DEFAULT_THEME_SETTINGS,
-          appBackground: decodeAppBackground(background),
-        });
-        const save = (next: ThemeSettings) => {
-          // The host and its journal hand back what the contract reads, so a
-          // choice the contract would drop is lost here as it is after a restart.
-          const stored = decodeThemeSettings(JSON.parse(JSON.stringify(next)));
-          saved.push(stored.appBackground);
-          setDraft(stored);
-        };
-        return (
-          <ThemeAppearanceEditor
-            controller={{
-              ...controller(),
-              settings: draft,
-              draft,
-              applyPatch: async (patch) => {
-                save({ ...draft, ...patch });
-                return true;
-              },
-              reset: () => save(DEFAULT_THEME_SETTINGS),
-            }}
-            part="look"
-            photoLibrary={photoLibrary}
-          />
-        );
-      }
-      const { unmount } = render(<Editor />);
-      const row = within(screen.getByRole("group", { name: "Start-screen backdrop" }));
-      return {
-        leave: unmount,
-        saved,
-        photoLibrary,
-        plain: () => row.getByRole("button", { name: "Plain" }),
-        backdrop: () => row.getByRole("button", { name: "Backdrop" }),
-      };
-    }
-
-    it.each([
-      [
-        "a photo",
-        {
-          kind: "photo",
-          backgroundId: PHOTO_ID,
-          effect: "dither",
-          effectCell: 6,
-          effectTones: 5,
-          photoOpacity: 71,
-          motion: "wave",
-          scope: "everywhere",
-          coversSidebar: true,
-        },
-      ],
-      [
-        "an ASCII field",
-        {
-          kind: "characters",
-          characterSet: "01",
-          characterDensity: 80,
-          characterSpeed: 10,
-          characterPattern: "rings",
-          scope: "everywhere",
-        },
-      ],
-      ["a built-in picture", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
-      [
-        "a pixel ground that prints a photo",
-        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID, effectTones: 6 },
-      ],
-      ["a flowing color field", { kind: "flowing", motion: "still" }],
-    ])("brings %s back with its tuning after Plain", async (_name, background) => {
-      const user = userEvent.setup();
-      const view = openBackdrop(background);
-
-      await user.click(view.plain());
-      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
-      expect(view.plain()).toHaveAttribute("aria-pressed", "true");
-
-      await user.click(view.backdrop());
-      await waitFor(() => expect(view.backdrop()).toHaveAttribute("aria-pressed", "true"));
-      expect(view.saved).toHaveLength(2);
-      expect(view.saved.at(-1)).toEqual(decodeAppBackground(background));
-    });
-
-    it("shows the default backdrop when the remembered photo has left the library", async () => {
-      const user = userEvent.setup();
-      const view = openBackdrop(
-        { kind: "photo", backgroundId: PHOTO_ID, scope: "everywhere", photoOpacity: 71 },
-        { list: vi.fn(async () => []) },
-      );
-
-      await user.click(view.plain());
-      await user.click(view.backdrop());
-
-      await waitFor(() =>
-        expect(view.saved.at(-1)).toEqual({ ...DEFAULT_BACKDROP, scope: "everywhere" }),
-      );
-    });
-
-    it("keeps the remembered photo when the library cannot be read", async () => {
-      const user = userEvent.setup();
-      const view = openBackdrop(
-        { kind: "photo", backgroundId: PHOTO_ID },
-        { list: vi.fn(async () => Promise.reject(new Error("offline"))) },
-      );
-
-      await user.click(view.plain());
-      await user.click(view.backdrop());
-
-      await waitFor(() =>
-        expect(view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: PHOTO_ID }),
-      );
-    });
-
-    it("shows the default backdrop when a plain page remembers no background", async () => {
-      const user = userEvent.setup();
-      const view = openBackdrop({ kind: "none", scope: "everywhere" });
-
-      await user.click(view.backdrop());
-
-      expect(view.saved).toEqual([{ ...DEFAULT_BACKDROP, scope: "everywhere" }]);
-      expect(view.photoLibrary.list).not.toHaveBeenCalled();
-    });
-
-    it("lets a later choice stand over a photo the library answers for afterwards", async () => {
-      const user = userEvent.setup();
-      let answer: (photos: ReadonlyArray<SidebarBackgroundMetadata>) => void = () => undefined;
-      const view = openBackdrop(
-        { kind: "photo", backgroundId: PHOTO_ID },
-        {
-          list: () =>
-            new Promise((resolve) => {
-              answer = resolve;
-            }),
-        },
-      );
-
-      await user.click(view.plain());
-      await user.click(view.backdrop());
-      await user.click(screen.getByRole("button", { name: "Reset theme" }));
-      await user.click(
-        within(screen.getByRole("dialog", { name: "Reset theme?" })).getByRole("button", {
-          name: "Reset theme",
-        }),
-      );
-      await act(async () => answer([]));
-
-      expect(view.saved).toHaveLength(2);
-      expect(view.saved.at(-1)).toEqual(DEFAULT_BACKDROP);
-    });
-
-    it("changes nothing when the library answers after the page was left", async () => {
-      const user = userEvent.setup();
-      let answer: (photos: ReadonlyArray<SidebarBackgroundMetadata>) => void = () => undefined;
-      const view = openBackdrop(
-        { kind: "photo", backgroundId: PHOTO_ID },
-        {
-          list: () =>
-            new Promise((resolve) => {
-              answer = resolve;
-            }),
-        },
-      );
-
-      await user.click(view.plain());
-      await user.click(view.backdrop());
-      view.leave();
-      await act(async () => answer([]));
-
-      expect(view.saved).toHaveLength(1);
-      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
-    });
   });
 });

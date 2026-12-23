@@ -447,7 +447,7 @@ export function planMachinePairLink(
       toId: to.id,
       fromName: from.displayName,
       toName: to.displayName,
-      summary: `${from.displayName} and ${to.displayName} are both in the hub. Open Settings → Remote access on one of them to pair directly or change its local grants.`,
+      summary: `${from.displayName} and ${to.displayName} are both in the hub. Open Settings → Computers & devices on one of them to pair directly or change its local grants.`,
     };
   }
 
@@ -458,7 +458,7 @@ export function planMachinePairLink(
     toId: to.id,
     fromName: from.displayName,
     toName: to.displayName,
-    summary: `Pair each computer directly to review this link. Open Settings → Remote access on ${from.displayName} or ${to.displayName} to link them.`,
+    summary: `Pair each computer directly to review this link. Open Settings → Computers & devices on ${from.displayName} or ${to.displayName} to link them.`,
   };
 }
 

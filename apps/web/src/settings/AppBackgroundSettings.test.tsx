@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import {
   decodeAppBackground,
   type AppBackground,
   DEFAULT_APP_BACKGROUND,
+  DEFAULT_THEME_SETTINGS,
+  decodeThemeSettings,
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
@@ -67,7 +70,7 @@ describe("AppBackgroundSettings", () => {
     await user.click(screen.getByRole("combobox", { name: "Application background" }));
     await user.click(await screen.findByRole("option", { name: "None" }));
 
-    // It says which ground it replaced, so Appearance can bring that one back.
+    // It says which ground it replaced, so choosing that source brings it back.
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
       kind: "none",
@@ -992,5 +995,153 @@ describe("AppBackgroundSettings", () => {
       expect(screen.queryByText(/Emoji and spaces are left out/)).toBeNull();
       expect(field).toHaveValue(DEFAULT_CHARACTER_SET);
     });
+  });
+
+  describe("bringing back what None put aside", () => {
+    /** The rows over a background they can really change, as the window holds it. */
+    function openBackground(
+      background: Parameters<typeof decodeAppBackground>[0],
+      overrides: Partial<BackgroundImageLibrary> = {},
+    ) {
+      const saved: Array<AppBackground> = [];
+      const photos = library(overrides);
+      function Rows() {
+        const [current, setCurrent] = useState(decodeAppBackground(background));
+        return (
+          <AppBackgroundSettings
+            background={current}
+            library={photos}
+            onChange={(next) => {
+              // The host and its journal hand back what the contract reads, so a
+              // choice the contract would drop is lost here as after a restart.
+              const stored = decodeThemeSettings(
+                JSON.parse(JSON.stringify({ ...DEFAULT_THEME_SETTINGS, appBackground: next })),
+              ).appBackground;
+              saved.push(stored);
+              setCurrent(stored);
+            }}
+          />
+        );
+      }
+      const user = userEvent.setup();
+      const { unmount } = render(<Rows />);
+      return {
+        leave: unmount,
+        saved,
+        choose: async (source: string) => {
+          await user.click(screen.getByRole("combobox", { name: "Application background" }));
+          await user.click(await screen.findByRole("option", { name: source }));
+        },
+      };
+    }
+
+    it.each([
+      [
+        "Your photo",
+        {
+          kind: "photo",
+          backgroundId: PHOTO_ID,
+          effect: "dither",
+          effectCell: 6,
+          effectTones: 5,
+          photoOpacity: 71,
+          motion: "wave",
+          scope: "everywhere",
+          coversSidebar: true,
+        },
+      ],
+      [
+        "ASCII field",
+        {
+          kind: "characters",
+          characterSet: "01",
+          characterDensity: 80,
+          characterSpeed: 10,
+          characterPattern: "rings",
+          scope: "everywhere",
+        },
+      ],
+      ["Built-in picture", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
+      [
+        "Pixel ground",
+        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID, effectTones: 6 },
+      ],
+      ["Flowing", { kind: "flowing", motion: "still" }],
+    ])("brings %s back with its tuning after None", async (source, background) => {
+      const view = openBackground(background);
+
+      await view.choose("None");
+      const plain = view.saved.at(-1);
+      expect(plain).toMatchObject({ kind: "none" });
+      // The page is plain in every way but what it remembers.
+      expect(plain).not.toHaveProperty("backgroundId");
+      expect(plain).not.toHaveProperty("presetId");
+
+      await view.choose(source);
+      await waitFor(() => expect(view.saved).toHaveLength(2));
+      expect(view.saved.at(-1)).toEqual(decodeAppBackground(background));
+    });
+
+    it("starts another source from its own defaults, not from what None put aside", async () => {
+      const view = openBackground({ kind: "builtin", presetId: "soft-glow" });
+
+      await view.choose("None");
+      await view.choose("Pixel ground");
+
+      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "ridges" });
+      expect(view.saved.at(-1)).not.toHaveProperty("presetId");
+    });
+
+    it("asks for a photo again when the remembered one has left the library", async () => {
+      const list = vi.fn(async () => []);
+      const view = openBackground({ kind: "photo", backgroundId: PHOTO_ID }, { list });
+
+      await view.choose("None");
+      await view.choose("Your photo");
+
+      expect(await screen.findByRole("img", { name: "No photo chosen" })).toBeVisible();
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      expect(view.saved).toHaveLength(1);
+      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
+    });
+
+    it("keeps the remembered photo when the library cannot be read", async () => {
+      const view = openBackground(
+        { kind: "photo", backgroundId: PHOTO_ID },
+        { list: vi.fn(async () => Promise.reject(new Error("offline"))) },
+      );
+
+      await view.choose("None");
+      await view.choose("Your photo");
+
+      await waitFor(() =>
+        expect(view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: PHOTO_ID }),
+      );
+    });
+
+    it.each(["a later choice", "leaving the page"])(
+      "lets %s stand over a photo the library answers for afterwards",
+      async (what) => {
+        const answers: Array<(photos: ReadonlyArray<SidebarBackgroundMetadata>) => void> = [];
+        const view = openBackground(
+          { kind: "photo", backgroundId: PHOTO_ID },
+          { list: () => new Promise((resolve) => answers.push(resolve)) },
+        );
+
+        await view.choose("None");
+        await view.choose("Your photo");
+        if (what === "a later choice") await view.choose("Flowing");
+        else view.leave();
+        const before = view.saved.length;
+        await act(async () => {
+          for (const answer of answers) answer([photo(PHOTO_ID, "harbour.png")]);
+        });
+
+        expect(view.saved).toHaveLength(before);
+        expect(view.saved.at(-1)).toMatchObject({
+          kind: what === "a later choice" ? "flowing" : "none",
+        });
+      },
+    );
   });
 });

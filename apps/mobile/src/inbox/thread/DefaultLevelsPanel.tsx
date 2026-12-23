@@ -59,7 +59,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
         }}
         testID="mobile-default-levels-open"
       >
-        <Text style={{ color: colors.textPrimary }}>Project and default modes</Text>
+        <Text style={{ color: colors.textPrimary }}>Project and default access</Text>
       </Pressable>
     );
   }
@@ -67,7 +67,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
   if (levels === "unreadable") {
     return (
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-        The Project and default modes could not be read from the host.
+        The Project and default access could not be read from the host.
       </Text>
     );
   }
@@ -96,7 +96,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
           onChanged={() => void load()}
           onPick={async (level) =>
             level === undefined
-              ? { status: "refused", message: "The default always has a mode." }
+              ? { status: "refused", message: "The default always has an access level." }
               : changeMobileDefaultLevel({ transport, subject: defaults, level })
           }
           testID="mobile-default-level"

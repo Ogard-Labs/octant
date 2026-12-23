@@ -91,7 +91,6 @@ describe("InboxView decisions", () => {
       <InboxView
         attentionItems={[]}
         decisions={decisionSource(clients, [codeDecision()], [])}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -131,7 +130,6 @@ describe("InboxView decisions", () => {
       <InboxView
         attentionItems={[]}
         decisions={decisionSource(clients, [codeDecision(), workDecision()])}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -153,7 +151,6 @@ describe("InboxView decisions", () => {
         attentionItems={[]}
         decisions={decisionSource(clients, [codeDecision()], [])}
         loadAssignedLinearIssues={async () => linearPage}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -183,7 +180,6 @@ describe("InboxView decisions", () => {
       <InboxView
         attentionItems={[]}
         decisions={decisionSource(clients, [codeDecision()])}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -194,7 +190,7 @@ describe("InboxView decisions", () => {
     await user.click(within(row).getByRole("button", { name: "Reply" }));
     expect(await within(row).findByRole("status")).toHaveTextContent("A turn is already running.");
     expect(
-      screen.queryByText("Threads that need an answer, an approval or a look show up here."),
+      screen.queryByText("Threads that need an answer or an approval show here."),
     ).not.toBeInTheDocument();
   });
 });
@@ -221,7 +217,6 @@ describe("InboxView workflow questions", () => {
         <InboxView
           attentionItems={[]}
           decisionAccess={{ decisions: source, onOpenSource: vi.fn() }}
-          onClose={vi.fn()}
           onOpenThread={vi.fn()}
         />
       </WorkflowRunsContext.Provider>,
@@ -264,7 +259,6 @@ describe("InboxView Project icon", () => {
         <InboxView
           attentionItems={[]}
           decisions={decisionSource(decisionClients(), [codeDecision()])}
-          onClose={vi.fn()}
           onOpenThread={vi.fn()}
         />
       </ProjectIconContext.Provider>,
@@ -307,7 +301,6 @@ describe("InboxView triage", () => {
           key={key}
           attentionItems={[]}
           decisionAccess={decisionsFixture({ requests, suggestions: [] })}
-          onClose={vi.fn()}
           onOpenThread={vi.fn()}
         />
       </InboxNavigationContext.Provider>
@@ -343,7 +336,6 @@ describe("InboxView triage", () => {
       <InboxView
         attentionItems={[]}
         decisionAccess={{ ...access, decisions: { ...access.decisions, onOpenThread } }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -391,14 +383,6 @@ describe("InboxView triage", () => {
       attentionItems: [
         {
           signal: {
-            threadId: pendingIds.codeThread,
-            source: "code",
-            reason: "turn-finished",
-            title: "Finished parsing",
-          },
-        },
-        {
-          signal: {
             threadId: pendingIds.workThread,
             source: "work",
             reason: "question-asked",
@@ -407,10 +391,9 @@ describe("InboxView triage", () => {
         },
       ],
       onOpenThread: vi.fn(),
-      onClose: vi.fn(),
     } as const;
     const access = { ...decisionsFixture({ requests: [decision, earlier] }), onOpenSource };
-    const { rerender } = render(<InboxView {...props} decisionAccess={access} />);
+    render(<InboxView {...props} decisionAccess={access} />);
     expect(screen.getByText("Update report")).toBeVisible();
     expect(screen.getByText(suggestion.text)).toBeVisible();
     expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent("From replies");
@@ -423,15 +406,11 @@ describe("InboxView triage", () => {
     await user.click(card.getByRole("button", { name: "View original" }));
     expect(onOpenSource).toHaveBeenCalledWith(earlier);
     await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    expect(screen.getByRole("button", { name: /Finished/ })).toHaveTextContent("0");
     const decide = screen.getByRole("button", { name: /Decide/ });
     expect(decide).toHaveTextContent("3");
     await user.click(decide);
     expect(screen.queryByText("Update report")).not.toBeInTheDocument();
     expect(screen.getByText(suggestion.text)).toBeVisible();
-    rerender(<InboxView {...props} decisionAccess={decisionsFixture({ requests: [earlier] })} />);
-    await user.click(screen.getByRole("button", { name: /Finished/ }));
-    expect(screen.getByText("Finished parsing")).toBeVisible();
   });
 
   it("shows an approval once, with deferred and offline items outside the active count", async () => {
@@ -465,7 +444,6 @@ describe("InboxView triage", () => {
           ...decisionsFixture({ requests: [codeApproval(), later], suggestions: [] }),
           paired,
         }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -490,13 +468,13 @@ describe("InboxView triage", () => {
   });
 
   it("distinguishes incomplete decision reads from an empty Inbox", () => {
-    const props = { attentionItems: [], onClose: vi.fn(), onOpenThread: vi.fn() };
+    const props = { attentionItems: [], onOpenThread: vi.fn() };
     const { rerender } = render(
       <InboxView {...props} decisionAccess={decisionsFixture({ unavailable: true })} />,
     );
     expect(screen.getByText("Could not load decisions")).toBeVisible();
     expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing needs you")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs an answer")).not.toBeInTheDocument();
     rerender(<InboxView {...props} decisionAccess={decisionsFixture({ truncated: true })} />);
     expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
     expect(screen.getByText(decision.text)).toBeVisible();
@@ -505,9 +483,7 @@ describe("InboxView triage", () => {
   it("shows only decisions once Decide is chosen, with the counts on the chips", async () => {
     const user = userEvent.setup();
     const source = decisionSource(decisionClients(), [codeDecision(), workChildApproval()]);
-    render(
-      <InboxView attentionItems={[]} decisions={source} onClose={vi.fn()} onOpenThread={vi.fn()} />,
-    );
+    render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     await screen.findByRole("group", { name: "Quarterly report has an agent waiting for you" });
     await user.click(screen.getByRole("button", { name: "Inbox filters" }));
@@ -518,36 +494,8 @@ describe("InboxView triage", () => {
     expect(
       screen.queryByRole("group", { name: "Quarterly report has an agent waiting for you" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Finished/ }));
-    expect(screen.getByRole("status")).toHaveTextContent("No finished turns waiting.");
-  });
-
-  it("lists a finished turn that asked a decision once, as the decision", async () => {
-    const user = userEvent.setup();
-    render(
-      <InboxView
-        attentionItems={[
-          {
-            signal: {
-              threadId: pendingIds.codeThread,
-              reason: "turn-finished",
-              title: "Fix the parser",
-              source: "code",
-              detail: "Finished a turn.",
-            },
-          },
-        ]}
-        decisions={decisionSource(decisionClients(), [codeDecision()])}
-        onClose={vi.fn()}
-        onOpenThread={vi.fn()}
-      />,
-    );
-
-    await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    expect(screen.getByRole("button", { name: /Finished/ })).toHaveTextContent("0");
-    await user.click(screen.getByRole("button", { name: /Finished/ }));
-    expect(screen.getByRole("status")).toHaveTextContent("No finished turns waiting.");
+    // A window that cannot read the finished threads offers no filter for them.
+    expect(screen.queryByRole("button", { name: /Finished/ })).toBeNull();
   });
 
   it("heads each Project group with its count and its urgent count", async () => {
@@ -555,9 +503,7 @@ describe("InboxView triage", () => {
       decodeThreadPendingRequest({ ...codeDecision(), urgent: true }),
       workChildApproval(),
     ]);
-    render(
-      <InboxView attentionItems={[]} decisions={source} onClose={vi.fn()} onOpenThread={vi.fn()} />,
-    );
+    render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     const group = await screen.findByRole("region", { name: "octant" });
     expect(within(group).getByRole("heading")).toHaveTextContent("octant21 urgent");
@@ -570,9 +516,7 @@ describe("InboxView waiting subagents", () => {
     const user = userEvent.setup();
     const clients = decisionClients();
     const source = decisionSource(clients, [codeDecision(), workChildApproval()]);
-    render(
-      <InboxView attentionItems={[]} decisions={source} onClose={vi.fn()} onOpenThread={vi.fn()} />,
-    );
+    render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     const row = await screen.findByRole("group", {
       name: "Quarterly report has an agent waiting for you",
@@ -581,7 +525,7 @@ describe("InboxView waiting subagents", () => {
     expect(within(row).getByText("octant")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Fix the parser asks you to decide" })).toBeVisible();
     expect(
-      screen.queryByText("Threads that need an answer, an approval or a look show up here."),
+      screen.queryByText("Threads that need an answer or an approval show here."),
     ).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: /Approve|Deny/ })).toBeNull();
 
@@ -596,14 +540,12 @@ describe("InboxView waiting agent approvals", () => {
     const user = userEvent.setup();
     const clients = decisionClients();
     const source = decisionSource(clients, [workLeadApproval()]);
-    render(
-      <InboxView attentionItems={[]} decisions={source} onClose={vi.fn()} onOpenThread={vi.fn()} />,
-    );
+    render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     const row = await screen.findByRole("group", { name: "Quarterly report needs your approval" });
     expect(within(row).getByText("edit: summary.md")).toBeInTheDocument();
     expect(
-      screen.queryByText("Threads that need an answer, an approval or a look show up here."),
+      screen.queryByText("Threads that need an answer or an approval show here."),
     ).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: /Approve|Deny/ })).toBeNull();
 
@@ -627,7 +569,6 @@ describe("InboxView waiting agent approvals", () => {
           },
         ]}
         decisions={decisionSource(decisionClients(), [workLeadApproval()])}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -656,7 +597,6 @@ describe("InboxView waiting agent approvals", () => {
           },
         ]}
         decisions={source}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -685,7 +625,6 @@ describe("InboxView waiting agent approvals", () => {
             },
           },
         ]}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -697,17 +636,10 @@ describe("InboxView", () => {
   it("offers a button that starts a thread when nothing is waiting", async () => {
     const user = userEvent.setup();
     const onStartThread = vi.fn();
-    render(
-      <InboxView
-        attentionItems={[]}
-        onClose={vi.fn()}
-        onStartThread={onStartThread}
-        onOpenThread={vi.fn()}
-      />,
-    );
+    render(<InboxView attentionItems={[]} onStartThread={onStartThread} onOpenThread={vi.fn()} />);
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Threads that need an answer, an approval or a look show up here.",
+      "Threads that need an answer or an approval show here.",
     );
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalledOnce();
@@ -734,7 +666,6 @@ describe("InboxView", () => {
             freshness: { status: "fresh" as const },
           },
         }))}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -775,7 +706,6 @@ describe("InboxView", () => {
           },
         }))}
         loadAssignedLinearIssues={vi.fn(async () => linearPage)}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -824,7 +754,6 @@ describe("InboxView", () => {
             freshness: { status: "fresh" as const },
           },
         }))}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -894,7 +823,6 @@ describe("InboxView", () => {
             freshness: { status: "fresh" as const },
           },
         }))}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -936,7 +864,6 @@ describe("InboxView", () => {
             },
           ],
         }))}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -968,7 +895,6 @@ describe("InboxView", () => {
           truncated: true,
           endCursor: "page-2",
         }))}
-        onClose={vi.fn()}
         onOpenLinearIssues={onOpenLinearIssues}
         onOpenThread={vi.fn()}
       />,
@@ -997,13 +923,7 @@ describe("InboxView page", () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.setSystemTime(new Date(2026, 10, 11, 12, 0, 0));
     try {
-      render(
-        <InboxView
-          attentionItems={[waitingThread("a")]}
-          onClose={vi.fn()}
-          onOpenThread={vi.fn()}
-        />,
-      );
+      render(<InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />);
       const state = screen.getByText(/1 thread is waiting on you\./);
       expect(state).toHaveTextContent(/Wednesday/);
       expect(state).toHaveTextContent(/November/);
@@ -1013,11 +933,9 @@ describe("InboxView page", () => {
   });
 
   it("says it once, in the card, when nothing waits on the person", () => {
-    render(<InboxView attentionItems={[]} onClose={vi.fn()} onOpenThread={vi.fn()} />);
-    expect(screen.queryByText(/Nothing is waiting on you/)).toBeNull();
-    expect(
-      screen.getByText("Threads that need an answer, an approval or a look show up here."),
-    ).toBeVisible();
+    render(<InboxView attentionItems={[]} onOpenThread={vi.fn()} />);
+    expect(screen.getAllByText("Nothing needs an answer")).toHaveLength(1);
+    expect(screen.getByText("Threads that need an answer or an approval show here.")).toBeVisible();
     expect(document.querySelector(".surface-header__detail")).toBeNull();
   });
 
@@ -1025,13 +943,7 @@ describe("InboxView page", () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.setSystemTime(new Date(2026, 10, 11, 23, 59, 30));
     try {
-      render(
-        <InboxView
-          attentionItems={[waitingThread("a")]}
-          onClose={vi.fn()}
-          onOpenThread={vi.fn()}
-        />,
-      );
+      render(<InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />);
       expect(screen.getByText(/1 thread is waiting on you\./)).toHaveTextContent(/Wednesday/);
       act(() => {
         vi.advanceTimersByTime(60_000);
@@ -1044,28 +956,43 @@ describe("InboxView page", () => {
 
   it("counts one waiting thread in the singular and many in the plural", () => {
     const { unmount } = render(
-      <InboxView attentionItems={[waitingThread("a")]} onClose={vi.fn()} onOpenThread={vi.fn()} />,
+      <InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />,
     );
     expect(screen.getByText(/1 thread is waiting on you\./)).toBeVisible();
     unmount();
     render(
       <InboxView
         attentionItems={[waitingThread("a"), waitingThread("b"), waitingThread("c")]}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
     expect(screen.getByText(/3 threads are waiting on you\./)).toBeVisible();
   });
 
+  it("refreshes from the page's head, which says when it last read", async () => {
+    const load = vi.fn(async () => ({
+      kind: "assigned-work" as const,
+      page: { items: [], freshness: { status: "fresh" as const } },
+    }));
+    const { container } = render(
+      <InboxView attentionItems={[]} loadAssignedGithubWork={load} onOpenThread={vi.fn()} />,
+    );
+    const refresh = screen.getByRole("button", { name: "Refresh Inbox" });
+    expect(refresh.closest(".surface__head")).not.toBeNull();
+    expect(container.querySelectorAll('button[aria-label^="Refresh"]')).toHaveLength(1);
+    expect(await screen.findByText(/^Updated /)).toBeVisible();
+    await userEvent.click(refresh);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  });
+
+  it("has no Refresh when it holds nothing but the window's own threads", () => {
+    render(<InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Refresh Inbox" })).toBeNull();
+  });
+
   it("says in one sentence what each GitHub state is", async () => {
     const view = (load: () => Promise<never>) => (
-      <InboxView
-        attentionItems={[]}
-        loadAssignedGithubWork={load}
-        onClose={vi.fn()}
-        onOpenThread={vi.fn()}
-      />
+      <InboxView attentionItems={[]} loadAssignedGithubWork={load} onOpenThread={vi.fn()} />
     );
     const { unmount } = render(view(() => new Promise(() => undefined)));
     await userEvent.click(screen.getByRole("tab", { name: /GitHub/ }));
@@ -1080,7 +1007,6 @@ describe("InboxView page", () => {
           kind: "assigned-work" as const,
           page: { items: [], freshness: { status: "fresh" as const } },
         })}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -1141,7 +1067,7 @@ describe("InboxView page", () => {
         }
         instances={[account]}
       >
-        <InboxView attentionItems={[]} onClose={vi.fn()} onOpenThread={vi.fn()} />
+        <InboxView attentionItems={[]} onOpenThread={vi.fn()} />
       </PlanUsageProvider>
     );
     render(page([{ window: "five_hour", status: "allowed", utilization: 0.4, observedAt }]));
@@ -1229,7 +1155,6 @@ describe("InboxView page", () => {
           kind: "assigned-work" as const,
           page: { items: [], freshness: { status: "fresh" as const } },
         })}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
       />,
     );
@@ -1278,7 +1203,6 @@ it("keeps a deferred question discoverable once and wakes it without answering",
           defer,
         },
       }}
-      onClose={vi.fn()}
       onOpenThread={vi.fn()}
     />,
   );

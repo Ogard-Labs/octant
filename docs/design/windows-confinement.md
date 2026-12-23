@@ -7,7 +7,7 @@
 **Windows below Full access** (maintainer decisions, 2026-11-16 and
 2026-12-11). On Windows, the levels below Full access run with each provider's
 own approvals and, where it has one, its own sandbox, with no Octant sandbox
-claimed: the mode picker and the thread say that Octant's sandbox does not run
+claimed: the Access menu and the thread say that Octant's sandbox does not run
 there. Under the **pragmatic Windows confinement model** (2026-12-11), Windows
 ships Full access with Job Object process-tree reaping, packaged signed
 installer update handoff, AppContainer confinement for Octant's confined MCP
@@ -36,7 +36,7 @@ Every other Windows Strict case — Chat, Plan, levels below Full access, every
 other provider family, provider shims, and Octant-operated tools — keeps
 refusing by name before anything is journaled or started, and so does the legacy
 Full-access-only sandbox choice without Strict.
-The mode picker offers those levels with the line "On Windows the provider's
+The Access menu offers those levels with the line "On Windows the provider's
 own approvals decide; Octant's sandbox does not run here", and shows them
 unavailable on a Strict thread. Each provider launch decides again from its
 own mode, level and Strict value (`windowsProviderLaunch`), so no earlier
@@ -51,7 +51,7 @@ there (maintainer decision, 2026-11-22;
 is told to keep its own sandbox (`workspace-write`, `read-only` in Plan) with
 its own approvals rather than an external one; a Codex or OpenCode process
 started outside Strict is never reused by a Strict session at the same level.
-Project actions run there in the terminal shell Settings › Code names.
+Project actions run there in the terminal shell Settings › Editor & terminal names.
 
 Built (2026-11-18, maintainer request: providers and Octant's tools on
 Windows work as on macOS and Linux, restricted no more than in other agent
@@ -332,7 +332,7 @@ other platforms behave as they do today.
 
 **What phase 1 accepts.** Each Windows Strict case below is decided on the
 server before anything is journaled or started, and again at each launch from
-that launch's own mode, level, provider and Strict value. The mode picker and
+that launch's own mode, level, provider and Strict value. The Access menu and
 the Strict control show the server's answer: on a Windows Strict thread they
 offer Full access only for a verified Codex runtime and show every other level,
 and Strict on another provider, unavailable with the refusal.

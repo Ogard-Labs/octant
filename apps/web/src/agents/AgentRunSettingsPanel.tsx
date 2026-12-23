@@ -32,7 +32,7 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
 };
 
 /**
- * Settings → Octant Harness › Helper agents: whether the thread's agent may
+ * Settings › Agents & coordinators › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
  * and writes go straight through `AgentRunSettingsClient`; there is no local
  * override or cache that could drift from the server's own event-sourced
@@ -42,15 +42,7 @@ export function AgentRunSettingsPanel(props: {
   readonly client: AgentRunSettingsClient;
   /** A search result or link named this setting: land on its control. */
   readonly focused?: boolean;
-  /** Stands in for this host's playbook limits client. */
-  readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
 }) {
-  const playbookHost = props.client.playbookHost;
-  const hostPlaybooks = useMemo(
-    () => (playbookHost === undefined ? undefined : createPlaybookClient(playbookHost)),
-    [playbookHost],
-  );
-  const playbooks = props.playbooks ?? hostPlaybooks;
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [settings, setSettings] = useState<AgentRunPolicySettings>();
   const [message, setMessage] = useState<string>();
@@ -262,9 +254,26 @@ export function AgentRunSettingsPanel(props: {
           </p>
         )}
       </SettingsSection>
-      {playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />}
     </section>
   );
+}
+
+/**
+ * Settings › Agents & coordinators › Coordinator playbooks: what a
+ * coordinator's saved playbooks may hold. Nothing where the host keeps none.
+ */
+export function CoordinatorPlaybookSettings(props: {
+  readonly client: AgentRunSettingsClient;
+  /** Stands in for this host's playbook limits client. */
+  readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
+}) {
+  const playbookHost = props.client.playbookHost;
+  const hostPlaybooks = useMemo(
+    () => (playbookHost === undefined ? undefined : createPlaybookClient(playbookHost)),
+    [playbookHost],
+  );
+  const playbooks = props.playbooks ?? hostPlaybooks;
+  return playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />;
 }
 
 const PLAYBOOK_LIMIT_ROWS: Readonly<

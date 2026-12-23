@@ -55,8 +55,6 @@ import {
   AutomationNotificationSettings,
   type AutomationNotificationSettingsProps,
 } from "./AutomationNotificationSettings";
-import { FederatedHostsLifecyclePanel } from "./FederatedHostsLifecyclePanel";
-import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
@@ -72,15 +70,11 @@ import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMem
  * fabricated success. All authority checks happen server-side; this
  * component only renders what the authenticated host control surface
  * returned.
- *
- * Post-preview B6 adds an optional federated-hosts panel for per-host
- * reconnect / revoke / remove without blocking healthy hosts.
  */
 
 export interface HostSettingsSectionProps {
   readonly client: HostControlClient;
   readonly automationNotifications?: AutomationNotificationSettingsProps["client"];
-  readonly hostFederationLifecycle?: HostFederationLifecycle;
   /**
    * Computer resources, which open the Host page: the limits and the pause a
    * person changes, ahead of the facts about the service they only read.
@@ -179,7 +173,6 @@ function policyUpdatedLabel(updatedAt: string): string {
 export function HostSettingsSection({
   client,
   automationNotifications,
-  hostFederationLifecycle,
   maintenance,
   resources,
   focusedSetting,
@@ -547,10 +540,6 @@ export function HostSettingsSection({
         />
       )}
 
-      {hostFederationLifecycle === undefined ? null : (
-        <FederatedHostsLifecyclePanel lifecycle={hostFederationLifecycle} />
-      )}
-
       {/* Keyed so the same controls survive the page moving between loading,
           error, and loaded: unkeyed, they sat at a different position in each
           and were remounted, so a click that landed as status arrived went to
@@ -654,7 +643,7 @@ export function HostDataSettingsSection({
     trimmedBackupLabel === "" || BACKUP_LABEL_PATTERN.test(trimmedBackupLabel);
 
   return (
-    <section aria-label="Data & privacy" className="host-settings" id="settings-data">
+    <section aria-label="Data & storage" className="host-settings" id="settings-data">
       {/* Where the data is, a copy of it, putting a copy back and taking it
           away are four rows of one section: as four sections of one row each
           they cost a screen and named the export three ways. */}

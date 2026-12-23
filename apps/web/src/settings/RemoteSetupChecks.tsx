@@ -21,8 +21,7 @@ const REMEDIES: Readonly<Record<RemoteSetupCheckReason, string>> = {
     "Run server checks at this computer or from a device its person paired. Restricted sessions cannot probe servers.",
   "needs-local-window":
     "Run server checks in the Octant window on the computer running Octant. A paired client cannot administer its servers.",
-  "server-not-registered":
-    "Register this server under Permissions › Your servers before checking it.",
+  "server-not-registered": "Register this server under Your servers before checking it.",
   "registration-changed":
     "The registered server changed during the check. Inspect its alias and login user, then check again.",
   "missing-agent":
@@ -192,7 +191,7 @@ export function RemoteSetupChecks(props: {
     ? props.readHostStatus === undefined
       ? [
           "These checks need the Octant desktop app on that computer.",
-          "Open its Remote access settings and check the listener there.",
+          "Open Computers & devices in its Settings and check the listener there.",
         ]
       : undefined
     : props.client?.check === undefined
@@ -232,8 +231,8 @@ export function RemoteSetupChecks(props: {
               : servers === undefined && !loadFailed
                 ? "Loading registered servers…"
                 : servers !== undefined && servers.length === 0
-                  ? "Register a server under Permissions › Your servers, then return here to check it."
-                  : "The SSH alias and login user registered under Permissions › Your servers."
+                  ? "Register a server under Your servers first, then check it here."
+                  : "The SSH alias and login user registered under Your servers."
           }
           htmlFor={`${id}-server`}
           label="Registered server to check"

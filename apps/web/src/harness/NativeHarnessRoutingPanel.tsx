@@ -132,7 +132,7 @@ export function nativeHarnessSlotsUsing(
 }
 
 /**
- * Settings → Octant Harness → Model roles. A role (a slot, in the CLI and the
+ * Settings → Model jobs → Model roles. A role (a slot, in the CLI and the
  * guide) is an ordered list of models: the main one, then fallbacks. Every
  * change is sent at once with the version it was read at, so two editors
  * cannot silently overwrite each other and nothing waits behind a Save step.

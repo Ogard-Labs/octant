@@ -36,6 +36,7 @@ describe("the coordinator's Workers panel", () => {
   const rows = [
     row("ask", "needs-you"),
     row("run", "working"),
+    row("end", "finished"),
     row("quiet", "idle"),
     row("pr", "in-review", {
       pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
@@ -61,8 +62,18 @@ describe("the coordinator's Workers panel", () => {
       within(panel)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Needs you · 1", "Working · 2", "In review · 1", "Done · 2"]);
-    expect(within(panel).getByRole("button", { name: /Worker quiet/ })).toHaveTextContent("Idle");
+    ).toEqual([
+      "Needs you · 1",
+      "Working · 1",
+      "Finished · 1",
+      "Idle · 1",
+      "In review · 1",
+      "Done · 2",
+    ]);
+    // The heading is the only place a state is named.
+    expect(within(panel).getByRole("button", { name: /Worker quiet/ })).not.toHaveTextContent(
+      "Idle",
+    );
     const askRow = within(panel).getByRole("button", { name: /Worker ask/ });
     expect(askRow).not.toHaveTextContent("Needs you");
     expect(askRow).toHaveAccessibleDescription("Needs you · 1");

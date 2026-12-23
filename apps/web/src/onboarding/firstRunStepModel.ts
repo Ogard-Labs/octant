@@ -57,7 +57,7 @@ const TITLES: Record<FirstRunStepId, string> = {
   providers: "Providers",
   project: "Project",
   model: "Model",
-  mode: "Mode",
+  mode: "Access",
 };
 
 function summaries(hostPlatform: HostPlatform | undefined): Record<FirstRunStepId, string> {

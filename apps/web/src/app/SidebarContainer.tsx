@@ -211,6 +211,8 @@ export interface SidebarContainerProps {
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
   readonly homeActive: boolean;
+  /** Whether any page is open over the workspace, so the rail marks the page and no Project. */
+  readonly pageOpen: boolean;
   /** Whether the Archive, opened from the account menu, is open. */
   readonly archiveActive?: boolean;
   readonly activeWorkThreadId?: string;
@@ -999,8 +1001,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   unread: props.navigation.unreadCodeProjects.has(String(project.id)),
                   id: String(project.id),
                   name: project.name,
-                  active:
-                    activeProjectId !== undefined && String(activeProjectId) === String(project.id),
+                  active: !props.pageOpen && String(activeProjectId) === String(project.id),
                   onOpen: () => void openSelectedProject(project, "conversation"),
                 })),
                 onUnpin: (projectId: string) => {
@@ -1027,8 +1028,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 projects: projects.active.map((project) => ({
                   id: String(project.id),
                   name: project.name,
-                  active:
-                    activeProjectId !== undefined && String(activeProjectId) === String(project.id),
+                  active: !props.pageOpen && String(activeProjectId) === String(project.id),
                   onOpen: () => void openSelectedProject(project),
                 })),
               },

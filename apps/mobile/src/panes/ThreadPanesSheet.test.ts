@@ -137,7 +137,7 @@ describe("the Agents pane on the phone", () => {
       onOpenAgents,
     });
     const row = find("mobile-pane-agents-open");
-    expect(row?.textContent).toBe("1 running");
+    expect(row?.textContent).toBe("1 working");
     act(() => row?.click());
     expect(onOpenAgents).toHaveBeenCalledOnce();
     expect(container.textContent).not.toContain("Mac");

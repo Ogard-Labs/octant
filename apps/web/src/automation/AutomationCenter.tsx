@@ -83,6 +83,7 @@ import {
   automationNextRunLabel,
   automationRunResultLabel,
   automationRunStatusLabel,
+  AUTOMATION_RUN_PRESENTATION,
   automationRunThreadTarget,
   automationTriggerSummary,
   formatAutomationInstant,
@@ -97,7 +98,7 @@ import {
 } from "./useAutomationCenterController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import type { WorkflowsViewProps } from "./workflows/WorkflowsView";
-import { OctantStatusDot } from "../ui/base/OctantStatusDot";
+import { StatusMark } from "../ui/StatusMark";
 
 /**
  * The shared Automation Center: one host-owned surface for Work and Code
@@ -119,7 +120,6 @@ export interface AutomationCenterProps {
   readonly catalog: AutomationEditorCatalog;
   readonly notificationClient?: AutomationNotificationClient;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
-  readonly onClose?: () => void;
   /** Narrow layouts show one full-height detail view and preserve list state. */
   readonly narrow?: boolean;
   /** IANA timezone for display instants; defaults to the viewer's local zone. */
@@ -360,7 +360,8 @@ export function AutomationCenter(props: AutomationCenterProps) {
     <Surface
       ariaLabel="Automations"
       className="automation-center"
-      measure="wide"
+      // Workflow runs stand beside their detail, as an open automation does.
+      measure={showingWorkflows || detailOpen ? "wide" : "list"}
       header={
         <SurfaceHeader
           actions={
@@ -434,7 +435,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
           // The title names the page the switch shows: "Automations" over
           // the Workflows page read as the wrong page.
           title={showingWorkflows ? "Workflows" : "Automations"}
-          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
     >
@@ -937,7 +937,7 @@ function AutomationListBody(props: {
                       id={`${rowId}-state`}
                     >
                       <span className="automation-row__state-label">
-                        {next.tone === "paused" ? <OctantStatusDot small /> : null}
+                        {next.mark === undefined ? null : <StatusMark state={next.mark} />}
                         {next.state}
                       </span>
                       {next.time === undefined && next.secondary !== undefined ? (
@@ -1629,6 +1629,7 @@ function AutomationHistoryBody(props: {
           return (
             <li className="automation-history__entry" key={String(run.id)}>
               <span className="automation-history__status" data-run-lifecycle={run.lifecycle}>
+                <StatusMark state={AUTOMATION_RUN_PRESENTATION[run.lifecycle]} />
                 {automationRunStatusLabel(run.lifecycle)}
               </span>
               <span className="automation-history__time">

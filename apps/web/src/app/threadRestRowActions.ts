@@ -196,6 +196,27 @@ export function restoreArchivedThread(
 }
 
 /**
+ * Mark done for a finished thread outside its row: a Board card, an Active work
+ * row or the Inbox's Finished list. It offers Undo as every row change does,
+ * and says whether the host accepted it, so the list can drop the thread, and
+ * `onUndone` once its Undo took the mark back. Chat has no Mark done.
+ */
+export function markThreadDone(
+  actions: ThreadRestShellActions,
+  thread: { readonly mode: "code" | "work"; readonly threadId: string },
+  onUndone: () => void,
+): Promise<boolean> {
+  return runRestChange(
+    actions,
+    thread.mode,
+    thread.threadId,
+    { kind: "mark-done" },
+    undefined,
+    onUndone,
+  ).then((outcome) => outcome?.status === "ok");
+}
+
+/**
  * Settle, reopen, snooze, wake, pin, Mark done and Archive for each mode's
  * threads. The sidebar row menu, a row dragged within the sidebar and the
  * command palette all use these same handlers, so a host refusal reaches the

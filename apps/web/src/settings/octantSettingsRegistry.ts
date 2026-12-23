@@ -12,51 +12,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general available features startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo",
+        "general startup login background quit updates version release default folder profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo",
       settings: [
-        {
-          id: settingId("enable-chat"),
-          label: "Show text conversations",
-          scope: "app",
-          keywords: "text conversations tools off legacy chat",
-        },
-        {
-          id: settingId("enable-work"),
-          label: "Show older folder threads",
-          scope: "app",
-          keywords: "older folder threads legacy work",
-        },
-        {
-          id: settingId("next-message-suggestions"),
-          label: "Suggest my next message",
-          scope: "app",
-          keywords:
-            "next message suggestion tab autocomplete complete predict composer placeholder native prompt claude codex opencode pi acp harness extra request alternatives",
-        },
-        {
-          id: settingId("while-turn-runs"),
-          label: "While a turn runs",
-          scope: "app",
-          keywords: "steer queue send message during turn running cmd enter composer",
-        },
-        {
-          id: settingId("next-message-suggestions-chat"),
-          label: "Suggest my next message in text conversations",
-          scope: "app",
-          keywords: "next message suggestion tab autocomplete chat",
-        },
-        {
-          id: settingId("next-message-suggestions-work"),
-          label: "Suggest my next message in older folder threads",
-          scope: "app",
-          keywords: "next message suggestion tab autocomplete work",
-        },
-        {
-          id: settingId("next-message-suggestions-code"),
-          label: "Suggest my next message in general threads",
-          scope: "app",
-          keywords: "next message suggestion tab autocomplete code",
-        },
         {
           id: settingId("background-host"),
           label: "Keep Octant running in the background",
@@ -97,20 +54,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "default folder documents octant projectless folderless no project quick task files artifacts location path",
-        },
-        {
-          id: settingId("put-away-when-done"),
-          label: "Settle threads automatically",
-          scope: "host",
-          keywords:
-            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
-        },
-        {
-          id: settingId("completed-thread-archive"),
-          label: "Archive settled threads",
-          scope: "host",
-          keywords:
-            "settle settled put away complete completed threads archive automatically days never snooze snoozed shelf sidebar",
         },
         {
           id: settingId("app-update-automatic-checks"),
@@ -201,7 +144,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.appearance,
       keywords:
-        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency fonts ui font code font",
+        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency background wallpaper backdrop photo picture image scene effect pixels characters behind start screen plain",
       settings: [
         {
           id: settingId("sidebar-material"),
@@ -290,12 +233,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "accent colour color highlight theme",
         },
         {
-          id: settingId("appearance.scheme.backdrop"),
-          label: "Start-screen backdrop",
-          scope: "app",
-          keywords: "start screen backdrop background plain welcome atmospheric",
-        },
-        {
           id: settingId("appearance.accessibility.reduced-motion"),
           label: "Reduce motion",
           scope: "app",
@@ -307,19 +244,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "reduce reduced transparency glass opaque accessibility",
         },
-        {
-          id: settingId("appearance.fonts"),
-          label: "Fonts and sizes",
-          scope: "app",
-          keywords: "fonts font face size text typography interface code terminal",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.background,
-      keywords:
-        "background wallpaper backdrop photo picture image scene effect pixels characters motion colours behind",
-      settings: [
         {
           id: settingId("app-background"),
           label: "Background",
@@ -408,7 +332,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.text,
       keywords:
-        "text typography font fonts size reading transcript width reply detail ligatures line height interface code terminal smoothing scrollback",
+        "text typography font fonts size reading transcript width ligatures line height interface code terminal smoothing",
       settings: [
         {
           id: settingId("appearance.typography.smoothing"),
@@ -488,30 +412,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "transcript conversation composer width narrow medium wide centered",
         },
-        {
-          id: settingId("reply-detail"),
-          label: "Reply detail",
-          scope: "app",
-          keywords:
-            "reply detail transcript thinking reasoning tool calls expand collapse fold open verbose quiet low medium high",
-        },
-        {
-          id: settingId("terminal-scrollback"),
-          label: "Terminal scrollback",
-          scope: "app",
-          keywords: "terminal scrollback history lines buffer memory output scroll back",
-        },
-        {
-          id: settingId("terminal-confirm-stop"),
-          label: "Ask before stopping a busy terminal",
-          scope: "app",
-          keywords: "terminal stop close restart confirm ask question busy running program kill",
-        },
       ],
     },
     {
       ...octantSettingsNavigation.sidebar,
-      keywords: "sidebar width destinations more row provider icons thread rows background layout",
+      keywords:
+        "sidebar width destinations more row provider icons thread rows background layout project view switcher",
       settings: [
         {
           id: settingId("sidebar-width"),
@@ -551,12 +457,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "plan usage limits ring button rail account face quota remaining hidden",
         },
         {
-          id: settingId("thread-provider-icons"),
-          label: "Provider icons in thread list",
-          scope: "app",
-          keywords: "thread provider icon avatar logo sidebar compact visibility",
-        },
-        {
           id: settingId("sidebar-activity-rows"),
           label: "List rows",
           scope: "app",
@@ -575,6 +475,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Sidebar background",
           scope: "app",
           keywords: "sidebar background preset gradient overlay colour color opacity",
+        },
+        {
+          id: settingId("project-view-switcher"),
+          label: "Project view switcher",
+          scope: "app",
+          keywords: "project view switcher icons dropdown sidebar code",
         },
       ],
     },
@@ -595,7 +501,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "keybindings file json edit raw text reset all defaults",
         },
-        // A key choice, on the page of keys: General is at the thirty-setting cap.
         {
           id: settingId("send-key"),
           label: "Send with",
@@ -612,29 +517,455 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation["chat-work"],
+      ...octantSettingsNavigation.providers,
       keywords:
-        "chat defaults provider model fallback backup web research backend routing octant searxng base url personality instructions new threads work defaults provider model access auto reviewer octant shield ask first auto-accept edits approvals files project folder new threads your instructions rules system prompt custom instructions orchestration coordinator",
+        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription",
       settings: [
         {
-          id: settingId("your-instructions"),
-          label: "Your instructions",
-          scope: "host",
+          id: settingId("providers-computer"),
+          label: "Computer",
+          scope: "app",
           keywords:
-            "instructions rules system prompt custom instructions providers models canvas routines board",
+            "computer device remote paired devbox switch machine configure providers setup another computer",
         },
         {
-          id: settingId("orchestration-instructions"),
-          label: "Orchestration",
+          id: settingId("model-endpoints"),
+          label: "Model endpoints",
           scope: "host",
           keywords:
-            "orchestration coordinator planner workers instructions delegate providers models",
+            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
+        },
+        {
+          id: settingId("claude-in-chrome"),
+          label: "Claude in Chrome",
+          scope: "host",
+          keywords: "claude chrome chromium browser extension edge brave arc",
+        },
+        {
+          id: settingId("provider-own-telemetry"),
+          label: "Let providers send their own telemetry",
+          scope: "host",
+          keywords:
+            "provider telemetry usage metrics error reports crash feedback bug upload analytics tracking vendor own settings strict privacy claude code kimi grok mistral vibe kilo antigravity pi",
+        },
+        {
+          id: settingId("provider-self-update"),
+          label: "Let providers update themselves",
+          scope: "host",
+          keywords:
+            "provider self-update self update auto update autoupdate updater update check upgrade new version cli strict claude code opencode kimi grok kilo antigravity fx pi",
+        },
+        {
+          id: settingId("provider-credential-pass-through"),
+          label: "Let through under Strict",
+          scope: "host",
+          keywords:
+            "credentials let through pass through passthrough environment variables env gh_token github_token npm_token aws keys api key secret token strict fixed list add provider gh",
+        },
+        {
+          id: settingId("provider-credential-pass-through-add"),
+          label: "Let a credential through",
+          scope: "host",
+          keywords:
+            "add credential environment variable let through pass through gh_token github token npm aws api key provider",
+        },
+        {
+          id: settingId("agent-eligible-models"),
+          label: "Agent-eligible models",
+          scope: "host",
+          keywords: "agent eligible models composer several agents fan out multiple models",
+        },
+        {
+          id: settingId("opencode-managed-update"),
+          label: "OpenCode update",
+          scope: "host",
+          keywords: "opencode update version managed cli installed available",
+        },
+        {
+          id: settingId("provider-display-name"),
+          label: "Provider display name",
+          scope: "host",
+          keywords: "provider display name rename label",
+        },
+        {
+          id: settingId("provider-binary-path"),
+          label: "Provider executable path",
+          scope: "host",
+          keywords: "provider binary executable path location cli install",
+        },
+        {
+          id: settingId("provider-authentication"),
+          label: "Provider sign-in method",
+          scope: "host",
+          keywords:
+            "provider authentication sign in login subscription oauth organization single sign-on access portal account role region google cloud project location agent platform application default credentials antigravity sign-in command",
+        },
+        {
+          id: settingId("provider-api-key"),
+          label: "Provider API key",
+          scope: "host",
+          keywords: "provider api key credential secret",
+        },
+        {
+          id: settingId("provider-base-url"),
+          label: "Provider base URL",
+          scope: "host",
+          keywords: "provider base url address endpoint opencode external server password",
+        },
+        {
+          id: settingId("provider-protocol"),
+          label: "Provider protocol",
+          scope: "host",
+          keywords: "provider protocol version api",
+        },
+        {
+          id: settingId("provider-manual-model-ids"),
+          label: "Manual model IDs",
+          scope: "host",
+          keywords: "manual model ids list provider azure deployment ids deployments",
+        },
+        {
+          id: settingId("provider-claude-account"),
+          label: "Claude account",
+          scope: "host",
+          keywords: "claude account config directory folder accent sign in login status",
+        },
+        {
+          id: settingId("provider-claude-artifacts"),
+          label: "Enable Claude artifacts",
+          scope: "host",
+          keywords:
+            "claude artifacts artifact tool publish published page claude.ai link documents reports pages canvas delivery upload leaves this computer telemetry usage anthropic privacy",
+        },
+        {
+          id: settingId("provider-web-tools"),
+          label: "A runtime's own web search and fetch",
+          scope: "host",
+          keywords: "web tools search fetch locked web search data policy zdr eu",
+        },
+        {
+          id: settingId("provider-native-setup"),
+          label: "Run as itself",
+          scope: "host",
+          keywords:
+            "run as itself own setup native subagents web search fetch skills mcp servers plugins hooks settings home folder claude code codex opencode mistral vibe trusted project",
+        },
+        {
+          id: settingId("provider-own-memory"),
+          label: "Use the provider's own memory",
+          scope: "host",
+          keywords:
+            "provider own memory memories remember auto-memory claude code codex account across projects work code plan chat off telemetry self-update",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.harness,
+      keywords:
+        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion jobs",
+      settings: [
+        {
+          id: settingId("harness-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
+        },
+        {
+          id: settingId("model-roles"),
+          label: "Model roles",
+          scope: "host",
+          keywords:
+            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision advisor backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
+        },
+        {
+          id: settingId("default-model"),
+          label: "Default model",
+          scope: "app",
+          keywords: "navigator default model provider conversation",
+        },
+        {
+          id: settingId("automatic-model-thread-title"),
+          label: "Thread titles",
+          scope: "host",
+          keywords:
+            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
+        },
+        {
+          id: settingId("automatic-model-thread-title-model"),
+          label: "Thread title model",
+          scope: "host",
+          keywords: "automatic naming generator",
+        },
+        {
+          id: settingId("automatic-model-judge"),
+          label: "Octant Shield's Judge",
+          scope: "host",
+          keywords:
+            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
+        },
+        {
+          id: settingId("automatic-model-memory"),
+          label: "Memory distilling",
+          scope: "host",
+          keywords:
+            "automatic model calls memory distilling writes memory account api key provider smallest model background",
+        },
+        {
+          id: settingId("automatic-model-decision-review"),
+          label: "Second opinion on decisions",
+          scope: "host",
+          keywords:
+            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.voice,
+      keywords:
+        "voice speech microphone dictation transcription speech to text text to speech read aloud whisper tts stt image generation image provider profiles openai image gpt-image gemini image black forest labs flux ideogram custom image sources provider api key recraft openai-compatible bring your own endpoint video generation video clip video provider profiles gemini video",
+      settings: [
+        {
+          id: settingId("transcription"),
+          label: "Transcribe with",
+          scope: "app",
+          keywords:
+            "voice transcription transcribe speech to text microphone dictation whisper stt model off apple speech on-device local mac offline download model",
+        },
+        {
+          id: settingId("dictation-language"),
+          label: "Language",
+          scope: "app",
+          keywords: "voice dictation transcription language spoken automatic detect",
+        },
+        {
+          id: settingId("dictation-dictionary"),
+          label: "Your dictionary",
+          scope: "app",
+          keywords:
+            "voice dictation transcription dictionary vocabulary names terms spelling words",
+        },
+        {
+          id: settingId("microphone"),
+          label: "Microphone",
+          scope: "app",
+          keywords: "voice microphone input device dictation headset usb choose",
+        },
+        {
+          id: settingId("microphone-test"),
+          label: "Test microphone",
+          scope: "app",
+          keywords: "voice microphone test record playback dictation input",
+        },
+        {
+          id: settingId("synthesis"),
+          label: "Speech",
+          scope: "app",
+          keywords: "voice speech text to speech read aloud tts model voice",
+        },
+        {
+          id: settingId("custom-image-sources"),
+          label: "Custom image sources",
+          scope: "app",
+          keywords: "custom image sources provider endpoint",
+        },
+        {
+          id: settingId("image-profile-full-access"),
+          label: "Image profile used without asking",
+          scope: "host",
+          keywords: "image generation profile default full access ask card without asking",
+        },
+        {
+          id: settingId("video-profile-full-access"),
+          label: "Video profile used without asking",
+          scope: "host",
+          keywords: "video clip generation profile default full access ask card without asking",
+        },
+        {
+          id: settingId("default-model"),
+          label: "Default image model",
+          scope: "app",
+          keywords: "default image video model provider",
+        },
+        {
+          id: settingId("model-allowlist"),
+          label: "Image models offered",
+          scope: "app",
+          keywords: "image video model allowlist models offered",
+        },
+        {
+          id: settingId("quality"),
+          label: "Image quality",
+          scope: "app",
+          keywords: "image quality",
+        },
+        {
+          id: settingId("size"),
+          label: "Image size",
+          scope: "app",
+          keywords: "image size dimensions",
+        },
+        {
+          id: settingId("aspect-ratio"),
+          label: "Image aspect ratio",
+          scope: "app",
+          keywords: "image aspect ratio",
+        },
+        {
+          id: settingId("resolution"),
+          label: "Image resolution",
+          scope: "app",
+          keywords: "image resolution",
+        },
+        {
+          id: settingId("api-key"),
+          label: "Image provider API key",
+          scope: "app",
+          keywords: "image provider api key credential",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.usage,
+      keywords:
+        "usage operational dashboard provider model host thread type project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
+      settings: [
+        {
+          id: settingId("spend-ceiling-shown"),
+          label: "Show spend ceiling",
+          scope: "app",
+          keywords:
+            "usage spend ceiling limit budget tokens turns money row thread project hide show",
+        },
+        {
+          id: settingId("usage-limit-resume-by-default"),
+          label: "Resume at reset by default",
+          scope: "host",
+          keywords:
+            "usage limit rate limit resume reset default automatic continue quota out of usage",
+        },
+        {
+          id: settingId("usage-limit-snooze-by-default"),
+          label: "Snooze until reset by default",
+          scope: "host",
+          keywords: "usage limit rate limit snooze hide reset default quota out of usage",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.code,
+      keywords:
+        "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away earlier thread kinds text conversations folder threads chat work",
+      settings: [
+        {
+          id: settingId("code-default-access"),
+          label: "Default access",
+          scope: "app",
+          keywords:
+            "access mode auto ask first accept edits plan full access approval approvals reviewer new thread guardrail",
+        },
+        {
+          id: settingId("code-auto-reviewer"),
+          label: "Auto reviewer",
+          scope: "app",
+          keywords: "auto reviewer octant shield provider review approvals approve automatic judge",
+        },
+        {
+          id: settingId("code-strict"),
+          label: "Strict",
+          scope: "app",
+          keywords:
+            "strict octant limits environment telemetry secret files outside content provider own rules",
+        },
+        {
+          id: settingId("code-default-model"),
+          label: "Default model",
+          scope: "host",
+          keywords: "code default provider model new general threads terminal",
+        },
+        {
+          id: settingId("code-require-git"),
+          label: "Require a Git repository",
+          scope: "mode",
+          keywords:
+            "code git repository require plain folder default folder projectless no project threads without a project",
+        },
+        {
+          id: settingId("code-restart-continuation"),
+          label: "Continue after restart",
+          scope: "mode",
+          keywords:
+            "continue after restart crash reboot quit resume interrupted turn automatically recovery",
+        },
+        {
+          id: settingId("next-message-suggestions"),
+          label: "Suggest my next message",
+          scope: "app",
+          keywords:
+            "next message suggestion tab autocomplete complete predict composer placeholder native prompt claude codex opencode pi acp harness extra request alternatives",
+        },
+        {
+          id: settingId("next-message-suggestions-code"),
+          label: "Suggest my next message in general threads",
+          scope: "app",
+          keywords: "next message suggestion tab autocomplete code",
+        },
+        {
+          id: settingId("while-turn-runs"),
+          label: "While a turn runs",
+          scope: "app",
+          keywords: "steer queue send message during turn running cmd enter composer",
         },
         {
           id: settingId("stream-replies"),
           label: "Stream replies",
           scope: "app",
           keywords: "stream streaming answer response finished partial",
+        },
+        {
+          id: settingId("reply-detail"),
+          label: "Reply detail",
+          scope: "app",
+          keywords:
+            "reply detail transcript thinking reasoning tool calls expand collapse fold open verbose quiet low medium high",
+        },
+        {
+          id: settingId("put-away-when-done"),
+          label: "Settle threads automatically",
+          scope: "host",
+          keywords:
+            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
+        },
+        {
+          id: settingId("completed-thread-archive"),
+          label: "Archive settled threads",
+          scope: "host",
+          keywords:
+            "settle settled put away complete completed threads archive automatically days never snooze snoozed shelf sidebar",
+        },
+        {
+          id: settingId("enable-chat"),
+          label: "Show text conversations",
+          scope: "app",
+          keywords: "text conversations tools off legacy chat",
+        },
+        {
+          id: settingId("enable-work"),
+          label: "Show folder threads",
+          scope: "app",
+          keywords: "folder threads legacy work",
+        },
+        {
+          id: settingId("next-message-suggestions-chat"),
+          label: "Suggest my next message in text conversations",
+          scope: "app",
+          keywords: "next message suggestion tab autocomplete chat",
+        },
+        {
+          id: settingId("next-message-suggestions-work"),
+          label: "Suggest my next message in folder threads",
+          scope: "app",
+          keywords: "next message suggestion tab autocomplete work",
         },
         {
           id: settingId("chat-default-model"),
@@ -675,33 +1006,33 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("work-default-model"),
-          label: "Default model for older folder threads",
+          label: "Default model for folder threads",
           scope: "host",
           keywords: "work default provider model new threads",
         },
         {
           id: settingId("work-default-access"),
-          label: "Access for older folder threads",
+          label: "Access for folder threads",
           scope: "host",
           keywords: "work access ask first auto-accept accept edits approvals files permissions",
         },
         {
           id: settingId("work-auto-reviewer"),
-          label: "Auto reviewer for older folder threads",
+          label: "Auto reviewer for folder threads",
           scope: "mode",
           keywords:
             "work auto reviewer octant shield provider review approvals approve automatic judge",
         },
         {
           id: settingId("work-strict"),
-          label: "Strict",
+          label: "Strict for folder threads",
           scope: "host",
           keywords:
-            "work older folder threads strict octant limits environment telemetry secret files outside content provider own rules",
+            "work folder threads strict octant limits environment telemetry secret files outside content provider own rules",
         },
         {
           id: settingId("work-restart-continuation"),
-          label: "Continue older folder threads after restart",
+          label: "Continue folder threads after restart",
           scope: "mode",
           keywords:
             "continue after restart crash reboot quit resume interrupted turn automatically recovery work",
@@ -709,48 +1040,68 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.code,
+      ...octantSettingsNavigation["chat-work"],
       keywords:
-        "code defaults access approvals plan read-only full access permission persistence current session external editor executable arguments new threads open in applications vscode cursor zed finder terminal ghostty xcode detected installed diff layout unified side by side review language services type errors go to definition",
+        "instructions your instructions rules system prompt custom instructions orchestration coordinator personality guidance agents read first",
       settings: [
         {
-          id: settingId("code-default-model"),
-          label: "Default model",
+          id: settingId("your-instructions"),
+          label: "Your instructions",
           scope: "host",
-          keywords: "code default provider model new general threads terminal",
-        },
-        {
-          id: settingId("code-require-git"),
-          label: "Require a Git repository",
-          scope: "mode",
           keywords:
-            "code git repository require plain folder default folder projectless no project threads without a project",
+            "instructions rules system prompt custom instructions providers models canvas routines board",
         },
         {
-          id: settingId("code-default-diff-layout"),
-          label: "Default diff layout",
-          scope: "mode",
-          keywords: "diff layout unified side by side review checkout",
-        },
-        {
-          id: settingId("code-restart-continuation"),
-          label: "Continue after restart",
-          scope: "mode",
+          id: settingId("orchestration-instructions"),
+          label: "Orchestration",
+          scope: "host",
           keywords:
-            "continue after restart crash reboot quit resume interrupted turn automatically recovery",
+            "orchestration coordinator planner workers instructions delegate providers models",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.coordinators,
+      keywords:
+        "agents subagents helper agents child creation posture off on automatic delegate at once concurrency working minutes coordinators workers planner playbooks waits waiting stalled silent hung background work automations routines agents set up",
+      settings: [
+        {
+          id: settingId("subagent-creation-posture"),
+          label: "Agents",
+          scope: "app",
+          keywords: "helper agents subagents child runs creation posture off on automatic delegate",
         },
         {
-          id: settingId("code-language-services"),
-          label: "Language services",
-          scope: "mode",
+          id: settingId("subagent-concurrency-per-thread"),
+          label: "Agents at once in one thread",
+          scope: "app",
+          keywords: "helper agents subagents concurrency at once limit parallel thread",
+        },
+        {
+          id: settingId("subagent-concurrency-on-host"),
+          label: "Agents at once across Octant",
+          scope: "app",
+          keywords: "helper agents subagents concurrency at once limit parallel",
+        },
+        {
+          id: settingId("subagent-working-minutes"),
+          label: "Working minutes per agent attempt",
+          scope: "app",
           keywords:
-            "language services language server typescript javascript type errors diagnostics problems go to definition lsp editor bundled",
+            "helper agents subagents working time minutes limit budget retry resume approval question waits",
         },
         {
-          id: settingId("code-android-snapshot-boot"),
-          label: "Android snapshot boot",
-          scope: "mode",
-          keywords: "android emulator snapshot quickboot cold boot avd device start",
+          id: settingId("subagent-no-limit-full-access"),
+          label: "No agent time limit at Full access",
+          scope: "app",
+          keywords: "helper agents subagents working time limit none unlimited full access",
+        },
+        {
+          id: settingId("subagent-provider-wait-minutes"),
+          label: "Minutes an agent waits for a full provider",
+          scope: "app",
+          keywords:
+            "helper agents subagents provider full capacity wait minutes request slot limit",
         },
         {
           id: settingId("code-coordinator-starting"),
@@ -772,62 +1123,143 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "coordinator coordinators workers open limit bound how many",
         },
         {
-          id: settingId("project-view-switcher"),
-          label: "Project view switcher",
-          scope: "app",
-          keywords: "project view switcher icons dropdown sidebar code",
-        },
-        {
-          id: settingId("code-default-access"),
-          label: "Default mode",
-          scope: "app",
-          keywords:
-            "access mode auto ask first accept edits plan full access approval approvals reviewer new thread guardrail",
-        },
-        {
-          id: settingId("code-auto-reviewer"),
-          label: "Auto reviewer",
-          scope: "app",
-          keywords: "auto reviewer octant shield provider review approvals approve automatic judge",
-        },
-        {
-          id: settingId("code-strict"),
-          label: "Strict",
-          scope: "app",
-          keywords:
-            "strict octant limits environment telemetry secret files outside content provider own rules",
-        },
-        {
-          id: settingId("code-terminal-shell"),
-          label: "Terminal shell",
-          scope: "mode",
-          keywords: "terminal shell windows powershell pwsh command prompt cmd",
-        },
-        {
-          id: settingId("code-editor-executable"),
-          label: "External editor",
-          scope: "app",
-          keywords: "external editor executable path open files vscode cursor zed",
-        },
-        {
-          id: settingId("code-editor-arguments"),
-          label: "External editor arguments",
-          scope: "app",
-          keywords: "external editor arguments flags open files",
-        },
-        {
-          id: settingId("xcode-build-data"),
-          label: "Xcode builds",
+          id: settingId("coordinators-per-project"),
+          label: "Coordinators per Project",
           scope: "host",
-          nativeRequired: "diskCleanupAvailable",
-          keywords:
-            "xcode derived data deriveddata build folders cache stale orphaned disk space remove",
+          keywords: "coordinators coordinator threads per project planner limit count",
         },
         {
-          id: settingId("open-in-applications"),
-          label: "Open in applications",
+          id: settingId("playbook-steps"),
+          label: "Steps per playbook",
           scope: "app",
-          keywords: "open in applications editor finder terminal ide external",
+          keywords: "coordinator playbooks playbook steps limit maximum saved",
+        },
+        {
+          id: settingId("playbook-count"),
+          label: "Playbooks per Project",
+          scope: "app",
+          keywords: "coordinator playbooks playbook count limit maximum saved project",
+        },
+        {
+          id: settingId("playbook-result-bytes"),
+          label: "Step result size",
+          scope: "app",
+          keywords: "coordinator playbooks playbook step result size bytes limit maximum",
+        },
+        {
+          id: settingId("child-run-wait-limit"),
+          label: "Longest wait for an agent",
+          scope: "host",
+          keywords: "helper agent child subagent wait seconds limit timeout",
+        },
+        {
+          id: settingId("sibling-thread-wait-limit"),
+          label: "Longest wait for another thread",
+          scope: "host",
+          keywords: "thread sibling coordinator wait seconds limit timeout",
+        },
+        {
+          id: settingId("stalled-turn-limit"),
+          label: "Stalled-turn limit",
+          scope: "host",
+          keywords:
+            "stalled turn limit silent silence no provider event inactivity idle timeout timed out cut off stop minutes hours off never long tool call",
+        },
+        {
+          id: settingId("full-access-stalled-turn-limit"),
+          label: "Stalled-turn limit at Full access",
+          scope: "host",
+          keywords:
+            "stalled turn limit full access strict silent silence idle timeout cut off off never",
+        },
+        {
+          id: settingId("provider-tool-call-pause-limit"),
+          label: "Tool-call pause limit",
+          scope: "host",
+          keywords:
+            "longest tool call pause stalled turn limit provider tool started never finished running hung stuck build test cap bound two hours off",
+        },
+        {
+          id: settingId("background-session-idle-limit"),
+          label: "Background work limit",
+          scope: "host",
+          keywords:
+            "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
+        },
+        {
+          id: settingId("agent-routines-start-active"),
+          label: "Start agent-created automations active at Full access",
+          scope: "host",
+          keywords: "routines automation agent created paused enabled active full access",
+        },
+        {
+          id: settingId("agent-in-thread-routines-card"),
+          label: "Confirm automations an agent repeats in its own thread",
+          scope: "host",
+          keywords: "routines automation agent repeat same thread card confirm ask",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.compaction,
+      keywords:
+        "compact compaction auto-compact automatic context window full summary summarize quiet idle cache usage limit background account accounts",
+      settings: [
+        {
+          id: settingId("auto-compact-octant"),
+          label: "Compact Octant threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
+        },
+        {
+          id: settingId("auto-compact-runtime"),
+          label: "Compact runtime threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
+        },
+        {
+          id: settingId("auto-compact-idle"),
+          label: "Compact quiet threads",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
+        },
+        {
+          id: settingId("claude-quiet-compaction"),
+          label: "Claude threads after the cache expires",
+          scope: "host",
+          keywords:
+            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
+        },
+        {
+          id: settingId("claude-cache-compaction"),
+          label: "Claude threads between scheduled runs",
+          scope: "host",
+          keywords:
+            "compact claude threads prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
+        },
+        {
+          id: settingId("auto-compact-limit"),
+          label: "Compact near a usage limit",
+          scope: "host",
+          keywords:
+            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
+        },
+        {
+          id: settingId("background-compaction"),
+          label: "Background compaction",
+          scope: "host",
+          keywords:
+            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
+        },
+        {
+          id: settingId("account-compaction"),
+          label: "Each account",
+          scope: "host",
+          keywords:
+            "compact compaction account accounts provider instance per account own choice override use default claude code codex opencode endpoint",
         },
       ],
     },
@@ -978,458 +1410,58 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.providers,
+      ...octantSettingsNavigation.editor,
       keywords:
-        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription",
+        "external editor executable arguments open in applications vscode cursor zed finder terminal ghostty xcode detected installed diff layout unified side by side review language services type errors go to definition terminal shell scrollback busy stop",
       settings: [
         {
-          id: settingId("providers-computer"),
-          label: "Computer",
+          id: settingId("code-language-services"),
+          label: "Language services",
+          scope: "mode",
+          keywords:
+            "language services language server typescript javascript type errors diagnostics problems go to definition lsp editor bundled",
+        },
+        {
+          id: settingId("code-editor-executable"),
+          label: "External editor",
           scope: "app",
-          keywords:
-            "computer device remote paired devbox switch machine configure providers setup another computer",
+          keywords: "external editor executable path open files vscode cursor zed",
         },
         {
-          id: settingId("model-endpoints"),
-          label: "Model endpoints",
-          scope: "host",
-          keywords:
-            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
-        },
-        {
-          id: settingId("stalled-turn-limit"),
-          label: "Stalled-turn limit",
-          scope: "host",
-          keywords:
-            "stalled turn limit silent silence no provider event inactivity idle timeout timed out cut off stop minutes hours off never long tool call",
-        },
-        {
-          id: settingId("full-access-stalled-turn-limit"),
-          label: "Stalled-turn limit at Full access",
-          scope: "host",
-          keywords:
-            "stalled turn limit full access strict silent silence idle timeout cut off off never",
-        },
-        {
-          id: settingId("provider-tool-call-pause-limit"),
-          label: "Tool-call pause limit",
-          scope: "host",
-          keywords:
-            "longest tool call pause stalled turn limit provider tool started never finished running hung stuck build test cap bound two hours off",
-        },
-        {
-          id: settingId("background-session-idle-limit"),
-          label: "Background work limit",
-          scope: "host",
-          keywords:
-            "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
-        },
-        {
-          id: settingId("claude-in-chrome"),
-          label: "Claude in Chrome",
-          scope: "host",
-          keywords: "claude chrome chromium browser extension edge brave arc",
-        },
-        {
-          id: settingId("provider-own-telemetry"),
-          label: "Let providers send their own telemetry",
-          scope: "host",
-          keywords:
-            "provider telemetry usage metrics error reports crash feedback bug upload analytics tracking vendor own settings strict privacy claude code kimi grok mistral vibe kilo antigravity pi",
-        },
-        {
-          id: settingId("provider-self-update"),
-          label: "Let providers update themselves",
-          scope: "host",
-          keywords:
-            "provider self-update self update auto update autoupdate updater update check upgrade new version cli strict claude code opencode kimi grok kilo antigravity fx pi",
-        },
-        {
-          id: settingId("provider-credential-pass-through"),
-          label: "Let through under Strict",
-          scope: "host",
-          keywords:
-            "credentials let through pass through passthrough environment variables env gh_token github_token npm_token aws keys api key secret token strict fixed list add provider gh",
-        },
-        {
-          id: settingId("provider-credential-pass-through-add"),
-          label: "Let a credential through",
-          scope: "host",
-          keywords:
-            "add credential environment variable let through pass through gh_token github token npm aws api key provider",
-        },
-        {
-          id: settingId("agent-eligible-models"),
-          label: "Agent-eligible models",
-          scope: "host",
-          keywords: "agent eligible models composer several agents fan out multiple models",
-        },
-        {
-          id: settingId("opencode-managed-update"),
-          label: "OpenCode update",
-          scope: "host",
-          keywords: "opencode update version managed cli installed available",
-        },
-        {
-          id: settingId("provider-display-name"),
-          label: "Provider display name",
-          scope: "host",
-          keywords: "provider display name rename label",
-        },
-        {
-          id: settingId("provider-binary-path"),
-          label: "Provider executable path",
-          scope: "host",
-          keywords: "provider binary executable path location cli install",
-        },
-        {
-          id: settingId("provider-authentication"),
-          label: "Provider sign-in method",
-          scope: "host",
-          keywords:
-            "provider authentication sign in login subscription oauth organization single sign-on access portal account role region google cloud project location agent platform application default credentials antigravity sign-in command",
-        },
-        {
-          id: settingId("provider-api-key"),
-          label: "Provider API key",
-          scope: "host",
-          keywords: "provider api key credential secret",
-        },
-        {
-          id: settingId("provider-base-url"),
-          label: "Provider base URL",
-          scope: "host",
-          keywords: "provider base url address endpoint opencode external server password",
-        },
-        {
-          id: settingId("provider-protocol"),
-          label: "Provider protocol",
-          scope: "host",
-          keywords: "provider protocol version api",
-        },
-        {
-          id: settingId("provider-manual-model-ids"),
-          label: "Manual model IDs",
-          scope: "host",
-          keywords: "manual model ids list provider azure deployment ids deployments",
-        },
-        {
-          id: settingId("provider-claude-account"),
-          label: "Claude account",
-          scope: "host",
-          keywords: "claude account config directory folder accent sign in login status",
-        },
-        {
-          id: settingId("provider-claude-artifacts"),
-          label: "Enable Claude artifacts",
-          scope: "host",
-          keywords:
-            "claude artifacts artifact tool publish published page claude.ai link documents reports pages canvas delivery upload leaves this computer telemetry usage anthropic privacy",
-        },
-        {
-          id: settingId("provider-web-tools"),
-          label: "A runtime's own web search and fetch",
-          scope: "host",
-          keywords: "web tools search fetch locked web search data policy zdr eu",
-        },
-        {
-          id: settingId("provider-native-setup"),
-          label: "Run as itself",
-          scope: "host",
-          keywords:
-            "run as itself own setup native subagents web search fetch skills mcp servers plugins hooks settings home folder claude code codex opencode mistral vibe trusted project",
-        },
-        {
-          id: settingId("provider-own-memory"),
-          label: "Use the provider's own memory",
-          scope: "host",
-          keywords:
-            "provider own memory memories remember auto-memory claude code codex account across projects work code plan chat off telemetry self-update",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.harness,
-      keywords:
-        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion",
-      settings: [
-        {
-          id: settingId("harness-computer"),
-          label: "Computer",
+          id: settingId("code-editor-arguments"),
+          label: "External editor arguments",
           scope: "app",
-          keywords:
-            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
+          keywords: "external editor arguments flags open files",
         },
         {
-          id: settingId("model-roles"),
-          label: "Model roles",
-          scope: "host",
-          keywords:
-            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision advisor backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
-        },
-        {
-          id: settingId("subagent-creation-posture"),
-          label: "Agents",
+          id: settingId("open-in-applications"),
+          label: "Open in applications",
           scope: "app",
-          keywords: "helper agents subagents child runs creation posture off on automatic delegate",
+          keywords: "open in applications editor finder terminal ide external",
         },
         {
-          id: settingId("subagent-concurrency-on-host"),
-          label: "Agents at once across Octant",
+          id: settingId("code-default-diff-layout"),
+          label: "Default diff layout",
+          scope: "mode",
+          keywords: "diff layout unified side by side review checkout",
+        },
+        {
+          id: settingId("code-terminal-shell"),
+          label: "Terminal shell",
+          scope: "mode",
+          keywords: "terminal shell windows powershell pwsh command prompt cmd",
+        },
+        {
+          id: settingId("terminal-scrollback"),
+          label: "Terminal scrollback",
           scope: "app",
-          keywords: "helper agents subagents concurrency at once limit parallel",
+          keywords: "terminal scrollback history lines buffer memory output scroll back",
         },
         {
-          id: settingId("subagent-concurrency-per-thread"),
-          label: "Agents at once in one thread",
+          id: settingId("terminal-confirm-stop"),
+          label: "Ask before stopping a busy terminal",
           scope: "app",
-          keywords: "helper agents subagents concurrency at once limit parallel thread",
-        },
-        {
-          id: settingId("subagent-working-minutes"),
-          label: "Working minutes per agent attempt",
-          scope: "app",
-          keywords:
-            "helper agents subagents working time minutes limit budget retry resume approval question waits",
-        },
-        {
-          id: settingId("subagent-no-limit-full-access"),
-          label: "No agent time limit at Full access",
-          scope: "app",
-          keywords: "helper agents subagents working time limit none unlimited full access",
-        },
-        {
-          id: settingId("subagent-provider-wait-minutes"),
-          label: "Minutes an agent waits for a full provider",
-          scope: "app",
-          keywords:
-            "helper agents subagents provider full capacity wait minutes request slot limit",
-        },
-        {
-          id: settingId("playbook-steps"),
-          label: "Steps per playbook",
-          scope: "app",
-          keywords: "coordinator playbooks playbook steps limit maximum saved",
-        },
-        {
-          id: settingId("playbook-count"),
-          label: "Playbooks per Project",
-          scope: "app",
-          keywords: "coordinator playbooks playbook count limit maximum saved project",
-        },
-        {
-          id: settingId("playbook-result-bytes"),
-          label: "Step result size",
-          scope: "app",
-          keywords: "coordinator playbooks playbook step result size bytes limit maximum",
-        },
-        {
-          id: settingId("default-model"),
-          label: "Default model",
-          scope: "app",
-          keywords: "navigator default model provider conversation",
-        },
-        {
-          id: settingId("automatic-model-thread-title"),
-          label: "Thread titles",
-          scope: "host",
-          keywords:
-            "automatic model calls thread title text generator name chat work code api key endpoint subscription chatgpt plan",
-        },
-        {
-          id: settingId("automatic-model-thread-title-model"),
-          label: "Thread title model",
-          scope: "host",
-          keywords: "automatic naming generator",
-        },
-        {
-          id: settingId("automatic-model-judge"),
-          label: "Octant Shield's Judge",
-          scope: "host",
-          keywords:
-            "automatic model calls octant shield judge reviewer approvals account api key provider smallest model local endpoint background",
-        },
-        {
-          id: settingId("automatic-model-memory"),
-          label: "Memory distilling",
-          scope: "host",
-          keywords:
-            "automatic model calls memory distilling writes memory account api key provider smallest model background",
-        },
-        {
-          id: settingId("automatic-model-decision-review"),
-          label: "Second opinion on decisions",
-          scope: "host",
-          keywords:
-            "automatic model calls second opinion decisions review independent model account api key provider off needs you card disagree",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.compaction,
-      keywords:
-        "compact compaction auto-compact automatic context window full summary summarize quiet idle cache usage limit background account accounts",
-      settings: [
-        {
-          id: settingId("auto-compact-octant"),
-          label: "Compact Octant threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
-        },
-        {
-          id: settingId("auto-compact-runtime"),
-          label: "Compact runtime threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic context window full summary runtime claude code codex opencode pi",
-        },
-        {
-          id: settingId("auto-compact-idle"),
-          label: "Compact quiet threads",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic idle inactive inactivity quiet minutes hours summary",
-        },
-        {
-          id: settingId("claude-quiet-compaction"),
-          label: "Claude threads after the cache expires",
-          scope: "host",
-          keywords:
-            "claude prompt cache expired expiry compact compaction return returned come back offer keep full history cost cheaper",
-        },
-        {
-          id: settingId("claude-cache-compaction"),
-          label: "Claude threads between scheduled runs",
-          scope: "host",
-          keywords:
-            "compact claude threads prompt cache compaction summarize cost schedule scheduled run automation wake-up recurring",
-        },
-        {
-          id: settingId("auto-compact-limit"),
-          label: "Compact near a usage limit",
-          scope: "host",
-          keywords:
-            "compact compaction auto-compact automatic usage limit rate limit quota 5-hour weekly handover hand over switch provider model summary",
-        },
-        {
-          id: settingId("background-compaction"),
-          label: "Background compaction",
-          scope: "host",
-          keywords:
-            "compact compaction background ahead prepare precompute summary wait waiting held tokens spend claude code codex opencode",
-        },
-        {
-          id: settingId("account-compaction"),
-          label: "Each account",
-          scope: "host",
-          keywords:
-            "compact compaction account accounts provider instance per account own choice override use default claude code codex opencode endpoint",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.voice,
-      keywords:
-        "voice speech microphone dictation transcription speech to text text to speech read aloud whisper tts stt image generation image provider profiles openai image gpt-image gemini image black forest labs flux ideogram custom image sources provider api key recraft openai-compatible bring your own endpoint video generation video clip video provider profiles gemini video",
-      settings: [
-        {
-          id: settingId("transcription"),
-          label: "Transcribe with",
-          scope: "app",
-          keywords:
-            "voice transcription transcribe speech to text microphone dictation whisper stt model off apple speech on-device local mac offline download model",
-        },
-        {
-          id: settingId("dictation-language"),
-          label: "Language",
-          scope: "app",
-          keywords: "voice dictation transcription language spoken automatic detect",
-        },
-        {
-          id: settingId("dictation-dictionary"),
-          label: "Your dictionary",
-          scope: "app",
-          keywords:
-            "voice dictation transcription dictionary vocabulary names terms spelling words",
-        },
-        {
-          id: settingId("microphone"),
-          label: "Microphone",
-          scope: "app",
-          keywords: "voice microphone input device dictation headset usb choose",
-        },
-        {
-          id: settingId("microphone-test"),
-          label: "Test microphone",
-          scope: "app",
-          keywords: "voice microphone test record playback dictation input",
-        },
-        {
-          id: settingId("synthesis"),
-          label: "Speech",
-          scope: "app",
-          keywords: "voice speech text to speech read aloud tts model voice",
-        },
-        {
-          id: settingId("custom-image-sources"),
-          label: "Custom image sources",
-          scope: "app",
-          keywords: "custom image sources provider endpoint",
-        },
-        {
-          id: settingId("image-profile-full-access"),
-          label: "Image profile used without asking",
-          scope: "host",
-          keywords: "image generation profile default full access ask card without asking",
-        },
-        {
-          id: settingId("video-profile-full-access"),
-          label: "Video profile used without asking",
-          scope: "host",
-          keywords: "video clip generation profile default full access ask card without asking",
-        },
-        {
-          id: settingId("default-model"),
-          label: "Default image model",
-          scope: "app",
-          keywords: "default image video model provider",
-        },
-        {
-          id: settingId("model-allowlist"),
-          label: "Image models offered",
-          scope: "app",
-          keywords: "image video model allowlist models offered",
-        },
-        {
-          id: settingId("quality"),
-          label: "Image quality",
-          scope: "app",
-          keywords: "image quality",
-        },
-        {
-          id: settingId("size"),
-          label: "Image size",
-          scope: "app",
-          keywords: "image size dimensions",
-        },
-        {
-          id: settingId("aspect-ratio"),
-          label: "Image aspect ratio",
-          scope: "app",
-          keywords: "image aspect ratio",
-        },
-        {
-          id: settingId("resolution"),
-          label: "Image resolution",
-          scope: "app",
-          keywords: "image resolution",
-        },
-        {
-          id: settingId("api-key"),
-          label: "Image provider API key",
-          scope: "app",
-          keywords: "image provider api key credential",
+          keywords: "terminal stop close restart confirm ask question busy running program kill",
         },
       ],
     },
@@ -1474,6 +1506,192 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Added skill folders",
           scope: "host",
           keywords: "skill folders add folder path custom directory",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.integrations,
+      keywords:
+        "integrations connections accounts services issues trackers web search backends data policy zdr eu searxng staan mojeek linkup brave exa api key fallback provider search",
+      settings: [
+        {
+          id: settingId("web-search-policy"),
+          label: "Web search data policy",
+          scope: "host",
+          keywords: "policy zdr eu processing region any",
+        },
+        {
+          id: settingId("web-search-provider-search"),
+          label: "A provider's own search",
+          scope: "host",
+          keywords: "provider native search anthropic openai web tools locked",
+        },
+        {
+          id: settingId("web-search-add"),
+          label: "Add a web search backend",
+          scope: "host",
+          keywords: "add backend searxng staan mojeek linkup brave exa key",
+        },
+        {
+          id: settingId("github-connection"),
+          label: "GitHub connection",
+          scope: "host",
+          contributedSection: "github",
+          keywords:
+            "connection scopes refresh credential token secure storage sign in login github account gh cli authentication setup read:project logout revoke authorization repositories issues pull requests projects capability device code insecure external rate limited diagnostics",
+        },
+        {
+          id: settingId("github-logout"),
+          label: "Log out of GitHub",
+          scope: "host",
+          contributedSection: "github",
+          keywords: "log out logout sign out disconnect remove credential",
+        },
+        {
+          id: settingId("gitlab-connection"),
+          label: "GitLab connection",
+          scope: "host",
+          contributedSection: "gitlab",
+          keywords:
+            "gitlab glab cli authentication connection sign in self-managed merge requests version certificate check again",
+        },
+        {
+          id: settingId("linear-connection"),
+          label: "Linear connection",
+          scope: "host",
+          contributedSection: "linear",
+          keywords:
+            "connect reconnect refresh connection sign in login linear workspace authentication setup oauth disconnect issues personal api key",
+        },
+        {
+          id: settingId("linear-projects"),
+          label: "Linear project mapping",
+          scope: "host",
+          contributedSection: "linear",
+          keywords: "linear team project binding mapping scope octant_linear issues",
+        },
+        {
+          id: settingId("linear-disconnect"),
+          label: "Disconnect Linear",
+          scope: "host",
+          contributedSection: "linear",
+          keywords: "disconnect log out logout sign out remove credentials",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.browser,
+      keywords:
+        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner captures screenshots recordings transfer limits pick element component",
+      settings: [
+        {
+          id: settingId("browser-extensions"),
+          label: "Browser extensions",
+          scope: "host",
+          keywords: "browser extensions install enable disable remove unpacked folder popup",
+        },
+        {
+          id: settingId("browser-profiles"),
+          label: "Browser profiles",
+          scope: "host",
+          keywords:
+            "browser profiles sign out signed in cookies project personal private site data clear sign-in",
+        },
+        {
+          id: settingId("browser-accounts"),
+          label: "Named account profiles",
+          scope: "host",
+          keywords: "browser named account profiles create separate sign-ins host local",
+        },
+        {
+          id: settingId("browser-session-permissions"),
+          label: "Browser session permissions",
+          scope: "host",
+          keywords:
+            "browser delegated child routine terminal session permission grant revoke expiry signed in account automation permissions",
+        },
+        {
+          id: settingId("browser-download-permissions"),
+          label: "Recurring Browser downloads",
+          scope: "host",
+          keywords:
+            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry automation permissions",
+        },
+        {
+          id: settingId("browser-upload-permissions"),
+          label: "Recurring Browser uploads",
+          scope: "host",
+          keywords:
+            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry automation permissions",
+        },
+        {
+          id: settingId("browser-agent-downloads"),
+          label: "Let agents download files",
+          scope: "host",
+          keywords:
+            "browser downloads agents download files save workspace downloads folder allow block switch",
+        },
+        {
+          id: settingId("browser-transfer-file-limit"),
+          label: "Largest file",
+          scope: "host",
+          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
+        },
+        {
+          id: settingId("browser-held-download-limit"),
+          label: "Downloads kept waiting",
+          scope: "host",
+          keywords: "browser downloads kept waiting held files limit count cap agents page",
+        },
+        {
+          id: settingId("browser-upload-file-count-limit"),
+          label: "Files per upload",
+          scope: "host",
+          keywords: "browser upload files per upload count limit cap agents send page how many",
+        },
+        {
+          id: settingId("browser-captures-per-thread"),
+          label: "Browser captures kept per thread",
+          scope: "host",
+          keywords:
+            "browser captures screenshots recordings kept per thread limit retention storage",
+        },
+        {
+          id: settingId("persistent-browser-owner"),
+          label: "Keep Browser available without windows",
+          scope: "host",
+          keywords:
+            "background persistent native browser owner close windows routine session permission",
+        },
+        {
+          id: settingId("browser-flows"),
+          label: "Browser flows",
+          scope: "host",
+          keywords: "browser flows saved replay record repeat agent steps",
+        },
+        {
+          id: settingId("browser-recording-frame-rate"),
+          label: "Browser recording, frames a second",
+          scope: "host",
+          keywords: "browser recording video frames fps 30 60",
+        },
+        {
+          id: settingId("browser-recording-size-limit"),
+          label: "Browser recording, size limit",
+          scope: "host",
+          keywords: "browser recording video size limit megabytes mib 50 100 200",
+        },
+        {
+          id: settingId("pick-component-property-reads"),
+          label: "Property reads per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte property reads limit",
+        },
+        {
+          id: settingId("pick-component-depth"),
+          label: "Objects deep per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte depth objects limit",
         },
       ],
     },
@@ -1591,82 +1809,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords: "check updates device tools simulator emulator serve-sim serve-avd",
         },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.integrations,
-      keywords:
-        "integrations connections accounts services issues trackers web search backends data policy zdr eu searxng staan mojeek linkup brave exa api key fallback provider search",
-      settings: [
         {
-          id: settingId("web-search-policy"),
-          label: "Web search data policy",
-          scope: "host",
-          keywords: "policy zdr eu processing region any",
-        },
-        {
-          id: settingId("web-search-provider-search"),
-          label: "A provider's own search",
-          scope: "host",
-          keywords: "provider native search anthropic openai web tools locked",
-        },
-        {
-          id: settingId("web-search-add"),
-          label: "Add a web search backend",
-          scope: "host",
-          keywords: "add backend searxng staan mojeek linkup brave exa key",
-        },
-        {
-          id: settingId("github-connection"),
-          label: "GitHub connection",
-          scope: "host",
-          contributedSection: "github",
-          keywords:
-            "connection scopes refresh credential token secure storage sign in login github account gh cli authentication setup read:project logout revoke authorization repositories issues pull requests projects capability device code insecure external rate limited diagnostics",
-        },
-        {
-          id: settingId("github-logout"),
-          label: "Log out of GitHub",
-          scope: "host",
-          contributedSection: "github",
-          keywords: "log out logout sign out disconnect remove credential",
-        },
-        {
-          id: settingId("gitlab-connection"),
-          label: "GitLab connection",
-          scope: "host",
-          contributedSection: "gitlab",
-          keywords:
-            "gitlab glab cli authentication connection sign in self-managed merge requests version certificate check again",
-        },
-        {
-          id: settingId("linear-connection"),
-          label: "Linear connection",
-          scope: "host",
-          contributedSection: "linear",
-          keywords:
-            "connect reconnect refresh connection sign in login linear workspace authentication setup oauth disconnect issues personal api key",
-        },
-        {
-          id: settingId("linear-projects"),
-          label: "Linear project mapping",
-          scope: "host",
-          contributedSection: "linear",
-          keywords: "linear team project binding mapping scope octant_linear issues",
-        },
-        {
-          id: settingId("linear-disconnect"),
-          label: "Disconnect Linear",
-          scope: "host",
-          contributedSection: "linear",
-          keywords: "disconnect log out logout sign out remove credentials",
+          id: settingId("code-android-snapshot-boot"),
+          label: "Android snapshot boot",
+          scope: "mode",
+          keywords: "android emulator snapshot quickboot cold boot avd device start",
         },
       ],
     },
     {
       ...octantSettingsNavigation.permissions,
       keywords:
-        "permissions protected files secrets ssh keys credentials remembered websites sites origins browser always allow forget public links share sharing remembered tool approvals extension tools revoke trust allowed access network safe networks servers ssh trusted hosts domains address ranges local network this mac private network overlay egress proxy refused recently refused trust allow outbound connections",
+        "permissions protected files secrets ssh keys credentials remembered websites sites origins browser always allow forget remembered tool approvals extension tools revoke trust allowed access network safe networks servers ssh trusted hosts domains address ranges local network this mac private network overlay egress proxy refused recently refused trust allow outbound connections",
       settings: [
         ...[
           ["sandbox-restrictions", "Sandbox restrictions"],
@@ -1716,38 +1870,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "blocked tools block add provider tool deny disallowedTools",
         },
         {
-          id: settingId("public-links"),
-          label: "Public links",
-          scope: "host",
-          keywords:
-            "public links canvas publish share anyone with the link service stores can read switch off on",
-        },
-        {
-          id: settingId("public-link-service"),
-          label: "Service address",
-          scope: "host",
-          keywords: "public links service address url self-hosted publish share",
-        },
-        {
-          id: settingId("public-link-setup"),
-          label: "Set up the self-hosted Canvas share service",
-          scope: "host",
-          keywords:
-            "public links deploy deployment docker compose caddy https self hosted canvas sharing artifact hosting guide",
-        },
-        {
           id: settingId("browser-site-approvals"),
           label: "Remembered websites",
           scope: "host",
           keywords:
             "remembered websites browser origin site approval allow always forget revoke open page permission",
-        },
-        {
-          id: settingId("tool-call-records"),
-          label: "Keep tool inputs and outputs",
-          scope: "host",
-          keywords:
-            "tool calls records inputs outputs keep store inspect what an agent ran returned chat work purge privacy switch",
         },
         {
           id: settingId("tool-approvals"),
@@ -1771,18 +1898,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "safe networks trusted hosts domains address range cidr local network this mac private network overlay egress proxy refused recently refused trust every project own list port",
         },
         {
-          id: settingId("shield-servers-list"),
-          label: "Servers",
+          id: settingId("server-profiles"),
+          label: "What each profile allows",
           scope: "host",
           keywords:
-            "servers ssh host alias login user profile read-only operate admin runbook notes change remove shield",
-        },
-        {
-          id: settingId("shield-servers-add"),
-          label: "Add a server",
-          scope: "host",
-          keywords:
-            "add register server ssh host alias user profile read-only operate admin deploy commands runbook notes ssh agent",
+            "servers profile read-only operate admin destructive actions always ask ssh what agents may do on a server shield",
         },
         {
           id: settingId("shield-servers-ssh-discovery"),
@@ -1791,18 +1911,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "ssh config 1password ssh agent keys discover unregistered servers aliases proactive",
         },
-        {
-          id: settingId("server-projects"),
-          label: "Bind a remote folder",
-          scope: "host",
-          keywords: "bind remote folder project code work ssh setup",
-        },
       ],
     },
     {
       ...octantSettingsNavigation.limits,
       keywords:
-        "limits octant own limits unattended tool steps turns wake-ups wakeups messages shield denials coordinators pull requests watch auto-fix waiting follow-ups routines how many how long",
+        "limits octant own limits unattended tool steps turns wake-ups wakeups messages shield denials pull requests watch auto-fix waiting follow-ups workflows how many how long",
       settings: [
         {
           id: settingId("tool-steps-per-turn"),
@@ -1868,12 +1982,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "sibling thread waits per turn limit messaging project strict",
         },
         {
-          id: settingId("coordinators-per-project"),
-          label: "Coordinators per Project",
-          scope: "host",
-          keywords: "coordinators coordinator threads per project planner limit count",
-        },
-        {
           id: settingId("pull-request-watch-wakes"),
           label: "Wakes per pull-request watch",
           scope: "host",
@@ -1898,42 +2006,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "browser wait minutes limit timeout page agent strict",
         },
         {
-          id: settingId("browser-recording-frame-rate"),
-          label: "Browser recording, frames a second",
-          scope: "host",
-          keywords: "browser recording video frames fps 30 60",
-        },
-        {
-          id: settingId("browser-recording-size-limit"),
-          label: "Browser recording, size limit",
-          scope: "host",
-          keywords: "browser recording video size limit megabytes mib 50 100 200",
-        },
-        {
-          id: settingId("pick-component-property-reads"),
-          label: "Property reads per picked element",
-          scope: "host",
-          keywords: "pick element browser component source react vue svelte property reads limit",
-        },
-        {
-          id: settingId("pick-component-depth"),
-          label: "Objects deep per picked element",
-          scope: "host",
-          keywords: "pick element browser component source react vue svelte depth objects limit",
-        },
-        {
-          id: settingId("child-run-wait-limit"),
-          label: "Longest wait for an agent",
-          scope: "host",
-          keywords: "helper agent child subagent wait seconds limit timeout",
-        },
-        {
-          id: settingId("sibling-thread-wait-limit"),
-          label: "Longest wait for another thread",
-          scope: "host",
-          keywords: "thread sibling coordinator wait seconds limit timeout",
-        },
-        {
           id: settingId("shield-denials-in-a-row"),
           label: "Denials in a row before you decide",
           scope: "host",
@@ -1950,6 +2022,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Latest a follow-up still runs",
           scope: "host",
           keywords: "follow-up follow up late missed hours routine asleep",
+        },
+        {
+          id: settingId("workflow-runs-active"),
+          label: "Workflow runs at once",
+          scope: "host",
+          keywords: "workflows runs at once active limit queue wait in line",
         },
         {
           id: settingId("workflow-steps-per-run"),
@@ -1974,86 +2052,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Time to run a shown provider command",
           scope: "host",
           keywords: "run this command once provider claude codex mcp plugin minutes expire",
-        },
-        {
-          id: settingId("agent-routines-start-active"),
-          label: "Start agent-created automations active at Full access",
-          scope: "host",
-          keywords: "routines automation agent created paused enabled active full access",
-        },
-        {
-          id: settingId("agent-in-thread-routines-card"),
-          label: "Confirm automations an agent repeats in its own thread",
-          scope: "host",
-          keywords: "routines automation agent repeat same thread card confirm ask",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.memory,
-      keywords:
-        "memory remember person preferences past threads other projects forget learn privacy no trace distill",
-      settings: [
-        {
-          id: settingId("person-memory"),
-          label: "Remember across threads",
-          scope: "host",
-          keywords: "memory remember across threads projects on off automatic",
-        },
-        {
-          id: settingId("person-memory-sync"),
-          label: "Sync across my computers",
-          scope: "host",
-          keywords: "shared memory sync computers owner paired erasure",
-        },
-        {
-          id: settingId("person-memory-sync-computer"),
-          label: "Computers enrolled in memory sync",
-          scope: "host",
-          keywords: "shared memory paired computers enrolled replicas remove revoke",
-        },
-        {
-          id: settingId("person-memory-sync-enroll"),
-          label: "Choose computers for memory sync",
-          scope: "host",
-          keywords:
-            "allow another computer approve join owner enable enrollment where shared memory is kept",
-        },
-        {
-          id: settingId("past-thread-search"),
-          label: "Search past threads",
-          scope: "host",
-          keywords: "search past threads earlier other projects what did we do tool",
-        },
-        {
-          id: settingId("person-memory-exclude"),
-          label: "Keep a Project out",
-          scope: "host",
-          keywords: "keep project out of memory exclude private",
-        },
-        {
-          id: settingId("person-memory-excluded-project"),
-          label: "Projects kept out of memory",
-          scope: "host",
-          keywords: "projects kept out excluded remember again",
-        },
-        {
-          id: settingId("person-memory-untraced"),
-          label: "Threads that leave no trace",
-          scope: "host",
-          keywords: "threads leave no trace private allow memory",
-        },
-        {
-          id: settingId("person-memory-entry"),
-          label: "What Octant remembers",
-          scope: "host",
-          keywords: "entries remembered edit delete source thread",
-        },
-        {
-          id: settingId("person-memory-forget"),
-          label: "Forget everything",
-          scope: "host",
-          keywords: "forget erase delete all memory entries",
         },
       ],
     },
@@ -2142,268 +2140,84 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.data,
+      ...octantSettingsNavigation.memory,
       keywords:
-        "data privacy backup snapshot restore recovery retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external",
+        "memory remember person preferences past threads other projects forget learn privacy no trace distill",
       settings: [
         {
-          id: settingId("data-folder"),
-          label: "Data folder",
-          scope: "app",
-          keywords:
-            "data folder location move another disk external drive ssd storage space where octant keeps data path",
-        },
-        {
-          id: settingId("data-folder-previous"),
-          label: "Previous data folder",
-          scope: "app",
-          keywords: "previous old data folder trash free space after move",
-        },
-        {
-          id: settingId("host-backup"),
-          label: "Backup",
+          id: settingId("person-memory"),
+          label: "Remember across threads",
           scope: "host",
-          keywords: "snapshot backup restore before risky changes",
+          keywords: "memory remember across threads projects on off automatic",
         },
         {
-          id: settingId("host-restore"),
-          label: "Restore",
+          id: settingId("person-memory-sync"),
+          label: "Sync across my computers",
           scope: "host",
-          keywords: "restore from backup recovery snapshot replace live data stopped",
+          keywords: "shared memory sync computers owner paired erasure",
         },
         {
-          id: settingId("host-export"),
-          label: "Export my data",
+          id: settingId("person-memory-sync-computer"),
+          label: "Computers enrolled in memory sync",
           scope: "host",
-          keywords: "export my data download everything this computer holds readable file privacy",
+          keywords: "shared memory paired computers enrolled replicas remove revoke",
         },
         {
-          id: settingId("thread-retention"),
-          label: "Thread retention",
-          scope: "host",
-          keywords: "thread type retention window purge journal erase delete history",
-        },
-        {
-          id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
-          scope: "host",
-          keywords: "to-dos list host hub paired computer this computer where",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.browser,
-      keywords:
-        "browser extensions profiles cookies sign-ins accounts session permissions recurring downloads uploads manifests flows background owner captures screenshots recordings transfer limits",
-      settings: [
-        {
-          id: settingId("browser-extensions"),
-          label: "Browser extensions",
-          scope: "host",
-          keywords: "browser extensions install enable disable remove unpacked folder popup",
-        },
-        {
-          id: settingId("browser-profiles"),
-          label: "Browser profiles",
+          id: settingId("person-memory-sync-enroll"),
+          label: "Choose computers for memory sync",
           scope: "host",
           keywords:
-            "browser profiles sign out signed in cookies project personal private site data clear sign-in",
+            "allow another computer approve join owner enable enrollment where shared memory is kept",
         },
         {
-          id: settingId("browser-accounts"),
-          label: "Named account profiles",
+          id: settingId("past-thread-search"),
+          label: "Search past threads",
           scope: "host",
-          keywords: "browser named account profiles create separate sign-ins host local",
+          keywords: "search past threads earlier other projects what did we do tool",
         },
         {
-          id: settingId("browser-session-permissions"),
-          label: "Browser session permissions",
+          id: settingId("person-memory-exclude"),
+          label: "Keep a Project out",
           scope: "host",
-          keywords:
-            "browser delegated child routine terminal session permission grant revoke expiry signed in account automation permissions",
+          keywords: "keep project out of memory exclude private",
         },
         {
-          id: settingId("browser-download-permissions"),
-          label: "Recurring Browser downloads",
+          id: settingId("person-memory-excluded-project"),
+          label: "Projects kept out of memory",
           scope: "host",
-          keywords:
-            "browser download manifest recurring routine approved folder directory source origins file types count bytes quota revoke expiry automation permissions",
+          keywords: "projects kept out excluded remember again",
         },
         {
-          id: settingId("browser-upload-permissions"),
-          label: "Recurring Browser uploads",
+          id: settingId("person-memory-untraced"),
+          label: "Threads that leave no trace",
           scope: "host",
-          keywords:
-            "browser upload manifest recurring routine approved folder exact files content count bytes quota revoke expiry automation permissions",
+          keywords: "threads leave no trace private allow memory",
         },
         {
-          id: settingId("browser-agent-downloads"),
-          label: "Let agents download files",
+          id: settingId("person-memory-entry"),
+          label: "What Octant remembers",
           scope: "host",
-          keywords:
-            "browser downloads agents download files save workspace downloads folder allow block switch",
+          keywords: "entries remembered edit delete source thread",
         },
         {
-          id: settingId("browser-transfer-file-limit"),
-          label: "Largest file",
+          id: settingId("person-memory-forget"),
+          label: "Forget everything",
           scope: "host",
-          keywords: "browser upload download largest file size limit megabytes cap agents transfer",
-        },
-        {
-          id: settingId("browser-held-download-limit"),
-          label: "Downloads kept waiting",
-          scope: "host",
-          keywords: "browser downloads kept waiting held files limit count cap agents page",
-        },
-        {
-          id: settingId("browser-upload-file-count-limit"),
-          label: "Files per upload",
-          scope: "host",
-          keywords: "browser upload files per upload count limit cap agents send page how many",
-        },
-        {
-          id: settingId("browser-captures-per-thread"),
-          label: "Browser captures kept per thread",
-          scope: "host",
-          keywords:
-            "browser captures screenshots recordings kept per thread limit retention storage",
-        },
-        {
-          id: settingId("persistent-browser-owner"),
-          label: "Keep Browser available without windows",
-          scope: "host",
-          keywords:
-            "background persistent native browser owner close windows routine session permission",
-        },
-        {
-          id: settingId("browser-flows"),
-          label: "Browser flows",
-          scope: "host",
-          keywords: "browser flows saved replay record repeat agent steps",
-        },
-      ],
-    },
-    {
-      ...octantSettingsNavigation.sync,
-      keywords:
-        "sync artifacts replica store synced folder dropbox icloud onedrive s3 bucket endpoint region prefix access key secret keychain test connection probe other computers",
-      settings: [
-        {
-          id: settingId("sync-store"),
-          label: "Store",
-          scope: "host",
-          keywords:
-            "store synced folder s3 bucket endpoint region prefix addressing access key secret",
-        },
-        {
-          id: settingId("sync-enabled"),
-          label: "Sync artifacts",
-          scope: "host",
-          keywords: "sync on off switch artifacts storage provider readable signed not encrypted",
-        },
-        {
-          id: settingId("sync-test-connection"),
-          label: "Test connection",
-          scope: "host",
-          keywords: "test connection probe file store bucket folder",
-        },
-        {
-          id: settingId("sync-folder"),
-          label: "Sync folder",
-          scope: "app",
-          keywords: "sync folder synced icloud dropbox store",
-        },
-        {
-          id: settingId("sync-bucket"),
-          label: "Sync bucket",
-          scope: "app",
-          keywords: "sync bucket s3 access key secret store",
-        },
-        {
-          id: settingId("sync-computer-name"),
-          label: "Computer name",
-          scope: "app",
-          keywords: "computer name device sync",
-        },
-        {
-          id: settingId("sync-create-replica"),
-          label: "Set up sync",
-          scope: "app",
-          keywords: "set up sync start create",
-        },
-        {
-          id: settingId("sync-join-replica"),
-          label: "Join another computer",
-          scope: "app",
-          keywords: "join another computer sync",
-        },
-        {
-          id: settingId("sync-leave-without-store"),
-          label: "Leave sync without telling the others",
-          scope: "app",
-          keywords: "leave sync stop without store",
-        },
-        {
-          id: settingId("sync-members"),
-          label: "Sync members and requests",
-          scope: "app",
-          keywords: "sync members computers approvers join requests",
+          keywords: "forget erase delete all memory entries",
         },
       ],
     },
     {
       ...octantSettingsNavigation["remote-access"],
       keywords:
-        "remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure",
+        "computers devices remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure octant connect account sign in relay away self-hosted servers ssh public links sync artifacts replica store agents hub",
       settings: [
         {
-          id: settingId("tailscale-setup"),
-          label: "Connect with Tailscale",
+          id: settingId("computers-list"),
+          label: "Your computers and devices",
           scope: "host",
           keywords:
-            "tailscale login sign in tailnet magicdns devbox hub private network remote device setup",
-        },
-        {
-          id: settingId("cloudflare-setup"),
-          label: "Set up Cloudflare private routing",
-          scope: "host",
-          keywords:
-            "cloudflare zero trust warp cloudflared tunnel private network routing split tunnels devbox setup",
-        },
-        {
-          id: settingId("remote-setup-checks"),
-          label: "Remote setup checks",
-          scope: "host",
-          keywords:
-            "guided setup control host server command folder directory runtime connection connectivity diagnostic unknown changed identity ssh agent key reconnect disconnected stopped read-only check",
-        },
-        {
-          id: settingId("remote-listener"),
-          label: "Remote listener",
-          scope: "host",
-          keywords:
-            "remote listener enable disable restart hostname port origin certificate tls https lan tailscale exposure",
-        },
-        {
-          id: settingId("remote-pairing"),
-          label: "Pair a device",
-          scope: "host",
-          keywords:
-            "pair pairing link code ticket approve deny comparison browser phone request single use device",
-        },
-        {
-          id: settingId("access-activity"),
-          label: "Access activity",
-          scope: "host",
-          keywords:
-            "access activity log history devices added removed revoked expired signed out level changed who undo notice raised full access provider key agent",
-        },
-        {
-          id: settingId("remote-paired-device-lifetime"),
-          label: "Keep devices paired for",
-          scope: "host",
-          keywords:
-            "pairing length lifetime expiry expire paired device registration days year never revoke",
+            "paired devices phones computers servers list connected computers reconnect revoke rename access level full approve steer read only forget sign out last seen",
         },
         {
           id: settingId("remote-access-pause"),
@@ -2413,103 +2227,41 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "pause resume remote access paired devices agents refuse block stop lock out panic access level full approve steer read only",
         },
         {
-          id: settingId("hub-role"),
-          label: "Act as hub",
+          id: settingId("remote-setup-checks"),
+          label: "Remote setup checks",
           scope: "host",
           keywords:
-            "hub act as hub role roster members spokes add device join code tailscale ask to sign in claude codex account",
+            "guided setup control host server command folder directory runtime connection connectivity diagnostic unknown changed identity ssh agent key reconnect disconnected stopped read-only check",
         },
         {
-          id: settingId("hub-tailscale-certificate"),
-          label: "Use a Tailscale certificate",
+          id: settingId("tailscale-setup"),
+          label: "Connect with Tailscale",
           scope: "host",
           keywords:
-            "tailscale certificate https ts.net browser web app trusted certificate transparency hub",
+            "tailscale login sign in tailnet magicdns devbox hub private network remote device setup",
+          partOf: settingId("remote-setup-checks"),
         },
         {
-          id: settingId("hub-wake-service"),
-          label: "Wake service",
+          id: settingId("cloudflare-setup"),
+          label: "Set up Cloudflare private routing",
           scope: "host",
           keywords:
-            "hub wake service routines wake on lan magic packet nudge spokes sleeping computers hardware address",
+            "cloudflare zero trust warp cloudflared tunnel private network routing split tunnels devbox setup",
+          partOf: settingId("remote-setup-checks"),
         },
         {
-          id: settingId("hub-paired-merge-unlock"),
-          label: "Owner unlock before a phone or browser merges",
+          id: settingId("remote-pairing"),
+          label: "Pair a device",
           scope: "host",
           keywords:
-            "hub owner unlock merge pull request phone browser paired client passkey fresh unlock off by default",
+            "pair pairing link code ticket approve deny comparison browser phone request single use device",
         },
         {
-          id: settingId("hub-owner-approval-answer-unlock"),
-          label: "Owner unlock for each approval answer",
+          id: settingId("remote-paired-device-lifetime"),
+          label: "Keep devices paired for",
           scope: "host",
           keywords:
-            "hub owner device unlock approval answer allow once deny session five minutes fresh unlock per answer off by default",
-        },
-        {
-          id: settingId("hub-confirm-new-members"),
-          label: "Confirm new members",
-          scope: "host",
-          keywords:
-            "hub confirm new members alert owner devices status-only fingerprint remove dismiss",
-        },
-        {
-          id: settingId("hub-push-sender"),
-          label: "Push sender",
-          scope: "host",
-          keywords:
-            "hub push sender phone notifications spokes direct apple google forward standby off by default",
-        },
-        {
-          id: settingId("hub-offers"),
-          label: "Offers and proposals",
-          scope: "host",
-          keywords:
-            "hub offers proposals offered settings apply dismiss review pending spokes provisioning",
-        },
-        {
-          id: settingId("hub-auto-apply"),
-          label: "Apply offers automatically",
-          scope: "host",
-          keywords:
-            "hub auto apply automatically offers proposals apply dismiss switch kind provisioning",
-        },
-        {
-          id: settingId("browser-computer-address"),
-          label: "Computer address",
-          scope: "app",
-          keywords: "pair another computer browser private HTTPS address",
-        },
-        {
-          id: settingId("desktop-local-environment"),
-          label: "Local environment",
-          scope: "app",
-          keywords: "local remote only paired computers desktop run agents",
-        },
-        {
-          id: settingId("direct-setup-offers"),
-          label: "Send setup offers",
-          scope: "host",
-          keywords: "configuration linked computers settings permissions",
-        },
-        {
-          id: settingId("placement-enabled"),
-          label: "Choose automatically",
-          scope: "app",
-          keywords: "load balancing computers CPU memory availability manual preference",
-        },
-        {
-          id: settingId("placement-project"),
-          label: "Link a Project",
-          scope: "app",
-          keywords: "load balancing matching repository computer project",
-        },
-        {
-          id: settingId("placement-forget"),
-          label: "Missing computers or Projects",
-          scope: "app",
-          keywords: "load balancing remove unused links",
+            "pairing length lifetime expiry expire paired device registration days year never revoke",
         },
         {
           id: settingId("paired-computers-code"),
@@ -2522,6 +2274,215 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Find computers on Tailscale",
           scope: "app",
           keywords: "add discover search tailnet network another computer pair",
+          partOf: settingId("paired-computers-code"),
+        },
+        {
+          id: settingId("desktop-local-environment"),
+          label: "Local environment",
+          scope: "app",
+          keywords: "local remote only paired computers desktop run agents",
+        },
+        {
+          id: settingId("browser-computer-address"),
+          label: "Computer address",
+          scope: "app",
+          keywords: "pair another computer browser private HTTPS address",
+        },
+        {
+          id: settingId("shield-servers-list"),
+          label: "Servers",
+          scope: "host",
+          keywords:
+            "servers ssh host alias login user profile read-only operate admin runbook notes change remove shield",
+        },
+        {
+          id: settingId("shield-servers-add"),
+          label: "Add a server",
+          scope: "host",
+          keywords:
+            "add register server ssh host alias user profile read-only operate admin deploy commands runbook notes ssh agent",
+        },
+        {
+          id: settingId("server-projects"),
+          label: "Bind a remote folder",
+          scope: "host",
+          keywords: "bind remote folder project code work ssh setup",
+        },
+        {
+          id: settingId("remote-listener"),
+          label: "Remote listener",
+          scope: "host",
+          keywords:
+            "remote listener enable disable restart hostname port origin certificate tls https lan tailscale exposure",
+        },
+        {
+          id: settingId("connect-address"),
+          label: "Sign in to Octant Connect",
+          scope: "host",
+          keywords: "octant connect address sign in login account email code google sign out",
+        },
+        {
+          id: settingId("connect-name"),
+          label: "Name of this computer",
+          scope: "host",
+          keywords: "octant connect computer name rename list",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-accept"),
+          label: "Accept a new phone or computer",
+          scope: "host",
+          keywords: "octant connect accept code new device phone computer waiting start over",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-devices"),
+          label: "Computers and devices on Octant Connect",
+          scope: "host",
+          keywords:
+            "octant connect computers devices list show in this app sign out everywhere lost phone take off",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-reach"),
+          label: "Reach this computer through Connect",
+          scope: "host",
+          keywords: "octant connect relay away outside mobile data internet reach devices",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-profile"),
+          label: "Sync my profile",
+          scope: "host",
+          keywords: "octant connect profile sync avatar picture name email color",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-share"),
+          label: "Publish links beside Octant Connect",
+          scope: "host",
+          keywords: "octant connect public links share service address canvas",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-provider"),
+          label: "Sign in with Google or another account",
+          scope: "host",
+          keywords: "octant connect google openid provider account link unlink sign in",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-profile-copy"),
+          label: "Delete the profile copy",
+          scope: "host",
+          keywords: "octant connect profile copy delete remove picture name",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-setup"),
+          label: "Set up your own Octant Connect",
+          scope: "host",
+          keywords: "octant connect self-hosted docker compose install host domain smtp mail",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("public-links"),
+          label: "Public links",
+          scope: "host",
+          keywords:
+            "public links canvas publish share anyone with the link service stores can read switch off on",
+        },
+        {
+          id: settingId("public-link-service"),
+          label: "Service address",
+          scope: "host",
+          keywords: "public links service address url self-hosted publish share",
+          partOf: settingId("public-links"),
+        },
+        {
+          id: settingId("public-link-setup"),
+          label: "Set up the self-hosted Canvas share service",
+          scope: "host",
+          keywords:
+            "public links deploy deployment docker compose caddy https self hosted canvas sharing artifact hosting guide",
+          partOf: settingId("public-links"),
+        },
+        {
+          id: settingId("sync-store"),
+          label: "Store",
+          scope: "host",
+          keywords:
+            "store synced folder s3 bucket endpoint region prefix addressing access key secret",
+        },
+        {
+          id: settingId("sync-folder"),
+          label: "Sync folder",
+          scope: "app",
+          keywords: "sync folder synced icloud dropbox store",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-bucket"),
+          label: "Sync bucket",
+          scope: "app",
+          keywords: "sync bucket s3 access key secret store",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-enabled"),
+          label: "Sync artifacts",
+          scope: "host",
+          keywords: "sync on off switch artifacts storage provider readable signed not encrypted",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-test-connection"),
+          label: "Test connection",
+          scope: "host",
+          keywords: "test connection probe file store bucket folder",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-computer-name"),
+          label: "Computer name",
+          scope: "app",
+          keywords: "computer name device sync",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-create-replica"),
+          label: "Set up sync",
+          scope: "app",
+          keywords: "set up sync start create",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-join-replica"),
+          label: "Join another computer",
+          scope: "app",
+          keywords: "join another computer sync",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-leave-without-store"),
+          label: "Leave sync without telling the others",
+          scope: "app",
+          keywords: "leave sync stop without store",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("sync-members"),
+          label: "Sync members and requests",
+          scope: "app",
+          keywords: "sync members computers approvers join requests",
+          partOf: settingId("sync-store"),
+        },
+        {
+          id: settingId("access-activity"),
+          label: "Access activity",
+          scope: "host",
+          keywords:
+            "access activity log history devices added removed revoked expired signed out level changed who undo notice raised full access provider key agent",
         },
         {
           id: settingId("agent-access"),
@@ -2537,73 +2498,102 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "connect app agent mcp client setup oauth sign in address claude code codex opencode hermes openclaw bridge",
         },
-      ],
-    },
-    {
-      ...octantSettingsNavigation["octant-connect"],
-      keywords:
-        "octant connect account sign in login code email google relay away self-hosted server computers devices list profile avatar sync",
-      settings: [
         {
-          id: settingId("connect-address"),
-          label: "Sign in to Octant Connect",
-          scope: "host",
-          keywords: "octant connect address sign in login account email code google sign out",
+          id: settingId("placement-enabled"),
+          label: "Choose automatically",
+          scope: "app",
+          keywords: "load balancing computers CPU memory availability manual preference",
         },
         {
-          id: settingId("connect-name"),
-          label: "Name of this computer",
-          scope: "host",
-          keywords: "octant connect computer name rename list",
+          id: settingId("placement-project"),
+          label: "Link a Project",
+          scope: "app",
+          keywords: "load balancing matching repository computer project",
+          partOf: settingId("placement-enabled"),
         },
         {
-          id: settingId("connect-accept"),
-          label: "Accept a new phone or computer",
-          scope: "host",
-          keywords: "octant connect accept code new device phone computer waiting start over",
+          id: settingId("placement-forget"),
+          label: "Missing computers or Projects",
+          scope: "app",
+          keywords: "load balancing remove unused links",
+          partOf: settingId("placement-enabled"),
         },
         {
-          id: settingId("connect-reach"),
-          label: "Reach this computer through Connect",
+          id: settingId("direct-setup-offers"),
+          label: "Send setup offers",
           scope: "host",
-          keywords: "octant connect relay away outside mobile data internet reach devices",
+          keywords: "configuration linked computers settings permissions",
         },
         {
-          id: settingId("connect-profile"),
-          label: "Sync my profile",
-          scope: "host",
-          keywords: "octant connect profile sync avatar picture name email color",
-        },
-        {
-          id: settingId("connect-share"),
-          label: "Publish links beside Octant Connect",
-          scope: "host",
-          keywords: "octant connect public links share service address canvas",
-        },
-        {
-          id: settingId("connect-devices"),
-          label: "Your computers and devices",
+          id: settingId("hub-role"),
+          label: "Act as hub",
           scope: "host",
           keywords:
-            "octant connect computers devices list show in this app sign out everywhere lost phone take off",
+            "hub act as hub role roster members spokes add device join code tailscale ask to sign in claude codex account",
         },
         {
-          id: settingId("connect-provider"),
-          label: "Sign in with Google or another account",
+          id: settingId("hub-tailscale-certificate"),
+          label: "Use a Tailscale certificate",
           scope: "host",
-          keywords: "octant connect google openid provider account link unlink sign in",
+          keywords:
+            "tailscale certificate https ts.net browser web app trusted certificate transparency hub",
+          partOf: settingId("hub-role"),
         },
         {
-          id: settingId("connect-profile-copy"),
-          label: "Delete the profile copy",
+          id: settingId("hub-wake-service"),
+          label: "Wake service",
           scope: "host",
-          keywords: "octant connect profile copy delete remove picture name",
+          keywords:
+            "hub wake service routines wake on lan magic packet nudge spokes sleeping computers hardware address",
+          partOf: settingId("hub-role"),
         },
         {
-          id: settingId("connect-setup"),
-          label: "Set up your own Octant Connect",
+          id: settingId("hub-paired-merge-unlock"),
+          label: "Owner unlock before a phone or browser merges",
           scope: "host",
-          keywords: "octant connect self-hosted docker compose install host domain smtp mail",
+          keywords:
+            "hub owner unlock merge pull request phone browser paired client passkey fresh unlock off by default",
+          partOf: settingId("hub-role"),
+        },
+        {
+          id: settingId("hub-owner-approval-answer-unlock"),
+          label: "Owner unlock for each approval answer",
+          scope: "host",
+          keywords:
+            "hub owner device unlock approval answer allow once deny session five minutes fresh unlock per answer off by default",
+          partOf: settingId("hub-role"),
+        },
+        {
+          id: settingId("hub-confirm-new-members"),
+          label: "Confirm new members",
+          scope: "host",
+          keywords:
+            "hub confirm new members alert owner devices status-only fingerprint remove dismiss",
+          partOf: settingId("hub-role"),
+        },
+        {
+          id: settingId("hub-push-sender"),
+          label: "Push sender",
+          scope: "host",
+          keywords:
+            "hub push sender phone notifications spokes direct apple google forward standby off by default",
+          partOf: settingId("hub-role"),
+        },
+        {
+          id: settingId("hub-offers"),
+          label: "Offers and proposals",
+          scope: "host",
+          keywords:
+            "hub offers proposals offered settings apply dismiss review pending spokes provisioning",
+          partOf: settingId("hub-role"),
+        },
+        {
+          id: settingId("hub-auto-apply"),
+          label: "Apply offers automatically",
+          scope: "host",
+          keywords:
+            "hub auto apply automatically offers proposals apply dismiss switch kind provisioning",
+          partOf: settingId("hub-role"),
         },
       ],
     },
@@ -2709,29 +2699,67 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.usage,
+      ...octantSettingsNavigation.data,
       keywords:
-        "usage operational dashboard provider model host thread type project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
+        "data privacy backup snapshot restore recovery retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external tool call records xcode builds derived data",
       settings: [
         {
-          id: settingId("spend-ceiling-shown"),
-          label: "Show spend ceiling",
+          id: settingId("data-folder"),
+          label: "Data folder",
           scope: "app",
           keywords:
-            "usage spend ceiling limit budget tokens turns money row thread project hide show",
+            "data folder location move another disk external drive ssd storage space where octant keeps data path",
         },
         {
-          id: settingId("usage-limit-resume-by-default"),
-          label: "Resume at reset by default",
+          id: settingId("data-folder-previous"),
+          label: "Previous data folder",
+          scope: "app",
+          keywords: "previous old data folder trash free space after move",
+        },
+        {
+          id: settingId("host-backup"),
+          label: "Backup",
+          scope: "host",
+          keywords: "snapshot backup restore before risky changes",
+        },
+        {
+          id: settingId("host-restore"),
+          label: "Restore",
+          scope: "host",
+          keywords: "restore from backup recovery snapshot replace live data stopped",
+        },
+        {
+          id: settingId("host-export"),
+          label: "Export my data",
+          scope: "host",
+          keywords: "export my data download everything this computer holds readable file privacy",
+        },
+        {
+          id: settingId("thread-retention"),
+          label: "Thread retention",
+          scope: "host",
+          keywords: "thread type retention window purge journal erase delete history",
+        },
+        {
+          id: settingId("todo-list-host"),
+          label: "Keep the to-do list on",
+          scope: "host",
+          keywords: "to-dos list host hub paired computer this computer where",
+        },
+        {
+          id: settingId("tool-call-records"),
+          label: "Keep tool inputs and outputs",
           scope: "host",
           keywords:
-            "usage limit rate limit resume reset default automatic continue quota out of usage",
+            "tool calls records inputs outputs keep store inspect what an agent ran returned chat work purge privacy switch",
         },
         {
-          id: settingId("usage-limit-snooze-by-default"),
-          label: "Snooze until reset by default",
+          id: settingId("xcode-build-data"),
+          label: "Xcode builds",
           scope: "host",
-          keywords: "usage limit rate limit snooze hide reset default quota out of usage",
+          nativeRequired: "diskCleanupAvailable",
+          keywords:
+            "xcode derived data deriveddata build folders cache stale orphaned disk space remove",
         },
       ],
     },

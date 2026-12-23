@@ -67,7 +67,7 @@ Code; moving to a linked Code thread requires explicit approval.
   policy.
 - Optional authenticated remote access (LAN or Tailscale) to a single host with
   device pairing, key rotation, and revocation, administered from Settings →
-  Remote access on the host or the `octant listener` / `octant pair` / `octant auth`
+  Computers & devices on the host or the `octant listener` / `octant pair` / `octant auth`
   commands.
 - Semantic themes, presets, and font controls.
 - Native macOS shell: borderless window, a split-tree workspace with one

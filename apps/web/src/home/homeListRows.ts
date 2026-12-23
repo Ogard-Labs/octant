@@ -69,7 +69,7 @@ export function workingNowListRow(
 ): HomeListRow {
   const since =
     row.startedAt !== undefined
-      ? `Running ${elapsedLabel(row.startedAt, now)}`
+      ? `Working ${elapsedLabel(row.startedAt, now)}`
       : row.activeAt !== undefined
         ? `Active ${compactRelativeTimeLabel(row.activeAt, now)}`
         : "";
@@ -79,7 +79,8 @@ export function workingNowListRow(
     tone: THREAD_STATUS_PRESENTATION.working.tone,
     label: THREAD_STATUS_PRESENTATION.working.label,
     title: row.title,
-    meta: [row.projectName ?? "", row.step ?? "", row.host ?? "", since],
+    project: row.project,
+    meta: [row.project?.name ?? "", row.step ?? "", row.host ?? "", since],
     onOpen,
   };
 }

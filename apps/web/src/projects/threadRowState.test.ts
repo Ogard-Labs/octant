@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  describeProjectRollup,
-  threadRowState,
-  threadRowTime,
-  threadStatusCount,
-} from "./threadRowState";
+import { threadRowState, threadRowTime, threadStatusCount } from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
 const row = { activity: "idle" as const, unread: false, woke: false, now };
@@ -34,7 +29,7 @@ describe("a sidebar row stopped on a usage limit", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
-      text: "Needs you: question",
+      text: "Needs you: input",
       word: "Input",
       tone: "held",
       glyph: "question",
@@ -140,11 +135,11 @@ describe("a sidebar row's accessible name", () => {
 });
 
 describe("a sidebar row whose latest turn failed", () => {
-  it("reads Failed with its mark, and names it Turn failed", () => {
+  it("reads Failed with its mark, and names it the same way", () => {
     const { state, label } = threadRowState({ ...row, failed: true });
     expect(state).toMatchObject({ status: "failed", text: "Failed", word: "Failed" });
     expect(state).toMatchObject({ tone: "negative", glyph: "x-circle" });
-    expect(label).toBe("Turn failed");
+    expect(label).toBe("Failed");
   });
 
   it("reads Working while a later turn runs, and Limited while a limit holds it", () => {
@@ -169,11 +164,5 @@ describe("a count of threads that wait for the person", () => {
     expect(threadStatusCount("attention", 1)).toBe("1 needs you");
     expect(threadStatusCount("attention", 2)).toBe("2 need you");
     expect(threadStatusCount("working", 3)).toBe("3 working");
-    expect(describeProjectRollup("Backlog", { status: "attention", count: 2 })).toBe(
-      "Backlog: Needs you (2 threads)",
-    );
-    expect(describeProjectRollup("Backlog", { status: "working", count: 1 })).toBe(
-      "Backlog: Working",
-    );
   });
 });

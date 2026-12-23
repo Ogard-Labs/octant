@@ -81,13 +81,10 @@ describe("ProjectsDirectory", () => {
     expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
   });
 
-  it("leaves the page through the same Back to workspace control as the other destinations", async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    render(<ProjectsDirectory onBack={onBack} onOpenProject={vi.fn()} projects={[]} />);
+  it("draws no Back, since the rail opens it", () => {
+    render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[]} />);
 
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
-    expect(onBack).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
   });
 });
 
@@ -111,7 +108,7 @@ describe("ProjectsDirectory icons", () => {
     name: "Plain",
   } as unknown as ProjectSummary;
 
-  it("shows a Project's own icon when the host has one and its letter tile when it does not", async () => {
+  it("shows a Project's own icon when the host has one and its letters when it does not", async () => {
     URL.createObjectURL = vi.fn(() => "blob:harbor-icon");
     const fetcher = vi.fn(async (input: URL | RequestInfo) => {
       const hasIcon = String(input).includes(String(withIcon.id));
@@ -134,7 +131,7 @@ describe("ProjectsDirectory icons", () => {
 
     await waitFor(() => expect(container.querySelectorAll("img.project-icon")).toHaveLength(1));
     expect(container.querySelector("img.project-icon")).toHaveAttribute("src", "blob:harbor-icon");
-    expect(container.querySelectorAll(".project-mark--tile")).toHaveLength(1);
+    expect(container.querySelectorAll(".project-mark")).toHaveLength(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

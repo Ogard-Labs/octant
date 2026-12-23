@@ -789,7 +789,7 @@ page they are allowed on, including what the agent reads.
 - Only the person installs an extension (at a local window, since the folder
   picker is native; importing below is open to a paired device), from an unpacked
   extension folder chosen with the native folder picker (a host-issued binding
-  receipt, as for Add folder), or by
+  receipt, as for Add Project), or by
   [importing it from another browser](#importing-from-another-browser) on this
   Mac. There is no web store.
 - The host validates the manifest (Manifest V3, a name, a version), copies the

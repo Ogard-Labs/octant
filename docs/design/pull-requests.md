@@ -478,7 +478,7 @@ hold for every action in it:
     `glab` login names no repository, so a `bitbucket.org` remote is never
     offered a GitLab sign-in. A resolution is remembered for 30 seconds and
     served as last known after that, at most four at once.
-  - **When it is read.** Only Refresh all or a Project refresh reads the
+  - **When it is read.** Only Refresh pull requests or a Project refresh reads the
     list from GitLab. This includes the Pull requests page's first-visit
     refresh ([Boards and integrations](workspace.md#boards-and-integrations)).
     Detail refreshes, actions and the Merge when ready check below make

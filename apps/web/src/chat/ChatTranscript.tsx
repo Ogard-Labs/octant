@@ -2,6 +2,7 @@ import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
 import { SentAttachmentStrip, type SentAttachment } from "../composer/SentAttachmentStrip";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { ResultSourceNotice } from "../transcript/ResultQuoteScope";
@@ -11,7 +12,6 @@ import type {
   ChatAttachment,
   ChatAttachmentId,
   ChatAttempt,
-  ChatAttemptOutcome,
   ChatAttemptAnsweredQuestion,
   ChatContentBody,
   ChatThreadView,
@@ -25,12 +25,13 @@ import type { ProviderUsageLimit } from "@octant/contracts/providers";
 import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import { chatAttemptFailureSentence, turnWorkedFor } from "@octant/domain/turn-outcome-words";
+import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { attemptReplyText, resolvedContent } from "./chatReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
-import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
+import { TurnHeader, TurnLiveLine, turnOutcomeWord, TurnTime } from "../transcript/TurnHeader";
 import {
   TranscriptHandoff,
   handoffEndpointLabel,
@@ -198,18 +199,6 @@ export interface ChatTranscriptCheckpoints {
   readonly onForget: (checkpoint: ThreadCheckpoint) => void;
   readonly onRestore: (checkpoint: ThreadCheckpoint, title: string) => void;
 }
-
-const attemptLabels: Record<ChatAttemptOutcome, string> = {
-  queued: "Queued",
-  streaming: "Streaming",
-  // Keep the runstatus slot filled while paused on approval so the transcript
-  // does not jump when an elapsed indicator would otherwise drop.
-  waiting: "Needs you",
-  interrupted: "Interrupted",
-  failed: "Failed",
-  cancelled: "You stopped this turn",
-  completed: "Completed",
-};
 
 /**
  * The run-state word an attempt stopped on a usage limit wears instead of
@@ -1278,6 +1267,20 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     turnId: String(props.attempt.id),
   });
   const usageLimit = props.attempt.usageLimit;
+  const running = props.attempt.outcome === "queued" || props.attempt.outcome === "streaming";
+  const harnessAsk = useThreadHarnessAsk();
+  const heldOn =
+    props.attempt.pendingQuestion !== undefined
+      ? "user-input"
+      : running && props.tailAttempt
+        ? harnessAsk
+        : undefined;
+  const held =
+    usageLimit !== undefined
+      ? { ...THREAD_STATUS_PRESENTATION.limited, label: usageLimitLabels[usageLimit.kind] }
+      : heldOn === undefined
+        ? undefined
+        : ASK_PRESENTATION[heldOn];
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.
@@ -1323,16 +1326,13 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       )}
       <article
         ref={props.replyRef}
-        aria-label={`Assistant response · ${usageLimit === undefined ? attemptLabels[props.attempt.outcome] : usageLimitLabels[usageLimit.kind]}`}
+        aria-label={`Assistant response · ${held?.label ?? turnOutcomeWord(props.attempt.outcome)}`}
         className="turn-agent"
       >
         <TurnHeader
           at={props.attempt.updatedAt}
           outcome={props.attempt.outcome}
-          {...(props.attempt.pendingQuestion === undefined
-            ? {}
-            : { label: "Waiting for your answer" })}
-          {...(usageLimit === undefined ? {} : { label: usageLimitLabels[usageLimit.kind] })}
+          held={held}
           {...(props.providerGroups === undefined
             ? {}
             : { provider: providerModelLabel(props.providerGroups, props.attempt) })}
@@ -1347,7 +1347,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           {...(props.attempt.stallNotice === undefined
             ? {}
             : { stallNotice: props.attempt.stallNotice })}
-          running={props.attempt.outcome === "queued" || props.attempt.outcome === "streaming"}
+          running={running}
           {...(props.stoppingTurn === undefined ? {} : { stopping: props.stoppingTurn })}
           {...(props.onStopTurn === undefined ? {} : { onStop: props.onStopTurn })}
         />
@@ -1373,7 +1373,8 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           // A turn whose subagents left no tool row still lists them, at its level.
           activity={toolActivity ?? NO_TURN_ACTIVITY}
           {...(workedForInFold && workedFor !== undefined ? { workedFor } : {})}
-          running={props.attempt.outcome === "queued" || props.attempt.outcome === "streaming"}
+          running={running}
+          heldOn={heldOn}
           settled={
             props.attempt.outcome === "completed" ||
             props.attempt.outcome === "failed" ||
@@ -1396,7 +1397,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         {props.attempt.tasks === undefined || props.attempt.tasks.length === 0 ? null : (
           <ThreadTasksPanel
             tasks={{
-              running: props.attempt.outcome === "queued" || props.attempt.outcome === "streaming",
+              running,
               tasks: props.attempt.tasks.map((task) => ({
                 id: task.taskId,
                 state: task.state,
@@ -1471,17 +1472,14 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           >
             Retry{" "}
             {usageLimit === undefined
-              ? attemptLabels[props.attempt.outcome].toLowerCase()
+              ? turnOutcomeWord(props.attempt.outcome).toLowerCase()
               : "limited"}{" "}
             response
           </OctantButton>
         ) : null}
         <TurnLiveLine
           outcome={props.attempt.outcome}
-          {...(props.attempt.pendingQuestion === undefined
-            ? {}
-            : { label: "Waiting for your answer" })}
-          {...(usageLimit === undefined ? {} : { label: usageLimitLabels[usageLimit.kind] })}
+          held={held}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />

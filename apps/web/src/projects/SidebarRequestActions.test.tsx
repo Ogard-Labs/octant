@@ -181,7 +181,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       </ServerCodeProjectsContext.Provider>,
     );
     await rowSays("Wants to set a repository secret");
-    expect(within(row()).getByRole("img", { name: "Needs you: permission" })).toBeVisible();
+    expect(within(row()).getByText("Permission")).toBeVisible();
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row()).toHaveTextContent("This computer");
     expect(answers()).toBeNull();

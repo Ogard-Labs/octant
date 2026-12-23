@@ -4,15 +4,15 @@ import { todoThreadKey, todoThreadStates, todoThreadState } from "./todoThreadMo
 describe("a to-do's thread badge", () => {
   const row = { threadId: "t", title: "Fix it" };
 
-  it("reads Done before anything else, then Running, then Waiting on you", () => {
+  it("reads Done before anything else, then Working, then Needs you", () => {
     expect(
       todoThreadState({ ...row, activity: "working", completedAt: "2026-11-14T10:00:00.000Z" })
         .label,
     ).toBe("Done");
     expect(todoThreadState({ ...row, markedDone: true }).label).toBe("Done");
-    expect(todoThreadState({ ...row, activity: "working" }).label).toBe("Running");
-    expect(todoThreadState({ ...row, activity: "attention" }).label).toBe("Waiting on you");
-    expect(todoThreadState({ ...row, awaitingKind: "approval" }).label).toBe("Waiting on you");
+    expect(todoThreadState({ ...row, activity: "working" }).label).toBe("Working");
+    expect(todoThreadState({ ...row, activity: "attention" }).label).toBe("Needs you");
+    expect(todoThreadState({ ...row, awaitingKind: "approval" }).label).toBe("Needs you");
     expect(todoThreadState(row).label).toBe("Started");
   });
   it("does not show a local thread's state for the same id on another computer", () => {
@@ -43,10 +43,10 @@ describe("a to-do's thread badge", () => {
       "Done",
     );
     expect(states.get(todoThreadKey({ hostId: remote, mode: "code", threadId: "t" }))?.label).toBe(
-      "Running",
+      "Working",
     );
     expect(states.get(todoThreadKey({ hostId: remote, mode: "work", threadId: "t" }))?.label).toBe(
-      "Waiting on you",
+      "Needs you",
     );
     expect(states.get(todoThreadKey({ hostId: remote, mode: "chat", threadId: "t" }))?.label).toBe(
       "Done",

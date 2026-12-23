@@ -3,7 +3,6 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
   CodeBoardCard,
   CodeBoardQuery,
-  CodeBoardStatus,
   CodeBoardView,
   CodeThreadMetadataRecoveryReason,
   CodeUnconfirmedStepOutcome,
@@ -11,9 +10,11 @@ import type {
 } from "@octant/contracts";
 import type { CodeRuntimeWorkId, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
-import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
 import {
-  Check,
+  THREAD_BOARD_GROUP_ORDER,
+  type ThreadBoardGroup,
+} from "@octant/domain/thread-board-policy";
+import {
   SlidersHorizontal,
   GitBranch,
   GitPullRequest,
@@ -31,19 +32,36 @@ import {
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
+import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
+  THREAD_DELIVERY_WORDS,
   groupThreadBoardCards,
-  waitingColumnOldestFirst,
+  needsYouColumnOldestFirst,
+  threadBoardCardGroup,
+  threadBoardGroupLabel,
+  threadBoardGroupNames,
+  threadBoardQueryStatuses,
+  threadBoardReasonBesideGroup,
+  threadBoardStatusReasonLabel,
   type ThreadBoardColumn,
+  type ThreadBoardGrouping,
+  type ThreadBoardProjectRef,
 } from "../threadBoard/threadBoardGrouping";
-import { readThreadBoard, type BoardEntry, type BoardRead } from "../threadBoard/readThreadBoard";
+import {
+  boardListsEntry,
+  readThreadBoard,
+  type BoardEntry,
+  type BoardRead,
+} from "../threadBoard/readThreadBoard";
 import { WorkBoardCardView, type WorkThreadBoardProps } from "../work/WorkThreadBoard";
 import {
+  ALL_BOARD_GROUPS,
   BoardColumnMenu,
   BoardFiltersBar,
   BoardFiltersToggle,
-  BoardRefresh,
+  BoardGroupFilter,
   useBoardFiltersBar,
+  useBoardRefresh,
   cardViewExtras,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
@@ -57,43 +75,32 @@ import {
   defaultBoardStorage,
   firstOrEmpty,
   lastUsefulView,
-  readStoredBoolean,
   readStoredValue,
   type ActiveFilterLabel,
   type BoardStorage,
   type CardFact,
   type ThreadBoardState,
-  writeStoredBoolean,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import {
-  codeBoardStatusLabel,
-  codeBoardStatusReasonLabel,
-  type CodeBoardCoordinators,
-  type CodeBoardGrouping,
-  type CodeBoardProjectRef,
-} from "./codeBoardGrouping";
+import type { CodeBoardCoordinators } from "./codeBoardCoordinators";
 import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { WorkerMark } from "../projects/coordinatorMarks";
+import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
 
 const GROUPING_STORAGE_KEY = "octant.code.board.grouping";
-const SHOW_EMPTY_GROUPS_STORAGE_KEY = "octant.code.board.show-empty-groups";
 const LAYOUT_STORAGE_KEY = "octant.code.board.layout";
 
 type CodeBoardLayout = "board" | "list";
-
-const ALL_STATUSES: readonly CodeBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER;
 
 export interface CodeThreadOpenTarget {
   readonly threadId: CodeThreadId;
@@ -106,12 +113,13 @@ export interface CodeThreadBoardProps {
   /** A second host projection only while its existing threads are enabled. */
   readonly work?: Pick<WorkThreadBoardProps, "loadBoard" | "onOpenThread" | "unreadThreadIds">;
   /** Projects in the user's configured order (for grouping and filters). */
-  readonly projects: readonly CodeBoardProjectRef[];
+  readonly projects: readonly ThreadBoardProjectRef[];
   readonly onStartThread?: (() => void) | undefined;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
+  /** Mark done on a finished card, Code's or Work's; absent where the window cannot send it. */
+  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  readonly onClose?: () => void;
-  readonly initialGrouping?: CodeBoardGrouping;
+  readonly initialGrouping?: ThreadBoardGrouping;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
   /** Client unread overlay; server cards never carry unread. */
@@ -146,7 +154,7 @@ export type UnconfirmedStepResolution =
 
 interface FilterState {
   readonly text: string;
-  readonly statuses: ReadonlySet<CodeBoardStatus>;
+  readonly groups: ReadonlySet<ThreadBoardGroup>;
   readonly projectIds: ReadonlySet<string>;
   readonly followUp: "any" | "only" | "excluded";
   readonly pendingRequest: "any" | "only" | "excluded";
@@ -158,7 +166,7 @@ interface FilterState {
 
 const DEFAULT_FILTERS: FilterState = {
   text: "",
-  statuses: new Set(ALL_STATUSES),
+  groups: ALL_BOARD_GROUPS,
   projectIds: new Set<string>(),
   followUp: "any",
   pendingRequest: "any",
@@ -171,7 +179,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   const listedAt = useContext(ListedThreadActivityContext);
   const storage: BoardStorage | undefined = props.storage ?? defaultBoardStorage();
   const resolveUnconfirmedStep = props.resolveUnconfirmedStep;
-  const [grouping, setGrouping] = useState<CodeBoardGrouping>(
+  const [grouping, setGrouping] = useState<ThreadBoardGrouping>(
     () =>
       props.initialGrouping ??
       readStoredValue(storage, GROUPING_STORAGE_KEY, (value) =>
@@ -206,12 +214,6 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   );
   const [viewOpen, setViewOpen] = useState(false);
   const [allColumns, setAllColumns] = useState(false);
-  // The four status lanes are the workflow, so they all show by default:
-  // a board that hid its empty lanes read as one column of cards. View can
-  // still collapse the empty ones.
-  const [showEmptyGroups, setShowEmptyGroups] = useState(
-    () => readStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY) ?? true,
-  );
   const [layout, setLayout] = useState<CodeBoardLayout>(
     () =>
       readStoredValue(storage, LAYOUT_STORAGE_KEY, (value) =>
@@ -220,6 +222,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   );
   const [board, setBoard] = useState<ThreadBoardState<BoardRead>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const refresh = useBoardRefresh(board, () => setRefreshNonce((nonce) => nonce + 1));
 
   const debouncedText = useDebouncedValue(filters.text, 200);
   const query = useMemo(
@@ -279,7 +282,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     // deliberately excluded: switching grouping is a pure client projection.
   }, [queryKey, refreshNonce]);
 
-  function changeGrouping(next: CodeBoardGrouping) {
+  function changeGrouping(next: ThreadBoardGrouping) {
     setGrouping(next);
     writeStoredValue(storage, GROUPING_STORAGE_KEY, next);
   }
@@ -307,27 +310,28 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     (filter) => filter.kind !== "search",
   ).length;
 
-  // A coordinator has no delivery target and is never Done, so it is
-  // never a card (docs/design/workspace.md#coordinators). The host
-  // leaves it out; an older host may not, so the window does too.
   const visibleCards = (view: BoardRead) =>
     view.cards.filter((entry) => {
       const { card } = entry;
-      if ("binding" in card) return combined;
-      if (coordinatorTitles.has(String(card.threadId))) return false;
-      if (
-        card.coordinatorThreadId !== undefined &&
-        workersOnBoard?.(String(card.projectId)) === false
-      ) {
+      if (!boardListsEntry(entry, { work: combined, coordinators: props.coordinators })) {
         return false;
       }
-      if (filters.pendingRequest === "any") return true;
+      // One status holds several groups, so the host's answer can bring more
+      // than the chips ask for.
+      if (!filters.groups.has(threadBoardCardGroup(entry))) return false;
+      if ("binding" in card || filters.pendingRequest === "any") return true;
       const waiting =
-        pending.forCard(entry) !== undefined ||
-        card.statusReason === "awaiting-input" ||
-        card.statusReason === "decision-pending";
+        pending.forCard(entry) !== undefined || threadBoardCardGroup(entry) === "needs-you";
       return waiting === (filters.pendingRequest === "only");
     });
+  const markDone = (mode: "code" | "work", threadId: string) => {
+    const send = props.onMarkDone;
+    if (send === undefined) return undefined;
+    const read = () => setRefreshNonce((nonce) => nonce + 1);
+    return async () => {
+      if (await send({ mode, threadId }, read)) read();
+    };
+  };
   return (
     <Surface
       ariaLabel="Thread board"
@@ -341,7 +345,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
               <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
             ) : null
           }
-          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+          refresh={refresh}
         />
       }
     >
@@ -406,7 +410,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             </div>
             <div className="code-board__view-row">
               <span className="code-board__view-label">Group by</span>
-              <OctantToggleGroup<CodeBoardGrouping>
+              <OctantToggleGroup<ThreadBoardGrouping>
                 aria-label="Group by"
                 className="code-board__grouping"
                 onValueChange={(value) => {
@@ -419,47 +423,16 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
                 <OctantToggleGroupItem value="project">Project</OctantToggleGroupItem>
               </OctantToggleGroup>
             </div>
-            <label>
-              <OctantCheckbox
-                checked={showEmptyGroups || (canSizeColumns && allColumns)}
-                onChange={(event) => {
-                  setAllColumns(false);
-                  setShowEmptyGroups(event.target.checked);
-                  writeStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY, event.target.checked);
-                }}
-              />
-              <span>Show empty groups</span>
-            </label>
           </OctantPopover>
         </div>
-        <BoardRefresh
-          status={board.status}
-          onRefresh={() => setRefreshNonce((nonce) => nonce + 1)}
-        />
       </div>
 
       <BoardFiltersBar bar={filtersBar}>
-        <fieldset className="code-board__status-filter">
-          <legend>Status</legend>
-          <div className="code-board__status-options">
-            {ALL_STATUSES.map((status) => (
-              <label className="code-board__status-option" key={status}>
-                <OctantCheckbox
-                  checked={filters.statuses.has(status)}
-                  ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
-                  onChange={(event) =>
-                    setFilters((prev) => toggleStatus(prev, status, event.target.checked))
-                  }
-                />
-                <span>
-                  <Check aria-hidden="true" className="code-board__status-check" size={12} />
-                  <span aria-hidden="true" className={`st st-${status}`} />
-                  {codeBoardStatusLabel(status)}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <BoardGroupFilter
+          firstRef={firstStatusRef}
+          groups={filters.groups}
+          onChange={(groups) => setFilters((prev) => ({ ...prev, groups }))}
+        />
 
         <div className="code-board__filter-fields">
           {props.projects.length === 0 ? null : (
@@ -635,7 +608,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             : "Create a thread to see it here.",
         }}
         groupCards={(cards) =>
-          waitingColumnOldestFirst(
+          needsYouColumnOldestFirst(
             groupThreadBoardCards(cards, grouping, { projects: props.projects, listedAt }),
             pending.oldestRequestedAt,
           )
@@ -654,6 +627,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             layout: presentation.layout,
             statusPresentation: presentation.statusPresentation,
             request: pending.forCard(entry),
+            onMarkDone: markDone("binding" in card ? "work" : "code", String(card.threadId)),
           };
           if ("binding" in card) {
             return (
@@ -698,12 +672,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           );
         }}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
-        shownStatuses={filters.statuses}
-        showEmptyGroups={
-          canSizeColumns
-            ? showEmptyGroups || allColumns
-            : !props.isNarrow && layout !== "list" && showEmptyGroups
-        }
+        shownGroups={filters.groups}
       />
     </Surface>
   );
@@ -819,6 +788,8 @@ function CodeBoardCardView(props: {
   readonly unread: boolean;
   /** The question or approval this waiting card can answer in place. */
   readonly request?: BoardCardRequest | undefined;
+  /** Offered while the thread is finished and not marked done. */
+  readonly onMarkDone?: (() => Promise<unknown>) | undefined;
   readonly projectName?: string;
   readonly providerLabel?: string;
   readonly providerKind?: string;
@@ -833,20 +804,18 @@ function CodeBoardCardView(props: {
   // The thread's own last move, as its sidebar row ages it.
   const at = useThreadAgeAt(String(card.threadId), card.lastMeaningfulActivityAt);
   const resolveStep = props.onResolveStep;
-  const statusLabel = codeBoardStatusLabel(card.status);
-  const waitingReason =
-    props.request !== undefined &&
-    card.recovery.kind !== "recovering" &&
-    (card.statusReason === "awaiting-input" || card.statusReason === "decision-pending")
-      ? undefined
-      : waitingReasonText(card);
+  const group = threadBoardCardGroup(card);
+  // The question itself says what the thread waits for.
+  const reason =
+    props.request !== undefined && group === "needs-you" ? undefined : cardReason(card);
+  const onMarkDone = group === "finished" ? props.onMarkDone : undefined;
   const className = props.layout === "list" ? "issuerow" : "board-card";
   const onOpenThread = () => props.onOpen?.({ threadId: card.threadId, projectId: card.projectId });
-  return (
+  const face = (
     <article
       className={className}
       data-follow-up={card.followUp ? "true" : "false"}
-      data-status={card.status}
+      data-group={group}
     >
       {props.layout === "card" ? (
         <ThreadBoardCardEyebrow
@@ -891,7 +860,7 @@ function CodeBoardCardView(props: {
          * already does. The column head's dot is the only decorative dot.
          */}
         <span className={props.statusPresentation === "visible" ? "badge" : "sr-only"}>
-          {statusLabel}
+          {threadBoardGroupLabel(group)}
         </span>
       </span>
       {/* An executing thread says what it is doing under its title, unless it
@@ -908,7 +877,7 @@ function CodeBoardCardView(props: {
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
         {(props.layout === "list"
           ? cardFacts(card, props.projectName, props.providerLabel, at)
-          : cardSummary(card, waitingReason)
+          : cardSummary(card, reason)
         ).map((fact) => (
           <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
             {fact.icon}
@@ -953,11 +922,14 @@ function CodeBoardCardView(props: {
       {props.layout === "card" ? (
         <ThreadBoardCardMeta {...cardMeta(card, props.providerLabel, props.providerKind)} />
       ) : null}
-      {props.layout === "list" && waitingReason !== undefined ? (
-        <span className="board-card-blocked" title={waitingReason}>
-          {waitingReason}
+      {props.layout === "list" && reason !== undefined ? (
+        <span className="board-card-blocked" title={reason}>
+          {reason}
         </span>
       ) : null}
+      {onMarkDone === undefined ? null : (
+        <MarkDoneButton onMarkDone={onMarkDone} title={card.title} />
+      )}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"
@@ -978,20 +950,29 @@ function CodeBoardCardView(props: {
       ) : null}
     </article>
   );
+  return onMarkDone === undefined ? (
+    face
+  ) : (
+    <MarkDoneMenu
+      onMarkDone={onMarkDone}
+      onOpenThread={props.onOpen === undefined ? undefined : onOpenThread}
+    >
+      {face}
+    </MarkDoneMenu>
+  );
 }
 
-function waitingReasonText(card: CodeBoardCard): string | undefined {
-  if (card.status !== "waiting") return undefined;
-  if (card.recovery.kind === "recovering") {
+/**
+ * What this card adds to its lane's name: what it asks, or that it was cut
+ * off or is being recovered. The lane says the rest once in its heading, so a
+ * finished card says nothing here.
+ */
+function cardReason(card: CodeBoardCard): string | undefined {
+  if (card.recovery.kind === "recovering" && card.status === "waiting") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
-  // A finished thread waiting on the person's confirmation says so in the
-  // board's own words, whatever note the host keeps for it.
-  if (card.statusReason === "delivery-waiting") {
-    return codeBoardStatusReasonLabel(card.statusReason);
-  }
-  if (card.blockingReason !== undefined) return card.blockingReason;
-  return codeBoardStatusReasonLabel(card.statusReason);
+  const reason = threadBoardReasonBesideGroup(card.statusReason);
+  return reason === undefined ? undefined : (card.blockingReason ?? reason);
 }
 
 /**
@@ -1001,10 +982,10 @@ function waitingReasonText(card: CodeBoardCard): string | undefined {
  */
 function cardSummary(
   card: CodeBoardCard,
-  waitingReason: string | undefined,
+  reason: string | undefined,
 ): ReadonlyArray<CardFact<ReactNode>> {
   const facts: CardFact<ReactNode>[] = [];
-  if (waitingReason !== undefined) facts.push({ key: "waiting", text: waitingReason });
+  if (reason !== undefined) facts.push({ key: "waiting", text: reason });
   if (card.childAgents.latestSummary !== undefined && !card.executing) {
     facts.push({ key: "activity", text: card.childAgents.latestSummary });
   }
@@ -1065,7 +1046,13 @@ function cardFacts(
   const facts: CardFact<ReactNode>[] = [];
   const hasPullRequestSummaries =
     card.pullRequestSummaries.items.length > 0 || card.pullRequestSummaries.hiddenCount > 0;
-  if (projectName !== undefined) facts.push({ key: "project", text: projectName });
+  if (projectName !== undefined) {
+    facts.push({
+      key: "project",
+      text: projectName,
+      icon: <ProjectMark name={projectName} projectId={String(card.projectId)} />,
+    });
+  }
   facts.push({
     key: "checkout",
     text: checkoutFactText(card.checkoutKind),
@@ -1154,7 +1141,7 @@ function cardFacts(
   }
   facts.push({
     key: "delivery",
-    text: `${deliveryTargetLabel(card.outcomeKind)}, ${DELIVERY_WORDS[card.deliverySatisfaction]}`,
+    text: `${deliveryTargetLabel(card.outcomeKind)}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
   });
   if (card.followUp) {
     facts.push({
@@ -1203,9 +1190,9 @@ function cardDetailRows(
   rows.push({ label: "Model", value: card.modelId });
   rows.push({
     label: "Delivery",
-    value: `${deliveryTargetLabel(card.outcomeKind)} · ${card.deliverySatisfaction}`,
+    value: `${deliveryTargetLabel(card.outcomeKind)}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
   });
-  rows.push({ label: "Reason", value: codeBoardStatusReasonLabel(card.statusReason) });
+  rows.push({ label: "Reason", value: threadBoardStatusReasonLabel(card.statusReason) });
   if (card.worktree.kind === "available" && card.worktree.head.kind === "branch") {
     rows.push({ label: "Branch", value: card.worktree.head.name });
   }
@@ -1248,7 +1235,7 @@ function buildQuery(filters: FilterState): CodeBoardQuery {
   const query: {
     version: 1;
     text?: string;
-    statuses?: CodeBoardStatus[];
+    statuses?: NonNullable<CodeBoardQuery["statuses"]>;
     projectIds?: ProjectId[];
     followUp?: FilterState["followUp"];
     pullRequest?: FilterState["pullRequest"];
@@ -1257,9 +1244,8 @@ function buildQuery(filters: FilterState): CodeBoardQuery {
   } = { version: 1 };
   const text = filters.text.trim();
   if (text !== "") query.text = text;
-  if (filters.statuses.size !== ALL_STATUSES.length) {
-    query.statuses = ALL_STATUSES.filter((status) => filters.statuses.has(status));
-  }
+  const statuses = threadBoardQueryStatuses(filters.groups);
+  if (statuses !== undefined) query.statuses = statuses;
   if (filters.projectIds.size > 0) {
     query.projectIds = [...filters.projectIds] as ProjectId[];
   }
@@ -1272,21 +1258,6 @@ function buildQuery(filters: FilterState): CodeBoardQuery {
   return query as CodeBoardQuery;
 }
 
-function toggleStatus(prev: FilterState, status: CodeBoardStatus, checked: boolean): FilterState {
-  const statuses = new Set(prev.statuses);
-  if (checked) statuses.add(status);
-  else statuses.delete(status);
-  // Never allow an empty status filter: fall back to the all-status default.
-  if (statuses.size === 0) return { ...prev, statuses: new Set(ALL_STATUSES) };
-  return { ...prev, statuses };
-}
-
-function statusSummary(statuses: ReadonlySet<CodeBoardStatus>): string {
-  return ALL_STATUSES.filter((status) => statuses.has(status))
-    .map(codeBoardStatusLabel)
-    .join(", ");
-}
-
 function activeFilterLabels(
   filters: FilterState,
   projectNames: ReadonlyMap<string, string>,
@@ -1295,10 +1266,10 @@ function activeFilterLabels(
   const active: ActiveFilterLabel[] = [];
   const text = filters.text.trim();
   if (text !== "") active.push({ kind: "search", label: `Search: ${text}`, verbatim: true });
-  if (filters.statuses.size !== ALL_STATUSES.length) {
+  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
     active.push({
       kind: "statuses",
-      label: `${filters.statuses.size} ${filters.statuses.size === 1 ? "status" : "statuses"}`,
+      label: `${filters.groups.size} ${filters.groups.size === 1 ? "status" : "statuses"}`,
     });
   }
   for (const projectId of filters.projectIds) {
@@ -1349,8 +1320,8 @@ function activeFilterLabels(
 function activeFilterSummary(filters: FilterState): string {
   const active: string[] = [];
   if (filters.text.trim() !== "") active.push(`search “${filters.text.trim()}”`);
-  if (filters.statuses.size !== ALL_STATUSES.length) {
-    active.push(`status ${statusSummary(filters.statuses)}`);
+  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
+    active.push(`status ${threadBoardGroupNames(filters.groups)}`);
   }
   if (filters.projectIds.size > 0) active.push("a Project");
   if (filters.pullRequest !== "any") active.push(`pull request ${filters.pullRequest}`);
@@ -1360,13 +1331,6 @@ function activeFilterSummary(filters: FilterState): string {
   if (filters.coordinatorThreadId !== "") active.push("one coordinator's workers");
   return active.length === 0 ? "No filters are active." : `Active filters: ${active.join("; ")}.`;
 }
-
-/** Where the thread's delivery stands, in words: Done is the person's to confirm. */
-const DELIVERY_WORDS: Readonly<Record<CodeBoardCard["deliverySatisfaction"], string>> = {
-  pending: "not finished",
-  waiting: "waiting for you to confirm",
-  done: "confirmed",
-};
 
 function deliveryTargetLabel(kind: CodeBoardCard["outcomeKind"]): string {
   switch (kind) {

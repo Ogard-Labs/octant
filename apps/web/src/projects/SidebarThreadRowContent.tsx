@@ -91,7 +91,7 @@ function terminalCountWords(count: number): string {
 }
 
 function subagentCountWords(count: number): string {
-  return `${String(count)} running ${count === 1 ? "agent" : "agents"}`;
+  return `${String(count)} working ${count === 1 ? "agent" : "agents"}`;
 }
 
 /**
@@ -534,10 +534,6 @@ export function SidebarThreadRowContent(props: {
     const { status } = props.state;
     const shortLabel =
       props.layout?.activityFeed && (status === "attention" || status === "unread");
-    // The state names itself ("Finished", not "Done": Done is the Board's
-    // word for a thread the person confirmed, and the same thread sat under
-    // the Board's Waiting).
-    const word = props.state.word;
     const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>
@@ -555,16 +551,8 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {props.state.status === "attention" ? (
-              <span aria-label={props.state.text} role="img">
-                {stateGlyph}
-              </span>
-            ) : (
-              <>
-                {stateGlyph}
-                <span>{word}</span>
-              </>
-            )}
+            {stateGlyph}
+            <span>{props.state.word}</span>
           </span>
           {time === undefined ? null : (
             <>
@@ -600,16 +588,8 @@ export function SidebarThreadRowContent(props: {
         data-tone={props.state.tone}
         title={props.state.text}
       >
-        {props.state.status === "attention" ? (
-          <span aria-label={props.state.text} role="img">
-            {stateGlyph}
-          </span>
-        ) : (
-          <>
-            {stateGlyph}
-            {props.state.word}
-          </>
-        )}
+        {stateGlyph}
+        {props.state.word}
       </span>
     );
 

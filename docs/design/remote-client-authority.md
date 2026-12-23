@@ -177,7 +177,7 @@
     limits and Agents settings; growing an MCP grant; its own Project
     terminal, ended on revoke or a quiet minute; a Private page; agent
     grants; a coordinator's proposed worker; Canvas HTML import; Settings ›
-    Permissions › Your servers, worktree and Xcode cleanup, leftover servers,
+    Computers & devices › Your servers, worktree and Xcode cleanup, leftover servers,
     desktop spend cap, recipe machines, disposable desktop previews, routine
     notifications; Canvas controls (Allow network, answers,
     boards, comments, design systems, refresh, actions, share, export, public
@@ -259,7 +259,7 @@
     give them no read fields (maintainer decision, 2026-12-13).
   - **A device's access level.** The person picks one of three levels when
     approving a pairing (at a window or from a Full device) and can change it
-    later in Settings › Remote access › Paired devices: **Full** (the default),
+    later in Settings › Computers & devices › Paired devices: **Full** (the default),
     **Approve and steer**, or **Read only**. The level reuses the remote action
     catalogue rather than adding a permission system of its own: Approve and
     steer is the catalogue a hub-introduced device is held to, without the
@@ -465,8 +465,8 @@
     new device's request. Ship (`/api/ship/*`) stays deferred and local-window
     only for now. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
-    browser offers these where its shell has a control: the thread mode
-    picker, Default modes (including "Ask again" for retained Project image and
+    browser offers these where its shell has a control: the thread access
+    picker, Default access (including "Ask again" for retained Project image and
     video generation choices, and Chat mode generation choices when retained),
     starting a Work or Code thread, tool prompts, Project memory confirmation
     cards, one-use credential cards and saved-command run approvals, a
@@ -580,13 +580,13 @@
   2026-11-14); loopback adds nothing to the grant.
   It never answers approvals or adds Projects, its threads are journaled as its
   own and marked as outside content, and revoking the grant ends its sessions.
-  Settings › Remote access › Agent access administers grants from a local
+  Settings › Computers & devices › Agent access administers grants from a local
   window or a paired device (not built yet: today a paired device may list
   them and revoke one through `/api/agent-grants`, never make or widen one)
   ([Agent access from other machines](agent-access.md)). The listener, pairing tickets, pairing
   decisions, and device inventory are administered by a local window over the
   host's loopback administration channel (the desktop bridge secret plus a
-  registered window capability, which both Settings → Remote access and the
+  registered window capability, which both Settings → Computers & devices and the
   `octant listener` / `octant pair` / `octant auth` commands use). Pairing
   tickets, pairing decisions, and the device inventory are also administered
   by a device the host's own person paired, over its own session under
@@ -676,7 +676,7 @@
     client still holds its key.
   - **How long a pairing lasts.** A paired device's registration has one
     deadline: its pairing time plus the length the person chose under
-    Settings › Remote access, Keep devices paired for: 7 days, 30 days (the
+    Settings › Computers & devices, Keep devices paired for: 7 days, 30 days (the
     default, the deadline every registration recorded before the setting
     existed), 90 days, 1 year, or Never expires (maintainer decision,
     2026-11-13). Using a device does not move the deadline. Sign-in (the
@@ -859,7 +859,7 @@
   - **Which apps pin.** The desktop app and the phone app pair with another
     computer from its app pairing code and pin it (below). The phone app's
     web build has no native module that can check a pin, so it refuses a
-    code before sending anything. Settings → Remote access starts the
+    code before sending anything. Settings → Computers & devices starts the
     listener form on **Certificate: Made by Octant**, which sends no
     PEMs, and offers **My own certificate** for pasting a certificate and
     key. Moving a listener that serves a pasted certificate starts on **My
@@ -870,8 +870,7 @@
     before any Octant page loads and cannot check a certificate the host made
     itself, so Settings offers no browser pairing link for a self-made
     listener and says why; a browser pairs only with a pasted certificate.
-  - **Pairing code.** For a self-made listener that is up, Settings → Remote
-    access and `octant pair` offer an app pairing code instead:
+  - **Pairing code.** For a self-made listener that is up, Settings → Computers & devices and `octant pair` offer an app pairing code instead:
     `octant-pair-1.` followed by the unpadded base64url of the JSON object
     `{"origin","ticketId","ticketProof","pin"}`, in that key order with no
     whitespace, holding the listener's origin, a pairing ticket's id and
@@ -1215,7 +1214,7 @@
       and `/api/browser/remote-control/stream`. The opening window pulls one
       bounded chunk at a time. Main checks the pairing before and after each read
       and cancels on viewer cancellation, window reload or destruction, a changed
-      pin or 30 seconds without progress. Settings → Remote access lists
+      pin or 30 seconds without progress. Settings → Computers & devices lists
       paired computers with a Forget action and says which are not connected in
       this window (a pin with no record here, as the earlier version left, which
       must be forgotten and paired again).

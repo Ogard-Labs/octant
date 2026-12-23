@@ -75,7 +75,7 @@ export interface NativeHarnessTurnObserverOptions {
   readonly serverContext?: (projectId: string | undefined, threadId?: string) => string | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
-  /** The terminal shell Settings › Code names, which a Windows host's bash tool runs. */
+  /** The terminal shell Settings › Editor & terminal names, which a Windows host's bash tool runs. */
   readonly windowsShell?: () => WindowsTerminalShell | undefined;
 }
 

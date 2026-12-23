@@ -91,7 +91,7 @@ it("only follows a selected worker while visible, shows inert text and clears it
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.getByText(/Pair directly with Studio/)).toBeInTheDocument();
   expect(screen.getByText(/Recent messages only/)).toBeInTheDocument();
-  expect(screen.getByText(/Waiting for you/)).toBeInTheDocument();
+  expect(screen.getByText(/Needs you/)).toBeInTheDocument();
   expect(screen.getByText(/Prompt ·/)).toBeInTheDocument();
   const log = screen.getByRole("log");
   Object.defineProperties(log, {

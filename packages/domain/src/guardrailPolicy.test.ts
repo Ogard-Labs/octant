@@ -50,7 +50,7 @@ describe("guardrail levels", () => {
       "full-access",
     );
     expect(workProjectNewThreadAccess({}, "auto")).toBe("auto");
-    // Settings › Chat & Work never saved: new Work threads start at Ask first.
+    // Settings › Threads never saved: new Work threads start at Ask first.
     expect(workProjectNewThreadAccess({}, undefined)).toBe("ask-first");
   });
 

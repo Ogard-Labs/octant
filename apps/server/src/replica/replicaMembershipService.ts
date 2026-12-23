@@ -144,7 +144,7 @@ export interface ReplicaMembershipPorts {
    */
   readonly restoreStopped?: () => boolean;
   /**
-   * Turns Settings › Sync's switch off once this computer left its replica.
+   * Turns Settings › Computers & devices › Sync's switch off once this computer left its replica.
    * It rejects when the switch did not change, so the step is tried again.
    */
   readonly syncOff: () => Promise<void>;

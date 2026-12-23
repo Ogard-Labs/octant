@@ -564,12 +564,12 @@ describe("the public-block visual language", () => {
       "height: var(--oct-pane-header-h);",
     );
     expect(dock).not.toContain("dock-env-strip");
-    // A page has no header in that row: its own header stands a gap under it,
-    // over the page's scroller, so rows are cut where the header ends. A
+    // A page's header stands in that row, at its height, over the page's
+    // scroller, so rows are cut where the header ends. A
     // Project's page is in a pane under that pane's header, as a thread is,
     // so it scrolls under the row and needs no cut of its own.
     expect(shell).toMatch(
-      /\.shell-frame \.primary-workspace-layer \{ --oct-surface-head-pad: calc\(var\(--oct-pane-header-h\) \+ var\(--oct-space-4\)\); \}/,
+      /\.shell-frame \.primary-workspace-layer \{ --oct-surface-head-pad: 0px; --oct-surface-header-h: var\(--oct-pane-header-h\); \}/,
     );
     expect(shell).not.toContain("clip-path: inset(var(--oct-pane-header-h)");
     expect(

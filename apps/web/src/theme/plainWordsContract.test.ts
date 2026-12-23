@@ -143,7 +143,10 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   // Background processes / live tasks inside a thread and internal background jobs.
   { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
   { where: /^(code\/codeSessionClient|work\/workSessionClient)\.ts:/, text: /\blive tasks\b/i },
-  { where: /^shell\/SettingsView\.tsx:/, text: /Background work is something like a dev server/ },
+  {
+    where: /^settings\/StalledTurnSettings\.tsx:/,
+    text: /Background work is something like a dev server/,
+  },
   { where: /^settings\/AutomaticModelSettings\.tsx:/, text: /background tasks/ },
   // Remote provider cloud jobs (explicitly separate from the local Code thread).
   {
@@ -259,7 +262,13 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
         /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(RunningServicesCard\.tsx|runningServices\.ts|board\/reading\.ts|board\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
       text: /\bservers?\b/i,
     },
-    { where: /^shell\/SettingsView\.tsx:/, text: /\bdev server\b/i },
+    { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },
+    // The person's registered servers, listed beside their computers and devices.
+    { where: /^host\/ComputersSettings\.tsx:/, text: /\bservers?\b/i },
+    {
+      where: /^shell\/SettingsView\.tsx:/,
+      text: /^Your computers, phones and servers, and how they reach this computer\.$/,
+    },
     { where: /^settings\/NightlyOctantImportRow\.tsx:/, text: /\bdevelopment server\b/i },
     // MCP, tool, and OAuth authorization servers.
     { where: /^extensions\//, text: /\bservers?\b/i },

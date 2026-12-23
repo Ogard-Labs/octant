@@ -53,6 +53,7 @@ describe("Recent work on Home", () => {
       projectId: "project-2",
       title: "Build",
       status: "ready",
+      statusReason: "idle-unmet-delivery",
       executing: false,
       lastMeaningfulActivityAt: new Date(NOW - 2 * 60_000).toISOString(),
       changedFiles: { kind: "unavailable" },
@@ -124,7 +125,7 @@ describe("Working now on Home", () => {
     );
 
     const row = await screen.findByRole("button", { name: /Task 1/ });
-    expect(row).toHaveTextContent("Command: bun run test · Running 7m");
+    expect(row).toHaveTextContent("Command: bun run test · Working 7m");
     expect(row).not.toHaveTextContent("Active");
   });
 
@@ -212,7 +213,7 @@ describe("Working now on Home", () => {
     renderWidget("working-now", "wide", working({ agentRunClient: reader, threads: [thread(1)] }));
 
     const row = await screen.findByRole("button", { name: /Resting thread/ });
-    expect(row).toHaveTextContent("reviewer: Review the diff · Running 12m");
+    expect(row).toHaveTextContent("reviewer: Review the diff · Working 12m");
     expect(reader.center).toHaveBeenCalledWith({ status: "active", mode: "all", limit: 50 });
   });
 
@@ -405,9 +406,8 @@ describe("Pinned threads on Home", () => {
     expect(within(tile).getByText("Docs · 8m")).toBeVisible();
     expect(within(tile).getByText("Docs · release/1.2 · 2m")).toBeVisible();
     expect(within(tile).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
-    // The same glyph and tone the sidebar row gives the state, under a name
-    // said in full, since the row shows no word of its own.
-    const asks = within(tile).getByRole("img", { name: "Waiting for approval" });
+    // The glyph, tone and word the sidebar row gives the state.
+    const asks = within(tile).getByRole("img", { name: "Permission" });
     expect(asks).toBeVisible();
     expect(asks).toHaveAttribute("data-tone", "held");
     expect(asks).toHaveAttribute("data-glyph", "shield");
@@ -437,6 +437,7 @@ describe("Pinned threads on Home", () => {
       projectId: "proj-1",
       title: "Keep the list position",
       status: "waiting",
+      statusReason: "awaiting-input",
       executing: false,
       lastMeaningfulActivityAt: new Date(NOW - 10 * 60_000).toISOString(),
       changedFiles: { kind: "unavailable" },
@@ -469,7 +470,7 @@ describe("Pinned threads on Home", () => {
     renderWidget("pinned-threads", "small", sources);
     const tile = await findWidget("Pinned threads");
 
-    expect(within(tile).getByText("Waiting")).toBeVisible();
+    expect(within(tile).getByText("Needs you")).toBeVisible();
     // The age is the thread's own last change, as the sidebar reads it, and
     // stands apart so the chip beside it cuts the branch before the age.
     const meta = tile.querySelector(".home-tile__row-meta");
@@ -489,6 +490,7 @@ describe("Pinned threads on Home", () => {
       projectId: "proj-1",
       title: "Keep the list position",
       status: "waiting",
+      statusReason: "awaiting-input",
       executing: false,
       lastMeaningfulActivityAt: new Date(NOW - 20_000).toISOString(),
       changedFiles: { kind: "unavailable" },
@@ -607,8 +609,8 @@ describe("Pinned threads on Home", () => {
       return slot;
     };
     expect(within(row("Thread finished")).getByText("Finished")).toBeVisible();
-    expect(within(row("Thread finished")).queryByText("Waiting")).toBeNull();
-    expect(within(row("Thread asks")).getByText("Waiting")).toBeVisible();
+    expect(within(row("Thread finished")).queryByText("Needs you")).toBeNull();
+    expect(within(row("Thread asks")).getByText("Needs you")).toBeVisible();
   });
 
   it("keeps its fixed box and says so when no threads are pinned", async () => {

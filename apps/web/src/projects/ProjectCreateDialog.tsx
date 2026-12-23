@@ -29,7 +29,7 @@ const GitHubRepositoryOnboardingFlow = lazy(() =>
 );
 
 /**
- * What the Create Project dialog needs to offer a GitHub repository as the
+ * What the Add Project dialog needs to offer a GitHub repository as the
  * Project's source. The parent-folder chooser is deliberately absent: the
  * dialog itself owns the native picker or host folder browser it already
  * uses for the Folder tab, so a clone destination is requested through the
@@ -134,7 +134,7 @@ function ProjectNameField(props: {
   );
 }
 
-/** Why Create Project waits, said once at the footer's leading edge. */
+/** Why Add Project waits, said once at the footer's leading edge. */
 function createHeldReason(name: string, folderChosen: boolean): string | undefined {
   if (!folderChosen) {
     // A name that is too long says so under its field.
@@ -205,13 +205,13 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     <OctantDialog
       className="project-dialog"
       initialFocus={nameInputRef}
-      label="Create Project"
+      label="Add Project"
       labelledBy="create-project-title"
       onClose={requestClose}
       open
       popupId="create-project-dialog"
     >
-      <OctantDialogHeader title="Create Project" titleId="create-project-title" />
+      <OctantDialogHeader title="Add Project" titleId="create-project-title" />
       <p>A place for chats and what they remember. It cannot open files or run commands.</p>
       <form noValidate onSubmit={submit}>
         <ProjectNameField autoFocus inputRef={nameInputRef} name={name} onChange={setName} />
@@ -229,7 +229,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
             disabled={submitting || chatHeld !== undefined}
             type="submit"
           >
-            Create Project
+            Add Project
           </OctantButton>
         </OctantDialogFooter>
       </form>
@@ -472,7 +472,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   }
 
   // A second way in, at the end of the Folder label's line: in the answers'
-  // row it took the leading edge, where the footer says why Create Project
+  // row it took the leading edge, where the footer says why Add Project
   // waits.
   const addSeveral =
     addCodeFolders === undefined ? null : (
@@ -543,17 +543,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             disabled={submitting || choosing || createHeld !== undefined}
             type="submit"
           >
-            Create Project
+            Add Project
           </OctantButton>
         </OctantDialogFooter>
       </form>
     ) : (
       <>
-        <p>
-          {mode === "code"
-            ? "One folder for this Code Project. Octant records it."
-            : "One folder for this Project. Octant records it."}
-        </p>
+        <p>Agents in this Project read and change files in this folder.</p>
         <div className="project-dialog__actions project-dialog__actions--leading">
           <OctantButton
             className="project-dialog__folder oct-field rounded-lg"
@@ -588,17 +584,17 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         <OctantDialog
           className="project-dialog"
           initialFocus={nameInputRef}
-          label="Create Project"
+          label="Add Project"
           labelledBy="create-project-title"
           onClose={requestClose}
           open
           popupId="create-project-dialog"
         >
-          <OctantDialogHeader title="Create Project" titleId="create-project-title" />
+          <OctantDialogHeader title="Add Project" titleId="create-project-title" />
           <p>
             {mode === "code"
-              ? "One folder for this Code Project. Set up Git here so Code threads can start now."
-              : "One folder for this Project. Octant records it."}
+              ? "Agents in this Project read and change files in this folder. Set up Git here so Code threads can start now."
+              : "Agents in this Project read and change files in this folder."}
           </p>
           {folderBody}
           <p aria-live="polite" className="project-dialog__status">
@@ -623,13 +619,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     return (
       <OctantDialog
         className="project-dialog"
-        label="Create Project"
+        label="Add Project"
         labelledBy="create-project-title"
         onClose={props.onClose}
         open
         popupId="create-project-dialog"
       >
-        <OctantDialogHeader title="Create Project" titleId="create-project-title" />
+        <OctantDialogHeader title="Add Project" titleId="create-project-title" />
         <OctantAlert tone="warning">
           You cannot pick a folder here. The signed-in web app needs this computer's folder browser;
           Electron needs the native picker bridge.
@@ -646,7 +642,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const dialogTitle =
     source === "github" && props.initialGithubMode === "bulk"
       ? "Clone repositories"
-      : "Create Project";
+      : "Add Project";
 
   return (
     <>

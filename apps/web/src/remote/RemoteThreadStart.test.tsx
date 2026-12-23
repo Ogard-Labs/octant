@@ -450,7 +450,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "New Project from a folder on this computer" }),
+      await screen.findByRole("button", { name: "Add Project from a folder on this computer" }),
     );
     await user.click(await screen.findByRole("button", { name: "Select" }));
 

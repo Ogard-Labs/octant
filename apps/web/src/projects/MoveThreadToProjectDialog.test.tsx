@@ -48,7 +48,7 @@ function open(overrides: Partial<Parameters<typeof MoveThreadToProjectDialog>[0]
 }
 
 describe("move dialog Project icons", () => {
-  it("draws a Project's own icon in its row and the folder glyph for one without", async () => {
+  it("draws a Project's own icon in its row and the Project's letters for one without", async () => {
     const { source } = iconSourceFor(["p-other"]);
     const onMove = vi.fn(async () => ({ status: "ok" }) as const);
     const { container } = render(
@@ -70,13 +70,13 @@ describe("move dialog Project icons", () => {
       screen.getByRole("radio", { name: /Taxes/ }).querySelector("img.project-icon"),
     ).not.toBeNull();
     expect(
-      screen.getByRole("radio", { name: /All docs/ }).querySelector("svg.octant-icon-folder"),
-    ).not.toBeNull();
+      screen.getByRole("radio", { name: /All docs/ }).querySelector(".project-mark"),
+    ).toHaveTextContent("AD");
   });
 });
 
 describe("moving a Work or Code thread to another Project", () => {
-  it("offers Create Project when no other Project of the thread's kind exists", async () => {
+  it("offers Add Project when no other Project of the thread's kind exists", async () => {
     const onCreateProject = vi.fn();
     open({
       currentProjectId: "p-code",
@@ -84,7 +84,7 @@ describe("moving a Work or Code thread to another Project", () => {
       onCreateProject,
     });
     expect(screen.getByText(/There is no other Code Project/)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Project" }));
     expect(onCreateProject).toHaveBeenCalledOnce();
   });
 

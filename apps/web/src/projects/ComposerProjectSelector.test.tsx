@@ -59,7 +59,7 @@ describe("ComposerProjectSelector", () => {
   it("shows Code's refused default folder with its whole reason, dimmed, and refuses the start", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const reason = "A Git repository is required. Change this in Settings › Threads & files.";
+    const reason = "A Git repository is required. Change this in Settings › Threads.";
     render(
       <ComposerProjectSelector
         entries={[
@@ -101,7 +101,7 @@ describe("ComposerProjectSelector", () => {
     expect(screen.getByText("No Projects yet")).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Search Projects" })).toBeNull();
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "New Project from folder…",
+      "Add Project from folder…",
     ]);
   });
 
@@ -153,7 +153,7 @@ describe("ComposerProjectSelector", () => {
     expect(row).toHaveAttribute("aria-selected", "true");
     expect(row.querySelector(".octant-popover-option__check")).not.toBeNull();
     expect(row.className).not.toMatch(/selected/);
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toHaveAttribute(
       "aria-selected",
       "false",
     );
@@ -336,7 +336,7 @@ describe("ComposerProjectSelector", () => {
     await user.type(search, "missing");
 
     expect(screen.queryByRole("option", { name: /^Project 1/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
     // Nothing offers a thread with no Project: the list can only ever name one
     // or create one.
     expect(screen.queryByRole("option", { name: /No folder/ })).not.toBeInTheDocument();
@@ -441,14 +441,14 @@ describe("ComposerProjectSelector", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
-    await user.click(screen.getByRole("option", { name: "New Project from GitHub repository…" }));
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
+    await user.click(screen.getByRole("option", { name: "Add Project from GitHub repository…" }));
 
     expect(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 })).toBeVisible();
     expect(screen.queryByRole("listbox", { name: "Project options" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to Projects" }));
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
   });
 
   it("keeps GitHub out of the menu when the host has no GitHub clients", async () => {
@@ -458,7 +458,7 @@ describe("ComposerProjectSelector", () => {
     );
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
     expect(
-      screen.queryByRole("option", { name: "New Project from GitHub repository…" }),
+      screen.queryByRole("option", { name: "Add Project from GitHub repository…" }),
     ).not.toBeInTheDocument();
   });
 

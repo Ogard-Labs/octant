@@ -11,6 +11,7 @@ export interface ImageLibraryViewProps {
   readonly client: ImageGenerationClient;
   readonly profiles: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenSettings?: () => void;
+  /** Back to Artifacts, which opened the page. */
   readonly onClose?: () => void;
 }
 
@@ -44,6 +45,7 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                 ),
               })}
           title="Image generator"
+          backLabel="Back to Artifacts"
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
@@ -73,7 +75,7 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
             // Settings page only where there is no button.
             detail={
               props.onOpenSettings === undefined
-                ? "Add an image model in Settings › Voice & images to make images from a prompt."
+                ? "Add an image model in Settings › Voice, images & video to make images from a prompt."
                 : "Add an image model to make images from a prompt."
             }
             icon={<Images size={20} />}

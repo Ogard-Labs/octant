@@ -45,12 +45,7 @@ function WorkflowQuestionInboxScene() {
   return (
     <WorkflowRunsContext.Provider value={ACCESS}>
       <div className="visual-check__pane">
-        <InboxView
-          attentionItems={[]}
-          decisions={INBOX_SOURCE}
-          onClose={noop}
-          onOpenThread={noop}
-        />
+        <InboxView attentionItems={[]} decisions={INBOX_SOURCE} onOpenThread={noop} />
       </div>
     </WorkflowRunsContext.Provider>
   );

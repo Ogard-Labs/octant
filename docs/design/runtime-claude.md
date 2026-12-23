@@ -1111,7 +1111,7 @@ provider hears the answer; a change the host cannot make leaves the request
 pending. The turn that asked then ends, and the next one launches at the
 new level, unless it entered Plan in place, as below. Entering Plan records the level the thread left as its
 `planReturnAccess` (Full access is recorded as Ask first), whether the
-agent asked or the person chose Plan from the mode picker, and an approved
+agent asked or the person chose Plan from the Access menu, and an approved
 plan returns the thread there, never to Full access.
 
 **Changing the level inside the running turn** (maintainer decision,

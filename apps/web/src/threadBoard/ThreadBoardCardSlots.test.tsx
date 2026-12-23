@@ -1,3 +1,4 @@
+import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadBoardBody } from "./ThreadBoardView";
@@ -10,7 +11,7 @@ interface Column {
   readonly key: string;
   readonly label: string;
   readonly kind: "status";
-  readonly status: string;
+  readonly group: ThreadBoardGroup;
   readonly cards: ReadonlyArray<Card>;
 }
 
@@ -32,14 +33,14 @@ function Board(props: { readonly cards: ReadonlyArray<Card> }) {
         cardsOf={(view) => view}
         copy={{ eyebrow: "Board", emptyDetail: "", emptyFilteredTitle: "", emptyTitle: "Empty" }}
         groupCards={(all) => [
-          { key: "waiting", label: "Waiting", kind: "status", status: "waiting", cards: all },
+          { key: "waiting", label: "Waiting", kind: "status", group: "waiting", cards: all },
         ]}
         grouping="status"
         isNarrow={false}
         layout="columns"
         onClearFilters={() => {}}
+        shownGroups={new Set<ThreadBoardGroup>(["waiting"])}
         renderCard={(card) => <button type="button">{card.threadId}</button>}
-        showEmptyGroups={false}
       />
     </div>
   );

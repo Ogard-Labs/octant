@@ -193,8 +193,8 @@ function linkDetail(link: PendingComputerLinkRequest): string {
   const next =
     link.joined.length === 0
       ? link.memberName
-        ? "Review and save this computer’s link in Settings › Remote access on the requesting computer."
-        : "In Settings › Remote access, pair the computer and review its link. Then confirm which computer you linked."
+        ? "Review and save this computer’s link in Settings › Computers & devices on the requesting computer."
+        : "In Settings › Computers & devices, pair the computer and review its link. Then confirm which computer you linked."
       : "Say which computer you linked.";
   return `${next}${where}${level}`;
 }

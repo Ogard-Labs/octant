@@ -1,6 +1,7 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
-import { act, render, screen, within } from "@testing-library/react";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
@@ -94,20 +95,77 @@ describe("the active-work overview", () => {
         }),
       ]),
     );
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const needsYou = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(
-      within(waiting).getByText(threadBoardStatusReasonLabel("decision-pending")),
+      within(needsYou).getByText(threadBoardStatusReasonLabel("decision-pending")),
     ).toBeVisible();
     expect(
-      within(waiting).getByText(
+      within(needsYou).getByTitle(
         "studio · Parser · acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
       ),
     ).toBeVisible();
-    const running = screen.getByRole("region", { name: "In progress (2)" });
+    const running = screen.getByRole("region", { name: "Working (2)" });
     expect(within(running).getByText("Agent · For Draft the notes · mini")).toBeVisible();
     expect(within(running).getByText("Automation run · mini")).toBeVisible();
-    const ready = screen.getByRole("region", { name: "Ready (1)" });
-    expect(within(ready).getByText("Coordinator · studio")).toBeVisible();
+    const paused = screen.getByRole("region", { name: "Paused (1)" });
+    expect(within(paused).getByText("Coordinator · studio")).toBeVisible();
+  });
+
+  it("parts finished threads from asks in the Board's order, and marks one of this computer's done", async () => {
+    const studio = client(
+      answered([
+        row({ title: "Draft notes" }),
+        row({
+          threadId: id("31"),
+          title: "Came to an end",
+          board: { status: "waiting", reason: "delivery-waiting" },
+        }),
+        row({
+          threadId: id("32"),
+          title: "Asks a question",
+          board: { status: "waiting", reason: "awaiting-input" },
+        }),
+      ]),
+    );
+    const mini = client(
+      answered([
+        row({
+          threadId: id("33"),
+          title: "Ended elsewhere",
+          board: { status: "waiting", reason: "delivery-waiting" },
+        }),
+      ]),
+    );
+    const onMarkDone = vi.fn(async () => true);
+    render(
+      view(
+        [
+          host({ hostId: String(LOCAL_HOST_ID), name: "studio", client: studio }),
+          host({ hostId: "mini", client: mini }),
+        ],
+        { onMarkDone },
+      ),
+    );
+
+    const finished = await screen.findByRole("region", { name: "Finished (2)" });
+    expect(
+      screen
+        .getAllByRole("region", { name: /\(\d+\)$/ })
+        .map((region) => region.getAttribute("aria-label")),
+    ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
+    // Another computer's thread is marked done there.
+    expect(
+      within(finished).queryByRole("button", { name: "Mark done: Ended elsewhere" }),
+    ).toBeNull();
+    await userEvent.click(
+      within(finished).getByRole("button", { name: "Mark done: Came to an end" }),
+    );
+    expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
+      { mode: "code", threadId: id("31") },
+      expect.any(Function),
+    );
+    // Its computer is asked again, so the row leaves with the host's own answer.
+    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2));
   });
 
   it("names a computer that is not connected with when it last was, and shows none of its rows", async () => {

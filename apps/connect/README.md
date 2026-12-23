@@ -37,7 +37,7 @@ docker compose -f apps/connect/compose.yaml up -d --build
 curl --fail https://octant.example.com/healthz
 ```
 
-Then enter `octant.example.com` under **Settings › Octant Connect** in Octant,
+Then enter `octant.example.com` under **Settings › Computers & devices** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
 window. Do it on a computer first: that one accepts the others, each with one
 click when it shows the same six digits. Git and Docker builds both ignore the `.env` file.

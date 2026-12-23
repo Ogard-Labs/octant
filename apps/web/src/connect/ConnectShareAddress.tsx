@@ -69,7 +69,7 @@ export function ConnectShareAddress(props: {
         }
         focused={props.focused}
         label="Public links"
-        more="Links already published stay where they are. Turn public links on or off in Settings › Permissions."
+        more="Links already published stay where they are. Turn public links on or off under Public links."
         scope="host"
         settingId="connect-share"
       >

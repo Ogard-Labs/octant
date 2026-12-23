@@ -56,17 +56,17 @@ function hostSaying(strict: boolean, strictSource: "thread" | "project" | "setti
   return { client: {} as ContextClient, sandboxRestrictionsClient, subject };
 }
 
-describe("the mode menu", () => {
+describe("the Access menu", () => {
   it("lists each mode as a two-line choice card with a leading icon and marks the chosen mode", async () => {
     const user = userEvent.setup();
     render(<PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />);
-    const trigger = screen.getByRole("button", { name: "Mode: Ask first" });
+    const trigger = screen.getByRole("button", { name: "Access: Ask first" });
     trigger.focus();
     await user.keyboard("{Enter}");
     // The caption names the modes without being one of the menu's items, so
     // a menu opened from the keyboard still starts on the chosen mode.
-    const modes = await screen.findByRole("group", { name: "Approvals" });
-    expect(screen.queryByRole("menuitem", { name: "Approvals" })).toBeNull();
+    const modes = await screen.findByRole("group", { name: "Access" });
+    expect(screen.queryByRole("menuitem", { name: "Access" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("menuitemradio", { name: "Ask first" })).toHaveFocus(),
     );
@@ -111,7 +111,7 @@ describe("the mode menu", () => {
       />
     );
     const { rerender } = render(picker(false));
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const strict = await screen.findByRole("menuitemcheckbox", { name: "Strict" });
     const track = strict.querySelector('[data-slot="switch"]');
     expect(strict).toHaveAttribute("aria-checked", "false");
@@ -148,11 +148,11 @@ describe("the mode menu", () => {
       </TaskAccessContext>,
     );
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-        "Mode: Ask first · Strict",
+      expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+        "Access: Ask first · Strict",
       ),
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("From this Project");
@@ -171,7 +171,7 @@ describe("the mode menu", () => {
       </TaskAccessContext>
     );
     const { unmount } = render(picker("project"));
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("From this Project");
@@ -179,7 +179,7 @@ describe("the mode menu", () => {
     unmount();
 
     render(picker("thread"));
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("Set for this thread");
@@ -194,10 +194,10 @@ describe("the approval control", () => {
     render(
       <PermissionModePicker autoSupported={false} onChange={() => undefined} value="ask-first" />,
     );
-    const trigger = screen.getByRole("button", { name: "Mode: Ask first" });
+    const trigger = screen.getByRole("button", { name: "Access: Ask first" });
     expect(trigger).toHaveTextContent("Ask first");
     expect(trigger.querySelectorAll("svg")).toHaveLength(2);
-    expect(trigger.getAttribute("title")).toMatch(/^Mode: Ask first\./);
+    expect(trigger.getAttribute("title")).toMatch(/^Access: Ask first\./);
     expect(trigger).toHaveAccessibleDescription("Asks before commands and edits");
     await userEvent.click(trigger);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
@@ -211,7 +211,7 @@ describe("the approval control", () => {
     });
     try {
       render(<PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />);
-      await userEvent.click(screen.getByRole("button", { name: "Mode: Ask first" }));
+      await userEvent.click(screen.getByRole("button", { name: "Access: Ask first" }));
       expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
       expect(screen.getByRole("menuitemradio", { name: "Plan" })).toHaveAccessibleDescription(
         "Read-only: no commands or edits",
@@ -222,13 +222,13 @@ describe("the approval control", () => {
     }
   });
 
-  it("opens the mode menu when triggered from a Plan-mode pane without switching mode automatically", async () => {
+  it("opens the Access menu when triggered from a Plan-mode pane without switching mode automatically", async () => {
     const onChange = vi.fn();
     let openMenu: (() => void) | undefined;
     render(
       <div>
         <button onClick={() => openMenu?.()} type="button">
-          Change mode
+          Change access
         </button>
         <PermissionModePicker
           autoSupported
@@ -242,7 +242,7 @@ describe("the approval control", () => {
     );
 
     expect(screen.queryByRole("menuitemradio", { name: "Ask first" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Change mode" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change access" }));
     expect(await screen.findByRole("menuitemradio", { name: "Ask first" })).toBeVisible();
     expect(onChange).not.toHaveBeenCalled();
 
@@ -265,13 +265,13 @@ describe("the mode control's state at a glance", () => {
     } as const;
     for (const mode of ["ask-first", "accept-edits", "plan", "auto"] as const) {
       rerender(<PermissionModePicker autoSupported onChange={() => undefined} value={mode} />);
-      const trigger = screen.getByRole("button", { name: /^Mode:/ });
+      const trigger = screen.getByRole("button", { name: /^Access:/ });
       expect(trigger).toHaveTextContent(expectedLabels[mode]);
       icons.add(trigger.querySelector("svg")?.getAttribute("class") ?? "");
     }
     expect(icons.size).toBe(4);
     rerender(<PermissionModePicker autoSupported onChange={() => undefined} value="full-access" />);
-    const full = screen.getByRole("button", { name: "Mode: Full access" });
+    const full = screen.getByRole("button", { name: "Access: Full access" });
     expect(full).toHaveTextContent("Full access");
     expect(full).toBeVisible();
     rerender(
@@ -283,11 +283,11 @@ describe("the mode control's state at a glance", () => {
         value="full-access"
       />,
     );
-    expect(screen.getByRole("button", { name: "Mode: Full access · Strict" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: "Access: Full access · Strict" })).toHaveTextContent(
       "Full access · Strict",
     );
     rerender(<PermissionModePicker autoSupported onChange={() => undefined} value="plan" />);
-    expect(screen.getByRole("button", { name: "Mode: Plan" })).toHaveTextContent("Plan");
+    expect(screen.getByRole("button", { name: "Access: Plan" })).toHaveTextContent("Plan");
   });
 });
 
@@ -304,7 +304,7 @@ describe("the sandbox at Full access in the mode picker", () => {
         value="full-access"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: /Strict/ }));
     expect(onStrictChange).toHaveBeenCalledWith(true);
   });
@@ -319,8 +319,8 @@ describe("the sandbox at Full access in the mode picker", () => {
         value="full-access"
       />,
     );
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-      "Mode: Full access · Strict",
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Full access · Strict",
     );
   });
 
@@ -334,7 +334,7 @@ describe("the sandbox at Full access in the mode picker", () => {
         value="full-access"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const item = await screen.findByRole("menuitemcheckbox", { name: /Strict/ });
     expect(item).toHaveAttribute("aria-disabled", "true");
     expect(item).toHaveTextContent("can't run under Strict at Full access");
@@ -352,7 +352,7 @@ describe("the sandbox at Full access in the mode picker", () => {
         value="full-access"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const item = await screen.findByRole("menuitemcheckbox", { name: /Strict/ });
     expect(item).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.click(item);
@@ -372,7 +372,7 @@ describe("the sandbox at Full access in the mode picker", () => {
       />,
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Mode: Full access · Legacy sandbox" }),
+      screen.getByRole("button", { name: "Access: Full access · Legacy sandbox" }),
     );
     await userEvent.click(
       await screen.findByRole("menuitem", {
@@ -393,7 +393,7 @@ describe("the sandbox at Full access in the mode picker", () => {
         value="ask-first"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     await screen.findByRole("menuitemradio", { name: /Full access/ });
     await userEvent.click(screen.getByRole("menuitemcheckbox", { name: /Strict/ }));
     expect(onStrictChange).toHaveBeenCalledWith(true);
@@ -436,7 +436,7 @@ describe("a wider mode picked while a turn runs", () => {
         value="full-access"
       />,
     );
-    const trigger = screen.getByRole("button", { name: "Mode: Full access" });
+    const trigger = screen.getByRole("button", { name: "Access: Full access" });
     expect(trigger.getAttribute("title")).toMatch(/Full access applies from your next message\.$/);
     expect(trigger).toHaveAccessibleDescription(/Full access applies from your next message\.$/);
   });
@@ -456,7 +456,7 @@ describe("the mode picker on a Windows host", () => {
         />
       </HostPlatformContext.Provider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     for (const name of [/^Auto/, /^Ask first/, /^Accept edits/, /^Plan/]) {
       const item = await screen.findByRole("menuitemradio", { name });
       expect(item).not.toHaveAttribute("aria-disabled", "true");
@@ -488,7 +488,7 @@ describe("the mode picker on a Windows host", () => {
         />
       </HostPlatformContext.Provider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const strictCheckbox = await screen.findByRole("menuitemcheckbox", { name: /^Strict/ });
     expect(strictCheckbox).not.toHaveAttribute("aria-disabled", "true");
     expect(strictCheckbox).toHaveTextContent("Codex's own Windows sandbox");
@@ -542,7 +542,7 @@ describe("the mode picker on a Windows host", () => {
         <PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />
       </HostPlatformContext.Provider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(await screen.findByRole("menuitemradio", { name: /^Plan/ })).not.toHaveAttribute(
       "aria-disabled",
       "true",
@@ -562,7 +562,7 @@ describe("Strict in the mode picker", () => {
         value="ask-first"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const strict = await screen.findByRole("menuitemcheckbox", { name: /^Strict/ });
     expect(strict).toHaveAccessibleDescription("Octant's own limits on top of the provider's.");
     await userEvent.click(strict);
@@ -579,7 +579,7 @@ describe("Strict in the mode picker", () => {
         value="ask-first"
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const strict = await screen.findByRole("menuitemcheckbox", { name: /^Strict/ });
     const menu = screen.getByRole("menu");
     const separator = menu.querySelector('[role="separator"]');

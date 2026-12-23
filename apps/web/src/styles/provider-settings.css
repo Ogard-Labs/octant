@@ -1610,7 +1610,7 @@
   }
 }
 
-/* Voice & images' Connect form: every field is a Settings row, its label at
+/* The Connect form on Voice, images & video: every field is a Settings row, its label at
    the start in the row label's face and its control on the content edge,
    rows parted by the hairline. Labels over fields in two columns read as a
    form of its own among the page's label and control rows. A select keeps
@@ -1672,7 +1672,7 @@
   justify-self: end;
 }
 
-/* Voice & images: Add image provider and Add video provider end on the
+/* Voice, images & video: Add image provider and Add video provider end on the
    group's control edge, where Add… and every row's action sit; at the start
    they were the page's one add action on the other side. */
 .settings-view

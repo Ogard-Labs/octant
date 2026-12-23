@@ -514,7 +514,7 @@ describe("CodePullRequestPane", () => {
     expect(screen.queryByRole("button", { name: /create pull request/i })).not.toBeInTheDocument();
   });
 
-  it("offers Change mode beside the Plan-mode notice and opens the mode menu without switching mode", () => {
+  it("offers Change access beside the Plan-mode notice and opens the Access menu without switching mode", () => {
     const client = codeClient();
     const onOpenModeMenu = vi.fn();
     render(
@@ -530,7 +530,7 @@ describe("CodePullRequestPane", () => {
     expect(
       screen.getByText("Plan mode is read-only. Pull request creation is unavailable."),
     ).toBeVisible();
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();

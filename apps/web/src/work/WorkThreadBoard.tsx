@@ -3,15 +3,18 @@ import type {
   WorkBoardCard,
   WorkBoardQuery,
   WorkBoardRecoveryReason,
-  WorkBoardStatus,
   WorkBoardView,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
+import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
 import type { WorkThreadId } from "@octant/contracts/work-threads";
-import { THREAD_BOARD_STATUS_COLUMN_ORDER } from "@octant/domain/thread-board-policy";
-import { Check, Folder, Search, SlidersHorizontal } from "../ui/icons";
+import {
+  THREAD_BOARD_GROUP_ORDER,
+  type ThreadBoardGroup,
+} from "@octant/domain/thread-board-policy";
+import { Folder, Search, SlidersHorizontal } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
@@ -20,13 +23,25 @@ import {
   ThreadBoardCardMeta,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
-import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
+import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
+  THREAD_DELIVERY_WORDS,
+  needsYouColumnOldestFirst,
+  threadBoardCardGroup,
+  threadBoardGroupLabel,
+  threadBoardGroupNames,
+  threadBoardQueryStatuses,
+  threadBoardReasonBesideGroup,
+  threadBoardStatusReasonLabel,
+} from "../threadBoard/threadBoardGrouping";
+import {
+  ALL_BOARD_GROUPS,
   BoardColumnMenu,
   BoardFiltersBar,
   BoardFiltersToggle,
-  BoardRefresh,
+  BoardGroupFilter,
   useBoardFiltersBar,
+  useBoardRefresh,
   cardViewExtras,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
@@ -40,18 +55,15 @@ import {
   defaultBoardStorage,
   firstOrEmpty,
   lastUsefulView,
-  readStoredBoolean,
   readStoredValue,
   type BoardStorage,
   type CardFact,
   type ThreadBoardState,
   type ActiveFilterLabel,
-  writeStoredBoolean,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -59,8 +71,6 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   groupWorkBoardCards,
-  workBoardStatusLabel,
-  workBoardStatusReasonLabel,
   type WorkBoardColumn,
   type WorkBoardGrouping,
   type WorkBoardProjectRef,
@@ -68,8 +78,6 @@ import {
 import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullRequestSummaries";
 
 const GROUPING_STORAGE_KEY = "octant.work.board.grouping";
-const SHOW_EMPTY_GROUPS_STORAGE_KEY = "octant.work.board.show-empty-groups";
-const ALL_STATUSES: readonly WorkBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER;
 
 export interface WorkThreadOpenTarget {
   readonly threadId: WorkThreadId;
@@ -80,8 +88,9 @@ export interface WorkThreadBoardProps {
   readonly loadBoard: (query: WorkBoardQuery) => Promise<WorkBoardView>;
   readonly projects: readonly WorkBoardProjectRef[];
   readonly onOpenThread?: (target: WorkThreadOpenTarget) => void;
+  /** Mark done on a finished card; absent where the window cannot send it. */
+  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  readonly onClose?: () => void;
   readonly initialGrouping?: WorkBoardGrouping;
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
   readonly unreadThreadIds?: ReadonlySet<string>;
@@ -95,7 +104,7 @@ export interface WorkThreadBoardProps {
 
 interface FilterState {
   readonly text: string;
-  readonly statuses: ReadonlySet<WorkBoardStatus>;
+  readonly groups: ReadonlySet<ThreadBoardGroup>;
   readonly projectIds: ReadonlySet<string>;
   readonly followUp: "any" | "only" | "excluded";
   readonly pendingRequest: "any" | "only" | "excluded";
@@ -103,7 +112,7 @@ interface FilterState {
 
 const DEFAULT_FILTERS: FilterState = {
   text: "",
-  statuses: new Set(ALL_STATUSES),
+  groups: ALL_BOARD_GROUPS,
   projectIds: new Set<string>(),
   followUp: "any",
   pendingRequest: "any",
@@ -123,11 +132,9 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [viewOpen, setViewOpen] = useState(false);
   const [allColumns, setAllColumns] = useState(false);
-  const [showEmptyGroups, setShowEmptyGroups] = useState(
-    () => readStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY) ?? true,
-  );
   const [board, setBoard] = useState<ThreadBoardState<WorkBoardView>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const refresh = useBoardRefresh(board, () => setRefreshNonce((nonce) => nonce + 1));
 
   const query = useMemo(() => buildQuery(filters), [filters]);
   const queryKey = JSON.stringify(query);
@@ -169,6 +176,15 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
     };
   }, [queryKey, refreshNonce]);
 
+  const markDone = (threadId: string) => {
+    const send = props.onMarkDone;
+    if (send === undefined) return undefined;
+    const read = () => setRefreshNonce((nonce) => nonce + 1);
+    return async () => {
+      if (await send({ mode: "work", threadId }, read)) read();
+    };
+  };
+
   function changeGrouping(next: WorkBoardGrouping) {
     setGrouping(next);
     writeStoredValue(storage, GROUPING_STORAGE_KEY, next);
@@ -199,7 +215,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
               <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
             ) : null
           }
-          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+          refresh={refresh}
         />
       }
     >
@@ -247,47 +263,16 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
                 <OctantToggleGroupItem value="project">Project</OctantToggleGroupItem>
               </OctantToggleGroup>
             </div>
-            <label>
-              <OctantCheckbox
-                checked={showEmptyGroups || (canSizeColumns && allColumns)}
-                onChange={(event) => {
-                  setAllColumns(false);
-                  setShowEmptyGroups(event.target.checked);
-                  writeStoredBoolean(storage, SHOW_EMPTY_GROUPS_STORAGE_KEY, event.target.checked);
-                }}
-              />
-              <span>Show empty groups</span>
-            </label>
           </OctantPopover>
         </div>
-        <BoardRefresh
-          status={board.status}
-          onRefresh={() => setRefreshNonce((nonce) => nonce + 1)}
-        />
       </div>
 
       <BoardFiltersBar bar={filtersBar}>
-        <fieldset className="code-board__status-filter">
-          <legend>Status</legend>
-          <div className="code-board__status-options">
-            {ALL_STATUSES.map((status) => (
-              <label className="code-board__status-option" key={status}>
-                <OctantCheckbox
-                  checked={filters.statuses.has(status)}
-                  ref={status === ALL_STATUSES[0] ? firstStatusRef : undefined}
-                  onChange={(event) =>
-                    setFilters((prev) => toggleStatus(prev, status, event.target.checked))
-                  }
-                />
-                <span>
-                  <Check aria-hidden="true" className="code-board__status-check" size={12} />
-                  <span aria-hidden="true" className={`st st-${status}`} />
-                  {workBoardStatusLabel(status)}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <BoardGroupFilter
+          firstRef={firstStatusRef}
+          groups={filters.groups}
+          onChange={(groups) => setFilters((prev) => ({ ...prev, groups }))}
+        />
 
         <div className="code-board__filter-fields">
           {props.projects.length === 0 ? null : (
@@ -385,7 +370,11 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             : activeFilterSummary(filters)
         }
         board={board}
-        cardsOf={(view) => view.cards}
+        // One status holds several groups, so the host's answer can bring more
+        // than the chips ask for.
+        cardsOf={(view) =>
+          view.cards.filter((card) => filters.groups.has(threadBoardCardGroup(card)))
+        }
         copy={{
           eyebrow: "Threads",
           emptyTitle: "No threads yet",
@@ -393,7 +382,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           emptyDetail: "Create a thread to see it here.",
         }}
         groupCards={(cards) =>
-          waitingColumnOldestFirst(
+          needsYouColumnOldestFirst(
             groupWorkBoardCards(cards, grouping, { projects: props.projects, listedAt }),
             pending.oldestRequestedAt,
           )
@@ -412,6 +401,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             statusPresentation={presentation.statusPresentation}
             unread={props.unreadThreadIds?.has(String(card.threadId)) === true}
             request={pending.forCard(card)}
+            onMarkDone={markDone(String(card.threadId))}
             {...cardViewExtras(card, {
               projectNames,
               ...(props.providerLabels === undefined
@@ -426,8 +416,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           />
         )}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
-        shownStatuses={filters.statuses}
-        showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
+        shownGroups={filters.groups}
       />
     </Surface>
   );
@@ -440,6 +429,8 @@ export function WorkBoardCardView(props: {
   readonly unread: boolean;
   /** The question or approval this waiting card can answer in place. */
   readonly request?: BoardCardRequest | undefined;
+  /** Offered while the thread is finished and not marked done. */
+  readonly onMarkDone?: (() => Promise<unknown>) | undefined;
   readonly projectName?: string;
   readonly providerLabel?: string;
   readonly providerKind?: string;
@@ -449,20 +440,18 @@ export function WorkBoardCardView(props: {
   const { card } = props;
   // The thread's own last move, as its sidebar row ages it.
   const at = useThreadAgeAt(String(card.threadId), card.lastMeaningfulActivityAt);
-  const statusLabel = workBoardStatusLabel(card.status);
-  const waitingReason =
-    props.request !== undefined &&
-    card.recovery.kind !== "recovering" &&
-    (card.statusReason === "awaiting-input" || card.statusReason === "decision-pending")
-      ? undefined
-      : waitingReasonText(card);
+  const group = threadBoardCardGroup(card);
+  // The question itself says what the thread waits for.
+  const reason =
+    props.request !== undefined && group === "needs-you" ? undefined : cardReason(card);
+  const onMarkDone = group === "finished" ? props.onMarkDone : undefined;
   const className = props.layout === "list" ? "issuerow" : "board-card";
   const onOpenThread = () => props.onOpen?.({ threadId: card.threadId, projectId: card.projectId });
-  return (
+  const face = (
     <article
       className={className}
       data-follow-up={card.followUp ? "true" : "false"}
-      data-status={card.status}
+      data-group={group}
     >
       {props.layout === "card" ? (
         <ThreadBoardCardEyebrow
@@ -492,7 +481,7 @@ export function WorkBoardCardView(props: {
           </span>
         </OctantButton>
         <span className={props.statusPresentation === "visible" ? "badge" : "sr-only"}>
-          {statusLabel}
+          {threadBoardGroupLabel(group)}
         </span>
       </span>
       {/* A thread parked on a question shows the question, not a turning
@@ -509,7 +498,7 @@ export function WorkBoardCardView(props: {
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
         {(props.layout === "list"
           ? cardFacts(card, props.projectName, props.providerLabel, props.request !== undefined, at)
-          : cardSummary(card, waitingReason, props.request !== undefined)
+          : cardSummary(card, reason, props.request !== undefined)
         ).map((fact) => (
           <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
             {fact.icon}
@@ -538,11 +527,14 @@ export function WorkBoardCardView(props: {
           }}
         />
       ) : null}
-      {props.layout === "list" && waitingReason !== undefined ? (
-        <span className="board-card-blocked" title={waitingReason}>
-          {waitingReason}
+      {props.layout === "list" && reason !== undefined ? (
+        <span className="board-card-blocked" title={reason}>
+          {reason}
         </span>
       ) : null}
+      {onMarkDone === undefined ? null : (
+        <MarkDoneButton onMarkDone={onMarkDone} title={card.title} />
+      )}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"
@@ -563,19 +555,25 @@ export function WorkBoardCardView(props: {
       ) : null}
     </article>
   );
+  return onMarkDone === undefined ? (
+    face
+  ) : (
+    <MarkDoneMenu
+      onMarkDone={onMarkDone}
+      onOpenThread={props.onOpen === undefined ? undefined : onOpenThread}
+    >
+      {face}
+    </MarkDoneMenu>
+  );
 }
 
-function waitingReasonText(card: WorkBoardCard): string | undefined {
-  if (card.status !== "waiting") return undefined;
-  if (card.recovery.kind === "recovering") {
+/** As on Code's cards: only what the lane's name leaves unsaid. */
+function cardReason(card: WorkBoardCard): string | undefined {
+  if (card.recovery.kind === "recovering" && card.status === "waiting") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
-  // As on Code's board: a finished thread awaiting confirmation says so in the board's words.
-  if (card.statusReason === "delivery-waiting") {
-    return workBoardStatusReasonLabel(card.statusReason);
-  }
-  if (card.blockingReason !== undefined) return card.blockingReason;
-  return workBoardStatusReasonLabel(card.statusReason);
+  const reason = threadBoardReasonBesideGroup(card.statusReason);
+  return reason === undefined ? undefined : (card.blockingReason ?? reason);
 }
 
 function cardFacts(
@@ -586,7 +584,13 @@ function cardFacts(
   at: string | undefined,
 ): ReadonlyArray<CardFact<ReactNode>> {
   const facts: CardFact<ReactNode>[] = [];
-  if (projectName !== undefined) facts.push({ key: "project", text: projectName });
+  if (projectName !== undefined) {
+    facts.push({
+      key: "project",
+      text: projectName,
+      icon: <ProjectMark name={projectName} projectId={String(card.projectId)} />,
+    });
+  }
   if (card.binding.kind === "bound") {
     facts.push({
       key: "binding",
@@ -624,7 +628,7 @@ function cardFacts(
   }
   facts.push({
     key: "delivery",
-    text: `${card.deliveryTarget} · ${card.deliverySatisfaction}`,
+    text: `${card.deliveryTarget}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
   });
   if (card.childRuns.active > 0 || card.childRuns.unacknowledgedResults > 0) {
     const parts: string[] = [];
@@ -672,11 +676,11 @@ function requestFact(
  */
 function cardSummary(
   card: WorkBoardCard,
-  waitingReason: string | undefined,
+  reason: string | undefined,
   requestShown: boolean,
 ): ReadonlyArray<CardFact<ReactNode>> {
   const facts: CardFact<ReactNode>[] = [];
-  if (waitingReason !== undefined) facts.push({ key: "waiting", text: waitingReason });
+  if (reason !== undefined) facts.push({ key: "waiting", text: reason });
   if (card.activeRequest.kind === "pending" && !requestShown) {
     facts.push(requestFact(card.activeRequest));
   }
@@ -707,9 +711,9 @@ function cardDetailRows(
   rows.push({ label: "Model", value: card.modelId });
   rows.push({
     label: "Delivery",
-    value: `${card.deliveryTarget} · ${card.deliverySatisfaction}`,
+    value: `${card.deliveryTarget}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
   });
-  rows.push({ label: "Reason", value: workBoardStatusReasonLabel(card.statusReason) });
+  rows.push({ label: "Reason", value: threadBoardStatusReasonLabel(card.statusReason) });
   if (card.activeRequest.kind === "pending") {
     rows.push({ label: "Active request", value: card.activeRequest.summary });
   }
@@ -729,30 +733,21 @@ function buildQuery(filters: FilterState): WorkBoardQuery {
   const query: {
     version: 1;
     text?: string;
-    statuses?: WorkBoardStatus[];
+    statuses?: NonNullable<WorkBoardQuery["statuses"]>;
     projectIds?: ProjectId[];
     followUp?: FilterState["followUp"];
     pendingRequest?: FilterState["pendingRequest"];
   } = { version: 1 };
   const text = filters.text.trim();
   if (text !== "") query.text = text;
-  if (filters.statuses.size !== ALL_STATUSES.length) {
-    query.statuses = ALL_STATUSES.filter((status) => filters.statuses.has(status));
-  }
+  const statuses = threadBoardQueryStatuses(filters.groups);
+  if (statuses !== undefined) query.statuses = statuses;
   if (filters.projectIds.size > 0) {
     query.projectIds = [...filters.projectIds] as ProjectId[];
   }
   if (filters.followUp !== "any") query.followUp = filters.followUp;
   if (filters.pendingRequest !== "any") query.pendingRequest = filters.pendingRequest;
   return query as WorkBoardQuery;
-}
-
-function toggleStatus(prev: FilterState, status: WorkBoardStatus, checked: boolean): FilterState {
-  const statuses = new Set(prev.statuses);
-  if (checked) statuses.add(status);
-  else statuses.delete(status);
-  if (statuses.size === 0) return { ...prev, statuses: new Set(ALL_STATUSES) };
-  return { ...prev, statuses };
 }
 
 function activeFilterLabels(
@@ -762,10 +757,10 @@ function activeFilterLabels(
   const active: ActiveFilterLabel[] = [];
   const text = filters.text.trim();
   if (text !== "") active.push({ kind: "search", label: `Search: ${text}`, verbatim: true });
-  if (filters.statuses.size !== ALL_STATUSES.length) {
+  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
     active.push({
       kind: "statuses",
-      label: `${filters.statuses.size} ${filters.statuses.size === 1 ? "status" : "statuses"}`,
+      label: `${filters.groups.size} ${filters.groups.size === 1 ? "status" : "statuses"}`,
     });
   }
   for (const projectId of filters.projectIds) {
@@ -793,12 +788,8 @@ function activeFilterLabels(
 function activeFilterSummary(filters: FilterState): string {
   const active: string[] = [];
   if (filters.text.trim() !== "") active.push(`search “${filters.text.trim()}”`);
-  if (filters.statuses.size !== ALL_STATUSES.length) {
-    active.push(
-      `status ${ALL_STATUSES.filter((status) => filters.statuses.has(status))
-        .map(workBoardStatusLabel)
-        .join(", ")}`,
-    );
+  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
+    active.push(`status ${threadBoardGroupNames(filters.groups)}`);
   }
   if (filters.projectIds.size > 0) active.push("a Project");
   if (filters.pendingRequest !== "any") active.push(`pending request ${filters.pendingRequest}`);

@@ -2,22 +2,9 @@
    what Linear has and Issues does not lives here: four filters and a search
    that clears. */
 
-/* The freshness line takes the row's free room, as on Issues; where the
-   narrow header hides it, Refresh takes it instead. */
-.linear-issue-browser .linear-issue-browser__refresh {
-  margin-inline-start: 0;
-}
-
-@container pr-page (max-width: max(520px, 37rem)) {
-  .linear-issue-browser .linear-issue-browser__refresh {
-    margin-inline-start: auto;
-  }
-}
-
 .linear-issue-browser .linear-issue-browser__workspace {
-  flex: 0 1 auto;
   min-width: 0;
-  max-width: 48%;
+  max-width: 100%;
   font-size: var(--oct-text-detail);
 }
 

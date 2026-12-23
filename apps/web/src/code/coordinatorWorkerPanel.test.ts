@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   coordinatorWorkerRows,
-  coordinatorWorkerSections,
   coordinatorWorkerState,
   type CoordinatorWorkerSource,
 } from "./coordinatorWorkerPanel";
@@ -33,6 +32,7 @@ describe("the Workers panel's rows", () => {
     );
     expect(coordinatorWorkerState(worker({ id: "b", executing: true }))).toBe("working");
     expect(coordinatorWorkerState(worker({ id: "c" }))).toBe("idle");
+    expect(coordinatorWorkerState(worker({ id: "h", unread: true }))).toBe("finished");
     expect(
       coordinatorWorkerState(worker({ id: "d", pullRequestSummaries: pullRequest("open") })),
     ).toBe("in-review");
@@ -45,12 +45,9 @@ describe("the Workers panel's rows", () => {
   it("files a worker the person put away without delivering it as Settled, never Done", () => {
     const putAway = worker({ id: "g", completedAt: "2026-11-15T12:00:00.000Z" as never });
     expect(coordinatorWorkerState(putAway)).toBe("put-away");
-    const sections = coordinatorWorkerSections(coordinatorWorkerRows([putAway], "c", () => "m"));
-    expect(sections.done).toHaveLength(0);
-    expect(sections.putAway.map((row) => row.threadId)).toEqual(["g"]);
   });
 
-  it("lists only this coordinator's workers, newest change first, and files them in the four sections", () => {
+  it("lists only this coordinator's workers, newest change first, each with where it stands", () => {
     const rows = coordinatorWorkerRows(
       [
         worker({
@@ -68,11 +65,7 @@ describe("the Workers panel's rows", () => {
     );
     expect(rows.map((row) => row.threadId)).toEqual(["pr", "run", "ask", "old"]);
     expect(rows[0]?.modelLabel).toBe("Sonnet 5.5");
-    const sections = coordinatorWorkerSections(rows);
-    expect(sections.needsYou.map((row) => row.threadId)).toEqual(["ask"]);
-    expect(sections.working.map((row) => row.threadId)).toEqual(["run"]);
-    expect(sections.inReview.map((row) => row.threadId)).toEqual(["pr"]);
-    expect(sections.done.map((row) => row.threadId)).toEqual(["old"]);
+    expect(rows.map((row) => row.state)).toEqual(["in-review", "working", "needs-you", "done"]);
   });
 
   it("says why beside the model when a worker did not start on its role's main model", () => {

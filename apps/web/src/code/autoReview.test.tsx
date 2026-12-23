@@ -85,9 +85,12 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
         value="auto"
       />,
     );
-    const trigger = screen.getByRole("button", { name: /^Mode:/ });
-    expect(trigger).toHaveAccessibleName("Mode: Auto");
-    expect(trigger).toHaveAttribute("title", "Mode: Auto. Octant Shield approves, asks if unsure");
+    const trigger = screen.getByRole("button", { name: /^Access:/ });
+    expect(trigger).toHaveAccessibleName("Access: Auto");
+    expect(trigger).toHaveAttribute(
+      "title",
+      "Access: Auto. Octant Shield approves, asks if unsure",
+    );
     await user.click(trigger);
     expect(
       await screen.findByRole("menuitemradio", { name: /Auto Recommended/ }),
@@ -107,8 +110,8 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
         value="auto"
       />,
     );
-    const trigger = screen.getByRole("button", { name: /^Mode:/ });
-    expect(trigger).toHaveAccessibleName("Mode: Ask first");
+    const trigger = screen.getByRole("button", { name: /^Access:/ });
+    expect(trigger).toHaveAccessibleName("Access: Ask first");
     await user.click(trigger);
     expect(
       await screen.findByText("No Octant Shield model can run for this thread, so it asks first."),
@@ -116,7 +119,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
   });
 });
 
-describe("Settings › Code › Access reviewer", () => {
+describe("Settings › Threads › Access reviewer", () => {
   const settings = {
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -126,7 +129,7 @@ describe("Settings › Code › Access reviewer", () => {
 
   it("saves the Auto reviewer the moment it is chosen", async () => {
     const update = vi.fn(async () => true);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />);
     const field = screen.getByRole("combobox", { name: "Auto reviewer" });
     expect(field).toHaveTextContent("Provider's own");
     await chooseSelectFieldOption(userEvent.setup(), field, "Octant Shield");
@@ -135,7 +138,7 @@ describe("Settings › Code › Access reviewer", () => {
 
   it("shows the stored reviewer again when saving it fails, so a retry is possible", async () => {
     const update = vi.fn(async () => false);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
     const reviewer = screen.getByRole("combobox", { name: "Auto reviewer" });
     await chooseSelectFieldOption(user, reviewer, "Octant Shield");
@@ -145,7 +148,13 @@ describe("Settings › Code › Access reviewer", () => {
   });
 
   it("no longer holds a model choice of its own, which lives under Automatic model calls", () => {
-    render(<CodeSettingsView onUpdate={vi.fn(async () => true)} settings={settings as never} />);
+    render(
+      <CodeSettingsView
+        part="threads"
+        onUpdate={vi.fn(async () => true)}
+        settings={settings as never}
+      />,
+    );
     expect(screen.queryByRole("combobox", { name: "Shield model" })).toBeNull();
   });
 });

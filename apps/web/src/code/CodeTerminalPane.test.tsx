@@ -12,7 +12,7 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
 import { useRunningPrograms } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
-import { TerminalTextSettings } from "./TerminalTextSettings";
+import { TerminalSettings } from "./TerminalSettings";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { TerminalEditorContext } from "./terminalEditor";
@@ -415,7 +415,7 @@ describe("CodeTerminalPane", () => {
     expect(client.executeOperation).not.toHaveBeenCalled();
   });
 
-  it("offers Change mode beside the Plan-mode notice and opens the mode menu without changing mode", async () => {
+  it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", async () => {
     const client = codeClient({ evidence: "older output" });
     const runtime = xtermRuntime();
     const onOpenModeMenu = vi.fn();
@@ -432,7 +432,7 @@ describe("CodeTerminalPane", () => {
     );
 
     expect(await screen.findByText("Plan mode keeps terminal replay read-only.")).toBeVisible();
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();
@@ -1803,7 +1803,7 @@ describe("CodeTerminalPane running program", () => {
   });
 
   it("with the question turned off, stopping a busy terminal does not ask", async () => {
-    const settings = render(<TerminalTextSettings focusedSetting={undefined} />);
+    const settings = render(<TerminalSettings focusedSetting={undefined} />);
     const question = screen.getByRole("switch", { name: "Ask before stopping a busy terminal" });
     expect(question).toBeChecked();
     fireEvent.click(question);
@@ -1821,7 +1821,7 @@ describe("CodeTerminalPane running program", () => {
       unmount();
     } finally {
       // The setting is this client's own; put it back for the tests after.
-      const restore = render(<TerminalTextSettings focusedSetting={undefined} />);
+      const restore = render(<TerminalSettings focusedSetting={undefined} />);
       fireEvent.click(screen.getByRole("switch", { name: "Ask before stopping a busy terminal" }));
       restore.unmount();
     }

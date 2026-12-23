@@ -1,15 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { decodeHostId } from "@octant/contracts/host";
+import { decodeUserProfile } from "@octant/contracts/user-profile";
 import { readPairingCode } from "@octant/domain";
 import { generate } from "lean-qr";
 import type {
+  PairedComputersBridge,
   PrivateListenerPublicStatus,
   RemoteAccessAdministrationBridge,
   RemoteDeviceInventoryEntry,
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
-import { RemoteAccessSettingsSection } from "./RemoteAccessSettingsSection";
+import {
+  THIS_ENTRY,
+  connectHub,
+  connectStack,
+  connectStatus,
+  signedInAs,
+} from "../connect/connectHub.test-support";
+import { SettingsLinkedSetting, SettingsLinkedWhole } from "../settings/primitives";
+import { ComputersSettingsWith } from "./computersSettings.test-support";
+import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
 /** The form starts on the certificate this computer makes; a pasted one is a choice. */
 async function choosePastedCertificate(user: ReturnType<typeof userEvent.setup>) {
@@ -137,13 +149,182 @@ function bridge(
   };
 }
 
-describe("RemoteAccessSettingsSection", () => {
+const PHONE = "44444444-4444-4444-8444-444444444444";
+const STUDIO = "55555555-5555-4555-8555-555555555555";
+const STUDIO_HOST = "66666666-6666-4666-8666-666666666666";
+const NOW = Date.parse("2026-08-01T10:01:00.000Z");
+const connectEntry = (entryId: string, name: string, platform: string, extra = {}) => ({
+  entryId,
+  name,
+  platform,
+  role: "device",
+  current: false,
+  signedInAt: "2026-08-01T09:00:00.000Z",
+  signedInBy: "email",
+  lastUsedAt: "2026-08-01T10:00:00.000Z",
+  ...extra,
+});
+
+/** This computer signed in to Octant Connect, beside a phone and a computer. */
+const signedInHub = () =>
+  connectHub({
+    status: connectStatus({ signedIn: signedInAs() }),
+    account: () => ({
+      status: "ok",
+      email: "ada@example.com",
+      providerLinks: [],
+      accepted: [THIS_ENTRY, PHONE, STUDIO],
+      removedHere: [],
+      leftBehind: [],
+      entries: [
+        connectEntry(THIS_ENTRY, "Laptop", "macos", { role: "desktop", current: true }),
+        connectEntry(PHONE, "Ada's phone", "ios"),
+        connectEntry(STUDIO, "Studio Mac", "macos", {
+          role: "computer",
+          computer: {
+            hostId: STUDIO_HOST,
+            identityFingerprint: "ab".repeat(32),
+            online: true,
+            reachable: true,
+          },
+        }),
+      ],
+    }),
+  }).hub;
+
+const pairedStudio = (): PairedComputersBridge => ({
+  pairWithPairingCode: vi.fn(),
+  listPairedComputers: async () => [
+    { origin: "https://100.64.0.2:8443", displayName: "Studio Mac" },
+  ],
+  forgetPairedComputer: vi.fn(),
+  settlePairedComputer: vi.fn(),
+  requestPairedComputer: vi.fn(),
+});
+
+const buildServer = {
+  serverId: "77777777-7777-4777-8777-777777777777",
+  alias: "build-box",
+  user: "deploy",
+  profile: "operate",
+  deployCommands: [],
+};
+
+describe("Settings › Computers & devices", () => {
+  it("lists everything once, first on the page, and says whether each is paired, only listed or a server", async () => {
+    const stack = connectStack();
+    await stack.registry.upsertRemote({
+      hostId: decodeHostId(STUDIO_HOST),
+      kind: "remote",
+      displayName: "Studio Mac",
+      origin: "https://100.64.0.2:8443",
+      enabled: true,
+      credential: {
+        keyId: "key-1",
+        credentialGeneration: 1,
+        hostKeyFingerprint: "a".repeat(64),
+        deviceId,
+      },
+    });
+    await stack.lifecycle.sync();
+    render(
+      <HostFederationStackContext.Provider value={stack}>
+        <ComputersSettingsWith
+          administration={bridge(listening)}
+          hub={signedInHub()}
+          now={() => NOW}
+          pairedComputers={pairedStudio()}
+          servers={{
+            projectNames: new Map(),
+            projects: undefined,
+            servers: {
+              read: async () => ({ servers: [buildServer], sshAgent: "available" }) as never,
+              command: vi.fn(),
+              memberInstall: vi.fn(async () => ({
+                kind: "member-computers" as const,
+                members: [],
+              })),
+            },
+          }}
+        />
+      </HostFederationStackContext.Provider>,
+    );
+    const list = await screen.findByRole("region", { name: "Your computers and devices" });
+    const row = async (name: string) =>
+      await within(list).findByRole("group", { name: `${name} setting` });
+
+    expect(within(await row("Living room laptop")).getByText(/^Paired · /)).toBeVisible();
+    // Paired with this app and on Connect too: one row, which says it is paired.
+    expect(within(await row("Studio Mac")).getByText(/^Paired · /)).toBeVisible();
+    expect(within(list).getAllByRole("group", { name: "Studio Mac setting" })).toHaveLength(1);
+    // Signed in to the same account and nothing more, which is no pairing.
+    expect(
+      within(await row("Ada's phone")).getByText(/^Listed on Octant Connect · /),
+    ).toBeVisible();
+    expect(within(await row("build-box")).getByText(/^Server · /)).toBeVisible();
+    expect(
+      screen.getByText(/Listed on Octant Connect means only that it is signed in/),
+    ).toBeVisible();
+
+    const titles = screen
+      .getAllByRole("region")
+      .map((region) => region.getAttribute("aria-labelledby"))
+      .map((id) => (id === null ? undefined : document.getElementById(id)?.textContent));
+    const shown = titles.filter((title) => title !== undefined);
+    expect(shown[0]).toBe("Your computers and devices");
+    expect(shown.indexOf("Remote listener")).toBeLessThan(shown.indexOf("Octant Connect"));
+    expect(shown.indexOf("Octant Connect")).toBeLessThan(shown.indexOf("Public entrance"));
+  });
+
+  it("shows the set-up guide until something is paired, and again to a link that asks for it", async () => {
+    const guide = <p>What do you want to do remotely?</p>;
+    const none = bridge(listening, { getRemoteDeviceInventory: async () => [] });
+    const { unmount } = render(<ComputersSettingsWith administration={none} guide={guide} />);
+    expect(await screen.findByText("What do you want to do remotely?")).toBeVisible();
+    expect(screen.getByText("Nothing is paired with this computer yet.")).toBeVisible();
+    unmount();
+
+    const { unmount: leave } = render(
+      <ComputersSettingsWith administration={bridge(listening)} guide={guide} />,
+    );
+    await screen.findByRole("group", { name: "Living room laptop setting" });
+    expect(screen.queryByText("What do you want to do remotely?")).toBeNull();
+    leave();
+
+    render(
+      <ComputersSettingsWith
+        administration={bridge(listening)}
+        focusedSetting="tailscale-setup"
+        guide={guide}
+      />,
+    );
+    await screen.findByRole("group", { name: "Living room laptop setting" });
+    expect(screen.getByText("What do you want to do remotely?")).toBeVisible();
+  });
+
+  it("does not call the list empty while the listener that would answer is off", async () => {
+    // With no listener the host has no gateway to answer, as it refuses here.
+    const host = bridge(
+      { ...off, hostname: "mac.tailnet.ts.net", port: 13774 },
+      {
+        getRemoteDeviceInventory: async () => {
+          throw new Error("Octant local device controls are unavailable.");
+        },
+      },
+    );
+    render(<ComputersSettingsWith administration={host} />);
+    expect(
+      await screen.findByText("Devices paired earlier show here once the remote listener is on."),
+    ).toBeVisible();
+    expect(screen.queryByText("Nothing is paired with this computer yet.")).toBeNull();
+  });
+
   it("takes me from Connections to the pairing field without submitting a code", async () => {
     const user = userEvent.setup();
     const pairWithPairingCode = vi.fn();
     render(
-      <RemoteAccessSettingsSection
-        bridge={bridge(off)}
+      <ComputersSettingsWith
+        administration={bridge(off)}
         pairedComputers={{
           pairWithPairingCode,
           listPairedComputers: async () => [],
@@ -168,8 +349,8 @@ describe("RemoteAccessSettingsSection", () => {
       leftOut: 0,
     }));
     render(
-      <RemoteAccessSettingsSection
-        bridge={bridge(off)}
+      <ComputersSettingsWith
+        administration={bridge(off)}
         pairedComputers={{
           pairWithPairingCode: vi.fn(),
           listPairedComputers: async () => [],
@@ -192,9 +373,34 @@ describe("RemoteAccessSettingsSection", () => {
   });
 
   it("focuses the real listener form when the setup journey continues here", async () => {
-    render(<RemoteAccessSettingsSection bridge={bridge(off)} focusedSetting="remote-listener" />);
+    render(<ComputersSettingsWith administration={bridge(off)} focusedSetting="remote-listener" />);
 
     await waitFor(() => expect(screen.getByLabelText("Hostname")).toHaveFocus());
+  });
+
+  it("lands a link to pairing on the code of a listener that serves its own certificate", async () => {
+    render(
+      <ComputersSettingsWith administration={bridge(selfMade)} focusedSetting="remote-pairing" />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create pairing code" })).toHaveFocus(),
+    );
+  });
+
+  it.each([
+    { link: "remote-listener", whole: undefined, row: "remote-listener" },
+    { link: "remote-pairing", whole: undefined, row: "remote-listener" },
+    { link: "connect-address", whole: undefined, row: "connect-address" },
+    { link: "connect-devices", whole: "connect-address", row: "connect-address" },
+  ])("lands a paired browser's link to $link where the page says who can set it", (each) => {
+    const { container } = render(
+      <SettingsLinkedSetting.Provider value={each.link}>
+        <SettingsLinkedWhole.Provider value={each.whole}>
+          <ComputersSettingsWith focusedSetting={each.link} />
+        </SettingsLinkedWhole.Provider>
+      </SettingsLinkedSetting.Provider>,
+    );
+    expect(container.querySelector(`[data-setting-id="${each.row}"]`)).toHaveFocus();
   });
 
   it("states the listener prerequisite instead of a device-control failure while the listener is off", async () => {
@@ -206,7 +412,7 @@ describe("RemoteAccessSettingsSection", () => {
         throw new Error("Octant could not apply the local device controls.");
       }),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(
       await screen.findByText(/Enable the remote listener before pairing a device/i),
@@ -222,7 +428,7 @@ describe("RemoteAccessSettingsSection", () => {
         throw new Error("Octant could not apply the local device controls.");
       }),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(
       await screen.findByText(/could not apply the local device controls/i),
@@ -245,7 +451,7 @@ describe("RemoteAccessSettingsSection", () => {
       getRemoteAccessPaused: vi.fn(async () => false),
       setRemoteAccessPaused: vi.fn(async (paused: boolean) => paused),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Pause remote access" })).not.toBeInTheDocument();
@@ -262,7 +468,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("enables a listener with the certificate this computer makes, sending no key material", async () => {
     const user = userEvent.setup();
     const host = bridge(off);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
@@ -287,7 +493,7 @@ describe("RemoteAccessSettingsSection", () => {
 
   it("keeps asking for a pasted certificate when moving a listener that serves one", async () => {
     const host = bridge(listening);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText("Listening")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
@@ -299,7 +505,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("asks for confirmation naming address, origin, and reach before enabling, and cancel changes nothing", async () => {
     const user = userEvent.setup();
     const host = bridge(off);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
@@ -357,7 +563,7 @@ describe("RemoteAccessSettingsSection", () => {
   ])("builds the listener origin for %s as a valid URL authority", async (hostname, origin) => {
     const user = userEvent.setup();
     const host = bridge(off);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), hostname);
@@ -403,7 +609,7 @@ describe("RemoteAccessSettingsSection", () => {
         },
       ],
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     expect(
       await screen.findByText(
         "192.168.1.20 (served), 10.0.0.4 (not served: the certificate does not name it)",
@@ -432,7 +638,7 @@ describe("RemoteAccessSettingsSection", () => {
         },
       ],
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await user.click(screen.getByRole("button", { name: "Enable listener…" }));
@@ -445,7 +651,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("confirms a listener move with the same host confirmation payload", async () => {
     const user = userEvent.setup();
     const host = bridge(listening);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText("Listening")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "mac.tailnet.ts.net");
@@ -479,7 +685,7 @@ describe("RemoteAccessSettingsSection", () => {
     const user = userEvent.setup();
     const { promise, resolve } = Promise.withResolvers<PrivateListenerPublicStatus>();
     const host = bridge(off, { enablePrivateListener: vi.fn(() => promise) });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
@@ -505,7 +711,7 @@ describe("RemoteAccessSettingsSection", () => {
     const user = userEvent.setup();
     const phone = { ...device, deviceId: ticketId, deviceLabel: "Phone" };
     const host = bridge(listening, { getRemoteDeviceInventory: async () => [device, phone] });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     await screen.findByText("Phone");
     const disable = screen.getByRole("button", { name: "Disable listener" });
@@ -535,7 +741,7 @@ describe("RemoteAccessSettingsSection", () => {
         throw new Error("Paired devices could not be read.");
       },
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     await user.click(await screen.findByRole("button", { name: "Disable listener" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
@@ -546,7 +752,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("keeps paired devices after dismissal and revokes all only on explicit confirmation", async () => {
     const user = userEvent.setup();
     const host = bridge(listening);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     const opener = await screen.findByRole("button", { name: "Revoke all…" });
     await user.click(opener);
@@ -581,7 +787,7 @@ describe("RemoteAccessSettingsSection", () => {
       getRemoteAccessPaused: vi.fn(async () => false),
       setRemoteAccessPaused: vi.fn(async (paused: boolean) => paused),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
 
     const requests = await screen.findByRole("list", { name: "Pairing requests" });
     const picker = within(requests).getByRole("combobox", {
@@ -595,7 +801,7 @@ describe("RemoteAccessSettingsSection", () => {
       expect(host.approveRemotePairingRequest).toHaveBeenCalledWith(ticketId, "read-only"),
     );
 
-    const devices = screen.getByRole("list", { name: "Paired devices" });
+    const devices = screen.getByRole("group", { name: "Living room laptop setting" });
     const level = within(devices).getByRole("combobox", { name: "Access for Living room laptop" });
     await user.click(level);
     await user.click(await screen.findByRole("option", { name: "Approve and steer" }));
@@ -622,12 +828,15 @@ describe("RemoteAccessSettingsSection", () => {
 
   it("lets the person choose how long a paired device stays paired, saying Never leaves only Revoke", async () => {
     const user = userEvent.setup();
-    const onPairedDeviceLifetimeChange = vi.fn();
+    const onSettingsChange = vi.fn();
     render(
-      <RemoteAccessSettingsSection
-        bridge={bridge(listening)}
-        onPairedDeviceLifetimeChange={onPairedDeviceLifetimeChange}
-        pairedDeviceLifetime="30-days"
+      <ComputersSettingsWith
+        administration={bridge(listening)}
+        onSettingsChange={onSettingsChange}
+        settings={{
+          pairedDeviceLifetime: "30-days",
+          userProfile: decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } }),
+        }}
       />,
     );
     const select = await screen.findByRole("combobox", { name: "Keep devices paired for" });
@@ -638,12 +847,12 @@ describe("RemoteAccessSettingsSection", () => {
       expect(await screen.findByRole("option", { name: label })).toBeInTheDocument();
     }
     await user.click(await screen.findByRole("option", { name: "Never expires" }));
-    expect(onPairedDeviceLifetimeChange).toHaveBeenCalledWith("never");
+    expect(onSettingsChange).toHaveBeenCalledWith({ pairedDeviceLifetime: "never" });
   });
 
   it("refuses a loopback or public address before it reaches the host", async () => {
     const user = userEvent.setup();
-    render(<RemoteAccessSettingsSection bridge={bridge(off)} />);
+    render(<ComputersSettingsWith administration={bridge(off)} />);
 
     await screen.findByText(/^The remote listener is off\./);
     const hostname = screen.getByLabelText("Hostname");
@@ -675,8 +884,8 @@ describe("RemoteAccessSettingsSection", () => {
     const user = userEvent.setup();
     const host = bridge(listening);
     render(
-      <RemoteAccessSettingsSection
-        bridge={host}
+      <ComputersSettingsWith
+        administration={host}
         now={() => Date.parse("2026-08-01T10:01:00.000Z")}
       />,
     );
@@ -702,7 +911,7 @@ describe("RemoteAccessSettingsSection", () => {
     );
     expect(await screen.findByText("Approved Safari on iPad.")).toBeInTheDocument();
 
-    const devices = screen.getByRole("list", { name: "Paired devices" });
+    const devices = screen.getByRole("group", { name: "Living room laptop setting" });
     await user.click(within(devices).getByRole("button", { name: "Revoke Living room laptop" }));
     const revokeDialog = await screen.findByRole("dialog", { name: "Revoke Living room laptop?" });
     await user.click(within(revokeDialog).getByRole("button", { name: "Revoke device" }));
@@ -712,7 +921,7 @@ describe("RemoteAccessSettingsSection", () => {
 
   it("offers no browser pairing link for a listener serving its own certificate", async () => {
     const host = bridge(selfMade);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     expect(await screen.findByText("Listening")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing link" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Pairing link")).not.toBeInTheDocument();
@@ -734,8 +943,8 @@ describe("RemoteAccessSettingsSection", () => {
       })),
     });
     render(
-      <RemoteAccessSettingsSection
-        bridge={host}
+      <ComputersSettingsWith
+        administration={host}
         now={() => Date.parse("2026-08-01T10:01:00.000Z")}
       />,
     );
@@ -782,7 +991,7 @@ describe("RemoteAccessSettingsSection", () => {
         sourceClass,
       })),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
     expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
 
@@ -808,7 +1017,7 @@ describe("RemoteAccessSettingsSection", () => {
           sourceClass,
         })),
       });
-      render(<RemoteAccessSettingsSection bridge={host} />);
+      render(<ComputersSettingsWith administration={host} />);
       await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
       expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
 
@@ -847,7 +1056,7 @@ describe("RemoteAccessSettingsSection", () => {
       })),
       restartPrivateListener: vi.fn(async () => selfMade),
     });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
     expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
 
@@ -880,7 +1089,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("mints no ticket for a listener a pairing code cannot name", async () => {
     const user = userEvent.setup();
     const host = bridge({ ...selfMade, tlsPin: `sha512-${"Q".repeat(86)}` });
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
     expect(
       await screen.findByText("This pairing code needs a newer version of Octant."),
@@ -891,7 +1100,7 @@ describe("RemoteAccessSettingsSection", () => {
   it("refuses to show a code the host's ticket could not make, with its copy", async () => {
     const user = userEvent.setup();
     const host = bridge(selfMade);
-    render(<RemoteAccessSettingsSection bridge={host} />);
+    render(<ComputersSettingsWith administration={host} />);
     await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
     expect(
       await screen.findByText(/This pairing code is incomplete or damaged/),
@@ -900,13 +1109,13 @@ describe("RemoteAccessSettingsSection", () => {
   });
 
   it("offers no pairing code for a listener serving a pasted certificate", async () => {
-    render(<RemoteAccessSettingsSection bridge={bridge(listening)} />);
+    render(<ComputersSettingsWith administration={bridge(listening)} />);
     expect(await screen.findByRole("button", { name: "Create pairing link" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing code" })).not.toBeInTheDocument();
   });
 
   it("does not offer pairing while the listener is off", async () => {
-    render(<RemoteAccessSettingsSection bridge={bridge(off)} />);
+    render(<ComputersSettingsWith administration={bridge(off)} />);
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing code" })).not.toBeInTheDocument();
@@ -922,12 +1131,12 @@ describe("RemoteAccessSettingsSection", () => {
         body: { hub: { enabled: false }, spoke: { membership: "none" } },
       })),
     };
-    const { unmount } = render(<RemoteAccessSettingsSection bridge={host} />);
+    const { unmount } = render(<ComputersSettingsWith administration={host} />);
     await screen.findByText("Remote listener");
     expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
     unmount();
 
-    render(<RemoteAccessSettingsSection bridge={host} hub={hub} />);
+    render(<ComputersSettingsWith administration={host} hub={hub} />);
     await screen.findByText("Connections");
     await waitFor(() => expect(hub.hubAdministrationRequest).toHaveBeenCalled());
     expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();

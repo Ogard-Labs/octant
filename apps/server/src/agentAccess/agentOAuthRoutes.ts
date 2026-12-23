@@ -17,7 +17,7 @@ const OAUTH_PATHS: ReadonlySet<string> = new Set(Object.values(AGENT_OAUTH_ROUTE
 export const AGENT_SIGN_IN_ORIGIN_REFUSAL =
   "Turn on Tailscale HTTPS to sign in from another computer.";
 const REMOTE_ACCESS_OFF =
-  "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.";
+  "Remote access is off. Turn it on in Settings › Computers & devices (or run octant listener enable on a headless host) first.";
 
 export interface AgentOAuthRouteOptions {
   readonly service: AgentOAuthService;

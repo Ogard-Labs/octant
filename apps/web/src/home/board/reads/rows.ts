@@ -13,6 +13,7 @@ export function boardRowOf(
     ...(row.pullRequestState === undefined ? {} : { pullRequestState: row.pullRequestState }),
     label: row.label,
     title: row.title,
+    project: row.project,
     meta: row.meta,
     ...(row.at === undefined ? {} : { at: row.at }),
     ...(chip === undefined ? {} : { chip }),

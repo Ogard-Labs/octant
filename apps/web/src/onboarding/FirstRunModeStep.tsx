@@ -26,12 +26,12 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        Choose when Octant asks for permission. You can switch modes in the composer or change the
-        default in Settings › Threads & files › Access.
+        Choose when Octant asks for permission. You can switch access in the composer or change the
+        default in Settings › Threads › Access.
       </p>
       <div className="settings-card-section settings-card-section--open">
         <OctantRadioGroup<PermissionMode>
-          aria-label="Mode for new threads"
+          aria-label="Access for new threads"
           className="setgroup first-run__modes"
           onValueChange={(mode) => warning.guard(mode, () => props.onSelect(mode))}
           value={props.value}

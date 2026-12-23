@@ -71,7 +71,7 @@ function describe(worktree: HostWorktree): string {
 }
 
 /**
- * Settings › Code › Worktrees on this computer. The host scans when asked and
+ * Settings › Worktrees › Worktrees on this computer. The host scans when asked and
  * keeps the result until it restarts. Remove asks first; the host then works
  * out again what the worktree holds and may ask about commits only it has, or
  * about recent use, before it removes anything.

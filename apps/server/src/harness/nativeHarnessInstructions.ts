@@ -53,7 +53,7 @@ export const NATIVE_HARNESS_INSTRUCTIONS_BLOCK: ProviderContextBlock = {
 
 /**
  * The `bash` tool keeps its name everywhere, but on a Windows host it runs the
- * shell Settings › Code › Terminal shell names, so the model is told which
+ * shell Settings › Editor & terminal › Terminal shell names, so the model is told which
  * one before it writes a POSIX command.
  */
 export function windowsShellInstruction(shell: WindowsTerminalShell | undefined): string {

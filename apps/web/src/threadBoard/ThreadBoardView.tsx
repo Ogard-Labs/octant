@@ -1,15 +1,31 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { ChevronDown, Filter, LayoutGrid, RefreshCw } from "../ui/icons";
+import { Check, ChevronDown, Filter, LayoutGrid } from "../ui/icons";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ThreadBoardStatusMark } from "./ThreadBoardCardParts";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
+import {
+  THREAD_BOARD_GROUP_ORDER,
+  type ThreadBoardGroup,
+} from "@octant/domain/thread-board-policy";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { useAnsweredAt, type SurfaceRefresh } from "../surface/SurfaceHeader";
+import { StatusMark } from "../ui/StatusMark";
 import { lastUsefulView, type ThreadBoardState } from "./threadBoardState";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
+import { ThreadGroupHeading } from "./ThreadGroupHeading";
 
 export function BoardColumnMenu(props: {
   readonly allColumns: boolean;
@@ -38,25 +54,18 @@ export function BoardColumnMenu(props: {
   );
 }
 
-/** Refresh, named in words beside the labelled View: alone as an icon it was the toolbar's one unnamed control. */
-export function BoardRefresh(props: {
-  readonly status: ThreadBoardState<unknown>["status"];
-  readonly onRefresh: () => void;
-}) {
-  return (
-    <OctantButton
-      aria-label={props.status === "refreshing" ? "Refreshing board" : "Refresh board"}
-      className="code-board__refresh"
-      disabled={props.status === "loading" || props.status === "refreshing"}
-      onClick={props.onRefresh}
-      size="sm"
-      type="button"
-      variant="ghost"
-    >
-      <RefreshCw aria-hidden="true" size={16} />
-      <span>Refresh</span>
-    </OctantButton>
-  );
+/** The page head's Refresh, from the board's own read. */
+export function useBoardRefresh(
+  board: ThreadBoardState<unknown>,
+  onRefresh: () => void,
+): SurfaceRefresh {
+  return {
+    label: "Refresh board",
+    updatedAt: useAnsweredAt(board.status === "ready", [board]),
+    busy: board.status === "loading" || board.status === "refreshing",
+    failed: board.status === "error",
+    onRefresh,
+  };
 }
 
 /** Whether a board's Filters bar is open, and what its toggle and first chip need. */
@@ -131,6 +140,45 @@ export function BoardFiltersBar(props: {
   );
 }
 
+/** The Status filter: a chip for each group, in the order the lanes stand. */
+export function BoardGroupFilter(props: {
+  readonly groups: ReadonlySet<ThreadBoardGroup>;
+  readonly onChange: (groups: ReadonlySet<ThreadBoardGroup>) => void;
+  /** Opening the bar puts focus on the first chip. */
+  readonly firstRef: Ref<HTMLInputElement>;
+}) {
+  const toggle = (group: ThreadBoardGroup, checked: boolean) => {
+    const next = new Set(props.groups);
+    if (checked) next.add(group);
+    else next.delete(group);
+    // Leaving every status out would ask for nothing, so it asks for all of them.
+    props.onChange(next.size === 0 ? ALL_BOARD_GROUPS : next);
+  };
+  return (
+    <fieldset className="code-board__status-filter">
+      <legend>Status</legend>
+      <div className="code-board__status-options">
+        {THREAD_BOARD_GROUP_ORDER.map((group, index) => (
+          <label className="code-board__status-option" key={group}>
+            <OctantCheckbox
+              checked={props.groups.has(group)}
+              ref={index === 0 ? props.firstRef : undefined}
+              onChange={(event) => toggle(group, event.target.checked)}
+            />
+            <span>
+              <Check aria-hidden="true" className="code-board__status-check" size={12} />
+              <StatusMark state={WORK_GROUP_PRESENTATION[group]} still />
+              {WORK_GROUP_PRESENTATION[group].label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export const ALL_BOARD_GROUPS: ReadonlySet<ThreadBoardGroup> = new Set(THREAD_BOARD_GROUP_ORDER);
+
 export interface ThreadBoardCardPresentation {
   readonly layout: "list" | "card";
   readonly statusPresentation: "visible" | "screen-reader";
@@ -172,12 +220,33 @@ export function cardViewExtras<
   };
 }
 
+function ColumnHeading(props: {
+  readonly column: {
+    readonly label: string;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
+    readonly cards: ReadonlyArray<{ readonly executing?: boolean }>;
+  };
+}) {
+  const { column } = props;
+  return (
+    <ThreadGroupHeading
+      count={column.cards.length}
+      group={column.group}
+      label={column.label}
+      note={column.note}
+      running={column.cards.some((card) => card.executing === true)}
+    />
+  );
+}
+
 export interface ThreadBoardListViewProps<
   TCard extends { readonly threadId: unknown; readonly executing?: boolean },
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
 > {
@@ -200,7 +269,8 @@ export function ThreadBoardListView<
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
 >(props: ThreadBoardListViewProps<TCard, TColumn>) {
@@ -214,16 +284,7 @@ export function ThreadBoardListView<
           key={column.key}
         >
           <header className="code-board__list-head">
-            {column.status === undefined ? null : (
-              <ThreadBoardStatusMark
-                executing={column.cards.some((card) => card.executing === true)}
-                status={column.status}
-              />
-            )}
-            <h2 className="oct-section-label">{column.label}</h2>
-            <span aria-hidden="true" className="count oct-meta">
-              {column.cards.length}
-            </span>
+            <ColumnHeading column={column} />
           </header>
           {column.cards.length === 0 ? (
             props.laneEmptyShown === false ? null : (
@@ -237,7 +298,7 @@ export function ThreadBoardListView<
                 props.renderCard(card, {
                   layout,
                   // As in a lane: under a status heading the card's own word
-                  // only repeated it ("Waiting" over a card saying Waiting).
+                  // only repeated it ("Finished" over a card saying Finished).
                   statusPresentation:
                     "kind" in column && column.kind === "status" ? "screen-reader" : "visible",
                 })
@@ -255,7 +316,8 @@ export interface ThreadBoardColumnViewProps<
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
 > {
@@ -270,7 +332,8 @@ export function ThreadBoardColumnView<
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
 >(props: ThreadBoardColumnViewProps<TCard, TColumn>) {
@@ -289,16 +352,7 @@ export function ThreadBoardColumnView<
       data-empty={column.cards.length === 0 ? "true" : "false"}
     >
       <header className="board-col-head">
-        {column.status === undefined ? null : (
-          <ThreadBoardStatusMark
-            executing={column.cards.some((card) => card.executing === true)}
-            status={column.status}
-          />
-        )}
-        <h2 className="oct-section-label">{column.label}</h2>
-        <span aria-hidden="true" className="count oct-meta">
-          {column.cards.length}
-        </span>
+        <ColumnHeading column={column} />
       </header>
       {column.cards.length === 0 ? (
         <div className="board-col-body">
@@ -322,7 +376,8 @@ export interface ThreadBoardBodyProps<
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
   TView,
@@ -339,14 +394,17 @@ export interface ThreadBoardBodyProps<
   readonly activeFilterSummary: string | undefined;
   readonly onStartThread?: (() => void) | undefined;
   readonly onClearFilters: () => void;
-  readonly showEmptyGroups: boolean;
   /**
-   * The statuses the filters keep. A status they leave out has no lane, and is
+   * The groups the filters keep. A group they leave out has no lane, and is
    * not named among the empty ones: a lane saying "No threads" for a status
    * the person had just hidden read as if nothing were there.
    */
-  readonly shownStatuses?: ReadonlySet<string>;
-  /** Status boards keep their mode when they narrow into a grouped list. */
+  readonly shownGroups: ReadonlySet<ThreadBoardGroup>;
+  /**
+   * How a board of status lanes treats an empty one: Focus leaves it out and
+   * names it under the lanes, All columns draws it. Absent for a board that
+   * has no such lanes. A board keeps its mode when it narrows into a list.
+   */
   readonly columnMode: "focus" | "all" | undefined;
   readonly isNarrow: boolean;
   /** What a narrow board stacks; see {@link ThreadBoardListViewProps}. */
@@ -361,25 +419,18 @@ export function ThreadBoardBody<
   TColumn extends {
     readonly key: string;
     readonly label: string;
-    readonly status?: string | undefined;
+    readonly group?: ThreadBoardGroup | undefined;
+    readonly note?: string | undefined;
     readonly cards: ReadonlyArray<TCard>;
   },
   TView,
 >(props: ThreadBoardBodyProps<TCard, TColumn, TView>) {
   const view = lastUsefulView(props.board);
   const cards = view === undefined ? [] : props.cardsOf(view);
-  const { shownStatuses } = props;
   const columns = (view === undefined ? [] : props.groupCards(cards)).filter(
-    (column) =>
-      shownStatuses === undefined ||
-      column.status === undefined ||
-      shownStatuses.has(column.status),
+    (column) => column.group === undefined || props.shownGroups.has(column.group),
   );
-  const visibleColumns =
-    props.showEmptyGroups || cards.length === 0
-      ? columns
-      : columns.filter((column) => column.cards.length > 0);
-  const held = useHeldBoardPlacement<TCard, TColumn>(visibleColumns);
+  const held = useHeldBoardPlacement<TCard, TColumn>(columns);
   if (props.board.status === "loading") {
     return (
       <div className="code-board__body">
@@ -413,6 +464,12 @@ export function ThreadBoardBody<
       </OctantAlert>
     ) : null;
   const boardEmpty = held.columns.every((column) => column.cards.length === 0);
+  // A lane with nothing in it takes a fifth of the board to say so. Focus
+  // leaves it out at every width; All columns is the choice that draws it.
+  const drawn =
+    props.columnMode === "all"
+      ? held.columns
+      : held.columns.filter((column) => column.cards.length > 0);
   const emptyLabels =
     props.columnMode === "focus" && !boardEmpty
       ? held.columns.filter((column) => column.cards.length === 0).map((column) => column.label)
@@ -453,18 +510,14 @@ export function ThreadBoardBody<
           nothing of its own (each lane repeated "No threads" under it). */}
       {props.isNarrow ? (
         <ThreadBoardListView
-          columns={
-            emptyLabels.length > 0
-              ? held.columns.filter((column) => column.cards.length > 0)
-              : held.columns
-          }
+          columns={drawn}
           laneEmptyShown={!boardEmpty}
           renderCard={props.renderCard}
           {...(props.narrowCardLayout === undefined ? {} : { cardLayout: props.narrowCardLayout })}
         />
-      ) : (
-        <div className="board" data-grouping={props.grouping} data-columns={props.columnMode}>
-          {held.columns.map((column) => (
+      ) : drawn.length === 0 ? null : (
+        <div className="board" data-grouping={props.grouping}>
+          {drawn.map((column) => (
             <ThreadBoardColumnView
               column={column}
               key={column.key}

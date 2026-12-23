@@ -96,6 +96,16 @@ html[data-octant-increased-contrast="true"] .octant-card {
   flex: 0 0 auto;
 }
 
+/* Amber and blue live on the glyph alone: the word keeps the neutral ink, so a
+   chip says who it waits on without becoming a filled alarm. */
+.octant-status-chip[data-tone="held"] > svg {
+  color: var(--octant-warning-text);
+}
+
+.octant-status-chip[data-tone="progress"] > svg {
+  color: var(--oct-in-progress);
+}
+
 /* ── Floating surfaces ─────────────────────────────────────────────── */
 
 /* The decision stack shares control aliases with menus but keeps its own palette. */
@@ -1248,8 +1258,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The running line ("Working · 12s · Read") closes a running turn, under its
-   reply and task list, drawn as a header line so it reads like one; the task
-   card's own bottom margin spaces it, so it adds no rule here. It shrinks its
+   reply and task list. Its mark and word are the in-progress blue every other
+   running thing has; the clock and the step stay quiet. It stands clear of the
+   reply above, so it reads as the turn's state and not as its last line. It shrinks its
    step to an ellipsis instead of wrapping, and the clock keeps tabular digits
    so a tick never moves the words beside it; the step moves only when the
    clock gains a place (10s, 1m 00s). A fixed 8ch width for the longest form
@@ -1257,6 +1268,14 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-header__status--live {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+.turn-live-line {
+  margin-block-start: var(--oct-space-3);
+}
+
+.turn-header__live-word {
+  color: var(--oct-in-progress);
 }
 
 .turn-header__elapsed {
@@ -1279,7 +1298,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-weight: var(--oct-weight-medium);
 }
 
-.turn-header[data-outcome="waiting"] .turn-header__status {
+.turn-header__status[data-tone="held"] {
   color: var(--octant-warning-text);
 }
 
@@ -1548,6 +1567,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__disclosure[data-state="failed"] .turn-activity__outcome,
 .turn-activity__disclosure[data-state="failed"] .turn-activity__status-icon {
   color: var(--oct-danger-fg);
+}
+
+.turn-activity__disclosure[data-state="waiting"] .turn-activity__status-icon {
+  color: var(--octant-warning-text);
 }
 
 /* The journaled summary, expanded: detail-size mono on a surface set into

@@ -37,7 +37,7 @@ describe("SIDEBAR_THREAD_STATUS_ORDER", () => {
 describe("a thread whose latest turn failed", () => {
   it("reads Failed when nothing stronger holds it", () => {
     expect(resolveSidebarThreadStatus(thread({ failed: true }))).toBe("failed");
-    expect(SIDEBAR_THREAD_STATUS_LABEL.failed).toBe("Turn failed");
+    expect(SIDEBAR_THREAD_STATUS_LABEL.failed).toBe("Failed");
   });
 
   it("reads Limited when a usage limit holds it too, and Working when a later turn runs", () => {
@@ -146,7 +146,7 @@ describe("rollUpSidebarProjectStatus", () => {
 describe("describeSidebarProjectStatus", () => {
   it("names the Project and its status without a count for a single thread", () => {
     expect(describeSidebarProjectStatus("Packaging", { status: "attention", count: 1 })).toBe(
-      "Packaging: Needs attention",
+      "Packaging: Needs you",
     );
   });
 

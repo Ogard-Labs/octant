@@ -146,7 +146,6 @@ function LinearIssuesScene() {
         getIssue={async () => LINEAR_DETAIL}
         listIssueFilters={async () => LINEAR_FILTERS}
         listIssues={async () => LINEAR_PAGE}
-        onClose={noop}
         onStartThread={noop}
       />
     </div>
@@ -281,7 +280,6 @@ function IssuesScene() {
     <div className="visual-check__pane">
       <GitHubIssueBrowser
         client={issuesClient()}
-        onClose={noop}
         onStartThread={noop}
         projectRepository={{ owner: ISSUE_REPOSITORY.owner, name: ISSUE_REPOSITORY.name }}
         storage={{ getItem: () => null, setItem: noop }}

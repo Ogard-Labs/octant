@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
 import {
+  markThreadDone,
   restoreArchivedThread,
   runAsOneThreadRestBatch,
   threadRestRowActions,
@@ -640,6 +641,36 @@ describe("Undo after one change to several selected threads", () => {
         couldNotDo("Thread 1: Not now. Thread 2: Not now."),
       ),
     );
+    expect(shell.offered).toHaveLength(0);
+  });
+});
+
+describe("Mark done from a page that lists a finished thread", () => {
+  it("marks the thread Done, says the host accepted it, and says again when Undo takes it back", async () => {
+    const shell = shellActions();
+    const onUndone = vi.fn();
+    await expect(
+      markThreadDone(shell, { mode: "code", threadId: CODE_ID }, onUndone),
+    ).resolves.toBe(true);
+    expect(shell.markCodeThreadDone).toHaveBeenCalledTimes(1);
+    expect(shell.offered).toHaveLength(1);
+    expect(onUndone).not.toHaveBeenCalled();
+
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(shell.reopenCodeThread).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the thread listed and shows the host's sentence when Mark done is refused", async () => {
+    const shell = shellActions();
+    shell.markCodeThreadDone.mockResolvedValue({
+      status: "refused",
+      message: "This thread is still working.",
+    });
+    await expect(markThreadDone(shell, { mode: "code", threadId: CODE_ID }, vi.fn())).resolves.toBe(
+      false,
+    );
+    expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("This thread is still working."));
     expect(shell.offered).toHaveLength(0);
   });
 });

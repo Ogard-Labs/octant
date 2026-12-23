@@ -7,6 +7,7 @@ export interface RunningThreadFact {
   readonly mode: DockOverviewMode;
   readonly threadId: string;
   readonly title: string;
+  readonly projectId?: string;
   readonly projectName?: string;
   /** Compact age, such as "4m ago". Absent when the host reported no time. */
   readonly age?: string;
@@ -51,7 +52,9 @@ export function runningNowThreads(input: {
       mode,
       threadId: row.threadId,
       title: row.title,
-      ...(projectName === undefined ? {} : { projectName }),
+      ...(row.projectId === undefined || projectName === undefined
+        ? {}
+        : { projectId: row.projectId, projectName }),
       ...(age === undefined ? {} : { age }),
     };
   });

@@ -179,7 +179,10 @@ export function OctantConnectScene(props: { readonly ended?: boolean }) {
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView
         hostBridge={hostBridge as OctantHostBridge}
-        initialDeepLink={{ section: "octant-connect" }}
+        initialDeepLink={{
+          section: "remote-access",
+          ...(props.ended === true ? { setting: "connect-address" } : {}),
+        }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}

@@ -7,6 +7,7 @@ import type {
   ScriptedWorkflowRouteWait,
 } from "@octant/contracts/scripted-workflow-routes";
 import { ScriptedWorkflowCommandResult } from "@octant/contracts/scripted-workflows";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { Schema } from "effect";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
@@ -14,7 +15,7 @@ import { preventPermissionEnter } from "../../ui/base/AskAnswer";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
-import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
+import { StatusMark } from "../../ui/StatusMark";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { ShieldQuestionMark } from "../../ui/icons";
 import { formatAutomationInstant } from "../automationCenterModel";
@@ -22,12 +23,12 @@ import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from 
 import {
   WORKFLOW_BUTTON_WORDS,
   WORKFLOW_PAUSE_WORDS,
+  WORKFLOW_THREAD_ASKS,
   isRecord,
   workflowButtonEffect,
   workflowButtonNote,
   workflowRefusalWords,
-  workflowRunStatusLabel,
-  workflowRunStatusTone,
+  workflowRunState,
   workflowStepDuration,
 } from "./workflowPresentation";
 import {
@@ -72,7 +73,7 @@ export interface WorkflowRunDetailProps {
 const POSITION_WORDS = {
   created: "Thread created, nothing sent",
   sent: "Sent",
-  running: "Running",
+  running: RUN_STATUS_PRESENTATION.running.label,
   ended: "Ended",
 } as const;
 
@@ -153,7 +154,7 @@ function useCommandNotice() {
 export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const { run } = props.answer;
   const { title } = workflowRunLabel(run);
-  const status = workflowRunStatusLabel(run, props.now, props.threadsAwaitingPerson);
+  const state = workflowRunState(run, props.threadsAwaitingPerson);
   const admits = run.admits ?? [];
   const [confirming, setConfirming] = useState<ScriptedWorkflowRouteButton | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -188,10 +189,8 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
           {run.workflow} · {run.revisionId.slice(0, 8)}
         </p>
         <h2 className="workflow-detail__status">
-          <OctantStatusDot
-            tone={workflowRunStatusTone(run, props.now, props.threadsAwaitingPerson)}
-          />
-          {status}
+          <StatusMark state={state} />
+          {state.label}
         </h2>
         {pause === undefined ? null : (
           <div className="workflow-detail__pause">
@@ -338,7 +337,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
             step.agent === undefined
               ? undefined
               : step.agent.position === "running" && awaiting
-                ? "Waiting for you in its thread"
+                ? WORKFLOW_THREAD_ASKS.label
                 : POSITION_WORDS[step.agent.position];
           const expanded = open.has(step.seq);
           const load = props.steps.get(step.seq);

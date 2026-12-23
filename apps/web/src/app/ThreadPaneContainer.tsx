@@ -745,7 +745,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     workThreadClient,
     workTurnClient,
   } = props.clients;
-  const { liveThreadTitles, needsPersonThreadIds, providerByThreadId, runningThreadIds } =
+  const { liveThreadTitles, needsPersonByThreadId, providerByThreadId, runningThreadIds } =
     navigation;
   // A coordinator's composer reads the same pending-request list as Needs you
   // and answers through the same clients; a remote window has no reader.
@@ -1264,7 +1264,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       providerByThreadId={providerByThreadId}
                       runningThreadIds={runningThreadIds}
                       {...(canvasRevisionsById === undefined ? {} : { canvasRevisionsById })}
-                      waitingThreadIds={needsPersonThreadIds}
+                      waitingThreadAsks={needsPersonByThreadId}
                       showProviderIcons={settings.showThreadProviderIcons}
                       environmentNames={environmentNames}
                       {...(activeProject === undefined || isScratchProject(activeProject)

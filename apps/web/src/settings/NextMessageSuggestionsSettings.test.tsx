@@ -1,28 +1,44 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { NextMessageSuggestionsSettings } from "./NextMessageSuggestionsSettings";
+import {
+  NextMessageSuggestionsModeSetting,
+  NextMessageSuggestionsSettings,
+} from "./NextMessageSuggestionsSettings";
 
 describe("Suggest my next message setting", () => {
   it("starts on in every mode and saves a mode turned off", async () => {
     const onChange = vi.fn();
+    // General threads' switch is under the choice; the two earlier kinds' are
+    // with what else those kinds start with.
     render(
-      <NextMessageSuggestionsSettings
-        focusedSetting={undefined}
-        onChange={onChange}
-        value={undefined}
-      />,
+      <>
+        <NextMessageSuggestionsSettings
+          focusedSetting={undefined}
+          onChange={onChange}
+          value={undefined}
+        />
+        {(["chat", "work"] as const).map((mode) => (
+          <NextMessageSuggestionsModeSetting
+            focusedSetting={undefined}
+            key={mode}
+            mode={mode}
+            onChange={onChange}
+            value={undefined}
+          />
+        ))}
+      </>,
     );
     expect(screen.getByText(/Suggestions are unavailable with Tools off/)).toBeVisible();
     for (const name of [
       "Suggest my next message in text conversations",
-      "Suggest my next message in older folder threads",
+      "Suggest my next message in folder threads",
       "Suggest my next message in general threads",
     ]) {
       expect(screen.getByRole("switch", { name })).toBeChecked();
     }
     await userEvent.click(
-      screen.getByRole("switch", { name: "Suggest my next message in older folder threads" }),
+      screen.getByRole("switch", { name: "Suggest my next message in folder threads" }),
     );
     expect(onChange).toHaveBeenLastCalledWith({ enabled: true, modes: ["chat", "code"] });
   });
@@ -85,7 +101,7 @@ describe("Suggest my next message setting", () => {
     expect(source).toHaveTextContent("Off");
     expect(source).toHaveAccessibleDescription(/Prefer provider.*plan or API usage/);
     expect(screen.getByText(/plan or API usage/)).toBeVisible();
-    expect(screen.getAllByText("Turn on suggestions first.")).toHaveLength(3);
+    expect(screen.getByText("Turn on suggestions first.")).toBeVisible();
     // Base UI marks a disabled switch with aria-disabled rather than the attribute.
     expect(
       screen.getByRole("switch", { name: "Suggest my next message in general threads" }),

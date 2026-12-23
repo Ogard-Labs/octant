@@ -118,7 +118,7 @@ export interface CreateAutomationCodeDispatchPortOptions {
   }) => void;
   /**
    * The mode a new thread in this Project starts in now: the Project's own
-   * choice, else Settings › Code › Access. Read at each run, for a routine
+   * choice, else Settings › Threads › Access. Read at each run, for a routine
    * the person opted into its Project's level.
    */
   readonly projectLevel?: (projectId: ProjectId) => PermissionMode;

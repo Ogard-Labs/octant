@@ -3,9 +3,10 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeProjectReportPage, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
-  COORDINATOR_WORKER_STATE_WORDS,
-  coordinatorWorkerState,
-} from "../code/coordinatorWorkerPanel";
+  RUN_STATUS_PRESENTATION,
+  WORKER_STATE_PRESENTATION,
+} from "@octant/theme/work-presentation";
+import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -185,7 +186,7 @@ export function CodeProjectWork(props: {
               <li key={worker.threadId}>
                 {links(worker.threadId, worker.title)}
                 <span>
-                  {COORDINATOR_WORKER_STATE_WORDS[coordinatorWorkerState(worker)]} ·{" "}
+                  {WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)].label} ·{" "}
                   {coordinatorFor(worker.threadId, "roster")}
                 </span>
               </li>
@@ -205,15 +206,9 @@ export function CodeProjectWork(props: {
                 </span>
               </header>
               <span className="project-work__outcome">
-                {
-                  {
-                    completed: "Completed",
-                    waiting: "Waiting",
-                    failed: "Failed",
-                    interrupted: "Interrupted",
-                    ambiguous: "Outcome unknown",
-                  }[report.state]
-                }
+                {report.state === "ambiguous"
+                  ? "Outcome unknown"
+                  : RUN_STATUS_PRESENTATION[report.state].label}
               </span>
               {report.summary && <p>{report.summary}</p>}
             </article>

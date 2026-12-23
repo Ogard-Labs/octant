@@ -17,9 +17,9 @@ comparisons but cannot mutate. Unsupported binary, rename, conflict or
 unavailable bytes are explicit. After applying, Review rereads the index and
 working tree. Stale selections require a new comparison; captured run and Git
 History views do not offer mutations. When a Code thread is in Plan mode, its
-read-only Git, Pull request, Terminal, and Tests panes offer a **Change mode**
-button beside the Plan-mode notice that opens the composer's mode menu so the
-person can choose a mode themselves; nothing switches automatically. The
+read-only Git, Pull request, Terminal, and Tests panes offer a **Change access**
+button beside the Plan-mode notice that opens the composer's Access menu so the
+person can choose a level themselves; nothing switches automatically. The
 authority, native preflight and writer
 rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
 
@@ -791,7 +791,7 @@ turn in this thread at this thread's level when it runs.
 In Automation Center the editor offers **Each run** for every routine:
 "Starts a new thread" or "Continues in a thread", with a picker of the
 Project's open threads of the routine's mode, and for a routine in a thread
-**Start a fresh session each run**. Its **Mode for each run** offers **Follow
+**Start a fresh session each run**. Its **Access for each run** offers **Follow
 the thread** (the default for a routine in a thread, storing no level) beside
 the levels, Full access included, since a routine runs at the level it was
 given.
@@ -833,7 +833,7 @@ a follow-up) does it as the person; **Keep** leaves the routine
 as it was and the agent is told so. In Automation Center's run
 history, a run whose agent reported a result shows "Agent reported:" with the
 outcome and summary beside the run's own status, in the warning ink for
-Needs attention and the danger ink for Did not succeed; the latest-run line carries the outcome.
+Needs you and the danger ink for Did not succeed; the latest-run line carries the outcome.
 
 ## Subagents
 

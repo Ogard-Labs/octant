@@ -62,7 +62,6 @@ describe("ArchiveView", () => {
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[
           { id: String(projectId), name: "Octant" },
@@ -75,6 +74,11 @@ describe("ArchiveView", () => {
     expect(screen.getByRole("button", { name: /Archived implementation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived brief/ })).toBeVisible();
     expect(screen.queryByText(/^(Chat|Work|Code)$/)).toBeNull();
+    // A row names its Project behind the Project's mark; a thread in none names no mark.
+    const markOf = (name: RegExp) =>
+      screen.getByRole("button", { name }).querySelector(".project-mark");
+    expect(markOf(/Archived implementation/)).toHaveTextContent("OC");
+    expect(markOf(/Archived brief/)).toBeNull();
 
     await chooseSelectFieldOption(
       user,
@@ -96,7 +100,6 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -110,7 +113,6 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(() => new Promise<never>(() => {})) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -127,7 +129,6 @@ describe("ArchiveView", () => {
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
         workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -145,7 +146,6 @@ describe("ArchiveView", () => {
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        onClose={vi.fn()}
         onOpenThread={onOpenThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -175,7 +175,6 @@ describe("ArchiveView", () => {
             threads: [{ ...(archivedWorkThread as object), completionConfirmed: true } as never],
           })),
         }}
-        onClose={vi.fn()}
         onOpenThread={onOpenThread}
         onRestoreThread={onRestoreThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -229,7 +228,6 @@ describe("ArchiveView", () => {
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         codeClient={{ archivedThreads }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -262,7 +260,6 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -283,7 +280,6 @@ describe("ArchiveView", () => {
         chatClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
         codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -305,7 +301,6 @@ describe("ArchiveView", () => {
       <ArchiveView
         codeClient={{ archivedThreads: code }}
         workClient={{ archivedThreads: work }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -338,7 +333,6 @@ describe("ArchiveView", () => {
       <ArchiveView
         codeClient={{ archivedThreads: code }}
         workClient={{ archivedThreads: async () => ({ threads: [archivedWorkThread] }) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -376,7 +370,6 @@ describe("ArchiveView", () => {
         chatClient={{ archivedThreads: chat }}
         codeClient={{ archivedThreads: code }}
         workClient={{ archivedThreads: work }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -432,7 +425,6 @@ describe("ArchiveView", () => {
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
         codeClient={{ archivedThreads: codeArchivedThreads }}
         workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
-        onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,

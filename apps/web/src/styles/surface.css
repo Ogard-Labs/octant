@@ -2,21 +2,22 @@
    Surface language: one page shell, one type hierarchy, one composer welcome.
 
    Every list, board, reader, and preference page in the renderer is a
-   "surface". A surface has a one-row header (Back, title, actions), an
-   optional toolbar, and sections separated by hairlines. Nothing here
+   "surface". A surface has a one-row header (title, state, freshness,
+   actions), an optional toolbar, and sections separated by hairlines. Nothing here
    paints a control; adapters own controls. This file owns the
    hierarchy the marketing site and the app share (DESIGN.md "Voice").
    ───────────────────────────────────────────────────────────────────────── */
 
 :root {
-  /* Reading measure for list surfaces. Boards and canvases opt out with
+  /* The one list measure: every list page ends on this edge, and none sets
+     its own. Boards, and pages with a reader beside their list, opt out with
      `.surface--wide`. */
-  --oct-surface-measure: 880px;
+  --oct-surface-measure: 1080px;
   --oct-surface-gutter: 24px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
-  /* The room over a page's header. The workspace layer adds the stage's top
-     row to it, where the window's clusters stand. */
+  /* The room over a page's header. In the window's frame there is none: the
+     header stands in the stage's top row (shell.css). */
   --oct-surface-head-pad: var(--oct-space-6);
   /* What a header pinned inside its scroller fills with once something is
      under it: the page's colour. */
@@ -214,7 +215,7 @@
 }
 
 /* The column starts on the gutter, not in the middle of the pane: a page
-   kept to the reading measure and a wide one then open with their titles at
+   kept to the list measure and a wide one then open with their titles at
    one x. Centred, the Inbox's title stood 136px right of To-dos' in a wide
    window. */
 .surface__inner {
@@ -239,6 +240,7 @@
 /* Both columns keep the room of the scroll bar, so the header's edges stay on
    the content's when a bar is drawn in the scroller. */
 .surface__head {
+  container: surface-head / inline-size;
   overflow: hidden;
   flex: 0 0 auto;
   padding-top: var(--oct-surface-head-pad);
@@ -332,11 +334,15 @@
 .surface__head .surface-header {
   position: static;
   margin-bottom: 0;
+  /* With the sidebar hidden the window's own controls stand first in the
+     stage's top row, and the title starts after them (shell.css). */
+  padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   animation: none;
   background-color: transparent;
 }
 
-/* The glyph, not the button's empty corner, sits on the content's left edge. */
+/* A nested page's Back. The glyph, not the button's empty corner, sits on the
+   content's left edge. */
 .surface-header__back {
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
@@ -367,6 +373,26 @@
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What the page shows, picked beside its title. */
+.surface-header__scope {
+  display: flex;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.surface-header__freshness {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A header too narrow for one row keeps the button and drops the words. */
+@container surface-head (width < 592px) {
+  .surface-header__freshness {
+    display: none;
+  }
 }
 
 .surface-header__actions {
@@ -1830,12 +1856,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ── Home board ────────────────────────────────────────────────────── */
 
-/* The outline and the loaded board use the same geometry. Leave room for
-   the updated time without wrapping the date when the first read arrives. */
-.home-page .surface__head {
-  container: home-head / inline-size;
-}
-
+/* The outline and the loaded board use the same geometry, on one row: the
+   date gives way first, so nothing wraps when the first read arrives. */
 .home-page .surface-header,
 .home-page .surface-header__copy {
   flex-wrap: nowrap;
@@ -1886,47 +1908,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--octant-workspace-base);
 }
 
-.home-page--overview > :is(.surface__head, .surface__body) > .surface__inner {
-  max-width: 1000px;
-}
-
-/* No gap: the title's line is as tall as the header's row (below), and that
-   leading already holds the date as near as a gap did under a shorter line. */
-.home-page--overview .surface-header__copy {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-}
-
-.home-page--overview .surface-header__detail {
-  max-width: 100%;
-  white-space: normal;
-  text-wrap: balance;
-}
-
-/* The title keeps the row every other destination gives it. With the date on a
-   second line the header grew to 58px and centred Back and the actions between
-   the two lines, 9px under the title, and the title stood 3px higher than on
-   To-dos, so it jumped when a person moved between the two. The row is the
-   shared header's height less its padding. */
-.home-page--overview .surface-header {
-  align-items: flex-start;
-}
-
-.home-page--overview .oct-page-title {
-  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
-}
-
-.home-page--overview .surface-header__back {
-  margin-block-start: calc(
-    (var(--oct-surface-header-h) - 2 * var(--oct-space-1) - var(--oct-rail-button-h)) / 2
-  );
-}
-
-.home-page--overview .surface-header__actions {
-  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
-}
-
 .home-page--overview .surface-header__actions .home-page__customize {
   width: var(--oct-rail-button-h);
   padding: 0;
@@ -1936,7 +1917,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: none;
 }
 
-@container home-head (width < 712px) {
+@container surface-head (width < 712px) {
   .home-page .surface-header__actions .home-page__action {
     width: var(--oct-rail-button-h);
     height: var(--oct-rail-button-h);
@@ -1948,25 +1929,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* Put the timestamp below the whole toolbar so its separator stays between
-   the date and the last refresh on compact windows. */
-@container home-head (22rem <= width < 536px) {
-  .home-page--overview .surface-header:has(.surface-header__back) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .home-page--overview .surface-header:has(.surface-header__back) .surface-header__copy {
-    display: contents;
-  }
-
-  .home-page--overview .surface-header__detail {
-    grid-row: 2;
-    grid-column: 2 / -1;
-  }
-}
-
-@container home-head (width < 536px) {
+@container surface-head (width < 536px) {
   .home-page .surface-header {
     flex-wrap: wrap;
   }

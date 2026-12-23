@@ -1823,10 +1823,12 @@ workflow client over `/api/workflows`.
   width again.
   A first page that fails keeps the last good list. The next poll waits until
   the current read has finished. A run reads from its
-  status, overlay and pause: Revoked and Suspended come from the overlay, a
+  status, overlay and pause, in the marks and words of the
+  [state table](../../DESIGN.md#colour-roles-and-surfaces) (Working, Input,
+  Waiting for what, Paused, Finished, Failed), as an agent and an automation run do: Revoked and Suspended come from the overlay, a
   pause reads as Paused with its reason, and a running run says what it waits
-  on. A `turn` wait reads Waiting for you only when the window's pending
-  requests list a request in that turn's own thread, and Running otherwise.
+  on. A `turn` wait reads Needs you in its thread only when the window's pending
+  requests list a request in that turn's own thread, and Working otherwise.
 - **Run detail.** It shows the pause's words and the log, and the steps with
   their agent position and thread. Buttons are drawn only from the run's
   `admits`; the page never decides one. A button that answers a pause sends the

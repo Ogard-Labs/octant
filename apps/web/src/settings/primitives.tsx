@@ -34,6 +34,20 @@ export function scopeLabel(scope: SettingsScope): string {
  */
 export const SettingsPageScope = createContext<SettingsScope | undefined>(undefined);
 
+/**
+ * The setting a link or a search result named. A row that is not told whether
+ * it is focused reads it here, so a link reaches every row by its id and none
+ * is missed because a page forgot to pass it on.
+ */
+export const SettingsLinkedSetting = createContext<string | undefined>(undefined);
+
+/**
+ * The setting the linked one is part of. Its row stands in for a part that is
+ * not drawn now (a bucket's fields while no store is chosen), so the link
+ * opens the place on the page where the part would be.
+ */
+export const SettingsLinkedWhole = createContext<string | undefined>(undefined);
+
 export interface ScopeIndicatorProps {
   readonly scope: SettingsScope;
   readonly id?: string;
@@ -106,25 +120,72 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
   useEffect(() => {
     const row = rowRef.current;
     if (!focused || row === null) return;
-    const land = () => {
-      const control = row.querySelector<HTMLElement>(
-        ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
-      );
-      if (control !== null) {
-        control.focus();
-        control.scrollIntoView?.({ block: "center" });
-      } else {
-        row.focus();
-        row.scrollIntoView?.({ block: "center" });
-      }
-    };
-    if (!revealSettingsAncestors(row)) {
-      land();
-      return;
-    }
-    const frame = requestAnimationFrame(land);
-    return () => cancelAnimationFrame(frame);
+    return landOn(row, firstControl(row) ?? row);
   }, [focused, rowRef]);
+}
+
+function firstControl(row: HTMLElement): HTMLElement | null {
+  return row.querySelector<HTMLElement>(
+    ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
+  );
+}
+
+/** Opens what holds `row`, then focuses `target` and scrolls to it. Returns the clean-up. */
+function landOn(row: HTMLElement, target: HTMLElement): (() => void) | undefined {
+  const land = () => {
+    target.focus();
+    target.scrollIntoView?.({ block: "center" });
+  };
+  if (!revealSettingsAncestors(row)) {
+    land();
+    return undefined;
+  }
+  const frame = requestAnimationFrame(land);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * Lands on the row of a whole setting when the link named a part of it that is
+ * not drawn. A part that is drawn later takes the focus itself.
+ */
+function useStandInFocus(rowRef: RefObject<HTMLElement | null>, settingId: string) {
+  const linked = useContext(SettingsLinkedSetting);
+  const whole = useContext(SettingsLinkedWhole);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (linked === undefined || whole !== settingId || row === null) return;
+    if (document.querySelector(`[data-setting-id="${linked}"]`) !== null) return;
+    return landOn(row, firstControl(row) ?? row);
+  }, [linked, rowRef, settingId, whole]);
+}
+
+/**
+ * Where a link lands on a whole section or list rather than on one row. A list
+ * of what happened is landed on as itself (`landsOn="section"`): its first
+ * control undoes something, which a link must not leave under Enter.
+ */
+export function SettingAnchor(props: {
+  readonly settingId: string;
+  readonly focused?: boolean;
+  readonly className?: string;
+  readonly landsOn?: "control" | "section";
+  readonly children: ReactNode;
+}) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const linkedSetting = useContext(SettingsLinkedSetting);
+  const focused = props.focused ?? linkedSetting === props.settingId;
+  const whole = props.landsOn === "section";
+  useRevealedFocus(anchor, focused && !whole);
+  useStandInFocus(anchor, props.settingId);
+  useEffect(() => {
+    if (!focused || !whole || anchor.current === null) return;
+    return landOn(anchor.current, anchor.current);
+  }, [focused, whole]);
+  return (
+    <div className={props.className} data-setting-id={props.settingId} ref={anchor} tabIndex={-1}>
+      {props.children}
+    </div>
+  );
 }
 
 export interface SettingRowProps {
@@ -194,7 +255,7 @@ export function SettingRow({
   htmlFor,
   description,
   scope,
-  focused = false,
+  focused: focusedHere,
   labelledBySection = false,
   more,
   defaultValue,
@@ -204,9 +265,12 @@ export function SettingRow({
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const pageScope = useContext(SettingsPageScope);
+  const linkedSetting = useContext(SettingsLinkedSetting);
+  const focused = focusedHere ?? linkedSetting === settingId;
   const spokenLabel = settingRowSpokenLabel(label, accessibleLabel);
 
   useRevealedFocus(rowRef, focused);
+  useStandInFocus(rowRef, settingId);
 
   // A no-break space ties More to the sentence's last word, so a full line
   // carries the word down with it instead of leaving More on a line alone.

@@ -8,9 +8,12 @@ import { Schema } from "effect";
  * available (only sections with working content are shown). The contract
  * enumerates the full IA so any app surface can request a deep link by name.
  *
- * A page that was folded into another keeps its identifier here (`profile`,
- * `chat`, `github`, `todos`, `web-search` and the like), so a link an earlier build wrote
- * still decodes; the renderer opens the page that holds its settings now.
+ * A page keeps its identifier when it is renamed (`code` is Threads,
+ * `chat-work` Instructions, `harness` Model jobs and `remote-access` Computers
+ * & devices), and one that was folded into another keeps it here too
+ * (`profile`, `chat`, `github`, `sync`, `background` and the like), so a link an
+ * earlier build wrote still decodes and one written now opens in an earlier
+ * build; the renderer opens the page that holds its settings now.
  */
 export const SETTINGS_SECTION_IDS = [
   "general",
@@ -25,6 +28,8 @@ export const SETTINGS_SECTION_IDS = [
   "work",
   "chat-work",
   "code",
+  "coordinators",
+  "editor",
   "worktrees",
   "providers",
   "harness",

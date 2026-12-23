@@ -4,17 +4,16 @@ import type { ScriptedWorkflowRouteRunSummary } from "@octant/contracts/scripted
 import type { RefCallback } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
+import { StatusMark } from "../../ui/StatusMark";
 import { formatAutomationInstant } from "../automationCenterModel";
 import { workflowRunLabel } from "./workflowRunLabel";
-import { workflowRunStatusLabel, workflowRunStatusTone } from "./workflowPresentation";
+import { workflowRunState } from "./workflowPresentation";
 
 export interface WorkflowRunListProps {
   readonly runs: ReadonlyArray<ScriptedWorkflowRouteRunSummary>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly selectedRunId?: string;
   readonly hasMore: boolean;
-  readonly now: number;
   readonly threadsAwaitingPerson: ReadonlySet<string>;
   readonly onSelect: (runId: string) => void;
   readonly rowRef?: RefCallback<HTMLLIElement>;
@@ -57,7 +56,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
           const { title, subject } = workflowRunLabel(run);
           const projectName =
             run.projectId === undefined ? undefined : props.projectNames.get(run.projectId);
-          const status = workflowRunStatusLabel(run, props.now, props.threadsAwaitingPerson);
+          const state = workflowRunState(run, props.threadsAwaitingPerson);
           const origin = `${run.trigger === undefined ? (ORIGIN_WORDS[run.origin] ?? run.origin) : (run.triggerLabel ?? TRIGGER_WORDS[run.trigger])}${
             run.by === undefined ? "" : " (agent)"
           }`;
@@ -89,11 +88,8 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
                   </span>
                 </span>
                 <span className="workflow-runs__status">
-                  <OctantStatusDot
-                    small
-                    tone={workflowRunStatusTone(run, props.now, props.threadsAwaitingPerson)}
-                  />
-                  <span>{status}</span>
+                  <StatusMark state={state} />
+                  <span>{state.label}</span>
                 </span>
                 <span className="workflow-runs__started oct-meta">
                   <time dateTime={run.startedAt}>{formatAutomationInstant(run.startedAt)}</time>

@@ -75,7 +75,7 @@ export type ServerAttachmentTransferPort = (
 ) => Promise<ServerAttachmentTransfer>;
 
 const SERVER_NOT_REGISTERED =
-  "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.";
+  "This Project's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.";
 
 /**
  * Binds a server Work thread's turn before anything launches: the harness's

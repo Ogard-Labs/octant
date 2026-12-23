@@ -83,7 +83,7 @@ type OneTime = {
 };
 
 /**
- * Settings › Remote access › Agent access. With `administration` (a local
+ * Settings › Computers & devices › Agent access. With `administration` (a local
  * window's desktop bridge, or a browser the host's own person paired, whose
  * commands travel over its session) it makes, changes, and revokes grants,
  * issues connection codes, and confirms the keys that claim them. Any other
@@ -693,7 +693,7 @@ function GrantForm(props: {
       : modes.length === 0
         ? "Choose a thread type."
         : needsProject && projects.length === 0
-          ? "Choose a Project for general or older folder threads."
+          ? "Choose a Project for general or folder threads."
           : props.initial === undefined && !daysValid
             ? "Fix the number of days."
             : undefined;

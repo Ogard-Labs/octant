@@ -606,21 +606,21 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     credential broker, Plan read-only, and an agent never force-pushing on its
     own initiative. A level changes who answers and
     what Octant confines, never those.
-  - **First run asks.** The first run asks once which mode new threads start
-    in. The picker lists, in this order: Auto (Recommended; Reviewed, with the
+  - **First run asks.** The first run asks once which access new threads start
+    with. The picker lists, in this order: Auto (Recommended; Reviewed, with the
     provider's own reviewer or Octant Shield), Ask first
     (Guarded), Accept edits (file edits inside the folder go through,
     commands ask), Plan (read-only), and Full access (no sandbox, no
     prompts). Auto is pre-selected
     and marked Recommended, and is offered for every runtime that routes
     approvals through Octant, so new threads default to Auto. The person
-    can pick any other mode instead, and Full access is never the default.
+    can pick any other level instead, and Full access is never the default.
     Where no reviewer can run for a thread (for example, no reachable Shield
     model), that thread falls back to Ask first and the picker says why.
     There is no separate switch below Full access. The answer becomes the
     default for every new thread, Work and
-    Code; Settings › Chat & Work and Settings › Code change it, a Project, Work or Code, may override
-    it, and any thread can switch mode at any time from the composer in one
+    Code; Settings › Threads changes it, a Project, Work or Code, may override
+    it, and any thread can switch access at any time from the composer in one
     click (maintainer decision, 2026-10-31). A Plan answer starts new Work
     threads in Plan too (maintainer decision, 2026-11-21; before, it left
     them at Ask first). A new Work thread takes its Project's mode, else
@@ -628,9 +628,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     first, Accept edits, Plan, or Full access, and a device the host's own
     person did not pair cannot pick Full access for it. A routine or
     benchmark run in a Project whose start mode is Plan asks first. A Work thread
-    moves to Plan from its own mode picker, as a Code thread does.
-  - **How the picker shows them.** The composer's mode menu lists the modes
-    under an **Approvals** caption, one row each with what it does on the same
+    moves to Plan from its own access picker, as a Code thread does.
+  - **How the picker shows them.** The composer's Access menu lists the levels
+    under an **Access** caption, one row each with what it does on the same
     line: Auto by who reviews it, Ask first "Asks before commands and edits",
     Accept edits "Edits freely, asks before commands", Plan "Read-only: no
     commands or edits", and Full access "No sandbox or prompts, still
@@ -638,11 +638,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     switch whose one line says where the thread's value comes from, as the host
     resolves it (Set for this thread, From this Project, From Settings, Off by
     default), or that the other value takes over from the next message while a
-    running turn keeps the one it started with. The menu offers the same modes,
+    running turn keeps the one it started with. The menu offers the same levels,
     in the same order and with the same ones enabled as the thread allows, and
     Strict still writes on, off, or the Project's preference (`inherit`); the
     host decides each, never the menu
-    ([Thread view: Mode menu](thread-view.md#mode-menu)).
+    ([Thread view: Access menu](thread-view.md#access-menu)).
   - **Octant's own tools ask only under Strict.** Outside Strict, below Full
     access, Octant's own agent tools act as at Full access, with no card: the
     pull-request tool's `update`, `comment`, `ci-rerun`, `guide-write` and a
@@ -788,8 +788,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
 - **Reviewed.** A reviewer answers the prompts that would otherwise go to
   the person: the provider's own, where it has one, or
   [Octant Shield](shield.md#octant-shield-1) for any runtime that routes approvals
-  through Octant. The person chooses in Settings › Code › Access or Settings ›
-  Work › Access (with per-Project overrides); the provider's own is the default
+  through Octant. The person chooses in Settings › Threads › Access, for folder
+  threads in that page's fold (with per-Project overrides); the provider's own is the default
   where it exists, Shield everywhere else. Claude Code's automatic mode
   (`permissionMode: "auto"`, its model reviewing each call) and Codex's own
   approval review (`approvalsReviewer: "auto_review"`) are built for Work and
@@ -842,10 +842,10 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   [Extensions and skills](../architecture.md#extensions-and-skills). Work and Code threads
   start in the mode the person picked at first run (Auto
   pre-selected, else Ask first where no reviewer can run), changeable
-  per thread from the composer, per Project, or in Settings › Code › Access;
+  per thread from the composer, per Project, or in Settings › Threads › Access;
   Plan mode is read-only; auto-accept-edits waives only project file writes;
   a Work thread takes its level from its Project's override, else from
-  Settings › Chat & Work or the first-run answer, when it is created (Auto, Ask
+  Settings › Threads or the first-run answer, when it is created (Auto, Ask
   first, the default, Accept edits, or Full access) and changes it
   from its composer; the host sets it, not the renderer, and a goal-loop round
   runs at it only up to the loop's own ceiling, which today allows at most
@@ -1146,13 +1146,13 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     list trusts.
   - **Default level.** A new thread still starts asking, as the providers'
     CLIs do, and a person may choose Full access as their default level in
-    Settings (built: Settings › Code's Default mode and Work's default access on Settings › Chat & Work, behind the one-time warning).
+    Settings (built: the default access for general threads and for folder threads on Settings › Threads, behind the one-time warning).
   - **Plan in Work.** Work threads get the Plan level, so the provider's
     own plan mode, `EnterPlanMode` and `ExitPlanMode` work there as in Code.
     Built: Plan is a Work thread's level (`access: "plan"`, and since
-    2026-11-21 also a Settings › Chat & Work default and a Work Project's start
+    2026-11-21 also a Settings › Threads default and a Work Project's start
     mode, `WorkDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
-    any level change and offered by the web and phone mode pickers, the
+    any level change and offered by the web and phone access pickers, the
     owner posture card and `octant agent --access plan`. In Plan, Work is
     read-only on the host as Code's Plan is: the provider launches with
     Code Plan's read-only profile and tool set (Claude's Plan tool list,
@@ -1195,7 +1195,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     ready one; there is no refusal for several ready (maintainer decision,
     2026-12-08). At Full access the agent's name replaces an arbitrary first
     pick, the one change there. Reference images keep the card at every
-    level. Built: Settings › Voice & images › Used without asking names the
+    level. Built: Settings › Voice, images & video › Used without asking names the
     profile.
   - **Resource queue.** A launch waiting on the host's
     [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,
@@ -1388,8 +1388,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   proposed worker from the paired browser and phone, as the coordinator asked
   for it; Canvas HTML import, whose request names its Project in its workspace
   scope; Full access and extension install; and server policy parity across
-  Settings › Permissions › Your servers (including displaying an `octant-key`
-  public key, journaled as that device), Settings › Code › Worktrees and Xcode
+  Settings › Computers & devices › Your servers (including displaying an `octant-key`
+  public key, journaled as that device), Settings › Worktrees, and Data & storage › Xcode
   cleanup, local leftover server confirmation and stop, billed desktop spend
   cap, recipe machine listing, and disposable desktop preview grants, routine
   notification settings, Canvas Allow network, answers,
@@ -1729,11 +1729,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   spend ceilings, remote clients never exceeding the host, no agent marking
   a thread Done, and credentials only through the broker.
 
-  The default mode for new threads is first run's question (Auto
+  The default access for new threads is first run's question (Auto
   pre-selected and marked Recommended where the chosen provider has a
   reviewer, else Ask first; Full access is never pre-selected), stored as
   `CodeSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
-  Code › Access changes it (`code.settings-updated@1`); a Code Project may
+  Threads › Access changes it (`code.settings-updated@1`); a Code Project may
   override it (`change-code-project-permission-mode`, journaled
   `project.code-permission-mode-changed@1`, which keeps the older
   `codeAccessPersistence` in step so the Project terminal and `octant project
@@ -1767,7 +1767,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   threads start at, Code unless `--work`, through `update-code-settings` /
   `update-work-settings`. A Work thread
   takes the same levels, Plan included, as a default too
-  (`octant settings access plan --work`): Settings › Chat & Work sets the one a new
+  (`octant settings access plan --work`): Settings › Threads sets the one a new
   thread starts at and its composer
   changes it
   ([Modes](../architecture.md#modes-chat-work-and-code)).
@@ -1804,7 +1804,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   call and needs no new answer route.
   A running Code turn keeps the grant persistence it started with, as it
   keeps a narrower mode (a wider mode applies from the next message, which
-  the mode control's tooltip says while such a turn runs). A persistence
+  the Access control's tooltip says while such a turn runs). A persistence
   change alone therefore does not ask again: the allow is delivered for that
   one call (`scope: "once"`), so nothing is remembered beyond what either
   setting allows. Otherwise a Code thread that keeps answers for its session,
@@ -2071,7 +2071,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   another folder, whose repository it never borrows from the old one. Linked pull requests and issues are identities only, because a title
   on a forge is text an outsider may have written. A coordinator is derived
   without delivery evidence; a Chat thread is a row only while it runs or waits;
-  a subagent is a row only under a thread already listed, In progress while queued, starting, running, or waiting on what the host ends by itself, as the orchestration service decides from its own holds, judging each run and reading each parent session once per read (room under the subagent limit or a free request slot, unless the parent session holds the run; siblings on their way, unless the parent session or a restart holds it); Waiting for a pool with no eligible model, a sibling a person must retry, and any other wait, and
+  a subagent is a row only under a thread already listed, Working while queued, starting, running, or waiting on what the host ends by itself, as the orchestration service decides from its own holds, judging each run and reading each parent session once per read (room under the subagent limit or a free request slot, unless the parent session holds the run; siblings on their way, unless the parent session or a restart holds it); under Needs you for a pool with no eligible model, a sibling a person must retry, and any other wait, and
   its task is named only to a local window the
   AgentRun authorization admits, the same one the Agents center applies. A Chat
   thread's subagents are listed to such a window alone. The read takes a local

@@ -221,7 +221,7 @@ export function AutomationFileSourceStatus(props: {
                   </dd>
                 </div>
                 <div>
-                  <dt>Level ceiling</dt>
+                  <dt>Access ceiling</dt>
                   <dd>
                     {
                       AUTOMATION_RUN_LEVEL_OPTIONS.find(

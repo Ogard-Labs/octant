@@ -945,7 +945,7 @@ describe("CodeThreadWorkspace", () => {
       </AgentProfileNamesProvider>,
     );
     expect(screen.queryByText("Reviewer")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(await screen.findByText("Started under Reviewer")).toBeVisible();
     await user.keyboard("{Escape}");
 
@@ -972,7 +972,7 @@ describe("CodeThreadWorkspace", () => {
     // Under the pill the row reads the model's name, then the approval control,
     // then the context ring: attach, the prompt, the microphone and send above.
     const attach = screen.getByRole("button", { name: /^Add attachment/ });
-    const access = screen.getByRole("button", { name: /^Mode:/ });
+    const access = screen.getByRole("button", { name: /^Access:/ });
     const model = screen.getByRole("button", { name: "Provider and model" });
     const follows = (before: Node, after: Node) =>
       (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -2316,9 +2316,41 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen.getByText("Needs you · Plan mode cannot approve tools.").closest('[role="status"]'),
+      screen.getByText("Permission · Plan mode cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
+  });
+
+  it("says what a running turn is held on in its header, and draws no Working line", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000003" as never,
+              summary: "terminal: run bun test",
+            },
+          ],
+          conversation: [
+            {
+              id: "reply",
+              role: "assistant",
+              text: "Checking the tests.",
+              status: "incomplete",
+              startedAt: "2026-07-22T10:00:00.000Z",
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+    expect(
+      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Permission"),
+    ).toBeVisible();
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(document.querySelector(".turn-live-line")).toBeNull();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -3756,8 +3788,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const mode = screen.getByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Ask first");
+    const mode = screen.getByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Ask first");
     await user.click(mode);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
     await user.click(await screen.findByRole("menuitemradio", { name: "Auto Recommended" }));
@@ -3771,7 +3803,7 @@ describe("CodeThreadWorkspace", () => {
     });
 
     // The first Full access pick in a Project waits for the warning.
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Full access" }));
     expect(execute).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("dialog", { name: "Use Full access?" })).toHaveTextContent(
@@ -3787,7 +3819,7 @@ describe("CodeThreadWorkspace", () => {
     const user = userEvent.setup();
     render(<CodeThreadWorkspace controller={controller()} threadId={threadId} />);
 
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     const auto = await screen.findByRole("menuitemradio", { name: "Auto" });
     expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto).toHaveAccessibleDescription(
@@ -3806,8 +3838,8 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    const mode = screen.getByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Full access");
+    const mode = screen.getByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Full access");
     expect(mode).toHaveAccessibleDescription("No sandbox or prompts, still recorded");
   });
 

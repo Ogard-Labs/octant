@@ -715,7 +715,7 @@ export const ChatSettings = Schema.Struct({
   defaultPersonalityInstructions: NonEmptyTrimmedString,
   providerFallback: Schema.optional(ChatProviderFallback),
   /**
-   * Settings › Chat & Work › Continue after restart: whether the host continues, by
+   * Settings › Threads › Continue after restart: whether the host continues, by
    * itself, an answer a restart cut off. Absent is on, which is also what a
    * store persisted before the switch existed reads as.
    */

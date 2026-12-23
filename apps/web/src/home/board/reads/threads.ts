@@ -3,8 +3,9 @@ import { useMemo } from "react";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowShortAge } from "../../../projects/threadRowShortAge";
 import { threadRowActivity } from "../../../shell/navigationModel";
+import { homeRowProject } from "../../homeListModel";
 import { threadListId, workingNowListRow } from "../../homeListRows";
-import { continueBadge, continueListRow } from "../../useStartListRows";
+import { continueListRow, continueState } from "../../useStartListRows";
 import { useActiveAgentRuns } from "../../useActiveAgentRuns";
 import { buildWorkingNowRows, type WorkingNowRow, type WorkingNowThread } from "../../workingNow";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
@@ -90,15 +91,15 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
       )
       .map((entry): HomeBoardRow => {
         const { thread } = entry;
-        const project =
-          thread.projectId === undefined ? undefined : source.projectNames.get(thread.projectId);
+        const project = homeRowProject(thread.projectId, source.projectNames);
         return {
           id: threadListId(thread.threadId, entry.mode),
           glyph: "thread",
           tone: "neutral",
           label: "Thread",
           title: thread.title,
-          meta: [project ?? "", threadRowShortAge(thread.updatedAt, now) ?? ""],
+          project,
+          meta: [project?.name ?? "", threadRowShortAge(thread.updatedAt, now) ?? ""],
           ...(thread.updatedAt === undefined ? {} : { at: thread.updatedAt }),
           onOpen: () => source.onOpenThread(entry),
         };
@@ -110,8 +111,8 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           boardRowOf(
             continueListRow({
               card,
-              badge: continueBadge(card),
-              projectName: source.projectNames.get(String(card.projectId)),
+              state: continueState(card),
+              project: homeRowProject(String(card.projectId), source.projectNames),
               now,
               onOpen: () => source.onOpenCard(card),
               at: listedAt.get(String(card.threadId)),
@@ -138,16 +139,7 @@ function pinnedThreadState(entry: PinnedThreadEntry): {
   readonly label: string;
 } {
   if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
-    const question = entry.awaitingKind === "user-input";
-    const ask = ASK_PRESENTATION[question ? "user-input" : "approval"];
-    // A pinned row shows no state word, so the glyph's name is the only
-    // statement of the wait: it says it in full rather than in the
-    // sidebar's one word beside its visible word.
-    return {
-      tone: ask.tone,
-      glyph: ask.glyph,
-      label: question ? "Waiting for your answer" : "Waiting for approval",
-    };
+    return ASK_PRESENTATION[entry.awaitingKind === "user-input" ? "user-input" : "approval"];
   }
   if (entry.executing === true) return THREAD_STATUS_PRESENTATION.working;
   if (entry.markedDone === true || entry.completedAt !== undefined) {
@@ -200,8 +192,8 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
             ...boardRowOf(
               continueListRow({
                 card,
-                badge: continueBadge(card),
-                projectName: source.projectNames.get(String(card.projectId)),
+                state: continueState(card),
+                project: homeRowProject(String(card.projectId), source.projectNames),
                 now,
                 onOpen: () => onOpenCard(card),
                 at: entry.updatedAt,
@@ -212,16 +204,16 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           };
         }
         const state = pinnedThreadState(entry);
+        const project = homeRowProject(entry.projectId, source.projectNames);
         return {
           id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
           glyph: state.glyph,
           tone: state.tone,
           label: state.label,
           title: entry.title,
+          project,
           meta: [
-            (entry.projectId === undefined
-              ? undefined
-              : source.projectNames.get(entry.projectId)) ?? "",
+            project?.name ?? "",
             entry.branch ?? "",
             threadRowShortAge(entry.updatedAt, now) ?? "",
           ],

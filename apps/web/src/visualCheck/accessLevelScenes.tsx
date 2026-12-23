@@ -2,7 +2,7 @@
 import type { PairedDeviceAdministrationClient } from "@octant/client-runtime/paired-device-administration-client";
 import type { RemoteConnection, RemoteSessionBridge } from "@octant/client-runtime";
 import type { ReactNode } from "react";
-import { RemoteAccessSettingsSection } from "../host/RemoteAccessSettingsSection";
+import { ComputersSettingsWith } from "../host/computersSettings.test-support";
 import { RemoteDeviceSelfPanel } from "../remote/RemoteDeviceSelfPanel";
 import { RemotePairedDevices } from "../remote/RemotePairedDevices";
 import type {
@@ -196,7 +196,7 @@ export const ACCESS_LEVEL_RENDERERS: ReadonlyArray<{
     id: "qa-remote-access",
     render: () => (
       <div className="visual-check__pane visual-check__pane--padded">
-        <RemoteAccessSettingsSection bridge={bridge(false)} />
+        <ComputersSettingsWith administration={bridge(false)} />
       </div>
     ),
   },
@@ -204,7 +204,7 @@ export const ACCESS_LEVEL_RENDERERS: ReadonlyArray<{
     id: "qa-remote-access-paused",
     render: () => (
       <div className="visual-check__pane visual-check__pane--padded">
-        <RemoteAccessSettingsSection bridge={bridge(true)} />
+        <ComputersSettingsWith administration={bridge(true)} />
       </div>
     ),
   },

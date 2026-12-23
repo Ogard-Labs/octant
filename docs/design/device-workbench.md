@@ -594,7 +594,7 @@ Simulator.app, `serve-sim`, or `serve-avd`.
 ### Boot from the Android pane
 
 Snapshot boot is a setting, off by default (maintainer request, 2026-11-12):
-**Android snapshot boot** in Settings > Code > Devices, stored as
+**Android snapshot boot** in Settings > Computer use > Devices, stored as
 `androidEmulatorSnapshotBoot` in the journaled Code settings and read at each
 boot, so a change needs no restart. With it off,
 Octant starts the emulator as `emulator -avd <name> -no-window -no-audio

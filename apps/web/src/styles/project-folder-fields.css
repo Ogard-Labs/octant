@@ -1,5 +1,5 @@
 /* The folder chooser, the Folder | GitHub switch, field labels and the Git
-   checkbox of the Project dialogs (Create Project, Clone repositories, Add
+   checkbox of the Project dialogs (Add Project, Clone repositories, Add
    several folders, Promote, Prepare to shut down). Loaded with those dialogs,
    which all arrive lazily, not with the start-up sheet. */
 

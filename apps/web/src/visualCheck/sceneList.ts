@@ -245,7 +245,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "float-ground-none-glass-menu",
-    open: "button[aria-label^='Mode:']",
+    open: "button[aria-label^='Access:']",
     tolerance: GROUND_TOLERANCE,
   },
   {

@@ -567,9 +567,9 @@ host that could miss the handoff evidence.
   revision and copied into each run's definition snapshot): each run then
   takes the level the Project's new threads start at, read at dispatch, Full
   access included. A Code run's thread is created at that mode (the Project's
-  own, else Settings › Code › Access), and a Work run's turn is not narrowed
+  own, else Settings › Threads › Access), and a Work run's turn is not narrowed
   below its thread's level, which a routine thread takes from Settings ›
-  Chat & Work. Only the host's own person sets the opt-in, at a local window or on a
+  Threads. Only the host's own person sets the opt-in, at a local window or on a
   device they paired (maintainer decision, 2026-11-12): every other device
   session is refused at the
   route, and a routine an agent proposes never has it. Such a device (one
@@ -1002,10 +1002,10 @@ host that could miss the handoff evidence.
   the person moves the thread out of Plan (maintainer decision, 2026-12-08).
   A routine that starts its own thread is unaffected. A person's routine in a thread with no stored level runs
   at its thread's current level, read when the run is sent, Full access
-  included, and never meets `full-access-ineligible`; the editor's **Mode for
+  included, and never meets `full-access-ineligible`; the editor's **Access for
   each run** offers **Follow the thread** (the default there, storing no
   level) or Ask first, Accept edits, Auto or Full access, and a stored level
-  wins. It does not offer the Project's mode, since an in-thread run never
+  wins. It does not offer the Project's access, since an in-thread run never
   reads it; a stored Project opt-in reads as Follow the thread there. An agent's stores its creating
   turn's level (above). At fire time the thread checks of
   **Follow-up revalidation** apply except the provider and model comparison:

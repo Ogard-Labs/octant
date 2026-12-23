@@ -30,9 +30,9 @@ export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState 
   if (row.completedAt !== undefined || row.markedDone === true) {
     return { phase: "done", label: "Done", title };
   }
-  if (row.activity === "working") return { phase: "running", label: "Running", title };
+  if (row.activity === "working") return { phase: "running", label: "Working", title };
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
-    return { phase: "waiting", label: "Waiting on you", title };
+    return { phase: "waiting", label: "Needs you", title };
   }
   const pullRequest = row.pullRequests?.items[0];
   if (pullRequest !== undefined) {

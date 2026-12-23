@@ -77,7 +77,6 @@ function Harness(props: {
     <HomePage
       counts={{ needYou: 0, working: 0 }}
       customization={customization}
-      onClose={() => undefined}
       onCustomizationChange={(next) => {
         setCustomization(next);
         props.onChange?.(next);
@@ -241,7 +240,6 @@ describe("This week on Home", () => {
       <HomePage
         counts={{ needYou: 0, working: 0 }}
         customization={{ order: [], visibility: [] }}
-        onClose={() => undefined}
         onCustomizationChange={() => undefined}
         pullRequestsPart={false}
         sources={{
@@ -282,7 +280,6 @@ describe("This week on Home", () => {
       <HomePage
         counts={{ needYou: 0, working: 0 }}
         customization={{ order: [], visibility: [] }}
-        onClose={() => undefined}
         onCustomizationChange={() => undefined}
         pullRequestsPart={false}
         sources={{

@@ -10,6 +10,8 @@ import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
 import { Archive } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ProjectNamed } from "../projects/ProjectMark";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -34,7 +36,6 @@ export interface ArchiveViewProps {
   readonly chatClient?: ArchiveReader<ChatArchivedThreads["threads"][number]>;
   readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
   readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
-  readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
   /**
    * Restore, with Undo; true once the host accepted it, and the row then
@@ -291,11 +292,7 @@ export function ArchiveView(props: ArchiveViewProps) {
   );
 
   return (
-    <Surface
-      ariaLabel="Archive"
-      measure="wide"
-      header={<SurfaceHeader onBack={props.onClose} title="Archive" />}
-    >
+    <Surface ariaLabel="Archive" header={<SurfaceHeader title="Archive" />}>
       {nothingArchived || firstLoad ? null : (
         <div className="surface-toolbar">
           <OctantSelectField
@@ -304,7 +301,7 @@ export function ArchiveView(props: ArchiveViewProps) {
             onValueChange={(value) => setProjectFilter(value)}
             options={[
               { id: ALL_PROJECTS, label: "All Projects" },
-              { id: UNFILED, label: "No Project" },
+              { id: UNFILED, label: SCRATCH_PROJECT_GROUP_LABEL },
               ...props.projects.map((project) => ({
                 id: project.id,
                 label: project.name,
@@ -360,7 +357,10 @@ export function ArchiveView(props: ArchiveViewProps) {
                 <span className="surface-row__copy">
                   <span className="oct-row-label">{entry.title}</span>
                   <span className="oct-meta">
-                    {projectNames.get(entry.projectId ?? "") ?? "No Project"}
+                    <ProjectNamed
+                      name={projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL}
+                      projectId={entry.projectId}
+                    />
                   </span>
                 </span>
               </OctantButton>

@@ -29,19 +29,16 @@ function pageHeader(): HTMLElement {
 }
 
 function renderHome(overrides: Partial<HomePageProps> = {}) {
-  const onClose = vi.fn();
   render(
     <HomePage
       counts={{ needYou: 0, working: 0 }}
       customization={RECENT_WORK_ONLY}
-      onClose={onClose}
       onCustomizationChange={vi.fn()}
       pullRequestsPart={false}
       sources={boardSources()}
       {...overrides}
     />,
   );
-  return { onClose };
 }
 
 const today = () =>
@@ -165,7 +162,8 @@ describe("the Home page", () => {
     const page = screen.getByRole("region", { name: "Home" });
     expect(within(page).getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 
-    expect(await within(page).findByText(`${today()} · Updated just now`)).toBeVisible();
+    expect(within(page).getByText(today())).toBeVisible();
+    expect(await within(pageHeader()).findByText("Updated just now")).toBeVisible();
   });
 
   it("names no time while a read it waits on has not answered", () => {
@@ -212,8 +210,9 @@ describe("the Home page", () => {
   });
 
   it("holds a place in the loading outline for each control its header draws", () => {
+    // The freshness takes no room until a read has answered.
     const actions = (root: ParentNode) =>
-      root.querySelector(".surface-header__actions")?.children.length;
+      root.querySelectorAll(".surface-header__actions > :not(.surface-header__freshness)").length;
     for (const timeframe of [false, true]) {
       const outline = render(
         <SurfaceLoading
@@ -230,7 +229,6 @@ describe("the Home page", () => {
         <HomePage
           counts={{ needYou: 0, working: 0 }}
           customization={RECENT_WORK_ONLY}
-          onClose={vi.fn()}
           onCustomizationChange={vi.fn()}
           onNewThread={vi.fn()}
           pullRequestsPart={false}
@@ -254,11 +252,9 @@ describe("the Home page", () => {
     }
   });
 
-  it("leaves for the workspace by its Back", async () => {
-    const user = userEvent.setup();
-    const { onClose } = renderHome();
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
+  it("draws no Back, since the rail opens it", () => {
+    renderHome();
+    expect(within(pageHeader()).queryByRole("button", { name: /^Back/ })).toBeNull();
   });
 });
 
@@ -315,7 +311,6 @@ function renderArranging(
       <HomePage
         counts={{ needYou: 0, working: 0 }}
         customization={ARRANGED}
-        onClose={vi.fn()}
         onCustomizationChange={onCustomizationChange}
         pullRequestsPart={false}
         sources={boardSources()}

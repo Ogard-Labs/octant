@@ -240,7 +240,7 @@ export const SERVER_PLACEMENT_STRICT_REFUSAL =
 const IN_FOLDER_SCRIPT = 'cd "$1" || exit 1\nshift\nexec "$@"';
 const SERVER_RUN_OUTPUT_BYTES = 64 * 1024;
 const SERVER_NOT_REGISTERED =
-  "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.";
+  "This Project's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.";
 
 /**
  * Binds a server thread's turn before anything launches: the harness's

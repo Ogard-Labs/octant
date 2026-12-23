@@ -412,60 +412,8 @@
   }
 }
 
-/* Inside sidebar folder rows, project marks scale cleanly to 16px beside the
-   name and align directly with navigation glyphs. */
-.project-row .project-tile {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  border-radius: 4px;
-  font-size: var(--oct-text-2xs);
-}
-
-/* A Project's identity: its first letter on a tile in the colour the person
-   picked. The fill reads the same palette role the saved-view swatches do, via
-   the data-view-color hook. It is mixed toward black so the white initial holds
-   its contrast on the lighter dark-theme palette. With no colour the tile is
-   neutral. The colour names the Project; it never carries status. */
-.project-tile {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--octant-project-view-color) 80%, black);
-  color: white;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1;
-  user-select: none;
-}
-
-.project-tile[data-project-color="none"] {
-  background: var(--octant-control-hover);
-  color: var(--oct-muted);
-}
-
-/* The sidebar's Project mark at the tile's size, for a Project with no colour
-   picked: the same two letters on the same hue as its rows. */
-.project-mark.project-mark--tile {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-}
-
-/* A Project's own icon is the picture from its folder, drawn as an image at the
-   icon scale. It keeps its proportions rather than being cropped to a square. */
-.project-icon {
-  display: block;
-  flex: none;
-  border-radius: var(--oct-radius-sm);
-  object-fit: contain;
-}
-
-.project-tile__dot {
+/* A colour in the menu that picks a Project's. */
+.project-color-dot {
   display: inline-block;
   width: 12px;
   height: 12px;
@@ -734,7 +682,7 @@
    * Said as the shared dialog's own variables, not as competing width/height
    * overrides. Surface, border, radius, and shadow come from the shared dialog
    * chrome and the material layer. The width is the shared dialog's own: at
-   * 380px the Create Project answers were cut off at the trailing edge.
+   * 380px the Add Project answers were cut off at the trailing edge.
    */
   --octant-dialog-height: 560px;
 
@@ -933,15 +881,6 @@
   align-items: center;
   gap: var(--oct-space-2);
   line-height: var(--oct-line-label);
-}
-
-/* A Project's mark is one box whether it is the folder glyph or the picture
-   from its folder: the button recipe sized the glyph to 16 and the picture
-   stayed 14, so names began 2px apart. */
-.move-thread__title > :is(svg, .project-icon) {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  flex: none;
 }
 
 .move-thread__folder,

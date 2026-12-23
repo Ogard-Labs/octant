@@ -1,0 +1,45 @@
+/* Mark done on a finished thread. It is drawn while the card or row is under
+   the pointer or holds focus. It stands where the age is, which gives way to
+   it, so nothing moves when it appears. */
+.mark-done-menu {
+  position: relative;
+  min-width: 0;
+}
+
+.mark-done {
+  flex: none;
+  opacity: 0;
+}
+
+.mark-done-menu:is(:hover, :focus-within) .mark-done,
+.mark-done-menu[aria-expanded="true"] .mark-done {
+  opacity: 1;
+}
+
+/* On a card it takes the age's corner. */
+.board-card > .mark-done {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+}
+
+.mark-done-menu:is(:hover, :focus-within) .board-card-eyebrow time,
+.mark-done-menu[aria-expanded="true"] .board-card-eyebrow time {
+  visibility: hidden;
+}
+
+/* With no pointer to hover with it stands at the card's foot at all times. */
+@media (hover: none) {
+  .mark-done {
+    opacity: 1;
+  }
+
+  .board-card > .mark-done {
+    position: static;
+    align-self: flex-start;
+  }
+
+  .mark-done-menu .board-card-eyebrow time {
+    visibility: visible;
+  }
+}

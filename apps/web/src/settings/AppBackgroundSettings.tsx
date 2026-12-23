@@ -113,10 +113,10 @@ function carry(background: AppBackground) {
 
 /**
  * The plain page in place of `background`, keeping its dials and which ground
- * it was, so turning the backdrop on again brings that one back. A page that
- * is already plain keeps what it remembers.
+ * it was, so choosing that source again brings it back. A page that is already
+ * plain keeps what it remembers.
  */
-export function plainAppBackground(background: AppBackground): AppBackground {
+function plainAppBackground(background: AppBackground): AppBackground {
   const plain = { ...carry(background), kind: "none" } as const;
   switch (background.kind) {
     case "none":
@@ -147,14 +147,14 @@ export function plainAppBackground(background: AppBackground): AppBackground {
 }
 
 /** The ground a plain page replaced, dials and all, or undefined when it remembers none. */
-export function previousAppBackground(background: AppBackground): AppBackground | undefined {
+function previousAppBackground(background: AppBackground): AppBackground | undefined {
   return background.kind !== "none" || background.previous === undefined
     ? undefined
     : { ...carry(background), ...background.previous };
 }
 
 /** The photo a ground cannot be drawn without. */
-export function requiredPhotoId(background: AppBackground): string | undefined {
+function requiredPhotoId(background: AppBackground): string | undefined {
   if (background.kind === "photo") return String(background.backgroundId);
   return background.kind === "pixels" &&
     background.scene === "picture" &&
@@ -231,10 +231,9 @@ const EFFECTS = [
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
 
 /**
- * Settings › Background as two open sections of shared setting rows: What is
- * drawn (the Source row, the built-in catalog and the photo; a heading named
- * like its first row only repeated it) and Look (where it shows
- * and how it is drawn). Each control places a label and one-line description
+ * The background on Settings › Appearance as two open sections of shared
+ * setting rows: Background (the Source row, the built-in catalog and the
+ * photo) and Background look (where it shows and how it is drawn). Each control places a label and one-line description
  * on the left and its control on the right, and the built-in catalog is the
  * one compound block, spanning the column under its own quiet grouped headings.
  */
@@ -377,7 +376,53 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     };
   }, [library, showPhoto]);
 
+  // Bringing a photo back reads the library first, so the answer lands only
+  // while the page is still plain, no newer choice has replaced it and the row
+  // is still on screen.
+  const latestChoice = useRef(0);
+  const shownKind = useRef(background.kind);
+  useEffect(() => {
+    shownKind.current = background.kind;
+  }, [background.kind]);
+  useEffect(
+    () => () => {
+      latestChoice.current += 1;
+    },
+    [],
+  );
+
   const choose = (kind: string) => {
+    latestChoice.current += 1;
+    const press = latestChoice.current;
+    // The source None put aside comes back as it was: the same picture or
+    // photo, with its dials.
+    const previous = previousAppBackground(background);
+    const photoId = previous === undefined ? undefined : requiredPhotoId(previous);
+    if (previous === undefined || previous.kind !== kind) {
+      chooseAnew(kind);
+    } else if (photoId === undefined || library === undefined) {
+      setChoice(choiceFor(previous.kind));
+      setStatus(undefined);
+      props.onChange(previous);
+    } else {
+      setChoice(choiceFor(previous.kind));
+      setStatus(undefined);
+      void library
+        .list()
+        .then(
+          (listed) => listed.some((candidate) => String(candidate.id) === photoId),
+          // A library that cannot be read keeps the photo, as an import does.
+          () => true,
+        )
+        .then((kept) => {
+          if (press !== latestChoice.current || shownKind.current !== "none") return;
+          if (kept) props.onChange(previous);
+          else chooseAnew(kind);
+        });
+    }
+  };
+
+  const chooseAnew = (kind: string) => {
     if (kind === "pixels") {
       setChoice(kind);
       setStatus(undefined);
@@ -473,7 +518,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   return (
     <>
-      <SettingsSection className="settings-app-background" title="What is drawn">
+      <SettingsSection className="settings-app-background" title="Background">
         <div className="setgroup">
           <SettingRow
             description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
@@ -716,9 +761,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         )}
       </SettingsSection>
       {/* Where the background shows and how it is drawn are one heading of
-          their own: under What is drawn they read as more of the source. */}
+          their own: under Background they read as more of the source. */}
       {showDials ? (
-        <SettingsSection className="settings-app-background" title="Look">
+        <SettingsSection className="settings-app-background" title="Background look">
           <div className="setgroup">
             <SettingRow
               description="Only behind the start screens, or behind every page."

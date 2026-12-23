@@ -148,7 +148,7 @@ function askSignOutHere(
             if (refusal === undefined) return;
             Alert.alert(
               "Signed out on this phone",
-              `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Octant Connect, take it off there.`,
+              `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Computers & devices, take it off there.`,
             );
           });
         },
@@ -182,8 +182,8 @@ function Entries(props: ConnectPanelProps) {
     Alert.alert(
       `Sign out ${name}?`,
       computer === undefined
-        ? "It can no longer use Octant Connect. If you lost it, sign it out on one of your computers instead, in Settings › Octant Connect. That also takes it off all of them."
-        : "It can no longer be reached through Octant Connect. To take it off your other apps too, sign it out on one of your computers, in Settings › Octant Connect.",
+        ? "It can no longer use Octant Connect. If you lost it, sign it out on one of your computers instead, in Settings › Computers & devices. That also takes it off all of them."
+        : "It can no longer be reached through Octant Connect. To take it off your other apps too, sign it out on one of your computers, in Settings › Computers & devices.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -247,7 +247,7 @@ function Entries(props: ConnectPanelProps) {
           {here.length + strangers.length === 0 ? (
             <ListNote
               last
-              text="No computer is signed in now. On a computer, sign in in Settings › Octant Connect."
+              text="No computer is signed in now. On a computer, sign in in Settings › Computers & devices."
               tone={colors.textSecondary}
             />
           ) : null}

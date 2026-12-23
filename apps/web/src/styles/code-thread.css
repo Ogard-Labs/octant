@@ -65,11 +65,6 @@
   font-size: var(--oct-text-sm);
 }
 
-.code-thread-workspace__waiting svg {
-  flex: 0 0 auto;
-  color: var(--octant-warning-text);
-}
-
 /* Placement only: the recipe is the system's `.callout`, the measure the
    shared `.thread-column`. A notice about this thread spans the thread's
    own column, at its left edge, as wide as its content and no wider than

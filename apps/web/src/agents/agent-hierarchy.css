@@ -399,13 +399,6 @@
   gap: var(--oct-space-2);
 }
 
-/* A working subagent's icon turns; the word beside it says the same thing
-   for anyone who cannot see or does not want the motion. */
-.subagent-status-icon {
-  flex: 0 0 auto;
-  color: var(--oct-fg-2);
-}
-
 /* The attached tray participates in layout so it cannot cover the preceding
    task list or transcript. Its height follows wrapped text and expansion. */
 .composer-subagents {

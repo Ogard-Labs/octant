@@ -122,7 +122,7 @@ behind its own approval and confinement rules.
   keeps the editor's file open and reads its diagnostics,
   `codeLanguageEditor.ts` turns Octant contracts into Monaco's shapes and the
   editor's states, `monacoRuntime.ts` shows the markers and answers
-  definitions, and `CodeSettingsView.tsx` holds the Settings › Code switch
+  definitions, and `CodeSettingsView.tsx` holds the Settings › Editor & terminal switch
   (`bundledLanguageServer` in the Code settings).
 - **User-added servers (slice 5).** `@octant/plugin-api/language-server-package`
   is the public package document; `apps/server/src/extensions/languageServerPackage.ts`
@@ -506,7 +506,7 @@ pushed diagnostics.
 Slice 3 settled these details, taking the more restrictive option where the
 design left a choice open.
 
-- **The switch.** Settings › Code › Editor › Language services is the bundled
+- **The switch.** Settings › Editor & terminal › Language services is the bundled
   component's own desired switch on the activation ladder, not a second gate.
   It is stored as `bundledLanguageServer` in the Code settings, so changing it
   is the existing journaled `code.settings-updated@1` event; there is no new
@@ -516,7 +516,7 @@ design left a choice open.
   refused `turned-off`. A file no component declares stays
   `no-language-server`, so the refusal names only the switch the person
   holds. A window's update carries the switch only when it changes it; the
-  host keeps the stored value otherwise. A switch or pick in Settings › Code
+  host keeps the stored value otherwise. A switch or pick in Settings › Editor & terminal
   that is not saved—whether the host refuses it, refuses it as stale after
   another change, or the window holds it back for an unfinished editor
   path—returns to what the host holds while typed text stays.
@@ -649,7 +649,7 @@ design left a choice open.
   bundled copy. Reason: falling back would let a file in the checkout choose
   between two launch classes, and the class must come from the person's
   setting alone. Changing the switch stops the other copy's server at once.
-  The Settings › Code switch still wins: with the bundled server turned off
+  The Settings › Editor & terminal switch still wins: with the bundled server turned off
   there is nothing to run from either copy.
 
 ### Repository tooling
@@ -1096,7 +1096,7 @@ alternatives considered and the reason for the choice follow it.
    adds a dependency for nothing the bundled binary lacks.
 
 2. **D2. Bundled server on by default.** The bundled server is on for Code,
-   with a Settings › Code switch to turn it off. It ships inside the signed app,
+   with a Settings › Editor & terminal switch to turn it off. It ships inside the signed app,
    as Monaco does, and as a `static` server it grants nothing beyond what the
    thread can already read. User-added servers always follow the full ladder.
    Rejected: off until the person turns it on.
@@ -1172,7 +1172,7 @@ consume the already-initialized server's actual capability and acknowledged
 current draft, return bounded snapshot locations, and reuse that file-open path;
 these reads never start or retarget a server. Unsupported or unknown support
 stays explicit, with no save, new agent tool or write authority
-([references rules](#explicit-checkout-references)). A Settings › Code switch,
+([references rules](#explicit-checkout-references)). A Settings › Editor & terminal switch,
 stored in the journaled Code settings, turns the bundled server off, and the
 host then answers `turned-off`. A person can also add a `repo-tooling` server,
 which runs the repository's own tooling: it starts only after the person at a

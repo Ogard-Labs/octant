@@ -127,7 +127,7 @@ describe("macOS menu-bar host controls", () => {
       "Review plan — Work · Reports",
       "Working · 1",
       "Draft notes — Work · Reports",
-      "Done since you looked · 1",
+      "Finished since you looked · 1",
       "Fix startup — Code · Reports",
       "Local host",
       "Quit Octant",
