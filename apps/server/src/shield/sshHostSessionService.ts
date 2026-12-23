@@ -158,6 +158,15 @@ owner_pid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p'
 case "$owner_pid" in ''|0*|1|*[!0-9]*) exit 5 ;; esac
 kill -0 "$owner_pid" 2>/dev/null || exit 5
 [ "$pid" = "$owner_pid" ] || [ "$(ps -p "$owner_pid" -o ppid= | tr -d ' ')" = "$pid" ] || exit 5
+# The host unlinks its owner receipt on release. A lost SSH reply must not lose the
+# verified child identity needed to wait for both processes to exit.
+case "$instance" in ''|*[!a-zA-Z0-9._-]*) exit 5 ;; esac
+receipt="$session_dir/runtime.owner"
+[ ! -L "$receipt" ] || exit 5
+if [ ! -e "$receipt" ]; then
+  (umask 077; set -C; printf '%s %s %s\\n' "$pid" "$owner_pid" "$instance" > "$receipt") || exit 5
+fi
+[ -f "$receipt" ] && [ "$(cat "$receipt")" = "$pid $owner_pid $instance" ] || exit 5
 printf 'pid=%s\\nownerPid=%s\\nport=%s\\nhostId=%s\\ninstanceId=%s\\n' "$pid" "$owner_pid" "$port" "$host_id" "$instance"`;
 
 /**
@@ -229,8 +238,8 @@ owns_session() {
 /** The foreground supervisor forwards TERM. Its exit alone does not prove the child exited. */
 const TEMP_PROCESSES = `${TEMP_SESSION_SCOPE}
 owner="$session_dir/data/run/owner.json"
-owner_pid="$4"
-instance="$5"
+owner_pid="\${4:-}"
+instance="\${5:-}"
 same_owner() {
   [ -f "$owner" ] && [ ! -L "$owner" ] &&
   [ "$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$owner")" = "$owner_pid" ] &&
@@ -275,7 +284,7 @@ else
 fi`;
 
 /** Never signal on a lost reply. Exclude a late exec, or recover the same runtime for drain. */
-const RECOVER_TEMP_SCRIPT = `${TEMP_SESSION_SCOPE}
+const RECOVER_TEMP_SCRIPT = `${TEMP_PROCESSES}
 if [ ! -e "$session_dir" ] && { [ "$3" = staged ] || [ -x "\${session_dir%/*}" ]; }; then
   printf stopped
   exit 0
@@ -285,7 +294,7 @@ record="$session_dir/runtime.pid"
 [ ! -L "$record" ] || exit 3
 if [ "$3" = staged ] && [ -e "$record" ] && ! matches "$record" cancelled; then exit 3; fi
 if [ ! -e "$record" ] || matches "$record" cancelled; then
-  for receipt in "$session_dir/data/octant-host.json" "$session_dir/data/run/owner.json"; do
+  for receipt in "$session_dir/runtime.owner" "$session_dir/data/octant-host.json" "$session_dir/data/run/owner.json"; do
     [ ! -e "$receipt" ] && [ ! -L "$receipt" ] || exit 3
   done
 fi
@@ -301,7 +310,18 @@ fi
 pid=$(cat "$record")
 case "$pid" in ''|0*|1|*[!0-9]*) exit 3 ;; esac
 expected_pid="$pid"
-owns_session && kill -0 "$expected_pid" 2>/dev/null || exit 3
+owns_session || exit 3
+if ! kill -0 "$expected_pid" 2>/dev/null; then
+  receipt="$session_dir/runtime.owner"
+  [ -f "$receipt" ] && [ ! -L "$receipt" ] || exit 3
+  read -r recorded_pid owner_pid instance < "$receipt" || exit 3
+  [ "$recorded_pid" = "$expected_pid" ] && matches "$receipt" "$expected_pid $owner_pid $instance" || exit 3
+  case "$owner_pid" in ''|0*|1|*[!0-9]*) exit 3 ;; esac
+  case "$instance" in ''|*[!a-zA-Z0-9._-]*) exit 3 ;; esac
+  remove_stopped
+  printf stopped
+  exit 0
+fi
 ${TEMP_RUNTIME_DETAILS}`;
 
 /** Args: `$1` remote loopback port. Reads activeAgentCount from local `/health`. */

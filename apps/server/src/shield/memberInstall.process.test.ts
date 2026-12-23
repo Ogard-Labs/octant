@@ -684,7 +684,7 @@ describe("making a registered server an Octant computer over SSH", () => {
   });
 
   it.each(["startup", "shutdown"])(
-    "preserves a temporary SSH process that outlives its supervisor during %s",
+    "waits for the last temporary SSH process before cleaning up after %s",
     async (phase) => {
       const setup = setUp({ addresses: [] });
       const { home, connection } = setup.server;
@@ -759,7 +759,15 @@ describe("making a registered server an Octant computer over SSH", () => {
           expect.objectContaining({ code: "ESRCH" }),
         );
         expect(process.kill(child, 0)).toBe(true);
-        expect(existsSync(join(folder, "data", "run", "owner.json"))).toBe(true);
+        const receipt = join(folder, "data", "run", "owner.json");
+        expect(existsSync(receipt)).toBe(true);
+        // A normal host release removes its receipt before the process actually exits.
+        rmSync(receipt);
+        checked = false;
+        await vi.waitFor(() => expect(checked).toBe(true), { timeout: 10_000 });
+        expect(existsSync(folder)).toBe(true);
+        writeFileSync(join(home, "exit-host"), "");
+        await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 10_000 });
       } finally {
         await sessions.dispose();
         writeFileSync(join(home, "exit-host"), "");

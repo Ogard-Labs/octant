@@ -5355,7 +5355,11 @@ inspection when ready. No connection starts from inspection alone.
   its SSH processes. Mark the new private directory before transfer. On
   interrupted startup, verify the same server and ownership before cleanup.
   If the startup reply was lost, recover the runtime from its records and
-  apply the normal work checks. Only a matching instance can report idle.
+  apply the normal work checks. Record the verified supervisor, child and
+  instance together before reporting startup. If the supervisor exits first,
+  retain the folder until both recorded processes have exited, even when the
+  child has already removed its owner record. Only a matching instance can
+  report idle.
   Close isolated browsers when the attachment can no longer be confirmed.
   On disconnect:
   - Remaining attached clients keep the session connected.
