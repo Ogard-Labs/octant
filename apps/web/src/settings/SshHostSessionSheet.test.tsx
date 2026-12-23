@@ -6,7 +6,7 @@ import type {
   SshHostSessionView,
 } from "@octant/contracts/shield-servers";
 import type { LaunchSessionToken } from "@octant/contracts/launch-session";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ShieldServersSettings, type ShieldServersSettingsProps } from "./ShieldServersSettings";
@@ -17,6 +17,11 @@ const server: ShieldServer = {
   user: "build",
   profile: "operate",
   deployCommands: [],
+};
+const otherServer: ShieldServer = {
+  ...server,
+  serverId: "5e7e0000-0000-4000-8000-000000000002" as ShieldServer["serverId"],
+  alias: "backup",
 };
 const temporary: SshHostSessionPlan = {
   planId: "9a1b2c3d-0000-4000-8000-000000000001" as SshHostSessionPlan["planId"],
@@ -110,7 +115,7 @@ function setup(
           : { openSshHostSessionBrowser, closeSshHostSessionBrowser }
       }
       client={{
-        read: async () => ({ servers: [server], sshAgent: "available" }),
+        read: async () => ({ servers: [otherServer, server], sshAgent: "available" }),
         command: vi.fn(),
         memberInstall,
       }}
@@ -120,7 +125,10 @@ function setup(
   const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
   return {
     click,
-    review: () => click("Connect over SSH: devbox"),
+    review: async () => {
+      const row = await screen.findByRole("group", { name: "devbox setting" });
+      await user.click(within(row).getByRole("button", { name: "Connect over SSH" }));
+    },
     calls: () =>
       memberInstall.mock.calls
         .map(([command]) => command)

@@ -368,7 +368,6 @@ function ServerEditor(props: ServerEditorProps) {
                 >
                   {props.onConnectSsh === undefined ? null : (
                     <OctantButton
-                      aria-label={`Connect over SSH: ${server.alias}`}
                       disabled={props.busy}
                       onClick={() => props.onConnectSsh?.(server)}
                       size="sm"
