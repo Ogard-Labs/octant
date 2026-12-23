@@ -4,6 +4,10 @@ import {
 } from "@octant/contracts/code-language";
 import { describe, expect, it, vi } from "vitest";
 import {
+  decodeCodeChangesSinceMessageQuery,
+  MAX_CHANGES_SINCE_MESSAGE_BYTES,
+} from "@octant/contracts/code-changes-since-message";
+import {
   decodeCodeProviderFileReviewDecisionRequest,
   decodeCodeProviderFileReviewRequest,
 } from "@octant/contracts/code-provider-file-review";
@@ -73,6 +77,39 @@ function frame(sequence: number) {
 }
 
 describe("code client", () => {
+  it("sends only the selected Code message and bounds the returned comparison", async () => {
+    const query = decodeCodeChangesSinceMessageQuery({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      turnOperationId: ids.operation,
+    });
+    const answer = {
+      status: "ready",
+      baseline: "a".repeat(40),
+      tree: "b".repeat(40),
+      capturedAt: now,
+      changedFiles: { files: [], total: 0, truncated: false },
+      diff: { text: "", truncated: false },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(answer))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...answer,
+          diff: { text: "a".repeat(MAX_CHANGES_SINCE_MESSAGE_BYTES + 1), truncated: true },
+        }),
+      );
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    const { signal } = new AbortController();
+    await expect(client.readChangesSinceMessage?.(query, signal)).resolves.toEqual(answer);
+    expect(fetch).toHaveBeenCalledWith(
+      baseUrl + "/api/code/git/changes-since-message",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(query), signal }),
+    );
+    await expect(client.readChangesSinceMessage?.(query)).rejects.toThrow();
+  });
+
   it("reports managed worktree progress and accepts the same command's result from an older host", async () => {
     const receiptId = "80000000-0000-4000-8000-000000000002";
     const resolvedHead = "a".repeat(40);

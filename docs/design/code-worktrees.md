@@ -507,6 +507,21 @@ checkout) or no change it records nothing. Recording never fails or delays a
 turn. [Line attribution](workspace.md#file-editing) uses those
 recorded comparisons to infer the turn window in which surviving lines changed.
 
+**Review changes since this message** compares the checkout immediately before
+the selected Code message with one fresh snapshot of that same checkout. The
+comparison includes later edits by other people or agents and incoming commits.
+It omits changes already present at the start and changes reverted before the
+snapshot. Review labels both trees and the snapshot time, flags a partial patch
+or path list, and offers **Full review** alongside this read-only view.
+
+Only the person's local window or paired device with Full access can request
+the snapshot. The host looks up the starting tree in that thread's own history
+and checks the binding, checkout and access throughout capture. A missing
+checkpoint, changed checkout or unreadable tree leaves the comparison unavailable.
+Plan cannot take a snapshot because Git needs to write temporary objects and
+a scratch index. Each request releases its temporary anchor and leaves the
+journal, saved single-turn evidence and review findings unchanged.
+
 ## Rebinding and managing worktrees
 
 Rebinding a Code Project supersedes the checkout its existing threads were
