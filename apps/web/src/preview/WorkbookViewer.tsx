@@ -35,7 +35,12 @@ function FormulaBar(props: {
   if (detail?.result === "cached") result = "Cached result " + (value || "(empty text)");
   if (detail?.result === "error") result = (expression ? "Cached error " : "Cell error ") + value;
   return (
-    <div role="status" aria-label="Formula bar" className="preview-workbook__formula">
+    <div
+      role="status"
+      aria-atomic="true"
+      aria-label="Formula bar"
+      className="preview-workbook__formula"
+    >
       <span className="preview-workbook__address">{address}</span>
       <div
         key={address}
@@ -206,6 +211,9 @@ export function WorkbookViewer(props: {
           <td
             role="gridcell"
             aria-selected={selected}
+            aria-description={
+              detail?.result === "cached" ? "Cached result. It may be out of date." : undefined
+            }
             className={typeof value === "number" ? "num" : undefined}
             data-result={detail?.result}
             data-cell-coord={coord}
@@ -235,8 +243,12 @@ export function WorkbookViewer(props: {
           {props.manifest.target.displayName}
         </h2>
         <div className="preview-viewer__meta">
-          <span>{model.worksheets.length} sheets</span>
-          <span>{rows.length} rows</span>
+          <span>
+            {model.worksheets.length} {model.worksheets.length === 1 ? "sheet" : "sheets"}
+          </span>
+          <span>
+            {rows.length} {rows.length === 1 ? "row" : "rows"}
+          </span>
         </div>
       </div>
       <OctantTabs

@@ -1,0 +1,113 @@
+@container thread-board (width < 28rem) {
+  .board-branch-preview__label {
+    display: none;
+  }
+}
+
+.board-branch-preview {
+  --octant-dialog-width: 560px;
+  --octant-dialog-height: 760px;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-branch-preview > :not(.board-branch-preview__rows) {
+  flex-shrink: 0;
+}
+
+.board-branch-preview > label,
+.board-branch-preview__count {
+  margin-top: var(--oct-space-3);
+}
+
+.board-branch-preview__commit {
+  margin-top: var(--oct-space-1);
+}
+
+.board-branch-preview__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.board-branch-preview__fields label,
+.board-branch-preview > label {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.board-branch-preview__fields button {
+  width: 100%;
+  min-width: 0;
+}
+
+.board-branch-preview__count {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.board-branch-preview__rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-height: 7rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.board-branch-preview__rows li {
+  border-top: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-2) var(--oct-space-1);
+}
+
+.board-branch-preview__row,
+.board-branch-preview__row label,
+.board-branch-preview__order {
+  display: flex;
+  align-items: center;
+}
+
+.board-branch-preview__row,
+.board-branch-preview__row label {
+  min-width: 0;
+  gap: var(--oct-space-2);
+  font-weight: var(--oct-weight-medium);
+}
+
+.board-branch-preview__order {
+  margin-inline-start: auto;
+}
+
+.board-branch-preview__order [aria-disabled="true"] {
+  opacity: var(--oct-disabled-opacity);
+}
+
+.board-branch-preview__state,
+.board-branch-preview__detail,
+.board-branch-preview__commit {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+}
+
+.board-branch-preview__detail {
+  padding-inline-start: calc(var(--oct-icon-sm) + var(--oct-space-2));
+}
+
+.board-branch-preview__detail button {
+  display: inline;
+  text-align: start;
+  padding: 0;
+  height: auto;
+  white-space: normal;
+}
+
+.board-branch-preview code {
+  display: block;
+  margin-top: var(--oct-space-1);
+  color: var(--oct-fg);
+  user-select: text;
+  -webkit-user-select: text;
+}

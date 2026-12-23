@@ -378,14 +378,17 @@ function mapFormulaCellRefs(formula: string, rewrite: (ref: FormulaCellRef) => s
 
 /**
  * Rewrite qualified sheet references (`OldName!A1`, `'Old Name'!A1:B2`) inside
- * a formula in a single pass using a case-insensitive rename map, preserving
- * string literals verbatim.
+ * a formula in a single pass, preserving string literals verbatim. An export
+ * resolves a case-insensitive name before an exact sheet ID, as evaluation does.
  */
 export function rewriteFormulaSheetNames(
   formula: string,
   renamesByLowerName: ReadonlyMap<string, string>,
+  namesBySheetId?: ReadonlyMap<string, string>,
 ): string {
-  if (!formula.startsWith("=") || renamesByLowerName.size === 0) return formula;
+  if (!formula.startsWith("=")) return formula;
+  const mappedName = (name: string) =>
+    renamesByLowerName.get(name.toLowerCase()) ?? namesBySheetId?.get(name);
   const formatPrefix = (nextName: string): string =>
     /^[A-Za-z_][A-Za-z0-9_.]*$/.test(nextName)
       ? `${nextName}!`
@@ -432,7 +435,7 @@ export function rewriteFormulaSheetNames(
       }
       if (formula[i] === "!") {
         i += 1;
-        const mapped = renamesByLowerName.get(rawName.toLowerCase());
+        const mapped = mappedName(rawName);
         out += mapped === undefined ? formula.slice(start, i) : formatPrefix(mapped);
       } else {
         out += formula.slice(start, i);
@@ -445,7 +448,7 @@ export function rewriteFormulaSheetNames(
       const sheetMatch = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(rest);
       if (sheetMatch !== null) {
         const name = sheetMatch[1] ?? "";
-        const mapped = renamesByLowerName.get(name.toLowerCase());
+        const mapped = mappedName(name);
         out += mapped === undefined ? sheetMatch[0] : formatPrefix(mapped);
         i += sheetMatch[0].length;
         continue;

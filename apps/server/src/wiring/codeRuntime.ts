@@ -165,6 +165,7 @@ import {
 } from "../code/codeProfileSkillResolver";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
 import { CodeThreadMetadataService } from "../code/codeThreadMetadataService";
+import { previewBoardBranches } from "../code/boardBranchPreview";
 import {
   boardMembers,
   boardRuntimeActivityFromWorks,
@@ -3977,7 +3978,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const coordinatorDoneWhenAbort = new AbortController();
     const doneWhenSignal = () =>
       AbortSignal.any([coordinatorDoneWhenAbort.signal, AbortSignal.timeout(15_000)]);
-    const doneWhenProbePath = decodeCodeRelativePath("package.json");
+    const checkoutProbePath = decodeCodeRelativePath("package.json");
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
       gitlab: gitlabMergeRequestActions,
       enabled: (mode, forge) =>
@@ -4000,7 +4001,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         )
           return undefined;
         return (
-          await roots.resolve(ROUTINE_HOST_SCOPE_ID, thread, checkout, doneWhenProbePath, signal)
+          await roots.resolve(ROUTINE_HOST_SCOPE_ID, thread, checkout, checkoutProbePath, signal)
         )?.rootPath;
       },
       remotes: (root, signal) => gitObservationPort.observeRemotes(root, signal),
@@ -4018,7 +4019,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           ROUTINE_HOST_SCOPE_ID,
           thread,
           checkout,
-          doneWhenProbePath,
+          checkoutProbePath,
           signal,
         );
         return resolved?.rootPath;
@@ -5145,6 +5146,51 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
+      previewBranches: (windowId, query, signal, admitted) =>
+        previewBoardBranches(query, {
+          windowId,
+          signal,
+          git: gitObservationPort,
+          current: () =>
+            admitted() &&
+            !isRoutineHostScope(windowId) &&
+            !deps.isRestrictedDeviceScope(windowId) &&
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("code"),
+          canAccessProject: () => canAccessCodeProject(windowId, query.projectId),
+          listed: async () => {
+            const navigation = await baseRouteCodeService.navigation(windowId);
+            const busy = new Set(
+              navigation.runtime
+                .filter((row) => row.executing || row.awaitingInput)
+                .map((row) => row.threadId),
+            );
+            return boardMembers(navigation).filter(
+              (thread) =>
+                !busy.has(thread.id) && !navigation.projectConversationIds?.includes(thread.id),
+            );
+          },
+          currentThread: (thread) => {
+            const project = persistence.readProject(thread.projectId);
+            const live = persistence.readCodeThread(thread.id);
+            return (
+              project?.type === "code" &&
+              project.lifecycle === "active" &&
+              project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+              approvedWorkingFolderRoot(project, thread.workingFolderId) ===
+                project.binding.canonicalRoot &&
+              live?.version === thread.version &&
+              live.checkoutId === thread.checkoutId &&
+              live.bindingRevisionId === thread.bindingRevisionId &&
+              live.repositoryId === thread.repositoryId &&
+              live.projectId === thread.projectId
+            );
+          },
+          checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
+          resolve: async (thread, checkout) =>
+            roots.resolve(windowId, thread, checkout, checkoutProbePath, signal),
+        }),
       queryThreadListBoard: async (windowId, navigation) => {
         const entries =
           hostCodeService === undefined

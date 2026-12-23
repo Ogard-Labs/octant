@@ -317,6 +317,52 @@ describe("WorkbookViewer", () => {
     expect(screen.getByRole("gridcell", { name: "FALSE" })).toHaveFocus();
   });
 
+  it("keeps dates, uncertain serials and cached date formulas readable by keyboard and on refresh", async () => {
+    const user = userEvent.setup();
+    const manifest = buildManifest({ kind: "workbook", displayName: "dates.xlsx" });
+    const workbook = (date: string) => (
+      <WorkbookViewer
+        manifest={manifest}
+        chunks={[
+          buildChunk({
+            kind: "workbook",
+            sequence: 0,
+            descriptor: {
+              kind: "workbook",
+              worksheet: 1,
+              startRow: 1,
+              endRow: 1,
+              startColumn: 1,
+              endColumn: 3,
+            },
+            payload: {
+              kind: "workbook",
+              worksheetName: "Schedule",
+              rows: [["1900-03-01", "60 (invalid Excel leap day)", date]],
+              cellDetails: [{ row: 1, column: 3, result: "cached", formula: "A1+1.5" }],
+            },
+            isFinal: true,
+          }),
+        ]}
+      />
+    );
+    const { rerender } = render(workbook("1900-03-02 12:00:00"));
+    const bar = screen.getByRole("status", { name: "Formula bar" });
+    await user.click(screen.getByRole("gridcell", { name: "1900-03-01" }));
+    expect(bar).toHaveTextContent(/A1.*1900-03-01/);
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("gridcell", { name: "60 (invalid Excel leap day)" })).toHaveFocus();
+    expect(bar).toHaveTextContent(/B1.*60 \(invalid Excel leap day\)/);
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("gridcell", { name: "1900-03-02 12:00:00" }),
+    ).toHaveAccessibleDescription(/Cached result.*may be out of date/);
+    expect(bar).toHaveTextContent(/C1.*=A1\+1.5.*Cached result 1900-03-02 12:00:00/);
+    rerender(workbook("1904-03-02 12:00:00"));
+    expect(screen.getByRole("gridcell", { name: "1904-03-02 12:00:00" })).toHaveFocus();
+    expect(bar).toHaveTextContent(/C1.*Cached result 1904-03-02 12:00:00/);
+  });
+
   it("lets the keyboard reach and scroll long formula text and return to the selected cell", async () => {
     const user = userEvent.setup();
     const formula = Array<string>(21).fill("1").join("+\n");

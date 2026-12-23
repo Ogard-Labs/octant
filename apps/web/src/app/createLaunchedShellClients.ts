@@ -796,6 +796,7 @@ function createLazyDiagnosticsExportClient(
   return {
     exportEvidence: (request) => load().then((client) => client.exportEvidence(request)),
     readJournalGrowth: () => load().then((client) => client.readJournalGrowth()),
+    readTriagePreview: () => load().then((client) => client.readTriagePreview?.() ?? {}),
     readSupportBundlePreview: () => load().then((client) => client.readSupportBundlePreview()),
     exportSupportBundle: (request) => load().then((client) => client.exportSupportBundle(request)),
   };

@@ -4019,6 +4019,76 @@ describe("Code routes", () => {
 });
 
 describe("Code board route", () => {
+  it("keeps branch previews with the host person, rechecks admission and rejects execution fields", async () => {
+    const answer = { kind: "refused", step: 1, message: "Source changed." };
+    const previewBranches = vi.fn(async () => answer);
+    const route = routeFixture({ previewBranches });
+    const selection = {
+      projectId,
+      baseBranch: "main",
+      acceptanceCriteria: "Tests pass",
+      sources: [
+        { threadId, checkoutId, branch: "feature/one" },
+        {
+          threadId: "00000000-0000-4000-8000-000000000912",
+          checkoutId: "00000000-0000-4000-8000-000000000913",
+          branch: "feature/two",
+        },
+      ],
+    };
+    const post = (fields = {}) =>
+      request("/api/code/board/branch-preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...selection, ...fields }),
+      });
+    for (const fields of [
+      { windowId },
+      { execute: true },
+      { authorization: { kind: "full-access" } },
+      { sources: selection.sources.slice(1) },
+      { baseBranch: "main~1" },
+    ]) {
+      expect((await route(post(fields)))?.status).toBe(400);
+    }
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const [admittedBy, accessLevel, origin, status] of [
+      ["host-person", "read-only", "https://octant.invalid", 403],
+      ["host-person", "approve-and-steer", "https://octant.invalid", 403],
+      ["host-person", "full", AGENT_ACCESS_ORIGIN, 403],
+      ["hub-roster", "full", "https://octant.invalid", 403],
+      ["host-person", "full", "https://octant.invalid", 200],
+    ] as const) {
+      const remote = post();
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: deviceId as never,
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(status);
+    }
+    expect(previewBranches).toHaveBeenCalledTimes(1);
+    const response = await route(post());
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual(answer);
+    expect(previewBranches).toHaveBeenLastCalledWith(
+      windowId,
+      selection,
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+  });
+
   const boardView = {
     version: 1 as const,
     query: { version: 1 as const, statuses: ["ready", "in-progress", "waiting", "done"] as const },

@@ -37,6 +37,7 @@ describe("remote forward list vs route classifier", () => {
     }
     for (const probe of [
       { path: "/api/diagnostics/bundle/save", method: "POST" },
+      { path: "/api/diagnostics/triage", method: "GET" },
       { path: "/api/host-control/export", method: "GET" },
     ]) {
       const decision = policy.inspect(

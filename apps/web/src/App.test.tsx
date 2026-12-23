@@ -52,6 +52,7 @@ import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/
 import type { OctantHostBridge } from "./shell/hostBridge";
 import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
+import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
 import { createLazyCanvasClient } from "./app/lazyCanvasClient";
 import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
 import { clearInteractionMarks, readInteractionMarks } from "./polling/interactionTrace";
@@ -2896,6 +2897,143 @@ describe("App", () => {
     await user.click(within(again).getByRole("button", { name: "Make a private copy" }));
     await waitFor(() => expect(snapshotRequests()).toHaveLength(1));
   });
+
+  it.each(["cancel", "changed destination", "send"])(
+    "protects the original conversation and reviewed text in Troubleshoot Octant on %s",
+    async (action) => {
+      const user = userEvent.setup();
+      const chatApi = chats();
+      const { instance, model, client: providerApi } = troubleshootingAccount();
+      const state = codeShellBootstrap();
+      const at = "2026-07-20T08:00:00.000Z";
+      const binding = JSON.stringify([
+        instance.id,
+        "openai-compatible-http",
+        "https://gateway.example/v1/",
+        "responses",
+        "bearer",
+        null,
+      ]);
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(binding));
+      const digest = Array.from(new Uint8Array(hash), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      vi.mocked(chatApi.execute).mockResolvedValueOnce(
+        decodeChatCommandResult({
+          kind: "thread-created",
+          thread: {
+            id: createdChatThreadId,
+            providerInstanceId: instance.id,
+            modelId: model.id,
+            title: "Troubleshoot Octant",
+            toolsOff: true,
+            toolsOffEndpointDigest: action === "send" ? digest : "b".repeat(64),
+            lifecycle: "active",
+            researchEnabled: false,
+            researchRouting: "automatic",
+            restartContinuationOff: true,
+            personalityInstructions: "Be calm.",
+            version: 1,
+            createdAt: at,
+            updatedAt: at,
+          },
+        }),
+      );
+      const reads: string[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/diagnostics/")) {
+          reads.push((init?.method ?? "GET") + " " + new URL(url).pathname + new URL(url).search);
+          return Response.json({
+            providers: { enabled: 1, unavailable: 1, stopped: 1, unknown: 0, unauthenticated: 0 },
+          });
+        }
+        return canvasFetchPassthrough(url) ?? new Response("not found", { status: 404 });
+      });
+      render(
+        <App
+          chatClient={chatApi}
+          codeClient={codes()}
+          hostBridge={{
+            ...credentialHostOperations(),
+            close: vi.fn(),
+            maximizeOrRestore: vi.fn(),
+            minimize: vi.fn(),
+            projectWindowCapability,
+            resetBounds: vi.fn(),
+            selectProjectRoot: vi.fn(),
+            setSidebarMaterialPreference: vi.fn(),
+            subscribeResolvedMaterial: vi.fn(() => () => undefined),
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providerApi}
+          shellClient={client({ ...state, settings: { ...state.settings, chatEnabled: true } })}
+        />,
+      );
+      const conversation = await screen.findByRole(
+        "region",
+        { name: "Thread conversation" },
+        { timeout: 8_000 },
+      );
+      const composer = await screen.findByRole("textbox", { name: "Follow-up message" });
+      await user.type(composer, "Keep this draft");
+      await user.keyboard("{Control>}k{/Control}");
+      const search = await screen.findByRole("combobox", { name: "Search commands" });
+      await waitFor(() => expect(search).toHaveFocus());
+      await user.keyboard("Troubleshoot Octant{Enter}");
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "Troubleshoot Octant" }, { timeout: 5_000 }),
+      );
+      await dialog.findByText(/1 unavailable/);
+      fireEvent.change(dialog.getByLabelText("Problem"), {
+        target: { value: "Provider failed to start." },
+      });
+      await user.click(dialog.getByRole("button", { name: "Review brief" }));
+      fireEvent.change(dialog.getByLabelText("Brief"), { target: { value: "Edited but unsent." } });
+      expect(chatApi.execute).not.toHaveBeenCalled();
+      if (action === "send") {
+        await user.click(dialog.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(chatApi.execute).toHaveBeenCalledTimes(2));
+        const [creation, turn] = vi.mocked(chatApi.execute).mock.calls;
+        expect(creation?.[0]).toMatchObject({
+          kind: "create-tools-off-chat-thread",
+          toolsOff: true,
+        });
+        expect(JSON.stringify(creation)).not.toContain("Edited but unsent.");
+        expect(turn?.[0]).toMatchObject({
+          kind: "send-tools-off-chat-turn",
+          threadId: createdChatThreadId,
+          prompt: "Edited but unsent.",
+        });
+        expect(reads).toEqual(["GET /api/diagnostics/triage"]);
+        return;
+      }
+      if (action === "changed destination") {
+        await user.click(dialog.getByRole("button", { name: "Send" }));
+        await dialog.findByText(/destination changed/);
+        expect(dialog.getByLabelText("Brief")).toHaveValue("Edited but unsent.");
+        expect(dialog.queryByRole("button", { name: "Send" })).toBeNull();
+        expect(chatApi.execute).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(chatApi.execute).mock.calls[0]?.[0]).toMatchObject({
+          kind: "create-tools-off-chat-thread",
+        });
+        expect(composerThreadDrafts.read("chat", String(createdChatThreadId))?.text).not.toBe(
+          "Edited but unsent.",
+        );
+      }
+      await user.click(dialog.getByRole("button", { name: "Cancel" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Troubleshoot Octant" })).toBeNull(),
+      );
+      expect(screen.getByRole("region", { name: "Thread conversation" })).toBe(conversation);
+      expect(composer).toHaveValue("Keep this draft");
+      expect(reads).toEqual(["GET /api/diagnostics/triage"]);
+      expect(chatApi.execute).toHaveBeenCalledTimes(action === "cancel" ? 0 : 1);
+    },
+  );
 
   it("opens one command palette and starts a Code draft from Chat through New thread", async () => {
     const user = userEvent.setup();

@@ -1,3 +1,4 @@
+import { useOctantCommands } from "../palette/CommandRegistry";
 import type { ChangeNoticeLocalActions } from "../host/ChangeNotices";
 import { AgentAccessResult, decodeAgentAccessCommand, decodeHostAnswer } from "@octant/contracts";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
@@ -4401,6 +4402,9 @@ function DiagnosticsReportsSection({
   props,
   diagnosticsExportClient,
 }: Omit<MaintenanceSectionProps, "capabilities">) {
+  const troubleshoot = useOctantCommands().find(
+    (command) => command.id === "settings:troubleshoot",
+  )?.action;
   if (diagnosticsExportClient === undefined) {
     return (
       <SettingsSection title="Reports">
@@ -4410,11 +4414,31 @@ function DiagnosticsReportsSection({
   }
   return (
     <SettingsSection
-      description="Files about this computer for you to read and send yourself. Nothing is uploaded."
+      description="Review information about this computer before you share it."
       id="settings-diagnostics-reports"
       title="Reports"
     >
       <div className="setgroup">
+        <SettingRow
+          description="Choose what to include in a brief or bug report without sending it."
+          focused={focusedSetting === settingId("troubleshoot-octant")}
+          label="Troubleshoot Octant"
+          scope="host"
+          settingId="troubleshoot-octant"
+        >
+          {troubleshoot?.kind === "run" ? (
+            <OctantButton
+              type="button"
+              className="settings-view__action"
+              variant="secondary"
+              onClick={troubleshoot.run}
+            >
+              Troubleshoot Octant
+            </OctantButton>
+          ) : (
+            <span>Open the desktop app or run octant diagnostics triage.</span>
+          )}
+        </SettingRow>
         <SettingRow
           description="Saves a file about this computer for you to read and send yourself."
           more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."

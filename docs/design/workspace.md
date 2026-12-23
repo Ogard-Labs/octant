@@ -1827,6 +1827,21 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
+For local Document previews, use the workbook's 1900 or 1904 date system
+(1900 when omitted). Read the cell's number format only from the workbook's
+internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
+including a 24-hour clock for date-time formats or fractional days. Keep the
+workbook's wall time, independent of the computer's time zone. This applies
+to cached numeric results too. Keep ordinary numbers, clock-only and elapsed
+time values as stored. Do not infer dates from text, magnitude or headings.
+Show the original serial and an explanation for an unknown system, unresolved
+format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
+Count the actual format records. If a cell or style format list exceeds
+65,430 entries or the number format list exceeds 206 entries, discard the
+partial lookup and show stored values with an unknown format. Reject the
+preview if a cell has duplicate values or formulas.
+Other readers keep the stored values, including after a local cache hit.
+
 For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.
 After the title, keep text and simple native tables in shape order, including
@@ -2291,11 +2306,17 @@ existing positions and patches only the corresponding XML in memory.
   here. Manual calculation with formulas, array formulas and other unsupported
   dependencies block the edit. Charts and pivot data are preserved without
   refreshing their own caches.
-- **PowerPoint** follows presentation order. Each edit must fit one unambiguous
-  run in a title or body placeholder paragraph. The slide count, masters,
-  notes, groups, tables, size and placement stay intact. On an edited slide
-  the host corrects the old Work shape transforms inside `p:spPr` to
-  `a:xfrm`, keeping the coordinates. Graphic frames keep `p:xfrm`.
+- **PowerPoint** follows presentation order. Each changed paragraph in a
+  title, centered title or body placeholder must have one unambiguous stretch
+  of text that can account for the edit. Adjacent plain runs count as one
+  stretch when their `a:rPr` properties are byte-for-byte identical or all
+  absent. The host keeps each run and its formatting. It refuses changes to
+  text-locked shapes, shapes with character-range animations and paragraphs
+  with fields or line breaks. Edits cannot cross styles, hyperlinks (including
+  paragraph and text-body list defaults) or extensions. The slide count, masters, notes,
+  groups, tables, size and placement stay intact. On an edited slide the host
+  corrects the old Work shape transforms inside `p:spPr` to `a:xfrm`, keeping
+  the coordinates. Graphic frames keep `p:xfrm`.
 
 The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
 part types, internal relationship targets and scoped identifiers. It rejects
@@ -2906,6 +2927,21 @@ the layout without changing a card's status. The card keeps its original
 Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
+
+**Preview branches** appears when the visible Code cards offer at least
+two different local branches in one Project. Choose a Project, enter its
+local base branch and acceptance criteria, and select two to six sources.
+Use the up and down buttons to change their order. Each row identifies
+the worktree and opens the source thread by title. **Check branches**
+shows the full base and source commits, steps already included and
+dependencies between selected commits, including a parent selected after
+its descendant. A conflict stops the preview at its step. The Project
+must be open in this window for the host to read its checkouts.
+**Recheck** checks the same selection again. An edit clears the result,
+including a reply still in flight. A Board refresh keeps the draft and
+removes changed or unavailable selections. Closing forgets the selection.
+The [preview](agent-runs.md#integrate-selected-branches) starts no work
+and gives no approval to integrate.
 
 Switching off the bundled Board plugin closes the page and removes its
 openers, including the sidebar, palette and history. Running tiles and

@@ -207,7 +207,10 @@ export function createMobileHostSessionHub(input: {
         const previous = registrations.get(registration.origin);
         if (
           previous !== undefined &&
-          previous.credentialGeneration !== registration.credentialGeneration
+          (previous.credentialGeneration !== registration.credentialGeneration ||
+            previous.hostId !== registration.hostId ||
+            previous.keyId !== registration.keyId ||
+            previous.hostKeyFingerprint !== registration.hostKeyFingerprint)
         ) {
           removeBridge(registration.origin);
         }

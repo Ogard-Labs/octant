@@ -551,6 +551,11 @@ import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext
 import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
 import { noteWorkspaceCovered } from "./composer/composerControl";
 
+const TroubleshootDialog = lazy(() =>
+  import("./support/TroubleshootDialog").then(({ TroubleshootDialog }) => ({
+    default: TroubleshootDialog,
+  })),
+);
 const TodoQuickAddDialog = lazy(() =>
   import("./todos/TodoQuickAddDialog").then((module) => ({
     default: module.TodoQuickAddDialog,
@@ -1234,6 +1239,7 @@ function LaunchedShell(
   useRendererOverlayReport(props.hostBridge);
   // The desktop asks about unsaved Files drafts before this window closes.
   const moveInProgress = useRef(false);
+  const [troubleshooting, setTroubleshooting] = useState(false);
   const [preparingShutdown, setPreparingShutdown] = useState(false);
   const openShutdown = useCallback(() => setPreparingShutdown(true), []);
   const prepareShutdown =
@@ -11271,22 +11277,45 @@ function LaunchedShell(
       setDraftError("Tools off needs a text-only draft and a supported model on this computer.");
       return false;
     }
+    return createToolsOffConversation(prompt, selection, {
+      title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
+      onRefuse: setDraftError,
+      onCreated: () => {
+        if (generation === newTaskDrafts.generation(scope))
+          discardNewThreadDraft(newTaskDrafts, "code");
+      },
+    });
+  }
+
+  // The troubleshooting dialog owns a separate text draft. Both starts use
+  // the same local admission and first turn, and consume only their own draft.
+  async function createToolsOffConversation(
+    prompt: string,
+    selection: ModelPickerSelection,
+    draft: {
+      readonly title: string;
+      readonly onRefuse: (message: string | undefined) => void;
+      readonly onCreated: () => void;
+      readonly reviewed?: { readonly digest: string | undefined; readonly changed: () => void };
+    },
+  ): Promise<boolean> {
+    if (!toolsOffStart || !resolveDraftProviderSelection(textOnlyGroups, selection)) return false;
     if (
       refuseUnlessCreatableDestination({
         action: "create-tools-off-chat-thread",
         onlyThisHost: true,
-        onRefuse: setDraftError,
+        onRefuse: draft.onRefuse,
       }) === undefined
     )
       return false;
     setDraftCreating(true);
-    setDraftError(undefined);
+    draft.onRefuse(undefined);
     try {
       const created = await chatController.execute(
         {
           kind: "create-tools-off-chat-thread",
           toolsOff: true,
-          title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
+          title: draft.title,
           providerInstanceId: selection.providerInstanceId,
           modelId: selection.modelId,
         },
@@ -11298,15 +11327,20 @@ function LaunchedShell(
         created.thread.providerInstanceId !== selection.providerInstanceId ||
         created.thread.modelId !== selection.modelId
       ) {
-        setDraftError(
+        draft.onRefuse(
           chatController.lastExecuteError.current ??
             "This computer could not start a thread with tools off.",
         );
         return false;
       }
       const { thread } = created;
-      if (generation === newTaskDrafts.generation(scope))
-        discardNewThreadDraft(newTaskDrafts, "code");
+      // The account can be reconfigured in another window during review. Do
+      // not put the draft in a thread pinned to a different destination.
+      if (draft.reviewed && thread.toolsOffEndpointDigest !== draft.reviewed.digest) {
+        draft.reviewed.changed();
+        return false;
+      }
+      draft.onCreated();
       // After durable creation a retry belongs to this thread. Never retry
       // through the ordinary turn, attachment or provider selection paths.
       seedOpenedComposerDraft("chat", String(thread.id), prompt);
@@ -12567,6 +12601,7 @@ function LaunchedShell(
     onNewThread: startNewThread,
     onOpenSearch: openThreadSearch,
     onOpenSettings: () => void openSettingsVisible(),
+    ...(desktopWindow ? { onTroubleshoot: () => setTroubleshooting(true) } : {}),
     onToggleSidebar: () =>
       setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
     destinations: [
@@ -13754,6 +13789,26 @@ function LaunchedShell(
         </LazyPartBoundary>
       )}
       <OctantDialogPresence>
+        {troubleshooting && desktopWindow ? (
+          <Suspense fallback={null}>
+            <TroubleshootDialog
+              read={async () =>
+                (await launchedClients.diagnosticsExportClient.readTriagePreview?.()) ?? {}
+              }
+              bridge={props.hostBridge}
+              groups={toolsOffStart?.groups ?? []}
+              onClose={() => setTroubleshooting(false)}
+              onSend={(prompt, selection, reviewed) =>
+                createToolsOffConversation(prompt, selection, {
+                  reviewed,
+                  title: "Troubleshoot Octant",
+                  onRefuse: () => {},
+                  onCreated: () => controller.closeSettings(),
+                })
+              }
+            />
+          </Suspense>
+        ) : null}
         {preparingShutdown ? (
           <Suspense fallback={null}>
             <PrepareShutdown

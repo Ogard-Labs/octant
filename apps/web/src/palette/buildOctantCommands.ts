@@ -28,6 +28,7 @@ export interface OctantCommandSources {
   readonly onNewThread: () => void;
   readonly onOpenSearch: () => void;
   readonly onOpenSettings: () => void;
+  readonly onTroubleshoot?: () => void;
   /**
    * Reply detail: the default and, when a thread is in front, that thread's
    * level. Absent while the window has no settings to change.
@@ -402,6 +403,15 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     keywords: ["preferences", "providers", "appearance"],
     action: { kind: "run", run: sources.onOpenSettings },
   });
+  if (sources.onTroubleshoot !== undefined) {
+    commands.push({
+      id: "settings:troubleshoot",
+      title: "Troubleshoot Octant",
+      group: "Settings",
+      keywords: ["diagnostics", "support", "problem", "failure", "bug report"],
+      action: { kind: "run", run: sources.onTroubleshoot },
+    });
+  }
   // A page is named once, under the Settings heading: "Settings: " on every row
   // read as one long flat list. It still ranks by the prefixed name.
   for (const page of sources.settingsPages ?? []) {

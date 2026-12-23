@@ -149,7 +149,7 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
 export function officeRelationships(
   entries: ReadonlyMap<string, Uint8Array>,
   part: string,
-  kind: "slide" | "worksheet" | "notesSlide" | "numbering",
+  kind: "slide" | "worksheet" | "styles" | "notesSlide" | "numbering",
 ): ReadonlyMap<string, string> {
   const dir = posix.dirname(part);
   const data = entries.get(dir + "/_rels/" + posix.basename(part) + ".rels");
@@ -158,6 +158,7 @@ export function officeRelationships(
   const folder = {
     numbering: "word/",
     worksheet: "xl/worksheets/",
+    styles: "xl/",
     slide: "ppt/slides/",
     notesSlide: "ppt/notesSlides/",
   }[kind];

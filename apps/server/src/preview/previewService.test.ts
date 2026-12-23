@@ -20,6 +20,7 @@ import {
   buildPdfFixture,
   buildPptxFixture,
   buildReviewDocumentFixture,
+  buildDateWorkbookFixture,
   buildReviewWorkbookFixture,
   buildReviewSlidesFixture,
   buildTableSlidesFixture,
@@ -489,6 +490,17 @@ describe("PreviewService.readChunks", () => {
       build: buildReviewWorkbookFixture,
       field: "cellDetails",
       text: "B2*10",
+    },
+    {
+      fileName: "dates.xlsx",
+      build: () =>
+        buildDateWorkbookFixture({
+          properties: '<workbookPr date1904="1"/>',
+          styles: '<cellXfs><xf/><xf numFmtId="14"/></cellXfs>',
+          rows: '<row><c s="1"><f>TODAY()</f><v>0</v></c></row>',
+        }),
+      field: "cellDetails",
+      text: "1904-01-01",
     },
     {
       fileName: "review.pptx",
