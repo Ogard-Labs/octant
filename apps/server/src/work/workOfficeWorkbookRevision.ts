@@ -254,10 +254,13 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
         if (formula) {
           // Without a dependency graph, every stored formula result may be stale.
           // Array and data-table results can also occupy cells without an f node.
+          const type = cell.attributes.get("t") ?? "n";
           requireOffice(
             (formula.attributes.get("t") ?? "normal") === "normal" &&
               officeText(formula).length &&
-              cell.attributes.get("t") !== "s" &&
+              ["n", "b", "d", "e", "str"].includes(type) &&
+              !cell.attributes.has("vm") &&
+              !cell.attributes.has("cm") &&
               cell.children.filter((child) => child.name === "f").length === 1,
           );
           formulas = true;
@@ -267,6 +270,9 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
               !cached[0]?.children.length &&
               cell.children.every((child) => child === formula || child === cached[0]),
           );
+          // The type describes the old result. Leaving t="e" behind would report
+          // an error even with no cached value and a now-valid formula.
+          if (type !== "n") edits.push(editOfficeAttribute(cell, "t", null));
           if (cached[0])
             edits.push({ start: cached[0].start, end: cached[0].end, replacement: "" });
           if (index === 0) {

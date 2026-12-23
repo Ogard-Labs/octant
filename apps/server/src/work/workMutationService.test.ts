@@ -21,6 +21,7 @@ import {
 import { EventActor } from "@octant/contracts/events";
 import { decodeProjectId, decodeProjectWorkingFolderId } from "@octant/contracts";
 import { decodeContentSha256, decodePreviewHostId } from "@octant/contracts/previews";
+import { parseWorkbook } from "../preview/previewWorkbookChunker";
 import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
 import { WorkArtifactProjection } from "./workArtifactProjection";
 import {
@@ -295,6 +296,123 @@ describe("WorkMutationService", () => {
       fs.putFile(path, bytes);
       expect((await service.mutate(revise, fullContext)).outcome.kind).toBe("stale");
       expect(fs.readBytes(path)).toEqual(bytes);
+    });
+
+    it.each(["version", "transform", "export", "delete"] as const)(
+      "refuses to journal an Office %s after a byte-identical source swap during the last read",
+      async (operation) => {
+        const fs = workFilesystemFixture();
+        const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+        let armed = false;
+        let reads = 0;
+        const { service, projection } = createService(
+          {
+            ...fs,
+            openFile: async (name) => {
+              const file = await fs.openFile(name);
+              if (!armed || name !== path || ++reads !== (operation === "delete" ? 1 : 2))
+                return file;
+              return {
+                ...file,
+                close: async () => {
+                  await file.close();
+                  fs.putFile(path, await fs.readFile(path));
+                },
+              };
+            },
+          },
+          { append },
+        );
+        const { requestId, projectId, artifactId, expectedArtifactVersion } =
+          await original(service);
+        const common = { requestId, projectId, artifactId, expectedArtifactVersion };
+        const requests = {
+          version: { ...common, kind: "version-artifact" },
+          transform: { ...common, kind: "transform-artifact", targetFormat: "docx" },
+          export: { ...common, kind: "export-artifact", exportFormat: "docx" },
+          delete: { ...common, kind: "delete-artifact" },
+        } satisfies Record<typeof operation, WorkMutationRequest>;
+        const before = await fs.stat(path);
+        const bytes = await fs.readFile(path);
+        append.mockClear();
+        armed = true;
+        expect((await service.mutate(requests[operation], fullContext)).outcome.kind).toBe("stale");
+        expect((await fs.stat(path)).inode).not.toBe(before.inode);
+        expect(await fs.readFile(path)).toEqual(bytes);
+        expect(append).not.toHaveBeenCalled();
+        expect(projection.lookup(artifactId)?.sequence).toBe(1);
+      },
+    );
+
+    it("pins the replayed source after external handoff and refuses a byte-identical replacement", async () => {
+      const fs = workFilesystemFixture();
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const first = createService(fs, { append });
+      const revise = await original(first.service);
+      const creation = append.mock.calls[0]?.[0].frame;
+      if (!creation) throw new Error("Missing creation frame");
+      const { service, projection } = createService(fs, { append });
+      projection.apply(structuredClone(creation));
+      const exported = await service.mutate(
+        {
+          kind: "export-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId: revise.artifactId,
+          expectedArtifactVersion: 1,
+          exportFormat: "docx",
+        },
+        fullContext,
+      );
+      expect(exported.outcome).toMatchObject({
+        kind: "exported",
+        handoff: { handoffKind: "external-handoff" },
+      });
+      const bytes = await fs.readFile(path);
+      fs.putFile(path, bytes);
+      const reply = await service.mutate({ ...revise, expectedArtifactVersion: 2 }, fullContext);
+      expect(reply.outcome.kind).toBe("stale");
+      expect(await fs.readFile(path)).toEqual(bytes);
+      expect(projection.lookup(revise.artifactId)?.sequence).toBe(2);
+      expect(append).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses a version when the original file was moved behind a link", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const { artifactId } = await original(service);
+      const destination = "/work/moved.docx";
+      await fs.rename(path, destination);
+      fs.putSymlink(path, destination);
+      const reply = await service.mutate(
+        {
+          kind: "version-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId,
+          expectedArtifactVersion: 1,
+        },
+        fullContext,
+      );
+      expect(reply.outcome.kind).toBe("stale");
+      expect(projection.lookup(artifactId)?.sequence).toBe(1);
+      expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(destination))).toBe("Original");
+    });
+
+    it("keeps a version-only save bound to an unchanged file through deletion", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const { artifactId } = await original(service);
+      const request = { requestId: ids.request, projectId: ids.project, artifactId };
+      const before = await fs.stat(path);
+      const version = { ...request, kind: "version-artifact", expectedArtifactVersion: 1 } as const;
+      expect((await service.mutate(version, fullContext)).outcome.kind).toBe("revised");
+      expect(await fs.stat(path)).toEqual(before);
+      expect((await service.mutate(version, fullContext)).outcome.kind).toBe("stale");
+      const deletion = { ...request, kind: "delete-artifact", expectedArtifactVersion: 2 } as const;
+      expect((await service.mutate(deletion, fullContext)).outcome.kind).toBe("deleted");
+      expect(fs.readBytes(path)).toBeUndefined();
+      expect(projection.lookup(artifactId)?.deleted).toBe(true);
     });
 
     it("keeps a replayed reference bound to its host and folder addition", async () => {
@@ -843,6 +961,53 @@ describe("WorkMutationService", () => {
       expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
     });
 
+    it("invalidates typed cross-sheet formula caches without erasing stored errors or styles", async () => {
+      const parts = workbookParts();
+      const totals = "xl/worksheets/totals.xml";
+      const formula = "1/(Sheet1!B1-19)";
+      substitute(
+        parts,
+        totals,
+        '<c r="A1"><f>Sheet1!B1+23</f><v>42</v></c>',
+        `<c r="A1" t="e" s="0"><f>${formula}</f><v>#DIV/0!</v></c>` +
+          '<c r="B1" t="e"><v>#N/A</v></c>' +
+          '<c r="C1" t="b"><f>Sheet1!B1=19</f><v>1</v></c>' +
+          '<c r="D1" t="str"><f>Sheet1!A1</f><v>Label</v></c>',
+      );
+      const readTotals = (bytes: Uint8Array) =>
+        parseWorkbook(bytes, { maxRows: 10, maxColumns: 10, maxWorksheets: 2 }, "document")
+          ?.worksheets[1];
+      const file = await open("xlsx", parts);
+      expect(readTotals(file.original)?.details.get(1)).toEqual([
+        { row: 1, column: 1, formula, result: "error" },
+        { row: 1, column: 2, result: "error" },
+        { row: 1, column: 3, formula: "Sheet1!B1=19", result: "cached" },
+        { row: 1, column: 4, formula: "Sheet1!A1", result: "cached" },
+      ]);
+      expect(await file.revise("Draft,21,TRUE,45000,38")).toBe("revised");
+      const saved = await file.bytes();
+      const reopened = readTotals(saved);
+      expect(reopened?.rows[0]).toEqual(["", "#N/A", "", ""]);
+      expect(reopened?.details.get(1)).toEqual([
+        { row: 1, column: 1, formula, result: "missing" },
+        { row: 1, column: 2, result: "error" },
+        { row: 1, column: 3, formula: "Sheet1!B1=19", result: "missing" },
+        { row: 1, column: 4, formula: "Sheet1!A1", result: "missing" },
+      ]);
+      substitute(parts, totals, ' t="e" s="0"', ' s="0"');
+      substitute(parts, totals, "<v>#DIV/0!</v>", "");
+      substitute(parts, totals, ' t="b"', "");
+      substitute(parts, totals, "<v>1</v>", "");
+      substitute(parts, totals, ' t="str"', "");
+      substitute(parts, totals, "<v>Label</v>", "");
+      const first = "xl/worksheets/sheet1.xml";
+      substitute(parts, first, ">Label<", ">Draft<");
+      substitute(parts, first, ">19<", ">21<");
+      substitute(parts, first, "<v>38</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
     it("edits one shared string without changing its peers on either sheet, then reopens and edits again", async () => {
       const parts = sharedWorkbookParts();
       const file = await open("xlsx", parts);
@@ -1241,6 +1406,9 @@ describe("WorkMutationService", () => {
       ["xl/worksheets/sheet1.xml", "<sheetData>", "<sheetProtection/><sheetData>"],
       ["xl/worksheets/sheet1.xml", 'r="C1"', 'r="B1"'],
       ["xl/worksheets/totals.xml", "<f>", '<f t="array" ref="A1:B1">'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" vm="1"'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" cm="1"'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" t="inlineStr"'],
       ["xl/worksheets/totals.xml", "<v>0</v>", "<v>1</v>"],
       ["xl/workbook.xml", 'sheetId="2"', 'sheetId="1"'],
       ["xl/workbook.xml", 'calcId="42"', 'calcId="42" calcMode="manual"'],

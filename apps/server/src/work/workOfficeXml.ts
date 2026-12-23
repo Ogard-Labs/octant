@@ -96,12 +96,13 @@ function attributePattern(): RegExp {
 export function editOfficeAttribute(
   node: OfficeNode,
   key: string,
-  value: number | "preserve",
+  value: number | "preserve" | null,
 ): OfficeEdit {
   const pattern = attributePattern();
   pattern.lastIndex = node.start + 1 + node.name.length;
   for (let match = pattern.exec(node.xml); match; match = pattern.exec(node.xml)) {
     if (match[1] !== key) continue;
+    if (value === null) return { start: match.index, end: pattern.lastIndex, replacement: "" };
     const end = pattern.lastIndex - 1;
     const start = end - (match[2] ?? match[3] ?? "").length;
     return { start, end, replacement: String(value) };
