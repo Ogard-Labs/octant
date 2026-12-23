@@ -366,6 +366,8 @@ export function connectRoleMay(role: ConnectRole, act: ConnectAct): boolean {
 /** How long signing in with a passkey or the server's code counts as the person themselves. */
 export const CONNECT_PROOF_OF_PERSON_MS = 30 * 60 * 1000;
 
+/** What takes a computer that is on the list, so nobody does it before there is one. */
+const MEMBER_ACTS: ReadonlySet<ConnectAct> = new Set(["change-ways-in", "sync-thread-settings"]);
 /** What one that waits may do: be there to be accepted, and reach a computer that checks it itself. */
 const WAITING_ACTS: ReadonlySet<ConnectAct> = new Set(["be-listed", "open-connection"]);
 /** What it may do besides while it counts as the person themselves. */
@@ -385,7 +387,7 @@ export function connectSignInMay(input: {
 }): boolean {
   const { act, proven, role, standing } = input;
   if (!connectRoleMay(role, act)) return false;
-  if (act === "change-ways-in") return standing === "in";
+  if (MEMBER_ACTS.has(act)) return standing === "in";
   if (standing !== "waiting") return true;
   return WAITING_ACTS.has(act) || (proven && PROVEN_ACTS.has(act));
 }

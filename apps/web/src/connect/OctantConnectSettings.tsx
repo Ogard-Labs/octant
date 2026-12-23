@@ -123,7 +123,6 @@ function ThisComputer(props: ThisComputerProps) {
       ) : (
         <SignedIn
           {...props}
-          key={`${signedIn.address}/${signedIn.entryId}`}
           connect={connect}
           onSignedOut={setEnded}
           signedIn={signedIn}
@@ -344,6 +343,8 @@ function SignedIn(
               <ConnectComputerChoices
                 connect={connect}
                 focusedSetting={focusedSetting}
+                // Another account's groups are chosen anew.
+                key={`${signedIn.address} ${signedIn.email}`}
                 onSettingsChange={props.onSettingsChange}
                 profile={props.settings.userProfile}
                 status={status}

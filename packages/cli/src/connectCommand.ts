@@ -149,9 +149,9 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         const current = (await readStatus(input.session)).threadSettings;
         if (current === undefined)
           return fail("Update Octant on this computer to sync thread settings.");
-        let connect: ConnectHostStatus | string;
+        let done: Awaited<ReturnType<typeof run>>;
         if (choice === "on" || choice === "off") {
-          connect = await run(input.session, {
+          done = await run(input.session, {
             kind: "sync-thread-settings",
             enabled: choice === "on",
             ...(choice === "on" ? { groups: command.groups ?? DEFAULT_CONNECT_THREAD_GROUPS } : {}),
@@ -160,14 +160,15 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
           if (current.kind !== "choose")
             return fail("There are no thread settings to choose between.");
           // Only the conflicting groups, as read at this revision, go back to the host.
-          connect = await run(input.session, {
+          done = await run(input.session, {
             kind: "choose-thread-settings",
             keep: choice === "use-here" ? "this-computer" : "connect",
             mine: current.mine,
             revision: current.revision,
           });
         }
-        if (typeof connect === "string") return fail(connect);
+        const { connect, refused } = done;
+        if (refused !== undefined) return fail(refused);
         say(statusText(connect, commandName));
         return connect.threadSettings?.kind === "choose" ? 1 : 0;
       }
