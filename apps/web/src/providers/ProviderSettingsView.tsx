@@ -264,7 +264,7 @@ export interface ProviderSettingsViewProps {
   ) => Promise<boolean>;
   readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing> | undefined;
   readonly onBeginProviderAuthentication: (
-    instanceId: ProviderInstanceId,
+    instance: ProviderInstance,
   ) => Promise<ProviderAuthenticationAttempt | undefined>;
   readonly onCancelProviderAuthentication?:
     | ((

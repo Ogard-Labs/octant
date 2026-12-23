@@ -452,6 +452,7 @@ function withSetup(state: "ready" | "unauthenticated", enabled = true) {
     ...claude,
     driverKind: "codex",
     displayName: "Personal",
+    version: 7,
     enabled,
   } as ProviderInstance;
   const observedByInstance = new Map([
@@ -495,7 +496,7 @@ it("starts account sign-in here and leaves the provider enabled", async () => {
   const manage = screen.getByRole("button", { name: "Manage Personal" });
   expect(signIn.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await userEvent.click(signIn);
-  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account.id);
+  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account);
   expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
   expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
 });

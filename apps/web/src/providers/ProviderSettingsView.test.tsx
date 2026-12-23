@@ -970,7 +970,7 @@ describe("ProviderSettingsView", () => {
 
     await user.click(screen.getByRole("button", { name: "Details for Claude local" }));
     await chooseCardAction(user, "Claude local", "Sign in");
-    expect(onBegin).toHaveBeenCalledWith(props.instances[0]?.id);
+    expect(onBegin).toHaveBeenCalledWith(props.instances[0]);
     expect(await screen.findByText("Finish signing in in your browser.")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Code from the sign-in page"), "abc#def");
@@ -1041,7 +1041,7 @@ describe("ProviderSettingsView", () => {
     });
     expect(onBegin).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole("button", { name: "Sign in" }));
-    expect(onBegin).toHaveBeenCalledWith(id);
+    expect(onBegin).toHaveBeenCalledWith(props.instances[0]);
     view.unmount();
     delayed.resolve({
       attemptId: "abandoned" as never,
@@ -1049,6 +1049,46 @@ describe("ProviderSettingsView", () => {
       expiresAt: new Date(Date.now() + 600_000).toISOString() as never,
     });
     await waitFor(() => expect(cancel).toHaveBeenCalledWith(id, "abandoned"));
+  });
+
+  it("changes the separate Google login without offering the personal login’s sign-out", async () => {
+    const user = userEvent.setup();
+    const instance = decodeProviderInstance({
+      ...provider(),
+      driverKind: "antigravity",
+      displayName: "Team",
+      configuration: {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/bin/agy",
+        authentication: "isolated-google",
+      },
+      isolatedAccountHome: "/test/isolated-google",
+    });
+    const props = {
+      ...fixture({ instance, observed: observation({ readiness: "ready" }) }),
+      onSignOutProviderCli: vi.fn(),
+      onCancelProviderAuthentication: vi.fn(async () => undefined),
+    };
+    const view = renderProviderSettings(<ProviderSettingsView {...props} />);
+    await user.click(screen.getByRole("button", { name: "Details for Team" }));
+    expect(await cardMenuActions(user, "Team")).not.toContain("Sign out…");
+    await chooseCardAction(user, "Team", "Change account…");
+    const confirm = await screen.findByRole("dialog", {
+      name: "Change account for Team on this Mac?",
+    });
+    expect(confirm).toHaveTextContent("only this separate Google login");
+    expect(confirm).not.toHaveTextContent("other apps");
+    expect(props.onBeginProviderAuthentication).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Sign in" }));
+    expect(props.onBeginProviderAuthentication).toHaveBeenCalledWith(instance);
+    expect(await screen.findByRole("group", { name: "Sign in Team" })).toBeVisible();
+
+    // A newer revision of the same row must not inherit the previous sign-in.
+    const revised = decodeProviderInstance({ ...instance, version: instance.version + 1 });
+    view.rerender(<ProviderSettingsView {...props} instances={[revised]} />);
+    expect(props.onCancelProviderAuthentication).toHaveBeenCalledWith(id, "provider-attempt-1");
+    expect(screen.queryByRole("group", { name: "Sign in Team" })).toBeNull();
+    expect(props.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);
   });
 
   it("signs a Codex account in from its card without asking for a code", async () => {

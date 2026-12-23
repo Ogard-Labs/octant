@@ -16,6 +16,7 @@ import {
 import { Check, Copy, Terminal } from "../../ui/icons";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { ProviderComputerNameContext } from "../AccountSignIn";
+import { SettingsDisclosure } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -167,6 +168,59 @@ export function WizardConnectStep(
       setCopyState("manual");
     }
   };
+  const separateGoogle =
+    props.signIn &&
+    instance.driverKind === "antigravity" &&
+    instance.configuration.authentication === "isolated-google";
+  const fallback =
+    signIn.command === undefined ? null : (
+      <div className="add-provider-wizard__command" data-expanded={expanded}>
+        <div className="add-provider-wizard__command-head">
+          <span>
+            <Terminal size={16} aria-hidden="true" />
+            Sign-in command
+          </span>
+          <OctantButton
+            aria-label="Copy sign-in command"
+            onClick={() => void copy()}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
+            <span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy"}</span>
+          </OctantButton>
+        </div>
+        <div className="add-provider-wizard__command-body">
+          <OctantTextarea
+            unstyled
+            ref={command}
+            className="add-provider-wizard__command-text"
+            aria-label="Account sign-in command"
+            readOnly
+            spellCheck={false}
+            rows={5}
+            value={signIn.command}
+          />
+        </div>
+        {signIn.command.length > 180 ? (
+          <OctantButton
+            className="add-provider-wizard__expand"
+            variant="ghost"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show less" : "Show full command"}
+          </OctantButton>
+        ) : null}
+        {copyState === "manual" ? (
+          <p className="add-provider-wizard__hint" role="status">
+            Copy the selected command using your keyboard.
+          </p>
+        ) : null}
+      </div>
+    );
   return (
     <section className="add-provider-wizard__connect">
       <h3 className="add-provider-wizard__account">
@@ -184,55 +238,23 @@ export function WizardConnectStep(
         <>
           {props.signIn}
           <p className="add-provider-wizard__lead">
-            {props.signIn ? <>Or sign in from a terminal on {computer}.</> : signIn.guidance}
+            {separateGoogle ? (
+              "Sign in to Google in your browser and paste the code here."
+            ) : props.signIn ? (
+              <>Or sign in from a terminal on {computer}.</>
+            ) : (
+              signIn.guidance
+            )}
           </p>
-          {signIn.command === undefined ? null : (
-            <div className="add-provider-wizard__command" data-expanded={expanded}>
-              <div className="add-provider-wizard__command-head">
-                <span>
-                  <Terminal size={16} aria-hidden="true" />
-                  Sign-in command
-                </span>
-                <OctantButton
-                  aria-label="Copy sign-in command"
-                  onClick={() => void copy()}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
-                  <span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy"}</span>
-                </OctantButton>
-              </div>
-              <div className="add-provider-wizard__command-body">
-                <OctantTextarea
-                  unstyled
-                  ref={command}
-                  className="add-provider-wizard__command-text"
-                  aria-label="Account sign-in command"
-                  readOnly
-                  spellCheck={false}
-                  rows={5}
-                  value={signIn.command}
-                />
-              </div>
-              {signIn.command.length > 180 ? (
-                <OctantButton
-                  className="add-provider-wizard__expand"
-                  variant="ghost"
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded(!expanded)}
-                >
-                  {expanded ? "Show less" : "Show full command"}
-                </OctantButton>
-              ) : null}
-              {copyState === "manual" ? (
-                <p className="add-provider-wizard__hint" role="status">
-                  Copy the selected command using your keyboard.
-                </p>
-              ) : null}
-            </div>
+          {separateGoogle && fallback ? (
+            <SettingsDisclosure
+              title={`Terminal command for older versions on ${computer}`}
+              variant="inline"
+            >
+              {fallback}
+            </SettingsDisclosure>
+          ) : (
+            fallback
           )}
         </>
       )}

@@ -119,7 +119,7 @@ export function formatAntigravitySignInCommand(binaryPath: string, accountHome: 
     return [
       `(umask 077 && cd ${home} && env -i PATH="$PATH"`,
       `HOME=${home} USERPROFILE=${home} GEMINI_HOME=${gemini}`,
-      "AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1",
+      "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1",
       `${shellSingleQuote(binaryPath)} acp --login --disable-telemetry --gemini-dir ${gemini})`,
     ].join(" ");
   }
@@ -136,6 +136,7 @@ export function formatAntigravitySignInCommand(binaryPath: string, accountHome: 
     "$p.EnvironmentVariables['HOME']=$p.WorkingDirectory",
     "$p.EnvironmentVariables['USERPROFILE']=$p.WorkingDirectory",
     "$p.EnvironmentVariables['GEMINI_HOME']=(Join-Path $p.WorkingDirectory '.gemini')",
+    "$p.EnvironmentVariables['AGY_CLI_FORCE_FILE_TOKEN_STORAGE']='true'",
     "$p.EnvironmentVariables['AGY_ACP_FORCE_FILE_STORAGE']='1'",
     "$p.EnvironmentVariables['AGY_CLI_DISABLE_AUTO_UPDATE']='1'",
     "[System.Diagnostics.Process]::Start($p).WaitForExit() }",

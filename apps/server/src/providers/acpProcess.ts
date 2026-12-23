@@ -36,6 +36,7 @@ import { Effect, Schema, type Scope } from "effect";
 import {
   HOST_PASSTHROUGH_VARIABLES,
   PROTOCOL_STREAM_GUARDS,
+  accountAcpProfile,
   acpLoadsAllOwnSetup,
   acpReleaseClaim,
   acpSubagentsRun,
@@ -164,7 +165,8 @@ export interface AcpConfinementInput {
    * command-line switch only some releases accept.
    */
   readonly version?: string;
-  /** A non-mutating readiness check may contact the provider without a thread. */
+  /** Standalone Settings operations, including sign-in, use the probe's
+   * confinement and provider network access without a thread. */
   readonly purpose?: "probe" | "session";
   readonly environment: NodeJS.ProcessEnv;
   /** Exact loopback ports owned by app-managed ACP tool bridges for this process. */
@@ -270,6 +272,11 @@ interface VibeRelocation {
 }
 
 export interface AcpProcessPort {
+  /** Only the local CLI can accept a code in its own isolated Google home. */
+  readonly prepareGoogleSignIn?: (input: {
+    readonly binaryPath: string;
+    readonly managedHome: string;
+  }) => Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
   /** Only a local Vibe installation can offer the sibling app server. */
   readonly relocateVibeSession?: (
     input: AcpProcessStartInput & { readonly move: VibeRelocation },
@@ -2210,6 +2217,51 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
               : Effect.succeed(result),
           ),
         ),
+    prepareGoogleSignIn: ({ binaryPath, managedHome }) =>
+      Effect.gen(function* () {
+        if (platform === "win32" && !options.windowsCatalogUnconfined?.()) {
+          return yield* Effect.fail(failure("incompatible", WINDOWS_SANDBOX_MISSING_REASON));
+        }
+        // Use the same account, filesystem and network boundary as a connection
+        // check. The login process speaks only to the user, never JSON-RPC.
+        const account = accountAcpProfile("antigravity", "isolated-google");
+        const profile = {
+          ...account,
+          process: {
+            ...account.process,
+            args: () => [
+              "acp",
+              "--login",
+              "--disable-telemetry",
+              "--gemini-dir",
+              join(managedHome, ".gemini"),
+            ],
+          },
+        };
+        const environment = sanitizeAcpEnvironment(profile, inheritedEnvironment, { managedHome });
+        const network =
+          platform === "win32"
+            ? undefined
+            : yield* acquireProviderRuntimeNetwork(options.runtimeNetwork, {
+                runtime: "acp",
+                profileId: profile.kind,
+                root: managedHome,
+                executionPolicy: "plan",
+                loopbackPorts: [],
+                environment,
+              });
+        return yield* confinement.prepare({
+          profile,
+          binaryPath,
+          managedHome,
+          root: managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          purpose: "probe",
+          environment,
+          ...(network === undefined ? {} : { network }),
+        });
+      }),
     relocateVibeSession: (input) =>
       Effect.scoped(local.start(input, input.move)).pipe(
         Effect.map((result) => result === true),

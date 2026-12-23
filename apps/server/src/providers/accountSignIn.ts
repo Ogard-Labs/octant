@@ -1,13 +1,14 @@
 import { spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
 import { randomUUID } from "node:crypto";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import {
   decodeProviderAuthenticationAttempt,
   type ProviderFailure,
   type ProviderInstanceId,
 } from "@octant/contracts";
 import type { ProviderAuthenticationProgress, ProviderDriver } from "@octant/provider-sdk/driver";
+import type { AcpLaunchSpec } from "./acpProcess";
 
 /**
  * The CLI owns the login and keeps the credentials. Octant relays the page
@@ -36,6 +37,7 @@ export type AccountSignInSpawn = (
   binaryPath: string,
   args: ReadonlyArray<string>,
   environment: NodeJS.ProcessEnv,
+  cwd?: string,
 ) => AccountSignInProcess;
 
 export interface AccountSignInCommand {
@@ -45,16 +47,27 @@ export interface AccountSignInCommand {
   readonly environment: NodeJS.ProcessEnv;
   /** The provider's sign-in page can show a code for the person to paste back. */
   readonly codeEntry: boolean;
-  readonly signOutArgs: ReadonlyArray<string>;
+  readonly cwd?: string;
+  readonly version?: number | undefined;
+  readonly googleLoginScope?: Scope.Closeable;
   readonly deviceAuth?: true;
   /** The personal Google login belongs to the computer, across provider rows. */
   readonly sharedLogin?: "antigravity";
   readonly onAuthenticated?: () => Promise<void>;
 }
 
+type DirectCli = AccountSignInCommand & { readonly signOutArgs: readonly string[] };
+interface SeparateGoogleCli {
+  readonly instanceId: ProviderInstanceId;
+  readonly version: number;
+  readonly prepare: Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
+}
+
 interface Attempt {
   readonly instanceId: string;
   readonly login: string;
+  readonly version: number | undefined;
+  readonly googleLoginScope: Scope.Closeable | undefined;
   readonly process: AccountSignInProcess;
   readonly timer: ReturnType<typeof setTimeout>;
   acceptsCode: boolean;
@@ -69,12 +82,19 @@ function failure(category: ProviderFailure["category"], message: string): Provid
 }
 let stopsOnHostExit = false;
 
+function releaseGoogleLogin(scope: Scope.Closeable | undefined): void {
+  if (scope) Effect.runFork(Scope.close(scope, Exit.void));
+}
+
 function forget(attemptId: string): void {
   const attempt = attempts.get(attemptId);
   if (attempt === undefined) return;
   clearTimeout(attempt.timer);
   attempts.delete(attemptId);
-  if (attempt.exitCode === undefined) attempt.process.stop();
+  if (attempt.exitCode === undefined) {
+    attempt.process.stop();
+    releaseGoogleLogin(attempt.googleLoginScope);
+  }
 }
 
 function stopAll(): void {
@@ -83,15 +103,19 @@ function stopAll(): void {
 
 function stopAccountSignIn(command: AccountSignInCommand): void {
   for (const [id, attempt] of attempts) {
-    if (attempt.login === (command.sharedLogin ?? command.instanceId)) forget(id);
+    if (
+      attempt.instanceId === command.instanceId ||
+      attempt.login === (command.sharedLogin ?? command.instanceId)
+    )
+      forget(id);
   }
 }
 
 const CODEX_DEVICE_PAGE = "https://auth.openai.com/codex/device";
 
-function signInPrompt(output: string, deviceAuth: boolean) {
+function signInPrompt(output: string, command: AccountSignInCommand) {
   const text = stripVTControlCharacters(output);
-  if (deviceAuth) {
+  if (command.deviceAuth) {
     // A device code is meaningful only alongside the actual verification
     // page. Require a complete line so a split code cannot be cut short.
     const lines = text
@@ -103,13 +127,17 @@ function signInPrompt(output: string, deviceAuth: boolean) {
     const userCode = lines.slice(page + 1).find((line) => /^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(line));
     return userCode === undefined ? undefined : { signInUrl: CODEX_DEVICE_PAGE, userCode };
   }
-  const signInUrl = SIGN_IN_PAGE.exec(text)?.[0];
+  const signInUrl =
+    command.googleLoginScope !== undefined
+      ? /https:\/\/accounts\.google\.com\/[^\s"'<>]+(?=[\s"'<>])/.exec(text)?.[0]
+      : SIGN_IN_PAGE.exec(text)?.[0];
   return signInUrl !== undefined && URL.canParse(signInUrl) ? { signInUrl } : undefined;
 }
 
-const spawnSignIn: AccountSignInSpawn = (binaryPath, args, environment) => {
+const spawnSignIn: AccountSignInSpawn = (binaryPath, args, environment, cwd) => {
   const child = spawn(binaryPath, [...args], {
     env: environment,
+    cwd,
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -173,7 +201,9 @@ export function startAccountSignIn(
   stopAccountSignIn(command);
   const failureMessage = command.deviceAuth
     ? "Codex could not start device sign-in. Check whether your account allows device codes and update the CLI if needed."
-    : "The CLI did not offer a sign-in page. Check its version or sign in from a terminal on the computer running it.";
+    : command.googleLoginScope !== undefined
+      ? "Antigravity did not offer a Google sign-in page. Update the CLI or use this account’s sign-in command under Configure."
+      : "The CLI did not offer a sign-in page. Check its version or sign in from a terminal on the computer running it.";
   const attemptId = randomUUID();
   const expiresAt = new Date(now() + ACCOUNT_SIGN_IN_LIFETIME_MS).toISOString();
   return new Promise((resolve) => {
@@ -189,14 +219,17 @@ export function startAccountSignIn(
     };
     let child: AccountSignInProcess;
     try {
-      child = spawnProcess(command.binaryPath, command.args, command.environment);
+      child = spawnProcess(command.binaryPath, command.args, command.environment, command.cwd);
     } catch {
+      releaseGoogleLogin(command.googleLoginScope);
       resolve({ status: "failed", message: "The sign-in command could not be started." });
       return;
     }
     const attempt: Attempt = {
       instanceId: String(command.instanceId),
       login: command.sharedLogin ?? command.instanceId,
+      version: command.version,
+      googleLoginScope: command.googleLoginScope,
       process: child,
       // Unreferenced: a sign-in nobody checks again never keeps the host running.
       timer: setTimeout(() => forget(attemptId), ACCOUNT_SIGN_IN_LIFETIME_MS).unref(),
@@ -211,12 +244,13 @@ export function startAccountSignIn(
     child.onOutput((chunk) => {
       if (settled || output.length >= OUTPUT_LIMIT) return;
       output += chunk.slice(0, OUTPUT_LIMIT - output.length);
-      const prompt = signInPrompt(output, command.deviceAuth === true);
+      const prompt = signInPrompt(output, command);
       if (prompt !== undefined) settle({ status: "started", attemptId, ...prompt, expiresAt });
     });
     child.onExit((code) => {
       if (attempt.exitCode !== undefined) return;
       attempt.exitCode = code;
+      releaseGoogleLogin(attempt.googleLoginScope);
       // The CLI can save its login even when the client closes Settings or
       // disconnects before the next poll. Cancellation only stops a live CLI.
       if (code === 0 && command.onAuthenticated !== undefined) {
@@ -250,10 +284,20 @@ export function checkAccountSignIn(input: {
   readonly instanceId: ProviderInstanceId;
   readonly attemptId: string;
   readonly code?: string;
+  readonly version?: number | undefined;
+  readonly sharedLogin?: "antigravity";
 }): AccountSignInCheck {
   const attempt = attempts.get(input.attemptId);
-  if (attempt === undefined || attempt.instanceId !== String(input.instanceId)) {
+  if (
+    attempt === undefined ||
+    attempt.instanceId !== input.instanceId ||
+    attempt.login !== (input.sharedLogin ?? input.instanceId)
+  ) {
     return { status: "failed", message: "This sign-in has ended. Start it again." };
+  }
+  if (attempt.version !== input.version) {
+    forget(input.attemptId);
+    return { status: "failed", message: "The account changed. Start sign-in again." };
   }
   if (attempt.exitCode === undefined) {
     if (input.code !== undefined) {
@@ -273,10 +317,7 @@ export function checkAccountSignIn(input: {
     : { status: "failed", message: "Sign-in did not finish. Start it again." };
 }
 
-function signOutCli(
-  command: AccountSignInCommand,
-  spawnProcess: AccountSignInSpawn,
-): Promise<boolean> {
+function signOutCli(command: DirectCli, spawnProcess: AccountSignInSpawn): Promise<boolean> {
   stopAccountSignIn(command);
   return new Promise((resolve) => {
     let process: AccountSignInProcess;
@@ -298,19 +339,49 @@ function signOutCli(
   });
 }
 
+/** The request scope closes when the link is returned. The CLI still needs
+ * its network guard while the person chooses an account and supplies a code. */
+function prepareSeparateGoogle(
+  source: SeparateGoogleCli,
+): Effect.Effect<AccountSignInCommand, ProviderFailure> {
+  return Effect.gen(function* () {
+    const googleLoginScope = yield* Scope.make();
+    const launch = yield* Scope.provide(source.prepare, googleLoginScope).pipe(
+      Effect.onExit((exit) =>
+        Exit.isFailure(exit) ? Scope.close(googleLoginScope, exit) : Effect.void,
+      ),
+    );
+    return {
+      instanceId: source.instanceId,
+      version: source.version,
+      binaryPath: launch.command,
+      args: launch.args,
+      cwd: launch.cwd,
+      environment: launch.environment,
+      codeEntry: true,
+      googleLoginScope,
+    };
+  });
+}
+
 /** The driver with Settings sign-in through the account's own CLI command. */
 export function withAccountSignIn(
   driver: ProviderDriver,
-  command: AccountSignInCommand,
+  source: DirectCli | SeparateGoogleCli,
   spawnProcess?: AccountSignInSpawn,
 ): ProviderDriver {
-  const matches = (instanceId: ProviderInstanceId) =>
-    String(instanceId) === String(command.instanceId);
+  const matches = (instanceId: ProviderInstanceId) => instanceId === source.instanceId;
+  const sharedLogin = "prepare" in source ? undefined : source.sharedLogin;
+  const prepare = "prepare" in source ? prepareSeparateGoogle(source) : Effect.succeed(source);
   return {
     ...driver,
     cancelAuthentication: ({ instanceId, attemptId }) => {
       const attempt = attempts.get(attemptId);
-      if (!matches(instanceId) || attempt?.instanceId !== instanceId) {
+      if (
+        !matches(instanceId) ||
+        attempt?.instanceId !== instanceId ||
+        attempt.login !== (sharedLogin ?? instanceId)
+      ) {
         return Effect.fail(failure("unauthenticated", "This sign-in has ended."));
       }
       return Effect.sync((): "reported" | "completed" | undefined => {
@@ -323,26 +394,33 @@ export function withAccountSignIn(
           : "reported";
       });
     },
-    signOutCli: ({ instanceId }) =>
-      !matches(instanceId)
-        ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
-        : Effect.flatMap(
-            Effect.promise(() => signOutCli(command, spawnProcess ?? spawnSignIn)),
-            (ok) =>
-              ok
-                ? Effect.void
-                : Effect.fail(
-                    failure(
-                      "unavailable",
-                      "The CLI could not sign out. Check the account on the computer running it.",
-                    ),
-                  ),
-          ),
+    ...("signOutArgs" in source
+      ? {
+          signOutCli: ({ instanceId }) =>
+            !matches(instanceId)
+              ? Effect.fail(
+                  failure("invalid-configuration", "Provider instance does not match driver."),
+                )
+              : Effect.flatMap(
+                  Effect.promise(() => signOutCli(source, spawnProcess ?? spawnSignIn)),
+                  (ok) =>
+                    ok
+                      ? Effect.void
+                      : Effect.fail(
+                          failure(
+                            "unavailable",
+                            "The CLI could not sign out. Check the account on the computer running it.",
+                          ),
+                        ),
+                ),
+        }
+      : {}),
     beginAuthentication: ({ instanceId, remote, onAuthenticated }) =>
       !matches(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
-        : Effect.flatMap(
-            Effect.promise(() =>
+        : Effect.gen(function* () {
+            const command = yield* prepare;
+            const started = yield* Effect.promise(() =>
               startAccountSignIn(
                 {
                   ...command,
@@ -353,20 +431,17 @@ export function withAccountSignIn(
                 },
                 spawnProcess,
               ),
-            ),
-            (started) =>
-              started.status === "failed"
-                ? Effect.fail(failure("unauthenticated", started.message))
-                : Effect.succeed(
-                    decodeProviderAuthenticationAttempt({
-                      attemptId: started.attemptId,
-                      signInUrl: started.signInUrl,
-                      expiresAt: started.expiresAt,
-                      ...(started.userCode === undefined ? {} : { userCode: started.userCode }),
-                      ...(command.codeEntry ? { codeEntry: true } : {}),
-                    }),
-                  ),
-          ),
+            );
+            if (started.status === "failed")
+              return yield* Effect.fail(failure("unauthenticated", started.message));
+            return decodeProviderAuthenticationAttempt({
+              attemptId: started.attemptId,
+              signInUrl: started.signInUrl,
+              expiresAt: started.expiresAt,
+              ...(started.userCode === undefined ? {} : { userCode: started.userCode }),
+              ...(command.codeEntry ? { codeEntry: true } : {}),
+            });
+          }),
     completeAuthentication: ({ instanceId, attemptId, code }) => {
       if (!matches(instanceId)) {
         return Effect.fail(
@@ -375,7 +450,9 @@ export function withAccountSignIn(
       }
       const check = checkAccountSignIn({
         instanceId,
+        version: source.version,
         attemptId,
+        ...(sharedLogin === undefined ? {} : { sharedLogin }),
         ...(code === undefined ? {} : { code }),
       });
       return check.status === "failed"

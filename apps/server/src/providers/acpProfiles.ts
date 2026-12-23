@@ -2120,7 +2120,7 @@ export function accountAcpProfile(
     return {
       ...profile,
       unauthenticatedMessage:
-        "Use the sign-in command for this separate Google account in Providers, then check the connection.",
+        "Sign in to this separate Google account in Providers, then check the connection.",
       process: {
         ...process,
         readsLoginKeychain: false,
@@ -2133,6 +2133,9 @@ export function accountAcpProfile(
           HOME: managedHome,
           USERPROFILE: managedHome,
           GEMINI_HOME: join(managedHome, ".gemini"),
+          // Current releases use the CLI-wide switch. Older ACP servers
+          // use their own switch. Never let this profile use a shared login.
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
           AGY_ACP_FORCE_FILE_STORAGE: "1",
         }),
         args: (input) => [

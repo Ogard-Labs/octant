@@ -834,10 +834,10 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               signsInWithOwnCli(created) &&
               props.authentication !== undefined ? (
                 <AccountSignIn
+                  key={created.version}
                   onWaitingChange={setWaiting}
                   disabled={props.busy || probing}
-                  displayName={created.displayName}
-                  instanceId={created.id}
+                  instance={created}
                   onBegin={props.authentication.onBeginProviderAuthentication}
                   onCancel={props.authentication.onCancelProviderAuthentication}
                   onComplete={props.authentication.onCompleteProviderAuthentication}

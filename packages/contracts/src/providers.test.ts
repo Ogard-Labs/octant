@@ -1029,6 +1029,13 @@ describe("provider registry contracts", () => {
     ).toMatchObject({ kind: "begin-provider-authentication" });
     expect(
       decodeProviderRegistryCommand({
+        kind: "begin-provider-authentication",
+        instanceId: ids.instance,
+        expectedVersion: 2,
+      }),
+    ).toMatchObject({ expectedVersion: 2 });
+    expect(
+      decodeProviderRegistryCommand({
         kind: "complete-provider-authentication",
         instanceId: ids.instance,
         attemptId: "provider-attempt-1",

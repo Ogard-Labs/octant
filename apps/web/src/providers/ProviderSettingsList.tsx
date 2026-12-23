@@ -96,6 +96,7 @@ import {
   turnModesLabel,
   driverLabel,
   outsideDriverHoldGuidance,
+  providerRefusalCopy,
   providerRefusalGuidance,
   providerWithheldReason,
   formatProbeTimestamp,
@@ -1076,6 +1077,8 @@ function ProviderRow(props: ProviderRowProps) {
     usesCredential ||
     (setupGuidance !== null && setupGuidance !== undefined);
   const ownCliSignIn = props.instance.enabled && signsInWithOwnCli(props.instance);
+  // The standalone Google logout command always targets the personal login.
+  const isolatedGoogle = acpInstance?.configuration.authentication === "isolated-google";
   // Sign in is a button of its own while the account needs it; once signed
   // in, signing in again is a rare step and waits in the "…" menu.
   const signInLeads = ownCliSignIn && props.observed?.readiness === "unauthenticated";
@@ -1102,7 +1105,7 @@ function ProviderRow(props: ProviderRowProps) {
           },
         ]
       : []),
-    ...(ownCliSignIn && !signInLeads && props.onSignOutProviderCli !== undefined
+    ...(ownCliSignIn && !isolatedGoogle && !signInLeads && props.onSignOutProviderCli !== undefined
       ? [
           {
             disabled,
@@ -1457,10 +1460,9 @@ function ProviderRow(props: ProviderRowProps) {
               )}
               {ownCliSignIn ? (
                 <AccountSignIn
-                  key={signOutCount}
+                  key={`${signOutCount}-${props.instance.version}`}
                   disabled={disabled}
-                  displayName={name}
-                  instanceId={props.instance.id}
+                  instance={props.instance}
                   onBegin={props.onBeginProviderAuthentication}
                   onCancel={props.onCancelProviderAuthentication}
                   onComplete={props.onCompleteProviderAuthentication}
@@ -1534,10 +1536,18 @@ function ProviderRow(props: ProviderRowProps) {
                   setSignInRequest((request) => request + 1);
                 }}
               >
-                Signing in again can replace the login the CLI and other apps use on {computer}.
+                {isolatedGoogle ? (
+                  <>Signing in again replaces only this separate Google login on {computer}.</>
+                ) : (
+                  <>
+                    Signing in again can replace the login the CLI and other apps use on {computer}.
+                  </>
+                )}{" "}
                 Choose Add account to keep both logins.
               </OctantConfirmDialog>
-            ) : accountAction?.kind === "sign-out" && props.onSignOutProviderCli !== undefined ? (
+            ) : accountAction?.kind === "sign-out" &&
+              !isolatedGoogle &&
+              props.onSignOutProviderCli !== undefined ? (
               <OctantConfirmDialog
                 title={`Sign out of ${accountAction.account.displayName} on ${computer}?`}
                 confirmLabel="Sign out"
@@ -2834,7 +2844,7 @@ function authenticationGuidance(
       instance.configuration.authentication === "isolated-google" ||
       instance.configuration.authentication === "isolated-account"
     )
-      return "Run this account's sign-in command from its settings, then check the connection again.";
+      return providerRefusalCopy("authentication-required", instance).nextStep;
     return instance.configuration.authentication === "api-key"
       ? `Add or replace the ${profile.apiKeyLabel ?? "API key"} on ${computer}, then check the connection again.`
       : profile.signInGuidance;

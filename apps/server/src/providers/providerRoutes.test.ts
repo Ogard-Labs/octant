@@ -342,6 +342,7 @@ describe("ProviderRoutes", () => {
     const route = routeFixture({ execute });
     for (const body of [
       { kind: "begin-provider-authentication", instanceId },
+      { kind: "begin-provider-authentication", instanceId, expectedVersion: 3 },
       {
         kind: "complete-provider-authentication",
         instanceId,

@@ -1161,8 +1161,10 @@ with its provider chosen and on the step after it, Sign-in; Back still reaches
 the cards. Asked to choose the provider again under the title Add provider, the
 person was told to repeat what they had just done. On Connect
 the account name, instructions and selectable command identify the sign-in.
-Codex, Claude Code subscriptions and personal Google Antigravity accounts
-offer **Sign in** here too. For a paired computer the prompt names it.
+Codex, Claude Code subscriptions and both Google account choices for
+Antigravity offer **Sign in** here too. For a paired computer the prompt
+names it. A separate Google account keeps its terminal command for older
+versions under a disclosure.
 The person can open the page or copy its link. If the clipboard is unavailable
 the link is selected for manual copying. For remote Codex, enter the code
 shown in Octant on the provider's page. For Claude Code or Antigravity, paste
@@ -1237,8 +1239,10 @@ that row's chips): **Sign in** while the account
 needs it, otherwise **Check connection**, then **Configure**; the menu holds
 the rest (Check connection or Sign in, Locate binary…, Add account, Update
 CLI). For a ready CLI account with built-in sign-in, the menu offers
-**Change account…** and **Sign out…**. Each confirmation names the account
-and computer and explains that other apps can use the same login. **Add
+**Change account…** and, where supported, **Sign out…**. Each confirmation
+names the account and computer and explains which login changes. A separate
+Google account offers only **Change account…** because CLI sign-out can
+affect the shared personal login. **Add
 account** keeps the existing login. Six buttons side by side wrapped into a loose second row and gave a
 rare action the weight of the one the state asks for. Open with the
 rest, the grid made such a provider's page about four screens long. Remove is the

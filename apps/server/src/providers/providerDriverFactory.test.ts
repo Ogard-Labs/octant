@@ -22,6 +22,7 @@ import type { CodexProcessPort } from "./codexProcess";
 import type { AcpDriverOptions } from "./acpDriver";
 import {
   acpRunsOnOwnHome,
+  makeAcpProcessLive,
   sanitizeAcpEnvironment,
   type AcpProcessPort,
   type AcpProcessStartInput,
@@ -249,6 +250,7 @@ describe("makeProviderDriver", () => {
           AGY_ADC_AUTH: "true",
           GOOGLE_CLOUD_PROJECT: "host",
           AGY_ACP_FORCE_FILE_STORAGE: "0",
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
         },
         { managedHome: home, strict },
       );
@@ -257,6 +259,7 @@ describe("makeProviderDriver", () => {
         USERPROFILE: home,
         GEMINI_HOME: `${home}/.gemini`,
         AGY_ACP_FORCE_FILE_STORAGE: "1",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
       });
       for (const name of [
         "GEMINI_API_KEY",
@@ -426,12 +429,51 @@ describe("makeProviderDriver", () => {
             : {}),
         },
       });
-      const driver = makeProviderDriver(instance, factoryFixture().options);
+      const driver = makeProviderDriver(instance, {
+        ...factoryFixture().options,
+        acpProcess: makeAcpProcessLive(),
+      });
       const personal = authentication === undefined || authentication === "provider-owned";
-      expect(driver.beginAuthentication !== undefined).toBe(personal);
+      const login = personal || authentication === "isolated-google";
+      expect(driver.beginAuthentication !== undefined).toBe(login);
+      expect(driver.completeAuthentication !== undefined).toBe(login);
+      expect(driver.cancelAuthentication !== undefined).toBe(login);
       expect(driver.signOutCli !== undefined).toBe(personal);
     },
   );
+
+  it("prepares sign-in in the same isolated home as the probe and never falls back to the personal login", async () => {
+    const f = factoryFixture();
+    const instance = decodeProviderInstance({
+      ...provider("codex"),
+      driverKind: "antigravity",
+      configuration: {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/tools/agy",
+        authentication: "isolated-google",
+      },
+    });
+    // A process port without this capability cannot offer a shared command.
+    expect(makeProviderDriver(instance, f.options).beginAuthentication).toBeUndefined();
+    const prepare = vi.fn(() =>
+      Effect.fail({ category: "unavailable" as const, message: "No isolated login." }),
+    );
+    const driver = makeProviderDriver(instance, {
+      ...f.options,
+      acpProcess: { start: f.acpStart as AcpProcessPort["start"], prepareGoogleSignIn: prepare },
+    });
+    await expect(runProbe(driver)).rejects.toThrow(/ACP process selected/);
+    const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+    if (!driver.beginAuthentication) throw new Error("Expected a separate account login.");
+    await expect(
+      Effect.runPromise(Effect.scoped(driver.beginAuthentication({ instanceId, remote: true }))),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(prepare).toHaveBeenCalledWith({
+      binaryPath: "/opt/tools/agy",
+      managedHome: launch.managedHome,
+    });
+    expect(driver.signOutCli).toBeUndefined();
+  });
 
   it("reads Antigravity quota after a refusal only for the personal Google sign-in", () => {
     const build = (driverKind: "antigravity" | "kimi-code", authentication?: string) => {

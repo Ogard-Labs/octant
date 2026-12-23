@@ -3020,6 +3020,92 @@ describe("Kimi Code provider-owned profile", () => {
 describe("login keychain read for Google Antigravity", () => {
   const loginKeychain = join(realpathSync(homedir()), "Library", "Keychains", "login.keychain-db");
 
+  it("confines the separate Google code flow to the selected account without a login keychain grant", async () => {
+    const target = fixture(antigravity);
+    const home = join(target.canonicalRoot, "separate account");
+    const prepare = makeAcpProcessLive({
+      platform: "darwin",
+      runtimeNetwork: {
+        start: async () => ({
+          status: "proxied",
+          endpoint: { kind: "loopback", port: 47001 },
+          environment: { HTTPS_PROXY: "http://127.0.0.1:47001" },
+          release: async () => undefined,
+        }),
+      },
+      confinement: makeAcpConfinementLive({
+        platform: "darwin",
+        sandboxPath: target.sandboxPath,
+        temporaryDirectory: join(target.canonicalRoot, "tmp"),
+      }),
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        HOME: "/personal",
+        GEMINI_HOME: "/personal",
+        GOOGLE_APPLICATION_CREDENTIALS: "/personal/file",
+        GEMINI_API_KEY: "private",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
+      },
+    }).prepareGoogleSignIn;
+    if (!prepare) throw new Error("Missing Google sign-in.");
+    const launch = await Effect.runPromise(
+      Effect.scoped(prepare({ managedHome: home, binaryPath: target.binaryPath })),
+    );
+    expect(launch.cwd).toBe(home);
+    expect(launch.args.slice(-5)).toEqual([
+      "acp",
+      "--login",
+      "--disable-telemetry",
+      "--gemini-dir",
+      join(home, ".gemini"),
+    ]);
+    expect(launch.environment).toMatchObject({
+      HTTPS_PROXY: "http://127.0.0.1:47001",
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: join(home, ".gemini"),
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "1",
+    });
+    expect(launch.environment).not.toHaveProperty("GEMINI_API_KEY");
+    expect(launch.environment).not.toHaveProperty("GOOGLE_APPLICATION_CREDENTIALS");
+    const text = seatbeltProfile(launch);
+    expect(text).not.toContain("(allow network*)");
+    expect(text).toContain('(allow network-outbound (remote ip "localhost:47001"))');
+    expect(text).not.toContain(`(allow file-read* (literal "${loginKeychain}"))`);
+    expect(text).not.toContain("com.apple.SecurityServer");
+    expect(text).not.toContain("/usr/bin/security");
+  });
+
+  it.each(["darwin", "win32"] as const)(
+    "respects the %s host's refusal before starting a separate Google login",
+    async (platform) => {
+      const target = fixture(antigravity);
+      const prepare = makeAcpProcessLive({
+        platform,
+        runtimeNetwork: {
+          start: async () => ({ status: "refused", message: "Network guard unavailable." }),
+        },
+      }).prepareGoogleSignIn;
+      if (!prepare) throw new Error("Missing Google sign-in.");
+      await expect(
+        failureOf(
+          Effect.scoped(
+            prepare({
+              managedHome: join(target.canonicalRoot, "separate account"),
+              binaryPath: target.binaryPath,
+            }),
+          ),
+        ),
+      ).resolves.toEqual({
+        category: "incompatible",
+        message:
+          platform === "win32" ? WINDOWS_SANDBOX_MISSING_REASON : "Network guard unavailable.",
+      });
+    },
+  );
+
   async function profileText(
     profile: AcpProviderProfile,
     mode: "chat" | "code",

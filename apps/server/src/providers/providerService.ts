@@ -1027,31 +1027,47 @@ export class ProviderService implements ProviderServiceApi {
         return await this.#withInstanceOperation(command.instanceId, async () => {
           const instance = this.#persistence.readProviderInstance(command.instanceId);
           if (instance === undefined) throw this.#invalid("Provider instance was not found.");
+          // One Antigravity row can switch between the computer's shared
+          // login and a separate account. Start only the login the device saw.
+          if (command.kind === "begin-provider-authentication") {
+            if (command.expectedVersion !== undefined) {
+              this.#assertVersion(instance.version, command.expectedVersion);
+            } else if (instance.driverKind === "antigravity") {
+              throw this.#invalid("Refresh Providers before signing in to this Google account.");
+            }
+          }
           if (!instance.enabled) {
             throw this.#invalid("Enable this provider before authenticating it.");
           }
           this.#assertDriverPluginEffective(instance);
           if (this.#driverProvider === undefined) throw this.#unavailable();
           const driver = this.#driverProvider(instance);
+          // The ACP login can finish after the device disconnects, but the
+          // standalone logout command only knows the shared personal login.
+          const separateGoogle =
+            instance.driverKind === "antigravity" &&
+            instance.configuration.authentication === "isolated-google";
           if (command.kind === "begin-provider-authentication") {
             if (driver.beginAuthentication === undefined) {
               throw this.#unsupported("This provider does not support browser authentication.");
             }
-            if (driver.signOutCli !== undefined) {
+            const cliLogin = separateGoogle || driver.signOutCli !== undefined;
+            if (cliLogin) {
               // A CLI can write its account before the next poll. Refuse a
               // switch under an active turn and retire any parked processes.
               for (const id of this.#sharingCliLogin(instance)) {
                 await this.#runtime.invalidateRuntime(id);
               }
+              if (separateGoogle) await this.#prepareSeparateAccount(instance);
             }
             const attempt = await runProviderEffect(
               Effect.scoped(
                 driver.beginAuthentication({
                   instanceId: instance.id,
                   ...(actor?.kind === "remote-device" ? { remote: true as const } : {}),
-                  ...(driver.signOutCli === undefined
-                    ? {}
-                    : { onAuthenticated: () => this.#onCliAuthenticated(instance, actor) }),
+                  ...(cliLogin
+                    ? { onAuthenticated: () => this.#onCliAuthenticated(instance, actor) }
+                    : {}),
                 }),
               ),
             );
@@ -1083,7 +1099,7 @@ export class ProviderService implements ProviderServiceApi {
             reported = result === "reported";
           } else if (command.kind === "sign-out-provider-cli") {
             this.#assertVersion(instance.version, command.expectedVersion);
-            if (driver.signOutCli === undefined) {
+            if (separateGoogle || driver.signOutCli === undefined) {
               throw this.#unsupported("This account has no CLI sign-out.");
             }
             for (const id of this.#sharingCliLogin(instance)) {
@@ -2806,15 +2822,14 @@ export class ProviderService implements ProviderServiceApi {
 
   #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
     // Every personal Google profile on the computer follows the same login.
-    if (instance.driverKind !== "antigravity") return [instance.id];
+    const personalGoogle = (account: ProviderInstance) =>
+      account.driverKind === "antigravity" &&
+      (account.configuration.authentication === undefined ||
+        account.configuration.authentication === "provider-owned");
+    if (!personalGoogle(instance)) return [instance.id];
     return this.#persistence
       .readProviderInstances()
-      .filter(
-        (peer) =>
-          peer.driverKind === "antigravity" &&
-          (peer.configuration.authentication === undefined ||
-            peer.configuration.authentication === "provider-owned"),
-      )
+      .filter(personalGoogle)
       .map((peer) => peer.id);
   }
 

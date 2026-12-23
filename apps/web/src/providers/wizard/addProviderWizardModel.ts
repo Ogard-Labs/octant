@@ -136,7 +136,7 @@ export function wizardSignInChoices(
         id: "subscription",
         label: "Claude subscription",
         detail:
-          "You sign in with the Claude CLI in a terminal on the Verify step. Octant never reads or stores that login.",
+          "Choose Sign in on the Verify step to open Claude’s sign-in page. The Claude CLI keeps the login.",
         needsKey: false,
       },
       {
@@ -178,9 +178,11 @@ export function wizardSignInChoices(
                 profile.postureLabels?.[posture] ??
                 (posture === "isolated-account" ? "Separate account" : "Provider CLI login"),
               detail:
-                posture === "isolated-google" || posture === "isolated-account"
-                  ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
-                  : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
+                posture === "isolated-google"
+                  ? "Sign in to Google on the Verify step. This account keeps its own login and history."
+                  : posture === "isolated-account"
+                    ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
+                    : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
               needsKey: false,
             },
     );
@@ -199,7 +201,10 @@ export function wizardSignInChoices(
     {
       id: "provider-owned",
       label: `${own} login`,
-      detail: `${own} signs in with its own CLI. Octant never reads or stores that login; you sign in in a terminal on the Verify step.`,
+      detail:
+        type === "codex"
+          ? "Codex signs in with its own CLI. Choose Sign in on the Verify step to open the sign-in page."
+          : `${own} signs in with its own CLI. You sign in from a terminal on the Verify step.`,
       needsKey: false,
     },
   ];

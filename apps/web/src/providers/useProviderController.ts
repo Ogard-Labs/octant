@@ -1173,7 +1173,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     [client, hostBridge, install, recoverRegistryFailure],
   );
   const beginProviderAuthentication = useCallback(
-    async (instanceId: ProviderInstanceId): Promise<ProviderAuthenticationAttempt | undefined> => {
+    async (instance: ProviderInstance): Promise<ProviderAuthenticationAttempt | undefined> => {
       if (client === undefined) return undefined;
       if (mounted.current) {
         setBusy(true);
@@ -1182,7 +1182,9 @@ export function useProviderController(options: ProviderControllerOptions) {
       try {
         const result = await client.execute({
           kind: "begin-provider-authentication",
-          instanceId,
+          instanceId: instance.id,
+          // A newer snapshot may already refer to a different login.
+          expectedVersion: instance.version,
         });
         if (result.kind !== "provider-authentication-started") {
           throw new Error("Provider returned an invalid authentication result.");

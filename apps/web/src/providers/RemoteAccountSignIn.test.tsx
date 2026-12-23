@@ -15,18 +15,32 @@ import { providerSettingsViewProps } from "./providerSettingsViewProps";
 const hostId = decodeHostId("70000000-0000-4000-8000-000000000001");
 const instanceId = "70000000-0000-4000-8000-000000000002";
 
-it.each(["codex", "antigravity"] as const)(
+it.each(["codex", "claude", "antigravity", "isolated-google"] as const)(
   "runs %s account controls on the paired computer and opens the provider page here",
-  async (driverKind) => {
+  async (login) => {
     const user = userEvent.setup();
-    const codex = driverKind === "codex";
+    const codex = login === "codex";
+    const isolated = login === "isolated-google";
+    const driverKind = isolated ? "antigravity" : login;
+    const displayName = login === "antigravity" ? "Personal" : "Team";
     const instance = decodeProviderInstance({
       id: instanceId,
       driverKind,
-      displayName: "Personal",
+      displayName,
       configuration: codex
-        ? { kind: "codex-cli", binaryPath: "/opt/bin/codex" }
-        : { kind: "antigravity-acp", binaryPath: "/opt/bin/agy" },
+        ? { kind: "codex-cli", binaryPath: "/opt/bin/codex", codexHome: "/profiles/team" }
+        : login === "claude"
+          ? {
+              kind: "claude-agent-sdk",
+              binaryPath: "/opt/bin/claude",
+              authentication: "subscription",
+              configDirectory: "/profiles/team",
+            }
+          : {
+              kind: "antigravity-acp",
+              binaryPath: "/opt/bin/agy",
+              ...(isolated ? { authentication: login } : {}),
+            },
       enabled: true,
       environmentPolicy: "inherit-host",
       version: 2,
@@ -35,7 +49,9 @@ it.each(["codex", "antigravity"] as const)(
     });
     const signInUrl = codex
       ? "https://auth.openai.com/codex/device"
-      : "https://accounts.google.com/o/oauth2/auth";
+      : login === "claude"
+        ? "https://claude.com/cai/oauth/authorize"
+        : "https://accounts.google.com/o/oauth2/auth";
     const calls: ProviderRegistryCommand[] = [];
     const openBrowserExternal = vi.fn(async () => undefined);
     const bridge = await readyPairedBridge([], {
@@ -101,13 +117,18 @@ it.each(["codex", "antigravity"] as const)(
           )}
         </RemoteComputerProviderScope>,
       );
-      await user.click(await screen.findByRole("button", { name: "Details for Personal" }));
+      await user.click(await screen.findByRole("button", { name: `Details for ${displayName}` }));
       const choose = async (name: string) => {
-        await user.click(screen.getByRole("button", { name: "More actions for Personal" }));
+        await user.click(screen.getByRole("button", { name: `More actions for ${displayName}` }));
         await user.click(await screen.findByRole("menuitem", { name }));
       };
       await choose("Sign in");
-      const panel = await screen.findByRole("group", { name: "Sign in Personal" });
+      const panel = await screen.findByRole("group", { name: `Sign in ${displayName}` });
+      expect(calls).toContainEqual({
+        kind: "begin-provider-authentication",
+        instanceId,
+        expectedVersion: instance.version,
+      });
       expect(panel).toHaveTextContent("Devbox");
       await user.click(within(panel).getByRole("button", { name: "Open sign-in page" }));
       expect(openBrowserExternal).toHaveBeenCalledWith(signInUrl);
@@ -146,9 +167,17 @@ it.each(["codex", "antigravity"] as const)(
           attemptId: "attempt",
         }),
       );
+      if (isolated) {
+        // Only the standalone CLI can log out, and that would sign out the personal account.
+        await user.click(screen.getByRole("button", { name: `More actions for ${displayName}` }));
+        expect(await screen.findByRole("menuitem", { name: "Sign in" })).toBeEnabled();
+        expect(screen.queryByRole("menuitem", { name: "Sign out…" })).toBeNull();
+        expect(calls.some((call) => call.kind === "sign-out-provider-cli")).toBe(false);
+        return;
+      }
       await choose("Sign out…");
       const confirm = await screen.findByRole("dialog", {
-        name: "Sign out of Personal on Devbox?",
+        name: `Sign out of ${displayName} on Devbox?`,
       });
       expect(calls.some((call) => call.kind === "sign-out-provider-cli")).toBe(false);
       await user.click(within(confirm).getByRole("button", { name: "Sign out" }));

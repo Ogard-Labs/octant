@@ -501,6 +501,9 @@ export const ProviderRegistryCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("begin-provider-authentication"),
     instanceId: ProviderInstanceId,
+    /** Older clients omit this. The host requires it for Google sign-in,
+     * where changing one row can redirect login to a shared account. */
+    expectedVersion: Schema.optional(AggregateVersion),
   }),
   Schema.Struct({
     kind: Schema.Literal("complete-provider-authentication"),

@@ -759,23 +759,38 @@ in Add provider:
   Confirmed **Sign out** runs `agy logout`. These commands use the computer's
   shared personal login, so they apply to every personal Google profile there.
   CLIs without those commands still support sign-in through a terminal.
-- **Separate Google account** (`isolated-google`, and `isolated-account` for
-  all other CLI-login ACP agents, with **Add account** enabled across all ACP
-  agent and OpenCode cards in Settings › Providers). This opt-in uses a distinct
-  directory inside the instance's managed home (`google-<hash>` for Antigravity,
-  `account-<hash>` for other ACP profiles) for sign-in, probes, the
-  terminal and turns. The host derives it from the exact instance ID.
-  Settings displays the path and a quoted terminal sign-in command (`agy acp --login`
-  or `HOME=<dir> <binary> [signInArgs]`).
-  A client cannot choose the directory. The launcher strips inherited
-  ambient authentication, home, and XDG variables, points `HOME`, `USERPROFILE`,
-  and `XDG_*` into that account's directory, sets `sessionsFollowHome: true`,
-  and grants no access to the default
-  account's files or login keychain in the sandbox. This instance does not
-  report limits from the default account. Its refusals therefore stay plain
-  failures: Octant cannot yet read this account's own quota. Separate Google
-  accounts keep their ACP terminal sign-in. The standalone login and logout
-  commands could change the personal keyring entry.
+- **Separate Google account** (`isolated-google`). In Settings and Add
+  provider, a local window or a Full device paired by the host's person
+  can start [`agy acp --login`](https://antigravity.google/docs/ide/extensions/acp/)
+  on the selected computer for a personal Google Account. The CLI prints a
+  Google sign-in page. The person opens or copies the link and pastes Google's
+  one-time code back into Octant. Only the waiting CLI gets that code, once.
+  **Change account…** affects just this profile. The standalone `agy login`
+  and `agy logout` commands could change the personal keyring entry, so
+  neither is available to this profile. Older versions have a terminal
+  command for the same separate account.
+  The host derives a `google-<hash>` folder inside the managed home from
+  the exact instance ID. A client cannot choose it. The sign-in process
+  starts there with the same confinement and network access as a connection
+  check. The network guard stays with the waiting CLI after the link is
+  returned and closes on exit, cancellation or timeout.
+  On Windows the same permission to run an unconfined check is
+  required. The launcher strips inherited account, home and XDG variables
+  and assigns `HOME`, `USERPROFILE`, `GEMINI_HOME` and the ACP Gemini
+  directory to this profile. Sign-in, probes, terminal sessions and turns
+  request file storage with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and
+  the older `AGY_ACP_FORCE_FILE_STORAGE=1`. The sandbox grants no access
+  to the personal login keychain. Octant never reads the CLI's tokens.
+  This profile reports no limits from the personal account, so its
+  refusals stay plain failures.
+- **Separate account** for other CLI-login ACP agents (`isolated-account`).
+  The host derives an `account-<hash>` directory from the instance ID and
+  uses it for sign-in, probes, the terminal and turns. Settings shows the
+  directory and a quoted terminal command with that agent's sign-in
+  arguments. The launcher removes inherited account variables and assigns
+  the home and XDG directories to that account. Both separate account
+  options set `sessionsFollowHome: true`. **Add account** remains available
+  across ACP agent and OpenCode cards in Settings › Providers.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in

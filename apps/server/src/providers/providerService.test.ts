@@ -1,10 +1,12 @@
 import { assignedClaudeAccountConfigDirectory, assignedCodexHome } from "@octant/domain";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import {
   decodeEventActor,
   decodeCloudAccountId,
   decodeCloudIamRegion,
   decodeCloudIamStartUrl,
   decodeCloudRoleName,
+  decodeProviderAuthenticationAttempt,
   decodeProviderCatalogSnapshot,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -3615,6 +3617,9 @@ describe("ProviderService", () => {
     });
     const begin = { kind: "begin-provider-authentication", instanceId };
     const signOut = { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 };
+    await expect(
+      fixture.service.execute(windowId, { ...begin, expectedVersion: 0 }, actor),
+    ).rejects.toThrow(/configuration changed/);
     fixture.runtime.setActiveSessionCount(instanceId, 1);
     await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow();
     await expect(fixture.service.execute(windowId, signOut, actor)).rejects.toThrow();
@@ -3651,6 +3656,132 @@ describe("ProviderService", () => {
       /ABCD-12345|auth\.openai\.com|attempt/,
     );
   });
+
+  it.each([undefined, "provider-owned", "isolated-google"])(
+    "requires the displayed Google account version before preparing or changing a login (%s)",
+    async (authentication) => {
+      const driver = vi.fn(() => {
+        throw new Error("A stale sign-in must not create a driver");
+      });
+      const fixture = serviceFixture({
+        instances: [
+          provider({
+            driverKind: "antigravity",
+            version: 2,
+            configuration: { kind: "antigravity-acp", binaryPath: "/bin/agy", authentication },
+          }),
+        ],
+        driver,
+      });
+      const invalidate = vi.spyOn(fixture.runtime, "invalidateRuntime");
+      const begin = { kind: "begin-provider-authentication", instanceId };
+      await expect(fixture.service.execute(windowId, begin)).rejects.toThrow(/Refresh Providers/);
+      await expect(
+        fixture.service.execute(windowId, { ...begin, expectedVersion: 1 }),
+      ).rejects.toThrow(/configuration changed/);
+      expect(driver).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(fixture.ensureAccountDirectory).not.toHaveBeenCalled();
+      expect(fixture.append).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["reported", "completed"] as const)(
+    "keeps a remote separate Google sign-in and its invalidation on the selected account (%s)",
+    async (progress) => {
+      const deviceId = "80000000-0000-4000-8000-000000000075";
+      const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+      const attempt = decodeProviderAuthenticationAttempt({
+        attemptId: "isolated-attempt",
+        signInUrl: "https://accounts.google.com/o/oauth2/auth",
+        expiresAt: "2026-07-17T11:00:00.000Z",
+        codeEntry: true,
+      });
+      const beginAuthentication = vi.fn<NonNullable<ProviderDriver["beginAuthentication"]>>(() =>
+        Effect.succeed(attempt),
+      );
+      const clearRuntimeUsageLimits = vi.fn();
+      const configuration = { kind: "antigravity-acp", binaryPath: "/bin/agy" };
+      const fixture = serviceFixture({
+        instances: [
+          provider({
+            driverKind: "antigravity",
+            configuration: { ...configuration, authentication: "isolated-google" },
+          }),
+          provider({ id: otherId, driverKind: "antigravity", configuration }),
+        ],
+        withCatalogPersistence: true,
+        initialCatalog: persistedCatalog(),
+        clearRuntimeUsageLimits,
+        driver: () => ({
+          kind: "antigravity",
+          probe: () => Effect.die("unused"),
+          acquire: () => Effect.die("unused"),
+          beginAuthentication,
+          cancelAuthentication: () => Effect.void,
+          completeAuthentication: () => Effect.succeed(progress),
+        }),
+      });
+      const begin = { kind: "begin-provider-authentication", instanceId, expectedVersion: 1 };
+      fixture.runtime.setObservedState(observation({ instanceId: otherId }));
+      fixture.runtime.setActiveSessionCount(instanceId, 1);
+      await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow(
+        /active sessions/,
+      );
+      expect(fixture.ensureAccountDirectory).not.toHaveBeenCalled();
+      fixture.runtime.setActiveSessionCount(instanceId, 0);
+      fixture.runtime.setActiveSessionCount(otherId, 1);
+      fixture.ensureAccountDirectory.mockRejectedValueOnce(new Error("unavailable"));
+      await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow(
+        /account's folder/,
+      );
+      expect(beginAuthentication).not.toHaveBeenCalled();
+
+      fixture.runtime.setObservedState(observation());
+      await expect(fixture.service.execute(windowId, begin, actor)).resolves.toMatchObject({
+        attempt,
+      });
+      expect(fixture.ensureAccountDirectory).toHaveBeenLastCalledWith(
+        expect.stringMatching(
+          new RegExp("^/profiles/antigravity/" + instanceId + "/google-[a-f0-9]+$", "u"),
+        ),
+      );
+      expect(fixture.runtime.observedState(instanceId)).toBeUndefined();
+      expect(beginAuthentication).toHaveBeenCalledWith({
+        instanceId,
+        remote: true,
+        onAuthenticated: expect.any(Function),
+      });
+      expect(fixture.append).not.toHaveBeenCalled();
+      if (progress === "reported") {
+        // The CLI finished while the remote device was disconnected.
+        await beginAuthentication.mock.calls[0]?.[0].onAuthenticated?.();
+        expect(fixture.catalogs()[0]?.invalidated).toBe(true);
+      }
+      await expect(
+        fixture.service.execute(
+          windowId,
+          { kind: "complete-provider-authentication", instanceId, attemptId: attempt.attemptId },
+          actor,
+        ),
+      ).resolves.toEqual({ kind: "provider-authentication-completed", instanceId });
+      await expect(
+        fixture.service.execute(
+          windowId,
+          { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 },
+          actor,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unsupported" } });
+      expect(fixture.runtime.observedState(otherId)?.readiness).toBe("ready");
+      expect(clearRuntimeUsageLimits.mock.calls).toEqual([[instanceId]]);
+      expect(fixture.append).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+      );
+      expect(JSON.stringify(fixture.append.mock.calls)).not.toMatch(
+        /accounts\.google|isolated-attempt|profiles\//,
+      );
+    },
+  );
 
   it.each(["complete", "cancel", "sign-out"])(
     "invalidates a shared Google login without waiting for the next poll (%s)",
@@ -3721,6 +3852,7 @@ describe("ProviderService", () => {
           {
             kind: "begin-provider-authentication",
             instanceId,
+            expectedVersion: 1,
           },
           actor,
         );

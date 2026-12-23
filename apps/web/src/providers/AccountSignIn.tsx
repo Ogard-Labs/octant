@@ -16,7 +16,8 @@ export function signsInWithOwnCli(instance: ProviderInstance): boolean {
   if (instance.driverKind === "antigravity") {
     return (
       instance.configuration.authentication === undefined ||
-      instance.configuration.authentication === "provider-owned"
+      instance.configuration.authentication === "provider-owned" ||
+      instance.configuration.authentication === "isolated-google"
     );
   }
   return (
@@ -74,11 +75,10 @@ type SignInState =
  * enters a device code there or pastes the provider's answer back here.
  */
 export function AccountSignIn(props: {
-  readonly instanceId: ProviderInstanceId;
-  readonly displayName: string;
+  readonly instance: ProviderInstance;
   readonly disabled: boolean;
   readonly onBegin: (
-    instanceId: ProviderInstanceId,
+    instance: ProviderInstance,
   ) => Promise<ProviderAuthenticationAttempt | undefined>;
   readonly onComplete: (
     instanceId: ProviderInstanceId,
@@ -101,6 +101,7 @@ export function AccountSignIn(props: {
   readonly withoutButton?: boolean;
   readonly startRequest?: number;
 }) {
+  const { id: instanceId, displayName } = props.instance;
   const [state, setState] = useState<SignInState>({ kind: "idle" });
   const [code, setCode] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -155,7 +156,7 @@ export function AccountSignIn(props: {
         return;
       }
       checking = true;
-      const outcome = await latest.current.onComplete(props.instanceId, attempt.attemptId);
+      const outcome = await latest.current.onComplete(instanceId, attempt.attemptId);
       checking = false;
       if (!stopped) finishRef.current(attempt.attemptId, outcome);
     };
@@ -165,18 +166,18 @@ export function AccountSignIn(props: {
       clearInterval(timer);
       waitingChanged?.(false);
       if (finishedAttempt.current !== attempt.attemptId) {
-        void cancel?.(props.instanceId, attempt.attemptId);
+        void cancel?.(instanceId, attempt.attemptId);
       }
     };
-  }, [attempt, props.instanceId]);
+  }, [attempt, instanceId]);
 
   const begin = async () => {
     setState({ kind: "starting" });
     setSubmitted(false);
     setCode("");
-    const started = await props.onBegin(props.instanceId);
-    if (!mounted.current || props.instanceId !== latest.current.instanceId) {
-      if (started !== undefined) void props.onCancel?.(props.instanceId, started.attemptId);
+    const started = await props.onBegin(props.instance);
+    if (!mounted.current || instanceId !== latest.current.instance.id) {
+      if (started !== undefined) void props.onCancel?.(instanceId, started.attemptId);
       return;
     }
     setState(started === undefined ? { kind: "idle" } : { kind: "waiting", attempt: started });
@@ -203,7 +204,7 @@ export function AccountSignIn(props: {
     setCode("");
     setSubmitted(true);
     // The CLI takes the code on its input; whether it worked shows on the next check.
-    const outcome = await props.onComplete(props.instanceId, attempt.attemptId, value);
+    const outcome = await props.onComplete(instanceId, attempt.attemptId, value);
     finishRef.current(attempt.attemptId, outcome);
   };
 
@@ -212,7 +213,7 @@ export function AccountSignIn(props: {
       <>
         {props.withoutButton === true ? null : (
           <OctantButton
-            aria-label={`Sign in ${props.displayName}`}
+            aria-label={`Sign in ${displayName}`}
             disabled={props.disabled || state.kind === "starting"}
             onClick={() => void begin()}
             size="sm"
@@ -237,13 +238,13 @@ export function AccountSignIn(props: {
   }
 
   return (
-    <div className="account-sign-in" role="group" aria-label={`Sign in ${props.displayName}`}>
+    <div className="account-sign-in" role="group" aria-label={`Sign in ${displayName}`}>
       <p className="provider-card__guidance" role="status">
         {computer === undefined ? (
           "Finish signing in in your browser."
         ) : (
           <>
-            Sign in to <strong>{props.displayName}</strong> on <strong>{computer}</strong>.
+            Sign in to <strong>{displayName}</strong> on <strong>{computer}</strong>.
           </>
         )}
         {state.attempt.userCode === undefined ? null : (

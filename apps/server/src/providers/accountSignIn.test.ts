@@ -30,8 +30,8 @@ function fakeCli() {
   };
   const calls: Array<{ binaryPath: string; args: ReadonlyArray<string>; env: NodeJS.ProcessEnv }> =
     [];
-  const spawn: AccountSignInSpawn = (binaryPath, args, env) => {
-    calls.push({ binaryPath, args, env });
+  const spawn: AccountSignInSpawn = (binaryPath, args, env, cwd) => {
+    calls.push({ binaryPath, args, env, ...(cwd === undefined ? {} : { cwd }) });
     return process;
   };
   return {
@@ -175,14 +175,193 @@ describe("account sign-in through the account's own CLI", () => {
     expect(checkAccountSignIn({ instanceId, attemptId, code: "wrong-row" })).toMatchObject({
       status: "failed",
     });
-    expect(checkAccountSignIn({ instanceId: other, attemptId, code: "selected-row" })).toEqual({
+    expect(
+      checkAccountSignIn({
+        instanceId: other,
+        attemptId,
+        sharedLogin: "antigravity",
+        code: "selected-row",
+      }),
+    ).toEqual({
       status: "pending",
     });
     expect(second.written).toEqual(["selected-row"]);
     second.exit(0);
-    expect(checkAccountSignIn({ instanceId: other, attemptId })).toEqual({ status: "completed" });
+    expect(
+      checkAccountSignIn({ instanceId: other, attemptId, sharedLogin: "antigravity" }),
+    ).toEqual({ status: "completed" });
   });
 });
+
+it("keeps separate Google prompts, cancellation and pasted codes bound to one login", async () => {
+  const cli = fakeCli();
+  const other = fakeCli();
+  const base = {
+    kind: "antigravity" as const,
+    probe: () => Effect.die("unused"),
+    acquire: () => Effect.die("unused"),
+  };
+  const cwd = "/managed/google-a";
+  const launch = {
+    command: "/bin/sandbox",
+    args: ["agy", "acp", "--login"],
+    environment: { HOME: cwd },
+    cwd,
+  };
+  const personal = withAccountSignIn(
+    base,
+    {
+      ...command,
+      binaryPath: "/bin/agy",
+      args: ["login", "--no-browser"],
+      sharedLogin: "antigravity",
+    },
+    other.spawn,
+  );
+  const released = vi.fn();
+  const separate = withAccountSignIn(
+    base,
+    {
+      instanceId,
+      version: 1,
+      prepare: Effect.acquireRelease(Effect.succeed(launch), () => Effect.sync(released)),
+    },
+    cli.spawn,
+  );
+  if (
+    !separate.beginAuthentication ||
+    !separate.completeAuthentication ||
+    !personal.cancelAuthentication ||
+    !personal.completeAuthentication
+  )
+    throw new Error("Missing account controls.");
+  const done = vi.fn(async () => undefined);
+  const started = Effect.runPromise(
+    Effect.scoped(
+      separate.beginAuthentication({
+        instanceId,
+        remote: true,
+        onAuthenticated: done,
+      }),
+    ),
+  );
+  await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+  cli.print("Read https://example.com/help\nhttps://accounts.google.com/o/oauth2/");
+  cli.print("auth?state=test\nEnter code: ");
+  const result = await started;
+  expect(result).toMatchObject({
+    signInUrl: "https://accounts.google.com/o/oauth2/auth?state=test",
+    codeEntry: true,
+  });
+  expect(cli.calls).toEqual([
+    { binaryPath: launch.command, args: launch.args, env: launch.environment, cwd },
+  ]);
+  expect(separate.signOutCli).toBeUndefined();
+  expect(released).not.toHaveBeenCalled();
+  const input = { instanceId, attemptId: result.attemptId };
+  // Reconfiguring this same row for the personal login cannot use an old prompt.
+  await expect(
+    Effect.runPromise(
+      Effect.scoped(personal.completeAuthentication({ ...input, code: "wrong-login" })),
+    ),
+  ).rejects.toMatchObject({ category: "unauthenticated" });
+  await expect(
+    Effect.runPromise(Effect.scoped(personal.cancelAuthentication(input))),
+  ).rejects.toMatchObject({ category: "unauthenticated" });
+  expect(cli.stop).not.toHaveBeenCalled();
+  await expect(
+    Effect.runPromise(
+      Effect.scoped(separate.completeAuthentication({ ...input, code: "returned-code" })),
+    ),
+  ).resolves.toBe("pending");
+  expect(cli.written).toEqual(["returned-code"]);
+  cli.exit(0);
+  await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+  await expect(
+    Effect.runPromise(Effect.scoped(separate.completeAuthentication(input))),
+  ).resolves.toBe("reported");
+});
+
+it.each(["cancel", "account change", "prepare failure", "spawn failure"])(
+  "releases the separate Google network guard on %s without passing a code",
+  async (end) => {
+    const cli = fakeCli();
+    const released = vi.fn();
+    const prepare = Effect.acquireRelease(
+      Effect.succeed({
+        command: "agy",
+        args: ["acp", "--login"],
+        environment: {},
+        cwd: "/account",
+      }),
+      () => Effect.sync(released),
+    ).pipe(
+      Effect.tap(() =>
+        end === "prepare failure"
+          ? Effect.fail({ category: "incompatible" as const, message: "Blocked" })
+          : Effect.void,
+      ),
+    );
+    const driver = (version: number) =>
+      withAccountSignIn(
+        {
+          kind: "antigravity",
+          probe: () => Effect.die("unused"),
+          acquire: () => Effect.die("unused"),
+        },
+        { instanceId, version, prepare },
+        end === "spawn failure"
+          ? () => {
+              throw new Error("Unavailable");
+            }
+          : cli.spawn,
+      );
+    const first = driver(1);
+    const changed = driver(2);
+    if (
+      !first.beginAuthentication ||
+      !first.cancelAuthentication ||
+      !changed.completeAuthentication
+    )
+      throw new Error("Missing Google account controls.");
+    const started = Effect.runPromise(
+      Effect.scoped(first.beginAuthentication({ instanceId, remote: true })),
+    );
+    if (end === "prepare failure" || end === "spawn failure") {
+      await expect(started).rejects.toMatchObject({
+        category: end === "prepare failure" ? "incompatible" : "unauthenticated",
+      });
+      expect(cli.calls).toHaveLength(0);
+    } else {
+      await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+      cli.print("https://accounts.google.com/o/oauth2/auth?state=test\n");
+      const { attemptId } = await started;
+      expect(released).not.toHaveBeenCalled();
+      if (end === "cancel") {
+        await Effect.runPromise(
+          Effect.scoped(first.cancelAuthentication({ instanceId, attemptId })),
+        );
+      } else {
+        await expect(
+          Effect.runPromise(
+            Effect.scoped(
+              changed.completeAuthentication({
+                instanceId,
+                attemptId,
+                code: "stale-code",
+              }),
+            ),
+          ),
+        ).rejects.toMatchObject({ category: "unauthenticated" });
+      }
+      expect(cli.stop).toHaveBeenCalledOnce();
+      cli.exit(null);
+    }
+    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+    expect(cli.written).toEqual([]);
+  },
+);
 
 function codexCli() {
   const cli = fakeCli();

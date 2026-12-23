@@ -159,7 +159,9 @@ export function AcpAgentCreateAuthenticationFields(props: {
         </label>
       ) : (
         <p className="provider-settings__field-guidance">
-          {isIsolatedAcpAuthentication(props.authentication) ? (
+          {props.authentication === "isolated-google" ? (
+            "Choose Sign in after adding this account to keep its Google login separate."
+          ) : isIsolatedAcpAuthentication(props.authentication) ? (
             "After adding the account, open its settings and run the sign-in command in a terminal."
           ) : (
             <>
@@ -305,7 +307,7 @@ export function AcpAgentConfigurationForm(props: {
             label="Sign-in command"
             description={
               authentication === "isolated-google"
-                ? "Run this command in a terminal on the computer running Octant, then sign in to Google."
+                ? "If Sign in is unavailable, run this command on the computer running Antigravity."
                 : "Run this command in a terminal on the computer running Octant to sign into this separate account."
             }
             htmlFor={`provider-${props.instance.id}-sign-in-control`}
@@ -335,7 +337,9 @@ export function AcpAgentConfigurationForm(props: {
           </SettingRow>
         ) : (
           <p className="provider-settings__field-guidance">
-            Save the account to get its sign-in command.
+            {authentication === "isolated-google"
+              ? "Save the account, then choose Sign in to connect your separate Google account."
+              : "Save the account to get its sign-in command."}
           </p>
         )
       ) : null}
