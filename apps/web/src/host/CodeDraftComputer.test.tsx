@@ -50,12 +50,13 @@ async function openComputers(
   active = [other],
 ) {
   const user = userEvent.setup();
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({ registry, deviceKeyStore });
   const cache = createHostReadModelCache();
   const lifecycle = createHostFederationLifecycle({ registry, deviceKeyStore, transports, cache });
-  const stack = { lifecycle, deviceKeyStore, registry, transports, cache };
+  const stack = { lifecycle, deviceKeyStore, registry, storage, transports, cache };
   const actions = { canReconnect: state === "offline", canRevoke: false, canRemove: false };
   const remote = { hostId: studio, displayName: "Studio", kind: "remote", actions } as const;
   vi.spyOn(lifecycle, "list").mockReturnValue([

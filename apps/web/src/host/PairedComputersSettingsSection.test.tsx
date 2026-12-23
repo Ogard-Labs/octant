@@ -45,7 +45,8 @@ function bridgeWith(overrides: Partial<PairedComputersBridge> = {}): PairedCompu
 
 /** This window's federation stack over in-memory storage, with a bridge that is ready as soon as it is resumed. */
 function federationStack(options: { onForget?: (origin: string) => Promise<void> } = {}) {
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({
     registry,
@@ -85,7 +86,14 @@ function federationStack(options: { onForget?: (origin: string) => Promise<void>
       if (origin !== undefined) await options.onForget?.(origin);
     },
   });
-  const stack: HostFederationStack = { lifecycle, transports, registry, deviceKeyStore, cache };
+  const stack: HostFederationStack = {
+    lifecycle,
+    transports,
+    registry,
+    storage,
+    deviceKeyStore,
+    cache,
+  };
   return { stack, cache };
 }
 

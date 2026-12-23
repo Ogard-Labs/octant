@@ -347,7 +347,7 @@ describe("Settings › Octant Connect", () => {
       name: "Studio",
       identityFingerprint: "ab".repeat(32),
     });
-    show({ hub, computers: { addComputerThroughConnect } }, stack);
+    show({ hub, addComputerThroughConnect }, stack);
     // Named as it named itself, not as the list does.
     const studio = await screen.findByRole("group", { name: "Studio setting" });
     expect(within(studio).getByText("Linux · Online · In this app")).toBeVisible();

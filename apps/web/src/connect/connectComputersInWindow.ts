@@ -2,7 +2,6 @@ import { ConnectComputers, type ConnectComputer } from "@octant/client-runtime/c
 import type { ClientHostRegistry } from "@octant/client-runtime/host-federation-registry";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeConnectHostAddAnswer } from "@octant/contracts/octant-connect-circle";
-import { createBrowserHostRegistryStorage } from "../host/browserHostRegistryStorage";
 import type { HostFederationStack } from "../host/useHostFederationLifecycle";
 import type { ConnectComputersBridge } from "../shell/hostBridge";
 import type { ConnectHostStore } from "./useConnectHost";
@@ -19,7 +18,7 @@ export interface ConnectComputersInWindowInput {
   readonly connect: ConnectHostStore;
   readonly stack: Pick<
     HostFederationStack,
-    "deviceKeyStore" | "lifecycle" | "registry" | "transports"
+    "deviceKeyStore" | "lifecycle" | "registry" | "storage" | "transports"
   >;
   readonly bridge: ConnectComputersBridge;
 }
@@ -35,9 +34,9 @@ export function connectComputersInWindow(input: ConnectComputersInWindowInput): 
 }
 
 function make({ bridge, connect, stack }: ConnectComputersInWindowInput): ConnectComputers {
-  const { deviceKeyStore, lifecycle, registry } = stack;
+  const { deviceKeyStore, lifecycle, registry, storage } = stack;
   return new ConnectComputers({
-    storage: createBrowserHostRegistryStorage(),
+    storage,
     keys: deviceKeyStore,
     list: async () => {
       // Another window of this app may have added, replaced or taken off a computer.

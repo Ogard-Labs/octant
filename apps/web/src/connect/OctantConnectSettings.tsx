@@ -10,7 +10,7 @@ import {
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
-import type { ConnectComputersBridge, HubAdministrationBridge } from "../shell/hostBridge";
+import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -33,7 +33,7 @@ export interface OctantConnectSettingsProps {
   /** Absent in a paired browser: a computer is signed in on that computer. */
   readonly hub?: HubAdministrationBridge | undefined;
   /** How this app adds the person's other computers. Desktop app only. */
-  readonly computers?: ConnectComputersBridge | undefined;
+  readonly addComputerThroughConnect?: OctantHostBridge["addComputerThroughConnect"];
   readonly settings: Pick<ShellSettings, "userProfile">;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly publicLinks?:
@@ -229,7 +229,7 @@ function SignedIn(
         </SettingsSection>
       )}
       <ConnectAccountSection
-        computers={props.computers}
+        addComputerThroughConnect={props.addComputerThroughConnect}
         connect={connect}
         externalUrlHost={props.externalUrlHost}
         focusedSetting={focusedSetting}

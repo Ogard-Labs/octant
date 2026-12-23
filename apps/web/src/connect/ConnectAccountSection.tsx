@@ -23,7 +23,7 @@ import {
   SettingsSkeletonRows,
   SettingsState,
 } from "../settings/primitives";
-import type { ConnectComputersBridge, HubAdministrationBridge } from "../shell/hostBridge";
+import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -50,7 +50,7 @@ interface Question {
 export function ConnectAccountSection(props: {
   readonly connect: ConnectHost;
   readonly hub: HubAdministrationBridge;
-  readonly computers: ConnectComputersBridge | undefined;
+  readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
   readonly status: ConnectHostStatus;
   readonly signedIn: NonNullable<ConnectHostStatus["signedIn"]>;
   readonly externalUrlHost: ExternalUrlHost | undefined;
@@ -60,7 +60,11 @@ export function ConnectAccountSection(props: {
   const { connect, signedIn, status } = props;
   const readAccount = connect.readAccount;
   const windowless = signedIn.role === "computer";
-  const inApp = useComputersInApp(useHostFederationStack(), props.hub, props.computers);
+  const inApp = useComputersInApp(
+    useHostFederationStack(),
+    props.hub,
+    props.addComputerThroughConnect,
+  );
   const [account, setAccount] = useState<ConnectHostAccount>();
   const [problem, setProblem] = useState<string>();
   /** Why the last linking ended; said once its code row, which says it meanwhile, is gone. */
@@ -408,16 +412,15 @@ const NEVER = () => NONE;
 function useComputersInApp(
   stack: HostFederationStack | undefined,
   hub: HubAdministrationBridge,
-  bridge: ConnectComputersBridge | undefined,
+  addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"],
 ): ComputersInApp {
   const connect = connectHostOf(hub);
-  const add = bridge?.addComputerThroughConnect;
   const all: ConnectComputers | undefined = useMemo(
     () =>
-      stack === undefined || add === undefined
+      stack === undefined || addComputerThroughConnect === undefined
         ? undefined
-        : connectComputersInWindow({ connect, stack, bridge: { addComputerThroughConnect: add } }),
-    [add, connect, stack],
+        : connectComputersInWindow({ connect, stack, bridge: { addComputerThroughConnect } }),
+    [addComputerThroughConnect, connect, stack],
   );
   // The window keeps them up to date; a person who opens this page looks at them now.
   useEffect(() => void all?.sync().catch(() => undefined), [all]);

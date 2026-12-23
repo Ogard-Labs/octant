@@ -23,7 +23,8 @@ const PIN = "sha256-studio-pin";
 const TICKET = { ticketId: "3f6c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f", ticketProof: "proof" };
 
 async function introducedStack() {
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const createdBridges: Array<{
     readonly keyId: string | undefined;
@@ -72,7 +73,14 @@ async function introducedStack() {
     },
   });
   await lifecycle.sync();
-  const stack: HostFederationStack = { lifecycle, transports, registry, deviceKeyStore, cache };
+  const stack: HostFederationStack = {
+    lifecycle,
+    transports,
+    registry,
+    storage,
+    deviceKeyStore,
+    cache,
+  };
   return { stack, createdBridges };
 }
 

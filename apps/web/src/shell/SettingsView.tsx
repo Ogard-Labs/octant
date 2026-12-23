@@ -280,7 +280,6 @@ import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
   pairedComputersOf,
-  connectComputersOf,
   hubAdministrationOf,
   ownerUnlockOf,
   remoteAccessAdministrationOf,
@@ -2018,7 +2017,7 @@ function ActiveSectionContent({
       return (
         <Suspense fallback={<SettingsState kind="loading">Loading Octant Connect…</SettingsState>}>
           <LazyOctantConnectSettings
-            computers={connectComputersOf(props.hostBridge)}
+            addComputerThroughConnect={props.hostBridge?.addComputerThroughConnect}
             externalUrlHost={props.hostBridge}
             focusedSetting={focusedSetting}
             hub={hub}

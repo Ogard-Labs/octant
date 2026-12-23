@@ -89,7 +89,8 @@ export function connectHub(options: {
 
 /** A window's own list of computers, which reaches none of them. */
 export function connectStack(): HostFederationStack {
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({
     registry,
@@ -98,7 +99,7 @@ export function connectStack(): HostFederationStack {
   });
   const cache = createHostReadModelCache();
   const lifecycle = createHostFederationLifecycle({ registry, transports, deviceKeyStore, cache });
-  return { lifecycle, transports, registry, deviceKeyStore, cache };
+  return { lifecycle, transports, registry, storage, deviceKeyStore, cache };
 }
 
 /** Another of the person's computers, answering a window that asks it to add this app. */
