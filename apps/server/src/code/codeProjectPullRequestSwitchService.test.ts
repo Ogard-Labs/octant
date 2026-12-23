@@ -2284,6 +2284,52 @@ describe("GitLab switches on a linked merge request", () => {
     expect(f.order).toEqual(["mark", "turn"]);
   });
 
+  it.each(["stalled", "settling"] as const)(
+    "keeps both switches when a %s GitLab authorization reaches its deadline",
+    async (phase) => {
+      const f = linked();
+      await f.service.watch(input);
+      await f.service.setAutoFix(windowId, { kind: "enable", target: mr, threadId }, "user");
+      f.observeSwitch.mockClear();
+      const entered = Promise.withResolvers<AbortSignal>();
+      const validation = Promise.withResolvers<{ status: "not-authorized" }>();
+      f.authorizeGitlab.mockImplementationOnce((_window, _target, deadline) => {
+        entered.resolve(deadline);
+        return validation.promise;
+      });
+      const deadline = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+      try {
+        const done = vi.fn();
+        void f.service.tick(signal).then(done);
+        expect(await entered.promise).toBe(deadline.signal);
+        expect(timeout).toHaveBeenCalledWith(15_000);
+        // Even a result queued just before cancellation cannot revoke either switch.
+        if (phase === "settling") validation.resolve({ status: "not-authorized" });
+        deadline.abort();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(done).toHaveBeenCalledOnce();
+        expect(f.observeSwitch).not.toHaveBeenCalled();
+        expect(f.service.threadWaits(threadId).map((w) => w.pausedBy)).toEqual([
+          "gitlab-disconnected",
+          "gitlab-disconnected",
+        ]);
+        await f.service.tick(signal);
+        expect(f.observeSwitch).toHaveBeenCalledOnce();
+        validation.resolve({ status: "not-authorized" });
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(f.service.threadWaits(threadId)).toMatchObject([
+          { kind: "watch", paused: false },
+          { kind: "auto-fix", paused: false },
+        ]);
+        expect(f.threads.startTurn).not.toHaveBeenCalled();
+      } finally {
+        timeout.mockRestore();
+        validation.resolve({ status: "not-authorized" });
+      }
+    },
+  );
+
   it("shares one read for the watch and repair, pauses when signed out, then stops after three attempts", async () => {
     const f = linked();
     await f.service.watch(input);

@@ -572,18 +572,18 @@ export class CodeProjectPullRequestSwitchService
     };
   }
 
-  #authorize(
+  async #authorize(
     windowId: WindowId,
     target: CodeProjectPullRequestForgeTarget,
   ): ReturnType<PullRequestSwitchAuthority["authorizePullRequest"]> {
     if (target.forge !== "gitlab") return this.#authority.authorizePullRequest(windowId, target);
-    return (
-      this.#authority.authorizeGitlabSwitch?.(
-        windowId,
-        target,
-        AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
-      ) ?? Promise.resolve({ status: "not-authorized" })
+    const deadline = AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS);
+    const authority = await withinDeadline(deadline, () =>
+      this.#authority.authorizeGitlabSwitch?.(windowId, target, deadline),
     );
+    // Timing out proves nothing about authority. Preserve the switches for a retry.
+    if (deadline.aborted) return { status: "disconnected" };
+    return authority ?? { status: "not-authorized" };
   }
 
   #linkedTargets(windowId: WindowId, threadId: CodeThreadId) {
