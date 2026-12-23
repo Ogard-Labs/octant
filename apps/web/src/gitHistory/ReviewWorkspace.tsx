@@ -38,9 +38,14 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
     );
   }
   const checkoutId = props.checkoutId ?? props.view?.checkout.id;
+  const target = props.requestedCodeReviewFile;
+  const comparison =
+    target !== undefined && "sinceOperationId" in target
+      ? `since:${target.sinceOperationId}`
+      : `${target?.receiptOperationId ?? ""}:${target?.path ?? ""}`;
   return (
     <BoundReview
-      key={`${props.threadId}:${checkoutId ?? ""}:${props.serverUrl ?? ""}:${props.requestedCodeReviewFile?.receiptOperationId ?? ""}:${props.requestedCodeReviewFile?.path ?? ""}`}
+      key={`${props.threadId}:${checkoutId ?? ""}:${props.serverUrl ?? ""}:${comparison}`}
       {...props}
       {...(checkoutId === undefined ? {} : { checkoutId })}
     />
