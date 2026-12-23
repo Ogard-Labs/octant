@@ -5267,29 +5267,96 @@ extends `POST /api/shield/servers/member-install` (person-only principal;
 `restricted-device`, `agent-grant`, and `routine` remain refused with `403`,
 and the existing persistent private-listener workflow is preserved unchanged).
 
+In **Settings › Permissions › Your servers**, each registered account server
+offers **Connect over SSH**, including computers already managed over SSH.
+Project overrides and unregistered aliases do not offer this action. Opening
+the dialog inspects the destination. It shows the SSH login, remote user,
+system, installation owner and version where known, and the running computer's
+identity and fingerprint when reported. A signed build download returns to
+inspection when ready. No connection starts from inspection alone.
+
+- **Reuse running Octant** sends the reviewed computer ID and any fingerprint.
+  **Start temporary Octant** requires a verified build and no running service.
+  A stopped installation can use a temporary copy even when permanent adoption
+  is recommended. The existing installation stays untouched.
+  A shared session must still match the reviewed mode and identity. A refusal
+  shows the reason without falling back to another mode.
+- A connected dialog shows ownership, version, identity, client count and
+  the forwarded address. **Copy address** supplies only the exact loopback
+  address on the computer that opened the tunnel. An authorized client on
+  that computer can use it while the dialog stays open. Copying the address
+  grants no access and does not pair a device.
+- **Open Octant** is a separate choice for the authenticated person in the
+  local desktop app. Explain before the choice that the browser runs with
+  the reviewed remote user's Octant permissions. Each click opens a fresh
+  isolated browser for this attachment. Disconnecting or closing the dialog
+  closes those browsers. A refused launch leaves the SSH connection available.
+- **Refresh status** checks the session without opening another connection.
+  **Disconnect** or closing the dialog releases this attachment. If the result
+  is lost, **Retry disconnect** releases the same attachment idempotently.
+  After disconnecting, show remaining clients or the temporary shutdown state.
+  **Review again** starts a fresh inspection before another explicit choice.
+- For a computer not yet managed here, **Review permanent install** requests
+  adoption separately. It opens the [private listener review](#adding-a-computer-over-ssh).
+  Installation still requires its own confirmation and pairing remains separate.
+  **Make this an Octant computer** continues to open that review directly.
+
 - **Discovery & review:** `inspect-ssh-host-session` runs a read-only probe over
   the registered SSH connection (`uname -sm`, remote user, existing owner,
   version, wire compatibility, and running loopback host) and starts a
   controller-side build download if no matching verified tarball is cached
-  (supporting offline targets). Plans expire after 10 minutes and bind to the
-  server record and pinned `known_hosts` file.
+  (supporting offline targets). A cancelled inspection cannot start a download.
+  Plans expire after 10 minutes and bind to the server record, pinned
+  `known_hosts` file and verified archive digest, where applicable.
 - **Reuse vs. temporary runtime:** `open-ssh-host-session` verifies host
   identity/fingerprint (refusing `identity-mismatch`, `incompatible-existing`,
   and `other-user-owned` services). Mode `reuse` attaches only to a verified
-  compatible running host (`ownership: "pre-existing"`). Mode `temporary`
+  compatible running host (`ownership: "pre-existing"`). Before attaching,
+  repeat inspection and match the host and instance in the owner and host
+  receipts to the review. The loopback `/health` response must identify the
+  same Octant instance. A missing expected fingerprint fails the check.
+  Mode `temporary`
   streams the controller-verified signed tarball into a private (`0700`)
   `<state>/ssh-sessions/<sessionId>` directory, writes `installation.json`
   `owner: "temporary-ssh"` / `origin: "ssh-temporary"`, and starts the runtime
   strictly bound to `127.0.0.1` (no public, LAN, or Tailscale listener).
-  Concurrent opens for the same server share one runtime.
+  Concurrent opens for the same server share one runtime only when their
+  reviewed modes, identities and build digests agree. Confirm the live
+  instance again before sharing a temporary runtime. Keep both state and
+  logs under the session directory during installation and use.
+- **Attachment lifetime.** The dialog requests a renewable attachment on open.
+  It includes the returned attachment ID when checking status every 30 seconds,
+  refreshing manually or disconnecting. Three minutes without a renewal
+  releases only that attachment through the normal disconnect path. An expired
+  attachment cannot resume a session. A disconnect without an attachment ID
+  can only decrease the shared count of legacy clients.
+- **Local browser launch** (maintainer decision, 2026-12-23). On either mode,
+  `launch-ssh-host-session` requires explicit confirmation, a live attachment
+  belonging to this local window and the exact same loopback port on both
+  computers. If that port is busy the ordinary forward can use another port,
+  but it cannot launch a browser. Verify the destination, owner, running
+  instance and listener again before granting or handing off a
+  [single-use launch](workspace.md#local-client-context). The target's bridge
+  secret stays on the target. The current ownership check needs a Linux
+  target with `/usr/bin/python3`, `/proc` and a known installation owner.
+  A target without this evidence keeps the ordinary SSH connection.
+  The isolated desktop browser gets the token
+  only for that exact loopback origin in a URL fragment. No shared browser
+  profile, external browser fallback, saved link or automatic relaunch.
+  Discard late grants after cancellation and close any late browser. This
+  action neither pairs nor installs anything.
 - **Forwarding & disconnect lifecycle:** Each session exposes a fixed local
   `127.0.0.1` port forwarded exclusively to `127.0.0.1:<remotePort>` over SSH
   (`ssh -W`). HTTP requests and WebSocket upgrades must use the advertised
   local address and port in a single `Host` header. The forward substitutes
   the verified remote loopback address and port for that header. The target
   still checks the listener address, origin and credentials. The session tracks
-  its SSH processes and removes the tunnel and temporary directory on
-  interrupted bootstrap. On disconnect:
+  its SSH processes. Mark the new private directory before transfer. On
+  interrupted startup, verify the same server and ownership before cleanup.
+  If the startup reply was lost, recover the runtime from its records and
+  apply the normal work checks. Only a matching instance can report idle.
+  Close isolated browsers when the attachment can no longer be confirmed.
+  On disconnect:
   - Remaining attached clients keep the session connected.
   - A `pre-existing` host is **never** stopped; only the local forward closes.
   - A `temporary-ssh` runtime needs a successful Octant `/health` response
@@ -5310,7 +5377,9 @@ and the existing persistent private-listener workflow is preserved unchanged).
     confirming process exit, it may remove a remaining directory only if
     both records match. A new runtime waits until both process and folder
     are gone. If registration or the pin changes, checks stop until a
-    reconnect with the original binding resumes them.
+    reconnect with the original binding resumes them. Attachment and drain
+    timers belong to the running controller. Exiting that host can leave
+    the remote runtime and its files in place.
 - **Explicit adoption:** `adopt-ssh-host-session` requires literal
   `confirmAdopt: true` and delegates directly to `MemberInstallService.prepare`
   for persistent installation and separate pairing authority.

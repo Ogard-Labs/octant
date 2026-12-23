@@ -49,9 +49,11 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createHeadlessBuilds, type HeadlessBuildFeed } from "./headlessBuilds";
 import {
+  COPY_SCRIPT,
   MemberInstallService,
   MemberServerWork,
   type MemberInstallRequester,
+  VERIFY_SCRIPT,
 } from "./memberInstall";
 import { createMemberInstallRouteHandler, MEMBER_INSTALL_PATH } from "./memberInstallRoutes";
 import { MemberUpkeepService, type MemberHelloReading, type MemberUpkeepHub } from "./memberUpkeep";
@@ -106,6 +108,10 @@ store_of() { sed -n 's/.*"storeVersion": *\\([0-9]*\\).*/\\1/p' "$1/octant-artif
 case "$1 $2" in
   "server install")
     artifact=$4; root=$6; v=$(version_of "$artifact")
+    case "$root" in
+      */ssh-sessions/*/install)
+        [ "$OCTANT_DATA_DIR" = "\${root%/*}/data" ] && [ "$OCTANT_LOGS_DIR" = "\${root%/*}/logs" ] || exit 14 ;;
+    esac
     [ -f "$artifact/octant-artifact.sig" ] || { echo "Octant refuses an unsigned build." >&2; exit 1; }
     [ -e "$root/versions/$v" ] && { echo "Octant version $v is already installed; refusing to overwrite it." >&2; exit 1; }
     mkdir -p "$root/versions/$v" && cp -R "$artifact/." "$root/versions/$v/" && ln -sfn "$root/versions/$v" "$root/current"
@@ -523,35 +529,259 @@ async function settled(setup: ReturnType<typeof setUp>, installId: string) {
   }
 }
 
-describe("making a registered server an Octant computer over SSH", () => {
-  it("keeps a temporary SSH process through an incomplete health transfer at idle expiry and waits for work to drain again", async () => {
-    const setup = setUp({ addresses: [] });
-    // The fourth response looks idle but ends before the advertised length.
-    // curl returns the JSON along with a transfer error.
-    writeFileSync(
-      join(setup.server.home, "temporary-host.cjs"),
-      `
+function writeTemporaryHost(home: string, counts: ReadonlyArray<number>, incompleteAt?: number) {
+  writeFileSync(
+    join(home, "temporary-host.cjs"),
+    `
       const fs = require("node:fs");
-      const { OCTANT_DATA_DIR, OCTANT_SERVER_PORT } = process.env;
+      const { OCTANT_DATA_DIR, OCTANT_SERVER_PORT, OCTANT_LOGS_DIR } = process.env;
+      if (OCTANT_LOGS_DIR !== require("node:path").dirname(OCTANT_DATA_DIR) + "/logs") process.exit(1);
+      const instanceId = "temporary-instance";
       setTimeout(() => process.exit(1), 30_000).unref();
+      if (fs.existsSync(process.env.HOME + "/supervise") && !process.argv[2]) {
+        const child = require("node:child_process").spawn(process.execPath, [__filename, "host"], { stdio: "inherit" });
+        child.once("exit", () => process.exit());
+        process.on("SIGTERM", () => process.exit());
+        setInterval(() => {
+          if (fs.existsSync(process.env.HOME + "/exit-supervisor")) process.exit();
+        }, 25).unref();
+        return;
+      }
       setInterval(() => {
+        if (fs.existsSync(process.env.HOME + "/exit-host")) process.exit();
         if (!fs.existsSync(OCTANT_DATA_DIR)) process.exit();
         try { process.kill(${process.pid}, 0); } catch { process.exit(); }
       }, 250).unref();
       let checks = 0;
       require("node:http").createServer((request, response) => {
-        const count = [0, 2, 0, 0, 1, 0, 0, 0, 0][checks++];
-        const body = JSON.stringify({ product: "Octant", status: "ok", activeAgentCount: count });
-        response.writeHead(200, { "Content-Length": body.length + (checks === 4 ? 1 : 0), Connection: "close" });
+        const count = ${JSON.stringify(counts)}[checks++];
+        const body = JSON.stringify({ product: "Octant", status: "ok", instanceId, activeAgentCount: count });
+        response.writeHead(200, { "Content-Length": body.length + (checks === ${incompleteAt ?? 0} ? 1 : 0), Connection: "close" });
         response.end(body);
       }).listen(Number(OCTANT_SERVER_PORT), "127.0.0.1", () => {
+        fs.mkdirSync(OCTANT_DATA_DIR + "/run", { recursive: true });
+        fs.writeFileSync(OCTANT_DATA_DIR + "/run/owner.json", JSON.stringify({
+          hostId: "temporary", instanceId, pid: process.pid
+        }));
         fs.writeFileSync(OCTANT_DATA_DIR + "/octant-host.json", JSON.stringify({
-          url: "http://127.0.0.1:" + OCTANT_SERVER_PORT + "/", hostId: "temporary"
+          url: "http://127.0.0.1:" + OCTANT_SERVER_PORT + "/", hostId: "temporary", instanceId
         }));
       });
     `,
-    );
+  );
+}
+
+describe("making a registered server an Octant computer over SSH", () => {
+  it.each(["copy", "verify", "cancel-copy", "cancel-verify", "install", "unowned", "missing-pid"])(
+    "cleans only the owned SSH bootstrap folder on %s failure",
+    async (failure) => {
+      const setup = setUp({ addresses: [] });
+      const abort = new AbortController();
+      const connection = setup.server.connection;
+      const run = connection.run.bind(connection);
+      let folder = "";
+      vi.spyOn(connection, "run").mockImplementation(async (server, input): Promise<ServerCall> => {
+        const copy = input.script.includes(COPY_SCRIPT);
+        const verify = input.script === VERIFY_SCRIPT;
+        const install = input.script.includes('owner":"temporary-ssh"');
+        if (copy) folder = input.args?.[0] ?? "";
+        if (install && failure === "install") {
+          return run(server, { ...input, script: "exit 1" });
+        }
+        const result = await run(server, input);
+        if (copy && failure === "unowned") writeFileSync(join(folder, "session-id"), "other");
+        if (copy && failure === "missing-pid") {
+          mkdirSync(join(folder, "data"));
+          writeFileSync(join(folder, "data", "octant-host.json"), "{}");
+          abort.abort();
+        }
+        if ((copy && failure === "cancel-copy") || (verify && failure === "cancel-verify")) {
+          abort.abort();
+        }
+        if (
+          (copy && (failure === "copy" || failure === "unowned")) ||
+          (verify && failure === "verify")
+        ) {
+          return { status: "unreachable", message: "reply lost" };
+        }
+        return result;
+      });
+      const sessions = new SshHostSessionService(setup.serviceOptions);
+      try {
+        const review = await sessions.inspect(setup.serverId, person, abort.signal);
+        if (review.kind !== "ssh-host-session-plan") throw new Error(JSON.stringify(review));
+        expect(
+          await sessions.open(
+            { planId: review.plan.planId, mode: "temporary" },
+            person,
+            abort.signal,
+          ),
+        ).toMatchObject({ kind: "member-install-refused" });
+        expect(folder).not.toBe("");
+        expect(existsSync(folder)).toBe(failure === "unowned" || failure === "missing-pid");
+        expect(setup.server.calls()).not.toContain("server run");
+      } finally {
+        await sessions.dispose();
+      }
+    },
+  );
+
+  it("recovers a lost SSH startup reply and drains only after the running instance is idle", async () => {
+    const setup = setUp({ addresses: [] });
+    writeTemporaryHost(setup.server.home, [2, 0, 0]);
     const delays: number[] = [];
+    let now = Date.now();
+    let folder = "";
+    let pid = 0;
+    let port = 0;
+    const connection = setup.server.connection;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation(async (server, input): Promise<ServerCall> => {
+      const result = await run(server, input);
+      if (
+        input.script.includes('owner":"temporary-ssh"') &&
+        result.status === "ran" &&
+        result.exitCode === 0
+      ) {
+        folder = input.args?.[0] ?? "";
+        pid = Number(readFileSync(join(folder, "runtime.pid"), "utf8"));
+        port = Number(result.output.toString("utf8").match(/^port=(\d+)$/m)?.[1]);
+        return { status: "unreachable", message: "reply lost after startup" };
+      }
+      return result;
+    });
+    const sessions = new SshHostSessionService({
+      ...setup.serviceOptions,
+      now: () => now,
+      scheduleTimer: (fn, ms) => {
+        delays.push(ms);
+        return setTimeout(() => {
+          now += ms;
+          fn();
+        }, 10);
+      },
+    });
+    try {
+      const signal = new AbortController().signal;
+      const review = await sessions.inspect(setup.serverId, person, signal);
+      if (review.kind !== "ssh-host-session-plan") throw new Error(JSON.stringify(review));
+      expect(
+        await sessions.open(
+          { planId: review.plan.planId, mode: "temporary", idleTimeoutMinutes: 1 },
+          person,
+          signal,
+        ),
+      ).toMatchObject({ kind: "member-install-refused" });
+      expect(pid).toBeGreaterThan(1);
+      expect(process.kill(pid, 0)).toBe(true);
+      await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 10_000 });
+      expect(delays).toEqual([15_000, 60_000]);
+      expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+      await expect(fetch(`http://127.0.0.1:${port}/health`)).rejects.toThrow();
+    } finally {
+      await sessions.dispose();
+    }
+  });
+
+  it.each(["startup", "shutdown"])(
+    "preserves a temporary SSH process that outlives its supervisor during %s",
+    async (phase) => {
+      const setup = setUp({ addresses: [] });
+      const { home, connection } = setup.server;
+      writeFileSync(join(home, "supervise"), "");
+      writeTemporaryHost(home, [0, 0, 2]);
+      let now = Date.now();
+      let folder = "";
+      let child = 0;
+      let supervisor = 0;
+      let port = 0;
+      let checked = false;
+      const run = connection.run.bind(connection);
+      vi.spyOn(connection, "run").mockImplementation(async (server, input): Promise<ServerCall> => {
+        const result = await run(server, input);
+        if (input.script.includes("remove_stopped") && !input.script.includes("kill -TERM")) {
+          checked = true;
+        }
+        if (
+          input.script.includes('owner":"temporary-ssh"') &&
+          result.status === "ran" &&
+          result.exitCode === 0
+        ) {
+          folder = input.args?.[0] ?? "";
+          supervisor = Number(readFileSync(join(folder, "runtime.pid"), "utf8"));
+          child = Number(result.output.toString("utf8").match(/^ownerPid=(\d+)$/m)?.[1]);
+          port = Number(result.output.toString("utf8").match(/^port=(\d+)$/m)?.[1]);
+          if (phase === "startup") {
+            writeFileSync(join(home, "exit-supervisor"), "");
+            await vi.waitFor(() =>
+              expect(() => process.kill(supervisor, 0)).toThrow(
+                expect.objectContaining({ code: "ESRCH" }),
+              ),
+            );
+            return { status: "unreachable", message: "lost startup" };
+          }
+        }
+        return result;
+      });
+      const sessions = new SshHostSessionService({
+        ...setup.serviceOptions,
+        now: () => now,
+        scheduleTimer: (fn, ms) =>
+          setTimeout(() => {
+            now += ms;
+            fn();
+          }, 30),
+        openForward: async ({ remotePort }) => ({
+          localPort: remotePort,
+          localEndpoint: `http://127.0.0.1:${remotePort}`,
+          close: async () => undefined,
+        }),
+      });
+      try {
+        const signal = new AbortController().signal;
+        const review = await sessions.inspect(setup.serverId, person, signal);
+        if (review.kind !== "ssh-host-session-plan") throw new Error(JSON.stringify(review));
+        const result = await sessions.open(
+          { planId: review.plan.planId, mode: "temporary" },
+          person,
+          signal,
+        );
+        if (phase === "shutdown") {
+          if (result.kind !== "ssh-host-session") throw new Error(JSON.stringify(result));
+          await sessions.disconnect(result.session.sessionId, person);
+          await vi.waitFor(() => expect(checked).toBe(true), { timeout: 10_000 });
+        } else {
+          expect(result.kind).toBe("member-install-refused");
+        }
+        expect(child).toBeGreaterThan(1);
+        expect(child).not.toBe(supervisor);
+        expect(() => process.kill(supervisor, 0)).toThrow(
+          expect.objectContaining({ code: "ESRCH" }),
+        );
+        expect(process.kill(child, 0)).toBe(true);
+        expect(existsSync(join(folder, "data", "run", "owner.json"))).toBe(true);
+      } finally {
+        await sessions.dispose();
+        writeFileSync(join(home, "exit-host"), "");
+        if (child > 1) {
+          await vi.waitFor(() =>
+            expect(() => process.kill(child, 0)).toThrow(
+              expect.objectContaining({ code: "ESRCH" }),
+            ),
+          );
+          await expect(fetch(`http://127.0.0.1:${port}/health`)).rejects.toThrow();
+        }
+      }
+    },
+  );
+
+  it("keeps a temporary SSH process through an incomplete health transfer at idle expiry and waits for work to drain again", async () => {
+    const setup = setUp({ addresses: [] });
+    // The shared open and reconnect each verify the listener. The sixth health
+    // reply looks idle but ends before the advertised length.
+    writeTemporaryHost(setup.server.home, [0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0], 6);
+    const delays: number[] = [];
+    let advanceClock = false;
     let now = Date.now();
     // First deny the signal, then interrupt shutdown between exit and directory removal.
     let stopAttempts = 0;
@@ -573,14 +803,14 @@ describe("making a registered server an Octant computer over SSH", () => {
       connection,
       now: () => now,
       scheduleTimer: (fn, ms) => {
-        // Leave the first idle interval open for reconnect, then advance the clock between checks.
+        // Keep attachment and idle timers pending until after reconnect.
         delays.push(ms);
         return setTimeout(
           () => {
             now += ms;
             fn();
           },
-          delays.length === 1 ? ms : 5,
+          advanceClock ? 5 : ms,
         );
       },
       openForward: async ({ remotePort }) => ({
@@ -614,11 +844,36 @@ describe("making a registered server an Octant computer over SSH", () => {
       const pid = Number(readFileSync(join(folder, "runtime.pid"), "utf8"));
       const disconnect = { kind: "disconnect-ssh-host-session", sshSessionId };
       expect((await askAsDevice(setup, restricted, disconnect, sessions)).status).toBe(403);
+
+      const shared = await request({ ...open, renewableAttachment: true });
+      if (shared.kind !== "ssh-host-session" || shared.session.attachmentId === undefined) {
+        throw new Error("Expected a renewable attachment");
+      }
+      const attachmentId = shared.session.attachmentId;
+      const renew = { kind: "read-ssh-host-session", sshSessionId, attachmentId };
+      const release = { ...disconnect, attachmentId };
+      for (const invalid of [
+        { ...open, attachmentId },
+        { ...release, attachmentId: "invalid" },
+      ]) {
+        expect((await askAsDevice(setup, PERSON_PAIRED, invalid, sessions)).status).toBe(400);
+      }
+      for (const command of [renew, release]) {
+        expect((await askAsDevice(setup, restricted, command, sessions)).status).toBe(403);
+      }
+      expect(await request(renew)).toMatchObject({
+        session: { sessionId: sshSessionId, attachmentId, attachedClients: 2 },
+      });
+      expect(await request(release)).toMatchObject({ session: { attachedClients: 1 } });
+      expect(await request(release)).toMatchObject({ session: { attachedClients: 1 } });
+      expect((await askAsDevice(setup, PERSON_PAIRED, renew, sessions)).status).toBe(409);
+
       expect(await request(disconnect)).toHaveProperty("session.idleShutdownAt");
       expect(await request(open)).toMatchObject({
         session: { sessionId: sshSessionId, state: "connected", attachedClients: 1 },
       });
       expect(Number(readFileSync(join(folder, "runtime.pid"), "utf8"))).toBe(pid);
+      advanceClock = true;
       expect(await request(disconnect)).toMatchObject({
         session: { state: "draining-idle", activeTurns: 2 },
       });
@@ -635,6 +890,8 @@ describe("making a registered server an Octant computer over SSH", () => {
       await expect(fetch(`http://127.0.0.1:${opened.session.remotePort}/health`)).rejects.toThrow();
       expect(stopAttempts).toBe(2);
       expect(delays).toEqual([
+        180_000, // cancelled by renewal
+        180_000, // cancelled by release
         60_000, // cancelled by reconnect
         15_000,
         60_000, // initial work drains

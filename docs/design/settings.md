@@ -1673,7 +1673,10 @@ when it signs in with one, with quiet Change and Remove, and **Show key** for
 such a server. Show key opens a line under the row: "Add this line to
 `~/.ssh/authorized_keys` for <user> on <alias>.", the public key in the code
 font, wrapping, and a quiet Copy that reads Copied once it has; a refusal
-shows there in the alert role. An account server's row also offers **Make
+shows there in the alert role. An account server's row offers
+[**Connect over SSH**](hub-and-spokes.md#ssh-only-devbox-sessions) to inspect
+the destination and review reuse, temporary use or a permanent installation.
+The SSH action stays available on managed computers. An account server's row also offers **Make
 this an Octant computer**, which opens one dialog naming the server: it
 states what Octant read over SSH and will do there (server and `uname -sm`,
 version and signature check, install location, user service, the boot

@@ -47,6 +47,8 @@ import {
   decodeTerminalPathOpenOutcome,
   decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
+  sshHostSessionBrowserRequest,
+  type SshHostSessionBrowserRequest,
   decodeFilesCloseRequest,
   decodeWindowAskRequest,
   type BrowserSurfaceFindIpcRequest,
@@ -701,6 +703,8 @@ export interface OctantHostBridge {
    * request; the answer is opened, or refused with words for the row.
    */
   readonly updateRemoteServerPreview?: (previewId: string, command: unknown) => Promise<boolean>;
+  readonly openSshHostSessionBrowser?: (request: SshHostSessionBrowserRequest) => Promise<boolean>;
+  readonly closeSshHostSessionBrowser?: (attachmentId: string) => Promise<void>;
   readonly openRemoteServerPage?: (request: unknown) => Promise<RemoteServerPageBridgeOutcome>;
   readonly openRemotePortForward?: (request: unknown) => Promise<RemotePortForwardBridgeOutcome>;
   readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
@@ -1899,6 +1903,19 @@ export function createHostBridge(
           },
           updateRemoteServerPreview: async (previewId: string, command: unknown) =>
             (await ipc.invoke(IPC_CHANNELS.remoteServerPreview, previewId, command)) === true,
+          openSshHostSessionBrowser: async (request: SshHostSessionBrowserRequest) => {
+            const checked = sshHostSessionBrowserRequest(request);
+            if (!checked) return false;
+            try {
+              return (await ipc.invoke(IPC_CHANNELS.sshHostSessionBrowserOpen, checked)) === true;
+            } catch {
+              return false;
+            }
+          },
+          closeSshHostSessionBrowser: async (attachmentId: string) => {
+            if (typeof attachmentId === "string" && PROVIDER_INSTANCE_ID_PATTERN.test(attachmentId))
+              await invoke(IPC_CHANNELS.sshHostSessionBrowserClose, attachmentId);
+          },
           openRemoteServerPage: async (
             request: unknown,
           ): Promise<RemoteServerPageBridgeOutcome> => {
@@ -2191,6 +2208,8 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "setPairedComputerRouteOrder",
   "introduceWindowToHub",
   "updateRemoteServerPreview",
+  "openSshHostSessionBrowser",
+  "closeSshHostSessionBrowser",
   "openRemoteServerPage",
   "openRemotePortForward",
   "closeRemotePortForward",

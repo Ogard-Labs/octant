@@ -4204,6 +4204,35 @@ OS user can read for the moment that process runs, and the token is valid until
 the browser exchanges it. The renderer holds the matching
 line before its first request: a launch address that is plain HTTP to a
 non-loopback host is refused with an explanation and never used.
+
+**Open Octant over SSH** (maintainer decision, 2026-12-23). Each launch
+requires the person to choose the reviewed remote account's Octant
+permissions again from the local window holding that live
+[SSH attachment](hub-and-spokes.md#ssh-only-devbox-sessions). The controller
+must still own the forward on the target's exact `127.0.0.1` port. Its own
+listener and configured renderer origin are reserved. The controller checks
+the window capability, attachment, registration, host-key binding and
+forward again before returning a result. A changed or busy port leaves
+ordinary SSH use available.
+
+The fixed SSH operation uses the target's existing Linux `/usr/bin/python3`
+in isolated mode. It checks the login, installation owner, private host and
+owner receipts, instance, control endpoint, process start and loopback health.
+For a temporary runtime it also checks the session ID and supervisor PID.
+Linux `/proc` must show that the recorded process owns both the listener and
+the accepted connection. Only then can the operation send the target's
+owner-only bridge secret on that same connection to
+`/api/desktop/launch-sessions`. It follows no redirects, checks the owner
+and health again, and returns only a fresh, single-use token. Missing proof
+or an unsupported target refuses the launch. No pairing or adoption follows.
+
+The desktop opens the exact loopback address with the token in the fragment
+in a fresh, in-memory browser partition. A previous visitor to the same
+port could have left a service worker or stored state in an ordinary browser
+profile. The handoff never falls back to such a profile or adds credentials
+to the copied address. The usual launch exchange, fragment removal and
+origin checks apply. Detaching closes this attachment's browsers.
+
 Requests that send the window capability set
 `redirect: "error"` so a later hop cannot carry the header to an address the
 parser never judged.

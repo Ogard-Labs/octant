@@ -193,6 +193,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   pairedComputerRelaySigned: "octant-only",
   pairedBrowserChunk: "octant-only",
   remoteServerPreview: "octant-only",
+  sshHostSessionBrowserOpen: "octant-only",
+  sshHostSessionBrowserClose: "octant-only",
   remoteServerPageOpen: "octant-only",
   remoteServerPageSign: "octant-only",
   remoteServerPageSigned: "octant-only",

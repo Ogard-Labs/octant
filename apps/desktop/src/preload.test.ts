@@ -83,6 +83,25 @@ describe("desktop preload bridge", () => {
     ]);
   });
 
+  it("opens and closes only a bounded SSH launch in the host-owning desktop", async () => {
+    const invoke = vi.fn(async (_channel: string, _request: unknown) => true);
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    const request = { attachmentId: projectId, port: 39877, launchToken: "A".repeat(43) };
+    const arbitrary = { ...request, url: "https://example.org" };
+    expect(await bridge.openSshHostSessionBrowser?.(arbitrary)).toBe(false);
+    await bridge.closeSshHostSessionBrowser?.("invalid");
+    expect(invoke).not.toHaveBeenCalled();
+    expect(await bridge.openSshHostSessionBrowser?.(request)).toBe(true);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.sshHostSessionBrowserOpen, request);
+    await bridge.closeSshHostSessionBrowser?.(projectId);
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.sshHostSessionBrowserClose, projectId);
+    invoke.mockRejectedValueOnce(new Error(request.launchToken));
+    expect(await bridge.openSshHostSessionBrowser?.(request)).toBe(false);
+  });
+
   it("passes only the archive ticket to the native download channel", async () => {
     const invoke = vi.fn(async () => true);
     const bridge = createHostBridge(
@@ -1211,6 +1230,7 @@ describe("desktop preload bridge", () => {
       "closeBrowserExtensionPopup",
       "closeCanvasPrototype",
       "closeRemotePortForward",
+      "closeSshHostSessionBrowser",
       "commandBrowserSurface",
       "denyRemotePairingRequest",
       "detachBrowserSurface",
@@ -1258,6 +1278,7 @@ describe("desktop preload bridge", () => {
       "openNightly",
       "openRemotePortForward",
       "openRemoteServerPage",
+      "openSshHostSessionBrowser",
       "openTerminalPathInApplication",
       "ownerUnlockForgetKey",
       "ownerUnlockMakeKey",
