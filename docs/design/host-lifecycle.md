@@ -1140,7 +1140,9 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
   `bwrap`/`lsof`/`git`, provider visibility in shell vs service `PATH`, and
   Secret Service availability (`ready`, `locked`, `absent`, `unavailable`). The
   CLI never invokes `sudo` itself and never opens a network listener or pairing
-  from `--yes` alone.
+  from `--yes` alone. For `octant up --json`, stdout carries one setup result
+  even when the installed CLI under `current` enables and starts the service.
+  Human service reports and pairing codes stay out of the JSON stream.
 - Service start and restart use a 30-second polling window for cold startup.
   Success requires an authenticated owner and diagnostics from the same
   instance showing a current store with integrity OK. An explicit unauthorized
