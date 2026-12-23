@@ -457,7 +457,8 @@ export class ConnectDevice {
       key,
       decode: decodeConnectDone,
     });
-    return reply.status === "ok" ? undefined : reply.kind;
+    // Signed out but still accepted is something the person has to finish on a computer.
+    return reply.status === "ok" ? left : reply.kind;
   }
 
   async #signed<A>(request: Omit<Request<A>, "address" | "key">): Promise<ConnectReply<A>> {

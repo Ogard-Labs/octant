@@ -147,7 +147,7 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         say("Signed out of Octant Connect. Only what you paired with a code stays paired.");
         if (refused !== undefined) {
           input.stderr.write(
-            "Octant Connect did not confirm it, so this computer may still be on its list. Sign it out there from another device.\n",
+            "Octant Connect did not confirm it, so this computer may still be on its list. Take it off on another of your computers.\n",
           );
         }
         return 0;

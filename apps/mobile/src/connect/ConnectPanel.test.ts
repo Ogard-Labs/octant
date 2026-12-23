@@ -464,7 +464,7 @@ describe("the person's computers on this phone", () => {
     await press("mobile-connect-sign-out");
     await answer("Sign out");
     expect(alerts.at(-1)?.title).toBe("Signed out on this phone");
-    expect(alerts.at(-1)?.message).toContain("connect.example.com did not hear of it");
+    expect(alerts.at(-1)?.message).toContain("connect.example.com could not tell your computers");
     expect(seen("mobile-connect-address")).not.toBeNull();
   });
 });

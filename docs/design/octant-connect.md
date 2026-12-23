@@ -377,7 +377,9 @@ card.
   its host identity key, how the list stood when it was taken off, and does the
   same. It asks again every ten minutes while the person leaves it signed out.
   It takes only a list that goes on from its own, so a service that answers
-  something else, or nothing, removes nobody.
+  something else, or nothing, removes nobody. Connect answers from the account
+  this computer showed its identity in, so a computer that was removed cannot
+  put a list of its own there.
 - **A sign-in that only ended**, because it was unused for long, the address left
   the service's list or somebody ended it at the service, takes nobody off by
   itself. Signing in again picks up where it was.
@@ -388,9 +390,10 @@ card.
   **Take off…**. The phone and the page say to finish on a computer.
 - **Signing out here** takes the computers that came through Connect off this
   app, and takes the app off the signed list, a phone too. What was paired with a
-  code stays, on both sides. Signing in again means being accepted again. A phone
-  that could not reach Connect deletes its keys all the same, so what is left of
-  it on a computer opens nothing.
+  code stays, on both sides. Signing in again means being accepted again. When
+  the list could not be written, the keys are deleted all the same, so what is
+  left of a phone on a computer opens nothing, and the person is told to take it
+  off on another computer.
 - **Signing out everywhere** takes everyone off the signed list in one step, this
   computer last, and ends every sign-in. The next computer to sign in begins a
   new list.
@@ -427,6 +430,7 @@ card.
 | Each computer's and device's entry, as above                       | It is signed out or the account removed |
 | The signed list of who is in: public keys, roles, host ids, times  | The account removed or started over     |
 | Which computer an entry was shown to be, by its identity key       | That entry's end                        |
+| Which computers ever showed their identity in the account          | The account removed                     |
 | A request to be accepted, in memory                                | Answered, or thirty minutes             |
 | The pairing-key fingerprints of each computer's devices, in memory | That computer's contact ends            |
 | The profile                                                        | It is deleted or the account removed    |

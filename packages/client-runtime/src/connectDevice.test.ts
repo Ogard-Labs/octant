@@ -251,6 +251,14 @@ describe("a phone signed in to Octant Connect", () => {
     expect(older.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
   });
 
+  it("says when it is signed out and the computers still accept it", async () => {
+    const app = await signedIn();
+    app.say(CONNECT_CIRCLE_ROUTES.circle, refusal("unavailable"));
+    expect(await app.device.signOut()).toBe("unavailable");
+    expect(app.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
+    expect(await app.device.status()).toEqual({});
+  });
+
   it("opens nothing after the service ended the sign-in, and keeps the address to sign in again", async () => {
     const app = await signedIn();
     app.say(CONNECT_ROUTES.account, refusal("not-signed-in"));

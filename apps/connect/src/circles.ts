@@ -113,16 +113,12 @@ export class Circles {
       return { status: "refused", kind: "bad-proof" };
     }
     const fingerprint = keyFingerprint(publicKey);
-    const [longest] = this.#store
-      .circlesNamed(circleId)
-      .flatMap((entries) => {
-        const seen = connectCircleUntil(entries, { publicKey, fingerprint });
-        return seen === undefined ? [] : [seen];
-      })
-      .sort((one, other) => other.length - one.length);
-    return longest === undefined
+    const entries = this.#store.circleOfComputer(circleId, fingerprint);
+    const seen =
+      entries === undefined ? undefined : connectCircleUntil(entries, { publicKey, fingerprint });
+    return seen === undefined
       ? { status: "refused", kind: "not-found" }
-      : { status: "ok", entries: [...longest] };
+      : { status: "ok", entries: [...seen] };
   }
 
   async write(asking: StoredEntry, write: ConnectCircleWrite): Promise<Outcome> {

@@ -670,10 +670,13 @@ export class ConnectHostService {
   }
 
   /** What accepting gave here goes with the sign-in; what the person paired with a code stays. */
-  async #leaveCircle(signedIn: NonNullable<ConnectHostState["signedIn"]>): Promise<void> {
-    if (signedIn.ended !== true) await this.#circle.leave();
+  async #leaveCircle(
+    signedIn: NonNullable<ConnectHostState["signedIn"]>,
+  ): Promise<ConnectHostRefusalKind | undefined> {
+    const refusal = signedIn.ended === true ? undefined : await this.#circle.leave();
     this.#save({ circle: undefined, joining: undefined });
     this.#introductions.settle(undefined);
+    return refusal;
   }
 
   async #signOut(): Promise<ConnectHostRefusalKind | undefined> {
@@ -681,11 +684,14 @@ export class ConnectHostService {
     if (signedIn === undefined) return "no-sign-in";
     // Every open connection ends now, whether or not Connect hears of it.
     this.#endContact();
-    await this.#leaveCircle(signedIn);
+    const left = await this.#leaveCircle(signedIn);
     const refusal =
       signedIn.ended === true
         ? undefined
-        : await this.#asked(CONNECT_ROUTES.signOut, { kind: "one", entryId: signedIn.entryId });
+        : ((await this.#asked(CONNECT_ROUTES.signOut, {
+            kind: "one",
+            entryId: signedIn.entryId,
+          })) ?? left);
     await this.#forgetSignIn();
     // Ended already, by the service or by the computer that took this one out.
     return refusal === "not-signed-in" || refusal === "no-sign-in" ? undefined : refusal;

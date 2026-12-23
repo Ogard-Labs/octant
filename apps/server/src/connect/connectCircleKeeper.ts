@@ -281,20 +281,23 @@ export class ConnectCircleKeeper {
     return await this.#start(true);
   }
 
-  /** Leaves as this computer signs out, so signing in again asks again. */
-  async leave(): Promise<void> {
+  /** Leaves as this computer signs out, so signing in again asks again; says when it is still in. */
+  async leave(): Promise<Refusal> {
     this.#asks = 0;
+    let refusal: Refusal;
     const member = this.#options.identity().identityFingerprint;
     // Another computer may have left a moment before; then once more, on top of it.
     for (let turn = 0; turn < 2; turn += 1) {
       const circle = (await this.held()) ?? this.#theirs;
+      refusal = undefined;
       if (circle?.members.has(member) !== true) break;
-      const refusal = await this.#push({ circle, changes: [{ kind: "remove", member }] });
+      refusal = await this.#push({ circle, changes: [{ kind: "remove", member }] });
       if (refusal !== "circle-changed") break;
       await this.#look();
     }
     this.#options.keep({ circle: undefined, joining: undefined });
     this.reset();
+    return refusal;
   }
 
   async #look(): Promise<Refusal> {

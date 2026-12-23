@@ -148,7 +148,7 @@ function askSignOutHere(
             if (refusal === undefined) return;
             Alert.alert(
               "Signed out on this phone",
-              `${connectAddressName(address)} did not hear of it. Sign this phone out on one of your computers too.`,
+              `${connectAddressName(address)} could not tell your computers. Take this phone off on one of them too, in Settings › Octant Connect.`,
             );
           });
         },

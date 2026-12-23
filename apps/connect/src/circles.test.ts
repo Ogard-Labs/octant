@@ -113,6 +113,12 @@ function entry(
   } as ConnectCircleEntry;
 }
 
+function claim(asking: StoredEntry, by: TestKey, member: ConnectCircleMember) {
+  if (member.role !== "computer") throw new Error("Not a computer.");
+  const text = connectComputerClaimText({ connectKeyFingerprint: asking.keyFingerprint, member });
+  return { member, signature: signText(by, text) };
+}
+
 async function begin(service: Circles, computer: Party): Promise<ConnectCircle> {
   const first = entry(undefined, computer, { kind: "start", member: computer.member });
   const write = { after: 0, entries: [first], startOver: true as const };
@@ -186,15 +192,6 @@ describe("the circle an account's computers sign", () => {
 });
 
 describe("who an entry is", () => {
-  const claim = (asking: StoredEntry, by: TestKey, member: ConnectCircleMember) => {
-    if (member.role !== "computer") throw new Error("Not a computer.");
-    const text = connectComputerClaimText({
-      connectKeyFingerprint: asking.keyFingerprint,
-      member,
-    });
-    return { member, signature: signText(by, text) };
-  };
-
   test("is what its identity key signed for this sign-in, not what it calls itself", async () => {
     const service = circles();
     const studio = party("desktop");
@@ -301,8 +298,47 @@ describe("leaving", () => {
     expect(last(party("computer"))).toEqual({ status: "refused", kind: "not-found" });
     expect(last(mini, { at: now - 60 * 60_000 })).toMatchObject({ kind: "clock-differs" });
     expect(last(mini, { address: "https://other.test" })).toMatchObject({ kind: "bad-proof" });
+    const file = join(folder, "backup.sqlite");
+    store?.backup(file);
     store?.deleteAccount(ME);
     expect(last(mini)).toEqual({ status: "refused", kind: "not-found" });
+    expect(store?.restore(file).status).toBe("restored");
+    expect(last(mini)).toEqual({ status: "ok", entries: until });
+  });
+
+  test("a removed computer cannot have its own list read in place of the person's", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const mini = party("computer");
+    const stolen = party("desktop");
+    let circle = await begin(service, studio);
+    for (const { member } of [mini, stolen]) {
+      const entries = [entry(circle, studio, { kind: "accept", member })];
+      await service.write(studio.entry, { after: circle.entries.length, entries });
+      circle = (await read()) ?? circle;
+    }
+    const before = circle.entries;
+    // Out of the person's list, it goes on from an old copy in an account of its own.
+    const removed = entry(circle, studio, { kind: "remove", member: stolen.key.fingerprint });
+    await service.write(studio.entry, { after: before.length, entries: [removed] });
+    const elsewhere = party("desktop", "other@example.com");
+    const claimed = claim(elsewhere.entry, stolen.key, stolen.member);
+    expect(service.prove(elsewhere.entry, claimed)).toBeUndefined();
+    const own = party("device", "other@example.com");
+    const longer = entry(circle, stolen, { kind: "accept", member: own.member });
+    const forged = { after: 0, entries: [...before, longer] };
+    expect(await service.write(current(elsewhere), forged)).toBeUndefined();
+    const out = { kind: "remove", member: mini.key.fingerprint } as const;
+    const last = entry(await read(), stolen, out);
+    const end = { after: before.length + 1, entries: [last] };
+    expect(await service.write(current(elsewhere), end)).toBeUndefined();
+    const asked = { circleId: circle.id, at: now };
+    const text = connectCircleLastText({ ...asked, address: "https://c.test" });
+    const request = { ...asked, publicKey: mini.key.spki, signature: signText(mini.key, text) };
+    expect(service.last(request, "https://c.test")).toEqual({
+      status: "ok",
+      entries: [...before, removed],
+    });
   });
 });
 

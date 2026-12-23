@@ -623,13 +623,16 @@ describe("adding a computer on an accepted device", () => {
       entryId: expect.any(String),
       key: IDENTITY,
     });
-    // Another sign-in that only calls itself this computer is not asked instead.
+    // Another sign-in that only calls itself this computer is not asked instead, or reached.
     const rogue = await signIn("computer");
     await listComputer(rogue);
     const loud = { fingerprints: [], reachable: true, circle: true };
     const listening = open("/v1/computer/contact", rogue, loud);
     await listening.next();
     expect((await introduce(device)).body).toEqual(offline);
+    older.socket.close();
+    await older.closed;
+    expect(await reachFor(device).closed).toBe(4404);
     const waiting = open("/v1/computer/contact", computer, {
       fingerprints: [],
       reachable: true,

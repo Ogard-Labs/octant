@@ -83,6 +83,7 @@ function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
     asked: [] as unknown[],
     claims: [] as ConnectComputerClaim[],
     late: false,
+    refuses: undefined as "unavailable" | undefined,
   };
   const heard = { changed: 0, takenOut: [] as boolean[] };
   let kept: ReturnType<ConnectCircleKeeperOptions["kept"]> =
@@ -95,6 +96,7 @@ function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
       if (method === "PUT") service.claims.push(body as ConnectComputerClaim);
       else if (body !== undefined) {
         service.asked.push(body);
+        if (service.refuses !== undefined) return { status: "refused", kind: service.refuses };
         if (service.late) {
           service.late = false;
           return { status: "refused", kind: "circle-changed" };
@@ -215,11 +217,19 @@ describe("a computer that signs out", () => {
     const left = { kind: "remove", member: other.key.fingerprint } as const;
     service.late = true;
     service.state = { ...service.state, entries: await after(entries, other.key, left) };
-    await made.leave();
+    expect(await made.leave()).toBeUndefined();
     expect(service.asked.at(-1)).toMatchObject({
       after: 3,
       entries: [{ kind: "remove", member: me.key.fingerprint }],
     });
+    expect(kept().circle).toBeUndefined();
+  });
+
+  it("says when its removal could not be written, and lets go of the list all the same", async () => {
+    const me = person();
+    const { kept, made, service } = keeper(me, await circleOf(me, person().member));
+    service.refuses = "unavailable";
+    expect(await made.leave()).toBe("unavailable");
     expect(kept().circle).toBeUndefined();
   });
 });

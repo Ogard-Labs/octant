@@ -362,11 +362,12 @@ export class ConnectRelay {
           computer?.hostId === wanted.hostId &&
           computer.identityFingerprint === wanted.identityFingerprint,
       );
-    // A computer signed in twice (an old key left behind) has one entry in contact,
-    // and one that showed who it is comes before one that only says so.
-    const waiting = computers.filter(({ entryId }) => this.#contacts.has(entryId));
-    const target =
-      waiting.find(({ memberKey }) => memberKey === wanted.identityFingerprint) ?? waiting[0];
+    // A computer signed in twice (an old key left behind) has one entry in contact.
+    // Once one showed whose it is, one that only says so never answers for it.
+    const shown = computers.filter(({ memberKey }) => memberKey === wanted.identityFingerprint);
+    const target = (shown.length > 0 ? shown : computers).find(({ entryId }) =>
+      this.#contacts.has(entryId),
+    );
     const contact = target === undefined ? undefined : this.#contacts.get(target.entryId);
     if (target === undefined || contact === undefined) {
       return this.#close(socket, CONNECT_CLOSE.offline);
