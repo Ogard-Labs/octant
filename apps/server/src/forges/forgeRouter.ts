@@ -356,7 +356,11 @@ export interface ForgeRouterWrites {
     signal: AbortSignal,
   ): Promise<RequiredChecksState>;
   observe(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObserveAnswer>;
-  observeActivity?(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation>;
+  observeActivity?(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+    checksOnly?: true,
+  ): Promise<ForgeObservation>;
   viewerPermissions(
     target: ForgeWriteTarget,
     signal: AbortSignal,
@@ -1565,7 +1569,7 @@ export function createForgeRouter(options: {
         },
         signal,
       ),
-    observeActivity: (target, signal) =>
+    observeActivity: (target, signal, checksOnly) =>
       pluginCall<ForgeObservation>(
         target.host,
         target.path,
@@ -1579,7 +1583,11 @@ export function createForgeRouter(options: {
           return callAdapter(route, repository.path, signal, async (port, callSignal, site) =>
             activityFrom(
               await observe(
-                { ...changeRequestOf(repository, target), activity: true },
+                {
+                  ...changeRequestOf(repository, target),
+                  activity: true,
+                  ...(checksOnly && { checksOnly }),
+                },
                 port,
                 callSignal,
               ),

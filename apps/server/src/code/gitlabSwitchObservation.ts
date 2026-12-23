@@ -14,6 +14,18 @@ function trusted(role: string | undefined) {
   return role === "member" || role === "bot";
 }
 
+export function gitlabCheckSnoozeOnly(reads: ForgePullRequestSwitchReads) {
+  return (
+    reads.checkSnooze === true &&
+    !reads.activity &&
+    !reads.failures &&
+    !reads.babysit &&
+    !reads.additionalBabysit?.length &&
+    !reads.waitEvidence &&
+    !reads.switchActivity
+  );
+}
+
 /** Partial reads can report new activity but never prove a merge is ready. */
 export function gitlabSwitchObservation(
   result: ForgeObservation,
@@ -50,6 +62,18 @@ export function gitlabSwitchObservation(
     checksState !== "none"
       ? checksState
       : undefined;
+  const snapshot = {
+    status: "observed",
+    state: mr.state,
+    headSha: mr.headSha,
+    pullRequestNodeId: mr.forgeId,
+    headBranch: mr.headBranch,
+    baseBranch: mr.baseBranch,
+    autoMergeEnabled: result.autoMerge,
+    waitingOn: [],
+    ...(checkSnooze && { checkSnooze }),
+  } as const;
+  if (gitlabCheckSnoozeOnly(reads)) return { ...snapshot, failures: [] };
   const selected = jobs.filter((job) => job.required || reads.babysit?.checks === "all");
   const selectedPassed =
     activity.checksComplete &&
@@ -144,17 +168,9 @@ export function gitlabSwitchObservation(
     ...(activity.mergeCommit && { merged: { commit: activity.mergeCommit } }),
   };
   return {
-    status: "observed",
-    state: mr.state,
-    headSha: mr.headSha,
-    pullRequestNodeId: mr.forgeId,
-    headBranch: mr.headBranch,
-    baseBranch: mr.baseBranch,
-    autoMergeEnabled: result.autoMerge,
-    waitingOn: [],
+    ...snapshot,
     failures: failures.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES),
     activity: events,
-    ...(checkSnooze && { checkSnooze }),
     train: { queued: mr.queue?.kind === "merge-train", enqueues: activity.queueEnqueues ?? [] },
     ...(reads.babysit && { babysitReady: ready, ...(!ready && { babysitBlocker: blocker }) }),
   };
