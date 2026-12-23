@@ -182,7 +182,9 @@ and **Check again**, which clears the caches. A paired device shows a note that
 the GitLab sign-in is read on the computer that runs Octant: the routes serve
 that computer's own windows only. It has no sign-in or log-out button and never runs `glab auth
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
-states and their rules are in
+opt-in [Settings display scope](secret-guard.md#file-previews-and-settings)
+uses numbered servers and hides account details, commands and error text.
+**Copy** still copies the original sign-in command. The states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
 steps and Octant's own limits (see below). The **Workflows** section and its
 search results appear only while [Workflows](workflows.md#settings) is on.

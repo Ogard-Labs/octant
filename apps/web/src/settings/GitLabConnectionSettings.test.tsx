@@ -7,6 +7,7 @@ import type {
   GitlabHostConnection,
 } from "@octant/contracts/gitlab-connection";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { GitLabConnectionSettings } from "./GitLabConnectionSettings";
 import GitLabSettingsSectionModule from "./GitLabSettingsSectionModule";
 
@@ -20,7 +21,7 @@ const CONNECTED: Extract<GitlabHostConnection, { state: "connected" }> = {
   line: "Signed in to gitlab.com as @ada",
 };
 
-const SIGNED_OUT: GitlabHostConnection = {
+const SIGNED_OUT: Extract<GitlabHostConnection, { state: "signed-out" }> = {
   state: "signed-out",
   host: decodeForgeHost("gitlab.example.org"),
   reason: "no-login",
@@ -43,6 +44,101 @@ function makeClient(
 }
 
 describe("GitLabConnectionSettings", () => {
+  it("masks GitLab details even behind Manage and copies the original command for each address", async () => {
+    const user = userEvent.setup();
+    const host = decodeForgeHost("forge.outpost:8443");
+    const command = `glab auth login --hostname ${host}`;
+    const signedOut = {
+      ...SIGNED_OUT,
+      host,
+      line: `Not signed in to ${host}.`,
+      signInCommand: command,
+    };
+    const data = snapshot([
+      { ...CONNECTED, encrypted: false },
+      signedOut,
+      SIGNED_OUT,
+      {
+        state: "unconnected",
+        host: decodeForgeHost("edge.outpost"),
+        reason: "different-api-host",
+        line: "glab sends edge.outpost's API calls to relay.outpost.",
+      },
+    ]);
+    const before = JSON.stringify(data);
+    const client = {
+      connection: vi.fn(async () => data),
+      checkAgain: vi.fn(async () => snapshot([SIGNED_OUT, signedOut])),
+    };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <GitLabSettingsSectionModule gitlabClient={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(false));
+    expect(await screen.findByText(CONNECTED.line)).not.toBeVisible();
+    expect(screen.getByLabelText(`Copy ${command}`)).not.toBeVisible();
+    mounted.rerender(pane(true));
+    const privateDetails = /gitlab\.com|\bada\b|outpost|8443|gitlab\.example\.org|--hostname/i;
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    await user.click(screen.getByRole("button", { name: "Manage GitLab" }));
+    expect(screen.getByText("Connected")).toBeVisible();
+    expect(screen.getByText("Not encrypted")).toBeVisible();
+    expect(screen.getByText("GitLab 19.6 · OAuth login")).toBeVisible();
+    expect(screen.getByText("glab 1.140.0")).toBeVisible();
+    expect(screen.getByText("19.4")).toBeVisible();
+    expect(screen.getByText("Not connected")).toBeVisible();
+    expect(screen.getByText("Server 2")).toBeVisible();
+    expect(screen.getAllByRole("code").map((code) => code.textContent)).toEqual(["••••", "••••"]);
+    const copy = (server: number) =>
+      screen.getByRole("button", { name: `Copy GitLab sign-in command for Server ${server}` });
+    await user.click(copy(2));
+    expect(await navigator.clipboard.readText()).toBe(command);
+    expect(copy(2)).toHaveTextContent("Copied");
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    mounted.rerender(pane(false));
+    expect(screen.getByText(CONNECTED.line)).toBeVisible();
+    expect(screen.getByText(signedOut.line)).toBeVisible();
+    expect(screen.getByText(command)).toBeVisible();
+    expect(screen.getByRole("button", { name: `Copy ${command}` })).toHaveTextContent("Copied");
+    expect(JSON.stringify(data)).toBe(before);
+    expect(client.connection).toHaveBeenCalledTimes(1);
+    expect(client.checkAgain).not.toHaveBeenCalled();
+
+    mounted.rerender(pane(true));
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByText("Connected")).toBeNull());
+    await user.click(copy(3));
+    expect(await navigator.clipboard.readText()).toBe(SIGNED_OUT.signInCommand);
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+  });
+
+  it("keeps error details out of masked alerts and retries with the same client", async () => {
+    const message = "Failed to read forge.outpost for @operator from /Users/example-user/config.";
+    const client: GitlabClient = {
+      connection: vi
+        .fn<GitlabClient["connection"]>()
+        .mockRejectedValueOnce(new Error(message))
+        .mockResolvedValueOnce(snapshot([CONNECTED])),
+      checkAgain: vi.fn(),
+    };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <GitLabConnectionSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(true));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitLab status is unavailable.");
+    expect(mounted.container.innerHTML).not.toMatch(/outpost|operator|example-user/);
+    mounted.rerender(pane(false));
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    mounted.rerender(pane(true));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(mounted.container.innerHTML).not.toMatch(/gitlab\.com|\bada\b/);
+    expect(client.connection).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a connected host with its login, GitLab version and token kind", async () => {
     render(<GitLabConnectionSettings client={makeClient(snapshot([CONNECTED]))} />);
     expect(await screen.findByText("Signed in to gitlab.com as @ada")).toBeInTheDocument();
