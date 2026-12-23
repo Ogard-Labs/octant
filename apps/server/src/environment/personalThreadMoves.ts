@@ -124,6 +124,14 @@ const sameWorkSource = (left: MoveWorkSource | undefined, right: MoveWorkSource 
 type Head = NonNullable<ReturnType<typeof moveHead>>;
 const checkpointThread = (move: PersonalMove) =>
   deterministicUuid("move-checkpoint-thread:" + move.moveId);
+// Compare revisions within one source thread. Its clock can be corrected
+// between turns, and file-only changes can share the same revision.
+const supersedesCheckpoint = (previous: PersonalMove, incoming: PersonalMove) =>
+  previous.checkpoint &&
+  incoming.checkpoint &&
+  (previous.revision > incoming.revision ||
+    (previous.revision === incoming.revision &&
+      previous.checkpoint.takenAt >= incoming.checkpoint.takenAt));
 const denied = { status: "refused" } as const;
 const refuse = (message: string): PersonalMoveResult => ({ status: "refused", message });
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -438,6 +446,10 @@ export class PersonalThreadMoves {
           conversation.files || conversation.commits
             ? movePreflightMessage("size")
             : "This conversation exceeds the 64 MiB move limit. It stays here. You can continue remotely.",
+      } as const;
+    if (checkout && !portableText(checkout.branch))
+      return {
+        error: "The branch name contains sensitive text. This thread stayed here.",
       } as const;
     if (!portable(conversation))
       return {
@@ -947,9 +959,41 @@ export class PersonalThreadMoves {
       this.#options.activity?.(threadId).blocking
     )
       return;
-    const { code, work } = this.#options;
-    if (code?.owns(threadId)) return code.checkpointFingerprint(threadId);
-    return work?.checkpointFingerprint(threadId);
+    return this.#sourceFingerprint(threadId, ROUTINE_HOST_SCOPE_ID);
+  }
+
+  async #sourceFingerprint(threadId: string, windowId: WindowId) {
+    const { code, work, persistence } = this.#options;
+    const sourceCode = code?.owns(threadId) ? code : undefined;
+    const state = sourceCode
+      ? await sourceCode.checkpointFingerprint(threadId, windowId)
+      : work?.checkpointFingerprint(threadId);
+    if (!state) return;
+    // Plans and Canvas histories advance independently of the thread. Read
+    // their current heads after the asynchronous checkout inspection.
+    const canvases = persistence.canvasProjection
+      .byThread({ threadId, mode: sourceCode ? "code" : "work", projectId: state.projectId })
+      .map(({ canvasId, currentVersion }) => [canvasId, currentVersion.versionId]);
+    return JSON.stringify([
+      state,
+      this.#turnHead(threadId, !!sourceCode),
+      latestJournalPlan(persistence.journal, threadId)?.version,
+      canvases,
+    ]);
+  }
+
+  #turnHead(threadId: string, code: boolean) {
+    return this.#options.persistence.journal.aggregateTypeThreadHead({
+      aggregateType: code ? "code-operation" : "work-turn",
+      threadId,
+    });
+  }
+
+  #threadHead(move: Omit<PersonalMove, "moveId">) {
+    return this.#options.persistence.journal.latestAggregateEvent({
+      aggregateType: move.code ? "code-thread" : "work-thread",
+      aggregateId: move.threadId,
+    });
   }
   #held(threadId: string) {
     const head = this.#out(threadId);
@@ -957,11 +1001,12 @@ export class PersonalThreadMoves {
   }
   // Bind the report to this thread's local journal head and the complete
   // inventory. Neither the unselected names nor a source hold need to travel.
-  #checkpointId(move: Omit<PersonalMove, "moveId">, inventory: string | undefined) {
-    const event = this.#options.persistence.journal.latestAggregateEvent({
-      aggregateType: move.code ? "code-thread" : "work-thread",
-      aggregateId: move.threadId,
-    });
+  #checkpointId(
+    move: Omit<PersonalMove, "moveId">,
+    inventory: string | undefined,
+    planVersion: number | undefined,
+  ) {
+    const event = this.#threadHead(move);
     if (!event) throw Error("Missing checkpoint thread.");
     return deterministicUuid(
       JSON.stringify([
@@ -972,6 +1017,8 @@ export class PersonalThreadMoves {
         move.checkpoint?.takenAt,
         move.checkpoint?.newFiles,
         inventory,
+        // Plan edits have their own journal stream and do not advance the thread.
+        ...(planVersion ? [planVersion] : []),
       ]),
     );
   }
@@ -989,6 +1036,7 @@ export class PersonalThreadMoves {
     if (!projectMode || !allowed()) return "skip" as const;
     const scope = ROUTINE_HOST_SCOPE_ID;
     await projectMode.authorized(threadId, scope);
+    const turns = this.#turnHead(threadId, projectMode === code);
     const ready = await this.#ready(
       { kind: "preview", threadId, destination },
       scope,
@@ -997,12 +1045,17 @@ export class PersonalThreadMoves {
     );
     if (ready.status === "failed") return;
     if (ready.status !== "ready") return "skip" as const;
-    const { peer, snapshot, selection, authorized } = ready;
+    const { peer, snapshot, authorized } = ready;
     if (!peer.canReceiveCheckpoint || !peer.canReceiveNote || peer.phoneRequired)
       return "skip" as const;
     const { conversation, revision, newFiles } = snapshot;
+    // A turn or rewind is journaled separately from the thread. Count only
+    // this thread's events so the order survives restart without exposing
+    // unrelated activity on the source.
+    const selection = { ...ready.selection, revision: revision + turns.eventCount };
     const inventory = newFiles?.resume.inventory;
-    const sum = digest(JSON.stringify([reviewOf(selection), inventory]));
+    const plan = latestJournalPlan(persistence.journal, threadId);
+    const sum = digest(JSON.stringify([reviewOf(selection), inventory, plan?.version]));
     if (sum === previous) return { digest: sum };
     const schedules = this.#sourceSchedules(threadId)?.counts;
     const count = newFiles
@@ -1013,14 +1066,17 @@ export class PersonalThreadMoves {
       sourceName: this.#options.localName?.() ?? "the source computer",
       mode: snapshot.checkout ? "code" : "work",
       deliveryTarget: snapshot.deliveryTarget,
-      plan: latestJournalPlan(persistence.journal, threadId),
+      plan,
       testVerdict: snapshot.checkout ? await code?.testVerdict(threadId, scope) : undefined,
       newFiles: count,
       schedules: schedules ? schedules.routines + schedules.followUps : 0,
       projectTerminals: this.#options.activity?.(threadId).projectTerminalCount ?? 0,
     });
     await projectMode.authorized(threadId, scope);
-    const idle = () => authorized() && this.#stillIdle(threadId, revision);
+    const idle = () =>
+      authorized() &&
+      this.#stillIdle(threadId, revision) &&
+      this.#turnHead(threadId, projectMode === code).lastSequence === turns.lastSequence;
     if (!note || !idle()) return "skip" as const;
     const outgoing = {
       ...selection,
@@ -1030,7 +1086,7 @@ export class PersonalThreadMoves {
         ...(count ? { newFiles: count } : {}),
       },
     };
-    const move = { ...outgoing, moveId: this.#checkpointId(outgoing, inventory) };
+    const move = { ...outgoing, moveId: this.#checkpointId(outgoing, inventory, plan?.version) };
     const reply = await sendMovePreparation(move, snapshot, idle, send, note);
     if (
       reply?.status === "prepared" &&
@@ -1039,6 +1095,38 @@ export class PersonalThreadMoves {
       authorized()
     )
       return { digest: sum };
+  }
+
+  async #snapshotForRelease(
+    move: PersonalMove,
+    windowId: WindowId | undefined,
+    selection: NewFileSelection | undefined,
+  ) {
+    const { threadId } = move;
+    // A planned move already holds its source. Check stability under the
+    // caller's own authority without applying the scheduler's hold filter.
+    const projectMove = move.code || move.work;
+    const before = projectMove && windowId && (await this.#sourceFingerprint(threadId, windowId));
+    if (projectMove && !before) return;
+    const snapshot = await this.#snapshot(
+      threadId,
+      windowId,
+      selection,
+      move.code?.checkout.commits?.base,
+    );
+    if ("error" in snapshot) return;
+    if (
+      move.work?.source.scratch &&
+      !(await this.#options.work?.scratchUnchanged(
+        threadId,
+        move.work.source,
+        snapshot.conversation,
+      ))
+    )
+      return;
+    if (projectMove && windowId && (await this.#sourceFingerprint(threadId, windowId)) !== before)
+      return;
+    return snapshot;
   }
 
   async #settleCheckpoint(sender: string, move: PersonalMove): Promise<PersonalMoveReply> {
@@ -1058,24 +1146,18 @@ export class PersonalThreadMoves {
     if (head?.record.move.moveId === move.moveId && head.record.checkpointOutcome)
       return { status: "checkpoint-settled", outcome: head.record.checkpointOutcome };
     // Never replace a planned move or resurrect an older checkpoint.
-    if (
-      head &&
-      (head.record.phase !== "cancelled" ||
-        (head.record.move.checkpoint &&
-          head.record.move.checkpoint.takenAt >= move.checkpoint.takenAt))
-    )
+    if (head && (head.record.phase !== "cancelled" || supersedesCheckpoint(head.record.move, move)))
       return { status: "checkpoint-settled", outcome: "both-continue" };
     // A renewed grant admits the report but cannot lock the original.
     // Keep the fork warning in the journal before acknowledging either case.
     const grant = permissionVersion(sender);
+    const threadVersion = this.#threadHead(move)?.aggregateVersion;
     const snapshot =
-      grant === move.sendVersion && this.#stillIdle(threadId, move.revision)
-        ? await this.#snapshot(
-            threadId,
-            ROUTINE_HOST_SCOPE_ID,
-            { paths: [], checkpoint: true },
-            move.code?.checkout.commits?.base,
-          ).catch(() => undefined)
+      grant === move.sendVersion && threadVersion && this.#stillIdle(threadId, threadVersion)
+        ? await this.#snapshotForRelease(move, ROUTINE_HOST_SCOPE_ID, {
+            paths: [],
+            checkpoint: true,
+          }).catch(() => undefined)
         : undefined;
     if (
       !current() ||
@@ -1085,13 +1167,19 @@ export class PersonalThreadMoves {
       return denied;
     const same =
       snapshot &&
-      !("error" in snapshot) &&
       snapshot.digest === move.digest &&
-      snapshot.revision === move.revision &&
+      // Earlier checkpoints used the thread version alone. Their digest
+      // and source journal event still have to match.
+      (snapshot.revision === move.revision ||
+        snapshot.revision + this.#turnHead(threadId, !!move.code).eventCount === move.revision) &&
       sameCheckout(snapshot.checkout, move.code?.checkout) &&
       sameWorkSource(snapshot.work, move.work?.source) &&
-      this.#checkpointId(move, snapshot.newFiles?.resume.inventory) === move.moveId &&
-      this.#stillIdle(threadId, move.revision);
+      this.#checkpointId(
+        move,
+        snapshot.newFiles?.resume.inventory,
+        latestJournalPlan(this.#options.persistence.journal, threadId)?.version,
+      ) === move.moveId &&
+      this.#stillIdle(threadId, snapshot.revision);
     const outcome = same ? "source-read-only" : "both-continue";
     this.#durable(() =>
       this.#record(
@@ -1150,6 +1238,16 @@ export class PersonalThreadMoves {
     this.#record(false, head, { phase: "cancelled", move }, remoteActor);
   }
 
+  // A planned move or a settled read-only source supersedes even a retry
+  // that arrived while the continuation report was pending.
+  #retireCheckpoints(move: PersonalMove) {
+    for (const kept of this.#checkpointHeads()) {
+      const earlier = kept.record.move;
+      if (earlier.source === move.source && earlier.threadId === move.threadId)
+        this.#dropCheckpoint(kept);
+    }
+  }
+
   #validCheckpoint(record: PersonalMoveRecord) {
     return (
       !!record.move.checkpoint &&
@@ -1173,14 +1271,29 @@ export class PersonalThreadMoves {
     const taken = Date.parse(checkpoint.takenAt);
     if (taken > Date.now() + 120_000 || taken + MOVE_CHECKPOINT_AGE <= Date.now())
       throw Error("Invalid checkpoint time.");
+    // A checkpoint may still be in flight when a planned move commits.
+    // The original can no longer produce a valid checkpoint after that transfer.
+    const transferred = this.#options.persistence.connection
+      .prepare(`
+        SELECT 1 FROM event_journal WHERE aggregate_type=?
+          AND json_extract(payload_json,'$.phase')='active'
+          AND json_extract(payload_json,'$.move.source')=?
+          AND json_extract(payload_json,'$.move.threadId')=?
+          AND (json_type(payload_json,'$.move.checkpoint') IS NULL
+            OR json_extract(payload_json,'$.checkpointOutcome')='source-read-only'
+            OR (json_extract(payload_json,'$.move.revision'),
+                json_extract(payload_json,'$.move.checkpoint.takenAt')) >= (?,?))
+        LIMIT 1
+      `)
+      .get(INCOMING_MOVE, move.source, move.threadId, move.revision, checkpoint.takenAt);
+    if (transferred) throw Error("Checkpoint already superseded.");
     const heads = this.#checkpointHeads().filter((row) => row.record.move.source === move.source);
     let newer = 0;
     for (const head of heads) {
       const previous = head.record.move;
       if (!this.#validCheckpoint(head.record)) this.#dropCheckpoint(head);
       else if (previous.threadId === move.threadId) {
-        if (previous.checkpoint && previous.checkpoint.takenAt >= checkpoint.takenAt)
-          throw Error("Older checkpoint.");
+        if (supersedesCheckpoint(previous, move)) throw Error("Older checkpoint.");
         this.#dropCheckpoint(head);
       } else if (++newer >= 32) {
         if (previous.checkpoint && previous.checkpoint.takenAt > checkpoint.takenAt)
@@ -1231,14 +1344,15 @@ export class PersonalThreadMoves {
           canCheckpoint(move.source, "receive") &&
           moveHead(persistence.journal, INCOMING_MOVE, move.moveId)?.version === head.version
         )
-          this.#durable(() =>
+          this.#durable(() => {
+            if (result.outcome === "source-read-only") this.#retireCheckpoints(move);
             this.#record(
               false,
               head,
               { ...head.record, checkpointOutcome: result.outcome },
               remoteActor,
-            ),
-          );
+            );
+          });
       } finally {
         this.#reporting.delete(move.moveId);
       }
@@ -1340,8 +1454,10 @@ export class PersonalThreadMoves {
         return unavailable;
       if (move.code) {
         const target = await code?.target(move.code.checkout, 0, move.code.project);
-        if (target && "reason" in target && target.reason)
-          return refuse(movePreflightMessage(target.reason, true));
+        if (target && "reason" in target && target.reason) {
+          const rule = "rule" in target ? target.rule : undefined;
+          return refuse(movePreflightMessage(target.reason, true, undefined, rule));
+        }
         if (!target || !("project" in target) || !target.project) return unavailable;
       } else if (move.work) {
         const target = await work?.target(move.work.source, move.work.project);
@@ -1848,14 +1964,9 @@ export class PersonalThreadMoves {
           !unchanged()
         )
           return this.#status(this.#out(threadId));
-        const after = await this.#snapshot(
-          threadId,
-          windowId,
-          head.record.newFiles,
-          move.code?.checkout.commits?.base,
-        );
+        const after = await this.#snapshotForRelease(move, windowId, head.record.newFiles);
         if (
-          "error" in after ||
+          !after ||
           after.revision !== move.revision ||
           after.digest !== move.digest ||
           this.#terminalChanged(head.record) ||
@@ -2332,13 +2443,7 @@ export class PersonalThreadMoves {
         write();
         // A planned takeover supersedes an idle copy only when it commits.
         // Cancelling or retrying preparation must leave the fallback intact.
-        if (!move.checkpoint && (move.work || move.code)) {
-          for (const kept of this.#checkpointHeads()) {
-            const earlier = kept.record.move;
-            if (earlier.source === sender && earlier.threadId === move.threadId)
-              this.#dropCheckpoint(kept);
-          }
-        }
+        if (!move.checkpoint && (move.work || move.code)) this.#retireCheckpoints(move);
         for (const canvas of carried) {
           if (!this.#options.canvases) throw Error("Canvas service unavailable.");
           this.#options.canvases.carryMovedCanvas({

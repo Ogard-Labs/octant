@@ -393,18 +393,18 @@ export function threadListBoardEntries(
 }
 
 /** Compute only the fields used on a phone, for the board's authorized threads. */
-export async function threadListBoardCards(
+export function threadListBoardCards(
   entries: ReadonlyArray<ThreadListBoardEntry>,
-  metadata: Pick<CodeThreadMetadataService, "threadListFields">,
+  fieldsFor: (thread: CodeThread) => ReturnType<CodeThreadMetadataService["threadListFields"]>,
   snapshot: ThreadBoardPullRequestSnapshot,
-): Promise<ReadonlyArray<ThreadListBoardCard>> {
+): ReadonlyArray<ThreadListBoardCard> {
   // A board too large for either full view used to leave the phone's
   // threads visible without optional board fields. Keep that boundary.
   if (entries.length > Math.min(MAX_CODE_BOARD_CARDS, MAX_CODE_THREAD_METADATA_VIEW_SIZE))
     return [];
   const cards: ThreadListBoardCard[] = [];
   for (const entry of entries) {
-    const fields = await metadata.threadListFields(entry.thread);
+    const fields = fieldsFor(entry.thread);
     cards.push(threadListBoardCard(entry, fields, snapshot));
   }
   return cards;

@@ -552,19 +552,6 @@
             "SEARCH code_settings_projection USING INDEX sqlite_autoindex_code_settings_projection_1 (projection_key=?)"
           ]
         },
-        "49aadaa6b83e": {
-          "sql": "SELECT aggregate_id, aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggrega",
-          "without": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ],
-          "with": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ]
-        },
         "4f89e9cf1e0b": {
           "sql": "SELECT thread_id, read_through, marked_unread FROM thread_read_position_projection WHERE mode = ",
           "without": [
@@ -579,19 +566,21 @@
           "without": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"],
           "with": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"]
         },
-        "651566a22960": {
-          "sql": "SELECT * FROM code_runtime_projection WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER ",
+        "551f7db3ef09": {
+          "sql": "SELECT head.aggregate_id, head.aggregate_version FROM (SELECT aggregate_type FROM aggregate_head",
           "without": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ],
           "with": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ]
         },
         "6e69fbdd060c": {
@@ -628,6 +617,19 @@
           ],
           "with": [
             "SCAN extension_package_projection USING INDEX sqlite_autoindex_extension_package_projection_1"
+          ]
+        },
+        "7eaaef3119c6": {
+          "sql": "SELECT work.* FROM json_each(?) AS thread CROSS JOIN code_runtime_projection AS work ON work.thr",
+          "without": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
           ]
         },
         "7eeb66dd0c45": {
@@ -822,19 +824,6 @@
           "without": ["SEARCH event_journal"],
           "with": ["SEARCH event_journal"]
         },
-        "49aadaa6b83e": {
-          "sql": "SELECT aggregate_id, aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggrega",
-          "without": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ],
-          "with": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ]
-        },
         "4f89e9cf1e0b": {
           "sql": "SELECT thread_id, read_through, marked_unread FROM thread_read_position_projection WHERE mode = ",
           "without": [
@@ -844,19 +833,21 @@
             "SEARCH thread_read_position_projection USING INDEX thread_read_position_projection_mode_idx (mode=?)"
           ]
         },
-        "651566a22960": {
-          "sql": "SELECT * FROM code_runtime_projection WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER ",
+        "551f7db3ef09": {
+          "sql": "SELECT head.aggregate_id, head.aggregate_version FROM (SELECT aggregate_type FROM aggregate_head",
           "without": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ],
           "with": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ]
         },
         "77df8208cc93": {
@@ -881,6 +872,19 @@
           ],
           "with": [
             "SCAN extension_package_projection USING INDEX sqlite_autoindex_extension_package_projection_1"
+          ]
+        },
+        "7eaaef3119c6": {
+          "sql": "SELECT work.* FROM json_each(?) AS thread CROSS JOIN code_runtime_projection AS work ON work.thr",
+          "without": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
           ]
         },
         "7eeb66dd0c45": {
@@ -1193,19 +1197,6 @@
             "SEARCH code_settings_projection USING INDEX sqlite_autoindex_code_settings_projection_1 (projection_key=?)"
           ]
         },
-        "49aadaa6b83e": {
-          "sql": "SELECT aggregate_id, aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggrega",
-          "without": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ],
-          "with": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:"
-          ]
-        },
         "4f89e9cf1e0b": {
           "sql": "SELECT thread_id, read_through, marked_unread FROM thread_read_position_projection WHERE mode = ",
           "without": [
@@ -1220,19 +1211,21 @@
           "without": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"],
           "with": ["SCAN code_checkout_projection", "USE TEMP B-TREE FOR ORDER BY"]
         },
-        "651566a22960": {
-          "sql": "SELECT * FROM code_runtime_projection WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER ",
+        "551f7db3ef09": {
+          "sql": "SELECT head.aggregate_id, head.aggregate_version FROM (SELECT aggregate_type FROM aggregate_head",
           "without": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ],
           "with": [
-            "SEARCH code_runtime_projection USING INDEX code_runtime_thread_state_idx (thread_id=?)",
-            "LIST SUBQUERY 1",
-            "SCAN json_each VIRTUAL TABLE INDEX 1:",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "CO-ROUTINE links",
+            "SEARCH aggregate_heads USING COVERING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=?)",
+            "SCAN links",
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH head USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
           ]
         },
         "6e69fbdd060c": {
@@ -1270,6 +1263,19 @@
           ],
           "with": [
             "SCAN extension_package_projection USING INDEX sqlite_autoindex_extension_package_projection_1"
+          ]
+        },
+        "7eaaef3119c6": {
+          "sql": "SELECT work.* FROM json_each(?) AS thread CROSS JOIN code_runtime_projection AS work ON work.thr",
+          "without": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "with": [
+            "SCAN thread VIRTUAL TABLE INDEX 1:",
+            "SEARCH work USING INDEX code_runtime_thread_state_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
           ]
         },
         "7eeb66dd0c45": {

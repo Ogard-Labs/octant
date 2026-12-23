@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { isAbsolute } from "node:path";
-import { CONFIGURATION_FAILURE_EXIT_CODE } from "@octant/host-runtime";
+import {
+  CONFIGURATION_FAILURE_EXIT_CODE,
+  SUPERVISED_RESTART_EXIT_CODE,
+} from "@octant/host-runtime";
 import { describe, expect, it, vi } from "vitest";
 import {
   resolveServerRunOptions,
@@ -50,7 +55,7 @@ describe("runServerRunCommand", () => {
       kill: vi.fn(),
     };
     const result = await runServerRunCommand({
-      env: { OCTANT_DATA_DIR: "/tmp/octant-test" },
+      env: { OCTANT_DATA_DIR: "/tmp/octant-test", OCTANT_HOST_SUPERVISOR_PID: "123" },
       serverStartCommand: () => ({ command: "server-bin", args: ["serve"] }),
       spawn: (spec) => {
         captured = spec;
@@ -63,6 +68,7 @@ describe("runServerRunCommand", () => {
     });
 
     expect(result).toBe(0);
+    expect(captured?.env.OCTANT_HOST_SUPERVISOR_PID).toBeUndefined();
     expect(captured).toMatchObject({
       command: "server-bin",
       args: ["serve"],
@@ -216,6 +222,65 @@ describe("runServerRunCommand", () => {
       installSignalHandler: () => () => undefined,
     });
 
+    expect(result).toBe(0);
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it("replaces a service child once on a requested restart and stops on its clean exit", async () => {
+    const launches: string[] = [];
+    const sleep = vi.fn(async () => undefined);
+    const notice = vi.fn();
+    const result = await runServerRunCommand({
+      env: { OCTANT_HOST_SERVICE_MODE: "service" },
+      credentialBrokerFactory: async () => undefined,
+      installSignalHandler: () => () => undefined,
+      sleep,
+      writeNotice: notice,
+      spawn: ({ env }) => {
+        if (launches.length > 1) throw new Error("unexpected additional restart");
+        launches.push(String(env.OCTANT_SERVER_INSTANCE_ID));
+        const code = launches.length === 1 ? SUPERVISED_RESTART_EXIT_CODE : 0;
+        const child = spawn(
+          process.execPath,
+          [
+            "-e",
+            `process.exit(process.env.OCTANT_HOST_SUPERVISOR_PID === String(process.ppid) ? ${code} : 1)`,
+          ],
+          {
+            env,
+            stdio: "ignore",
+            timeout: 5000,
+          },
+        );
+        return {
+          exited: once(child, "exit").then(([exit]) => exit ?? 1),
+          kill: (signal) => child.kill(signal),
+        };
+      },
+    });
+    expect(result).toBe(0);
+    expect(launches).toHaveLength(2);
+    expect(new Set(launches).size).toBe(2);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  it("honors supervisor shutdown even if the child concurrently requested restart", async () => {
+    let terminate: (() => void) | undefined;
+    const spawn = vi.fn(() => ({
+      exited: Promise.resolve(SUPERVISED_RESTART_EXIT_CODE),
+      kill: vi.fn(),
+    }));
+    const result = await runServerRunCommand({
+      env: { OCTANT_HOST_SERVICE_MODE: "service" },
+      spawn,
+      credentialBrokerFactory: async () => undefined,
+      installSignalHandler: (handler) => {
+        terminate = handler;
+        return () => undefined;
+      },
+      afterSpawn: () => terminate?.(),
+    });
     expect(result).toBe(0);
     expect(spawn).toHaveBeenCalledOnce();
   });

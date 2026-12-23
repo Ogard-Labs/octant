@@ -14,11 +14,15 @@ runnable thread. All move transitions use an outer transaction with SQLite
 `synchronous=FULL` or stronger, verified before the write and restored
 afterward. The private listener sends receipts after durable commit.
 
-1. Preparing blocks source mutations including late journal and queue writes.
+1. Preparing blocks source mutations including plan edits and late journal
+   and queue writes. The same fence protects a read-only source after a
+   checkpoint continuation. A fork leaves both plans writable.
    Keep only a digest of the related source schedule revisions and armed
    completion waits. Check it again before release, including after restart.
    Also retain the reviewed presence of a running Project terminal.
-   The schedule and terminal checks stay local.
+   The schedule and terminal checks stay local. Before releasing a Work
+   thread, recheck any reviewed scratch documents after the conversation
+   export. A changed document leaves the preparation cancellable.
    With untracked files the source records a digest of the ordered local
    inventory and the selected positions. On retry, resolve positions only
    after checking that digest. Neither file names nor file bodies enter
@@ -49,13 +53,21 @@ An opted-in [checkpoint](hub-and-spokes.md#moving-a-personal-conversation)
 uses the same incoming event with phase `kept`, a `keptUntil` deadline and
 a `move.checkpoint` timestamp and optional count of new files left behind.
 The source writes no outgoing preparation. Bind the move id to the source
-journal head, review, note and local new-file inventory digest. Include file
-metadata in that digest to detect edits under unchanged names without
-reading the bodies of unselected files. Derive the destination thread id
+journal head, plan version, review, note and local new-file inventory digest.
+Include metadata even for excluded new files to detect edits under unchanged
+names without reading their bodies. Derive the destination thread id
 from the move id so both computers identify the
 same copy after a restart. Replacing or expiring a checkpoint records
 `cancelled` and removes staged text and note together. Sweep on startup,
 hourly, on link changes and when listing.
+Compare checkpoints of one source thread by revision first and then by
+capture time so a clock correction cannot undo a later turn. For checkpoints,
+the revision adds the number of journaled turn events for that thread to
+its thread version. Turns and rewinds have their own streams. Check those
+streams across the export, including while attachments are read. Planned
+moves keep the thread version alone, as did earlier checkpoints. Activating a
+planned move or recording a read-only source retires the original's remaining
+checkpoints on that destination. Reject late deliveries of those copies.
 
 Only the destination's local window may promote a kept checkpoint to
 `prepared` and activate it. The sender cannot cancel or activate it.
@@ -537,13 +549,26 @@ flowchart LR
   through the (type, aggregate, sequence) index (migration 89) instead of
   replaying the global journal, and a held stream that wakes on every machine
   change decodes only its own thread's rows.
-  A list read asks for the heads of all its threads' slices in one grouped
-  statement on that index and reads rows only for the threads whose head moved;
-  it also answers each Project once, and which mode holds each listed id, the
-  linked-issue versions, and the touched issues once for the whole list. No
-  Code list read runs a statement per listed thread (at 6,000 threads the Code
-  lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
-  and the phone's thread list still run some per thread; their budgets are in
+  A list read asks for the heads of the histories it needs in one grouped
+  statement on that index and reads rows only for the threads whose head moved.
+  Every Code operation advances the thread's activity sequence. When a kept
+  summary at that sequence contains neither provider child reports nor forge
+  references, navigation can skip the history for both waits and touched issues.
+  The phone can also skip history for its pull request fields if the summary
+  has no pull request state or review result. A purge cannot add any of these
+  facts. Committed provider text advances the activity sequence and turn time
+  without changing those negative answers. The host tracks the latest text
+  per existing activity row for lists of up to 4,096 rows. New threads, other
+  operation frames, gaps in publication, external writes, purges and rebuilds
+  force a fresh projection read. An unpublished head bypasses the retained
+  list. Histories read inside a journal transaction are never retained.
+  Work remembers which lists of turns have no child reports. A report
+  invalidates that answer, and accepting a turn, rewinding or restoring a
+  snapshot replaces the list. Both modes still read live waits and check
+  visibility on every refresh. The list answers each Project once and
+  batches mode checks, linked-issue versions and touched issues. Code,
+  Work and the combined phone read avoid a query per thread on the seeded
+  store. See the current limits in
   [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
   Decoded thread and Project rows are kept between reads the same way: Code
   and Chat thread rows and Project rows, per store, keyed by id, and bounded

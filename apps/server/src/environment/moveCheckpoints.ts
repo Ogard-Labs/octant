@@ -38,7 +38,11 @@ export async function moveCheckpointFiles(root: string) {
       hash.update("missing\n");
     }
   }
-  return hash.digest("hex");
+  // A different origin can have the same HEAD, branch and working files.
+  // Use the same local, non-including source as the move preflight.
+  const origin = await read("config", "--local", "--no-includes", "--get-all", "remote.origin.url");
+  if (origin.exitCode || origin.stderr) return;
+  return hash.update(origin.stdout).digest("hex");
 }
 
 interface SchedulerOptions {
@@ -82,12 +86,16 @@ export class MoveCheckpoints {
     const last = this.#candidates.get(threadId);
     clearTimeout(last?.timer);
     const entry: Candidate = { destination, endedAt: Date.now() };
+    this.#candidates.set(threadId, entry);
+    this.#schedule(threadId, entry, 10_000);
+  }
+
+  #schedule(threadId: string, entry: Candidate, delay: number) {
     entry.timer = setTimeout(() => {
       delete entry.timer;
       this.#enqueue([[threadId, entry]]);
-    }, 10_000);
+    }, delay);
     entry.timer.unref?.();
-    this.#candidates.set(threadId, entry);
   }
 
   /** A link edit invalidates stored copies at the peer. Keep candidates
@@ -99,8 +107,9 @@ export class MoveCheckpoints {
       if (target !== memberId) {
         clearTimeout(entry.timer);
         this.#candidates.delete(id);
-      } else if (!entry.timer) {
+      } else if (!entry.timer || entry.sent) {
         // Replacing the entry also invalidates any in-flight send.
+        clearTimeout(entry.timer);
         this.#candidates.set(id, { destination: memberId, endedAt: entry.endedAt });
       }
     }
@@ -128,7 +137,13 @@ export class MoveCheckpoints {
             current,
           );
           if (!result) break;
-          if (result !== "skip") entry.sent = { fingerprint, digest: result.digest };
+          if (result !== "skip" && current()) {
+            // A host tick can follow a turn by milliseconds. Space file-only
+            // updates from the last delivery, even when a batch ran late.
+            if (result.digest !== entry.sent?.digest)
+              this.#schedule(id, entry, MOVE_CHECKPOINT_INTERVAL);
+            entry.sent = { fingerprint, digest: result.digest };
+          }
         }
       })
       .catch(() => undefined);

@@ -380,6 +380,7 @@ export class ProjectService implements ProjectServiceApi {
             }
           }),
       );
+      const repositories = new Map<string, Promise<CodeProjectRepositoryObservation | undefined>>();
       const summaries = await Promise.all(
         projects.map(async (project) => {
           const summary = toSummary(project);
@@ -392,9 +393,13 @@ export class ProjectService implements ProjectServiceApi {
             return summary;
           }
           try {
-            const observed = await this.#observeCodeProjectRepository(
-              project.binding.canonicalRoot,
-            );
+            const root = project.binding.canonicalRoot;
+            let observation = repositories.get(root);
+            if (observation === undefined) {
+              observation = this.#observeCodeProjectRepository(root);
+              repositories.set(root, observation);
+            }
+            const observed = await observation;
             if (observed?.connectedRepository !== undefined) {
               return { ...summary, connectedRepository: observed.connectedRepository };
             }

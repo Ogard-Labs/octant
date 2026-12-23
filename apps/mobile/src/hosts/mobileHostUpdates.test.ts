@@ -5,6 +5,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeHostUpdateRequest, type HostUpdateRequest } from "@octant/contracts/host-update";
+import { createStableTransports } from "../session/stableTransports";
 import { ThemeProvider } from "../../design-system/theme";
 import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
 import { HostUpdatesPanel, type HostUpdatesPanelProps } from "./HostUpdatesPanel";
@@ -179,7 +180,208 @@ it("makes no management request for an offline, mismatched, restricted or revoke
   expect(computer.requests).toEqual([]);
 });
 
+it.each([
+  [{ managementApiVersion: 3, minManagementApiVersion: 2 }, /update this.*client/i],
+  [{ wireVersion: "2", minWireVersion: "2", maxWireVersion: "2" }, /update this.*client/i],
+  [{ maxWireVersion: "unknown" }, /protocol/i],
+  [{ managementApiVersion: 0, minManagementApiVersion: 0 }, /octant update/],
+] as const)("withdraws a previous computer's controls for %j", async (versions, guidance) => {
+  await show();
+  expect(button("check")).toBeTruthy();
+  const second = host("second");
+  Object.assign(second.snapshot.capabilities, versions);
+  await show({ hostId: "second", transport: second.transport });
+  expect(container.textContent).toMatch(guidance);
+  expect(container.querySelector('[role="button"]')).toBeNull();
+  expect(second.requests).toEqual([{ action: "inspect" }]);
+});
+
+it.each([401, 503])("allows a fresh access check after a %i device response", async (status) => {
+  computer.transport.authenticatedFetch.mockResolvedValueOnce(new Response(null, { status }));
+  await show();
+  expect(button("check")).toBeNull();
+  expect(computer.requests).toEqual([]);
+  await tap("retry");
+  expect(button("check")).toBeTruthy();
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+});
+
+it("rechecks protocol support before confirming an offer and never starts on refusal", async () => {
+  await show({ generateId: () => id });
+  await tap("check");
+  Object.assign(computer.snapshot.capabilities, {
+    minManagementApiVersion: 2,
+    managementApiVersion: 2,
+  });
+  await tap("apply");
+  expect(container.textContent).toMatch(/update this.*client/i);
+  expect(container.querySelector('[role="button"]')).toBeNull();
+  expect(computer.requests.at(-1)).toEqual({ action: "inspect" });
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("stops polling and names the protocol when the host omits a version", async () => {
+  await store.save(record);
+  computer.replies.inspect = async () =>
+    Response.json({
+      ...computer.snapshot,
+      capabilities: { ...computer.snapshot.capabilities, minWireVersion: undefined },
+    });
+  await show();
+  await tick(30000);
+  expect(container.textContent).toContain("Check both versions");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(await store.read("host")).toEqual(record);
+});
+
+it("never offers to retry a refused start that omitted its request id", async () => {
+  computer.replies.update = async (req) =>
+    Response.json(
+      req.action === "start" ? { ...idle, state: "refused", message: "Blocked." } : offer,
+    );
+  await show({ generateId: () => id });
+  await tap("check");
+  await tap("apply");
+  expect(container.textContent).toContain("Blocked.");
+  await tick(35000);
+  expect(await store.read("host")).toBeUndefined();
+  expect(button("apply")).toBeNull();
+  expect(computer.requests.filter((r) => r.action === "start")).toHaveLength(1);
+});
+
+it("withdraws the offer and policy controls if confirmation finds a missing endpoint", async () => {
+  await show({ generateId: () => id });
+  await tap("check");
+  computer.replies.inspect = async () => new Response(null, { status: 405 });
+  await tap("apply");
+  expect(container.textContent).toContain("octant update");
+  expect(container.querySelector('[role="button"]')).toBeNull();
+  expect(computer.requests.at(-1)).toEqual({ action: "inspect" });
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("shows a persistent work mismatch instead of claiming a saved update restored compatibility", async () => {
+  await store.save(record);
+  Object.assign(computer.snapshot.capabilities, {
+    wireVersion: "0",
+    minWireVersion: "0",
+    maxWireVersion: "0",
+  });
+  computer.snapshot.runningVersion = "2.0.0";
+  computer.replies.update = async () => Response.json({ ...running, state: "updated" });
+  await show({ connectionState: "incompatible" });
+  expect(container.textContent).toContain("still incompatible");
+  expect(container.textContent).not.toContain("Updated to");
+  expect(computer.requests.map((r) => r.action)).toEqual(["inspect", "status"]);
+});
+
+it("does not restore a cached offer when the host rejects a check without a request id", async () => {
+  await store.save(record);
+  computer.snapshot.status = { ...idle, state: "refused" };
+  computer.replies.update = async () => Response.json(offer);
+  await show();
+  expect(container.textContent).toContain("Update refused");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests).toEqual([{ action: "inspect" }, { action: "status", requestId: id }]);
+  expect(await store.read("host")).toEqual(record);
+  await tick(35000);
+  await tap("stop");
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("does not restore a rejected offer from a saved request", async () => {
+  await store.save(record);
+  computer.snapshot.status = { ...running, state: "refused" };
+  computer.replies.update = async () => Response.json(offer);
+  await show();
+  expect(container.textContent).toContain("Update refused");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("does not restore a cached target after a refused preparation", async () => {
+  computer.replies.update = async () =>
+    Response.json({ ...offer, state: "refused", message: "Pinned." });
+  await show({ generateId: () => id });
+  await tap("check");
+  expect(container.textContent).toContain("Pinned.");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests.at(-1)?.action).toBe("prepare");
+});
+
+it("ignores a late policy response after switching to a refused computer", async () => {
+  const saving = Promise.withResolvers<Response>();
+  computer.replies.update = () => saving.promise;
+  await show();
+  await act(async () =>
+    container
+      .querySelector<HTMLElement>('[data-testid="mobile-host-updates-mode-notify"]')
+      ?.click(),
+  );
+  expect(computer.requests.at(-1)?.action).toBe("set-policy");
+  const second = host("second");
+  second.replies.inspect = async () => new Response(null, { status: 403 });
+  await show({ hostId: "second", transport: second.transport });
+  await act(async () => saving.resolve(Response.json(computer.snapshot)));
+  expect(container.textContent).toContain("Full access");
+  expect(button("check")).toBeNull();
+});
+
+it.each(["before confirmation", "while saving"] as const)(
+  "never reuses an offer after silent session renewal %s",
+  async (when) => {
+    const state = { kind: "ready", hostId: "host", displayName: "Linux" } as const;
+    const registration = { hostId: "host", hostKeyFingerprint: "key", credentialGeneration: 1 };
+    let session = { hostId: "host" };
+    const connection = {
+      session: () => session,
+      renewIfSpent: async () => undefined,
+      deviceIdentity: () => ({ ...registration, deviceId: id }),
+      authenticatedFetch: computer.transport.authenticatedFetch,
+    };
+    const [transport] = createStableTransports()([
+      { registration, bridge: { connection: () => connection, getState: () => state }, state },
+    ]);
+    session = { hostId: "host" };
+    await show({ transport, generateId: () => id });
+    await tap("check");
+    if (when === "before confirmation") session = { hostId: "host" };
+    else {
+      const save = store.save;
+      vi.spyOn(store, "save").mockImplementationOnce(async (request) => {
+        const result = await save(request);
+        session = { hostId: "host" };
+        return result;
+      });
+    }
+    await tap("apply");
+    expect(button("apply")).toBeNull();
+    expect(computer.requests.some((r) => r.action === "start")).toBe(false);
+    expect(await store.read("host")).toBeUndefined();
+    await tap("retry");
+    expect(button("check")).toBeTruthy();
+    expect(computer.requests.at(-1)).toEqual({ action: "inspect" });
+  },
+);
+
+it("allows a fresh check after rejecting a quarantined offer without starting it", async () => {
+  await show({ generateId: () => id });
+  await tap("check");
+  computer.snapshot.quarantinedVersions.push("2.0.0");
+  await tap("apply");
+  expect(container.textContent).toContain("quarantined");
+  expect(button("apply")).toBeNull();
+  computer.replies.update = async () => Response.json({ ...offer, toVersion: "3.0.0" });
+  await tap("check");
+  expect(button("apply")?.textContent).toContain("3.0.0");
+  expect(computer.requests.some((r) => r.action === "start")).toBe(false);
+  expect(await store.read("host")).toBeUndefined();
+});
+
 it("fails closed on incompatible management versions and prevents disabled actions", async () => {
+  computer.snapshot.capabilities.managementApiVersion = 2;
   computer.snapshot.capabilities.minManagementApiVersion = 2;
   await show();
   expect(container.textContent).toContain("Update this");
@@ -414,6 +616,82 @@ it("reviews a mixed fleet, starts only prepared eligible computers and keeps res
     queue: true,
   });
   expect(await store.read("other")).toBeUndefined();
+});
+
+it("withdraws a prepared offer if its status is refused without a request id", async () => {
+  computer.replies.update = async (request) =>
+    Response.json(
+      request.action === "prepare"
+        ? { ...offer, state: "preparing" }
+        : { ...idle, state: "refused", message: "Blocked." },
+    );
+  await show({ generateId: () => id });
+  await tap("check");
+  computer.snapshot.status = offer;
+  await tick();
+  expect(container.textContent).toContain("Blocked.");
+  expect(button("apply")).toBeNull();
+  expect(computer.requests.map((r) => r.action)).toEqual([
+    "inspect",
+    "inspect",
+    "prepare",
+    "inspect",
+    "status",
+  ]);
+});
+
+it("checks the saved request before stopping even when an unrelated check was refused", async () => {
+  await store.save(record);
+  computer.snapshot.status = { ...idle, state: "refused" };
+  computer.replies.update = async () => Response.json(idle);
+  await show();
+  await tick(35000);
+  computer.replies.update = async () => Response.json(running);
+  await tap("stop");
+  expect(computer.requests.at(-1)).toEqual({ action: "status", requestId: id });
+  expect(await store.read("host")).toEqual(record);
+  expect(container.textContent).toContain("Updating to 2.0.0");
+  expect(button("stop")).toBeNull();
+  await tick();
+  expect(button("stop")).toBeNull();
+  expect(container.textContent).toContain("Updating to 2.0.0");
+  computer.snapshot.runningVersion = "2.0.0";
+  computer.replies.update = async () => Response.json({ ...running, state: "updated" });
+  await tick();
+  expect(container.textContent).toContain("Updated to 2.0.0");
+  expect(await store.read("host")).toBeUndefined();
+});
+
+it("lets fleet checks retry expired and unavailable sessions while leaving denied devices alone", async () => {
+  const outage = host("outage");
+  const denied = host("denied");
+  const computers = [computer, outage, denied].map(
+    ({ transport }, index): HostUpdatesPanelProps => {
+      transport.authenticatedFetch.mockResolvedValueOnce(
+        new Response(null, { status: [401, 503, 403][index] ?? 403 }),
+      );
+      return {
+        hostId: transport.hostId,
+        hostLabel: transport.hostId,
+        hostKeyFingerprint: "key",
+        connectionState: "ready",
+        transport,
+        requestStore: store,
+      };
+    },
+  );
+  await act(async () =>
+    root.render(createElement(ThemeProvider, null, createElement(HostFleetUpdates, { computers }))),
+  );
+  for (const name of ["updates", "check"]) {
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-fleet-' + name + '"]')?.click(),
+    );
+  }
+  expect(computer.requests).toEqual([{ action: "inspect" }]);
+  expect(outage.requests).toEqual([{ action: "inspect" }]);
+  expect(denied.transport.authenticatedFetch).toHaveBeenCalledOnce();
+  expect(denied.requests).toEqual([]);
 });
 
 it("polls preparation without installing and refuses a changed offer before the start", async () => {

@@ -1160,6 +1160,10 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   stored in `<configDirectory>/host-update-policy.json` (`0600`). Supported
   modes: `manual`, `notify`, `download`, `install-when-idle`, `scheduled`
   (IANA time zone with DST and overnight support), and `pinned`.
+  The headless host checks the current pin before accepting an update and
+  again before handing off installation after the work drain. An explicit
+  version must respect the pin. A pin without a named version holds the
+  running version. If the policy cannot be read, the host refuses installation.
 - **Unattended safety:** `HostAutoUpdateScheduler` runs on the host without
   requiring connected clients. Before handing off to the out-of-service runner,
   it rechecks active turns and pending approvals; draining with
@@ -1231,11 +1235,32 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   still use the authenticated socket. Use a volume that supports shared
   advisory locks and stop the old container before replacement. Older images
   and custom entrypoints may not participate in the lock.
-- **Compatibility recovery:** When a host's work wire version is older than a
-  client's, clients probe `capabilities` (only after verifying identity, pin,
-  revocation, and Full authorization) and recover the host through the narrow
-  update surface when `managementApiVersion` overlaps; otherwise they direct the
-  person to SSH (if already verified) or local `octant update`.
+- **Compatibility recovery.** Work and update management have separate
+  version ranges. Only an authenticated session with existing update authority
+  may use the host update route. Check the management range in `capabilities`
+  or `inspect` even when work connects. A newer minimum work or management
+  version calls for updating this client first. Never downgrade the host to
+  accommodate a client. Missing or contradictory version information calls for
+  checking both versions. Neither case offers an update or reuses a previous
+  offer. A rejected check withdraws its offer, even if a saved request or
+  an earlier check later reports an available update.
+  - Match the selected computer to the authenticated host identity before
+    sending a request. Recheck Full access, management support and the reviewed
+    offer before installing. A new session cannot reuse the old session's offer.
+  - An older work version can still use the signed, host-owned updater when
+    management versions overlap and the host can check and install updates.
+    Work endpoints remain closed. A failed handshake grants no management
+    session. Report the failed step and which side needs updating when known.
+  - For an older headless host without a compatible update route, run
+    `octant update` locally on that computer or through an already verified SSH
+    connection, then reconnect. Never add a route or trust a different identity
+    for recovery. Follow the owning installer for managed installations.
+  - In fleet recovery, keep observing the original request across a restart.
+    An old session can return 401 after restart. Reauthenticate once to read
+    status without replaying the update. Stop on revocation or denied access.
+    Report rollback or persistent incompatibility. Confirm success only after
+    the same paired computer reconnects with a compatible work protocol and
+    the reviewed version in its verified hello.
 - **Remote CLI:** `octant host` targets paired hosts only by explicit exact
   `--id <host-id>` or `--fleet` (never display names), reads non-secret
   descriptors from an owner-only (`0600`) file, rejects credentials on CLI
@@ -1246,9 +1271,42 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   storing private keys in plaintext files), and uses exit codes
   `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
   `3` (partial fleet failure), and `4` (unauthorized/revoked).
+  The selected ID must match the authenticated host. A new update, rollback,
+  policy change or restart requires `--yes` for scripts and JSON output.
+  With terminal input and output, the CLI otherwise inspects the selection
+  first. It shows eligible hosts and refusals, running and last known available
+  versions, channel, policy, active work, pending approvals, the requested
+  change and its restart impact. Without an exact version, a headless host
+  can use an eligible signed release already verified in its cache.
+  One `y` or `yes` confirms the eligible hosts
+  together. Any other answer or end of input cancels with exit 2 before any
+  download, installation, policy change or restart. Reads, checks and update
+  observation need no confirmation. Repeated selectors, options for a
+  different action and ambiguous IDs (including duplicate fleet entries)
+  fail before any connection. Both check and update require
+  check support. A pinned host can still check for updates. Installing on
+  it requires an explicit version matching its pin. Desktop hosts choose
+  their own offer, so checks and updates with a version or channel selector
+  are unavailable there. Rollback requires a compatible work protocol.
+  `octant host restart` requires a compatible host that advertises restart
+  support. Before confirmation it also checks the running service's restart
+  control at `GET /api/host-control/status`. Foreground owners must be
+  relaunched in their own terminal with `octant server run`. The paired
+  CLI sends the restart action with `requireSupervisedRestart: true`
+  to `POST /api/host-control/lifecycle` over the paired session. Older hosts
+  reject the extra field before dispatch. The client never retries without
+  it, because an older service could shut down and stay stopped. The host
+  enforces `host.service.restart` and requires a service started by the
+  restart-aware `octant server run` supervisor. After graceful shutdown
+  and ownership release, a dedicated exit code asks that supervisor for a
+  fresh child, separate from a clean stop or crash backoff. Success means
+  the host accepted the request. It does not establish that it has returned.
+  After a lost reply, check `octant host status` before retrying.
   For `octant host check`, `octant host update` and a live local
   `octant update`, the CLI polls the same request once a second for up to
   15 minutes while the host downloads and verifies the release. The
   `--wait` option governs the subsequent work drain. A preparation timeout
-  reports the last state and leaves installation unrequested. Resuming with
+  reports the last state and leaves installation unrequested. A lost response
+  or revoked access during an update or rollback preserves the request ID
+  and last observed state when available. Resuming with
   `--request-id` only reads status, even if the host has no record of the ID.

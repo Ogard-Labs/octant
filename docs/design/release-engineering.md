@@ -95,9 +95,11 @@
   reason. Headless is never a skip reason; valid reasons are offline,
   connecting, incompatible, already updating, no permission, hub-introduced
   (**Pair this computer to update it.**), a release ring that publishes no
-  headless build, or an older host that refuses the unknown update route
-  (**Update this computer once by hand, then it can update from here.**). One
-  drain choice (**Wait up to N minutes for running work** or **Stop now**)
+  headless build, or an older host without the update route. Preserve the
+  [compatibility recovery guidance](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy)
+  in the fleet row, including which side needs updating and the local command
+  when the host needs it. One drain choice (**Wait up to N minutes for
+  running work** or **Stop now**)
   governs remote Octant updates in the run. Execution runs in strict order:
   outdated provider CLIs first via each host's existing `update-provider-cli`
   command (never arbitrary shell commands; the desktop paired-computer channel

@@ -370,6 +370,29 @@ describe("WorkThreadService", () => {
     expect(bootstrap.activity).toEqual([{ threadId: allowed.id, lastSequence: 41 }]);
   });
 
+  it("keeps bootstrap activity at the same position as its runtime row when a turn advances", async () => {
+    const listed = thread();
+    let position = 41;
+    const fixture = serviceFixture({
+      threads: [listed],
+      turnProjection: {
+        listForThread: vi.fn(() => []),
+        lastSequenceOf: () => position,
+      },
+      observeRuntime: () => {
+        queueMicrotask(() => {
+          position = 42;
+        });
+        return { executing: false };
+      },
+    });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    expect(position).toBe(42);
+    expect(bootstrap.runtime[0]?.lastSequence).toBe(41);
+    expect(bootstrap.activity).toEqual([{ threadId: listed.id, lastSequence: 41 }]);
+  });
+
   it("lists when each thread's latest turn last moved, which the thread's own record does not follow", async () => {
     const turned = thread();
     const untouched = thread({ id: "72000000-0000-4000-8000-000000000011" as never });
@@ -441,6 +464,7 @@ describe("WorkThreadService", () => {
       executing: false,
     });
     expect(projectDueReminder).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.readProject).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the reminder off when the Project keeps no status file, the read fails, or nothing is due", async () => {
@@ -2666,18 +2690,27 @@ describe("WorkThreadService", () => {
       id: decodeWorkThreadId("72000000-0000-4000-8000-000000000023"),
       completedAt: decodeUtcTimestamp(now),
     });
-    const fixture = serviceFixture({
-      threads: [idleThread, busyThread, settledThread],
-      observeRuntime: (id) => ({ executing: String(id) === String(busyThread.id) }),
-      threadsWaitingSince: () =>
+    const threadsWaitingSince = vi.fn(
+      () =>
         new Map([
           [String(idleThread.id), waitingAt],
           [String(busyThread.id), waitingAt],
           [String(settledThread.id), waitingAt],
         ]),
+    );
+    const fixture = serviceFixture({
+      threads: [idleThread, busyThread, settledThread],
+      observeRuntime: (id) => ({ executing: String(id) === String(busyThread.id) }),
+      turnProjection: {
+        listForThread: () => [],
+        hasChildObservations: (id) => id === busyThread.id,
+      },
+      threadsWaitingSince,
     });
 
     const nav = await fixture.service.navigation(ids.window);
+    // The idle thread's wake-up is still reported without reading its child history.
+    expect(threadsWaitingSince).toHaveBeenCalledWith([busyThread.id]);
     expect(nav.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
       waitingSince: waitingAt,
     });
@@ -2689,6 +2722,7 @@ describe("WorkThreadService", () => {
     ).not.toHaveProperty("waitingSince");
 
     const boot = await fixture.service.bootstrap(ids.window);
+    expect(threadsWaitingSince).toHaveBeenLastCalledWith([busyThread.id]);
     expect(boot.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
       waitingSince: waitingAt,
     });
@@ -3477,6 +3511,21 @@ describe("a Work thread in a Project on a server", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
     expect(made.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("checks every server binding when the same Project has both stale and current threads", async () => {
+    const made = fixture();
+    const current = thread({
+      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000024"),
+      projectId: serverProject,
+      bindingRevisionId: decodeBindingRevisionId(serverBinding),
+    });
+    const stale = thread({ projectId: serverProject });
+    made.projection.apply({ kind: "thread-created", thread: stale });
+    made.projection.apply({ kind: "thread-created", thread: current });
+    const navigation = await made.service.navigation(ids.window);
+    expect(navigation.threads).toEqual([current]);
+    expect(navigation.runtime).toEqual([{ threadId: current.id, executing: false }]);
   });
 
   it("stays in its folder: it is not moved, nor sent to another folder", async () => {

@@ -176,6 +176,8 @@ export interface StartOctantServerOptions {
   readonly hostControl?: {
     readonly servicePolicy?: HostControlServicePolicyPort;
     readonly requestOwnerStop?: () => void;
+    /** Only a service owner whose supervisor can replace it after a drain. */
+    readonly requestOwnerRestart?: () => void;
     readonly stateDirectory?: string;
     readonly configDirectory?: string;
     readonly installRoot?: string;

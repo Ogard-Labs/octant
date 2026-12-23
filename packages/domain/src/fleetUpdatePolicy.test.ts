@@ -262,9 +262,7 @@ describe("fleetUpdatePolicy", () => {
     expect(byId.get("h-desktop")?.skipReason).toBe("remote-desktop-not-yet-supported");
     expect(byId.get("h-desktop")?.skipMessage).toBe("Update on that machine.");
     expect(byId.get("h-manual")?.skipReason).toBe("manual-update-required");
-    expect(byId.get("h-manual")?.skipMessage).toBe(
-      "Update this computer once by hand, then it can update from here.",
-    );
+    expect(byId.get("h-manual")?.skipMessage).toContain("octant update");
     expect(byId.get("h-incompatible")?.skipReason).toBe("incompatible");
     expect(byId.get("h-busy")?.skipReason).toBe("already-updating");
     expect(plan.skippedMachineCount).toBe(hosts.length);

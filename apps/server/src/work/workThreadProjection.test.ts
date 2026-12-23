@@ -51,6 +51,8 @@ describe("WorkThreadProjection", () => {
     });
 
     expect(projection.read(ids.thread)).toEqual(updated);
+    expect(Object.isFrozen(projection.read(ids.thread))).toBe(true);
+    expect(Object.isFrozen(projection.read(ids.thread)?.providerHandoff)).toBe(true);
     expect(projection.listByProject(ids.project)).toEqual([updated]);
     expect(projection.list()).toEqual([expect.objectContaining({ id: ids.otherThread }), updated]);
   });
@@ -259,3 +261,46 @@ function thread(overrides: Partial<ReturnType<typeof decodeWorkThread>> = {}) {
     ...overrides,
   });
 }
+
+describe("Work thread list refreshes", () => {
+  it("reuses the newest-first list until a thread changes and drops forgotten or cleared rows", () => {
+    const projection = new WorkThreadProjection();
+    projection.apply({ kind: "thread-created", thread: thread({ id: ids.otherThread }) });
+    projection.apply({ kind: "thread-created", thread: thread() });
+    const first = projection.list();
+    expect(first.map((row) => row.id)).toEqual([ids.thread, ids.otherThread]);
+    expect(projection.list()).toBe(first);
+    projection.apply({
+      kind: "thread-updated",
+      thread: thread({
+        id: ids.otherThread,
+        version: 2 as AggregateVersion,
+        updatedAt: "2026-07-26T20:01:00.000Z" as UtcTimestamp,
+      }),
+    });
+    expect(projection.list().map((row) => row.id)).toEqual([ids.otherThread, ids.thread]);
+    projection.forget(ids.otherThread);
+    expect(projection.list()).toEqual([thread()]);
+    projection.clearThreads();
+    expect(projection.list()).toEqual([]);
+  });
+
+  it("reflects a scheduled resume and its cancellation without a new thread version", () => {
+    const projection = new WorkThreadProjection();
+    projection.apply({ kind: "thread-created", thread: thread() });
+    const resetsAt = "2026-07-27T00:00:00.000Z";
+    const resume = {
+      threadId: ids.thread,
+      turnId: "turn-1",
+      providerInstanceId: ids.provider,
+      usageLimit: { kind: "exhausted", resetsAt },
+      resetsAt,
+      scheduledAt: now,
+    };
+    expect(projection.list()[0]?.usageResume).toBeUndefined();
+    projection.applyUsageResume({ eventName: "usage-resume.scheduled@1", payload: { resume } });
+    expect(projection.list()[0]?.usageResume?.status).toBe("scheduled");
+    projection.applyUsageResume({ eventName: "usage-resume.cancelled@1", payload: { resume } });
+    expect(projection.list()[0]?.usageResume).toBeUndefined();
+  });
+});

@@ -15,6 +15,12 @@ import {
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
 } from "@octant/client-runtime/remote-session-bridge";
+import { decodeHostAnswer } from "@octant/contracts";
+import {
+  HostControlStatus,
+  HostLifecycleOutcome,
+  type HostLifecycleRequest,
+} from "@octant/contracts/host-control";
 import type { PairedHostDescriptor, RemoteHostClientPort } from "./remoteHostCommand";
 
 const execFileAsync = promisify(execFile);
@@ -209,13 +215,76 @@ export async function openAuthenticatedRemoteHostPort(
     options.timeoutMs ?? SESSION_TIMEOUT_MS,
   );
   if (terminal.kind === "ready") {
+    // A saved origin can have a perfectly valid pairing for a different host.
+    if (terminal.hostId !== host.hostId || bridge.connection()?.session()?.hostId !== host.hostId) {
+      bridge.disconnect();
+      throw new HostUpdateClientError(
+        "The paired host identity does not match the selected ID.",
+        401,
+      );
+    }
     const productFetch = createCliBridgeFetch(bridge);
     return {
       updateClient: createHostUpdateClient({
         baseUrl: "http://127.0.0.1",
         fetch: productFetch,
+        bridge,
         windowCapability: "",
       }),
+      async restartAvailability() {
+        const response = await productFetch(new URL("/api/host-control/status", origin), {
+          method: "GET",
+          signal: AbortSignal.timeout(options.timeoutMs ?? SESSION_TIMEOUT_MS),
+        });
+        if (!response.ok) {
+          throw new HostUpdateClientError("Could not check restart support.", response.status);
+        }
+        const status = decodeHostAnswer(HostControlStatus)(await response.json());
+        // Older foreground hosts suggest a service command that can leave them stopped.
+        if (status.identity.serviceMode !== "service") {
+          return {
+            kind: "unavailable",
+            reason:
+              status.identity.serviceMode === "foreground"
+                ? "This is a foreground host. Relaunch `octant server run` in its terminal."
+                : "Restart Octant directly on the computer running it.",
+          };
+        }
+        return status.lifecycle.restart;
+      },
+      async restart() {
+        // Keep HTTP status for the CLI's authorization and older-host exit codes.
+        const response = await productFetch(new URL("/api/host-control/lifecycle", origin), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          // A legacy service may stop permanently on an unguarded restart.
+          body: JSON.stringify({
+            action: "restart",
+            requireSupervisedRestart: true,
+          } satisfies HostLifecycleRequest),
+          signal: AbortSignal.timeout(options.timeoutMs ?? SESSION_TIMEOUT_MS),
+        });
+        if (response.status === 400) {
+          return {
+            ok: false,
+            message:
+              "Supervised restart is unavailable. For a managed service, run `octant server restart` directly on that computer.",
+          };
+        }
+        if (!response.ok) {
+          throw new HostUpdateClientError("The host refused the restart request.", response.status);
+        }
+        const outcome = decodeHostAnswer(HostLifecycleOutcome)(await response.json());
+        if (outcome.action !== "restart") {
+          return {
+            ok: false,
+            message: "Restart acceptance is unknown. Check `octant host status` before retrying.",
+          };
+        }
+        return outcome.kind === "accepted"
+          ? { ok: true, message: outcome.message }
+          : { ok: false, message: outcome.guidance };
+      },
       close: () => bridge.disconnect(),
     };
   }
@@ -246,9 +315,8 @@ function createCliBridgeFetch(bridge: RemoteSessionBridge): typeof globalThis.fe
       throw new HostUpdateClientError("Remote requests must target the paired host API.", 400);
     }
     const connection = bridge.connection();
-    if (connection === undefined || connection.session() === undefined) {
-      throw new HostUpdateClientError("Remote host session is disconnected.", 401);
-    }
+    if (connection === undefined || connection.session() === undefined)
+      return new Response(null, { status: 401 });
     const headers = new Headers(init?.headers ?? request?.headers);
     headers.delete("x-octant-window-capability");
     const contentType = headers.get("content-type") ?? undefined;
@@ -269,15 +337,22 @@ function createCliBridgeFetch(bridge: RemoteSessionBridge): typeof globalThis.fe
       throw new HostUpdateClientError("Unsupported remote request body.", 400);
     }
     const signal = init?.signal ?? request?.signal ?? undefined;
-    return await connection.authenticatedFetch({
-      method: init?.method ?? request?.method ?? "GET",
-      path: url.pathname,
-      ...(url.search === "" ? {} : { query: url.search }),
-      ...(body === undefined ? {} : { body }),
-      ...(Object.keys(forwarded).length === 0 ? {} : { headers: forwarded }),
-      ...(contentType === undefined ? {} : { contentType }),
-      ...(signal === undefined || signal === null ? {} : { signal }),
-    });
+    try {
+      return await connection.authenticatedFetch({
+        method: init?.method ?? request?.method ?? "GET",
+        path: url.pathname,
+        ...(url.search === "" ? {} : { query: url.search }),
+        ...(body === undefined ? {} : { body }),
+        ...(Object.keys(forwarded).length === 0 ? {} : { headers: forwarded }),
+        ...(contentType === undefined ? {} : { contentType }),
+        ...(signal === undefined || signal === null ? {} : { signal }),
+      });
+    } catch (error) {
+      // A long confirmation can outlive the session. A refused renewal
+      // happens before dispatch, and the update client treats throws as outages.
+      if (connection.state() === "unauthorized") return new Response(null, { status: 401 });
+      throw error;
+    }
   };
   return Object.assign(impl, { preconnect: globalThis.fetch.preconnect });
 }

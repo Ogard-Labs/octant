@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasVersion,
   decodeCodeConversationPage,
   decodeCodeFileId,
   decodeCodeOperationId,
@@ -35,6 +37,7 @@ import { Effect } from "effect";
 import { startHubTestHost, HubTestNetwork } from "../hub/hubHost.test-support";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
+import { holdSecretValue } from "../process/secretRedaction";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import * as boundedGit from "../code/boundedGit";
 import { CodeContentStore } from "../code/codeContentStore";
@@ -325,12 +328,13 @@ async function host(
     managedThreadCreation,
     recordExternalContentIngestion: (input) => ingestions.record(input),
   });
+  const exporter = transcript(service, file, exchange);
   const options = {
     code: personalCodeMoves({
       fileWriter: writer,
       persistence,
       service,
-      exporter: transcript(service, file, exchange),
+      exporter,
       readRepositoryTestStatus: async (_window, threadId, checkoutId) =>
         decodeCodeRepositoryTestStatus({
           kind: "code-repository-test-status",
@@ -365,6 +369,7 @@ async function host(
     canRestoreFiles,
     managedThreadCreation,
     restoredRoot: () => restoredRoot,
+    exporter,
     service,
     windowId,
     projectId,
@@ -389,6 +394,10 @@ it.each([
   "checkpoint",
   "checkpoint with divergent files",
   "checkpoint with an edited new file",
+  "checkpoint with an edited excluded file",
+  "checkpoint with a concurrent edit",
+  "checkpoint with a changed origin",
+  "checkpoint with a new Canvas",
   "handover",
   "clean",
   "edited",
@@ -555,6 +564,15 @@ it.each([
           let loseReceipt = !continued;
           let moveId: string | undefined;
           let preparations = 0;
+          let editDuringRelease = state === "edited";
+          const duringExport = (change: () => Promise<void>) => {
+            const exportTurn = source.exporter.codeForMove.bind(source.exporter);
+            vi.spyOn(source.exporter, "codeForMove").mockImplementationOnce(async (...args) => {
+              const result = await exportTurn(...args);
+              await change();
+              return result;
+            });
+          };
           let projectTerminal = state === "untracked";
           let blocking: "debugger" | "provider" | "thread-terminal" | undefined;
           const send = async (peer: string, request: PersonalMoveRequest) => {
@@ -580,6 +598,10 @@ it.each([
               else expect(request).not.toHaveProperty("note");
             }
             const reply = await left.moves.send(peer, request);
+            if (editDuringRelease && request.kind === "prepare" && reply?.status === "prepared") {
+              editDuringRelease = false;
+              duringExport(() => writeFile(notes, "Late local edit.\n"));
+            }
             if (state === "untracked" && request.kind === "prepare" && ++preparations === 1)
               return undefined;
             if (request.kind === "prepare-part") {
@@ -624,11 +646,14 @@ it.each([
             draft: await readFile(localDraft),
             privateNotes: await readFile(unsaved),
           });
-          if (state === "edited") {
+          const hasLocalWork = state === "edited" || state === "checkpoint";
+          if (hasLocalWork) {
             await writeFile(unsaved, "Private text stays here.");
             await writeFile(localDraft, "Local staged edit.\n");
             await git("-C", devbox, "add", "notes draft.md");
             await writeFile(localDraft, "Local working edit.\n");
+          }
+          if (state === "edited") {
             const folder = join(devbox, "private folder");
             await mkdir(folder);
             const rules = join(folder, ".gitignore");
@@ -644,14 +669,29 @@ it.each([
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
             await rm(rules);
           }
-          const beforeMove = state === "edited" ? await destinationWork() : undefined;
+          const beforeMove = hasLocalWork ? await destinationWork() : undefined;
           const checkoutRoot = source.folder(created.thread);
           const notes = join(checkoutRoot, "notes draft.md");
           if (checkpoint) {
             const origin = sender();
             returnReceiver = origin;
+            if (state === "checkpoint") {
+              const release = holdSecretValue("feature/notes");
+              const peer = vi.spyOn(left.moves, "send");
+              try {
+                expect(await run(preview)).toMatchObject({ status: "refused" });
+                expect(
+                  await origin.sendCheckpoint(threadId, target.id, undefined, () => true),
+                ).toBe("skip");
+                expect(peer).not.toHaveBeenCalled();
+              } finally {
+                peer.mockRestore();
+                release();
+              }
+            }
             await writeFile(notes, "Tracked edit.");
-            const privatePath = join(checkoutRoot, "keep-local.md");
+            const privateFile = state.endsWith("excluded file") ? ".env" : "keep-local.md";
+            const privatePath = join(checkoutRoot, privateFile);
             await writeFile(privatePath, "unselected text");
             blocking = "provider";
             expect(await origin.checkpointFingerprint(threadId)).toBeUndefined();
@@ -693,13 +733,24 @@ it.each([
               { status: "refused", message: "Laptop is awake. Move the thread from there." },
             );
             network.stop(left.address);
+            if (state === "checkpoint") {
+              const rule = join(devbox, ".gitattributes");
+              await writeFile(rule, "*.md text\n");
+              expect(await offline.command(resume, actor, () => true, target.windowId)).toEqual({
+                status: "refused",
+                message:
+                  "On the destination, commit or stash changes to .gitattributes first. Other working files stay as they are.",
+              });
+              await rm(rule);
+            }
             const result = await offline.command(resume, actor, () => true, target.windowId);
             expect(result).toMatchObject({ status: "checkpoint-started", mode: "code" });
             if (result.status !== "checkpoint-started") throw Error("Missing destination");
             const id = decodeCodeThreadId(result.threadId);
             const restored = target.folder((await target.service.read(target.windowId, id)).thread);
+            if (beforeMove) expect(await destinationWork()).toEqual(beforeMove);
             expect(await readFile(join(restored, "notes draft.md"), "utf8")).toBe("Tracked edit.");
-            await expect(stat(join(restored, "keep-local.md"))).rejects.toMatchObject({
+            await expect(stat(join(restored, privateFile))).rejects.toMatchObject({
               code: "ENOENT",
             });
             expect(personalMoveHistory(targetDb).note(id)).toContain("1 new file");
@@ -708,10 +759,86 @@ it.each([
             if (state.endsWith("files")) {
               await rm(privatePath);
               await writeFile(join(checkoutRoot, "another.md"), "also private");
+            } else if (state === "checkpoint with a concurrent edit") {
+              duringExport(() => writeFile(notes, "An edit during wake reconciliation."));
+            } else if (state === "checkpoint with a changed origin") {
+              duringExport(async () => {
+                await git(
+                  "-C",
+                  checkoutRoot,
+                  "remote",
+                  "set-url",
+                  "origin",
+                  "https://example.invalid/owner/other.git",
+                );
+              });
+            } else if (state === "checkpoint with a new Canvas") {
+              const version = decodeCanvasVersion({
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                canvasId: randomUUID(),
+                versionId: randomUUID(),
+                sequence: 1,
+                createdBy: actor,
+                createdAt: clock(),
+                definition: {
+                  schemaVersion: CANVAS_SCHEMA_VERSION,
+                  title: "Release notes",
+                  provenance: {
+                    mode: "code",
+                    hostId: "local",
+                    projectId: source.projectId,
+                    threadId,
+                    actor,
+                    providerInstanceId: source.provider.id,
+                    modelId: "model-a",
+                    createdAt: clock(),
+                  },
+                  sourceManifest: [],
+                  blocks: [
+                    {
+                      blockId: "title",
+                      schemaVersion: CANVAS_SCHEMA_VERSION,
+                      kind: "heading",
+                      level: 1,
+                      text: "Release",
+                    },
+                  ],
+                },
+              });
+              duringExport(async () => {
+                const read = source.options.code.checkpointFingerprint;
+                vi.spyOn(source.options.code, "checkpointFingerprint").mockImplementationOnce(
+                  async (...args) => {
+                    const state = await read(...args);
+                    sourceDb.canvasProjection.applyVersion(version.canvasId, version);
+                    return state;
+                  },
+                );
+              });
             } else if (diverged) await writeFile(privatePath, "updated private draft");
             network.start(left.address);
             await receiver.reportCheckpoints();
+            if (state === "checkpoint with a concurrent edit")
+              expect(await readFile(notes, "utf8")).toBe("An edit during wake reconciliation.");
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(!diverged);
+            if (state === "checkpoint with a new Canvas") {
+              const entry = sourceDb.canvasProjection.byThread({
+                mode: "code",
+                projectId: source.projectId,
+                threadId,
+              })[0];
+              if (!entry) throw Error("Missing Canvas created during reconciliation.");
+              const before = await origin.checkpointFingerprint(threadId);
+              sourceDb.canvasProjection.applyVersion(
+                entry.canvasId,
+                decodeCanvasVersion({
+                  ...entry.currentVersion,
+                  sequence: 2,
+                  versionId: randomUUID(),
+                }),
+              );
+              expect(await origin.checkpointFingerprint(threadId)).not.toBe(before);
+            }
             expect(await run({ kind: "inspect", threadId })).toMatchObject(
               diverged
                 ? { status: "available", alsoContinuesOn: "Devbox" }
@@ -1308,7 +1435,14 @@ it.each([
             }
             return first;
           };
-          const confirmed = state === "clean" ? await confirmFromTwoWindows() : await run(confirm);
+          let confirmed = state === "clean" ? await confirmFromTwoWindows() : await run(confirm);
+          if (state === "edited") {
+            expect(confirmed).toMatchObject({ status: "pending", canCancel: true });
+            expect(targetDb.readCodeThreads()).toHaveLength(0);
+            expect(await readFile(notes, "utf8")).toBe("Late local edit.\n");
+            await writeFile(notes, "Last working edit.\n");
+            confirmed = await run({ kind: "retry", threadId });
+          }
           expect(complete).toHaveBeenCalledTimes(state === "clean" ? 1 : 0);
           if (continued) {
             expect(confirmed).toMatchObject({

@@ -2839,8 +2839,10 @@ include it once in the first turn's outside-content frame.
 **Checkpoints.** To continue after an unplanned sleep, enable both grants on
 the two linked computers. The source checks an eligible Work or Code thread
 ten seconds after a turn ends. Every five minutes it rechecks threads whose
-turns ended during this run in the last seven days. Check one at a time,
-skipping unchanged files and conversations. Stop a batch if delivery fails
+turns ended during this run in the last seven days. Wait at least five minutes
+after a delivery before sending changes to files, plans or Canvas versions
+alone. A new turn still triggers its own check. Check one at a time, skipping
+unchanged threads and their content. Stop a batch if delivery fails
 and retry on the next tick. A busy thread or one waiting for the person
 keeps its last idle checkpoint. Chat never takes checkpoints.
 
@@ -2864,7 +2866,8 @@ paused thread under the normal move rules. There is no automatic failover.
 The destination reports the continuation immediately and retries on
 startup and every five minutes until the source records its decision.
 The source keeps working independently. If it is still idle with the same
-revision, content, checkout or Work binding and new-file inventory, show
+revision, content, plan, Canvas versions, checkout or Work binding and
+new-file inventory, show
 **Continued on** with the destination and make the source read-only.
 Otherwise keep both threads writable with **Also continues on** naming
 the other computer. Never merge the copies or overwrite either checkout.
@@ -5298,10 +5301,25 @@ and the existing persistent private-listener workflow is preserved unchanged).
   interrupted bootstrap. On disconnect:
   - Remaining attached clients keep the session connected.
   - A `pre-existing` host is **never** stopped; only the local forward closes.
-  - A `temporary-ssh` runtime is **never** killed while `activeAgentCount > 0`;
-    once turns drain to zero, it waits for the configured idle timeout
-    (default 5 minutes, 1–60 minutes; cancelled by reconnect) before stopping
-    only the recorded PID and removing only `<state>/ssh-sessions/<sessionId>`.
+  - A `temporary-ssh` runtime needs a successful Octant `/health` response
+    reporting `activeAgentCount: 0` both to start the idle timeout (default
+    5 minutes, 1–60 minutes) and to stop at expiry. Active work or an
+    unavailable, incomplete or invalid response clears the deadline. The
+    controller checks again every 15 seconds and starts a full idle interval
+    after it confirms zero. The session view keeps the last observed count
+    (initially zero) and omits `idleShutdownAt` while waiting for confirmation.
+    Reconnection cancels pending checks and the deadline. Shutdown stops only
+    the recorded PID and removes only `<state>/ssh-sessions/<sessionId>`.
+  - Each check and stop requires the same registered destination and host key.
+    Reconnect waits for an in-progress stop, then rechecks registration and
+    controller availability. If SSH never started the stop, the same session
+    remains available. If the outcome is unknown, the controller keeps the
+    session and refuses to open a duplicate to protect the person's work.
+    It checks the session and PID records again before allowing reuse. After
+    confirming process exit, it may remove a remaining directory only if
+    both records match. A new runtime waits until both process and folder
+    are gone. If registration or the pin changes, checks stop until a
+    reconnect with the original binding resumes them.
 - **Explicit adoption:** `adopt-ssh-host-session` requires literal
   `confirmAdopt: true` and delegates directly to `MemberInstallService.prepare`
   for persistent installation and separate pairing authority.

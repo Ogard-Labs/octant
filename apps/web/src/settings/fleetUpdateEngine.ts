@@ -1,8 +1,6 @@
-import { askRemoteSessionStanding, createRemoteProductFetch } from "@octant/client-runtime";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import {
-  createHostUpdateClient,
   HostUpdateClientError,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
@@ -14,7 +12,7 @@ import {
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import { LOCAL_HOST_ID, type AggregateId, type ProviderInstanceId } from "@octant/contracts";
 import type { AppUpdateState } from "@octant/contracts/app-updates";
-import type { HostUpdateStatus } from "@octant/contracts/host-update";
+import type { HostUpdateCapabilities, HostUpdateStatus } from "@octant/contracts/host-update";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type {
   MemberBuildDownload,
@@ -26,7 +24,8 @@ import type {
   ShieldServer,
 } from "@octant/contracts/shield-servers";
 import {
-  classifyHostCompatibility,
+  classifyAuthenticatedHostUpdate,
+  MANUAL_HOST_UPDATE_MESSAGE,
   isNewerProviderRelease,
   providerLatestVersionNpmPackage,
   supportsProviderCliUpdate,
@@ -41,7 +40,16 @@ import {
 } from "@octant/domain/fleet-update-policy";
 import type { AppUpdateInstallOutcome } from "../shell/hostBridge";
 
-const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
+import {
+  incompatibleHostGuidance,
+  pairedHostUpdateClient,
+  type PairedHostUpdateClient,
+} from "./pairedHostUpdateClient";
+
+type FleetHostUpdateClient =
+  | (Pick<HostUpdateClient, "update"> & Partial<Pick<HostUpdateClient, "inspect">>)
+  | PairedHostUpdateClient;
+
 const DEFAULT_POLL_MS = 1_000;
 const DEFAULT_LOCAL_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_DOWNLOAD_POLLS = 900;
@@ -83,7 +91,7 @@ export interface FleetUpdateInventorySnapshot {
     string,
     Pick<ProviderClient, "bootstrap" | "execute">
   >;
-  readonly remoteHostControlClients: ReadonlyMap<string, Pick<HostUpdateClient, "update">>;
+  readonly remoteHostControlClients: ReadonlyMap<string, FleetHostUpdateClient>;
   readonly sshServersById: ReadonlyMap<string, ShieldServer>;
 }
 
@@ -356,8 +364,6 @@ function sshInventoryFromPlan(
   };
 }
 
-const MANUAL_UPDATE_REQUIRED_MESSAGE =
-  "Update this computer once by hand, then it can update from here.";
 const INCOMPATIBLE_PROTOCOL_MESSAGE = "This computer's protocol range does not cover this app.";
 
 function newRequestId(): AggregateId {
@@ -365,7 +371,10 @@ function newRequestId(): AggregateId {
 }
 
 async function prepareHostControlOctantInventory(input: {
-  readonly client: Pick<HostUpdateClient, "inspect" | "update">;
+  readonly client: Pick<HostUpdateClient, "inspect" | "update"> &
+    Partial<Pick<HostUpdateClient, "capabilities">>;
+  readonly workIncompatible?: boolean;
+  readonly current?: () => boolean;
   readonly currentVersion: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly sleep: (ms: number) => Promise<void>;
@@ -376,7 +385,9 @@ async function prepareHostControlOctantInventory(input: {
     { readonly kind: "standalone-headless" | "remote-desktop" }
   >;
   readonly isHeadless: boolean;
+  readonly workIncompatible?: boolean;
 }> {
+  let workIncompatible = false;
   let version = input.currentVersion;
   const requestId = newRequestId();
   let status: HostUpdateStatus;
@@ -384,29 +395,53 @@ async function prepareHostControlOctantInventory(input: {
     // A browser has no desktop version. Ask its authenticated host for the
     // running version and policy before preparing anything on its behalf.
     let ring: HostUpdateStatus["ring"];
-    if (version === undefined) {
+    let capabilities: HostUpdateCapabilities;
+    let pinned = false;
+    if (version === undefined || input.client.capabilities === undefined) {
       const snapshot = await input.client.inspect();
       version = snapshot.runningVersion;
-      const { capabilities, policy } = snapshot;
-      ring = policy.ring;
-      const pinned = policy.mode === "pinned" || policy.pinnedVersion !== undefined;
-      if (pinned || !capabilities.canCheck || !capabilities.canSelfUpdate) {
-        return {
-          octant: {
-            kind: "standalone-headless",
-            currentVersion: version,
-            state: pinned
-              ? "pinned"
-              : !capabilities.canCheck
-                ? "ring-no-headless-build"
-                : "externally-managed",
-            ...(pinned || capabilities.skipReason === undefined
-              ? {}
-              : { message: capabilities.skipReason }),
-          },
-          isHeadless: true,
-        };
-      }
+      capabilities = snapshot.capabilities;
+      ring = snapshot.policy.ring;
+      pinned = snapshot.policy.mode === "pinned" || snapshot.policy.pinnedVersion !== undefined;
+    } else {
+      capabilities = await input.client.capabilities();
+    }
+    if (input.current?.() === false) throw new HostUpdateClientError("Session changed.", 403);
+    const compatibility = classifyAuthenticatedHostUpdate(capabilities, input.workIncompatible);
+    workIncompatible = compatibility.kind === "work-incompatible-management-supported";
+    if (
+      compatibility.kind !== "compatible" &&
+      compatibility.kind !== "work-incompatible-management-supported"
+    ) {
+      return {
+        octant: {
+          kind: capabilities.hostKind === "desktop" ? "remote-desktop" : "standalone-headless",
+          currentVersion: version,
+          state:
+            compatibility.kind === "host-too-old-manual"
+              ? "manual-update-required"
+              : "incompatible",
+          message: compatibility.message,
+        },
+        isHeadless: capabilities.hostKind === "headless",
+      };
+    }
+    if (pinned || !capabilities.canCheck || !capabilities.canSelfUpdate) {
+      return {
+        octant: {
+          kind: "standalone-headless",
+          currentVersion: version,
+          state: pinned
+            ? "pinned"
+            : !capabilities.canCheck
+              ? "ring-no-headless-build"
+              : "externally-managed",
+          ...(pinned || capabilities.skipReason === undefined
+            ? {}
+            : { message: capabilities.skipReason }),
+        },
+        isHeadless: true,
+      };
     }
     input.signal?.throwIfAborted();
     status = await input.client.update({
@@ -428,7 +463,7 @@ async function prepareHostControlOctantInventory(input: {
             kind: "standalone-headless",
             ...(version === undefined ? {} : { currentVersion: version }),
             state: "manual-update-required",
-            message: MANUAL_UPDATE_REQUIRED_MESSAGE,
+            message: MANUAL_HOST_UPDATE_MESSAGE,
           },
           isHeadless: true,
         };
@@ -452,6 +487,7 @@ async function prepareHostControlOctantInventory(input: {
         message: "Octant could not check updates on this computer.",
       },
       isHeadless: true,
+      workIncompatible,
     };
   }
 
@@ -469,7 +505,10 @@ async function prepareHostControlOctantInventory(input: {
     }
   }
 
-  return mapHostControlStatusToInventory(status, version, String(requestId));
+  return {
+    ...mapHostControlStatusToInventory(status, version, String(requestId)),
+    workIncompatible,
+  };
 }
 
 function mapHostControlStatusToInventory(
@@ -591,7 +630,7 @@ export async function collectFleetUpdateInventory(
   const pollMs = sources.pollMs ?? DEFAULT_POLL_MS;
   const sleep = sources.sleep ?? ((ms: number) => defaultSleep(ms, signal));
   const remoteProviderClients = new Map<string, Pick<ProviderClient, "bootstrap" | "execute">>();
-  const remoteHostControlClients = new Map<string, Pick<HostUpdateClient, "update">>();
+  const remoteHostControlClients = new Map<string, FleetHostUpdateClient>();
   const sshServersById = new Map<string, ShieldServer>();
 
   // 1. Read local desktop update state (refreshing check if desktop bridge supports it).
@@ -609,15 +648,6 @@ export async function collectFleetUpdateInventory(
       // Keep the last observed app update state when the check fails.
     }
   }
-
-  const localProvidersPromise =
-    sources.localProviderClient === undefined
-      ? Promise.resolve<ReadonlyArray<FleetUpdateProviderInventoryItem>>([])
-      : readProvidersInventory({
-          client: sources.localProviderClient,
-          snapshot: sources.localProviderSnapshot,
-          cachedLatest: sources.localLatestVersions,
-        });
 
   // 2. Read installations managed over SSH.
   const sshMembersPromise = (async (): Promise<
@@ -659,8 +689,7 @@ export async function collectFleetUpdateInventory(
   })();
 
   const servingClient = sources.servingHostUpdateClient;
-  const [localProviders, sshMembers, servingHost] = await Promise.all([
-    localProvidersPromise,
+  const [sshMembers, servingHost] = await Promise.all([
     sshMembersPromise,
     servingClient === undefined
       ? undefined
@@ -672,9 +701,23 @@ export async function collectFleetUpdateInventory(
           pollMs,
         }),
   ]);
-  if (servingClient !== undefined) {
+  if (servingClient !== undefined && servingHost?.octant.state === "update-available") {
     remoteHostControlClients.set(String(LOCAL_HOST_ID), servingClient);
   }
+
+  const servingWorkBlocked =
+    servingHost?.workIncompatible ||
+    servingHost?.octant.state === "incompatible" ||
+    servingHost?.octant.state === "manual-update-required" ||
+    servingHost?.octant.state === "no-permission";
+  const localProviders =
+    sources.localProviderClient === undefined || servingWorkBlocked
+      ? []
+      : await readProvidersInventory({
+          client: sources.localProviderClient,
+          snapshot: sources.localProviderSnapshot,
+          cachedLatest: sources.localLatestVersions,
+        });
 
   const localOctant: FleetUpdateOctantInventory =
     servingHost?.octant ??
@@ -707,7 +750,7 @@ export async function collectFleetUpdateInventory(
       servingHost === undefined ? sources.localApp.displayName : "The computer serving this page",
     kind: "local",
     isHeadless: servingHost?.isHeadless ?? false,
-    connectionState: "ready",
+    connectionState: servingWorkBlocked ? "incompatible" : "ready",
     actsAsHostPerson: true,
     ...(localOctant.currentVersion === undefined
       ? {}
@@ -736,97 +779,58 @@ export async function collectFleetUpdateInventory(
       let actsAsHostPerson = false;
       let providers: ReadonlyArray<FleetUpdateProviderInventoryItem> = [];
       let preparedHostControl:
-        | {
-            readonly octant: Extract<
-              FleetUpdateOctantInventory,
-              { readonly kind: "standalone-headless" | "remote-desktop" }
-            >;
-            readonly isHeadless: boolean;
-          }
+        | Awaited<ReturnType<typeof prepareHostControlOctantInventory>>
         | undefined;
       const slot = sources.hostFederationTransports?.get(hostId);
-      const transport = sources.hostFederationTransports?.remoteTransportFor(hostId);
       const currentVersion =
         snapshot.serverBuildVersion ?? slot?.serverBuildVersion ?? matchedSsh?.octant.fromVersion;
 
       if (
         (snapshot.state === "ready" || snapshot.state === "incompatible") &&
         snapshot.through !== "hub" &&
-        transport !== undefined &&
-        slot?.bridge !== undefined
+        sources.hostFederationTransports?.remoteTransportFor(hostId) !== undefined
       ) {
-        const { standing } = await askRemoteSessionStanding(transport).catch(() => ({
-          standing: { actsAsHostPerson: false },
-        }));
-        actsAsHostPerson = standing.actsAsHostPerson;
-        if (actsAsHostPerson && snapshot.state === "incompatible" && matchedSsh === undefined) {
-          const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
-          const hostUpdateClient = createHostUpdateClient({
-            baseUrl: REMOTE_CLIENT_BASE_URL,
-            fetch: productFetch,
-            windowCapability: "",
-          });
-          const caps = await hostUpdateClient.capabilities().catch(() => undefined);
-          const compat = classifyHostCompatibility({
-            identityVerified: true,
-            revoked: false,
-            authorizedForUpdate: true,
-            clientWireVersion: 1,
-            clientManagementApiVersion: 1,
-            ...(caps === undefined ? {} : { hostCapabilities: caps }),
-            hasVerifiedSshRoute: false,
-          });
-          if (compat.kind === "work-incompatible-management-supported") {
-            remoteHostControlClients.set(hostId, hostUpdateClient);
+        const client = pairedHostUpdateClient(sources, hostId);
+        if (client !== undefined && (await client.authorizeInventory())) {
+          actsAsHostPerson = true;
+          if (matchedSsh === undefined) {
             preparedHostControl = await prepareHostControlOctantInventory({
-              client: hostUpdateClient,
+              client,
+              current: client.current,
               currentVersion,
+              workIncompatible: snapshot.state === "incompatible",
               signal,
               sleep,
               pollMs,
             });
-          } else if (compat.kind === "host-too-old-manual") {
-            preparedHostControl = {
-              octant: {
-                kind: "standalone-headless",
-                ...(currentVersion === undefined ? {} : { currentVersion }),
-                state: "manual-update-required",
-                message: compat.message,
-              },
-              isHeadless: true,
-            };
+            if (!client.current()) {
+              actsAsHostPerson = false;
+              preparedHostControl = {
+                octant: { kind: "standalone-headless", state: "no-permission" },
+                isHeadless: preparedHostControl.isHeadless,
+              };
+            } else if (preparedHostControl.octant.state === "update-available") {
+              remoteHostControlClients.set(hostId, client);
+            }
           }
-        } else if (actsAsHostPerson && snapshot.state === "ready") {
-          const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
-          const remoteClient = createProviderClient({
-            baseUrl: REMOTE_CLIENT_BASE_URL,
-            fetch: productFetch,
-            windowCapability: "",
-          });
-          remoteProviderClients.set(hostId, remoteClient);
-          const providersPromise = readProvidersInventory({ client: remoteClient });
-          if (matchedSsh === undefined) {
-            const hostUpdateClient = createHostUpdateClient({
-              baseUrl: REMOTE_CLIENT_BASE_URL,
-              fetch: productFetch,
-              windowCapability: "",
-            });
-            remoteHostControlClients.set(hostId, hostUpdateClient);
-            const [resolvedProviders, resolvedHostControl] = await Promise.all([
-              providersPromise,
-              prepareHostControlOctantInventory({
-                client: hostUpdateClient,
-                currentVersion,
-                signal,
-                sleep,
-                pollMs,
-              }),
-            ]);
-            providers = resolvedProviders;
-            preparedHostControl = resolvedHostControl;
-          } else {
-            providers = await providersPromise;
+          // Even a ready session can report a work protocol this client cannot use.
+          if (
+            snapshot.state === "ready" &&
+            !preparedHostControl?.workIncompatible &&
+            preparedHostControl?.octant.state !== "incompatible" &&
+            preparedHostControl?.octant.state !== "manual-update-required" &&
+            preparedHostControl?.octant.state !== "no-permission" &&
+            client.current()
+          ) {
+            const remoteClient = createProviderClient(client.providerPort);
+            remoteProviderClients.set(hostId, remoteClient);
+            providers = await readProvidersInventory({ client: remoteClient });
           }
+        } else if (snapshot.state === "incompatible") {
+          preparedHostControl = {
+            octant: { kind: "standalone-headless", state: "no-permission" },
+            isHeadless: true,
+          };
         }
       }
 
@@ -837,6 +841,12 @@ export async function collectFleetUpdateInventory(
             ? preparedHostControl.octant
             : {
                 kind: "standalone-headless",
+                ...(snapshot.state === "incompatible"
+                  ? {
+                      state: "incompatible",
+                      message: incompatibleHostGuidance(snapshot),
+                    }
+                  : {}),
                 ...(currentVersion === undefined ? {} : { currentVersion }),
               };
 
@@ -852,7 +862,7 @@ export async function collectFleetUpdateInventory(
         displayName: snapshot.displayName,
         kind: "remote",
         isHeadless,
-        connectionState: snapshot.state,
+        connectionState: preparedHostControl?.workIncompatible ? "incompatible" : snapshot.state,
         ...(snapshot.through === undefined ? {} : { through: snapshot.through }),
         actsAsHostPerson,
         ...(currentVersion === undefined ? {} : { currentVersion }),
@@ -889,7 +899,11 @@ export async function collectFleetUpdateInventory(
 async function runProviderCliStep(input: {
   readonly step: Extract<FleetUpdateStep, { readonly phase: "provider-cli" }>;
   readonly client: Pick<ProviderClient, "bootstrap" | "execute"> | undefined;
-}): Promise<{ readonly status: "succeeded" | "failed"; readonly message: string }> {
+}): Promise<{
+  readonly status: "succeeded" | "failed";
+  readonly message: string;
+  readonly retryable?: boolean;
+}> {
   const { step, client } = input;
   if (client === undefined) {
     return {
@@ -943,7 +957,14 @@ async function runProviderCliStep(input: {
           status: resolved.status === "observed-updated" ? "succeeded" : "failed",
           message: resolved.message,
         };
-      } catch {
+      } catch (readError) {
+        if (
+          step.hostKind === "remote" &&
+          readError instanceof ProviderClientFailure &&
+          readError.category === "unauthorized"
+        ) {
+          return { status: "failed", message: readError.message, retryable: false };
+        }
         return {
           status: "failed",
           message: `The connection timed out while updating ${step.providerDisplayName}.`,
@@ -953,6 +974,7 @@ async function runProviderCliStep(input: {
     return {
       status: "failed",
       message: error.message,
+      retryable: step.hostKind !== "remote" || error.category !== "unauthorized",
     };
   }
 }
@@ -1117,13 +1139,6 @@ function remoteHostSnapshot(
   return lifecycle?.list().find((item) => String(item.hostId) === hostId);
 }
 
-function hostIsProtocolIncompatible(
-  lifecycle: FleetUpdateSources["hostFederationLifecycle"],
-  hostId: string,
-): boolean {
-  return remoteHostSnapshot(lifecycle, hostId)?.state === "incompatible";
-}
-
 async function runHostControlUpdateStep(input: {
   readonly step: Extract<FleetUpdateStep, { readonly phase: "remote-octant-host-control" }>;
   readonly inventory: FleetUpdateInventorySnapshot;
@@ -1145,14 +1160,71 @@ async function runHostControlUpdateStep(input: {
     };
   }
 
-  const original = inventory.hosts.find((host) => host.hostId === step.hostId)?.octant;
+  const host = inventory.hosts.find((item) => item.hostId === step.hostId);
+  const original = host?.octant;
+  const recovering = host?.connectionState === "incompatible";
+  const current = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
+  if (
+    current?.state === "unauthorized" ||
+    current?.through === "hub" ||
+    (!recovering && current?.state === "incompatible")
+  ) {
+    return {
+      status: "failed",
+      message: current.reason ?? "Check this computer’s connection and access before updating.",
+    };
+  }
   const ring =
     original?.kind === "standalone-headless" || original?.kind === "remote-desktop"
       ? original.ring
       : undefined;
-  const requestId = (input.reprepareFirst ? newRequestId() : step.requestId) as AggregateId;
+  const paired = "current" in client ? client : undefined;
   const servingHost = step.hostId === String(LOCAL_HOST_ID);
-  if (input.reprepareFirst || servingHost) {
+  if (paired !== undefined || servingHost) {
+    if (paired !== undefined && !(await paired.authorized()))
+      return {
+        status: "failed",
+        message: paired.current()
+          ? "Check this computer’s connection and Full access before updating."
+          : "The paired session changed.",
+      };
+    try {
+      const serving = servingHost ? await client.inspect?.({ forConfirmation: true }) : undefined;
+      const capabilities = paired ? await paired.capabilities() : serving?.capabilities;
+      if (
+        capabilities === undefined ||
+        serving?.policy.mode === "pinned" ||
+        serving?.policy.pinnedVersion !== undefined
+      )
+        return {
+          status: "failed",
+          message: "The available update changed. Check for updates again to review it.",
+        };
+      const compatibility = classifyAuthenticatedHostUpdate(capabilities, recovering);
+      if (
+        compatibility.kind !== "compatible" &&
+        compatibility.kind !== "work-incompatible-management-supported"
+      )
+        return { status: "failed", message: compatibility.message };
+      if (
+        (paired !== undefined && !paired.current()) ||
+        !capabilities.canCheck ||
+        !capabilities.canSelfUpdate ||
+        recovering !== (compatibility.kind === "work-incompatible-management-supported")
+      )
+        return {
+          status: "failed",
+          message: "This computer’s update support changed. Check for updates again.",
+        };
+    } catch {
+      return {
+        status: "failed",
+        message: "Octant could not verify update support on this computer.",
+      };
+    }
+  }
+  const requestId = (input.reprepareFirst ? newRequestId() : step.requestId) as AggregateId;
+  if (input.reprepareFirst || servingHost || paired !== undefined) {
     // The serving process may have restarted since review. A start with an
     // unknown request could otherwise select a different cached build.
     let prepared: HostUpdateStatus;
@@ -1178,7 +1250,7 @@ async function runHostControlUpdateStep(input: {
         error instanceof HostUpdateClientError &&
         (error.statusCode === 404 || error.statusCode === 405)
       ) {
-        return { status: "failed", message: MANUAL_UPDATE_REQUIRED_MESSAGE };
+        return { status: "failed", message: MANUAL_HOST_UPDATE_MESSAGE };
       }
       return {
         status: "failed",
@@ -1186,6 +1258,18 @@ async function runHostControlUpdateStep(input: {
       };
     }
     if (prepared.state === "up-to-date") {
+      if (recovering) {
+        const snapshot = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
+        if (
+          snapshot?.state !== "ready" ||
+          snapshot.serverBuildVersion !== step.toVersion ||
+          !paired?.verified()
+        )
+          return {
+            status: "failed",
+            message: "Octant could not confirm the expected version on the paired computer.",
+          };
+      }
       return {
         status: "succeeded",
         message: `${step.hostDisplayName} is already up to date.`,
@@ -1196,6 +1280,7 @@ async function runHostControlUpdateStep(input: {
       (prepared.state === "update-available" &&
         (prepared.toVersion !== step.toVersion ||
           prepared.fromVersion !== step.fromVersion ||
+          (prepared.requestId !== undefined && String(prepared.requestId) !== String(requestId)) ||
           (ring !== undefined && prepared.ring !== ring)))
     ) {
       return {
@@ -1212,6 +1297,9 @@ async function runHostControlUpdateStep(input: {
     }
   }
 
+  if (paired !== undefined && !paired.current()) {
+    return { status: "failed", message: "The paired session changed. Check for updates again." };
+  }
   let status: HostUpdateStatus;
   try {
     status = await client.update({
@@ -1226,7 +1314,7 @@ async function runHostControlUpdateStep(input: {
       error instanceof HostUpdateClientError &&
       (error.statusCode === 404 || error.statusCode === 405)
     ) {
-      return { status: "failed", message: MANUAL_UPDATE_REQUIRED_MESSAGE };
+      return { status: "failed", message: MANUAL_HOST_UPDATE_MESSAGE };
     }
     return {
       status: "failed",
@@ -1234,32 +1322,11 @@ async function runHostControlUpdateStep(input: {
     };
   }
 
-  let sawInstalling = status.state === "installing";
-
+  let sawInstalling = false;
+  let sawRestart = false;
+  let renewedAfterRestart = false;
   for (let attempt = 0; attempt < MAX_UPDATE_POLLS; attempt += 1) {
     const snapshot = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
-    if (snapshot?.state === "incompatible") {
-      return { status: "failed", message: INCOMPATIBLE_PROTOCOL_MESSAGE };
-    }
-    if (status.state === "updated") {
-      return {
-        status: "succeeded",
-        message: `${step.hostDisplayName} runs Octant ${status.toVersion ?? step.toVersion}.`,
-      };
-    }
-    if (status.state === "installing") {
-      sawInstalling = true;
-      // Remote desktop updates report `installing` as soon as the native
-      // updater accepts relaunch, before the replacement host reconnects.
-      // Keep observing until the replacement host confirms both the target
-      // version and protocol compatibility.
-      if (snapshot?.state === "ready" && snapshot.serverBuildVersion === step.toVersion) {
-        return {
-          status: "succeeded",
-          message: `${step.hostDisplayName} runs Octant ${step.toVersion}.`,
-        };
-      }
-    }
     if (status.state === "waiting-for-work") {
       return {
         status: "waiting-for-work",
@@ -1281,37 +1348,108 @@ async function runHostControlUpdateStep(input: {
           `${step.hostDisplayName} could not finish updating and stayed on ${step.fromVersion}.`,
       };
     }
+    if (
+      snapshot?.state === "unauthorized" ||
+      snapshot?.through === "hub" ||
+      (snapshot?.state === "ready" && paired !== undefined && !paired.verified())
+    ) {
+      return {
+        status: "failed",
+        message: "Octant could not verify this computer and your access after the restart.",
+      };
+    }
+
+    // The old host stays incompatible until it restarts. Its original hello
+    // cannot confirm or disprove recovery, even if the update reports success.
+    const finished =
+      status.state === "updated" ||
+      (status.state === "idle" && status.fromVersion === step.toVersion);
+    if (snapshot?.state !== "ready" && snapshot?.state !== "incompatible") sawRestart = true;
+    const replacement =
+      sawRestart ||
+      (snapshot?.serverBuildVersion !== undefined &&
+        snapshot.serverBuildVersion !== step.fromVersion);
+    if (snapshot?.state === "incompatible" && (!recovering || replacement)) {
+      return { status: "failed", message: snapshot.reason ?? INCOMPATIBLE_PROTOCOL_MESSAGE };
+    }
+    if (status.state === "installing") sawInstalling = true;
+    if (
+      recovering &&
+      replacement &&
+      finished &&
+      snapshot?.state === "ready" &&
+      snapshot.serverBuildVersion !== undefined &&
+      snapshot.serverBuildVersion !== step.toVersion
+    ) {
+      return {
+        status: "failed",
+        message: `${step.hostDisplayName} reconnected on Octant ${snapshot.serverBuildVersion}. Expected ${step.toVersion}.`,
+      };
+    }
+    if (recovering && servingHost && finished) {
+      const fresh = await client.inspect?.().catch(() => undefined);
+      if (fresh?.runningVersion === step.toVersion) {
+        if (classifyAuthenticatedHostUpdate(fresh.capabilities).kind !== "compatible")
+          return { status: "failed", message: INCOMPATIBLE_PROTOCOL_MESSAGE };
+        return {
+          status: "succeeded",
+          message: `${step.hostDisplayName} runs Octant ${step.toVersion}.`,
+        };
+      }
+    }
+    const confirmed = snapshot?.state === "ready" && snapshot.serverBuildVersion === step.toVersion;
+    if ((finished && !recovering) || ((finished || sawInstalling) && confirmed)) {
+      if (recovering) {
+        // A ready session also carried the original work mismatch. Recheck the
+        // advertised work protocol on the verified replacement before claiming success.
+        const capabilities = await paired?.replacementCapabilities().catch(() => undefined);
+        const latest = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
+        if (
+          !paired?.verified() ||
+          latest?.state !== "ready" ||
+          latest.through === "hub" ||
+          latest.serverBuildVersion !== step.toVersion ||
+          capabilities === undefined
+        )
+          return {
+            status: "failed",
+            message: "Octant could not verify this computer after the restart.",
+          };
+        if (classifyAuthenticatedHostUpdate(capabilities).kind !== "compatible")
+          return { status: "failed", message: INCOMPATIBLE_PROTOCOL_MESSAGE };
+      }
+      return {
+        status: "succeeded",
+        message: `${step.hostDisplayName} runs Octant ${confirmed ? step.toVersion : (status.toVersion ?? step.toVersion)}.`,
+      };
+    }
     await input.sleep(input.pollMs);
     try {
       status = await client.update({ action: "status", requestId });
-      if (status.state === "installing") sawInstalling = true;
-      // If the host restarted onto the new version and reports idle on the new version,
-      // treat that as completed after checking protocol compatibility.
-      if (status.state === "idle" && status.fromVersion === step.toVersion) {
-        if (hostIsProtocolIncompatible(input.hostFederationLifecycle, step.hostId)) {
-          return { status: "failed", message: INCOMPATIBLE_PROTOCOL_MESSAGE };
-        }
-        return {
-          status: "succeeded",
-          message: `${step.hostDisplayName} runs Octant ${step.toVersion}.`,
-        };
-      }
-    } catch {
-      // Transient disconnect while the remote computer restarts; keep polling.
-      const nextSnapshot = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
-      if (nextSnapshot?.state === "incompatible") {
-        return { status: "failed", message: INCOMPATIBLE_PROTOCOL_MESSAGE };
+    } catch (error) {
+      // A restart invalidates the old short-lived session. Reauthenticate
+      // once for a status read, never replay the update or retry a revocation.
+      if (
+        error instanceof HostUpdateClientError &&
+        error.statusCode === 401 &&
+        paired !== undefined &&
+        !renewedAfterRestart &&
+        remoteHostSnapshot(input.hostFederationLifecycle, step.hostId)?.state !== "unauthorized"
+      ) {
+        renewedAfterRestart = true;
+        paired.reconnectAfterRestart();
+        continue;
       }
       if (
-        sawInstalling &&
-        nextSnapshot?.state === "ready" &&
-        nextSnapshot.serverBuildVersion === step.toVersion
+        error instanceof HostUpdateClientError &&
+        (error.statusCode === 401 || error.statusCode === 403)
       ) {
         return {
-          status: "succeeded",
-          message: `${step.hostDisplayName} runs Octant ${step.toVersion}.`,
+          status: "failed",
+          message: "This device no longer has permission to check the update.",
         };
       }
+      // A restart can interrupt status. Check the next signed hello for this host.
     }
   }
   return {
@@ -1474,6 +1612,31 @@ export interface RunFleetUpdateInput {
   readonly onStepStatesChange: (states: ReadonlyArray<FleetUpdateStepState>) => void;
 }
 
+function remoteUpdateResult(
+  step: Extract<
+    FleetUpdateStep,
+    { readonly phase: "remote-octant-ssh" | "remote-octant-host-control" }
+  >,
+  inventory: FleetUpdateInventorySnapshot,
+  outcome: Awaited<ReturnType<typeof runHostControlUpdateStep>>,
+) {
+  const client = inventory.remoteHostControlClients.get(step.hostId);
+  if (
+    step.phase === "remote-octant-host-control" &&
+    outcome.status !== "succeeded" &&
+    client !== undefined &&
+    "current" in client &&
+    !client.current()
+  ) {
+    return {
+      status: outcome.status,
+      message: `${outcome.message} Close and reopen Update all computers to check again.`,
+      retryable: false,
+    };
+  }
+  return { ...outcome, retryable: outcome.status !== "succeeded" };
+}
+
 /**
  * Execute the fleet update plan in strict phase order:
  * 1. Provider CLIs (per host, isolated so one host failing never stops another)
@@ -1528,7 +1691,7 @@ export async function runFleetUpdatePlan(
           step.hostKind === "local"
             ? input.sources.localProviderClient
             : input.inventory.remoteProviderClients.get(hostId);
-        let outcome: { readonly status: "succeeded" | "failed"; readonly message: string };
+        let outcome: Awaited<ReturnType<typeof runProviderCliStep>>;
         try {
           outcome = await runProviderCliStep({ step, client });
         } catch (error) {
@@ -1543,7 +1706,7 @@ export async function runFleetUpdatePlan(
         updateState(step.stepId, {
           status: outcome.status,
           message: outcome.message,
-          retryable: outcome.status === "failed",
+          retryable: outcome.retryable ?? outcome.status === "failed",
         });
       }
     }),
@@ -1598,11 +1761,7 @@ export async function runFleetUpdatePlan(
         };
       }
       if (outcome.status !== "succeeded") anyRemoteServerFailed = true;
-      updateState(step.stepId, {
-        status: outcome.status,
-        message: outcome.message,
-        retryable: outcome.status !== "succeeded",
-      });
+      updateState(step.stepId, remoteUpdateResult(step, input.inventory, outcome));
     }),
   );
 
@@ -1654,7 +1813,7 @@ export async function retryFleetUpdateStep(input: {
     return {
       status: outcome.status,
       message: outcome.message,
-      retryable: outcome.status === "failed",
+      retryable: outcome.retryable ?? outcome.status === "failed",
     };
   }
   if (input.step.phase === "remote-octant-ssh") {
@@ -1682,11 +1841,7 @@ export async function retryFleetUpdateStep(input: {
       sleep,
       pollMs,
     });
-    return {
-      status: outcome.status,
-      message: outcome.message,
-      retryable: outcome.status !== "succeeded",
-    };
+    return remoteUpdateResult(input.step, input.inventory, outcome);
   }
   const outcome = await runLocalAppStep({
     step: input.step,

@@ -6,8 +6,10 @@ import {
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import { AggregateId } from "@octant/contracts";
+import type { HostLifecycleControlAvailability } from "@octant/contracts/host-control";
 import {
   HOST_UPDATE_POLICY_MODES,
+  type HostUpdateManagementSnapshot,
   type HostUpdatePolicyMode,
   type HostUpdatePolicyPatch,
   type HostUpdateStatus,
@@ -26,6 +28,7 @@ import {
   writeHostLine,
   writeHostOutcome,
   writeHostProgress,
+  writeHostReview,
   type HostOutcome,
   type HostOutputWriter,
 } from "./remoteHostOutput";
@@ -60,14 +63,7 @@ export const HOST_CLI_EXIT = {
   UNAUTHORIZED: 4,
 } as const;
 
-export const HOST_SWITCHES: ReadonlyArray<string> = [
-  "fleet",
-  "json",
-  "yes",
-  "stop-now",
-  "help",
-  "unpin",
-];
+export const HOST_SWITCHES: ReadonlyArray<string> = ["fleet", "json", "yes", "stop-now", "help"];
 
 /** Non-secret paired host descriptor stored in `<configDir>/cli-paired-hosts.json` (0600). */
 export interface PairedHostDescriptor {
@@ -108,16 +104,16 @@ export interface RemoteHostCliCommand {
   readonly hostsFile?: string;
 }
 
-const VALID_ACTIONS = new Set<string>([
-  "list",
-  "status",
-  "check",
-  "update",
-  "policy",
-  "history",
-  "rollback",
-  "restart",
-]);
+const ACTION_OPTIONS: Readonly<Record<RemoteHostAction, ReadonlyArray<string>>> = {
+  list: [],
+  status: [],
+  check: ["channel", "version"],
+  update: ["channel", "version", "wait", "stop-now", "request-id"],
+  policy: ["channel", "mode"],
+  history: [],
+  rollback: ["to", "wait", "stop-now"],
+  restart: [],
+};
 
 function invalidRequestId(flags: Readonly<Record<string, string | boolean>>): boolean {
   // A missing value or unsupported --request-id=... spelling must never
@@ -143,13 +139,23 @@ export function resolveRemoteHostCliCommand(
     };
   }
   const action = positional[0];
-  if (action === undefined || !VALID_ACTIONS.has(action) || positional.length !== 1) {
+  if (action === undefined || !Object.hasOwn(ACTION_OPTIONS, action) || positional.length !== 1) {
     return undefined;
   }
-  // Never accept credentials, tokens, or pairing codes on the command line.
-  for (const forbidden of ["token", "secret", "password", "key", "pairing-code", "capability"]) {
-    if (forbidden in flags) return undefined;
+  // An ignored selector could authorize the wrong release or paired hosts file.
+  // Credentials and pairing codes are never host command options.
+  const options = ACTION_OPTIONS[action as RemoteHostAction];
+  for (const [name, value] of Object.entries(flags)) {
+    const common =
+      name === "json" ||
+      name === "hosts-file" ||
+      (action !== "list" && (name === "id" || name === "fleet" || name === "yes"));
+    if (!common && !options.includes(name)) return undefined;
+    if (flags["request-id"] !== undefined && !common && name !== "request-id") return undefined;
+    if (!HOST_SWITCHES.includes(name) && (typeof value !== "string" || !value.trim()))
+      return undefined;
   }
+  if (flags["stop-now"] && flags.wait !== undefined) return undefined;
   const hostId = typeof flags.id === "string" ? flags.id.trim() : undefined;
   const fleet = flags.fleet === true;
   if (flags.id !== undefined && (!hostId || fleet)) return undefined;
@@ -259,6 +265,7 @@ export async function loadPairedHostDescriptors(
 
 export interface RemoteHostClientPort {
   readonly updateClient: HostUpdateClient;
+  readonly restartAvailability?: () => Promise<HostLifecycleControlAvailability>;
   readonly restart?: () => Promise<{ readonly ok: boolean; readonly message: string }>;
   readonly close?: () => void;
 }
@@ -266,7 +273,7 @@ export interface RemoteHostClientPort {
 export interface RunRemoteHostCliCommandOptions {
   readonly command: RemoteHostCliCommand;
   readonly configDirectory: string;
-  readonly interactive: boolean;
+  readonly ask: ((question: string) => Promise<string | undefined>) | undefined;
   readonly stdout: HostOutputWriter;
   readonly stderr: HostOutputWriter;
   readonly hosts?: ReadonlyArray<PairedHostDescriptor>;
@@ -295,16 +302,18 @@ export async function runRemoteHostCliCommand(
         "Options:",
         "  --id <host-id>       Exact paired host ID from octant host list",
         "  --fleet              Run across all paired hosts",
-        "  --yes                Confirm mutating actions non-interactively",
+        "  --yes                Confirm changes (required for JSON or scripts)",
         "  --request-id <uuid>  With update, resume observation only",
-        "  --channel <c>        stable | preview | nightly",
-        "  --version <v>        Exact retained release version",
+        "  --channel <c>        Check, update, policy: stable|preview|nightly",
+        "  --version <v>        Check or update a specific release",
         "  --to <v>             Target version for rollback",
         "  --mode <m>           Policy mode (for `policy` update)",
-        "  --wait <1-60>        Minutes to wait for active turns (default 10)",
-        "  --stop-now           Do not wait for active turns",
+        "  --wait <1-60>        Update or rollback: wait minutes (default 10)",
+        "  --stop-now           Update or rollback without waiting",
         "  --hosts-file <path>  Owner-only (0600) paired hosts descriptor file",
         "  --json               Emit structured JSON output",
+        "",
+        "Restart requires a supervised service. It may interrupt active work.",
         "",
         "Exit codes:",
         "  0 success, 1 failed/refused/incompatible, 2 usage or confirmation",
@@ -379,12 +388,14 @@ export async function runRemoteHostCliCommand(
       HOST_CLI_EXIT.USAGE,
     );
   }
-  if (!command.fleet && targets.length > 1) {
+  if (new Set(targets.map((host) => host.hostId)).size !== targets.length) {
     return fail(
       command.json,
       stdout,
       stderr,
-      `Ambiguous host id '${command.hostId}' matched ${targets.length} entries; refusing to act.`,
+      command.fleet
+        ? "Ambiguous fleet selection. Each paired host ID must appear only once."
+        : `Ambiguous host id '${command.hostId}' matched ${targets.length} entries; refusing to act.`,
       HOST_CLI_EXIT.USAGE,
     );
   }
@@ -395,7 +406,9 @@ export async function runRemoteHostCliCommand(
     command.action === "restart" ||
     (command.action === "policy" && (command.mode !== undefined || command.channel !== undefined));
 
-  if (isMutating && !command.yes && !options.interactive) {
+  const needsConfirmation = isMutating && !command.yes;
+  const ask = needsConfirmation && !command.json ? options.ask : undefined;
+  if (needsConfirmation && !ask) {
     return fail(
       command.json,
       stdout,
@@ -416,13 +429,51 @@ export async function runRemoteHostCliCommand(
   }
 
   const outcomes: HostOutcome[] = [];
-  for (const host of targets) {
+  const report = (host: PairedHostDescriptor, result: HostOutcome) => {
+    // A revoked descriptor or failed handshake can end observation before a status arrives.
     const outcome = redactHostOutcome(
       host,
-      await runOneHost(host, command, options.connect, sleep, command.json ? undefined : stdout),
+      command.requestId === undefined ? result : { ...result, requestId: command.requestId },
     );
     outcomes.push(outcome);
     if (!command.json) writeHostOutcome(stdout, outcome);
+  };
+  const execute = async (target: InspectedHost) => {
+    const outcome = await runHostAction(target, command, sleep, command.json ? undefined : stdout);
+    report(target.host, outcome);
+  };
+  // Hold the inspected sessions for one decision across the entire selection.
+  // A skipped host must never rejoin the operation after confirmation.
+  const review: InspectedHost[] = [];
+  try {
+    for (const host of targets) {
+      const result = await inspectHost(host, command, options.connect, sleep);
+      if ("ok" in result) {
+        report(host, result);
+      } else if (ask) {
+        review.push(result);
+        writeHostReview(stdout, host, result.snap, command);
+      } else {
+        try {
+          await execute(result);
+        } finally {
+          result.port.close?.();
+        }
+      }
+    }
+    if (ask && review.length > 0) {
+      const hosts = review.length === 1 ? "host" : "hosts";
+      const answer = await ask(
+        `Confirm ${command.action} on ${review.length} eligible ${hosts}? [y/N] `,
+      );
+      if (answer === undefined) stdout.write("\n");
+      if (!/^(y|yes)$/i.test(answer?.trim() ?? "")) {
+        return fail(false, stdout, stderr, "Cancelled. No changes requested.", HOST_CLI_EXIT.USAGE);
+      }
+      for (const target of review) await execute(target);
+    }
+  } finally {
+    for (const target of review) target.port.close?.();
   }
 
   const succeeded = outcomes.filter((o) => o.ok).length;
@@ -455,13 +506,18 @@ export async function runRemoteHostCliCommand(
   return exitCode;
 }
 
-async function runOneHost(
+interface InspectedHost {
+  readonly host: PairedHostDescriptor;
+  readonly port: RemoteHostClientPort;
+  readonly snap: HostUpdateManagementSnapshot;
+}
+
+async function inspectHost(
   host: PairedHostDescriptor,
   command: RemoteHostCliCommand,
   connect: (host: PairedHostDescriptor) => Promise<RemoteHostClientPort>,
   sleep: (ms: number) => Promise<void>,
-  progress: HostOutputWriter | undefined,
-): Promise<HostOutcome> {
+): Promise<HostOutcome | InspectedHost> {
   if (host.revoked === true) {
     return {
       hostId: host.hostId,
@@ -471,13 +527,16 @@ async function runOneHost(
       message: "Pairing for this host has been revoked.",
     };
   }
-  if (host.accessLevel !== undefined && host.accessLevel !== "full") {
+  if (host.direct === false || (host.accessLevel !== undefined && host.accessLevel !== "full")) {
     return {
       hostId: host.hostId,
       ...(host.label === undefined ? {} : { label: host.label }),
       ok: false,
       exitCode: HOST_CLI_EXIT.UNAUTHORIZED,
-      message: `Authority '${host.accessLevel}' cannot manage host updates (Full person-paired authority required).`,
+      message:
+        host.direct === false
+          ? "Pair directly with this host at Full access to manage it."
+          : `Authority '${host.accessLevel}' cannot manage host updates (Full person-paired authority required).`,
     };
   }
 
@@ -488,12 +547,15 @@ async function runOneHost(
     return mapHostError(host, error);
   }
 
+  let ready = false;
+  let observed: HostUpdateStatus | undefined;
   try {
     // Resume an in-flight update by requestId without re-triggering a new one.
     if (command.action === "update" && command.requestId !== undefined) {
       const reqId = decodeAggregateId(command.requestId);
       const readStatus = () => port.updateClient.update({ action: "status", requestId: reqId });
-      const existing = await waitForUpdatePreparation(await readStatus(), readStatus, sleep);
+      observed = await readStatus();
+      const existing = await waitForUpdatePreparation(observed, readStatus, sleep);
       if (existing.state === "idle") {
         return statusToOutcome(host, {
           ...existing,
@@ -511,28 +573,7 @@ async function runOneHost(
             "The update is ready but installation has not started. Run `octant host update` with the original host and options to install it.",
         };
       }
-      const finalStatus = await pollRemoteStatus(port.updateClient, reqId, existing, sleep);
-      return statusToOutcome(host, finalStatus);
-    }
-
-    if (command.action === "restart") {
-      if (port.restart === undefined) {
-        return {
-          hostId: host.hostId,
-          ...(host.label === undefined ? {} : { label: host.label }),
-          ok: false,
-          exitCode: HOST_CLI_EXIT.FAILED,
-          message: "Restart is not supported over this transport.",
-        };
-      }
-      const res = await port.restart();
-      return {
-        hostId: host.hostId,
-        ...(host.label === undefined ? {} : { label: host.label }),
-        ok: res.ok,
-        exitCode: res.ok ? HOST_CLI_EXIT.OK : HOST_CLI_EXIT.FAILED,
-        message: res.message,
-      };
+      return await pollRemoteStatus(host, port.updateClient, reqId, existing, sleep);
     }
 
     const snap = await port.updateClient.inspect();
@@ -555,6 +596,95 @@ async function runOneHost(
       };
     }
 
+    const { capabilities, policy, rollbackCandidate } = snap;
+    let refusal: string | undefined;
+    if (command.action === "restart" || command.action === "rollback") {
+      if (compat.kind !== "compatible") {
+        refusal = `Update this older host before requesting a ${command.action}.`;
+      } else if (command.action === "restart") {
+        if (
+          !capabilities.canRestart ||
+          !port.restart ||
+          !port.restartAvailability ||
+          capabilities.hostKind === "desktop"
+        ) {
+          refusal = "Remote restart is not supported. Restart Octant directly on this computer.";
+        } else {
+          const availability = await port.restartAvailability();
+          if (availability.kind === "unavailable") refusal = availability.reason;
+        }
+      } else if (!capabilities.canRollback) {
+        refusal = "Rollback is not supported on this host.";
+      } else if (
+        rollbackCandidate &&
+        rollbackCandidate.version === command.toVersion &&
+        !rollbackCandidate.compatible
+      ) {
+        refusal = rollbackCandidate.reason ?? "This version is incompatible with the host's store.";
+      }
+    } else if (command.action === "check" || command.action === "update") {
+      if (!capabilities.canCheck) {
+        refusal = capabilities.skipReason ?? "This host cannot check for updates.";
+      } else if (capabilities.hostKind === "desktop" && (command.channel || command.version)) {
+        refusal = "Desktop hosts select their own release. Omit --channel and --version.";
+      } else if (command.action === "update" && !capabilities.canSelfUpdate) {
+        refusal = capabilities.skipReason ?? "This host cannot update itself.";
+      } else if (
+        command.action === "update" &&
+        (policy.mode === "pinned" || policy.pinnedVersion !== undefined) &&
+        (command.version === undefined || command.version !== policy.pinnedVersion)
+      ) {
+        refusal = policy.pinnedVersion
+          ? `This host is pinned to ${policy.pinnedVersion}. Unpin it or request --version ${policy.pinnedVersion}.`
+          : "This host is pinned. Unpin it before updating.";
+      }
+    } else if (
+      command.action === "policy" &&
+      (command.mode || command.channel) &&
+      !capabilities.canChangePolicy
+    ) {
+      refusal = "This host does not support policy changes.";
+    }
+    if (refusal !== undefined) {
+      return {
+        hostId: host.hostId,
+        ...(host.label === undefined ? {} : { label: host.label }),
+        ok: false,
+        exitCode: HOST_CLI_EXIT.FAILED,
+        message: refusal,
+      };
+    }
+    ready = true;
+    return { host, port, snap };
+  } catch (error) {
+    if (command.action === "update" && command.requestId !== undefined) {
+      return requestFailure(host, error, decodeAggregateId(command.requestId), observed);
+    }
+    return mapHostError(host, error);
+  } finally {
+    if (!ready) port.close?.();
+  }
+}
+
+async function runHostAction(
+  { host, port, snap }: InspectedHost,
+  command: RemoteHostCliCommand,
+  sleep: (ms: number) => Promise<void>,
+  progress: HostOutputWriter | undefined,
+): Promise<HostOutcome> {
+  let issuedId: AggregateId | undefined;
+  let observed: HostUpdateStatus | undefined;
+  try {
+    if (command.action === "restart") {
+      const res = await port.restart?.();
+      return {
+        hostId: host.hostId,
+        ...(host.label === undefined ? {} : { label: host.label }),
+        ok: res?.ok ?? false,
+        exitCode: res?.ok ? HOST_CLI_EXIT.OK : HOST_CLI_EXIT.FAILED,
+        message: res?.message ?? "Restart is not supported over this transport.",
+      };
+    }
     if (command.action === "status") {
       return {
         hostId: host.hostId,
@@ -604,11 +734,12 @@ async function runOneHost(
       };
     }
 
+    const requestId = decodeAggregateId(command.requestId ?? randomUUID());
+    const drain = command.stopNow
+      ? ({ kind: "stop-now" } as const)
+      : ({ kind: "wait", minutes: command.waitMinutes ?? 10 } as const);
+    issuedId = requestId;
     if (command.action === "rollback" && command.toVersion !== undefined) {
-      const requestId = decodeAggregateId(command.requestId ?? randomUUID());
-      const drain = command.stopNow
-        ? ({ kind: "stop-now" } as const)
-        : ({ kind: "wait", minutes: command.waitMinutes ?? 10 } as const);
       if (progress) writeHostProgress(progress, host.hostId, requestId, "Rolling back");
       const started = await port.updateClient.rollback({
         requestId,
@@ -616,33 +747,28 @@ async function runOneHost(
         targetVersion: command.toVersion,
         drain,
       });
-      const finalStatus = await pollRemoteStatus(port.updateClient, requestId, started, sleep);
-      return statusToOutcome(host, finalStatus);
+      return await pollRemoteStatus(host, port.updateClient, requestId, started, sleep);
     }
 
     // check or update
-    const requestId = decodeAggregateId(command.requestId ?? randomUUID());
     if (progress) writeHostProgress(progress, host.hostId, requestId, "Checking");
     const ring =
       command.channel === undefined ? snap.policy.ring : ringForChannelName(command.channel);
-    const initial = await port.updateClient.update({
+    observed = await port.updateClient.update({
       action: "prepare",
       requestId,
       expectedCurrentVersion: snap.runningVersion,
       ring,
       ...(command.version === undefined ? {} : { targetVersion: command.version }),
     });
-    const prepared = await waitForUpdatePreparation(
-      initial,
+    observed = await waitForUpdatePreparation(
+      observed,
       () => port.updateClient.update({ action: "status", requestId }),
       sleep,
     );
-    if (command.action === "check" || prepared.state !== "update-available") {
-      return statusToOutcome(host, prepared);
+    if (command.action === "check" || observed.state !== "update-available") {
+      return statusToOutcome(host, observed);
     }
-    const drain = command.stopNow
-      ? ({ kind: "stop-now" } as const)
-      : ({ kind: "wait", minutes: command.waitMinutes ?? 10 } as const);
     const started = await port.updateClient.update({
       action: "start",
       requestId,
@@ -651,34 +777,59 @@ async function runOneHost(
       ring,
       ...(command.version === undefined ? {} : { targetVersion: command.version }),
     });
-    const finalStatus = await pollRemoteStatus(port.updateClient, requestId, started, sleep);
-    return statusToOutcome(host, finalStatus);
+    return await pollRemoteStatus(host, port.updateClient, requestId, started, sleep);
   } catch (error) {
-    return mapHostError(host, error);
-  } finally {
-    port.close?.();
+    if (
+      command.action === "restart" &&
+      !(error instanceof HostUpdateClientError && error.statusCode !== undefined)
+    ) {
+      return {
+        ...mapHostError(host, error),
+        message: "Restart acceptance is unknown. Check `octant host status` before retrying.",
+      };
+    }
+    return issuedId === undefined
+      ? mapHostError(host, error)
+      : requestFailure(host, error, issuedId, observed);
   }
 }
 
+function requestFailure(
+  host: PairedHostDescriptor,
+  error: unknown,
+  requestId: AggregateId,
+  observed: HostUpdateStatus | undefined,
+): HostOutcome {
+  const failure = mapHostError(host, error);
+  const message =
+    error instanceof HostUpdateClientError && error.statusCode !== undefined
+      ? failure.message
+      : droppedConnectionMessage(requestId);
+  return {
+    ...failure,
+    requestId,
+    message,
+    ...(observed && { state: observed.state, data: { ...observed, requestId, message } }),
+  };
+}
+
 async function pollRemoteStatus(
+  host: PairedHostDescriptor,
   client: HostUpdateClient,
   requestId: AggregateId,
   initial: HostUpdateStatus,
   sleep: (ms: number) => Promise<void>,
-): Promise<HostUpdateStatus> {
+): Promise<HostOutcome> {
   let current = initial;
   for (let i = 0; i < 60 && !TERMINAL_STATES.has(current.state); i += 1) {
     await sleep(500);
     try {
       current = await client.update({ action: "status", requestId });
-    } catch {
-      return {
-        ...current,
-        message: droppedConnectionMessage(requestId),
-      };
+    } catch (error) {
+      return requestFailure(host, error, requestId, current);
     }
   }
-  return current;
+  return statusToOutcome(host, current);
 }
 
 function statusToOutcome(host: PairedHostDescriptor, status: HostUpdateStatus): HostOutcome {
@@ -710,7 +861,12 @@ function mapHostError(host: PairedHostDescriptor, error: unknown): HostOutcome {
         message: "Unauthorized or revoked on target host.",
       };
     }
-    if (error.statusCode === 400 || error.statusCode === 404 || error.statusCode === 501) {
+    if (
+      error.statusCode === 400 ||
+      error.statusCode === 404 ||
+      error.statusCode === 405 ||
+      error.statusCode === 501
+    ) {
       return {
         hostId: host.hostId,
         ...(host.label === undefined ? {} : { label: host.label }),

@@ -69,6 +69,7 @@ export class WorkRequestProjection {
 
   /** All pending requests for a Project, most recently requested first. */
   listPending(projectId: ProjectId, threadId?: WorkThreadId): ReadonlyArray<WorkRequest> {
+    if (this.#pending.size === 0) return [];
     return [...this.#pending.values()]
       .filter(
         (request) =>

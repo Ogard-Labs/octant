@@ -188,6 +188,8 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg === undefined) continue;
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
+      // A second selector must never silently redirect a confirmed action.
+      if (command === "host" && Object.hasOwn(flags, name)) return undefined;
       const next = rest[i + 1];
       if (next !== undefined && !next.startsWith("--") && !switches.includes(name)) {
         flags[name] = next;
@@ -267,6 +269,9 @@ export async function runCli(
     agentShorthand(argv, process.stdin.isTTY === true && process.stdout.isTTY === true),
   );
   if (args === undefined) {
+    if (argv[0] === "host") {
+      return invalidHostCommand({ json: argv.includes("--json") }, process.stdout, process.stderr);
+    }
     printUsage(identity);
     return 1;
   }
@@ -982,7 +987,7 @@ export async function runCli(
     return await runRemoteHostCliCommand({
       command,
       configDirectory: paths.configDirectory,
-      interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+      ask: process.stdout.isTTY === true ? terminalQuestion() : undefined,
       stdout: process.stdout,
       stderr: process.stderr,
       connect: (host) => openAuthenticatedRemoteHostPort({ host }),

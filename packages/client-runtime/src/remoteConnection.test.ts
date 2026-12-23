@@ -1431,6 +1431,36 @@ describe("RemoteConnection device-key possession", () => {
     expect(capturedInit!.body).toBeTruthy();
   });
 
+  it("does not send an update when the paired session rotates while signing it", async () => {
+    const server = createFakeServer({});
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: server.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    const sign = store.sign.bind(store);
+    vi.spyOn(store, "sign").mockImplementationOnce(async (payload) => {
+      await connection.refresh();
+      return sign(payload);
+    });
+    const response = await connection.authenticatedFetch({
+      method: "POST",
+      path: "/api/host-control/update",
+      body: JSON.stringify({
+        action: "start",
+        requestId: TICKET_ID,
+        expectedCurrentVersion: "0.2.0",
+        drain: { kind: "wait", minutes: 10 },
+      }),
+    });
+    expect(requestedPaths(vi.mocked(server.fetch))).not.toContain("/api/host-control/update");
+    expect(response.status).toBe(401);
+  });
+
   it("renews the session on refresh without re-pairing", async () => {
     const server = createFakeServer({});
     const { store } = createTestDeviceKeyStore();

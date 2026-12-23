@@ -390,15 +390,13 @@ describe("CodeThreadBoardService derivation", () => {
     });
   });
 
-  it("omits phone board facts when the full board would exceed its limit", async () => {
+  it("omits phone board facts when the full board would exceed its limit", () => {
     const limit = Math.min(MAX_CODE_BOARD_CARDS, MAX_CODE_THREAD_METADATA_VIEW_SIZE);
     const entry = boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) });
     const entries = Array.from({ length: limit + 1 }, () => entry);
-    const metadata = { threadListFields: vi.fn() };
-    await expect(
-      threadListBoardCards(entries, metadata, emptyPullRequestSnapshot()),
-    ).resolves.toEqual([]);
-    expect(metadata.threadListFields).not.toHaveBeenCalled();
+    const fieldsFor = vi.fn();
+    expect(threadListBoardCards(entries, fieldsFor, emptyPullRequestSnapshot())).toEqual([]);
+    expect(fieldsFor).not.toHaveBeenCalled();
   });
 
   it("makes zero GitHub calls and shows only already-cached PR evidence with freshness", async () => {
@@ -458,7 +456,11 @@ describe("CodeThreadBoardService derivation", () => {
     expect(card.githubFreshness).toBe("stale");
     expect(card.status).toBe("waiting");
     expect(card.statusReason).toBe("delivery-waiting");
-    const [phone] = await threadListBoardCards([entry], metadata, emptyPullRequestSnapshot());
+    const [phone] = threadListBoardCards(
+      [entry],
+      (thread) => metadata.threadListFields(thread, history.read),
+      emptyPullRequestSnapshot(),
+    );
     expect(phone).toEqual({
       threadId: card.threadId,
       projectId: card.projectId,

@@ -29,7 +29,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { COMPUTER_SECTIONS, ComputerPage, type ComputerSection } from "./ComputerPage";
-import { connectionLabel } from "./ConnectionHealth";
+import { connectionLabel, updateGuidance } from "./ConnectionHealth";
 import { HostFleetUpdates } from "./HostFleetUpdates";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubRefusals } from "./GuestHubPanel";
@@ -673,6 +673,7 @@ export function HostsScreen(props: {
                   hostKeyFingerprint: host.hostKeyFingerprint,
                   hostLabel: host.label,
                   connectionState: healthByHostId.get(host.hostId)?.kind ?? "idle",
+                  incompatibleMessage: updateGuidance(healthByHostId.get(host.hostId)),
                   transport: transportForHost(host.hostId),
                   refreshKey: healthRefreshKey,
                 }))}

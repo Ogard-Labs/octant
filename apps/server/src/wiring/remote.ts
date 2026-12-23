@@ -3645,6 +3645,9 @@ export function wireRemote(deps: RemoteDependencies) {
     ...(options.hostControl?.requestOwnerStop === undefined
       ? {}
       : { requestOwnerStop: options.hostControl.requestOwnerStop }),
+    ...(options.hostControl?.requestOwnerRestart === undefined
+      ? {}
+      : { requestOwnerRestart: options.hostControl.requestOwnerRestart }),
     ...(hostRuntimePlatform === undefined
       ? {}
       : {

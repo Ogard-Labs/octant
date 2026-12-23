@@ -39,6 +39,8 @@ import {
   reconcileCodeRestart,
 } from "./codeProjection";
 import { Journal } from "./journal";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { keptRowsOf } from "./keptRows";
 import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
 import { erasePurgedThread } from "./threadPurge";
@@ -625,7 +627,7 @@ describe("reconcileCodeRestart", () => {
 
       const few = readCodeRuntimeWorksForThreads(counted, [threadId]);
       const fewStatements = prepared.length;
-      const many = readCodeRuntimeWorksForThreads(counted, [threadId, ...unknown]);
+      const many = readCodeRuntimeWorksForThreads(counted, [threadId, ...unknown, threadId]);
 
       expect(many.get(ids.thread)).toEqual(readCodeRuntimeWorks(connection, threadId));
       expect(few.get(ids.thread)).toEqual(many.get(ids.thread));
@@ -1052,6 +1054,81 @@ describe("decoded Code thread rows kept between list reads", () => {
     );
   }
 
+  it("keeps a negative navigation summary through committed text only and restores activity after rollback", () =>
+    withHost(({ connection, journal, readCodeThreadActivity: activity }) => {
+      appendFixture(journal);
+      appendOperationEvent(journal, 1, "running");
+      const store = new CodeOperationEventStore({
+        journal,
+        actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+        uuid: randomUUID,
+        clock: () => now,
+      });
+      const id = decodeCodeThreadId(ids.thread);
+      store.summariesForThreads([id]);
+      const skips = () => store.withNavigationSummaries((absent) => absent.has(id), activity());
+      const text = {
+        kind: "provider-content",
+        channel: "message",
+        content: { contentId: ids.content, digest: "e".repeat(64), byteLength: 8 },
+      };
+      const first = activity();
+      expect(skips()).toBe(true);
+      appendOperationEvent(journal, 2, "running", text);
+      appendOperationEvent(journal, 3, "running", text);
+      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      expect(first[0]?.lastSequence).toBe(journal.headSequence() - 2);
+      expect(skips()).toBe(true);
+      const issue = {
+        kind: "tool-activity",
+        toolCallId: "close-issue",
+        toolName: "Bash",
+        state: "completed",
+        forgeReferences: [
+          {
+            forge: "github",
+            kind: "issue",
+            action: "closed",
+            owner: "acme",
+            repository: "site",
+            number: 3,
+          },
+        ],
+      };
+      expect(() =>
+        journal.transaction(() => {
+          appendOperationEvent(journal, 4, "running", issue);
+          expect(skips()).toBe(false);
+          throw new Error("rollback");
+        }),
+      ).toThrow("rollback");
+      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      expect(skips()).toBe(true);
+      // The next commit can reuse the rolled-back sequence numbers. A text
+      // history read inside the failed unit must not mask that issue write.
+      expect(() =>
+        journal.transaction(() => {
+          appendOperationEvent(journal, 4, "running", text);
+          appendOperationEvent(journal, 5, "running", text);
+          store.summariesForThreads([id]);
+          store.historyForThread(id);
+          throw new Error("rollback");
+        }),
+      ).toThrow("rollback");
+      journal.transaction(() => {
+        appendOperationEvent(journal, 4, "running", issue);
+        appendOperationEvent(journal, 5, "running", text);
+      });
+      expect(skips()).toBe(false);
+      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      store.summariesForThreads([id]);
+      expect(skips()).toBe(false);
+      expect(store.historyForThread(id)).toMatchObject({
+        status: "ok",
+        frames: [{}, {}, {}, { event: issue }, {}],
+      });
+    }));
+
   it("reuses the listed rows across operation frames and reloads on every usage-resume change", () =>
     withHost(({ connection, journal, readListedCodeThreads: list }) => {
       const navigation = () => list("navigation");
@@ -1059,6 +1136,8 @@ describe("decoded Code thread rows kept between list reads", () => {
       appendFixture(journal);
       const first = navigation();
       expect(first).toHaveLength(1);
+      expect(Object.isFrozen(first[0])).toBe(true);
+      expect(Object.isFrozen(first[0]?.deliveryTarget)).toBe(true);
       appendOperationEvent(journal, 1, "running");
       expect(navigation()).toBe(first);
       expect(list()).not.toBe(first);
@@ -1137,30 +1216,47 @@ describe("decoded Code thread rows kept between list reads", () => {
     }));
 
   it("reloads navigation after another connection writes, a projection rebuild or a purge", () =>
-    withHost(({ connection, journal, projections, dataDirectory, readListedCodeThreads: list }) => {
-      appendFixture(journal);
-      expect(list("navigation")).toHaveLength(1);
-      const writer = openSqlite(join(dataDirectory, "octant.sqlite3"));
-      try {
-        cloneThread(writer, 1);
-        expect(list("navigation")).toHaveLength(2);
-      } finally {
-        writer.close();
-      }
-      cloneThread(connection, 2);
-      expect(readListedCodeThreads(connection)).toHaveLength(3);
-      expect(list("navigation")).toHaveLength(3);
-      const projection = projections.get("code");
-      if (!projection) throw new Error("Code projection must be registered");
-      rebuildProjection({ connection, journal, projection, clock: () => now });
-      expect(list("navigation")).toHaveLength(1);
-      erasePurgedThread({
+    withHost(
+      ({
         connection,
-        mode: "code",
-        threadId: decodeThreadRetentionThreadId(ids.thread),
-      });
-      expect(list("navigation")).toEqual([]);
-    }));
+        journal,
+        projections,
+        dataDirectory,
+        readListedCodeThreads: list,
+        readCodeThreadActivity: activity,
+      }) => {
+        appendFixture(journal);
+        appendOperationEvent(journal, 1, "running");
+        expect(activity()[0]?.lastTurnAt).toBeUndefined();
+        expect(list("navigation")).toHaveLength(1);
+        const writer = openSqlite(join(dataDirectory, "octant.sqlite3"));
+        try {
+          cloneThread(writer, 1);
+          writer.prepare("UPDATE code_thread_activity_projection SET last_turn_at = ?").run(now);
+          expect(activity()[0]?.lastTurnAt).toBe(now);
+          expect(list("navigation")).toHaveLength(2);
+        } finally {
+          writer.close();
+        }
+        cloneThread(connection, 2);
+        expect(readListedCodeThreads(connection)).toHaveLength(3);
+        expect(list("navigation")).toHaveLength(3);
+        const projection = projections.get("code");
+        if (!projection) throw new Error("Code projection must be registered");
+        rebuildProjection({ connection, journal, projection, clock: () => now });
+        expect(list("navigation")).toHaveLength(1);
+        expect(activity()).toEqual([
+          { threadId: ids.thread, lastSequence: journal.headSequence() },
+        ]);
+        erasePurgedThread({
+          connection,
+          mode: "code",
+          threadId: decodeThreadRetentionThreadId(ids.thread),
+        });
+        expect(list("navigation")).toEqual([]);
+        expect(activity()).toEqual([]);
+      },
+    ));
 
   it("a second list read after one append decodes only the changed thread", () => {
     const { connection, journal } = openStore();

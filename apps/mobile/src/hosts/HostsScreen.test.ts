@@ -316,6 +316,28 @@ it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample
   expect(seen("mobile-settings-connect")).toBeUndefined();
 });
 
+it("shows recovery guidance without a transport after an incompatible handshake", async () => {
+  const session = pairedSession();
+  const detail = "Update this Octant client first.";
+  context.session = {
+    ...session,
+    health: [{ hostId: laptop.hostId, kind: "incompatible", detail }],
+    transportForHost: () => undefined,
+  };
+  await show("manage", { onOpenPage: vi.fn() });
+  await act(async () => seen("mobile-fleet-updates")?.click());
+  expect(container.textContent).toContain(detail);
+  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+  expect(container.textContent).toContain(detail);
+  await show("manage", {
+    page: { kind: "computer", hostId: laptop.hostId, section: "updates" },
+  });
+  expect(container.textContent.split(detail)).toHaveLength(2);
+  expect(seen(`mobile-host-updates-check-${laptop.hostId}`)).toBeUndefined();
+  for (const transport of session.transports)
+    expect(transport.authenticatedFetch).not.toHaveBeenCalled();
+});
+
 it("says when a connection is not a direct one", async () => {
   const session = pairedSession();
   const facts = markCarriedByRelay({ hostId: laptop.hostId });

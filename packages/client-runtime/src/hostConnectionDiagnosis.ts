@@ -5,7 +5,11 @@
 // It never holds an origin, address, host name, pin, fingerprint, or device,
 // key or session id, in the error detail either.
 
-import { classifyRemoteListenerAddress } from "@octant/domain";
+import {
+  classifyRemoteListenerAddress,
+  UNKNOWN_HOST_PROTOCOL_MESSAGE,
+  UPDATE_CLIENT_MESSAGE,
+} from "@octant/domain";
 import {
   chainCarriedByRelay,
   hostRouteFailuresOf,
@@ -92,7 +96,12 @@ const NEXT_STEPS_BY_REASON: Readonly<Record<string, ReadonlyArray<string>>> = {
   "identity:host-changed": [
     "Another Octant computer now answers at this address. Pair again with the computer you want.",
   ],
-  "identity:incompatible": ["Update Octant on both computers so they speak the same version."],
+  "identity:client-too-old": [UPDATE_CLIENT_MESSAGE],
+  "identity:host-outdated": [
+    "Update Octant on the other computer, then reconnect.",
+    "For a standalone headless installation, run octant update on that computer.",
+  ],
+  "identity:incompatible": [UNKNOWN_HOST_PROTOCOL_MESSAGE],
   "session:expired": ["Pair this device again from that computer."],
   "session:revoked": [
     "This device was removed on that computer. Pair again from that computer to reconnect.",

@@ -150,6 +150,11 @@ describe("RemoteSessionBridge", () => {
     });
 
     await waitUntil(() => bridge.getState().kind === "incompatible");
+    const state = bridge.getState();
+    expect(state).toMatchObject({ reason: expect.stringMatching(/update this.*client/i) });
+    if (state.kind !== "incompatible" || !state.failedConnection)
+      throw new Error("Expected a diagnosis");
+    expect(diagnoseFailedConnection(state.failedConnection).nextSteps).toEqual([state.reason]);
     expect(bridge.connection()).toBeUndefined();
   });
 
@@ -177,8 +182,9 @@ describe("RemoteSessionBridge", () => {
     expect(bridge.getState()).toEqual({ kind: "idle" });
   });
 
-  it("reconnects from stale without re-pairing", async () => {
-    const server = createFakeRemoteServer({});
+  it("refreshes the signed host version on reconnect without re-pairing", async () => {
+    const config = { serverBuildVersion: "0.2.0", incompatibleProtocol: false };
+    const server = createFakeRemoteServer(config);
     const pairingStore = createInMemoryDeviceKeyStore();
     const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
     const bridge = createRemoteSessionBridge({
@@ -197,11 +203,23 @@ describe("RemoteSessionBridge", () => {
       listenerTrust: PLATFORM_LISTENER_TRUST,
     });
     await waitUntil(() => bridge.getState().kind === "ready");
+    expect(bridge.serverBuildVersion?.()).toBe("0.2.0");
     bridge.connection()?.disconnect();
     await waitUntil(() => bridge.getState().kind === "stale");
 
+    config.serverBuildVersion = "0.3.0";
     bridge.reconnect();
     await waitUntil(() => bridge.getState().kind === "ready");
+    expect(bridge.serverBuildVersion?.()).toBe("0.3.0");
+    config.incompatibleProtocol = true;
+    await expect(bridge.connection()?.refresh()).rejects.toMatchObject({
+      reasonCode: "client-too-old",
+    });
+    const state = bridge.getState();
+    if (state.kind !== "incompatible" || !state.failedConnection)
+      throw new Error("Expected a diagnosis");
+    expect(state.reason).toMatch(/update this.*client/i);
+    expect(diagnoseFailedConnection(state.failedConnection).nextSteps).toEqual([state.reason]);
   });
 
   it("fails closed with lost-key on reconnect when the persisted device key is deleted", async () => {
@@ -437,6 +455,13 @@ describe("RemoteSessionBridge", () => {
       reason:
         "This host runs an older Octant that cannot prove its identity. Update Octant on the host, then connect again.",
     });
+    const state = bridge.getState();
+    if (state.kind !== "incompatible" || !state.failedConnection)
+      throw new Error("Expected a diagnosis");
+    expect(diagnoseFailedConnection(state.failedConnection).nextSteps.join(" ")).toContain(
+      "octant update",
+    );
+    expect(bridge.connection()).toBeUndefined();
     await expect(pairingStore.get(deviceKeyId)).resolves.toBeDefined();
   });
 

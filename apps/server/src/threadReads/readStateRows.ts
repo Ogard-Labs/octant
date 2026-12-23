@@ -15,13 +15,13 @@ export function withReadState<T extends object>(
   idOf: (row: T) => string,
   positions: ReadonlyMap<string, ThreadReadState>,
 ): ReadonlyArray<RowWithReadState<T>> {
+  if (positions.size === 0) return rows.map((row) => ({ ...row, readThrough: 0 }));
   return rows.map((row) => {
     const position = positions.get(idOf(row));
-    return {
-      ...row,
-      readThrough: position?.readThrough ?? 0,
-      ...(position?.markedUnread === true ? { markedUnread: true as const } : {}),
-    };
+    const readThrough = position?.readThrough ?? 0;
+    return position?.markedUnread
+      ? { ...row, readThrough, markedUnread: true as const }
+      : { ...row, readThrough };
   });
 }
 

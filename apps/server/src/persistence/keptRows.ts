@@ -1,4 +1,11 @@
-import type { ChatThread, CodeThread, CodeThreadActivity, Project } from "@octant/contracts";
+import {
+  decodeCodeThreadActivity,
+  type ChatThread,
+  type CodeThread,
+  type CodeThreadActivity,
+  type EventEnvelope,
+  type Project,
+} from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
 
 /**
@@ -135,9 +142,110 @@ class KeptCodeThreads extends KeptRows<CodeThread> {
   }
 }
 
+// Only the exact immutable activity row vouches for its intervening frames.
+// Nothing about the stream is exposed in the wire projection.
+const textSince = new WeakMap<CodeThreadActivity, number>();
+
+export function activityOnlyAddedTextSince(row: CodeThreadActivity, sequence: number): boolean {
+  return sequence <= row.lastSequence && (textSince.get(row) ?? row.lastSequence) <= sequence;
+}
+
+/** Track the latest streamed text per existing row until the next navigation read.
+ * A first operation, any other kind of frame or a missing publication means
+ * reading the projection again. Direct projection reads always use SQLite. */
+class KeptCodeActivity {
+  #snapshot:
+    | {
+        readonly dataVersion: number;
+        readonly index: Map<string, number>;
+        readonly changes: Map<
+          number,
+          { readonly lastSequence: number; readonly lastTurnAt: string }
+        >;
+        readonly rows: CodeThreadActivity[];
+      }
+    | undefined;
+
+  clear(): void {
+    this.#snapshot = undefined;
+  }
+
+  committed(event: EventEnvelope): void {
+    const snapshot = this.#snapshot;
+    if (snapshot === undefined || event.aggregateType !== "code-operation") return;
+    // The projection already validated the frame before commit. Only text
+    // always moves both columns and can carry neither a child nor a forge write.
+    const frame = event.payload;
+    if (
+      event.eventName === "code.operation-event-recorded@1" &&
+      typeof frame === "object" &&
+      frame !== null &&
+      "threadId" in frame &&
+      typeof frame.threadId === "string" &&
+      "occurredAt" in frame &&
+      typeof frame.occurredAt === "string" &&
+      "event" in frame &&
+      typeof frame.event === "object" &&
+      frame.event !== null &&
+      "kind" in frame.event &&
+      frame.event.kind === "provider-content"
+    ) {
+      const index = snapshot.index.get(frame.threadId);
+      if (index !== undefined) {
+        snapshot.changes.set(index, {
+          lastSequence: event.globalSequence,
+          lastTurnAt: frame.occurredAt,
+        });
+        return;
+      }
+    }
+    this.clear();
+  }
+
+  navigation(
+    connection: SqliteConnection,
+    read: () => ReadonlyArray<CodeThreadActivity>,
+  ): ReadonlyArray<CodeThreadActivity> {
+    const dataVersion = connection.pragma("data_version", { simple: true });
+    const snapshot = this.#snapshot;
+    if (snapshot === undefined || dataVersion !== snapshot.dataVersion) {
+      this.clear();
+      const rows = read();
+      if (typeof dataVersion === "number" && rows.length <= 4096) {
+        this.#snapshot = {
+          dataVersion,
+          rows: rows.slice(),
+          index: new Map(rows.map((row, index) => [row.threadId, index])),
+          changes: new Map(),
+        };
+      }
+      return rows;
+    }
+    if (snapshot.changes.size > 0) {
+      const rows = snapshot.rows;
+      for (const [index, change] of snapshot.changes) {
+        const prior = rows[index];
+        if (!prior || change.lastSequence <= prior.lastSequence) {
+          this.clear();
+          return read();
+        }
+        const next = Object.freeze(
+          decodeCodeThreadActivity({ threadId: prior.threadId, ...change }),
+        );
+        textSince.set(next, textSince.get(prior) ?? prior.lastSequence);
+        rows[index] = next;
+      }
+      snapshot.changes.clear();
+    }
+    // Only immutable rows are shared with callers. Prior answers must stay put.
+    return snapshot.rows.slice();
+  }
+}
+
 export interface StoreKeptRows {
   readonly codeThreads: KeptCodeThreads;
   codeActivity: ReadonlyArray<CodeThreadActivity>;
+  readonly navigationActivity: KeptCodeActivity;
   readonly chatThreads: KeptRows<ChatThread>;
   readonly projects: KeptRows<Project>;
 }
@@ -151,6 +259,7 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
     kept = {
       codeThreads: new KeptCodeThreads(),
       codeActivity: [],
+      navigationActivity: new KeptCodeActivity(),
       chatThreads: new KeptRows<ChatThread>(),
       projects: new KeptRows<Project>(),
     };
@@ -160,12 +269,10 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
 }
 
 /** Drops the kept row of an aggregate a committed append touched. */
-export function forgetKeptAggregate(
-  connection: SqliteConnection,
-  aggregate: { readonly aggregateType: string; readonly aggregateId: string },
-): void {
+export function forgetKeptAggregate(connection: SqliteConnection, aggregate: EventEnvelope): void {
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
+  kept.navigationActivity.committed(aggregate);
   const id = String(aggregate.aggregateId);
   if (aggregate.aggregateType === "code-thread") {
     // Schedules, settlements and cancellations also journal on the thread.
@@ -180,6 +287,7 @@ export function forgetKeptRows(connection: SqliteConnection): void {
   if (kept === undefined) return;
   kept.codeThreads.clear();
   kept.codeActivity = [];
+  kept.navigationActivity.clear();
   kept.chatThreads.clear();
   kept.projects.clear();
 }

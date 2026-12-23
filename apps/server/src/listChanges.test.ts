@@ -1,3 +1,4 @@
+import { immutableProjection } from "./persistence/immutableProjection";
 import { describe, expect, it } from "vitest";
 import { ListChanges } from "./listChanges";
 
@@ -31,6 +32,65 @@ describe("navigation baselines", () => {
       kind: "delta",
       value: { threads: [] },
       order: { threads: ["b", "a"] },
+    });
+  });
+
+  it("keeps live updates, session overrides and removals exact across shared thread rows", () => {
+    const cache = new ListChanges();
+    const first = immutableProjection({ ...a, version: 1 });
+    const second = immutableProjection({ ...b, version: 1 });
+    const page = { threads: [first, second], runtime: [{ threadId: "a", executing: false }] };
+    const initial = cache.answer("start", reader, page);
+    if (!("cursor" in initial)) throw new Error("Expected a negotiated answer.");
+    const runtime = [{ threadId: "a", executing: true }];
+    const live = cache.answer(initial.cursor, reader, { ...page, runtime });
+    expect(live).toMatchObject({ kind: "delta", value: { threads: [], runtime } });
+    if (!("cursor" in live)) throw new Error("Expected a negotiated answer.");
+    const override = { ...first, executionPolicy: "full-access" };
+    const moved = cache.answer(live.cursor, reader, { threads: [second, override], runtime });
+    expect(moved).toMatchObject({
+      kind: "delta",
+      value: { threads: [override], runtime: [] },
+      order: { threads: ["b", "a"] },
+    });
+    if (!("cursor" in moved)) throw new Error("Expected a negotiated answer.");
+    expect(cache.answer(moved.cursor, reader, { threads: [first], runtime })).toMatchObject({
+      kind: "delta",
+      value: { threads: [first] },
+      removed: { threads: ["b"] },
+    });
+  });
+
+  it("preserves the cursor if a later table makes a live update too large", () => {
+    const cache = new ListChanges();
+    const runtime = [{ threadId: "a", executing: false }];
+    const first = cache.answer("start", reader, { runtime });
+    if (!("cursor" in first)) throw new Error("Expected a negotiated answer.");
+    const changed = [{ threadId: "a", executing: true }];
+    const oversized = {
+      runtime: changed,
+      activity: [{ threadId: "b", text: "x".repeat(8_000_000) }],
+    };
+    expect(cache.answer(first.cursor, reader, oversized)).toBe(oversized);
+    const next = cache.answer(first.cursor, reader, { runtime: changed });
+    expect(next).toMatchObject({ kind: "delta", value: { runtime: changed } });
+    if (!("cursor" in next)) throw new Error("Expected a negotiated answer.");
+    expect(cache.answer(next.cursor, reader, { runtime: changed })).toMatchObject({
+      kind: "delta",
+      value: { runtime: [] },
+    });
+  });
+
+  it("compares nested changes even on the same shallow-frozen row and version", () => {
+    const cache = new ListChanges();
+    const delivery = { branch: "main" };
+    const row = Object.freeze({ id: "a", version: 1, delivery });
+    const answer = cache.answer("start", reader, { threads: [row] });
+    if (!("cursor" in answer)) throw new Error("Expected a negotiated answer.");
+    delivery.branch = "topic";
+    expect(cache.answer(answer.cursor, reader, { threads: [row] })).toMatchObject({
+      kind: "delta",
+      value: { threads: [row] },
     });
   });
 

@@ -432,8 +432,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
             ) : null}
             {!running && anyFailure ? (
               <OctantAlert tone="warning">
-                One or more updates did not finish. Other computers completed normally; you can
-                retry any failed step above.
+                One or more updates did not finish. Review the steps above for details.
               </OctantAlert>
             ) : null}
           </div>

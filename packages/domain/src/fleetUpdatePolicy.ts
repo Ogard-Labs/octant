@@ -1,4 +1,5 @@
 import type { AppReleaseRing } from "@octant/contracts/app-updates";
+import { MANUAL_HOST_UPDATE_MESSAGE } from "./hostCompatibilityPolicy";
 import { isNewerProviderRelease } from "./providerPolicy";
 
 /**
@@ -33,7 +34,7 @@ const SKIP_MESSAGES: Readonly<Record<FleetUpdateSkipReason, string>> = {
   "pair-to-update": "Pair this computer to update it.",
   "ring-no-headless-build": "Its release ring publishes no headless build.",
   "remote-desktop-not-yet-supported": "Update on that machine.",
-  "manual-update-required": "Update this computer once by hand, then it can update from here.",
+  "manual-update-required": MANUAL_HOST_UPDATE_MESSAGE,
   incompatible: "This computer's protocol range does not cover this app.",
   "already-updating": "An update is already running on this computer.",
   pinned: "This computer is pinned to a specific version.",
@@ -115,6 +116,7 @@ export type FleetUpdateOctantInventory =
         | "pinned"
         | "externally-managed"
         | "manual-update-required"
+        | "incompatible"
         | "offline"
         | "no-permission"
         | "unavailable";
@@ -135,6 +137,7 @@ export type FleetUpdateOctantInventory =
         | "pinned"
         | "externally-managed"
         | "manual-update-required"
+        | "incompatible"
         | "offline"
         | "no-permission"
         | "unavailable";
@@ -316,6 +319,15 @@ function octantSkipForHost(
         return undefined;
     }
   }
+  if (
+    (host.octant.kind === "standalone-headless" || host.octant.kind === "remote-desktop") &&
+    host.octant.state === "incompatible"
+  ) {
+    return {
+      reason: "incompatible",
+      message: host.octant.message ?? fleetUpdateSkipMessage("incompatible"),
+    };
+  }
   if (host.octant.kind === "remote-desktop") {
     switch (host.octant.state) {
       case "update-available":
@@ -470,8 +482,8 @@ export function planFleetUpdate(
       host.kind === "remote" ? connectionSkipReason(host.connectionState) : undefined;
 
     const recoverableIncompatible =
-      host.connectionState === "incompatible" &&
-      host.octant.kind === "standalone-headless" &&
+      connSkip === "incompatible" &&
+      (host.octant.kind === "standalone-headless" || host.octant.kind === "remote-desktop") &&
       host.octant.state === "update-available";
     if (host.kind === "remote" && !isSshMember) {
       const wholeSkip: FleetUpdateSkipReason | undefined =
@@ -482,6 +494,13 @@ export function planFleetUpdate(
             ? "no-permission"
             : undefined);
       if (wholeSkip !== undefined) {
+        // A work mismatch must not hide a more specific management refusal.
+        const detail =
+          wholeSkip === "incompatible" &&
+          (host.octant.kind === "standalone-headless" || host.octant.kind === "remote-desktop") &&
+          host.octant.state !== undefined
+            ? octantSkipForHost(host)
+            : undefined;
         machines.push({
           hostId: host.hostId,
           displayName: host.displayName,
@@ -489,8 +508,8 @@ export function planFleetUpdate(
           isHeadless,
           ...(currentVersion === undefined ? {} : { currentVersion }),
           disposition: "skipped",
-          skipReason: wholeSkip,
-          skipMessage: fleetUpdateSkipMessage(wholeSkip),
+          skipReason: detail?.reason ?? wholeSkip,
+          skipMessage: detail?.message ?? fleetUpdateSkipMessage(wholeSkip),
           providers: host.providers,
           outdatedProviders: [],
           octantAction: "skipped",

@@ -309,6 +309,28 @@ describe.skipIf(process.platform === "win32")(
       expect(calls).toEqual([]);
     });
 
+    it("refuses repeated paired selectors and options for other actions before connecting", async () => {
+      const { calls, run } = await pairedHosts();
+      for (const args of [
+        ["restart", "--id", "success", "--id", "rollback"],
+        ["restart", "--fleet", "--fleet"],
+        ["restart", "--id", "success", "--wait", "10"],
+        ["update", "--id", "success", "--to", "0.3.0"],
+        [
+          "rollback",
+          "--id",
+          "success",
+          "--request-id",
+          "ad041378-77fe-4000-b000-ba79d39eec8a",
+          "--to",
+          "0.1.0",
+        ],
+      ]) {
+        expect(await run([...args, "--yes"])).toMatchObject({ ok: false, exitCode: 2 });
+      }
+      expect(calls).toEqual([]);
+    });
+
     it("preserves individual outcomes and exits 3 for a mixed fleet", async () => {
       const { calls, run } = await pairedHosts();
       expect(await run(["update", "--fleet", "--yes"])).toMatchObject({

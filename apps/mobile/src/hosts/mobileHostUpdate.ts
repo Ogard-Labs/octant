@@ -1,38 +1,7 @@
 import { decodeAppVersion } from "@octant/contracts/app-updates";
-import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts";
 import type { HostUpdateManagementSnapshot, HostUpdateStatus } from "@octant/contracts/host-update";
-import {
-  CURRENT_MANAGEMENT_API_VERSION,
-  classifyHostCompatibility,
-  compareAppVersions,
-  fleetUpdateSkipMessage,
-} from "@octant/domain";
+import { compareAppVersions, fleetUpdateSkipMessage } from "@octant/domain";
 import type { ActiveHostUpdateRecord } from "./hostUpdateRequestStore";
-
-export function managementBlock(snapshot: HostUpdateManagementSnapshot): string | undefined {
-  const caps = snapshot.capabilities;
-  if (caps.minManagementApiVersion > CURRENT_MANAGEMENT_API_VERSION) {
-    return "Update this phone’s Octant app to manage this computer.";
-  }
-  if (caps.managementApiVersion < CURRENT_MANAGEMENT_API_VERSION) {
-    return "Run octant update directly on this computer once.";
-  }
-  const compatibility = classifyHostCompatibility({
-    identityVerified: true,
-    revoked: false,
-    authorizedForUpdate: true,
-    clientWireVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
-    hostCapabilities: caps,
-    hasVerifiedSshRoute: false,
-  });
-  if (
-    compatibility.kind !== "compatible" &&
-    compatibility.kind !== "work-incompatible-management-supported"
-  ) {
-    return compatibility.message;
-  }
-  return undefined;
-}
 
 export function inProgress(status: HostUpdateStatus) {
   return (

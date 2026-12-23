@@ -6,14 +6,27 @@ import type {
 
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
 
-type SlotConnection = Pick<RemoteConnection, "authenticatedFetch" | "deviceIdentity">;
+type SlotConnection = Pick<
+  RemoteConnection,
+  "authenticatedFetch" | "renewIfSpent" | "deviceIdentity"
+> & {
+  readonly session: () => { readonly hostId: string } | undefined;
+};
+
+export interface SessionTransport extends MobileRemoteTransport {
+  /** A fresh inspection may bind to a renewed session. A confirmation must keep its original one. */
+  readonly forInspection?: () => Promise<MobileRemoteTransport>;
+}
 
 export interface TransportSlot {
   readonly registration: Pick<
     MobileHostRegistration,
     "hostId" | "hostKeyFingerprint" | "credentialGeneration"
   >;
-  readonly bridge: { readonly connection: () => SlotConnection | undefined };
+  readonly bridge: {
+    readonly connection: () => SlotConnection | undefined;
+    readonly getState: () => RemoteSessionBridgeState;
+  };
   readonly state: RemoteSessionBridgeState;
 }
 
@@ -26,29 +39,28 @@ export interface TransportSlot {
  */
 export function createStableTransports(): (
   slots: ReadonlyArray<TransportSlot>,
-) => ReadonlyArray<MobileRemoteTransport> {
+) => ReadonlyArray<SessionTransport> {
   const byHost = new Map<
     string,
     {
       readonly connection: SlotConnection;
       readonly kind: "ready" | "stale";
-      readonly transport: MobileRemoteTransport;
+      readonly transport: SessionTransport;
+      readonly sessions: WeakSet<object>;
     }
   >();
-  let previous: ReadonlyArray<MobileRemoteTransport> = [];
+  let previous: ReadonlyArray<SessionTransport> = [];
 
   return (slots) => {
-    const next: MobileRemoteTransport[] = [];
+    const next: SessionTransport[] = [];
     const seen = new Set<string>();
     for (const slot of slots) {
+      if (slot.state.kind !== "ready" && slot.state.kind !== "stale") continue;
       const kind = slot.state.kind;
-      if (kind !== "ready" && kind !== "stale") continue;
       const connection = slot.bridge.connection();
       if (connection === undefined) continue;
       const { hostId, hostKeyFingerprint, credentialGeneration } = slot.registration;
-      // A re-pair can reuse an origin and generation. The authenticated
-      // connection, not the registry label, identifies the answering host.
-      const matches = () => {
+      const paired = () => {
         const identity = connection.deviceIdentity();
         return (
           identity?.hostId === hostId &&
@@ -57,23 +69,69 @@ export function createStableTransports(): (
           slot.bridge.connection() === connection
         );
       };
-      if (!matches()) continue;
+      // An origin can have a different registration after re-pairing. Never
+      // present the registry label as proof of the signed-in computer.
+      const matches = () => {
+        const state = slot.bridge.getState();
+        const session = connection.session();
+        return (
+          (state.kind === "ready" || state.kind === "stale") &&
+          state.hostId === hostId &&
+          (session?.hostId === hostId || (state.kind === "stale" && session === undefined))
+        );
+      };
+      if (slot.state.hostId !== hostId || !paired() || !matches()) continue;
       seen.add(hostId);
       const cached = byHost.get(hostId);
-      if (cached !== undefined && cached.connection === connection && cached.kind === kind) {
+      const session = connection.session();
+      if (
+        cached !== undefined &&
+        cached.connection === connection &&
+        cached.kind === kind &&
+        (session === undefined || cached.sessions.has(session))
+      ) {
         next.push(cached.transport);
         continue;
       }
-      const transport: MobileRemoteTransport = {
-        hostId,
-        authenticatedFetch: async (request) => {
-          if (!matches()) throw new Error("The paired connection changed.");
-          const response = await connection.authenticatedFetch(request);
-          if (!matches()) throw new Error("The paired connection changed.");
-          return response;
+      // A background renewal can replace the session without changing the
+      // connection or emitting a tick. Do not retain the session's credentials.
+      const bindSession = () => {
+        const current = connection.session();
+        const sessions = new WeakSet<object>(current ? [current] : []);
+        const transport: MobileRemoteTransport = {
+          hostId,
+          authenticatedFetch: async (request) => {
+            if (!paired()) throw new Error("The paired connection changed.");
+            if (!matches()) return new Response(null, { status: 403 });
+            if (request.path === "/api/host-control/update") {
+              await connection.renewIfSpent();
+              if (!paired()) throw new Error("The paired connection changed.");
+              if (!matches()) return new Response(null, { status: 403 });
+              const live = connection.session();
+              if (live === undefined || !sessions.has(live)) {
+                return new Response(
+                  JSON.stringify({ error: "The paired session changed. Check for updates again." }),
+                  { status: 401 },
+                );
+              }
+            }
+            const response = await connection.authenticatedFetch(request);
+            if (!paired()) throw new Error("The paired connection changed.");
+            if (!matches()) return new Response(null, { status: 403 });
+            return response;
+          },
+        };
+        return { transport, sessions };
+      };
+      const { transport: bound, sessions } = bindSession();
+      const transport: SessionTransport = {
+        ...bound,
+        forInspection: async () => {
+          if (paired() && matches()) await connection.renewIfSpent();
+          return bindSession().transport;
         },
       };
-      byHost.set(hostId, { connection, kind, transport });
+      byHost.set(hostId, { connection, kind, transport, sessions });
       next.push(transport);
     }
     for (const hostId of byHost.keys()) {

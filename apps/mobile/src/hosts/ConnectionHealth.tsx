@@ -17,6 +17,12 @@ export function connectionLabel(kind: MobileHostHealthKind): string {
   return mobileHostHealthLabel(kind);
 }
 
+/** What to update before this computer and this phone understand each other again. */
+export function updateGuidance(status: MobileHostHealth | undefined): string | undefined {
+  if (status?.kind !== "incompatible") return undefined;
+  return status.diagnosis?.nextSteps.join(" ") ?? status.detail;
+}
+
 // The newest receipt is for a thread alert, not a test. "Delivered" means the
 // notification service accepted it, not that a banner appeared on this phone.
 async function lastThreadNotification(transport: MobileRemoteTransport): Promise<string> {
@@ -89,7 +95,12 @@ export function ConnectionSummary(
   ].join(" · ");
   return (
     <>
-      <ListSection testID={`mobile-settings-computer-${hostId}`}>
+      <ListSection
+        footer={
+          kind === "incompatible" && status?.diagnosis === undefined ? status?.detail : undefined
+        }
+        testID={`mobile-settings-computer-${hostId}`}
+      >
         <ListRow
           detail={detail === "" ? undefined : detail}
           icon="desktop-outline"

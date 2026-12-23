@@ -4,7 +4,7 @@ import {
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import type { HostUpdateManagementSnapshot } from "@octant/contracts/host-update";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HostUpdateManagementPanel } from "./HostUpdateManagementPanel";
@@ -57,6 +57,19 @@ describe("HostUpdateManagementPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Update to 0.3.0" })).toBeTruthy(),
     );
+    const prepared = vi.mocked(client.update).mock.calls[0]?.[0];
+    if (prepared?.action !== "prepare") throw new Error("Expected a prepared request");
+    vi.mocked(client.inspect).mockResolvedValueOnce(
+      makeSnapshot({
+        status: {
+          hostKind: "headless",
+          state: "update-available",
+          fromVersion: "0.2.0",
+          toVersion: "0.3.0",
+          requestId: prepared.requestId,
+        },
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Update to 0.3.0" }));
     await waitFor(() => expect(client.update).toHaveBeenCalledTimes(2));
 
@@ -94,6 +107,90 @@ describe("HostUpdateManagementPanel", () => {
     vi.mocked(oldClient.inspect).mockRejectedValueOnce(new HostUpdateClientError("Not found", 404));
     render(<HostUpdateManagementPanel client={oldClient} hostLabel="Old box" />);
     await waitFor(() => expect(screen.getByText("octant update")).toBeTruthy());
+  });
+
+  it.each([
+    [{ managementApiVersion: 3, minManagementApiVersion: 2 }, /update this.*client/i],
+    [{ minWireVersion: "2", wireVersion: "2", maxWireVersion: "2" }, /update this.*client/i],
+    [{ minWireVersion: "unknown" }, /protocol/i],
+    [{ managementApiVersion: 0, minManagementApiVersion: 0 }, /octant update/i],
+  ] as const)("discards the previous offer when a host reports %j", async (versions, guidance) => {
+    const snapshot = makeSnapshot({ availableVersion: "0.3.0" });
+    const first = makeClient(snapshot);
+    const view = render(<HostUpdateManagementPanel client={first} hostLabel="First" />);
+    await screen.findByRole("button", { name: "Update to 0.3.0" });
+    const next = makeClient({
+      ...snapshot,
+      capabilities: { ...snapshot.capabilities, ...versions },
+    });
+    view.rerender(<HostUpdateManagementPanel client={next} hostLabel="Next" />);
+    await waitFor(() => expect(view.container.textContent).toMatch(guidance));
+    expect(
+      screen.queryByRole("button", { name: /check for updates|update to|switch back/i }),
+    ).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(next.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, /Reconnect to the remote computer/],
+    [403, /Full access.*pairing/],
+  ] as const)("explains how to regain update access after HTTP %i", async (status, advice) => {
+    const client = makeClient(makeSnapshot());
+    vi.mocked(client.inspect).mockRejectedValueOnce(
+      new HostUpdateClientError("Unavailable", status),
+    );
+    render(<HostUpdateManagementPanel client={client} hostLabel="Linux" />);
+    await screen.findByText(advice);
+    expect(client.update).not.toHaveBeenCalled();
+  });
+
+  it("does not confirm a cached downgrade as an update", async () => {
+    const client = makeClient(makeSnapshot({ availableVersion: "0.1.0" }));
+    render(<HostUpdateManagementPanel client={client} hostLabel="Linux" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Update to 0.1.0" }));
+    await screen.findByText(/Only a newer release/);
+    expect(client.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cached offer if the selected release changed before confirmation", async () => {
+    const client = makeClient(makeSnapshot({ availableVersion: "0.3.0" }));
+    render(<HostUpdateManagementPanel client={client} hostLabel="Linux" />);
+    const apply = await screen.findByRole("button", { name: "Update to 0.3.0" });
+    vi.mocked(client.inspect).mockResolvedValueOnce(makeSnapshot({ availableVersion: "0.4.0" }));
+    fireEvent.click(apply);
+    await screen.findByText(/offer changed/);
+    expect(client.update).not.toHaveBeenCalled();
+  });
+
+  it("withdraws a prepared offer when the follow-up inspection refuses access", async () => {
+    const client = makeClient(makeSnapshot());
+    render(<HostUpdateManagementPanel client={client} hostLabel="Linux" />);
+    const check = await screen.findByRole("button", { name: "Check for updates" });
+    const pending = Promise.withResolvers<HostUpdateManagementSnapshot>();
+    vi.mocked(client.inspect).mockReturnValueOnce(pending.promise);
+    fireEvent.click(check);
+    await waitFor(() => expect(client.inspect).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: /Update to/ })).toBeNull();
+    await act(async () => pending.reject(new HostUpdateClientError("Access revoked.", 403)));
+    await screen.findByText(/Full access.*pairing/);
+    expect(screen.queryByRole("button", { name: /check for updates|update to/i })).toBeNull();
+    expect(client.update).toHaveBeenCalledOnce();
+  });
+
+  it("withdraws a cached offer when a check is refused", async () => {
+    const client = makeClient(makeSnapshot({ availableVersion: "0.3.0" }));
+    vi.mocked(client.update).mockResolvedValueOnce({
+      hostKind: "headless",
+      state: "refused",
+      fromVersion: "0.2.0",
+      message: "Update refused.",
+    });
+    render(<HostUpdateManagementPanel client={client} hostLabel="Linux" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await screen.findByText("Update refused.");
+    expect(screen.queryByRole("button", { name: "Update to 0.3.0" })).toBeNull();
+    expect(client.update).toHaveBeenCalledTimes(1);
   });
 
   it("makes zero network calls when rendered with a read-only reason", () => {

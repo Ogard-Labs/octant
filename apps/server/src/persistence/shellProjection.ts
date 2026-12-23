@@ -1,3 +1,4 @@
+import { immutableProjection } from "./immutableProjection";
 import {
   AggregateId as AggregateIdSchema,
   AggregateVersion as AggregateVersionSchema,
@@ -189,6 +190,17 @@ function sameIdentity(left: string, right: string): boolean {
   return left === right;
 }
 
+// Navigation and background eligibility reads can ask for the same settings
+// thousands of times. Always read SQLite, including after a replay at the
+// same version, and share just the last exactly matching decode per store.
+const lastSettings = new WeakMap<
+  SqliteConnection,
+  {
+    readonly text: string;
+    readonly value: ProjectedShellSettings;
+  }
+>();
+
 export function readShellSettings(
   connection: SqliteConnection,
 ): ProjectedShellSettings | undefined {
@@ -199,12 +211,20 @@ export function readShellSettings(
       WHERE projection_key = ?
     `)
     .get(SHELL_SETTINGS_KEY) as ShellSettingsRow | undefined;
-  if (row === undefined) return undefined;
+  if (row === undefined) {
+    lastSettings.delete(connection);
+    return undefined;
+  }
   assertCurrentSchema(row.schema_version);
-  return {
+  const prior = lastSettings.get(connection);
+  if (prior?.value.aggregateVersion === row.aggregate_version && prior.text === row.settings_json)
+    return prior.value;
+  const value = immutableProjection({
     settings: decodePersistedShellSettings(JSON.parse(row.settings_json)),
     aggregateVersion: decodeAggregateVersion(row.aggregate_version),
-  };
+  });
+  lastSettings.set(connection, { text: row.settings_json, value });
+  return value;
 }
 
 export function readWindowWorkspace(

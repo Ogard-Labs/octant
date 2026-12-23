@@ -13,7 +13,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
-import { ConnectionHealth, ConnectionSummary } from "./ConnectionHealth";
+import { ConnectionHealth, ConnectionSummary, updateGuidance } from "./ConnectionHealth";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import type { MobileHostRegistration } from "./HostRegistry";
@@ -128,15 +128,19 @@ export function ComputerPage(props: ComputerPageProps) {
     case "updates":
       // A computer that is restarting into its new version is away for a while,
       // and this page is where that is followed, with the way back beside it.
+      // For one that is too far apart in version, the panel says what to update.
       return (
         <>
-          {ready === undefined ? <ConnectionSummary {...connection} /> : null}
+          {ready === undefined && status?.kind !== "incompatible" ? (
+            <ConnectionSummary {...connection} />
+          ) : null}
           <Gutter>
             <HostUpdatesPanel
               connectionState={status?.kind ?? "idle"}
               hostId={host.hostId}
               hostKeyFingerprint={host.hostKeyFingerprint}
               hostLabel={host.label}
+              incompatibleMessage={updateGuidance(status)}
               refreshKey={props.refreshKey}
               transport={known}
             />

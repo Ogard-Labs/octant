@@ -630,6 +630,7 @@ export class Journal {
             "chat-thread",
             "code-thread",
             "work-thread",
+            "thread-plan",
             "thread-work-list",
             "thread-follow-up",
           ].includes(request.aggregate.aggregateType) &&
@@ -1070,6 +1071,11 @@ export class Journal {
         // Best-effort rollback recovery; storage errors propagate from the caller.
       }
     }
+  }
+
+  /** Rows read inside this journal unit may still be rolled back and their sequences reused. */
+  get hasUncommittedAppends(): boolean {
+    return this.#heldAppends !== undefined;
   }
 
   /**

@@ -26,11 +26,21 @@ import {
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
+import { createPairingDeviceKeyAdapter } from "../../client-runtime/src/pairingDeviceKeyAdapter";
+import {
+  createFakeRemoteServer,
+  HOST_ID,
+  ORIGIN,
+  HOST_KEY_FINGERPRINT,
+} from "../../client-runtime/src/remoteConnectionFixtures";
 import {
   HostUpdateClientError,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import { decodeHostUpdateRequest } from "@octant/contracts/host-update";
+import { HostLifecycleAction } from "@octant/contracts/host-control";
+import { Schema } from "effect";
 import { runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
@@ -474,7 +484,7 @@ describe("headless CLI commands", () => {
     expect(JSON.parse(out.read()).status.state).toBe("update-available");
   });
 
-  function pairedHosts(columns = 80) {
+  function pairedHosts(columns = 80, ask?: (question: string) => Promise<string | undefined>) {
     const hosts: PairedHostDescriptor[] = [
       {
         hostId: "host-a",
@@ -504,7 +514,7 @@ describe("headless CLI commands", () => {
       const code = await runRemoteHostCliCommand({
         command: cmd,
         configDirectory: "/nonexistent",
-        interactive: false,
+        ask,
         stdout: { ...out.writer, columns },
         stderr: { ...err.writer, columns },
         hosts,
@@ -519,6 +529,7 @@ describe("headless CLI commands", () => {
     };
 
     const port: RemoteHostClientPort = {
+      restartAvailability: async () => ({ kind: "available" }),
       updateClient: {
         update: async () => pairedHostSnapshot.status,
         capabilities: async () => pairedHostSnapshot.capabilities,
@@ -536,6 +547,556 @@ describe("headless CLI commands", () => {
     };
     return { run, port, hosts };
   }
+
+  it.each([
+    ["update", { "stop-now": true }, "no", "Stop active work"],
+    ["rollback", { to: "0.1.0", wait: "4" }, "", "0.1.0"],
+    ["policy", { mode: "notify", channel: "preview" }, undefined, "notify"],
+    ["restart", {}, "yes please", "Restart"],
+  ] as const)(
+    "cancels %s across the fleet before any change or download",
+    async (action, flags, answer, impact) => {
+      const ask = vi.fn(async () => answer);
+      const { run, port, hosts } = pairedHosts(70, ask);
+      hosts.push({
+        hostId: "host-c",
+        label: "QA private-fixture-pin",
+        pin: "private-fixture-pin",
+        origin: "https://qa.invalid",
+      });
+      const inspect = vi.fn(async () => ({
+        ...pairedHostSnapshot,
+        availableVersion: "0.3.0",
+        workInFlightCount: 2,
+        pendingApprovalCount: 1,
+      }));
+      const change = vi.fn(async (): Promise<never> => {
+        throw new Error("unexpected write");
+      });
+      const close = vi.fn();
+      const result = await run([action], { fleet: true, ...flags }, async () => ({
+        ...port,
+        updateClient: {
+          ...port.updateClient,
+          inspect,
+          update: change,
+          rollback: change,
+          setPolicy: change,
+        },
+        restart: change,
+        close,
+      }));
+      expect(change).not.toHaveBeenCalled();
+      expect(inspect).toHaveBeenCalledTimes(2);
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(result.code).toBe(2);
+      expect(result.err).toMatch(/cancel/i);
+      if (action === "update") {
+        expect(result.out).toContain("eligible signed release");
+        expect(result.out).not.toContain("latest");
+      }
+      for (const text of [
+        "host-a",
+        "host-b",
+        "read-only",
+        "host-c",
+        "0.2.0",
+        "0.3.0",
+        "stable",
+        "Active work: 2",
+        "Pending approvals: 1",
+        impact,
+      ]) {
+        expect(result.out).toContain(text);
+      }
+      expect(result.out).not.toContain("private-fixture");
+      for (const line of result.out.split("\n")) expect(line.length).toBeLessThanOrEqual(70);
+    },
+  );
+
+  it("asks once after fleet inspection and restarts only eligible computers", async () => {
+    const events: string[] = [];
+    const { run, hosts, port } = pairedHosts(80, async () => {
+      events.push("confirm");
+      return " Yes ";
+    });
+    for (const hostId of ["unsupported", "incompatible", "indirect", "another"]) {
+      hosts.push({ hostId, origin: "https://fixture.invalid", direct: hostId !== "indirect" });
+    }
+    const result = await run(["restart"], { fleet: true }, async ({ hostId }) => ({
+      ...port,
+      updateClient: {
+        ...port.updateClient,
+        inspect: async () => {
+          events.push("inspect " + hostId);
+          return {
+            ...pairedHostSnapshot,
+            capabilities: {
+              ...pairedHostSnapshot.capabilities,
+              canRestart: hostId !== "unsupported",
+              ...(hostId === "incompatible" ? { minWireVersion: "2", maxWireVersion: "2" } : {}),
+            },
+          };
+        },
+      },
+      restart: async () => {
+        events.push("restart " + hostId);
+        return { ok: true, message: "Restart requested." };
+      },
+    }));
+    expect(events).toEqual([
+      "inspect host-a",
+      "inspect unsupported",
+      "inspect incompatible",
+      "inspect another",
+      "confirm",
+      "restart host-a",
+      "restart another",
+    ]);
+    expect(result.code).toBe(3);
+    expect(result.out).toContain("2 succeeded, 4 failed");
+  });
+
+  it("never prompts in JSON mode, with --yes, on reads or when resuming", async () => {
+    const ask = vi.fn(async () => "yes");
+    const { run, port } = pairedHosts(80, ask);
+    const restart = vi.fn(async () => ({ ok: true, message: "Restart requested." }));
+    const connect = vi.fn(async () => ({ ...port, restart }));
+    const id = "host-a";
+    const missing = await run(["restart"], { id, json: true }, connect);
+    expect(JSON.parse(missing.out)).toMatchObject({ exitCode: 2, ok: false });
+    expect(missing.err).toBe("");
+    expect(connect).not.toHaveBeenCalled();
+    expect((await run(["restart"], { id, yes: true }, connect)).code).toBe(0);
+    expect(restart).toHaveBeenCalledTimes(1);
+    for (const action of ["status", "policy", "history", "check"])
+      await run([action], { id }, connect);
+    await run(["update"], { id, "request-id": randomUUID() }, connect);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("excludes ineligible paired update requests with incomplete or unsupported selectors", () => {
+    for (const flags of [
+      { version: true },
+      { "version=0.3.0": true },
+      { "channel=nightly": true },
+      { "hosts-file": true },
+      { to: "0.3.0" },
+      { wait: "10", "stop-now": true },
+      { "request-id": randomUUID(), version: "0.3.0" },
+    ]) {
+      expect(
+        resolveRemoteHostCliCommand(["update"], { id: "host-a", yes: true, ...flags }),
+      ).toBeUndefined();
+    }
+    expect(
+      resolveRemoteHostCliCommand(["restart"], { id: "host-a", yes: true, wait: "10" }),
+    ).toBeUndefined();
+    expect(
+      resolveRemoteHostCliCommand(["rollback"], {
+        id: "host-a",
+        yes: true,
+        to: "0.1.0",
+        "request-id": randomUUID(),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("rejects duplicate paired fleet IDs before connecting to any host", async () => {
+    const { run, hosts, port } = pairedHosts();
+    hosts.push({ hostId: "host-a", origin: "https://other.invalid" });
+    const connect = vi.fn(async () => port);
+    const result = await run(["update"], { fleet: true, yes: true, json: true }, connect);
+    expect(JSON.parse(result.out)).toMatchObject({
+      exitCode: 2,
+      error: expect.stringMatching(/ambiguous/i),
+    });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("excludes ineligible paired actions before confirmation or preparation", async () => {
+    const ask = vi.fn(async () => "yes");
+    const { run, port } = pairedHosts(80, ask);
+    const update = vi.fn(port.updateClient.update);
+    const rollback = vi.fn(port.updateClient.rollback);
+    const restart = vi.fn(async () => ({ ok: true, message: "Restart requested." }));
+    const { policy, capabilities } = pairedHostSnapshot;
+    const older = { ...capabilities, wireVersion: "0", minWireVersion: "0", maxWireVersion: "0" };
+    const desktop = { ...capabilities, hostKind: "desktop" as const };
+    const pinned = { ...policy, mode: "pinned" as const, pinnedVersion: "0.3.0" };
+    const unavailable = { ...capabilities, canCheck: false };
+    for (const [action, flags, overrides] of [
+      ["check", {}, { capabilities: unavailable }],
+      ["update", {}, { capabilities: unavailable }],
+      ["update", {}, { policy: pinned }],
+      ["update", { version: "0.4.0" }, { policy: pinned }],
+      ["update", { version: "0.3.0" }, { capabilities: desktop }],
+      ["check", { channel: "preview" }, { capabilities: desktop }],
+      ["update", { channel: "preview" }, { capabilities: desktop }],
+      ["restart", {}, { capabilities: older }],
+      ["rollback", { to: "0.1.0" }, { capabilities: older }],
+      [
+        "rollback",
+        { to: "0.1.0" },
+        { rollbackCandidate: { version: "0.1.0", storeVersion: 1, compatible: false } },
+      ],
+    ] as const) {
+      const inspect = async () => ({ ...pairedHostSnapshot, ...overrides });
+      const result = await run([action], { id: "host-a", ...flags }, async () => ({
+        updateClient: { ...port.updateClient, inspect, update, rollback },
+        restart,
+      }));
+      expect(result.code).toBe(1);
+    }
+    expect(ask).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(rollback).not.toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
+    const connect = async () => ({
+      updateClient: {
+        ...port.updateClient,
+        inspect: async () => ({ ...pairedHostSnapshot, policy: pinned, capabilities: older }),
+        update,
+      },
+    });
+    await run(["check"], { id: "host-a" }, connect);
+    await run(["update"], { id: "host-a", version: "0.3.0" }, connect);
+    expect(update.mock.calls).toMatchObject([
+      [{ action: "prepare" }],
+      [{ action: "prepare", targetVersion: "0.3.0" }],
+    ]);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it("starts only the requested fleet release and keeps its ID when the session expires", async () => {
+    const ask = vi.fn(async () => "yes");
+    const { run, hosts, port } = pairedHosts(80, ask);
+    hosts.push({ hostId: "desktop", origin: "https://desktop.invalid" });
+    const update = vi.fn<HostUpdateClient["update"]>(async (request) => {
+      if (request.action === "status") throw new HostUpdateClientError("Session expired", 401);
+      if (request.action !== "prepare" && request.action !== "start")
+        throw new Error("Unexpected action");
+      return {
+        ...pairedHostSnapshot.status,
+        requestId: request.requestId,
+        toVersion: "0.3.0",
+        state: request.action === "prepare" ? "update-available" : "installing",
+      };
+    });
+    const desktopUpdate = vi.fn(port.updateClient.update);
+    const result = await run(
+      ["update"],
+      { fleet: true, version: "0.3.0", json: true, yes: true },
+      async ({ hostId }) => ({
+        updateClient: {
+          ...port.updateClient,
+          inspect: async () =>
+            hostId !== "desktop"
+              ? pairedHostSnapshot
+              : {
+                  ...pairedHostSnapshot,
+                  capabilities: { ...pairedHostSnapshot.capabilities, hostKind: "desktop" },
+                },
+          update: hostId === "desktop" ? desktopUpdate : update,
+        },
+      }),
+    );
+    const [expired, restricted, desktop] = JSON.parse(result.out).results;
+    expect(expired).toMatchObject({
+      exitCode: 4,
+      requestId: expect.any(String),
+      state: "installing",
+      message: expect.stringContaining("Unauthorized"),
+    });
+    expect(restricted.exitCode).toBe(4);
+    expect(desktop).toMatchObject({ exitCode: 1, message: expect.stringContaining("Desktop") });
+    expect(desktopUpdate).not.toHaveBeenCalled();
+    expect(update.mock.calls).toMatchObject([
+      [{ action: "prepare", requestId: expired.requestId, targetVersion: "0.3.0" }],
+      [{ action: "start", requestId: expired.requestId, targetVersion: "0.3.0" }],
+      [{ action: "status", requestId: expired.requestId }],
+    ]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("returns the paired observation ID even if the descriptor or session is revoked", async () => {
+    const { run, hosts } = pairedHosts();
+    hosts.push({ hostId: "revoked", origin: "https://revoked.invalid", revoked: true });
+    const requestId = randomUUID();
+    const connect = vi.fn(async () => {
+      throw new HostUpdateClientError("Expired", 401);
+    });
+    const result = await run(
+      ["update"],
+      { fleet: true, json: true, "request-id": requestId },
+      connect,
+    );
+    expect(result.code).toBe(4);
+    expect(connect).toHaveBeenCalledOnce();
+    for (const row of JSON.parse(result.out).results) {
+      expect(row).toMatchObject({ exitCode: 4, requestId });
+    }
+  });
+
+  it("checks paired restart availability before asking and reports a lost reply as uncertain", async () => {
+    const ask = vi.fn(async () => "y");
+    const { run, port } = pairedHosts(80, ask);
+    const restart = vi.fn(async () => {
+      throw new Error("private-fixture");
+    });
+    const flags = { id: "host-a" };
+    const refused = await run(["restart"], flags, async () => ({
+      ...port,
+      restart,
+      restartAvailability: async () => ({
+        kind: "unavailable" as const,
+        reason: "Foreground owner. Relaunch octant server run.",
+      }),
+    }));
+    expect(ask).not.toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
+    expect(refused.out).toContain("octant server run");
+    const unknown = await run(["restart"], flags, async () => ({ ...port, restart }));
+    expect(unknown.code).toBe(1);
+    expect(unknown.out).toContain("octant host status");
+    expect(unknown.out).not.toMatch(/try again|private-fixture/i);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("offers local recovery without prompting or writing when the host refuses inspection", async () => {
+    const ask = vi.fn(async () => "yes");
+    const { run, port } = pairedHosts(70, ask);
+    const update = vi.fn(port.updateClient.update);
+    const inspect = async () => {
+      throw new HostUpdateClientError("private-fixture", 405);
+    };
+    const result = await run(["update"], { id: "host-a" }, async () => ({
+      updateClient: { ...port.updateClient, inspect, update },
+    }));
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("octant update");
+    expect(result.out).not.toContain("private-fixture");
+    expect(ask).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("keeps the request ID when a confirmed update loses its start response", async () => {
+    const ask = vi.fn(async () => "y");
+    const { run, port } = pairedHosts(70, ask);
+    const update = vi.fn<HostUpdateClient["update"]>(async (request) => {
+      if (request.action === "prepare") {
+        return {
+          ...pairedHostSnapshot.status,
+          state: "update-available",
+          requestId: request.requestId,
+          toVersion: "0.3.0",
+        };
+      }
+      throw new Error("private-fixture");
+    });
+    const connect = async () => ({ updateClient: { ...port.updateClient, update } });
+    const result = await run(["update"], { id: "host-a", wait: "4", version: "0.3.0" }, connect);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("4 minutes");
+    const requestId = result.out.match(/--request-id ([\da-f-]{36})/)?.[1];
+    expect(requestId).toBeDefined();
+    expect(result.out.slice(result.out.indexOf("FAIL"))).toContain(`--request-id ${requestId}`);
+    expect(result.out).not.toContain("private-fixture");
+    expect(update.mock.calls).toMatchObject([
+      [{ action: "prepare", requestId }],
+      [{ action: "start", requestId, drain: { kind: "wait", minutes: 4 } }],
+    ]);
+    const json = await run(["update"], { id: "host-a", json: true, yes: true }, connect);
+    expect(JSON.parse(json.out).results[0]).toMatchObject({
+      exitCode: 1,
+      requestId: expect.any(String),
+      message: expect.stringContaining("--request-id"),
+    });
+  });
+
+  async function authenticatedHost() {
+    const requests: unknown[] = [];
+    let serviceMode = "service";
+    let revoked = false;
+    const accepted = { kind: "accepted", action: "restart", message: "Restart requested." };
+    const refused = {
+      kind: "refused",
+      action: "restart",
+      code: "restart-unavailable",
+      guidance: "Use the local service manager.",
+    };
+    const replies = [
+      Response.json(accepted),
+      Response.json(refused),
+      Response.json({ ...accepted, action: "stop" }),
+      new Response(null, { status: 403 }),
+      new Response(null, { status: 405 }),
+    ];
+    // The previous host would drain on a bare restart. Exercise its strict
+    // decoder on the actual signed request so a retry cannot silently stop it.
+    const decodeLegacy = Schema.decodeUnknownSync(Schema.Struct({ action: HostLifecycleAction }), {
+      onExcessProperty: "error",
+    });
+    const server = createFakeRemoteServer({
+      get revoked() {
+        return revoked;
+      },
+      handleProductRequest({ path, method, headers, body }) {
+        requests.push({ path, method, body, local: headers.has("x-octant-window-capability") });
+        if (path === "/api/host-control/update") return Response.json(pairedHostSnapshot);
+        if (path === "/api/host-control/status") {
+          const available = { kind: "available" };
+          return Response.json({
+            identity: { hostId: HOST_ID, instanceId: "instance-1", serviceMode },
+            versions: { server: "0.2.0", wire: "1" },
+            readiness: {
+              store: { state: "current", integrity: "ok" },
+              replay: { journalHead: 12, projections: 3 },
+              clientsConnected: 1,
+              uptimeSeconds: 12,
+            },
+            policy: { kind: "known", enabled: true, updatedAt: NOW_ISO },
+            capabilities: [],
+            work: { active: 0, attentionRequired: false },
+            lifecycle: {
+              restart: available,
+              stop: available,
+              enable: available,
+              disable: available,
+            },
+          });
+        }
+        const reply = replies.shift();
+        if (reply) return reply;
+        expect(() => decodeLegacy(body)).toThrow();
+        return new Response(null, { status: 400 });
+      },
+    });
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const deviceId = randomUUID();
+    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+      "sign",
+      "verify",
+    ]);
+    const keyId = await deviceKeyStore.set(keys, {
+      origin: ORIGIN,
+      hostId: decodeStableHostId(HOST_ID),
+      deviceId,
+    });
+    const key = await createPairingDeviceKeyAdapter(deviceKeyStore, keyId).loadOrCreate();
+    server.registerDevice({ deviceId, ...key });
+    await deviceKeyStore.updateMetadata(keyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: { current: { kind: "platform" } },
+    });
+    const connect = (host: PairedHostDescriptor) =>
+      openAuthenticatedRemoteHostPort({ host, deviceKeyStore, fetchImpl: server.fetch });
+    return {
+      server,
+      requests,
+      connect,
+      accepted,
+      refused,
+      revoke: () => {
+        revoked = true;
+      },
+      foreground: () => {
+        serviceMode = "foreground";
+      },
+    };
+  }
+
+  it.each(["restart", "update"])(
+    "recognizes revoked paired access during session renewal before %s",
+    async (action) => {
+      const { requests, connect, revoke } = await authenticatedHost();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const { run, hosts } = pairedHosts(80, async () => {
+          revoke();
+          vi.setSystemTime(Date.now() + 20 * 60_000);
+          return "yes";
+        });
+        hosts.push({ hostId: HOST_ID, origin: ORIGIN });
+        const result = await run([action], { id: HOST_ID }, connect);
+        expect(result.code).toBe(4);
+        expect(result.out).toContain("Unauthorized");
+        expect(result.out).not.toMatch(/acceptance is unknown|connection dropped/i);
+        expect(requests).toMatchObject([
+          { body: { action: "inspect" } },
+          ...(action === "restart" ? [{ method: "GET", path: "/api/host-control/status" }] : []),
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("uses the paired device proof for restart and respects the host's answer", async () => {
+    const {
+      server,
+      requests,
+      connect,
+      accepted,
+      refused,
+      foreground: switchToForeground,
+    } = await authenticatedHost();
+    const { run, hosts } = pairedHosts();
+    hosts.push({ hostId: HOST_ID, origin: ORIGIN });
+    const restart = async (id = HOST_ID) => {
+      const result = await run(["restart"], { id, yes: true, json: true }, connect);
+      return JSON.parse(result.out).results[0];
+    };
+    hosts.push({ hostId: "wrong-id", origin: ORIGIN });
+    expect(await restart("wrong-id")).toMatchObject({ exitCode: 4 });
+    expect(requests).toEqual([]);
+    expect(await restart()).toMatchObject({ exitCode: 0, message: accepted.message });
+    expect(server.productProofVerified()).toBe(true);
+    expect(await restart()).toMatchObject({ exitCode: 1, message: refused.guidance });
+    expect(await restart()).toMatchObject({ exitCode: 1 });
+    expect(await restart()).toMatchObject({ exitCode: 4 });
+    expect(await restart()).toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining("octant update"),
+    });
+    expect(await restart()).toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining("octant server restart"),
+    });
+    expect(requests).toEqual(
+      Array.from({ length: 6 }, () => [
+        {
+          path: "/api/host-control/update",
+          method: "POST",
+          body: { action: "inspect" },
+          local: false,
+        },
+        { path: "/api/host-control/status", method: "GET", body: undefined, local: false },
+        {
+          path: "/api/host-control/lifecycle",
+          method: "POST",
+          body: { action: "restart", requireSupervisedRestart: true },
+          local: false,
+        },
+      ]).flat(),
+    );
+    switchToForeground();
+    requests.length = 0;
+    const foreground = await restart();
+    expect(foreground).toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining("octant server run"),
+    });
+    expect(foreground.message).not.toContain("octant server restart");
+    expect(requests).toMatchObject([
+      { path: "/api/host-control/update", method: "POST" },
+      { path: "/api/host-control/status", method: "GET" },
+    ]);
+  });
 
   it.each([70, 80])(
     "keeps paired host errors readable and private at %i columns",
@@ -744,10 +1305,17 @@ describe("headless CLI commands", () => {
       };
     });
     const command: Record<string, string | boolean> =
-      options.requestId === undefined ? { yes: true } : { "request-id": options.requestId };
+      options.requestId === undefined
+        ? {
+            yes: true,
+            channel: "preview",
+            version: "0.3.0",
+            ...(action === "update" ? { wait: "1" } : {}),
+          }
+        : { "request-id": options.requestId };
     const result = await run(
       [action],
-      { id: "host-a", json: true, channel: "preview", version: "0.3.0", wait: "1", ...command },
+      { id: "host-a", json: true, ...command },
       async () => ({ updateClient: { ...port.updateClient, update } }),
       async (ms) => {
         elapsed += ms;
@@ -797,9 +1365,44 @@ describe("headless CLI commands", () => {
   });
 
   it("reports revoked access while polling and leaves installation unrequested", async () => {
-    const { code, issued } = await prepareOnHost("update", { revoked: true });
+    const { code, issued, row } = await prepareOnHost("update", { revoked: true });
     expect(code).toBe(HOST_CLI_EXIT.UNAUTHORIZED);
-    expect(issued.map((req) => req.action)).toEqual(["prepare"]);
+    expect(row).toMatchObject({ requestId: expect.any(String), state: "preparing" });
+    expect(issued).toMatchObject([{ action: "prepare", requestId: row.requestId }]);
+  });
+
+  it("keeps the unauthorized exit code when the host revokes access during installation", async () => {
+    const { run, port } = pairedHosts();
+    const requestId = randomUUID();
+    const update = vi.fn<HostUpdateClient["update"]>(async (request) => {
+      if (request.action !== "status" || !request.requestId) throw new Error("unexpected write");
+      if (update.mock.calls.length > 1) throw new HostUpdateClientError("Access revoked", 403);
+      return { ...pairedHostSnapshot.status, state: "running", requestId: request.requestId };
+    });
+    const result = await run(["update"], { id: "host-a", "request-id": requestId }, async () => ({
+      updateClient: { ...port.updateClient, update },
+    }));
+    expect(result.code).toBe(HOST_CLI_EXIT.UNAUTHORIZED);
+    expect(result.out).toContain("Unauthorized");
+    expect(result.out).toContain(`--request-id ${requestId}`);
+    expect(update.mock.calls).toEqual([
+      [{ action: "status", requestId }],
+      [{ action: "status", requestId }],
+    ]);
+    update.mockClear();
+    const json = await run(
+      ["update"],
+      { id: "host-a", "request-id": requestId, json: true },
+      async () => ({
+        updateClient: { ...port.updateClient, update },
+      }),
+    );
+    expect(JSON.parse(json.out).results[0]).toMatchObject({
+      requestId,
+      state: "running",
+      exitCode: 4,
+      message: expect.stringContaining("Unauthorized"),
+    });
   });
 
   it("distinguishes a prepared build from an installation when resuming", async () => {
