@@ -194,12 +194,10 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
       if (name === "__proto__") return undefined;
-      // A second selector must never silently redirect a confirmed action.
-      if (
-        (command === "host" || command === "update" || command === "rollback") &&
-        Object.hasOwn(flags, name)
-      )
+      if ((command === "update" || command === "rollback") && Object.hasOwn(flags, name))
         return undefined;
+      // A second selector must never silently redirect a confirmed action.
+      if (command === "host" && Object.hasOwn(flags, name)) return undefined;
       const next = rest[i + 1];
       if (next !== undefined && !next.startsWith("--") && !switches.includes(name)) {
         flags[name] = next;

@@ -453,6 +453,12 @@ describe("headless CLI commands", () => {
     ).toBeUndefined();
   });
 
+  it("rejects a second rollback target before dispatch", () => {
+    const rollback = ["rollback", "--to", "0.2.0", "--yes"];
+    expect(parseArgs(rollback)?.flags).toEqual({ to: "0.2.0", yes: true });
+    expect(parseArgs([...rollback, "--to", "0.1.0"])).toBeUndefined();
+  });
+
   it("reads and writes update policy offline and rejects invalid windows", async () => {
     const { options, paths, installRoot } = await localUpdate();
     expect(
