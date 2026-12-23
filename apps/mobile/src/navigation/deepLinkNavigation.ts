@@ -18,6 +18,21 @@ export function resolveDeepLinkToInboxRow(
   return inboxRowFromDeepLinkTarget(target, knownRows);
 }
 
+const PLACEHOLDER_FRESHNESS = new Date(0).toISOString();
+
+function knownThread(target: MobileDeepLinkTarget, rows: ReadonlyArray<MobileInboxRow>) {
+  return rows.find(
+    (row) =>
+      row.hostId === target.hostId && row.threadId === target.threadId && row.mode === target.mode,
+  );
+}
+
+/** Links and unlocks can open a thread before the new session has its list. */
+export function threadRowForScreen(row: MobileInboxRow, rows: ReadonlyArray<MobileInboxRow>) {
+  if (row.freshness !== PLACEHOLDER_FRESHNESS) return row;
+  return knownThread(row, rows) ?? row;
+}
+
 /**
  * A link without a mode is refused rather than opened as Chat: guessing the
  * mode opened Work and Code threads in the wrong screen.
@@ -28,9 +43,7 @@ export function inboxRowFromDeepLinkTarget(
 ): MobileInboxRow | undefined {
   const { mode } = target;
   if (mode === undefined) return undefined;
-  const known = knownRows.find(
-    (row) => row.hostId === target.hostId && row.threadId === target.threadId && row.mode === mode,
-  );
+  const known = knownThread(target, knownRows);
   if (known !== undefined) return known;
   return {
     hostId: target.hostId,
@@ -38,7 +51,7 @@ export function inboxRowFromDeepLinkTarget(
     mode,
     title: "Thread",
     status: "active",
-    freshness: new Date(0).toISOString(),
+    freshness: PLACEHOLDER_FRESHNESS,
   };
 }
 
