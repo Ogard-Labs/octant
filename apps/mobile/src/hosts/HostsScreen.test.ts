@@ -12,7 +12,7 @@ import {
 import { messageTime } from "../ui/turnTime";
 import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
 import { HostsScreen } from "./HostsScreen";
-import { createRelayChoiceStore } from "./relayChoiceStore";
+import { createEntranceStore } from "./entranceStore";
 
 const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -22,6 +22,7 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       navigation: undefined as
         | import("../appearance/AppearanceStore").NavigationPreferences
         | undefined,
+      registrations: [] as ReadonlyArray<{ readonly hostId: string }>,
     },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
@@ -101,7 +102,7 @@ vi.mock("../notifications/mobileNotificationPort", () => ({
   mobileNotificationPort: { available: true },
 }));
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
-  mobilePushRegistrationBook: () => ({}),
+  mobilePushRegistrationBook: () => ({ list: async () => context.registrations }),
 }));
 vi.mock("../notifications/PushNotificationsPanel", () => ({
   PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
@@ -146,13 +147,13 @@ vi.mock("./RemoveHostPanel", () => ({
   RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
     createElement("button", { "data-testid": "remove", onClick: props.onRemove }),
 }));
-vi.mock("./RelayChoicePanel", () => ({ RelayChoicePanel: none }));
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   context.navigation = undefined;
+  context.registrations = [];
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -182,7 +183,7 @@ function sampleSession(leaveDemo?: () => void) {
     refreshHosts: async () => undefined,
     resumeHost: () => undefined,
     guestHubStore: { load: async () => undefined },
-    relayChoices: createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
+    entrances: createEntranceStore(createInMemoryMobileHostRegistryStorage()),
     placementHostId: undefined,
     setPlacementHostId: () => undefined,
   };
@@ -273,7 +274,7 @@ it("lists the computers and the topics on its first page, with no computer's pan
   });
 
   expect(seen(`mobile-host-${studio.hostId}`)?.textContent).toContain("Studio Mac");
-  expect(container.textContent).toContain("connection health");
+  expect(container.textContent).toContain("Choose one for its connection");
   expect(seen(`mobile-host-${laptop.hostId}`)?.textContent).toContain("Travel MacBook");
   for (const id of ["add-computer", "usage", "appearance", "privacy"])
     expect(seen(`mobile-settings-${id}`)).toBeDefined();
@@ -288,9 +289,13 @@ it("lists the computers and the topics on its first page, with no computer's pan
 });
 
 it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample workspace", async () => {
-  const connect = { status: async () => ({}), subscribe: () => () => undefined };
+  const connect = {
+    status: async (): Promise<object> => ({}),
+    subscribe: () => () => undefined,
+  };
   const onOpenPage = vi.fn();
-  context.session = { ...pairedSession(), connect };
+  const computers = { current: () => [], subscribe: () => () => undefined };
+  context.session = { ...pairedSession(), connect, computers };
   await show("add", { onOpenPage });
   expect(seen("pair-direct")).toBeDefined();
   await act(async () => seen("mobile-pair-connect")?.click());
@@ -301,6 +306,10 @@ it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample
   await show("manage", { page: { kind: "connect" } });
   expect(seen("title")?.textContent).toBe("Octant Connect");
   expect(seen("mobile-connect-address")).toBeDefined();
+  const waits = async () => ({ signedIn: { standing: { kind: "waiting" } } });
+  context.session = { ...pairedSession(), connect: { ...connect, status: waits }, computers };
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-connect")?.textContent).toContain("not accepted yet");
 
   context.session = sampleSession();
   await show("manage", { onOpenPage });
@@ -320,12 +329,16 @@ it("shows recovery guidance without a transport after an incompatible handshake"
   expect(container.textContent).toContain(detail);
   await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
   expect(container.textContent).toContain(detail);
+  await show("manage", {
+    page: { kind: "computer", hostId: laptop.hostId, section: "updates" },
+  });
+  expect(container.textContent.split(detail)).toHaveLength(2);
   expect(seen(`mobile-host-updates-check-${laptop.hostId}`)).toBeUndefined();
   for (const transport of session.transports)
     expect(transport.authenticatedFetch).not.toHaveBeenCalled();
 });
 
-it("says which way a connection takes when it is not a direct one", async () => {
+it("says when a connection is not a direct one", async () => {
   const session = pairedSession();
   const facts = markCarriedByRelay({ hostId: laptop.hostId });
   context.session = {
@@ -333,14 +346,11 @@ it("says which way a connection takes when it is not a direct one", async () => 
     hub: { bridgeForOrigin: () => ({ connection: () => ({ session: () => facts }) }) },
   };
   const page = { page: { kind: "computer", hostId: laptop.hostId } } as const;
-  const origin = `https://${laptop.hostId}.example.test`;
-  await session.relayChoices.setAwayRoute(origin, "entrance");
   await show("manage", page);
   await act(async () => Promise.resolve());
-  expect(container.textContent).toContain("Ready · Through its public entrance");
-  await act(async () => session.relayChoices.setAwayRoute(origin, "connect"));
-  await act(async () => Promise.resolve());
-  expect(container.textContent).toContain("Ready · Through Connect");
+  expect(seen("mobile-computer-connection")?.textContent).toBe("ReadyThrough a relay");
+  await show("manage", { page: { ...page.page, section: "connection" } });
+  expect(container.textContent).toContain("Ready · Through a relay");
 });
 
 it("edits phone tabs independently of the right rail and resets both without losing sidebar width", async () => {
@@ -372,9 +382,22 @@ it("edits phone tabs independently of the right rail and resets both without los
 
 it("shows one computer's own settings on that computer's page, under its name", async () => {
   context.session = pairedSession();
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+  context.registrations = [{ hostId: laptop.hostId }];
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const onOpenPage = vi.fn();
+  await show("manage", { page, onOpenPage });
 
   expect(seen("title")?.textContent).toBe("Travel MacBook");
+  // Its first page says how it is and lists the rest; no panel stands open on it.
+  expect(seen("mobile-computer-connection")?.textContent).toContain("Ready");
+  expect(seen("mobile-computer-notifications")?.textContent).toBe("NotificationsOn");
+  expect(seen("notifications")).toBeUndefined();
+  await act(async () => seen("mobile-computer-notifications")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ ...page, section: "notifications" });
+  await act(async () => seen("mobile-computer-connection")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ ...page, section: "connection" });
+  await show("manage", { page: { ...page, section: "notifications" }, onOpenPage });
+  expect(seen("title")?.textContent).toBe("Notifications");
   expect(seen("notifications")?.textContent).toBe("Travel MacBook");
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
   // A page is not searched; the first page is.
@@ -401,10 +424,10 @@ it("checks thread sync and the last thread alert only for this connection, witho
       ],
     }),
   );
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+  const page = { kind: "computer", hostId: laptop.hostId, section: "connection" } as const;
+  await show("manage", { page });
 
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
-  expect(health?.textContent).toContain("Connection health");
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("PairingConfirmed");
   expect(health?.textContent).toContain("ConnectionReady");
   expect(health?.textContent).toContain(
@@ -433,7 +456,7 @@ it("ignores the previous connection's sync and delayed delivery receipt after re
   const pending = Promise.withResolvers<Response>();
   previous.authenticatedFetch.mockReturnValueOnce(pending.promise);
   context.session = before;
-  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const page = { kind: "computer", hostId: laptop.hostId, section: "connection" } as const;
   await show("manage", { page });
   const after = pairedSession();
   after
@@ -444,22 +467,50 @@ it("ignores the previous connection's sync and delayed delivery receipt after re
   context.session = after;
   await show("manage", { page });
   await act(async () => pending.resolve(Response.json({ hostId: laptop.hostId, deliveries: [] })));
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("No confirmed update");
   expect(health?.textContent).toContain("Last thread notificationUnavailable");
   expect(health?.textContent).not.toContain("None in the last 7 days");
+});
+
+it("keeps a computer's updates open while it is away, since it restarts into a new version", async () => {
+  context.session = {
+    ...pairedSession(),
+    health: [{ hostId: laptop.hostId, kind: "unavailable" }],
+    transportForHost: () => undefined,
+  };
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  await show("manage", { page, onOpenPage: () => undefined });
+  expect(seen("mobile-computer-updates")?.textContent).toBe("Updates");
+  expect(seen("mobile-computer-connectors")).toBeUndefined();
+  await show("manage", { page: { ...page, section: "updates" } });
+  expect(seen("title")?.textContent).toBe("Updates");
+  // The way back stands beside what is being followed.
+  expect(seen("mobile-computer-connection")).toBeDefined();
+  await vi.waitFor(() =>
+    expect(seen(`mobile-host-updates-${laptop.hostId}`)?.textContent).toBe(
+      "Connect to this computer to check or manage updates.",
+    ),
+  );
 });
 
 it("offers pairing again and leaves private checks unavailable when the computer refuses this phone", async () => {
   const session = pairedSession();
   context.session = { ...session, health: [{ hostId: laptop.hostId, kind: "unauthorized" }] };
   const onAddComputer = vi.fn();
-  await show("manage", { page: { kind: "computer", hostId: laptop.hostId }, onAddComputer });
-  const health = seen(`mobile-settings-computer-${laptop.hostId}`);
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const onOpenPage = () => undefined;
+  await show("manage", { page: { ...page, section: "connection" }, onAddComputer });
+  const health = seen(`mobile-computer-health-${laptop.hostId}`);
   expect(health?.textContent).toContain("PairingRefused");
   expect(health?.textContent).toContain("Thread syncUnavailable");
   expect(health?.textContent).toContain("Last thread notificationUnavailable");
   expect(session.transportForHost(laptop.hostId)?.authenticatedFetch).not.toHaveBeenCalled();
+  // What only a connected computer can answer is not offered, and an open page says why.
+  await show("manage", { page, onAddComputer, onOpenPage });
+  expect(seen("mobile-computer-connection")?.textContent).toContain("Pair this phone again");
+  expect(seen("mobile-computer-notifications")).toBeUndefined();
+  await show("manage", { page: { ...page, section: "notifications" }, onAddComputer });
   expect(seen("notifications")).toBeUndefined();
   await act(async () => seen("mobile-health-pair-again")?.click());
   expect(onAddComputer).toHaveBeenCalledOnce();

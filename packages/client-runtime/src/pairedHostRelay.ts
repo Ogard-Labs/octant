@@ -1,15 +1,16 @@
-// A paired device's own choice of how it reaches a host when it is away, and
-// the one rule for when it does. The choice is per host, off by default, and
-// kept on the device: the host's public entrance, whose address the host told
-// it on the private network, or the Octant Connect service the device is
-// signed in to. The device relays only when the direct private connection
-// failed before anything was sent. Inside the relay it runs the same pinned
-// TLS and the same signed-hello check as at home; a refusal of the host's key
-// is never retried through a relay. A plain browser has no relay: only the
-// desktop app and the phone build one.
+// How a paired device reaches a host when it is away, and the one rule for
+// when it does. The person picks nothing: the device uses the private network
+// while it answers, and otherwise the Octant Connect service it is signed in
+// to, or the host's public entrance, whose address the host told it on the
+// private network. The host's own person decides who may come in that way. The
+// device relays only when the direct private connection failed before anything
+// was sent. Inside the relay it runs the same pinned TLS and the same
+// signed-hello check as at home; a refusal of the host's key is never retried
+// through a relay. A plain browser has no relay: only the desktop app and the
+// phone build one.
 
 import { parseConnectDevicePayload } from "@octant/domain/octant-connect-policy";
-import type { PairedComputerIdentity, PairedHostAwayRoute } from "@octant/contracts/desktop-bridge";
+import type { PairedComputerIdentity } from "@octant/contracts/desktop-bridge";
 import {
   REMOTE_RELAY_ADDRESS_PATH,
   decodeRemoteRelayAddressAnswer,
@@ -25,87 +26,44 @@ import {
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { HostFederationTransports } from "./hostFederationTransports";
 import type { ConnectRelayRoute } from "./connectTunnel";
-import { ListenerUnreachable } from "./remoteListenerTrust";
-import { markCarriedByRelay } from "./hostConnectionFailure";
+import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
+import { dialledOriginOf, markCarriedByRelay } from "./hostConnectionFailure";
 
-export interface PairedHostRelayChoice {
-  /** Whether this device goes any way but the private network; off until the person turns it on. */
-  readonly enabled: boolean;
-  /** Through Octant Connect; absent, through the host's public entrance. */
-  readonly via?: "connect";
-  /** The relay address the host last told this device while on the private network. */
+/** The host's public entrance, as the host last told this device on the private network. */
+export interface PairedHostEntrance {
   readonly address?: RelayAddress;
-  /** Ordered standby relay addresses learned previously, tried when the primary relay is unreachable. */
+  /** Ordered standby addresses learned earlier, tried when the first is unreachable. */
   readonly fallbacks?: ReadonlyArray<RelayAddress>;
 }
 
-/** The choice as the person made it. */
-export function pairedHostAwayRoute(
-  choice: PairedHostRelayChoice | undefined,
-): PairedHostAwayRoute {
-  if (choice?.enabled !== true) return "direct";
-  return choice.via ?? "entrance";
-}
-
-/** The stored choice after the person made another; the entrance's address stays known. */
-export function withPairedHostAwayRoute(
-  previous: PairedHostRelayChoice | undefined,
-  route: PairedHostAwayRoute,
-): PairedHostRelayChoice {
-  const { via: _via, ...known } = previous ?? { enabled: false };
-  return {
-    ...known,
-    enabled: route !== "direct",
-    ...(route === "connect" ? { via: "connect" as const } : {}),
-  };
-}
-
-export interface RelayRouteInput {
-  readonly choice: PairedHostRelayChoice | undefined;
+/**
+ * The ways to a host from outside its private network, in the order to try
+ * them: Octant Connect, which carries files as they are, then the entrance's
+ * addresses. Empty without a device key to sign with, or while there is
+ * neither a sign-in nor a readable address.
+ */
+export function relayRoutesFor(input: {
+  readonly entrance: PairedHostEntrance | undefined;
   readonly signer?: {
     readonly targetMemberId: string;
     readonly admit: ListenerRelayRoute["admit"];
   };
-  /** Starts a connection through Octant Connect; absent where this app cannot. */
+  /** Starts a connection through Octant Connect; absent while this app is not signed in. */
   readonly connect?: ConnectRelayRoute["open"];
-}
-
-/**
- * The route a device relays through, or undefined: the choice off, no stored
- * address, no device key to sign with, or an address that is not a relay
- * route.
- */
-export function relayRouteFor(input: RelayRouteInput): RelayRoute | undefined {
-  return relayRoutesFor(input)[0];
-}
-
-/**
- * Ordered relay routes for a host (primary first, followed by valid standby
- * fallbacks deduplicated by URL). Empty when relay is off or no valid relay
- * address/signer is present.
- */
-export function relayRoutesFor(input: RelayRouteInput): ReadonlyArray<RelayRoute> {
-  if (input.choice?.enabled !== true || input.signer === undefined) return [];
-  const signer = input.signer;
-  if (input.choice.via === "connect") {
-    return input.connect === undefined
-      ? []
-      : [{ hostId: signer.targetMemberId, open: input.connect, admit: signer.admit }];
-  }
-  const candidates: RelayAddress[] = [];
-  if (input.choice.address !== undefined) candidates.push(input.choice.address);
-  if (input.choice.fallbacks !== undefined) candidates.push(...input.choice.fallbacks);
+}): ReadonlyArray<RelayRoute> {
+  const { connect, entrance, signer } = input;
+  if (signer === undefined) return [];
+  const { admit, targetMemberId } = signer;
+  const routes: RelayRoute[] =
+    connect === undefined ? [] : [{ hostId: targetMemberId, open: connect, admit }];
   const seen = new Set<string>();
-  const routes: RelayRoute[] = [];
-  for (const candidate of candidates) {
-    if (!isRelayUrl(candidate.relayUrl) || seen.has(candidate.relayUrl)) continue;
-    seen.add(candidate.relayUrl);
-    routes.push({
-      url: candidate.relayUrl,
-      targetMemberId: signer.targetMemberId,
-      hubMemberId: String(candidate.hubMemberId),
-      admit: signer.admit,
-    });
+  for (const { hubMemberId, relayUrl } of [
+    ...(entrance?.address === undefined ? [] : [entrance.address]),
+    ...(entrance?.fallbacks ?? []),
+  ]) {
+    if (!isRelayUrl(relayUrl) || seen.has(relayUrl)) continue;
+    seen.add(relayUrl);
+    routes.push({ url: relayUrl, targetMemberId, hubMemberId: String(hubMemberId), admit });
   }
   return routes;
 }
@@ -161,89 +119,301 @@ export async function learnRelayAddresses(input: {
 }
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type Relays = ReadonlyArray<Fetch>;
 
-/** How long a device that found its host unreachable goes to the relay first before trying home again. */
-export const RELAY_AWAY_MS = 60_000;
+/** How often a device that reaches its host through the relay looks for it on the private network. */
+export const RELAY_LOOK_HOME_MS = 30_000;
+/** How long an answer from the private network vouches for the next request there. */
+export const HOME_FRESH_MS = 10_000;
+/** How long a request waits to hear whether the private network still answers. */
+export const HOME_WAIT_MS = 2_500;
+/** A look nobody waits for ends by itself, so a silent address holds nothing open. */
+const HOME_LOOK_TIMEOUT_MS = 8_000;
 
 /**
- * What a device remembers about one host between requests: until when it goes
- * to the relay first. A caller that builds a fetch per request keeps one of
- * these per host and drops it when the pairing, the choice, or the stored
- * relay address changes.
+ * What a device remembers about one host between requests: whether it goes
+ * through the relay, and when the private network last answered. A caller that
+ * builds a fetch per request keeps one of these per host and drops it when the
+ * pairing or the ways around the private network change.
  */
 export interface RelayAwayMemory {
-  until: number;
-}
-
-export function createRelayAwayMemory(): RelayAwayMemory {
-  return { until: 0 };
+  away: boolean;
+  homeAnsweredAt: number;
+  lookedAt: number;
+  /** The look under way, shared by every request that needs its answer. */
+  looking: Promise<HomeLook> | undefined;
+  /** Whether the host answered on another of its private addresses, for the next hello to use. */
+  elsewhere: boolean;
 }
 
 /**
- * A `fetch` to one paired host that tries the private network and, only when
- * that failed before sending anything, the hub's relay. `relayed` is asked at
- * each failure, so a choice turned off takes effect at once. Once the direct
- * path failed and the relay answered, requests go to the relay first for a
- * minute, so a device away from home does not wait out a dial each time; the
- * relay failing sends them home again. A request that may have left through
- * the relay fails rather than being sent a second time.
+ * A hello still under way on the private network after its share of the
+ * handshake ran out. It runs on beside the relay, and the first answer wins: a
+ * hello carries no authority, so both may arrive.
+ */
+export interface SlowHello {
+  readonly answer: Promise<Response>;
+  readonly stop: () => void;
+}
+
+/** `refused`: something answered there under another key. */
+type HomeLook = "answered" | "refused" | "silent";
+
+export function createRelayAwayMemory(): RelayAwayMemory {
+  return {
+    away: false,
+    homeAnsweredAt: Number.NEGATIVE_INFINITY,
+    lookedAt: Number.NEGATIVE_INFINITY,
+    looking: undefined,
+    elsewhere: false,
+  };
+}
+
+/**
+ * A `fetch` to one paired host that uses the private network while it answers
+ * and the hub's relay, or Octant Connect, while it does not. The person picks
+ * nothing and waits for no address that is out of reach:
+ *
+ * - Through the relay, requests keep going there. A look at the private network
+ *   runs beside them now and then, and they move home once it answers.
+ * - At home, a request goes straight there while an answer is recent. After a
+ *   pause it looks first. A look carries nothing and can be given up on, while
+ *   a request that was cut off may have arrived.
+ *
+ * `relays` is asked only when one may be needed, so signing out takes effect at
+ * once. A request that may have left on one way fails rather
+ * than being sent a second time on the other.
  */
 export function createRelayFallbackFetch(input: {
   readonly direct: Fetch;
-  readonly relayed: () => Fetch | undefined;
-  /** Optional ordered fallback relay fetches (primary + standbys); falls back to `relayed()` when absent. */
-  readonly relayedCandidates?: () => ReadonlyArray<Fetch>;
+  /** Asks the host for nothing in particular on the origin requests go to; any answer will do. */
+  readonly lookHome: (signal: AbortSignal) => Promise<Response>;
+  /** Whether the host answers on another of its private addresses. Only a hello can move there. */
+  readonly lookElsewhere?: (signal: AbortSignal) => Promise<boolean>;
+  /** The ways around the private network, in the order to try them. */
+  readonly relays: () => Relays | Promise<Relays>;
+  /** The hello that `direct` gave up waiting for, while it is still under way. */
+  readonly slowHello?: () => SlowHello | undefined;
   readonly now?: () => number;
   /** Shared by every fetch built for the same host; absent, this fetch keeps its own. */
   readonly away?: RelayAwayMemory;
 }): Fetch {
   const now = input.now ?? Date.now;
-  const away = input.away ?? createRelayAwayMemory();
-  const candidates = (): ReadonlyArray<Fetch> => {
-    const listed = input.relayedCandidates?.();
-    if (listed !== undefined && listed.length > 0) return listed;
-    const single = input.relayed();
-    return single === undefined ? [] : [single];
-  };
-  const tryRelays = async (request: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const list = candidates();
+  const memory = input.away ?? createRelayAwayMemory();
+  const throughRelay = async (
+    relays: Relays,
+    request: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
     let lastError: unknown;
-    for (const relay of list) {
+    const homeAnsweredAt = memory.homeAnsweredAt;
+    for (const relay of relays) {
       try {
-        return await relay(request, init);
+        const response = await relay(request, init);
+        // Home may have answered a look while this was under way.
+        if (!memory.away && memory.homeAnsweredAt <= homeAnsweredAt) {
+          memory.away = true;
+          memory.lookedAt = now();
+        }
+        return markCarriedByRelay(response);
       } catch (relayError) {
-        lastError = relayError;
-        if (!(relayError instanceof ListenerUnreachable)) throw relayError;
+        lastError = markRelayFailure(relayError);
+        if (!(relayError instanceof ListenerUnreachable)) break;
       }
     }
     throw lastError;
   };
-  return async (request, init) => {
-    const relayList = now() < away.until ? candidates() : [];
-    if (relayList.length > 0) {
-      try {
-        return markCarriedByRelay(await tryRelays(request, init));
-      } catch (error) {
-        // A request the caller gave up on says nothing about the relay.
-        if (init?.signal?.aborted !== true) away.until = 0;
-        if (!(error instanceof ListenerUnreachable)) throw markRelayFailure(error);
-      }
-    }
-    try {
-      return await input.direct(request, init);
-    } catch (error) {
-      if (!(error instanceof ListenerUnreachable)) throw error;
-      if (candidates().length === 0) throw error;
-      let response: Response;
-      try {
-        response = await tryRelays(request, init);
-      } catch (relayError) {
-        throw markRelayFailure(relayError);
-      }
-      away.until = now() + RELAY_AWAY_MS;
-      return markCarriedByRelay(response);
-    }
+  const cameHome = (): void => {
+    memory.away = false;
+    memory.homeAnsweredAt = now();
   };
+  /** Whether an answer says the private network is there on the origin requests go to. */
+  const answeredAtHome = (request: RequestInfo | URL, response: Response): void => {
+    // A hello may have been answered on another address, which says nothing about this one.
+    const answeredAt = dialledOriginOf(response);
+    if (answeredAt === undefined || answeredAt === new URL(urlOf(request)).origin) cameHome();
+  };
+  const besideRelay = (
+    relays: Relays,
+    slow: SlowHello,
+    request: RequestInfo | URL,
+    init: RequestInit | undefined,
+  ): Promise<Response> => {
+    const relaying = new AbortController();
+    const unfollow = followAbort(init?.signal, relaying);
+    return new Promise<Response>((resolve, reject) => {
+      let settled = false;
+      const failed: { relay?: unknown; direct?: unknown } = {};
+      const both = (): void => {
+        if (!("relay" in failed) || !("direct" in failed)) return;
+        settled = true;
+        reject(failed.relay);
+      };
+      void throughRelay(relays, request, { ...init, signal: relaying.signal }).then(
+        (response) => {
+          if (settled) return void response.body?.cancel().catch(() => undefined);
+          settled = true;
+          slow.stop();
+          resolve(response);
+        },
+        (error: unknown) => {
+          unfollow();
+          failed.relay = error;
+          if (!settled) both();
+        },
+      );
+      const stopRelay = (): void => {
+        settled = true;
+        unfollow();
+        relaying.abort();
+      };
+      void slow.answer.then(
+        (response) => {
+          if (settled) return void response.body?.cancel().catch(() => undefined);
+          stopRelay();
+          answeredAtHome(request, response);
+          resolve(response);
+        },
+        (error: unknown) => {
+          failed.direct = error;
+          if (settled) return;
+          // A refusal of the host's key ends it, whichever way was quicker.
+          if (error instanceof ListenerTrustRefused) {
+            stopRelay();
+            reject(error);
+          } else both();
+        },
+      );
+    });
+  };
+  /** Beside requests that go through the relay: finds the way back without holding any of them. */
+  const lookAround = (): void => {
+    void look();
+    if (input.lookElsewhere === undefined) return;
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), HOME_LOOK_TIMEOUT_MS);
+    void input
+      .lookElsewhere(deadline.signal)
+      .then(
+        (answered) => {
+          memory.elsewhere = answered;
+        },
+        () => undefined,
+      )
+      .finally(() => clearTimeout(timer));
+  };
+  const look = (): Promise<HomeLook> => {
+    if (memory.looking !== undefined) return memory.looking;
+    memory.lookedAt = now();
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), HOME_LOOK_TIMEOUT_MS);
+    const looking = input
+      .lookHome(deadline.signal)
+      .then(
+        (response): HomeLook => {
+          void response.body?.cancel().catch(() => undefined);
+          cameHome();
+          return "answered";
+        },
+        (error: unknown): HomeLook =>
+          error instanceof ListenerTrustRefused ? "refused" : "silent",
+      )
+      .finally(() => {
+        clearTimeout(timer);
+        if (memory.looking === looking) memory.looking = undefined;
+      });
+    memory.looking = looking;
+    return looking;
+  };
+  /** Whether a request should go to the private network now. A refused key is for the request to report. */
+  const homeAnswers = async (): Promise<boolean> => {
+    if (now() - memory.homeAnsweredAt < HOME_FRESH_MS) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<HomeLook>((resolve) => {
+      timer = setTimeout(() => resolve("silent"), HOME_WAIT_MS);
+    });
+    const found = await Promise.race([look(), waited]);
+    clearTimeout(timer);
+    return found !== "silent";
+  };
+  return async (request, init) => {
+    const hello = isHello(request);
+    if (memory.away && !(hello && memory.elsewhere)) {
+      const relays = await input.relays();
+      if (relays.length > 0) {
+        if (now() - memory.lookedAt >= RELAY_LOOK_HOME_MS) lookAround();
+        try {
+          return await throughRelay(relays, request, init);
+        } catch (error) {
+          // A request the caller gave up on says nothing about the relay.
+          if (init?.signal?.aborted === true) throw error;
+          memory.lookedAt = Number.NEGATIVE_INFINITY;
+          if (!(error instanceof ListenerUnreachable) || !(await homeAnswers())) throw error;
+          stopIfAborted(init?.signal);
+        }
+      }
+    } else if (!hello && now() - memory.homeAnsweredAt >= HOME_FRESH_MS) {
+      const relays = await input.relays();
+      if (relays.length > 0 && !(await homeAnswers())) {
+        stopIfAborted(init?.signal);
+        try {
+          return await throughRelay(relays, request, init);
+        } catch (error) {
+          // Neither way is quick: the private network gets the time that is left.
+          if (!(error instanceof ListenerUnreachable)) throw error;
+        }
+      }
+    }
+    let unreachable: ListenerUnreachable;
+    try {
+      const response = await input.direct(request, init);
+      answeredAtHome(request, response);
+      return response;
+    } catch (error) {
+      memory.homeAnsweredAt = Number.NEGATIVE_INFINITY;
+      if (hello) memory.elsewhere = false;
+      if (!(error instanceof ListenerUnreachable)) throw error;
+      unreachable = error;
+    }
+    const relays = await input.relays();
+    if (relays.length === 0) throw unreachable;
+    const slow = input.slowHello?.();
+    return await (slow === undefined
+      ? throughRelay(relays, request, init)
+      : besideRelay(relays, slow, request, init));
+  };
+}
+
+/** Aborts with the caller's own signal; the phone's runtime has no `AbortSignal.any`. */
+export function followAbort(
+  outer: AbortSignal | null | undefined,
+  controller: AbortController,
+): () => void {
+  if (outer === null || outer === undefined) return () => undefined;
+  if (outer.aborted) {
+    controller.abort(outer.reason);
+    return () => undefined;
+  }
+  const follow = (): void => controller.abort(outer.reason);
+  outer.addEventListener("abort", follow, { once: true });
+  return () => outer.removeEventListener("abort", follow);
+}
+
+/** The phone's runtime has no `throwIfAborted`. */
+function stopIfAborted(signal: AbortSignal | null | undefined): void {
+  if (signal?.aborted === true) throw signal.reason ?? new ListenerUnreachable();
+}
+
+function urlOf(request: RequestInfo | URL): string {
+  return typeof request === "string"
+    ? request
+    : request instanceof URL
+      ? request.href
+      : request.url;
+}
+
+function isHello(request: RequestInfo | URL): boolean {
+  return new URL(urlOf(request)).pathname === "/api/remote/hello";
 }
 
 function markRelayFailure(error: unknown): unknown {

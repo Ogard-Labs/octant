@@ -223,7 +223,8 @@
     "./worktree-dependency-clone-policy": "./src/worktreeDependencyClonePolicy.ts",
     "./repository-bootstrap-policy": "./src/repositoryBootstrapPolicy.ts",
     "./fleet-update-policy": "./src/fleetUpdatePolicy.ts",
-    "./octant-connect-policy": "./src/octantConnectPolicy.ts"
+    "./octant-connect-policy": "./src/octantConnectPolicy.ts",
+    "./octant-connect-circle": "./src/octantConnectCircle.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

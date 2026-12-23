@@ -29,7 +29,7 @@ import {
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
   formatEnableRefusal,
-  type EnablePhoneNotificationsRefusalReason,
+  hostDeliveryBlock,
 } from "./enablePhoneNotifications";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -66,26 +66,9 @@ function unavailableCopy(reason: PushUnavailableReason | undefined): string {
   }
 }
 
-function hostDeliveryBlock(
-  status: MobilePushStatusResult | undefined,
-  platform: MobileNotificationPermissionPort["platform"],
-): EnablePhoneNotificationsRefusalReason | undefined {
-  if (status === undefined) return undefined;
-  if (status.status === "rejected") return "host-rejected";
-  if (status.status === "unavailable") return "host-unreachable";
-  if (status.status === "update-host") return "update-host";
-  if (status.push.status === "unavailable")
-    return status.push.reason === "no-credentials" ? "host-no-credentials" : "host-push-off";
-  if (status.push.platforms?.[platform] === false)
-    return platform === "ios" ? "host-missing-ios-credential" : "host-missing-android-credential";
-  return undefined;
-}
-
 export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const { colors } = useTheme();
   const onComputerPage = props.healthRefreshKey !== undefined;
-  const [expanded, setExpanded] = useState(false);
-  const showSettings = !onComputerPage || expanded;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   // Bumped to read the registration book again when no message changes with it.
@@ -444,11 +427,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         },
         title: {
           ...mobileTypography.title,
-          flex: 1,
           color: colors.textStrong,
         },
         help: {
-          ...mobileTypography.body,
+          ...mobileTypography.detail,
           color: colors.textSecondary,
         },
         button: {
@@ -473,6 +455,17 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         secondaryLabel: { color: colors.accent, fontWeight: "500" },
         message: { ...mobileTypography.body, color: colors.textPrimary },
         row: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.md },
+        // On its own page each set of switches stands on a surface of its own.
+        group: onComputerPage
+          ? {
+              backgroundColor: colors.surfaceElevatedSolid,
+              borderColor: colors.hairline,
+              borderRadius: radii.md,
+              borderWidth: StyleSheet.hairlineWidth,
+              gap: mobileSpacing.md,
+              padding: mobileSpacing.md,
+            }
+          : { gap: mobileSpacing.sm },
         rowText: { flex: 1, gap: 2 },
         rowLabel: { ...mobileTypography.body, color: colors.textPrimary },
       }),
@@ -489,32 +482,18 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     props.transport !== undefined && (hostStatus === undefined || permission === undefined);
   return (
     <View style={styles.panel} testID="mobile-push-panel">
-      <View style={styles.row}>
+      {onComputerPage ? null : (
         <Text accessibilityRole="header" style={styles.title}>
           Notifications
         </Text>
-        {onComputerPage ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notification settings"
-            accessibilityState={{ expanded }}
-            onPress={() => setExpanded((current) => !current)}
-            style={styles.secondary}
-            testID="mobile-push-settings"
-          >
-            <Text style={styles.secondaryLabel}>{expanded ? "Hide settings" : "Settings"}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      )}
       {props.permission.available ? (
         <>
-          {!showSettings ? null : (
-            <Text style={styles.help}>
-              Hear when a thread on this computer finishes, fails, or waits for you. Notifications
-              are sent directly from this computer and show the status and computer name unless you
-              turn on Show thread names.
-            </Text>
-          )}
+          <Text style={styles.help}>
+            Hear when a thread on this computer finishes, fails, or waits for you. Notifications are
+            sent directly from this computer and show the status and computer name unless you turn
+            on Show thread names.
+          </Text>
           {checking ? (
             <Text style={styles.help}>Checking notifications…</Text>
           ) : blocked !== undefined ? (
@@ -565,8 +544,8 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           {unavailableCopy(props.permission.unavailableReason)}
         </Text>
       )}
-      {!showSettings || props.transport === undefined ? null : (
-        <>
+      {props.transport === undefined ? null : (
+        <View style={styles.group}>
           <View style={styles.row} testID="mobile-push-live-status">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>Live status</Text>
@@ -603,10 +582,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               value={registered?.threadTitles ?? livePrefs.threadTitles}
             />
           </View>
-        </>
+        </View>
       )}
-      {!showSettings || registered === undefined || !props.permission.available ? null : (
-        <>
+      {registered === undefined || !props.permission.available ? null : (
+        <View style={styles.group}>
           <View style={styles.row} testID="mobile-push-kind-approval">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>Approval needed</Text>
@@ -717,9 +696,9 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               value={registered.newDevices}
             />
           </View>
-        </>
+        </View>
       )}
-      {showSettings && props.transport !== undefined ? (
+      {props.transport !== undefined && (registered !== undefined || liveStatusOn) ? (
         <Pressable
           disabled={busy}
           onPress={() => void disable()}

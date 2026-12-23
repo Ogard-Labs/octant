@@ -1,10 +1,15 @@
 import type {
-  ConnectAccount,
+  ConnectComputerHere,
+  ConnectComputers,
+} from "@octant/client-runtime/connect-computers";
+import { PLATFORM_NAMES, connectAddRefusalWords } from "@octant/client-runtime/connect-words";
+import type {
   ConnectAccountEntry,
+  ConnectHostAccount,
   ConnectHostStatus,
-  ConnectPlatform,
+  ConnectLeftBehind,
 } from "@octant/contracts/octant-connect";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatWhen } from "../host/hubEntranceAction";
 import {
   useHostFederationStack,
@@ -18,24 +23,18 @@ import {
   SettingsSkeletonRows,
   SettingsState,
 } from "../settings/primitives";
+import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { connectComputersInWindow } from "./connectComputersInWindow";
 import { ConnectCodeRow, openProviderPage } from "./ConnectSignIn";
-import type { ConnectHost } from "./useConnectHost";
+import { connectHostOf, type ConnectHost } from "./useConnectHost";
 
 const REFRESH_MS = 30_000;
-
-const PLATFORMS: Readonly<Record<ConnectPlatform, string>> = {
-  macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
-  ios: "iPhone or iPad",
-  android: "Android",
-  browser: "Browser",
-};
 
 interface Question {
   readonly title: string;
@@ -45,12 +44,13 @@ interface Question {
 }
 
 /**
- * The computers and devices signed in to one account, and what ends each
- * sign-in. Reading the list opens nothing: a computer is paired by its own
- * code before this app can use it.
+ * The person's computers and devices: which of the computers this app shows,
+ * and what signs each one out.
  */
 export function ConnectAccountSection(props: {
   readonly connect: ConnectHost;
+  readonly hub: HubAdministrationBridge;
+  readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
   readonly status: ConnectHostStatus;
   readonly signedIn: NonNullable<ConnectHostStatus["signedIn"]>;
   readonly externalUrlHost: ExternalUrlHost | undefined;
@@ -60,8 +60,12 @@ export function ConnectAccountSection(props: {
   const { connect, signedIn, status } = props;
   const readAccount = connect.readAccount;
   const windowless = signedIn.role === "computer";
-  const paired = usePairedNames(useHostFederationStack());
-  const [account, setAccount] = useState<ConnectAccount>();
+  const inApp = useComputersInApp(
+    useHostFederationStack(),
+    props.hub,
+    props.addComputerThroughConnect,
+  );
+  const [account, setAccount] = useState<ConnectHostAccount>();
   const [problem, setProblem] = useState<string>();
   /** Why the last linking ended; said once its code row, which says it meanwhile, is gone. */
   const [linkProblem, setLinkProblem] = useState<string>();
@@ -77,18 +81,25 @@ export function ConnectAccountSection(props: {
     setAccount(answer);
     setProblem(undefined);
   }, [readAccount]);
-  // Read again whenever this computer's own entry changes, and now and then for the others.
+  // Read again whenever something here changes it, and now and then for the others.
+  const changed = JSON.stringify([
+    signedIn.name,
+    signedIn.contact,
+    status.reachable,
+    status.standing.kind,
+    status.asking.map(({ joinId }) => joinId),
+  ]);
   useEffect(() => {
     if (windowless) return;
     return scheduleVisibleInterval(() => void refresh(), REFRESH_MS, { runImmediately: true });
-  }, [refresh, windowless, signedIn.name, signedIn.contact, status.listed, status.reachable]);
+  }, [changed, refresh, windowless]);
 
   if (windowless) {
     return (
       <SettingsSection title="Computers and devices">
         <SettingsEmptyRow>
-          This computer was signed in from the command line, so it sees no list. Sign out and in
-          again here to see it.
+          This computer was signed in from the command line, so it sees none of the others. Sign out
+          and in again here to use them in this app.
         </SettingsEmptyRow>
       </SettingsSection>
     );
@@ -125,7 +136,7 @@ export function ConnectAccountSection(props: {
             disabled={connect.busy || account === undefined}
             onClick={ask({
               title: "Sign everything out?",
-              body: "Every computer and device, this one included, leaves Octant Connect. Each stays paired with the computers it is paired with now. To take that away, revoke it on each computer.",
+              body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
               confirm: "Sign out everywhere",
               command: { kind: "sign-out-everywhere" },
             })}
@@ -136,47 +147,105 @@ export function ConnectAccountSection(props: {
             Sign out everywhere…
           </OctantButton>
         }
-        description="Being on this list opens nothing. Pair with each computer once, using its own code."
+        description="Turn a computer off to leave it out of this app. Your other apps keep it."
         title="Computers and devices"
       >
         <div className="setgroup">
           {account === undefined && problem === undefined ? (
             <SettingsSkeletonRows label="Reading your computers and devices" rows={2} />
           ) : null}
-          {entries.map((entry) => (
-            <SettingRow
-              description={entryState(entry, paired, now)}
-              focused={entry.current && props.focusedSetting === "connect-devices"}
-              key={entry.entryId}
-              label={pairedName(entry, paired) ?? entry.name}
-              scope="host"
-              settingId={`connect-entry-${entry.entryId}`}
-            >
-              {entry.current ? (
-                <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
-              ) : (
+          {entries.map((entry) => {
+            const here = inApp.computers?.find(({ entryId }) => entryId === entry.entryId);
+            const accepted =
+              status.standing.kind !== "in" || account?.accepted.includes(entry.entryId) === true;
+            const removedHere = account?.removedHere.includes(entry.entryId) === true;
+            const name =
+              here === undefined ? entry.name : (inApp.names.get(here.hostId) ?? here.name);
+            return (
+              <SettingRow
+                description={entryState({ entry, accepted, removedHere, here, now })}
+                focused={entry.current && props.focusedSetting === "connect-devices"}
+                key={entry.entryId}
+                label={name}
+                scope="host"
+                settingId={`connect-entry-${entry.entryId}`}
+              >
+                <div className="row">
+                  {!removedHere ? null : (
+                    <OctantButton
+                      aria-label={`Let ${name} back in`}
+                      disabled={connect.busy}
+                      onClick={() => void run({ kind: "let-back-in", entryId: entry.entryId })}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Let back in
+                    </OctantButton>
+                  )}
+                  {entry.current ? (
+                    <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
+                  ) : (
+                    <OctantButton
+                      aria-haspopup="dialog"
+                      aria-label={`Sign out ${name}`}
+                      disabled={connect.busy}
+                      onClick={ask({
+                        title: `Sign out ${name}?`,
+                        body:
+                          entry.computer === undefined
+                            ? "It can no longer use the computers it was given through Octant Connect. If you paired it with a code as well, revoke it on that computer too."
+                            : "It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.",
+                        confirm: "Sign out",
+                        command: { kind: "sign-out-entry", entryId: entry.entryId },
+                      })}
+                      size="sm"
+                      type="button"
+                      variant={here === undefined ? "secondary" : "ghost"}
+                    >
+                      Sign out…
+                    </OctantButton>
+                  )}
+                  {here === undefined ? null : (
+                    <OctantSwitch
+                      checked={here.here !== "off"}
+                      label={`Show ${name} in this app`}
+                      onCheckedChange={(on) => void inApp.use(here.hostId, on)}
+                    />
+                  )}
+                </div>
+              </SettingRow>
+            );
+          })}
+          {account?.leftBehind.map((left) => {
+            const name = leftBehindName(left);
+            return (
+              <SettingRow
+                description={`Signed out, but your computers still accept it · Accepted ${formatWhen(Date.parse(left.acceptedAt), now)}`}
+                key={left.member}
+                label={name}
+                scope="host"
+                settingId={`connect-left-${left.member}`}
+              >
                 <OctantButton
                   aria-haspopup="dialog"
-                  aria-label={`Sign out ${entry.name}`}
+                  aria-label={`Take off ${name}`}
                   disabled={connect.busy}
                   onClick={ask({
-                    title: `Sign out ${entry.name}?`,
-                    body:
-                      entry.computer === undefined
-                        ? "It can no longer use Octant Connect. It stays paired with your computers and still connects directly. If you lost it, revoke it on each computer too."
-                        : "It leaves this list, and connections to it through Octant Connect close. Devices stay paired with it.",
-                    confirm: "Sign out",
-                    command: { kind: "sign-out-entry", entryId: entry.entryId },
+                    title: `Take ${name} off?`,
+                    body: "Your computers take it off, and it reaches them no more on any network. To use it again, sign in on it and accept it.",
+                    confirm: "Take off",
+                    command: { kind: "take-off", member: left.member },
                   })}
                   size="sm"
                   type="button"
                   variant="secondary"
                 >
-                  Sign out…
+                  Take off…
                 </OctantButton>
-              )}
-            </SettingRow>
-          ))}
+              </SettingRow>
+            );
+          })}
         </div>
         {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       </SettingsSection>
@@ -289,64 +358,100 @@ export function ConnectAccountSection(props: {
   );
 }
 
-function entryState(
-  entry: ConnectAccountEntry,
-  paired: ReadonlyMap<string, string>,
-  now: number,
-): string {
-  const platform = PLATFORMS[entry.platform];
+/** Its name went with its sign-in, unless this computer was given one. */
+const leftBehindName = ({ computer, name }: ConnectLeftBehind): string =>
+  name ?? (computer ? "Earlier computer" : "Earlier device");
+
+const HERE: Readonly<Record<ConnectComputerHere["here"], string>> = {
+  on: "In this app",
+  off: "Not in this app",
+  adding: "Being added to this app",
+  waiting: "Not in this app yet",
+};
+
+function entryState(input: {
+  readonly entry: ConnectAccountEntry;
+  readonly accepted: boolean;
+  readonly removedHere: boolean;
+  readonly here: ConnectComputerHere | undefined;
+  readonly now: number;
+}): string {
+  const { accepted, entry, here, now, removedHere } = input;
   const { computer } = entry;
-  if (computer === undefined) {
-    return entry.current
-      ? `${platform} · Not on your list`
-      : `${platform} · Last used ${formatWhen(Date.parse(entry.lastUsedAt), now)}`;
-  }
+  const lastUsed = formatWhen(Date.parse(entry.lastUsedAt), now);
   return [
-    platform,
-    computer.online ? "Online" : `Last seen ${formatWhen(Date.parse(entry.lastUsedAt), now)}`,
-    ...(computer.reachable ? ["Reachable through Connect"] : []),
+    PLATFORM_NAMES[entry.platform],
     ...(entry.current
       ? []
       : [
-          pairedName(entry, paired) === undefined
-            ? "Not paired. Pair it on the same network"
-            : "Paired",
+          computer === undefined
+            ? `Last used ${lastUsed}`
+            : computer.online
+              ? "Online"
+              : `Last seen ${lastUsed}`,
         ]),
+    ...(accepted ? [] : ["Not accepted yet"]),
+    ...(removedHere ? ["Removed on this computer"] : []),
+    ...(here === undefined ? [] : [HERE[here.here]]),
+    // Said only where it is news: the row says already that it is offline.
+    ...(here?.refusal === undefined || here.refusal === "offline"
+      ? []
+      : [connectAddRefusalWords(here.refusal)]),
   ].join(" · ");
 }
 
-/** The name in this app's own pairing record, for the computer that record is about. */
-function pairedName(
-  { computer }: ConnectAccountEntry,
-  paired: ReadonlyMap<string, string>,
-): string | undefined {
-  return computer === undefined
-    ? undefined
-    : paired.get(`${computer.hostId} ${computer.identityFingerprint}`);
+interface ComputersInApp {
+  /** Undefined until they were read, and where no window can add one. */
+  readonly computers: ReadonlyArray<ConnectComputerHere> | undefined;
+  /** The names this app has for them, which each computer gave itself. */
+  readonly names: ReadonlyMap<string, string>;
+  readonly use: (hostId: string, on: boolean) => Promise<void>;
 }
 
-/**
- * This window's pairings by host id and identity key, since a name on the list
- * proves nothing about which computer it is.
- */
-function usePairedNames(stack: HostFederationStack | undefined): ReadonlyMap<string, string> {
+const NONE = () => undefined;
+const NEVER = () => NONE;
+
+function useComputersInApp(
+  stack: HostFederationStack | undefined,
+  hub: HubAdministrationBridge,
+  addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"],
+): ComputersInApp {
+  const connect = connectHostOf(hub);
+  const all: ConnectComputers | undefined = useMemo(
+    () =>
+      stack === undefined || addComputerThroughConnect === undefined
+        ? undefined
+        : connectComputersInWindow({ connect, stack, bridge: { addComputerThroughConnect } }),
+    [addComputerThroughConnect, connect, stack],
+  );
+  // The window keeps them up to date; a person who opens this page looks at them now.
+  useEffect(() => void all?.sync().catch(() => undefined), [all]);
+  const computers = useSyncExternalStore(all?.subscribe ?? NEVER, all?.current ?? NONE);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    if (stack === undefined) return;
+    if (stack === undefined || computers === undefined) return;
     let closed = false;
-    void (async () => {
-      const found = new Map<string, string>();
-      for (const host of await stack.registry.list()) {
-        if (host.kind !== "remote" || host.origin === undefined) continue;
-        const record = await stack.deviceKeyStore.findByOrigin(host.origin);
-        if (record === undefined) continue;
-        found.set(`${host.hostId} ${record.hostKeyFingerprint}`, host.displayName);
-      }
-      if (!closed) setNames(found);
-    })().catch(() => undefined);
+    const on = new Set(computers.flatMap(({ here, hostId }) => (here === "on" ? [hostId] : [])));
+    void stack.registry.list().then(
+      (hosts) => {
+        if (closed) return;
+        setNames(
+          new Map(
+            hosts.flatMap(({ displayName, hostId }) =>
+              on.has(String(hostId)) ? [[String(hostId), displayName] as const] : [],
+            ),
+          ),
+        );
+      },
+      () => undefined,
+    );
     return () => {
       closed = true;
     };
-  }, [stack]);
-  return names;
+  }, [computers, stack]);
+  return {
+    computers,
+    names,
+    use: async (hostId, on) => await all?.use(hostId, on).catch(() => undefined),
+  };
 }

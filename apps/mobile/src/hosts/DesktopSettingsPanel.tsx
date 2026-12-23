@@ -418,8 +418,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        panel: { gap: mobileSpacing.md, marginTop: mobileSpacing.lg },
-        title: { ...mobileTypography.title, color: colors.textStrong },
+        panel: { gap: mobileSpacing.md },
         help: { ...mobileTypography.caption, color: colors.textSecondary },
         error: { ...mobileTypography.caption, color: colors.danger },
         card: {
@@ -434,7 +433,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           ...mobileTypography.body,
           color: colors.textPrimary,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           borderRadius: mobileRadii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.sm,
@@ -446,7 +445,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           paddingHorizontal: mobileSpacing.sm,
           borderRadius: mobileRadii.sm,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           minHeight: 36,
           justifyContent: "center",
         },
@@ -457,7 +456,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           paddingHorizontal: mobileSpacing.md,
           borderRadius: mobileRadii.md,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           minHeight: 44,
           justifyContent: "center",
         },
@@ -580,10 +579,6 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
   return (
     <View style={styles.panel} testID="mobile-desktop-settings">
-      <Text accessibilityRole="header" style={styles.title}>
-        Disposable desktops
-      </Text>
-
       <View style={styles.card} testID="mobile-desktop-spend-cap">
         <Text style={styles.cardTitle}>Desktops that bill you</Text>
         <Text style={styles.help}>

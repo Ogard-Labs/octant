@@ -283,7 +283,7 @@ export const MOBILE_COPY = {
   toolCalls: (count: number) => `${count} tool calls`,
   toolCallsFailed: (count: number) => `${count} failed`,
   toolCallsEarlier: (count: number) => `+${count} earlier`,
-  hostsEmpty: "No computers paired yet.",
+  hostsEmpty: "No computer on this phone yet.",
   removeHostAction: "Remove from this phone",
   removeHostHint: "Works offline. The computer keeps listing this phone until you revoke it there.",
   removeHostConfirm:
@@ -331,6 +331,16 @@ export const MOBILE_COPY = {
   welcomeReturn: "Back to start",
   // The same app runs on an iPad, so the welcome names no device.
   entryTitle: "Your workspace, away from your desk",
+  entryBody:
+    "Octant runs on your own computers. This app brings your threads with you. Choose how to connect.",
+  entryDemo: "Explore offline demo",
+  entryDemoNote: "Sample data only. The demo never connects to a computer.",
+  /** The two ways in, said the same on the first screen and on an empty Home. */
+  startConnectBody:
+    "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
+  startPair: "Pair with a code",
+  startPairBody:
+    "One computer, with no account. Scan the code in Octant › Settings › Remote access on it.",
   placementHere: "New threads go here",
   placementMakeHere: "Make new threads go here",
   allHosts: "All computers",
@@ -367,6 +377,8 @@ export const MOBILE_COPY = {
   todoSource: "From to-do",
   todoStartProjectsUnread:
     "This computer's Projects could not be read, so this draft has no working folder. Go back to To-dos and press Start again to try once more.",
+  homeNoComputerTitle: "Bring your computers here",
+  homeNoComputerBody: "Your threads show up as soon as this phone has a computer.",
   homeRecent: "Recent",
   homeSeeAll: "See all",
   placementSection: "New threads go to",
@@ -375,15 +387,20 @@ export const MOBILE_COPY = {
   settingsAppearance: "Appearance",
   settingsPrivacy: "Privacy and security",
   settingsConnect: "Octant Connect",
+  connectSignIn: "Sign in to Octant Connect",
+  connectNotAccepted: "This phone is not accepted yet",
   connectBesidePairing:
-    "Optional. Sign in to your own Octant Connect to see your computers by name and reach them when away. Each is still paired here, on the same network.",
+    "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   settingsReconnect: "Reconnect",
+  settingsConnectionEnded: "The last session ran out",
+  settingsConnectionRefused: "Pair this phone again",
   connectionStoppedAt: "Stopped at",
   copyConnectionReport: "Copy connection report",
   connectionReportCopied: "Report copied.",
   settingsComputerSample:
     "A paired computer’s sign-ins, notifications, access and removal stand on this page.",
   settingsComputerGone: "This computer is no longer paired with this phone.",
+  settingsComputerRelayed: "Through a relay",
   workspaces: "Computers",
   addWorkspace: "Add computer",
   composerHome: "Plan, ask, build…",
@@ -479,7 +496,7 @@ export const MOBILE_COPY = {
   archivedUnread: "The archive could not be read from a computer.",
   archivedTryAgain: "Try again",
   toReview: "To review",
-  placementHint: "New threads go to the computer marked “New threads go here”.",
+  placementHint: "You can still choose another one in each new thread.",
   codeNoProject: "Choose an available Project on this computer first.",
   workNoProject: "Choose an available Project on this computer first.",
   workFollowUpHint:

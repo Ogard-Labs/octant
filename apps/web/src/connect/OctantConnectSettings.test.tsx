@@ -4,10 +4,9 @@ import type {
 } from "@octant/contracts/canvas-public-share";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
-import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HostFederationStackContext,
   type HostFederationStack,
@@ -16,7 +15,9 @@ import OctantConnectSettings, { type OctantConnectSettingsProps } from "./Octant
 import {
   CONNECT_ADDRESS,
   THIS_ENTRY,
+  connectAdds,
   connectHub,
+  connectStack,
   connectStatus,
   signedInAs,
 } from "./connectHub.test-support";
@@ -24,18 +25,18 @@ import {
 const PROFILE = decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } });
 const REQUEST = "22222222-2222-4222-8222-222222222222";
 const PHONE = "33333333-3333-4333-8333-333333333333";
+const JOIN = "77777777-7777-4777-8777-777777777777";
 const STUDIO = "44444444-4444-4444-8444-444444444444";
 const STUDIO_HOST = "55555555-5555-4555-8555-555555555555";
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-function show(
-  props: Partial<OctantConnectSettingsProps>,
-  stack?: Pick<HostFederationStack, "registry" | "deviceKeyStore">,
-) {
+beforeEach(() => localStorage.clear());
+
+function show(props: Partial<OctantConnectSettingsProps>, stack?: HostFederationStack) {
   const onSettingsChange = vi.fn();
   render(
-    <HostFederationStackContext.Provider value={stack as HostFederationStack | undefined}>
+    <HostFederationStackContext.Provider value={stack}>
       <OctantConnectSettings
         now={() => NOW}
         onSettingsChange={onSettingsChange}
@@ -64,6 +65,9 @@ const account = {
   status: "ok",
   email: "ada@example.com",
   providerLinks: [],
+  accepted: [THIS_ENTRY, PHONE, STUDIO],
+  removedHere: [] as string[],
+  leftBehind: [],
   entries: [
     {
       entryId: THIS_ENTRY,
@@ -130,7 +134,13 @@ describe("Settings › Octant Connect", () => {
             }),
           };
         }
-        return { status: "ok", connect: connectStatus({ signedIn: signedInAs() }) };
+        return {
+          status: "ok",
+          connect: connectStatus({
+            signedIn: signedInAs(),
+            standing: { kind: "waiting", code: "123 456" },
+          }),
+        };
       },
     });
     show({ hub });
@@ -150,16 +160,15 @@ describe("Settings › Octant Connect", () => {
     expect(await screen.findByText(/That code did not work/)).toBeVisible();
     await userEvent.clear(screen.getByLabelText("Code"));
     await userEvent.type(screen.getByLabelText("Code"), "1234 5678{Enter}");
-    expect(await screen.findByText("octant.example.com · Signed in")).toBeVisible();
+    expect(await screen.findByText("octant.example.com · In contact")).toBeVisible();
     expect(commands).toEqual([
       { kind: "ask-email-code", address: CONNECT_ADDRESS, email: "ada@example.com" },
       { kind: "enter-code", code: "0000 0000" },
       { kind: "enter-code", code: "1234 5678" },
     ]);
-    // Signing in alone lets nothing through and lists nothing.
-    for (const choice of await screen.findAllByRole("switch")) {
-      expect(choice).toHaveAttribute("aria-checked", "false");
-    }
+    // Signing in alone opens nothing: a computer already in use accepts this one.
+    const waits = screen.getByRole("group", { name: "Waiting to be accepted setting" });
+    expect(within(waits).getByText("123 456")).toBeVisible();
   });
 
   it("says why an address is not usable, and asks for a name alone", async () => {
@@ -237,44 +246,65 @@ describe("Settings › Octant Connect", () => {
     expect(screen.queryByLabelText("Code")).toBeNull();
   });
 
-  it("lets through only the devices the person ticks, and says when remote access is off", async () => {
-    const devices = [{ deviceId: PHONE, label: "Ada's phone", allowed: false }];
+  it("accepts a phone by the code it shows, or signs it out", async () => {
+    const asking = [
+      { joinId: JOIN, entryId: PHONE, name: "Ada's phone", platform: "ios", computer: false },
+    ].map((each) => ({ ...each, code: "123 456" })) as never;
     const { commands, hub } = connectHub({
-      status: connectStatus({ signedIn: signedInAs(), devices, remoteAccess: "off" }),
+      status: connectStatus({ signedIn: signedInAs(), asking }),
+      account: () => ({ ...account, accepted: [THIS_ENTRY, STUDIO] }),
+    });
+    show({ hub });
+    const asks = await screen.findByRole("group", { name: "Accept Ada's phone? setting" });
+    expect(within(asks).getByText("123 456")).toBeVisible();
+    const listed = await screen.findByRole("group", { name: "Ada's phone setting" });
+    expect(within(listed).getByText(/Not accepted yet/)).toBeVisible();
+    await userEvent.click(within(asks).getByRole("button", { name: "Accept" }));
+    await userEvent.click(within(asks).getByRole("button", { name: "Not mine" }));
+    expect(commands).toEqual([
+      { kind: "accept", joinId: JOIN, code: "123 456" },
+      { kind: "decline", joinId: JOIN },
+    ]);
+  });
+
+  it("asks an accepted computer whether both showed one code, and starts over only when told", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        standing: { kind: "confirm", code: "123 456" },
+      }),
       account: () => account,
-      answer: (command, status) => ({
+      answer: (_command, status) => ({
         status: "ok",
-        connect: {
-          ...status,
-          ...(command.kind === "reach" ? { listed: true, reachable: command.reachable } : {}),
-          ...(command.kind === "allow-device"
-            ? { devices: [{ ...devices[0], allowed: command.allowed }] }
-            : {}),
-        },
+        connect: { ...status, standing: { kind: "waiting" } },
       }),
     });
     show({ hub });
-    expect(
-      await screen.findByText(/Turn on the listener in Settings › Remote access first/),
-    ).toBeVisible();
-    expect(screen.queryByRole("switch", { name: /Ada's phone/ })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Not the same" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start over…" }));
+    const question = await screen.findByRole("dialog");
+    expect(commands).toEqual([{ kind: "confirm", code: "123 456", matches: false }]);
+    await userEvent.click(within(question).getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(commands.at(-1)).toEqual({ kind: "start-over" }));
+  });
+
+  it("says when a service is older than the app, and when remote access is off", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        standing: { kind: "service-older" },
+        remoteAccess: "off",
+      }),
+      account: () => ({ ...account, accepted: [] }),
+    });
+    show({ hub });
+    expect(await screen.findByText(/older than this app/)).toBeVisible();
+    expect(screen.queryByText(/Not accepted yet/)).toBeNull();
+    expect(screen.getByText(/Turn it on in Settings › Remote access/)).toBeVisible();
     await userEvent.click(
       screen.getByRole("switch", { name: "Reach this computer through Connect" }),
     );
-    const phone = await screen.findByRole("switch", {
-      name: "Let Ada's phone connect through Connect",
-    });
-    expect(phone).toHaveAttribute("aria-checked", "false");
-    // Reaching a computer needs a place on the list, so that went on with it.
-    expect(screen.getByRole("switch", { name: "Show this computer on your list" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await userEvent.click(phone);
-    expect(commands).toEqual([
-      { kind: "reach", reachable: true },
-      { kind: "allow-device", deviceId: PHONE, allowed: true },
-    ]);
+    expect(commands).toEqual([{ kind: "reach", reachable: false }]);
   });
 
   it("asks which profile to keep, and offers the account's name to one without", async () => {
@@ -307,71 +337,70 @@ describe("Settings › Octant Connect", () => {
     await waitFor(() => expect(screen.queryByText("Choose a profile")).toBeNull());
   });
 
-  it("names a computer from this app's own pairing, and signs one device out", async () => {
-    const { commands, hub } = connectHub({
-      status: connectStatus({ signedIn: signedInAs() }),
-      account: () => account,
-    });
-    const deviceKeyStore = createInMemoryDeviceKeyStore();
-    const origin = "https://100.64.0.5:8443";
-    vi.spyOn(deviceKeyStore, "findByOrigin").mockResolvedValue({
-      hostKeyFingerprint: "ab".repeat(32),
-    } as never);
-    show(
-      { hub },
-      {
-        deviceKeyStore,
-        registry: {
-          list: async () => [
-            { kind: "remote", hostId: STUDIO_HOST, displayName: "Studio", origin },
-          ],
-        } as never,
-      },
-    );
-    const studio = await screen.findByRole("group", { name: "Studio setting" });
-    expect(
-      within(studio).getByText(/Linux · Online · Reachable through Connect · Paired/),
-    ).toBeVisible();
-    expect(screen.queryByText("Anything it says")).toBeNull();
-    const phone = screen.getByRole("group", { name: "Ada's phone setting" });
-    expect(within(phone).getByText("iPhone or iPad · Last used 3 minutes ago")).toBeVisible();
-    await userEvent.click(within(phone).getByRole("button", { name: "Sign out Ada's phone" }));
-    const question = await screen.findByRole("dialog");
-    // Signing out ends nothing on the computers it is paired with.
-    expect(question).toHaveTextContent(/stays paired with your computers/);
-    expect(commands).toEqual([]);
-    await userEvent.click(within(question).getByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(commands).toEqual([{ kind: "sign-out-entry", entryId: PHONE }]));
-  });
-
-  it("does not take a listed name for a computer it is paired with", async () => {
+  it("shows a computer of the person's in this app until it is turned off", async () => {
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
       account: () => account,
     });
-    const deviceKeyStore = createInMemoryDeviceKeyStore();
-    vi.spyOn(deviceKeyStore, "findByOrigin").mockResolvedValue({
-      hostKeyFingerprint: "cd".repeat(32),
-    } as never);
-    show(
-      { hub },
-      {
-        deviceKeyStore,
-        registry: {
-          list: async () => [
-            {
-              kind: "remote",
-              hostId: STUDIO_HOST,
-              displayName: "Studio",
-              origin: "https://100.64.0.5:8443",
-            },
-          ],
-        } as never,
-      },
+    const stack = connectStack();
+    const addComputerThroughConnect = connectAdds({
+      name: "Studio",
+      identityFingerprint: "ab".repeat(32),
+    });
+    show({ hub, addComputerThroughConnect }, stack);
+    // Named as it named itself, not as the list does.
+    const studio = await screen.findByRole("group", { name: "Studio setting" });
+    expect(within(studio).getByText("Linux · Online · In this app")).toBeVisible();
+    expect(screen.queryByText("Anything it says")).toBeNull();
+    expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({ displayName: "Studio" });
+    await userEvent.click(screen.getByRole("switch", { name: "Show Studio in this app" }));
+    expect(await screen.findByText("Linux · Online · Not in this app")).toBeVisible();
+    expect(await stack.registry.get(STUDIO_HOST)).toBeUndefined();
+  });
+
+  it("signs one device out, and lets one back in that was removed here", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({ ...account, removedHere: [PHONE] }),
+    });
+    show({ hub });
+    const phone = await screen.findByRole("group", { name: "Ada's phone setting" });
+    expect(
+      within(phone).getByText(
+        "iPhone or iPad · Last used 3 minutes ago · Removed on this computer",
+      ),
+    ).toBeVisible();
+    await userEvent.click(within(phone).getByRole("button", { name: "Let Ada's phone back in" }));
+    await userEvent.click(within(phone).getByRole("button", { name: "Sign out Ada's phone" }));
+    const question = await screen.findByRole("dialog");
+    expect(commands).toEqual([{ kind: "let-back-in", entryId: PHONE }]);
+    await userEvent.click(within(question).getByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(commands.at(-1)).toEqual({ kind: "sign-out-entry", entryId: PHONE }),
     );
-    const listed = await screen.findByRole("group", { name: "Anything it says setting" });
-    expect(within(listed).getByText(/Not paired\. Pair it on the same network/)).toBeVisible();
-    expect(screen.queryByText("Studio")).toBeNull();
+  });
+
+  it("takes off who signed out but is still accepted", async () => {
+    const [MEMBER, OTHER] = ["cd".repeat(32), "ef".repeat(32)];
+    const acceptedAt = minutesAgo(5);
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [
+          { member: MEMBER, computer: false, acceptedAt, name: "Old phone" },
+          { member: OTHER, computer: true, acceptedAt },
+        ],
+      }),
+    });
+    show({ hub });
+    expect(await screen.findByText("Earlier computer")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Signed out, but your computers still accept it/)).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Take off Old phone" }));
+    const dialog = screen.getByRole("dialog", { name: "Take Old phone off?" });
+    expect(commands).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Take off" }));
+    await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
   });
 
   it("says when signing out did not reach Octant Connect", async () => {
@@ -425,7 +454,7 @@ describe("Settings › Octant Connect", () => {
 
   it("keeps the choices in reach when a sign-in ended, from the same address", async () => {
     const { hub } = connectHub({
-      status: connectStatus({ listed: true, signedIn: signedInAs({ contact: "ended" }) }),
+      status: connectStatus({ signedIn: signedInAs({ contact: "ended" }) }),
     });
     show({ hub });
     expect(await screen.findByRole("textbox", { name: "Address" })).toHaveValue(

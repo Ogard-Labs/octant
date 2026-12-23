@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts/remote-access";
 import { threadAccessRaised } from "@octant/domain/guardrail-policy";
 import { readAgentGrants } from "../persistence/agentAccessProjection";
+import { isPersonApproval } from "../persistence/remoteAccessProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 /**
@@ -83,11 +84,11 @@ export function readAccessActivity(
         deviceId,
         deviceLabel: actors.deviceLabel(deviceId),
         accessLevel: isDeviceAccessLevel(level) ? level : DEFAULT_DEVICE_ACCESS_LEVEL,
-        // A pairing the person approved at a window journals the host's own
-        // actor; a device the hub's roster introduced was no person's choice.
+        // A device the person let in journals the host's own actor; one the
+        // hub's roster introduced was no person's choice.
         actor: actors.of(
           row,
-          field(record, "reasonCode") === "user-approved" ? "local-person" : "host",
+          isPersonApproval(field(record, "reasonCode")) ? "local-person" : "host",
         ),
       });
       continue;

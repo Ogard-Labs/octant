@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import {
   createClientHostRegistry,
   type ClientHostRegistry,
+  type ClientHostRegistryStorage,
 } from "@octant/client-runtime/host-federation-registry";
 import {
   createHostFederationTransports,
@@ -88,6 +89,8 @@ export interface HostFederationStack {
   readonly registry: ClientHostRegistry;
   /** The device keys the paired sessions sign with. */
   readonly deviceKeyStore: RemoteDeviceKeyStore;
+  /** Where the window keeps those records, and what goes with them. */
+  readonly storage: ClientHostRegistryStorage;
   /** Each paired computer's last reading of its threads and asks, kept stale when it stops answering. */
   readonly cache: HostReadModelCache;
   /** Latest member refusals from this window's hub sync (e.g. `guest-not-confirmed`). */
@@ -193,8 +196,8 @@ export function useHostFederationLifecycle(
   useEffect(() => {
     if (built === undefined) return;
     let cancelled = false;
-    const { storage, rosterLifecycle, hubWindowRefusals, ...stackBase } = built;
-    const stackOnly: HostFederationStack = { ...stackBase, hubWindowRefusals };
+    const { rosterLifecycle, ...stackOnly } = built;
+    const { storage, hubWindowRefusals } = stackOnly;
     // Check legacy introductions for revocation during direct re-pairing.
     const syncHubComputers = async (): Promise<void> => {
       if (pairedOnly) return;

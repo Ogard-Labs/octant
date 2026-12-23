@@ -18,6 +18,7 @@ vi.mock("react-native", async () => ({
       void alerts.shown.push({ message, buttons }),
   },
 }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 // The panel reads only the theme and its sizes; the rest of the design system is native.
 vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/theme")),

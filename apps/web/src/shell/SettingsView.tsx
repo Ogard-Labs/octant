@@ -2017,6 +2017,7 @@ function ActiveSectionContent({
       return (
         <Suspense fallback={<SettingsState kind="loading">Loading Octant Connect…</SettingsState>}>
           <LazyOctantConnectSettings
+            addComputerThroughConnect={props.hostBridge?.addComputerThroughConnect}
             externalUrlHost={props.hostBridge}
             focusedSetting={focusedSetting}
             hub={hub}

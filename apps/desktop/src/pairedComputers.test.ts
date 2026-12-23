@@ -9,6 +9,7 @@ import { buildHostHelloSignaturePayload, buildPairingCode } from "@octant/domain
 import {
   clearRemotePageStorage,
   forgetPairedComputer,
+  addComputerThroughConnect,
   installPairedComputerIpcHandlers,
   introduceWindowToHub,
   PAIRED_COMPUTER_CHANNELS,
@@ -345,7 +346,7 @@ describe("pairing with another computer from its code", () => {
       IPC_CHANNELS.pairedComputerRequest,
       IPC_CHANNELS.pairedComputerIntroduceToHub,
       IPC_CHANNELS.pairedComputerRouteOrder,
-      IPC_CHANNELS.pairedComputerAwayRoute,
+      IPC_CHANNELS.pairedComputerAddThroughConnect,
       IPC_CHANNELS.pairedComputerRelaySigned,
       IPC_CHANNELS.pairedComputerDiscover,
     ]);
@@ -355,6 +356,66 @@ describe("pairing with another computer from its code", () => {
         Promise.resolve().then(() => handlers.get(channel)?.({}, "octant-pair-1.x")),
       ).rejects.toThrow("Octant rejected an unauthorized paired-computer request.");
     }
+  });
+});
+
+describe("adding one of the person's own computers through Octant Connect", () => {
+  const LAN = "https://192.168.1.20:8443";
+  const NEW_ORIGIN = "https://100.64.0.9:8443";
+  const PIN = `sha256-${"p".repeat(43)}`;
+  const asked = { hostId: HOST_ID, devicePublicKey: "k".repeat(120) };
+  const added = (change: Record<string, unknown> = {}) =>
+    ({
+      status: "added",
+      computer: {
+        hostId: HOST_ID,
+        name: "Studio Mac",
+        origin: ORIGIN,
+        routes: [ORIGIN, LAN],
+        pin: PIN,
+        identityFingerprint: "f".repeat(64),
+        deviceId: "33333333-3333-4333-8333-333333333333",
+        ...change,
+      },
+    }) as never;
+
+  it("keeps the pin and the addresses that computer signed for, never the window's", async () => {
+    const pins = freshPins();
+    const ask = vi.fn(async () => added());
+    const request = { ...asked, pin: "sha256-window", origin: NEW_ORIGIN };
+    expect(await addComputerThroughConnect({ request, pins, ask })).toEqual(added());
+    expect(ask).toHaveBeenCalledWith(asked);
+    expect(pins.pinFor(ORIGIN)).toBe(PIN);
+    expect(pins.hostIdFor(ORIGIN)).toBe(HOST_ID);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, LAN]);
+    expect(pins.pinFor(NEW_ORIGIN)).toBeUndefined();
+  });
+
+  it("keeps the chosen address order when it is added again, and drops an address it left", async () => {
+    const pins = freshPins();
+    const add = (change?: Record<string, unknown>) =>
+      addComputerThroughConnect({ request: asked, pins, ask: async () => added(change) });
+    await add();
+    pins.setRouteOrder(ORIGIN, [LAN, ORIGIN]);
+    await add();
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([LAN, ORIGIN]);
+    await add({ origin: NEW_ORIGIN, routes: [NEW_ORIGIN] });
+    expect(pins.list().map(({ origin }) => origin)).toEqual([NEW_ORIGIN]);
+  });
+
+  it("records nothing for a refusal, another computer's answer or an address that is not private", async () => {
+    const pins = freshPins();
+    const answer = (value: never) =>
+      addComputerThroughConnect({ request: asked, pins, ask: async () => value });
+    const refused = { status: "refused", kind: "removed-there" } as never;
+    expect(await answer(refused)).toEqual(refused);
+    for (const change of [{ hostId: "another" }, { origin: "https://example.com" }]) {
+      expect(await answer(added(change))).toEqual({ status: "refused", kind: "invalid" });
+    }
+    expect(
+      await addComputerThroughConnect({ request: "x", pins, ask: async () => added() }),
+    ).toEqual({ status: "refused", kind: "invalid" });
+    expect(pins.list()).toEqual([]);
   });
 });
 

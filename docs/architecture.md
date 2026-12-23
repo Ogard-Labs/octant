@@ -685,11 +685,12 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
 - **Octant Connect finds and carries, and grants nothing.** A person may run
   one small service of their own and sign their computers and apps in to it with
-  an email code or a provider such as Google. It lists their computers by name,
-  carries a paired device's encrypted connection to a computer while away and
-  keeps one copy of their profile. It cannot pair, approve or open a computer:
-  each computer still checks the device it paired itself. Without it Octant has
-  no account and everything works as before.
+  an email code or a provider such as Google. They accept each new device once,
+  on a computer they already use, and it then has all their computers. Those
+  computers sign who is accepted between them. The service keeps that list,
+  carries a device's encrypted connection to a computer while away and keeps one
+  copy of their profile. It cannot accept, pair, approve or open a computer.
+  Without it Octant has no account and everything works as before.
   See [Octant Connect](design/octant-connect.md).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
@@ -855,8 +856,9 @@ Windows:
   No-project scratch threads, direct APNs/FCM push on the person's own
   credentials), a public entrance on the chosen computer (read-only visitor links,
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
-  Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in to find
-  computers, reach them when away and carry the profile).
+  Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in and one
+  accept for each device to have all the person's computers, at home and away, and
+  carry the profile).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop

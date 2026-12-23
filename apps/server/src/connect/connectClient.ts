@@ -44,6 +44,7 @@ export class ConnectClient {
     readonly path: string;
     readonly body?: unknown;
     readonly key?: ConnectKey;
+    readonly timeoutMs?: number;
     readonly decode: (value: unknown) => A;
   }): Promise<ConnectReply<A>> {
     const { address, method, path, key } = request;
@@ -55,7 +56,7 @@ export class ConnectClient {
         method,
         // A signature is for one address; following it elsewhere would only leak who asked.
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
         headers: {
           accept: "application/json",
           ...(body === "" ? {} : { "content-type": "application/json" }),

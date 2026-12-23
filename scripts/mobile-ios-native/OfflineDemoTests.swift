@@ -112,12 +112,19 @@ final class OfflineDemoTests: XCTestCase {
     private func enterDemo() {
         let demo = element("mobile-entry-demo")
         XCTAssertTrue(demo.waitForExistence(timeout: 15))
-        let entry = element("mobile-entry")
+        // At the largest text sizes the demo starts below the fold. The drag keeps
+        // to the page's margin, so it cannot land as a tap on a way to connect.
+        let window = app.windows.firstMatch
         for _ in 0..<8 {
-            if demo.isHittable && app.windows.firstMatch.frame.contains(demo.frame) { break }
-            XCTAssertTrue(entry.isHittable)
-            entry.swipeUp()
+            if demo.isHittable && window.frame.contains(demo.frame) { break }
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.75))
+            let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.25))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "First screen"
+        evidence.lifetime = .keepAlways
+        add(evidence)
         tap(demo)
         let banner = element("mobile-mock-banner")
         // A cold demo took 10 seconds to open, so only a welcome still there

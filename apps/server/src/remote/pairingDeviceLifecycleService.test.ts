@@ -301,7 +301,7 @@ describe("PairingDeviceLifecycleService", () => {
     void later;
   });
 
-  it("proves a device the person approved from its approval record, and never one the hub's roster introduced or one with no record", () => {
+  it("proves a device the person approved here or accepted on another of their computers, and never one the hub's roster introduced or one with no record", () => {
     const { service, connection } = createService({
       randomBytes: (size) => Uint8Array.from({ length: size }, (_, index) => index + 11),
     });
@@ -316,9 +316,17 @@ describe("PairingDeviceLifecycleService", () => {
       origin: "https://mac.example.test",
       sourceClass: "tailscale",
     });
+    const accepted = service.admitIntroducedDevice({
+      devicePublicKey: testDeviceKey().publicPem,
+      deviceLabel: "The person's phone",
+      origin: "https://mac.example.test",
+      sourceClass: "lan-private",
+      by: "connect-accepted",
+    });
 
     expect(readDeviceApprovedByPerson(connection, approved.device.deviceId)).toBe(true);
     expect(readDeviceApprovedByPerson(connection, introduced.deviceId)).toBe(false);
+    expect(readDeviceApprovedByPerson(connection, accepted.deviceId)).toBe(true);
     expect(readDeviceApprovedByPerson(connection, "99999999-9999-4999-8999-999999999999")).toBe(
       false,
     );
