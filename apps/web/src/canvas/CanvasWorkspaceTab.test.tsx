@@ -4816,6 +4816,93 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(client.reviseDocument).not.toHaveBeenCalled();
   });
 
+  it("retires a requested Word review when a different version starts loading during the save", async () => {
+    const { client: base } = editable(canvasFixture);
+    const saved = Promise.withResolvers<void>();
+    const earlier = Promise.withResolvers<ReadyGetOutcome>();
+    const client = createCanvasClient(readyVersion, undefined, {
+      ...base,
+      get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
+        version === earlierVersionId ? earlier.promise : base.get(),
+      ),
+      history: vi
+        .fn<CanvasClient["history"]>(base.history)
+        .mockResolvedValueOnce(twoVersionHistory(earlierVersionId)),
+      reviseDocument: vi.fn(async (request: ReviseRequest) => {
+        await saved.promise;
+        return base.reviseDocument(request);
+      }),
+      htmlFile: vi.fn(),
+    });
+    const user = userEvent.setup();
+    const { container } = render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    const grip = await waitFor(() => {
+      const button = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+      if (!button) throw new Error("Waiting for the heading's grip");
+      return button;
+    });
+    await user.click(grip);
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    await openCanvasTool("Save as Word (.docx)…");
+    expect(client.reviseDocument).toHaveBeenCalledOnce();
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+    await act(async () => saved.resolve());
+    expect(base.reviseDocument).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
+    await act(async () =>
+      earlier.resolve({
+        ...readyVersion,
+        version: {
+          ...readyVersion.version,
+          versionId: earlierVersionId,
+          sequence: 1,
+          definition: earlierWordDocument(),
+        },
+      }),
+    );
+    expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent("Viewing v1");
+    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
+    expect(client.htmlFile).not.toHaveBeenCalled();
+  });
+
+  it("closes a pinned Word review when the host denies the history refresh", async () => {
+    const source = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: earlierVersionId,
+        sequence: 1,
+        definition: earlierWordDocument(),
+      },
+    };
+    const client = createCanvasClient(source, undefined, { htmlFile: vi.fn() });
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+        client={client}
+        revisionKey={revisionKey}
+      />
+    );
+    const { rerender } = render(view("before"));
+    await openCanvasTool("Save as Word (.docx)…");
+    expect(await screen.findByRole("region", { name: "Word preview" })).toBeVisible();
+    vi.mocked(client.history).mockResolvedValueOnce({
+      kind: "unauthorized",
+      canvasId: quarterlyCanvasId,
+    });
+    rerender(view("revoked"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Download DOCX" })).toBeNull();
+    expect(screen.getByText("Canvas unavailable")).toBeInTheDocument();
+    expect(client.get).toHaveBeenCalledOnce();
+    rerender(view("restored"));
+    await screen.findByRole("button", { name: "More Canvas actions" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(client.htmlFile).not.toHaveBeenCalled();
+  });
+
   it("cancels a Word review, then keeps the reopened review pinned across head updates", async () => {
     const user = userEvent.setup();
     const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({

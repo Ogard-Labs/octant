@@ -534,6 +534,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the user no longer has selected.
   const loadToken = useRef(0);
   const historyToken = useRef(0);
+  // An explicit version pick retires a pending review immediately, even
+  // before the host answers and replaces the selected version on screen.
+  const versionPick = useRef(0);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -593,6 +596,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+
+  const clearCanvas = useCallback((reason: string) => {
+    hasLoadedDefinitionRef.current = false;
+    definitionRef.current = undefined;
+    selectedVersionIdRef.current = undefined;
+    setDefinition(undefined);
+    setSelectedVersionId(undefined);
+    setRefreshSkills([]);
+    setMessage(reason);
   }, []);
 
   const loadCanvas = useCallback(
@@ -680,20 +693,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setMessage("");
         return { kind: "ready", version: outcome.version };
       }
-      hasLoadedDefinitionRef.current = false;
-      definitionRef.current = undefined;
-      selectedVersionIdRef.current = undefined;
-      setDefinition(undefined);
-      setSelectedVersionId(undefined);
-      setRefreshSkills([]);
-      setMessage(
+      clearCanvas(
         outcome.kind === "unavailable"
           ? outcome.reason
           : "Canvas is not authorized in this workspace.",
       );
       return { kind: "unavailable" };
     },
-    [props.client, props.tab.canvasId],
+    [clearCanvas, props.client, props.tab.canvasId],
   );
 
   // Sharing is host-published state: what is shared, who owns it, and whether
@@ -749,8 +756,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (pinnedHistoricalVersionRef.current === nextTipVersionId) {
         pinnedHistoricalVersionRef.current = undefined;
       }
+    } else if (outcome.kind === "unauthorized") {
+      // For a pinned version this may be the only read on a live update.
+      // An older in-flight get must not restore the denied snapshot.
+      loadToken.current += 1;
+      setLoading(false);
+      pinnedHistoricalVersionRef.current = undefined;
+      tipVersionIdRef.current = "";
+      setTipVersionId("");
+      setHistory([]);
+      clearCanvas("Canvas is not authorized in this workspace.");
     }
-  }, [props.client, props.tab.canvasId]);
+  }, [clearCanvas, props.client, props.tab.canvasId]);
 
   useEffect(() => {
     if (commentsOpen) closeCommentsButton.current?.focus();
@@ -1611,6 +1628,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   const handleSelectVersion = useCallback(
     (versionId: string) => {
+      versionPick.current += 1;
       void loadCanvas(versionId);
     },
     [loadCanvas],
@@ -2065,6 +2083,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       // Flush any unsaved or in-flight local draft before asking the host for
       // the exported file so the download reflects what is on screen.
       const selection = typeof action === "string" ? undefined : action;
+      const requestedPick = versionPick.current;
       if (selection === undefined && isHeadSelected) {
         const saved = await editSession.flush();
         if (!saved) {
@@ -2089,7 +2108,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             return;
           const current = selectedVersionIdRef.current;
           if (current === undefined) return;
-          if (current !== selectedVersionId && current !== lastCommitRef.current?.versionId) {
+          if (
+            requestedPick !== versionPick.current ||
+            (current !== selectedVersionId && current !== lastCommitRef.current?.versionId)
+          ) {
             setHtmlFileMessage("The Canvas changed. Choose the version to review again.");
             return;
           }
