@@ -26,7 +26,7 @@ import {
   type CanvasExportTargetStatus,
 } from "@octant/contracts/canvas-export";
 import type { FolderCandidateId } from "@octant/contracts/folder-browse";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -126,27 +126,6 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       ? FOLDER_TARGET
       : (props.initialTargetId ?? targets.find(takes)?.targetId ?? ""),
   );
-  return (
-    <VersionExportPanel
-      key={String(props.offers.versionId)}
-      {...props}
-      targets={targets}
-      takes={takes}
-      targetId={targetId}
-      setTargetId={setTargetId}
-    />
-  );
-}
-
-function VersionExportPanel(
-  props: CanvasExportPanelProps & {
-    readonly targets: readonly CanvasExportTargetOffer[];
-    readonly takes: (target: CanvasExportTargetOffer) => boolean;
-    readonly targetId: string;
-    readonly setTargetId: (value: string) => void;
-  },
-) {
-  const { frames, targets, takes, targetId, setTargetId } = props;
   const historyProps = {
     canvasId: props.offers.canvasId,
     scope: props.folderOnly ? ("folder" as const) : ("all" as const),
@@ -171,6 +150,17 @@ function VersionExportPanel(
   // time a card is prepared; "never" is only ever picked, never a default.
   const [linkExpiry, setLinkExpiry] = useState("");
   const [linkPassword, setLinkPassword] = useState("");
+  // Invalidate an unapproved payload and any pending preparation. Keep the
+  // picker mounted and let decisions already sent finish on their original
+  // version, including receipt lookup if the reply was lost.
+  const reviewRevision = useRef(0);
+  const unavailable = props.onRetryOffers !== undefined;
+  useLayoutEffect(() => {
+    reviewRevision.current++;
+    setCard(undefined);
+    setLinkPassword("");
+    setFormat(undefined);
+  }, [props.offers.versionId, props.offers.sequence, unavailable]);
   // Notices the host confirmed dismissed in this panel; the next offers read
   // no longer lists them.
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
@@ -211,6 +201,7 @@ function VersionExportPanel(
   async function prepare() {
     if (busy || loading || selected === undefined || !takes(selected) || chosenFormat === undefined)
       return;
+    const revision = reviewRevision.current;
     setSavedPath(undefined);
     setBusy(true);
     setMessage(undefined);
@@ -227,6 +218,7 @@ function VersionExportPanel(
           ? {}
           : { frames: { blockId: frames.blockId, frameIds: frames.frameIds } }),
       });
+      if (revision !== reviewRevision.current) return;
       if (result.kind === "approval") {
         if (
           result.card.targetId !== selected.targetId ||
@@ -264,7 +256,7 @@ function VersionExportPanel(
       }
       setMessage(result.message);
     } catch {
-      setMessage("Export could not be prepared.");
+      if (revision === reviewRevision.current) setMessage("Export could not be prepared.");
     } finally {
       setBusy(false);
     }

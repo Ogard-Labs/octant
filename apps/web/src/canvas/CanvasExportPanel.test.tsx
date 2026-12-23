@@ -5,10 +5,11 @@ import {
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel } from "./CanvasExportPanel";
+import { folderCopyFixture } from "./folderCopyFixture";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
 const versionId = "22222222-2222-4222-8222-222222222222";
@@ -791,6 +792,11 @@ describe("CanvasExportPanel", () => {
       { targetId: folderTarget, label: folderLabel, formats: ["markdown"], status: "ready" },
     ],
   });
+  const nextFolderOffers = decodeCanvasExportOfferList({
+    ...folderOffers,
+    versionId: "77777777-7777-4777-8777-777777777777",
+    sequence: 2,
+  });
   const reviewedCopy = {
     canvasId,
     versionId,
@@ -824,6 +830,87 @@ describe("CanvasExportPanel", () => {
       currentSequence: 3,
       entries,
     });
+
+  it.each(["confirmed", "lost"])(
+    "keeps the original copy receipt when the version changes during a save (%s reply)",
+    async (reply) => {
+      const user = userEvent.setup();
+      const decision = Promise.withResolvers<unknown>();
+      const onDecide = vi.fn().mockReturnValue(decision.promise);
+      const onPrepare = vi.fn().mockResolvedValue({ kind: "approval", card: reviewedCopy });
+      const loadHistory = vi.fn().mockResolvedValue({ ...history(), scope: "all" });
+      const props = { onPrepare, onDecide, loadHistory };
+      const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+      await user.click(screen.getByRole("button", { name: "Review export" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      expect(onDecide).toHaveBeenCalledWith(
+        expect.objectContaining({ approvalId, decision: "approved" }),
+      );
+
+      rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+      await act(async () => {
+        if (reply === "lost") {
+          loadHistory.mockResolvedValue({ ...history(recorded), scope: "all" });
+          decision.reject(new Error("Lost reply"));
+        } else {
+          decision.resolve({
+            kind: "exported",
+            record: {
+              ...recorded,
+              canvasId,
+              outcome: { kind: "receipt", receipt: { kind: "path", path: savedPath } },
+            },
+          });
+        }
+      });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        /Saved locally.*Version 1.*Markdown/,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(savedPath);
+      await user.click(screen.getByRole("button", { name: "Copy path" }));
+      expect(await navigator.clipboard.readText()).toBe(savedPath);
+      expect(onPrepare).toHaveBeenCalledOnce();
+      expect(onDecide).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("discards an unapproved copy prepared after the version changed", async () => {
+    const user = userEvent.setup();
+    const preparation = Promise.withResolvers<unknown>();
+    const props = { onPrepare: vi.fn().mockReturnValue(preparation.promise), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(props.onPrepare).toHaveBeenCalledOnce();
+
+    rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+    await act(async () => preparation.resolve({ kind: "approval", card: reviewedCopy }));
+    expect(screen.queryByRole("group", { name: "Approve export" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review export" })).toBeEnabled();
+    expect(props.onDecide).not.toHaveBeenCalled();
+  });
+
+  it("keeps the folder picker in its open directory across a version change", async () => {
+    const user = userEvent.setup();
+    const fixture = folderCopyFixture();
+    const choose = vi.fn(async () => true);
+    const folder = {
+      view: await fixture.exportFolder(),
+      browse: fixture.browseFolders,
+      busy: false,
+      message: undefined,
+      choose,
+    };
+    const props = { folder, onPrepare: vi.fn(), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Studio sync" }));
+    expect(await screen.findByRole("button", { name: "Reports" })).toBeVisible();
+
+    rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+    expect(screen.getByRole("button", { name: "Reports" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    expect(choose).toHaveBeenCalledWith("77777777-7777-4777-8777-777777777777");
+  });
 
   it("asks for a new folder choice if the host prepared a different directory", async () => {
     const user = userEvent.setup();
