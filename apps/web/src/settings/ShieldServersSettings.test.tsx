@@ -111,14 +111,20 @@ describe("ShieldServersSettings", () => {
     const mounted = render(preview(false));
     const edit = await screen.findByRole("button", { name: "Change Lighthouse" });
     await userEvent.setup().click(edit);
-    expect(screen.getByLabelText("Login user")).toHaveValue("Sailor");
+    // The add form stands on the same page, so the field is read in the row's own form.
+    const loginUser = () => {
+      const form = screen.getByRole("button", { name: "Save changes" }).closest("form");
+      if (form === null) throw new Error("The change form is open under its row.");
+      return within(form).getByLabelText("Login user");
+    };
+    expect(loginUser()).toHaveValue("Sailor");
     mounted.rerender(preview(true));
     expect(mounted.container.innerHTML).not.toMatch(
       /Lighthouse|Sailor|Cottage|internal\.test|Guest/,
     );
-    expect(screen.getByLabelText("Login user")).toHaveValue("••••");
+    expect(loginUser()).toHaveValue("••••");
     mounted.rerender(preview(false));
-    expect(screen.getByLabelText("Login user")).toHaveValue("Sailor");
+    expect(loginUser()).toHaveValue("Sailor");
     expect(client.command).not.toHaveBeenCalled();
   });
 
