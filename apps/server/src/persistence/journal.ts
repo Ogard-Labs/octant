@@ -1073,6 +1073,11 @@ export class Journal {
     }
   }
 
+  /** Rows read inside this journal unit may still be rolled back and their sequences reused. */
+  get hasUncommittedAppends(): boolean {
+    return this.#heldAppends !== undefined;
+  }
+
   /**
    * Runs `body` as one unit: every append inside it, to any aggregate, commits
    * or rolls back together, and none is published until all of them have

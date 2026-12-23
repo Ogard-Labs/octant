@@ -1,7 +1,9 @@
 import {
   WORK_TURN_CAPABILITIES,
   decodeWorkThreadId,
+  decodeWorkTurnAccepted,
   decodeWorkTurnRequestId,
+  decodeWorkTurnUpdated,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
@@ -130,6 +132,40 @@ const rows = [
 ];
 
 describe("a Work turn's steered child results and messages", () => {
+  it("includes a thread in the next child wait read as soon as a provider reports a child", () => {
+    const projection = new WorkTurnProjection();
+    const accepted = decodeWorkTurnAccepted(rows[0]?.payload);
+    projection.apply(accepted);
+    expect(projection.hasChildObservations(accepted.threadId)).toBe(false);
+    projection.apply(
+      decodeWorkTurnUpdated({
+        ...rows[3]?.payload,
+        childObservations: {
+          children: [
+            {
+              providerInstanceId: ids.provider,
+              sessionId: ids.session,
+              childAgentId: "reviewer",
+              lifecycleStatus: "running",
+              latestSummary: "Reviewing",
+              firstObservedAt: now,
+              updatedAt: now,
+              historyStatus: "partial",
+              history: [],
+            },
+          ],
+          truncated: false,
+        },
+      }),
+    );
+    expect(projection.hasChildObservations(accepted.threadId)).toBe(true);
+    const restored = new WorkTurnProjection();
+    restored.apply(accepted);
+    expect(restored.hasChildObservations(accepted.threadId)).toBe(false);
+    restored.restore(projection.snapshotState());
+    expect(restored.hasChildObservations(accepted.threadId)).toBe(true);
+  });
+
   it("rebuild onto the turn they entered from the journal, once each", () => {
     const projection = new WorkTurnProjection();
     expect(

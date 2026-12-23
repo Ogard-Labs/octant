@@ -37,6 +37,7 @@ import {
   type CodeProviderLimit,
   type CodeOperationId,
   type CodeTurnReviewCapture,
+  type CodeThreadActivity,
   type CodeThreadId,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
@@ -65,6 +66,7 @@ import {
   readThreadMessagesSteered,
   threadMessagesSteeredInto,
 } from "../messageQueue/threadMessageSteeredRecord";
+import { activityOnlyAddedTextSince } from "../persistence/keptRows";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { Schema } from "effect";
@@ -130,7 +132,8 @@ type JournalPort = Pick<
   | "latestThreadResults"
   | "latestThreadEventPerAggregate"
   | "firstAggregateEvent"
->;
+> &
+  Partial<Pick<Journal, "hasUncommittedAppends">>;
 
 export class CodeOperationEventStoreError extends Error {
   override readonly name = "CodeOperationEventStoreError";
@@ -289,6 +292,8 @@ export type CodeOperationEventReplay =
 interface RememberedHistory {
   readonly lastSequence: number;
   readonly eventCount: number;
+  readonly withoutChildOrIssueEvents?: boolean;
+  readonly withoutPullRequestResults?: boolean;
   readonly frames: ReadonlyArray<typeof CodeOperationEventFrame.Type>;
 }
 
@@ -1535,18 +1540,62 @@ export class CodeOperationEventStore {
   }
 
   /**
-   * Waiting children and touched issues both read the same visible histories.
-   * Share their snapshot for this synchronous read only. A later navigation
-   * always checks the journal again, even on the same turn of the event loop.
+   * Every operation advances the activity row. A summary at that sequence
+   * retains every child report and forge reference, so it can prove both
+   * absent. A purge could remove an older frame without changing the last
+   * sequence, but cannot add one. Recheck positive or unknown histories
+   * against their full heads, sharing them only within this synchronous read.
    */
-  withNavigationSummaries<T>(read: () => T): T {
+  withNavigationSummaries<T>(
+    read: (withoutChildOrIssueEvents: ReadonlySet<CodeThreadId>) => T,
+    activity: ReadonlyArray<CodeThreadActivity> = [],
+  ): T {
+    const withoutChildOrIssueEvents = new Set<CodeThreadId>();
+    for (const row of activity) {
+      const summary = this.#summaries.byThread.get(String(row.threadId));
+      if (
+        summary?.withoutChildOrIssueEvents &&
+        activityOnlyAddedTextSince(row, summary.lastSequence)
+      ) {
+        withoutChildOrIssueEvents.add(row.threadId);
+      }
+    }
     const previous = this.#navigationRead;
     this.#navigationRead = {};
     try {
-      return read();
+      return read(withoutChildOrIssueEvents);
     } finally {
       this.#navigationRead = previous;
     }
+  }
+
+  /**
+   * The phone's board fields only consult operation results for pull request
+   * state and review. Streaming text cannot add either. Never use this subset
+   * to derive a delivery status, turn evidence or activity for the full board.
+   */
+  threadListPullRequestHistories(
+    threadIds: ReadonlyArray<CodeThreadId>,
+    activity: ReadonlyArray<CodeThreadActivity>,
+  ): ReadonlyMap<string, ThreadSummaryRead> {
+    const histories = new Map<string, ThreadSummaryRead>();
+    const empty: ThreadSummaryRead = { status: "ok", frames: [] };
+    const wanted = new Set(threadIds);
+    for (const row of activity) {
+      if (!wanted.has(row.threadId)) continue;
+      const summary = this.#summaries.byThread.get(row.threadId);
+      if (
+        summary?.withoutPullRequestResults &&
+        activityOnlyAddedTextSince(row, summary.lastSequence)
+      ) {
+        histories.set(row.threadId, empty);
+        wanted.delete(row.threadId);
+      }
+    }
+    if (wanted.size > 0) {
+      for (const [id, summary] of this.summariesForThreads([...wanted])) histories.set(id, summary);
+    }
+    return histories;
   }
 
   /**
@@ -1614,12 +1663,25 @@ export class CodeOperationEventStore {
       forget();
       return read;
     }
+    const frames = summarizeThreadHistory(read.frames);
     const summary: RememberedHistory = {
       lastSequence: read.lastSequence,
       eventCount: read.eventCount,
-      frames: summarizeThreadHistory(read.frames),
+      frames,
+      withoutPullRequestResults: !frames.some(
+        ({ event }) =>
+          event.kind === "operation-result" &&
+          (event.result.kind === "pull-request-review" ||
+            event.result.kind === "pull-request-state"),
+      ),
+      withoutChildOrIssueEvents: !frames.some(
+        ({ event }) =>
+          (event.kind === "child-activity" && event.observation !== undefined) ||
+          (event.kind === "tool-activity" && event.forgeReferences !== undefined),
+      ),
     };
-    rememberBounded(summaries, key, summary, MAX_REMEMBERED_SUMMARY_FRAMES);
+    if (!this.#journal.hasUncommittedAppends)
+      rememberBounded(summaries, key, summary, MAX_REMEMBERED_SUMMARY_FRAMES);
     return { status: "ok", frames: summary.frames };
   }
 
@@ -1671,7 +1733,8 @@ export class CodeOperationEventStore {
   }
 
   #remember(key: string, history: RememberedHistory): void {
-    rememberBounded(this.#histories, key, history, MAX_REMEMBERED_HISTORY_FRAMES);
+    if (!this.#journal.hasUncommittedAppends)
+      rememberBounded(this.#histories, key, history, MAX_REMEMBERED_HISTORY_FRAMES);
   }
 
   #forget(key: string): void {

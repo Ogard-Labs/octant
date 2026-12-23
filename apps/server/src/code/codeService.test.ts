@@ -32,6 +32,7 @@ import {
   decodeProviderInstance,
   decodeUsageResumeRecord,
   decodeCodeThread,
+  decodeCodeThreadActivity,
   decodeCodeThreadId,
   decodeCoordinatorDoneWhen,
   decodeCodeWorktreeSourcePreview,
@@ -692,6 +693,10 @@ describe("CodeService reads", () => {
 
     // One read for the checkout recovery and one for the rows' chips.
     expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(2);
+    // With no managed worktrees to recover there is no reason to scan
+    // archived and inaccessible threads for ownership.
+    expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
+    expect(fixture.persistence.readCodeCheckouts).toHaveBeenCalledTimes(1);
   });
 
   it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {
@@ -1017,8 +1022,13 @@ describe("CodeService reads", () => {
     });
     const liveTurns = new LiveTurnRegistry();
     let parked = false;
+    const issuesFor = vi.fn(() => []);
     const fixture = serviceFixture({
       threads: [waiting, other, settled],
+      activity: [decodeCodeThreadActivity({ threadId: waiting.id, lastSequence: 1 })],
+      withNavigationSummaries: (read, activity) =>
+        read(new Set(activity.map((row) => row.threadId))),
+      touchedIssues: { issuesFor, linearConnected: () => false },
       liveTurns,
       awaitsHarnessApproval: () => parked,
       threadsWaitingSince: () =>
@@ -1029,6 +1039,9 @@ describe("CodeService reads", () => {
     });
 
     const idle = await fixture.service.navigation(ids.window);
+    // A pull-request wait stays live even when this thread has no issue or child history.
+    expect(issuesFor.mock.calls).toHaveLength(2);
+    expect(issuesFor).not.toHaveBeenCalledWith(waiting.id, waiting);
     expect(idle.runtime[0]).toMatchObject({ waitingSince: "2026-11-25T10:00:00.000Z" });
     expect(idle.runtime[1]).not.toHaveProperty("waitingSince");
     // Settled, its watch has not read it as gone yet, but it waits on nothing.
@@ -9772,6 +9785,7 @@ function serviceFixture(
     readonly liveTurns?: CodeServiceOptions["liveTurns"];
     readonly awaitsHarnessApproval?: CodeServiceOptions["awaitsHarnessApproval"];
     readonly threadsWaitingSince?: CodeServiceOptions["threadsWaitingSince"];
+    readonly withNavigationSummaries?: CodeServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CodeServiceOptions["turnAwaiting"];
     readonly runningSubagentCounts?: CodeServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CodeServiceOptions["forkMergeBack"];
@@ -9974,6 +9988,9 @@ function serviceFixture(
     ...(options.threadsWaitingSince === undefined
       ? {}
       : { threadsWaitingSince: options.threadsWaitingSince }),
+    ...(options.withNavigationSummaries === undefined
+      ? {}
+      : { withNavigationSummaries: options.withNavigationSummaries }),
     ...(options.awaitsHarnessApproval === undefined
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),

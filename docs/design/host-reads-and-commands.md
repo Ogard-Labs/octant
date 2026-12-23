@@ -34,8 +34,13 @@ instead. An archive, purge, move outside the visible list or a row falling
 past the settled cut removes that key. A move within the list replaces the row.
 Apply the whole response only to its matching baseline.
 
-Every read runs the same authority, visibility and live state checks. A cursor
-is a random, one-use handle to a comparison in memory on this host, scoped to
+Every read runs the same authority, visibility and live state checks. Only
+deeply frozen projection rows can reuse a serialized thread by identity.
+A session override, a live step or a change in the person's read position is
+compared by its current wire value. If the keys stay in order the host can
+reuse the prior table after validating the entire response.
+
+A cursor is a random, one-use handle to a comparison in memory on this host, scoped to
 the route, authenticated principal including session or window generation,
 and modes. It grants no access. After a restart, a change of scope, eviction,
 60 seconds or more than 512 changed or removed table rows, the host sends a

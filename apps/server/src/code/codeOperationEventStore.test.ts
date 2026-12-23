@@ -12,6 +12,7 @@ import {
   decodeProviderSessionId,
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
+  decodeCodeThreadActivity,
   decodeCodeThreadId,
   decodeProviderInstanceId,
   decodeCodeNativeSessionId,
@@ -73,6 +74,98 @@ afterEach(() => {
 });
 
 describe("CodeOperationEventStore", () => {
+  it("skips a history with no child reports or issue writes only until its activity moves", () => {
+    const { journal, connection } = openJournal();
+    try {
+      const store = createStore(journal);
+      const skipped = (lastSequence: number) =>
+        store.withNavigationSummaries(
+          (ids) => ids,
+          [decodeCodeThreadActivity({ threadId, lastSequence })],
+        );
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      expect(skipped(1)).toEqual(new Set());
+      store.summariesForThreads([threadId]);
+      expect(skipped(1)).toEqual(new Set([threadId]));
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({
+          kind: "tool-activity",
+          toolCallId: "close-issue",
+          toolName: "Bash",
+          state: "completed",
+          forgeReferences: [
+            {
+              forge: "github",
+              kind: "issue",
+              action: "closed",
+              owner: "acme",
+              repository: "site",
+              number: 3,
+            },
+          ],
+        }),
+      });
+      expect(skipped(2)).toEqual(new Set());
+      store.summariesForThreads([threadId]);
+      expect(skipped(2)).toEqual(new Set());
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("skips only proven empty phone pull request histories and reloads a new observation", () => {
+    const { journal, connection } = openJournal();
+    try {
+      const store = createStore(journal);
+      const heads = vi.spyOn(journal, "aggregateTypeThreadHeads");
+      const read = (lastSequence: number) =>
+        store
+          .threadListPullRequestHistories(
+            [threadId],
+            [decodeCodeThreadActivity({ threadId, lastSequence })],
+          )
+          .get(threadId);
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      expect(read(1)?.status).toBe("ok");
+      heads.mockClear();
+      expect(read(1)).toEqual({ status: "ok", frames: [] });
+      expect(heads).not.toHaveBeenCalled();
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({
+          kind: "operation-result",
+          result: {
+            kind: "pull-request-state",
+            operationId,
+            state: "existing",
+            number: 7,
+            url: "https://github.com/acme/repo/pull/7",
+            baseRepository: "acme/repo",
+            baseBranch: "main",
+            headBranch: "feature/x",
+            headRepository: "acme/repo",
+          },
+        }),
+      });
+      expect(read(2)).toMatchObject({
+        status: "ok",
+        frames: expect.arrayContaining([
+          expect.objectContaining({ event: expect.objectContaining({ kind: "operation-result" }) }),
+        ]),
+      });
+      expect(heads).toHaveBeenCalledTimes(1);
+      read(2);
+      expect(heads).toHaveBeenCalledTimes(2);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("shares operation heads only within one synchronous navigation read", () => {
     const { journal, connection } = openJournal();
     try {
@@ -279,6 +372,13 @@ describe("CodeOperationEventStore", () => {
       frames: [{ event: { observation: report } }],
     });
     expect(store.historyForThread(otherThreadId)).toMatchObject({ status: "ok", frames: [] });
+    store.summariesForThreads([threadId]);
+    expect(
+      store.withNavigationSummaries(
+        (ids) => ids,
+        [decodeCodeThreadActivity({ threadId, lastSequence: 1 })],
+      ),
+    ).toEqual(new Set());
     fixture.connection.close();
   });
 

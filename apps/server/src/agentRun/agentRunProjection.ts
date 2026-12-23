@@ -30,6 +30,7 @@ import {
   type ProviderInstanceId,
   type UtcTimestamp,
   type UsageResumeThreadState,
+  type WorkThreadId,
 } from "@octant/contracts";
 import { effectiveAgentRunExecutionTarget, isAgentRunActiveStatus } from "@octant/domain";
 import type { Projection } from "../persistence/projection";
@@ -162,6 +163,8 @@ function summaryRoute(receipt: AgentRun["routingReceipt"]): AgentRunParentSummar
   };
 }
 
+type ParentThreadId = AgentRunParentThreadId | WorkThreadId;
+
 /**
  * Rebuildable in-memory AgentRun projection. Replays journaled AgentRun events
  * into current run state, request-id receipts, and parent-summary indexes.
@@ -178,7 +181,7 @@ export class AgentRunProjection implements Projection {
   readonly #truncatedResults = new Set<AgentRunId>();
   readonly #byId = new Map<AgentRunId, AgentRun>();
   readonly #byRequestId = new Map<AgentRunRequestId, AgentRunId>();
-  readonly #byParent = new Map<AgentRunParentThreadId, Set<AgentRunId>>();
+  readonly #byParent = new Map<ParentThreadId, Set<AgentRunId>>();
 
   reset(_connection: SqliteConnection): void {
     this.clear();
@@ -439,6 +442,22 @@ export class AgentRunProjection implements Projection {
       }
     }
     return earliest;
+  }
+
+  /** Navigation needs only the two status counts, never the sorted child results or routes. */
+  childActivity(parentThreadId: ParentThreadId): {
+    readonly childActive: number;
+    readonly childWaiting: number;
+  } {
+    let childActive = 0;
+    let childWaiting = 0;
+    for (const id of this.#byParent.get(parentThreadId) ?? []) {
+      const run = this.#byId.get(id);
+      if (run === undefined) continue;
+      if (run.lifecycleStatus === "waiting") childWaiting += 1;
+      else if (isAgentRunActiveStatus(run.lifecycleStatus)) childActive += 1;
+    }
+    return { childActive, childWaiting };
   }
 
   parentSummary(parentThreadId: AgentRunParentThreadId): ReadonlyArray<AgentRunParentSummaryEntry> {

@@ -72,6 +72,9 @@ type WorkTurnEvent =
 export class WorkTurnProjection {
   readonly #byRequest = new Map<WorkTurnRequestId, WorkTurnState>();
   readonly #byThread = new Map<string, WorkTurnRequestId[]>();
+  // Accept, rewind and restore replace the order. Only an update can add
+  // child observations without changing which turns belong to the thread.
+  readonly #withoutChildren = new WeakSet<WorkTurnRequestId[]>();
   /** Every journaled rewind, by its id, so a retried rewind answers from it. */
   readonly #rewinds = new Map<string, WorkThreadRewound>();
   /**
@@ -441,6 +444,10 @@ export class WorkTurnProjection {
       updatedAt: updated.updatedAt,
     });
     this.#byRequest.set(updated.requestId, next);
+    if (next.childObservations !== undefined) {
+      const order = this.#byThread.get(updated.threadId);
+      if (order !== undefined) this.#withoutChildren.delete(order);
+    }
   }
 
   /**
@@ -511,7 +518,18 @@ export class WorkTurnProjection {
 
   latestForThread(threadId: WorkThreadId): WorkTurnState | undefined {
     const requestId = this.#byThread.get(String(threadId))?.at(-1);
-    return requestId === undefined ? undefined : this.lookup(requestId);
+    const turn = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+    return turn === undefined ? undefined : snapshotExternalInput(turn);
+  }
+
+  /** Check the live projection without copying every turn for every sidebar row. */
+  hasChildObservations(threadId: WorkThreadId): boolean {
+    const order = this.#byThread.get(threadId);
+    if (order === undefined || this.#withoutChildren.has(order)) return false;
+    if (order.some((requestId) => this.#byRequest.get(requestId)?.childObservations !== undefined))
+      return true;
+    this.#withoutChildren.add(order);
+    return false;
   }
 
   listForThread(threadId: WorkThreadId): ReadonlyArray<WorkTurnState> {

@@ -726,10 +726,12 @@ export class CodeProjectPullRequestService {
    * thread source from the operation journal.
    */
   async boardSnapshot(windowId: WindowId): Promise<BoardSnapshot> {
-    const [projects, threads] = await Promise.all([
-      this.#resolveProjects(windowId),
-      this.#threads.list(),
-    ]);
+    const projects = await this.#resolveProjects(windowId);
+    // Neither cached rows nor journal links can contribute to a board
+    // without a connected repository. Avoid reading every thread in that case.
+    const threads = projects.some((project) => project.kind === "connected")
+      ? await this.#threads.list()
+      : [];
     this.#observeListRead();
     return this.#boardSnapshot(projects, threads);
   }
@@ -2317,6 +2319,12 @@ export class CodeProjectPullRequestService {
       options?.projectId === undefined
         ? bootstrap.active
         : bootstrap.active.filter((project) => String(project.id) === String(options.projectId));
+    // A failed lookup leaves the shared cache immediately. Keep its answer
+    // for the remaining Projects in this read only, even across worker batches.
+    const remotesByRoot = new Map<
+      string,
+      ReturnType<CodeProjectPullRequestRemoteSource["remotes"]>
+    >();
     const resolved = await mapConcurrentOrdered(
       candidates,
       GITHUB_READ_CONCURRENCY,
@@ -2336,9 +2344,16 @@ export class CodeProjectPullRequestService {
             name: project.connectedRepository.repository,
           };
         } else if (project.binding !== undefined) {
-          const read = await (options?.freshRemotes === true
-            ? this.#remotes.remotes(project.binding.canonicalRoot)
-            : this.#rememberedRemotes(project.binding.canonicalRoot));
+          const root = project.binding.canonicalRoot;
+          let lookup = remotesByRoot.get(root);
+          if (lookup === undefined) {
+            lookup =
+              options?.freshRemotes === true
+                ? this.#remotes.remotes(root)
+                : this.#rememberedRemotes(root);
+            remotesByRoot.set(root, lookup);
+          }
+          const read = await lookup;
           if (read === undefined) unread = true;
           remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);

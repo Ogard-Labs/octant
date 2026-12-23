@@ -20,6 +20,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { Schema } from "effect";
+import { immutableProjection } from "../persistence/immutableProjection";
 import { hydrateJournalProjection } from "../persistence/journalHydration";
 import type { WorkflowThreadLifecycleFact } from "./workflowService";
 
@@ -31,6 +32,7 @@ const decodeWorkThreadCompletionConfirmed = Schema.decodeUnknownSync(
 
 export class WorkThreadProjection {
   readonly #threads = new Map<WorkThreadId, WorkThread>();
+  #listed: ReadonlyArray<WorkThread> | undefined;
   readonly #lifecycleFacts: Array<WorkflowThreadLifecycleFact> = [];
   #settings: WorkSettings | undefined;
 
@@ -47,6 +49,7 @@ export class WorkThreadProjection {
 
   clearThreads(): void {
     this.#threads.clear();
+    this.#listed = undefined;
     this.#lifecycleFacts.length = 0;
     this.#usageResumeByThread.clear();
   }
@@ -73,7 +76,8 @@ export class WorkThreadProjection {
     const thread = event.thread;
     const existing = this.#threads.get(thread.id);
     if (existing !== undefined && thread.version <= existing.version) return;
-    this.#threads.set(thread.id, thread);
+    this.#listed = undefined;
+    this.#threads.set(thread.id, immutableProjection(thread));
     this.#lifecycleFacts.push({
       projectId: thread.projectId,
       relatedThreadId: thread.id,
@@ -97,26 +101,34 @@ export class WorkThreadProjection {
 
   forget(threadId: WorkThreadId): void {
     this.#threads.delete(threadId);
+    this.#listed = undefined;
     this.#usageResumeByThread.delete(String(threadId));
   }
 
   list(): ReadonlyArray<WorkThread> {
-    return [...this.#threads.values()]
-      .filter((thread) => thread.lifecycle !== "deleted")
-      .sort(
-        (left, right) => right.updatedAt.localeCompare(left.updatedAt) || compareIds(left, right),
-      )
-      .map((thread) => this.#withUsageResume(thread));
+    // Live progress and turn events don't change the order of the durable rows.
+    // Project visibility and live state are still checked by each reader.
+    if (this.#listed !== undefined) return this.#listed;
+    this.#listed = Object.freeze(
+      [...this.#threads.values()]
+        .filter((thread) => thread.lifecycle !== "deleted")
+        .sort(
+          (left, right) => right.updatedAt.localeCompare(left.updatedAt) || compareIds(left, right),
+        )
+        .map((thread) => this.#withUsageResume(thread)),
+    );
+    return this.#listed;
   }
 
   #withUsageResume(thread: WorkThread): WorkThread {
     const usageResume = this.#usageResumeByThread.get(String(thread.id));
     if (usageResume === undefined && thread.usageResume === undefined) return thread;
     const { usageResume: _embedded, ...rest } = thread;
-    return usageResume === undefined ? rest : { ...rest, usageResume };
+    return immutableProjection(usageResume === undefined ? rest : { ...rest, usageResume });
   }
 
   applyUsageResume(event: { readonly eventName: string; readonly payload: unknown }): void {
+    this.#listed = undefined;
     if (event.eventName === USAGE_RESUME_SCHEDULED) {
       const { resume } = decodeUsageResumeScheduled(event.payload);
       this.#usageResumeByThread.set(resume.threadId, { record: resume, status: "scheduled" });

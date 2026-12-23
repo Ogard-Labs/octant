@@ -135,6 +135,9 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
   const executing = turnExecuting || input.childActive > 0;
   const awaitingInput = pendingRequest || turnWaiting || input.childWaiting > 0;
   const waiting = awaitingInput || interrupted;
+  // Most rows have no wait details. Keep this hot path to the three
+  // required fields without constructing optional records.
+  if (!waiting) return { executing, awaitingInput, interrupted };
   return {
     executing,
     awaitingInput,
@@ -145,7 +148,7 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
     ...(awaitingInput && pendingRequestKind !== undefined
       ? { awaitingKind: pendingRequestKind }
       : {}),
-    ...(waiting && !executing
+    ...(!executing
       ? {
           blockingReason: awaitingInput
             ? "Waiting for a decision or answer."

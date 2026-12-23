@@ -1,3 +1,4 @@
+import { immutableProjection } from "./immutableProjection";
 import {
   AggregateId as AggregateIdSchema,
   CODE_EVENT_NAMES,
@@ -928,7 +929,7 @@ export function readCodeCheckoutsById(
     .prepare(
       "SELECT * FROM code_checkout_projection WHERE checkout_id IN (SELECT value FROM json_each(?))",
     )
-    .all(JSON.stringify(checkoutIds.map(String))) as ReadonlyArray<CodeCheckoutProjectionRow>;
+    .all(JSON.stringify([...new Set(checkoutIds)])) as ReadonlyArray<CodeCheckoutProjectionRow>;
   for (const row of rows) byId.set(row.checkout_id, decodeCheckoutRow(row));
   return byId;
 }
@@ -1083,13 +1084,15 @@ export function readCodeRuntimeWorksForThreads(
   const byThread = new Map<string, Array<ProjectedCodeRuntimeWork>>();
   for (const id of threadIds) byThread.set(String(id), []);
   if (threadIds.length === 0) return byThread;
+  // Drive the thread index with the distinct ids directly. IN built a
+  // temporary list of every visible thread even for a handful of work rows.
   const rows = connection
     .prepare(
-      `SELECT * FROM code_runtime_projection
-       WHERE thread_id IN (SELECT value FROM json_each(?))
+      `SELECT work.* FROM json_each(?) AS thread
+       CROSS JOIN code_runtime_projection AS work ON work.thread_id = thread.value
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
-    .all(JSON.stringify(threadIds.map(String))) as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all(JSON.stringify([...byThread.keys()])) as ReadonlyArray<CodeRuntimeProjectionRow>;
   for (const row of rows) {
     byThread.get(row.thread_id)?.push({
       work: decodeRuntimeRow(row),
@@ -1510,7 +1513,7 @@ function decodeKeptThreadRow(
       columns: [row.project_id, row.checkout_id, row.lifecycle, row.updated_at],
       text: row.thread_json,
     },
-    () => decodeThreadRow(row),
+    () => immutableProjection(decodeThreadRow(row)),
   );
 }
 

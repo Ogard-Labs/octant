@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { LIST_CHANGES_HEADER, ListChangesQuery } from "@octant/contracts/list-changes";
 import { Schema } from "effect";
+import { isImmutableProjection } from "./persistence/immutableProjection";
 import type { ClientPrincipal } from "./clientPrincipal";
 
 const isQuery = Schema.is(ListChangesQuery);
@@ -26,13 +27,14 @@ const tables = ["threads", "runtime", "activity", "rows"] as const;
 type Table = (typeof tables)[number];
 type List = Partial<Record<Table, readonly Row[]>>;
 type Keys = Partial<Record<Table, string[]>>;
-type Snapshot = Partial<Record<Table, ReadonlyMap<string, string>>>;
+type Snapshot = Partial<Record<Table, Map<string, string>>>;
 
 interface Baseline {
   readonly scope: string;
   readonly expires: number;
   readonly size: number;
   readonly data: Snapshot;
+  readonly threads?: { readonly positions: WeakMap<Row, number>; readonly size: number };
 }
 
 // Bound both a crowd of small clients and a few large stores. A missing
@@ -91,6 +93,8 @@ export class ListChanges {
     const previous = this.#baselines.get(query);
     const before = previous?.scope === scope && previous.expires > now ? previous.data : undefined;
     const data: Snapshot = {};
+    let threads: Baseline["threads"];
+    const updates: Array<{ table: Map<string, string>; key: string; text: string }> = [];
     const upserts: List = {};
     const removed: Keys = {};
     const order: Keys = {};
@@ -105,16 +109,63 @@ export class ListChanges {
         continue;
       }
       if (!old) replace = true;
+      // A live step often leaves every authorized thread object in place.
+      // Only frozen projection rows get a position. A session override or
+      // joined resume record still goes through the exact wire comparison.
+      const prior = table === "threads" && old ? previous?.threads : undefined;
+      if (
+        prior &&
+        old &&
+        old.size === rows.length &&
+        rows.every((row, index) => prior.positions.get(row) === index)
+      ) {
+        data[table] = old;
+        upserts[table] = [];
+        size += prior.size;
+        if (size > MAX_CHARACTERS) return value;
+        threads = prior;
+        continue;
+      }
+      // Live rows usually change in place. A cursor is consumed once, so
+      // when the keys still match we can pass its table to the next cursor.
+      // Defer all writes until the entire answer fits and passes validation.
+      if (old && table !== "threads" && old.size === rows.length) {
+        const keys = old.keys();
+        if (rows.every((row) => keys.next().value === keyFor(table, row))) {
+          const changed: Row[] = [];
+          for (const row of rows) {
+            const key = keyFor(table, row);
+            const text = JSON.stringify(row);
+            size += key.length + text.length;
+            if (size > MAX_CHARACTERS) return value;
+            if (old.get(key) === text) continue;
+            changed.push(row);
+            updates.push({ table: old, key, text });
+          }
+          count += changed.length;
+          upserts[table] = changed;
+          data[table] = old;
+          continue;
+        }
+      }
+      const positions = table === "threads" ? new WeakMap<Row, number>() : undefined;
+      const startSize = size;
       const next = new Map<string, string>();
       const changed: Row[] = [];
       for (const row of rows) {
         const key = keyFor(table, row);
-        const encoded = JSON.stringify(row);
+        const previousRow = old?.get(key);
+        const encoded =
+          prior?.positions.has(row) && previousRow !== undefined
+            ? previousRow
+            : JSON.stringify(row);
+        if (positions && isImmutableProjection(row)) positions.set(row, next.size);
         size += key.length + encoded.length;
         if (size > MAX_CHARACTERS || next.has(key)) return value;
         next.set(key, encoded);
-        if (old && old.get(key) !== encoded) changed.push(row);
+        if (old && previousRow !== encoded) changed.push(row);
       }
+      if (positions) threads = { positions, size: size - startSize };
       data[table] = next;
       if (!old) continue;
       upserts[table] = changed;
@@ -127,6 +178,7 @@ export class ListChanges {
     }
 
     if (previous?.scope === scope) this.#forget(query, previous);
+    for (const { table, key, text } of updates) table.set(key, text);
     for (const [id, entry] of this.#baselines) {
       if (
         entry.expires > now &&
@@ -137,7 +189,13 @@ export class ListChanges {
       this.#forget(id, entry);
     }
     const cursor = randomUUID();
-    this.#baselines.set(cursor, { scope, expires: now + LIFETIME_MS, size, data });
+    this.#baselines.set(cursor, {
+      scope,
+      expires: now + LIFETIME_MS,
+      size,
+      data,
+      ...(threads && { threads }),
+    });
     this.#size += size;
     if (replace || count > MAX_CHANGES) return { kind: "full", cursor, value };
     return { kind: "delta", base: query, cursor, value: { ...value, ...upserts }, removed, order };

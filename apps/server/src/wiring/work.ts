@@ -217,7 +217,6 @@ import {
   defaultShellSettings,
   effectiveThreadSettleRules,
   enabledModes,
-  isAgentRunActiveStatus,
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
@@ -799,25 +798,23 @@ export function wireWork(deps: WorkDependencies) {
       workDueReminderCache.set(key, { at: now, item });
       return item;
     };
-    const observeWorkThreadRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
+    const observeWorkThreadRuntime = (
+      threadId: WorkThreadId,
+      latestTurn = workTurnProjection.latestForThread(threadId),
+    ): WorkBoardRuntimeActivity => {
       const thread = workThreadProjection.read(threadId);
       const pendingRequest = thread
         ? workRequestService.listPending(thread.projectId, threadId).at(0)
         : undefined;
-      const latestTurn = workTurnProjection.latestForThread(threadId);
-      const childRuns = persistence.agentRunProjection.parentSummary(
-        decodeAgentRunParentThreadId(String(threadId)),
-      );
+      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(threadId);
       return boardRuntimeActivityFromTurnsAndSignals({
         turns: latestTurn === undefined ? [] : [latestTurn],
         pendingRequest: pendingRequest !== undefined,
         ...(pendingRequest === undefined ? {} : { pendingRequestKind: pendingRequest.detail.kind }),
         leadApprovalWaiting: threadAwaitsHarnessApproval(String(threadId)),
         leadQuestionWaiting: threadAwaitsHarnessQuestion(String(threadId)),
-        childActive: childRuns.filter(
-          (run) => isAgentRunActiveStatus(run.lifecycleStatus) && run.lifecycleStatus !== "waiting",
-        ).length,
-        childWaiting: childRuns.filter((run) => run.lifecycleStatus === "waiting").length,
+        childActive,
+        childWaiting,
       });
     };
     const workThreadService = new WorkThreadService({
@@ -872,10 +869,11 @@ export function wireWork(deps: WorkDependencies) {
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
       probeProvider: probeProviderForThreads,
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
-      observeRuntime: (threadId) => ({
-        ...observeWorkThreadRuntime(threadId),
-        ...liveTurns.read(String(threadId)),
-      }),
+      observeRuntime: (threadId, latestTurn) => {
+        const activity = observeWorkThreadRuntime(threadId, latestTurn);
+        const live = liveTurns.read(String(threadId));
+        return live === undefined ? activity : { ...activity, ...live };
+      },
       projectDueReminder,
       readProviderModel: (providerInstanceId, modelId) =>
         persistence

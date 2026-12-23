@@ -549,13 +549,26 @@ flowchart LR
   through the (type, aggregate, sequence) index (migration 89) instead of
   replaying the global journal, and a held stream that wakes on every machine
   change decodes only its own thread's rows.
-  A list read asks for the heads of all its threads' slices in one grouped
-  statement on that index and reads rows only for the threads whose head moved;
-  it also answers each Project once, and which mode holds each listed id, the
-  linked-issue versions, and the touched issues once for the whole list. No
-  Code list read runs a statement per listed thread (at 6,000 threads the Code
-  lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
-  and the phone's thread list still run some per thread; their budgets are in
+  A list read asks for the heads of the histories it needs in one grouped
+  statement on that index and reads rows only for the threads whose head moved.
+  Every Code operation advances the thread's activity sequence. When a kept
+  summary at that sequence contains neither provider child reports nor forge
+  references, navigation can skip the history for both waits and touched issues.
+  The phone can also skip history for its pull request fields if the summary
+  has no pull request state or review result. A purge cannot add any of these
+  facts. Committed provider text advances the activity sequence and turn time
+  without changing those negative answers. The host tracks the latest text
+  per existing activity row for lists of up to 4,096 rows. New threads, other
+  operation frames, gaps in publication, external writes, purges and rebuilds
+  force a fresh projection read. An unpublished head bypasses the retained
+  list. Histories read inside a journal transaction are never retained.
+  Work remembers which lists of turns have no child reports. A report
+  invalidates that answer, and accepting a turn, rewinding or restoring a
+  snapshot replaces the list. Both modes still read live waits and check
+  visibility on every refresh. The list answers each Project once and
+  batches mode checks, linked-issue versions and touched issues. Code,
+  Work and the combined phone read avoid a query per thread on the seeded
+  store. See the current limits in
   [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
   Decoded thread and Project rows are kept between reads the same way: Code
   and Chat thread rows and Project rows, per store, keyed by id, and bounded
