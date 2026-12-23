@@ -11,7 +11,9 @@ vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@expo/vector-icons", () => ({
+  Ionicons: (props: { readonly name: string }) => createElement("i", { "data-icon": props.name }),
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -222,6 +224,21 @@ describe("Browser prompt on the phone", () => {
     expect(shown?.textContent).toBe(source);
     expect(shown?.getAttribute("data-selectable")).not.toBe("false");
     expect(choices(container)).toEqual(["Cancel", "Run once"]);
+  });
+
+  it.each([
+    ["a sign-in", { signIn: { reason: "Log in" } }, "key-outline"],
+    ["a secret", { secretInput: { label: "Vendor password" } }, "key-outline"],
+    ["a script", { script: { source: "step();" } }, "shield-checkmark-outline"],
+    ["an upload", { upload: upload.upload }, "shield-checkmark-outline"],
+  ])("heads %s with the icon the desktop card uses", async (_ask, extra, icon) => {
+    const transport: MobileRemoteTransport = {
+      hostId: "00000000-0000-4000-8000-0000000000aa",
+      authenticatedFetch: async () => Response.json([{ ...upload, upload: undefined, ...extra }]),
+    };
+    const container = await mount({ transport, actsAsHostPerson: true });
+    const card = container.querySelector('[data-testid="mobile-browser-approval"]');
+    expect(card?.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(icon);
   });
 
   it("words and limits a program in a terminal's request as the web does", async () => {
