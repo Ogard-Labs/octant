@@ -74,10 +74,8 @@ const INITIAL_MODEL: PreviewControllerModel = {
 const HANDOFF_FAILURE_MESSAGE = "Octant could not complete the preview handoff.";
 
 export function usePreviewController(options: UsePreviewControllerOptions): PreviewController {
-  const allowPdf =
-    !useFileDisplay().enabled &&
-    options.target?.kind === "file" &&
-    /\.pdf$/i.test(options.target.displayName);
+  // The host identifies PDFs from the file bytes, including files without a .pdf suffix.
+  const allowPdf = !useFileDisplay().enabled && options.target?.kind === "file";
   const [view, setView] = useState<{
     readonly client: PreviewClient;
     readonly allowPdf: boolean;
