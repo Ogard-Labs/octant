@@ -329,6 +329,34 @@ const textResponse = {
 };
 
 describe("Tools off direct APIs", () => {
+  it("checks the reviewed destination and current model before creating a conversation", async () => {
+    const { service, persistence, fetch, resolve, spendCeiling } = await fixture();
+    const digest = "b".repeat(64);
+    expect(() => service.create({ ...creation, reviewedEndpointDigest: digest })).toThrow(
+      /destination changed/,
+    );
+    const api = useApi(persistence);
+    for (const reviewedEndpointDigest of [null, digest]) {
+      expect(() => service.create({ ...api, reviewedEndpointDigest })).toThrow(
+        /destination changed/,
+      );
+    }
+    expect(() =>
+      service.create({ ...api, modelId: "removed", reviewedEndpointDigest: digest }),
+    ).toThrow();
+    expect(persistence.readChatThreads()).toEqual([]);
+    const original = service.create(api);
+    const reviewed = service.create({
+      ...api,
+      reviewedEndpointDigest: original.toolsOffEndpointDigest,
+    });
+    expect(reviewed.toolsOffEndpointDigest).toBe(original.toolsOffEndpointDigest);
+    expect(reviewed).not.toHaveProperty("reviewedEndpointDigest");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(spendCeiling.admit).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",

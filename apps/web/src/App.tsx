@@ -11318,8 +11318,14 @@ function LaunchedShell(
           title: draft.title,
           providerInstanceId: selection.providerInstanceId,
           modelId: selection.modelId,
+          ...(draft.reviewed ? { reviewedEndpointDigest: draft.reviewed.digest ?? null } : {}),
         },
-        { silent: true },
+        {
+          silent: true,
+          onFailure: (category) => {
+            if (category === "stale" || category === "unsupported") draft.reviewed?.changed();
+          },
+        },
       );
       if (
         created?.kind !== "thread-created" ||

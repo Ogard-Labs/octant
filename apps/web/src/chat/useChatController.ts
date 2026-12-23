@@ -1332,7 +1332,10 @@ export function useChatController(options: ChatControllerOptions) {
   const execute = useCallback(
     async (
       command: ChatRouteCommand,
-      options?: { readonly silent?: boolean },
+      options?: {
+        readonly silent?: boolean;
+        readonly onFailure?: (category: ChatClientFailure["category"]) => void;
+      },
     ): Promise<ChatCommandResult | undefined> => {
       const silent = options?.silent === true;
       const commandThreadId = "threadId" in command ? String(command.threadId) : undefined;
@@ -1440,6 +1443,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
+        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category);
         if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
