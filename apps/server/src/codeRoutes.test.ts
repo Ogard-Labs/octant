@@ -135,6 +135,57 @@ describe("Code routes", () => {
     }
   });
 
+  it("compares only a named Code message for a live person and refuses supplied trees", async () => {
+    const query = { threadId, checkoutId, turnOperationId: operationId };
+    const post = (fields = {}) =>
+      request("/api/code/git/changes-since-message", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...query, ...fields }),
+      });
+    const answer = { status: "unavailable", explanation: "No checkpoint." };
+    const readChangesSinceMessage = vi.fn(async () => answer);
+    const route = routeFixture({ readChangesSinceMessage });
+    for (const extra of [
+      { windowId },
+      { baseline: "a".repeat(40) },
+      { checkoutRoot: "/elsewhere" },
+    ])
+      expect((await route(post(extra)))?.status).toBe(400);
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const [admittedBy, accessLevel, origin] of [
+      ["host-person", "read-only", "https://octant.invalid"],
+      ["host-person", "full", AGENT_ACCESS_ORIGIN],
+      ["hub-roster", "full", "https://octant.invalid"],
+    ] as const) {
+      const remote = post();
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel,
+          protocolVersion: 1,
+          capabilityDigest: digest,
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: decodeWindowId(deviceId),
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(403);
+    }
+    expect(readChangesSinceMessage).not.toHaveBeenCalled();
+    const response = await route(post());
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual(answer);
+    expect(readChangesSinceMessage).toHaveBeenCalledWith(windowId, query, {
+      signal: expect.any(AbortSignal),
+      admissionCurrent: expect.any(Function),
+    });
+  });
+
   it("admits windows and directly paired readers to line attribution and refuses hub and agent sessions", async () => {
     const readLineAttribution = vi.fn(async () => ({
       status: "attributed",

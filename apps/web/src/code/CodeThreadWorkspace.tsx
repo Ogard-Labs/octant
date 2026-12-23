@@ -2934,6 +2934,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 compactionSubject={threadCompactionSubject("code-thread", String(props.threadId))}
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
+                awaitingRefresh={props.controller.conversationHistory === "loading"}
                 items={messages}
                 outlineMarks={opensCodeTurn}
                 outlinePreview={codeTurnPreview}
@@ -3271,6 +3272,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     message.operationId !== undefined &&
                                     message.status === "completed" &&
                                     checkpoints.available,
+                                  canReviewSince:
+                                    props.onOpenReview !== undefined &&
+                                    !serverCheckout &&
+                                    !hostDelivered &&
+                                    sentBy === undefined &&
+                                    followUpPrompt === undefined &&
+                                    message.sourceThreadId === undefined &&
+                                    message.role === "user" &&
+                                    message.operationId !== undefined,
                                   canRestoreFiles:
                                     !serverCheckout &&
                                     message.sourceThreadId === undefined &&
@@ -3302,6 +3312,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             } else if (value === "checkpoint-forget") {
                               if (markedCheckpoint !== undefined)
                                 void checkpoints.forget(markedCheckpoint);
+                            } else if (
+                              value === "review-since" &&
+                              message.operationId !== undefined
+                            ) {
+                              props.onOpenReview?.({
+                                checkoutId: message.checkoutId,
+                                sinceOperationId: message.operationId,
+                              });
                             } else if (value === "restore-files") {
                               setRestoreMessage(undefined);
                               setConfirmingRestore({
@@ -4809,6 +4827,7 @@ function codeTurnActions(input: {
   readonly canCopyMarkdown: boolean;
   readonly canTeach: boolean;
   readonly canCheckpoint: boolean;
+  readonly canReviewSince: boolean;
   readonly canRestoreFiles: boolean;
   readonly checkpointBusy: boolean;
   readonly forking: boolean;
@@ -4857,6 +4876,9 @@ function codeTurnActions(input: {
         ...(input.checkpointBusy ? { disabled: true } : {}),
       });
     }
+  }
+  if (input.canReviewSince) {
+    actions.push({ label: "Review changes since this message", value: "review-since" });
   }
   if (input.canRestoreFiles) {
     actions.push({

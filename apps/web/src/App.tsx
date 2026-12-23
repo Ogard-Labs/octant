@@ -6631,6 +6631,10 @@ function LaunchedShell(
     setRequestedAgentReview(undefined);
     const key = threadUtilityDockKey("code", threadId);
     setRequestedCodeReviewFile(request === undefined ? undefined : { threadKey: key, request });
+    if (key === dockThreadKey && bottomHeldSurfaces.includes("review")) {
+      openBottomTool("review");
+      return;
+    }
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "review"));
   }
@@ -13467,7 +13471,12 @@ function LaunchedShell(
                     projectPullRequestReviewOpen={projectPullRequestReviewOpen}
                     {...(toolsPresented ? { providerController } : {})}
                     {...(requestedAgentReview === undefined ? {} : { requestedAgentReview })}
-                    {...(requestedCodeReviewFile === undefined ? {} : { requestedCodeReviewFile })}
+                    {...(requestedCodeReviewFile === undefined
+                      ? {}
+                      : {
+                          requestedCodeReviewFile,
+                          onFullReview: () => setRequestedCodeReviewFile(undefined),
+                        })}
                     {...(requestedCitedFile === undefined ? {} : { requestedCitedFile })}
                     {...(requestedAgentView === undefined ? {} : { requestedAgentView })}
                     {...(selectedProjectPullRequest === undefined

@@ -1787,7 +1787,9 @@ malformed or unavailable storage falls back to the current visible surface. Clos
 observation, while only Cancel job cancels generation on the host. Editor cursor/scroll state is restored only for the same thread, checkout, file
 identity and digest. Review retains its selected file and scroll for the exact
 captured diff; an absent selected file stays explicit rather than retargeting.
-Transcript offsets require the same first loaded row and viewport width. These
+Transcript positions keep a row key and offset at the same viewport width,
+including the previous end of a streaming reply. Older positions with only a
+page offset require the same first loaded row. These
 presentation references share the endpoint/window/context boundary, retain at
 most 64 entries and 128 KiB, and write no document text, native process identity,
 approval or authority. They never take focus or perform a host operation during

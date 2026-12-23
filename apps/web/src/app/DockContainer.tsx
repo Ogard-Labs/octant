@@ -239,6 +239,7 @@ export interface DockContainerProps {
   readonly projectPullRequestReviewOpen: boolean;
   /** Like `codeThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
+  readonly onFullReview?: () => void;
   readonly requestedCodeReviewFile?: {
     readonly threadKey: string;
     readonly request: CodeReviewFileRequest;
@@ -510,7 +511,10 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             actions.setRequestedAgentReview({ threadKey: dockThreadKey, request });
           }}
           {...(requestedCodeReviewFile?.threadKey === dockThreadKey
-            ? { requestedCodeReviewFile: requestedCodeReviewFile.request }
+            ? {
+                requestedCodeReviewFile: requestedCodeReviewFile.request,
+                ...(props.onFullReview === undefined ? {} : { onFullReview: props.onFullReview }),
+              }
             : {})}
           {...(requestedCitedFile?.threadKey === dockThreadKey
             ? { requestedCitedFile: requestedCitedFile.request }

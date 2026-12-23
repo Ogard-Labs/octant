@@ -466,7 +466,7 @@ function readRecentWorkThread(
     bucket.delete(threadId);
     bucket.set(threadId, entry);
   }
-  return entry;
+  return entry === undefined || entry.cached ? entry : { ...entry, cached: true };
 }
 
 function rememberRecentWorkThread(
@@ -516,6 +516,7 @@ interface WorkNewestTurns {
  */
 interface WorkLoadedTurns {
   readonly threadKey: string | undefined;
+  readonly cached?: true;
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly hasEarlier: boolean;
   readonly offerEarlier: boolean;
@@ -608,6 +609,7 @@ function withNewestWorkTurns(
   const hasEarlier = refreshed.kind === "spliced" ? current.hasEarlier : newest.hasEarlier;
   const rewound = rewoundAfterRead(current.rewoundAfter, newest);
   if (
+    !current.cached &&
     turns === current.turns &&
     hasEarlier === current.hasEarlier &&
     rewound.rewoundAfter === current.rewoundAfter
@@ -3898,6 +3900,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
+              isMessage={(row) => row.kind === "message"}
+              awaitingRefresh={loaded.cached === true}
               items={transcriptRows}
               outlineMarks={opensWorkTurn}
               outlinePreview={workTurnPreview}
