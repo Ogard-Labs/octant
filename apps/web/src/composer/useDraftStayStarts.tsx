@@ -1,3 +1,4 @@
+import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { lazyOr } from "../lib/lazyOr";
@@ -16,6 +17,7 @@ import type { QueuedFirstSends } from "./firstSendStore";
 import {
   NewTaskDraftScopeContext,
   NewTaskDraftsContext,
+  newTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
 
@@ -148,6 +150,10 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
         reserving.current = true;
         setBusy(true);
         try {
+          // Chips and linked sources can change without editing the text or files.
+          const createFrom = drafts.readCreateFrom(scope);
+          const mentions = drafts.readMentionChips(scope);
+          const extensions = drafts.readExtensionReceipts(scope);
           const store = await import("./firstSendStore");
           const target = (model: ModelPickerSelection | undefined) => ({
             identity: newIdentity(submission),
@@ -182,7 +188,23 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
             });
           if (!reservation) return;
           if (!mounted.current) {
-            reservation.finish();
+            // Settings can unmount the composer during reservation. The receipt
+            // owns this message now, but the window still holds the shared draft.
+            try {
+              if (drafts.generation(scope) === generation) {
+                if (drafts.readCreateFrom(scope) === createFrom)
+                  drafts.writeCreateFrom(scope, undefined);
+                if (drafts.readMentionChips(scope) === mentions)
+                  drafts.writeMentionChips(scope, []);
+                if (drafts.readExtensionReceipts(scope) === extensions)
+                  drafts.writeExtensionReceipts(scope, []);
+                composerTextReplaced(newTaskTypedScope(scope), "");
+                drafts.write(scope, "");
+                drafts.writeImages(scope, []);
+              }
+            } finally {
+              reservation.finish();
+            }
             return;
           }
           waiting.current.add(reservation.finish);
