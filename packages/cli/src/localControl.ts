@@ -3,6 +3,7 @@ import {
   readBridgeSecretFile,
   readHostInfoFile,
   type BridgeSecretFileInput,
+  type HostInfo,
 } from "./bridgeSecretFile";
 
 export interface LocalControlRequest {
@@ -73,6 +74,15 @@ export async function openLocalControlSession(
       reason: "Octant is not running on this host. Start it with `octant server start`.",
     };
   }
+  return registerLocalControlSession(info, secret, call);
+}
+
+/** Register only against the local endpoint authenticated by the platform adapter. */
+export async function registerLocalControlSession(
+  info: HostInfo,
+  secret: string,
+  call: typeof fetch = fetch,
+): Promise<LocalControlSession> {
   const windowId = randomUUID();
   const capability = randomBytes(32).toString("base64url");
   // The same server-bound identity the desktop renderer registers. It is what

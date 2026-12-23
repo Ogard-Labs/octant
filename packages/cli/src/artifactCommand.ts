@@ -27,6 +27,7 @@ import {
   type HostUpdateContextFile,
   type HostUpdateResultFile,
   type InstallationOrigin,
+  HostUpdateLockError,
 } from "@octant/host-runtime";
 import { pruneUpdateStorageAfterUpgrade } from "./updateStorageCleanup";
 import {
@@ -194,6 +195,7 @@ export interface RunHeadlessArtifactCliCommandOptions {
    * private first.
    */
   readonly stateDirectory?: string;
+  readonly configDirectory?: string;
   readonly ports: HeadlessUpgradePorts;
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
@@ -259,18 +261,21 @@ export async function runHeadlessArtifactCliCommand(
         installRoot: command.installRoot,
         runtime: options.runtime,
         signature: signaturePolicy(command.selfBuilt),
+        onInstalled: () =>
+          recordInstalledOwnership({
+            installRoot: command.installRoot,
+            artifactRoot: command.artifactRoot,
+            selfBuilt: command.selfBuilt,
+            origin:
+              command.origin ??
+              (existingInstallation.origin === "unknown"
+                ? "cli-install"
+                : existingInstallation.origin),
+            ...(existingInstallation.record?.installedAt === undefined
+              ? {}
+              : { previousInstalledAt: existingInstallation.record.installedAt }),
+          }).catch(() => undefined),
       });
-      await recordInstalledOwnership({
-        installRoot: command.installRoot,
-        artifactRoot: command.artifactRoot,
-        selfBuilt: command.selfBuilt,
-        origin:
-          command.origin ??
-          (existingInstallation.origin === "unknown" ? "cli-install" : existingInstallation.origin),
-        ...(existingInstallation.record?.installedAt === undefined
-          ? {}
-          : { previousInstalledAt: existingInstallation.record.installedAt }),
-      }).catch(() => undefined);
       stdout.write(`Octant ${report.version} installed at ${command.installRoot}.\n`);
       return 0;
     }
@@ -313,7 +318,31 @@ export async function runHeadlessArtifactCliCommand(
           installRoot: command.installRoot,
           runtime: options.runtime,
           signature: effectiveSignature,
+          sourceSignature: signaturePolicy(existingInstallation.owner === "self-built"),
           ports: options.ports,
+          onUpgraded: async (report, operation) => {
+            await recordInstalledOwnership({
+              installRoot: command.installRoot,
+              artifactRoot: command.artifactRoot,
+              selfBuilt: effectiveSignature.kind === "self-built",
+              origin:
+                existingInstallation.origin === "unknown"
+                  ? "cli-install"
+                  : existingInstallation.origin,
+              ...(existingInstallation.record?.installedAt === undefined
+                ? {}
+                : { previousInstalledAt: existingInstallation.record.installedAt }),
+              healthyVersion:
+                report.fromVersion !== report.toVersion ? report.fromVersion : report.toVersion,
+            }).catch(() => undefined);
+            if (options.configDirectory !== undefined)
+              await pruneUpdateStorageAfterUpgrade({
+                operation,
+                configDirectory: options.configDirectory,
+                dataDirectory: options.dataDirectory,
+                keepFallbackCount: 1,
+              }).catch(() => undefined);
+          },
         });
         if (updateContext !== undefined) {
           await finalizeUpdateContext(updateContext, options.stateDirectory, {
@@ -340,25 +369,6 @@ export async function runHeadlessArtifactCliCommand(
           });
         }
         if (report.outcome === "upgraded") {
-          await recordInstalledOwnership({
-            installRoot: command.installRoot,
-            artifactRoot: command.artifactRoot,
-            selfBuilt: effectiveSignature.kind === "self-built",
-            origin:
-              existingInstallation.origin === "unknown"
-                ? "cli-install"
-                : existingInstallation.origin,
-            ...(existingInstallation.record?.installedAt === undefined
-              ? {}
-              : { previousInstalledAt: existingInstallation.record.installedAt }),
-            healthyVersion:
-              report.fromVersion !== report.toVersion ? report.fromVersion : report.toVersion,
-          }).catch(() => undefined);
-          await pruneUpdateStorageAfterUpgrade({
-            installRoot: command.installRoot,
-            dataDirectory: options.dataDirectory,
-            keepFallbackCount: 1,
-          }).catch(() => undefined);
           stdout.write(
             `Octant upgraded from ${report.fromVersion} to ${report.toVersion}` +
               (report.storeMigration ? " with a store migration.\n" : ".\n"),
@@ -499,7 +509,7 @@ export async function runHeadlessArtifactCliCommand(
     }
     return report.outcome === "uninstalled" ? 0 : 1;
   } catch (error) {
-    if (error instanceof HeadlessInstallError) {
+    if (error instanceof HeadlessInstallError || error instanceof HostUpdateLockError) {
       stderr.write(`${error.message}\n`);
       return 1;
     }
@@ -585,6 +595,9 @@ function mapUpgradeErrorToResult(error: unknown): {
   readonly step: HostUpdateStep;
   readonly failureReason: HostUpdateFailureReason;
 } {
+  if (error instanceof HostUpdateLockError && error.code === "operation-busy") {
+    return { step: "verify", failureReason: "already-updating" };
+  }
   if (error instanceof HeadlessInstallError) {
     switch (error.code) {
       case "confirmation-mismatch":

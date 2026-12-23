@@ -1205,26 +1205,50 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   to preview an update. Run `--pin [<v>]` or `--unpin` separately from
   installation so cancellation leaves the policy unchanged.
 - **Stopped hosts and recovery:** Only a missing local endpoint and confirmed
-  absence of a host owner permit an offline update. Refused registration
-  ends the command. An offline update checks the signed listing before
+  absence of a host owner permit an offline update. Windows authenticates the
+  owner through its native pipe and matches the owner and endpoint to the
+  local receipt before opening a command session. Refused registration ends
+  the command. An offline update checks the signed listing before
   review, downloads afterwards and rechecks owner absence before switching.
   A changed source, missing download or changed archive needs a fresh review.
   The runner verifies the source before staging and again under the
   maintenance lock. A new copy stays in a private staging directory that
   cleanup and doctor skip until the runner promotes or discards it.
   If the update stopped a running service, it can resume the original after a
-  promotion conflict or a failed switch with an intact selection. A changed
-  selection requires verification and the same store schema before restart.
+  promotion conflict or a failed switch with an intact selection. After a
+  failed switch it checks the original manifest and components under the
+  original installation's signature policy. A changed selection requires
+  verification and the same store schema before restart.
   After a health failure, the runner confirms that its candidate is still
   selected before stopping the service and again under the maintenance lock
   before restoring a backup or switching back. A later selection takes
   precedence and its files and store stay intact.
+- **Installation lock:** Install, upgrade, rollback and cleanup share a
+  nonblocking lock for the canonical install root. The runner holds it through
+  service startup, health observation, recovery, ownership recording and
+  automatic cleanup. The shorter host maintenance lock still releases before
+  service startup. A competing operation must retry after the first finishes.
+  The installation's parent directory must allow Octant to create a private
+  `.octant-install-<root-hash>.lock` file. SQLite takes an exclusive OS lock
+  on that empty file without writing any tables or history. Closing the
+  connection or exiting the process releases ownership. The empty file stays
+  beside the installation across cleanup and uninstall so every process locks
+  the same file. Octant refuses linked, nonregular or nonempty lock files.
 - **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
   healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
   automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping
   the active version, **1** previous healthy fallback, and any pinned version
   (preserving in-flight files, `backups/`, and user data). `octant update cleanup`
-  runs the same confined planner on demand with `--dry-run`.
+  runs the same confined planner on demand with `--dry-run`. Explicit cleanup
+  limits deletion to reviewed entries that remain eligible. If the active
+  version cannot be established, every installed version stays in place.
+  After scanning, cleanup takes the policy lock, rereads the pin and protects
+  both that version and its archive through deletion. An unreadable policy
+  prevents cleanup. The private empty `.host-update-policy.lock` file stays
+  in the configuration directory and follows the same release rules as the
+  installation lock. CLI and server policy writers take only the policy lock
+  while saving. Pins can change during health checks or a cleanup scan.
+  A writer that races deletion gets a retry response.
 - **Interactive onboarding & uninstall safety:** Default automatic update mode
   remains `manual` (zero background traffic until opted in); interactive
   `octant up --pair` (never `--yes`, `--local-only`, `--json`, or non-TTY) may

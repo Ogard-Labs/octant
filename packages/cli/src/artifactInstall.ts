@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import {
   createReleaseFeedVerifier,
   decodeHeadlessArtifactManifest,
+  encodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   INSTALLATION_RECORD_FILENAME,
@@ -28,6 +29,8 @@ import {
   type HeadlessArtifactManifest,
   type HeadlessArtifactRuntimeFacts,
   type ReleaseFeedVerifier,
+  withInstallOperation,
+  type InstallOperation,
 } from "@octant/host-runtime";
 
 // Coordinates headless install, upgrade, rollback, uninstall, and data
@@ -119,6 +122,13 @@ export interface HeadlessInstallReport {
 export interface UpgradeHeadlessArtifactOptions extends StageHeadlessArtifactOptions {
   /** Source version shown when the local operator reviewed this update. */
   readonly expectedFromVersion?: string;
+  /** Trust of the existing source can differ from that of its replacement. */
+  readonly sourceSignature?: HeadlessArtifactSignaturePolicy;
+  /** Publish ownership and prune only while this operation still owns the installation. */
+  readonly onUpgraded?: (
+    report: Extract<HeadlessUpgradeReport, { outcome: "upgraded" }>,
+    operation: InstallOperation,
+  ) => Promise<void>;
   readonly ports: HeadlessUpgradePorts;
 }
 
@@ -290,14 +300,18 @@ async function prepareArtifactCopy(
 
 /** Stages the artifact and atomically points the `current` link at it. */
 export async function installHeadlessArtifact(
-  options: StageHeadlessArtifactOptions,
+  options: StageHeadlessArtifactOptions & { readonly onInstalled?: () => Promise<void> },
 ): Promise<HeadlessInstallReport> {
-  const staged = await stageHeadlessArtifact(options);
-  await switchCurrentLink(options.installRoot, staged.versionRoot);
-  if (process.platform !== "win32") {
-    await chmod(options.installRoot, 0o700).catch(() => undefined);
-  }
-  return { outcome: "installed", version: staged.manifest.artifactVersion };
+  await mkdir(options.installRoot, { recursive: true, mode: 0o700 });
+  return withInstallOperation(options.installRoot, async () => {
+    const staged = await stageHeadlessArtifact(options);
+    await switchCurrentLink(options.installRoot, staged.versionRoot);
+    if (process.platform !== "win32") {
+      await chmod(options.installRoot, 0o700).catch(() => undefined);
+    }
+    await options.onInstalled?.();
+    return { outcome: "installed", version: staged.manifest.artifactVersion };
+  });
 }
 
 /**
@@ -307,6 +321,16 @@ export async function installHeadlessArtifact(
  * maintenance ownership, restart, observe health, and roll back on failure.
  */
 export async function upgradeHeadlessArtifact(
+  options: UpgradeHeadlessArtifactOptions,
+): Promise<HeadlessUpgradeReport> {
+  return withInstallOperation(options.installRoot, async (operation) => {
+    const report = await upgradeUnderLock(options);
+    if (report.outcome === "upgraded") await options.onUpgraded?.(report, operation);
+    return report;
+  });
+}
+
+async function upgradeUnderLock(
   options: UpgradeHeadlessArtifactOptions,
 ): Promise<HeadlessUpgradeReport> {
   const { ports } = options;
@@ -324,8 +348,8 @@ export async function upgradeHeadlessArtifact(
   }
   const matchesSelection = (selected: StagedHeadlessArtifact, expected: StagedHeadlessArtifact) =>
     resolve(selected.versionRoot) === resolve(expected.versionRoot) &&
-    selected.manifest.artifactVersion === expected.manifest.artifactVersion &&
-    selected.manifest.storeVersion === expected.manifest.storeVersion;
+    encodeHeadlessArtifactManifest(selected.manifest) ===
+      encodeHeadlessArtifactManifest(expected.manifest);
   const candidateManifest = await inspectOrReject(
     options.artifactRoot,
     options.runtime,
@@ -399,7 +423,11 @@ export async function upgradeHeadlessArtifact(
         const intact = await readCurrentInstallation(options.installRoot).catch(() => undefined);
         if (!intact || !matchesSelection(intact, current)) throw error;
         if (stopped === true)
-          await inspectOrReject(intact.versionRoot, options.runtime, options.signature);
+          await inspectOrReject(
+            intact.versionRoot,
+            options.runtime,
+            options.sourceSignature ?? options.signature,
+          );
         return { error };
       }
       return undefined;
@@ -482,6 +510,12 @@ export async function rollbackHeadlessArtifact(
       `Refusing invalid rollback version name: ${options.targetVersion}.`,
     );
   }
+  return withInstallOperation(options.installRoot, () => rollbackUnderLock(options));
+}
+
+async function rollbackUnderLock(
+  options: RollbackHeadlessArtifactOptions,
+): Promise<HeadlessUpgradeReport> {
   const { ports } = options;
   const current = await readCurrentInstallation(options.installRoot);
   const fromVersion = current.manifest.artifactVersion;

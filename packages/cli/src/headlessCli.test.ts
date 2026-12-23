@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readlinkSync,
+  readdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -224,7 +225,10 @@ describe("headless CLI commands", () => {
       "stale-1",
     ]);
 
-    await applyUpdateStorageCleanup(plan);
+    await applyUpdateStorageCleanup(
+      plan,
+      new HostUpdatePolicyStore({ path: join(root, "policy.json") }),
+    );
     expect(existsSync(join(installRoot, "versions", "0.1.0"))).toBe(false);
     expect(existsSync(join(installRoot, "versions", "0.2.0"))).toBe(true);
     expect(existsSync(join(installRoot, "versions", "0.3.0"))).toBe(true);
@@ -536,6 +540,161 @@ describe("headless CLI commands", () => {
     },
   );
 
+  it.each(["missing", "dangling", "outside"])(
+    "keeps installed releases if current is %s at cleanup",
+    async (state) => {
+      const { options, installRoot } = await localUpdate();
+      const first = writeVersion(installRoot, "0.1.0", 1, 100);
+      writeVersion(installRoot, "0.2.0", 1, 200);
+      const active = writeVersion(installRoot, "0.3.0", 1, 300);
+      const current = join(installRoot, "current");
+      symlinkSync(active, current, "junction");
+      const alias = join(options.home, "alias");
+      symlinkSync(installRoot, alias, "junction");
+      const plan = await planUpdateStorageCleanup({
+        installRoot: alias,
+        cacheDirectory: join(options.home, "cache"),
+      });
+      expect(plan.removals.map(({ label }) => label)).toEqual(["0.1.0"]);
+      rmSync(current);
+      if (state !== "missing")
+        symlinkSync(
+          state === "dangling" ? join(options.home, "absent") : options.home,
+          current,
+          "junction",
+        );
+      expect(
+        (
+          await applyUpdateStorageCleanup(
+            plan,
+            new HostUpdatePolicyStore({ path: join(options.home, "policy.json") }),
+          )
+        ).removedCount,
+      ).toBe(0);
+      expect(existsSync(first)).toBe(true);
+    },
+  );
+
+  it("preserves an installed release and its archive when the pin changes during cleanup", async () => {
+    const { options, installRoot, paths } = await localUpdate();
+    const pinned = writeVersion(installRoot, "0.1.0", 1, 100);
+    writeVersion(installRoot, "0.2.0", 1, 200);
+    const current = writeVersion(installRoot, "0.3.0", 1, 300);
+    symlinkSync(current, join(installRoot, "current"), "junction");
+    const cacheDirectory = join(paths.dataDirectory, "headless-builds");
+    mkdirSync(cacheDirectory, { recursive: true });
+    const archive = join(cacheDirectory, "octant-0.1.0-linux-x64.tar.gz");
+    writeFileSync(archive, "keep");
+    const plan = await planUpdateStorageCleanup({ installRoot, cacheDirectory });
+    expect(plan.removals.map((entry) => entry.label)).toEqual([
+      "0.1.0",
+      "octant-0.1.0-linux-x64.tar.gz",
+    ]);
+    const path = hostUpdatePolicyPath(paths);
+    const writer = new HostUpdatePolicyStore({ path });
+    class InterleavedPolicyStore extends HostUpdatePolicyStore {
+      override async withStablePin<T>(
+        remove: (version: string | undefined) => Promise<T>,
+      ): Promise<T> {
+        // The scan has completed. Save a pin before deletion and try another while held.
+        await writer.update({ mode: "pinned", pinnedVersion: "0.1.0" });
+        return super.withStablePin(async (pin) => {
+          await expect(writer.update({ pinnedVersion: "0.2.0" })).rejects.toMatchObject({
+            scope: "policy",
+            code: "operation-busy",
+          });
+          return remove(pin);
+        });
+      }
+    }
+    expect(await applyUpdateStorageCleanup(plan, new InterleavedPolicyStore({ path }))).toEqual({
+      removedCount: 0,
+      reclaimedBytes: 0,
+    });
+    expect(existsSync(pinned)).toBe(true);
+    expect(existsSync(archive)).toBe(true);
+    expect((await writer.read()).pinnedVersion).toBe("0.1.0");
+    const unpin = resolveUpdateCliCommand("update", [], { unpin: true, json: true }, installRoot);
+    if (!unpin) throw new Error("Missing unpin command");
+    await writer.withStablePin(async () => {
+      expect(await runUpdateCliCommand({ ...options, command: unpin })).toBe(1);
+      expect((await writer.read()).pinnedVersion).toBe("0.1.0");
+    });
+    expect(await runUpdateCliCommand({ ...options, command: unpin })).toBe(0);
+    expect((await writer.read()).pinnedVersion).toBeUndefined();
+  });
+
+  it("returns a structured error and leaves staging alone when cleanup cannot read policy", async () => {
+    const { options, out, installRoot, paths } = await localUpdate();
+    const stale = join(installRoot, "staging", "stale");
+    mkdirSync(stale, { recursive: true });
+    mkdirSync(paths.configDirectory, { recursive: true });
+    writeFileSync(hostUpdatePolicyPath(paths), "{", { mode: 0o600 });
+    const command = resolveUpdateCliCommand(
+      "update",
+      ["cleanup"],
+      { yes: true, json: true },
+      installRoot,
+    );
+    if (!command) throw new Error("Missing cleanup command");
+    const stderr = bufferWriter();
+    expect(await runUpdateCliCommand({ ...options, command, stderr: stderr.writer })).toBe(1);
+    expect(JSON.parse(out.read())).toEqual({
+      ok: false,
+      error: "Could not read host update policy.",
+    });
+    expect(stderr.read()).toBe("");
+    expect(existsSync(stale)).toBe(true);
+  });
+
+  it("keeps a pin saved during health observation while pruning old versions", async () => {
+    const { options, installRoot, paths } = await localUpdate();
+    const pinned = writeVersion(installRoot, "0.1.0", 1, 100);
+    const obsolete = writeVersion(installRoot, "0.2.0", 1, 200);
+    const source = writeVersion(installRoot, "0.3.0", 1, 300);
+    symlinkSync(source, join(installRoot, "current"), "junction");
+    const candidate = writeVersion(join(options.home, "incoming"), "0.4.0", 1);
+    const store = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(paths) });
+    const exit = await runHeadlessArtifactCliCommand({
+      ...options,
+      command: { action: "upgrade", artifactRoot: candidate, installRoot, selfBuilt: true },
+      runtime: { platform: "linux", arch: "x64", wireVersion: "1" },
+      dataDirectory: paths.dataDirectory,
+      configDirectory: paths.configDirectory,
+      ports: {
+        ...options.ports,
+        observeHealth: async () => {
+          await store.update({ mode: "pinned", pinnedVersion: "0.1.0" });
+          return "ready";
+        },
+      },
+    });
+    expect(exit).toBe(0);
+    expect(existsSync(pinned)).toBe(true);
+    expect(existsSync(source)).toBe(true);
+    expect(existsSync(obsolete)).toBe(false);
+  });
+
+  it("refuses cleanup on an externally owned installation before creating a lock", async () => {
+    const { options, installRoot } = await localUpdate();
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "package-manager",
+      origin: "deb",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    const stale = join(installRoot, "staging", "stale");
+    mkdirSync(stale, { recursive: true });
+    const command = resolveUpdateCliCommand("update", ["cleanup"], { yes: true }, installRoot);
+    if (!command) throw new Error("Missing cleanup command");
+    expect(await runUpdateCliCommand({ ...options, command })).toBe(1);
+    expect(existsSync(stale)).toBe(true);
+    expect(readdirSync(options.home).some((name) => name.startsWith(".octant-install-"))).toBe(
+      false,
+    );
+  });
+
   it("preserves a private in-flight copy through cleanup and doctor repair", async () => {
     const { options, paths, installRoot } = await localUpdate();
     const previous = writeVersion(installRoot, "0.1.0", 1);
@@ -560,7 +719,10 @@ describe("headless CLI commands", () => {
             cacheDirectory: join(paths.dataDirectory, "headless-builds"),
           });
           expect(plan.removals.filter(({ category }) => category === "staging")).toHaveLength(0);
-          await applyUpdateStorageCleanup(plan);
+          await applyUpdateStorageCleanup(
+            plan,
+            new HostUpdatePolicyStore({ path: join(options.home, "policy.json") }),
+          );
           await runDoctorCliCommand({
             ...options,
             paths,

@@ -8,6 +8,7 @@ import {
   type HostUpdatePolicyPatch,
 } from "@octant/contracts/host-update";
 import { defaultHostUpdatePolicy } from "@octant/domain";
+import { withHostUpdatePolicyLock } from "./hostUpdateLock";
 import type { HostRuntimePaths } from "./paths";
 
 const POLICY_FILENAME = "host-update-policy.json";
@@ -72,9 +73,23 @@ export class HostUpdatePolicyStore {
     return decodeHostUpdatePolicy(parsed);
   }
 
+  /** After a cleanup scan, re-read the pin and keep it stable during deletion. */
+  async withStablePin<T>(remove: (pinnedVersion: string | undefined) => Promise<T>): Promise<T> {
+    return withHostUpdatePolicyLock(this.#path, async () =>
+      remove((await this.read()).pinnedVersion),
+    );
+  }
+
   async update(
     patch: HostUpdatePolicyPatch,
     fallbackRing: AppReleaseRing = "stable",
+  ): Promise<HostUpdatePolicy> {
+    return withHostUpdatePolicyLock(this.#path, () => this.#update(patch, fallbackRing));
+  }
+
+  async #update(
+    patch: HostUpdatePolicyPatch,
+    fallbackRing: AppReleaseRing,
   ): Promise<HostUpdatePolicy> {
     const current = await this.read(fallbackRing).catch(() =>
       defaultHostUpdatePolicy(decodeUtcTimestamp(this.#now()), fallbackRing),

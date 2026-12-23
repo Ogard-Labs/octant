@@ -7,6 +7,7 @@ import {
   createWindowsHostOwnerPort,
   defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
+  openWindowsUpdateSession,
   runWindowsMaintenanceHold,
   runWindowsWebCommand,
   WINDOWS_MAINTENANCE_HOLD_FLAG,
@@ -496,6 +497,7 @@ export async function runCli(
         },
         dataDirectory: runtime.paths.dataDirectory,
         stateDirectory: runtime.paths.stateDirectory,
+        configDirectory: runtime.paths.configDirectory,
         ports: createHeadlessUpgradePortsForRuntime(runtime, context, artifactCommand.installRoot),
         stdout: process.stdout,
         stderr: process.stderr,
@@ -943,7 +945,10 @@ export async function runCli(
         stdout: process.stdout,
         stderr: process.stderr,
         isDesktopServiceActive: () => isDesktopServiceActiveForPlatform(context),
-        openSession: () => openCommandSession(context, { startHost: false }),
+        openSession: () =>
+          runtime.platform === "win32"
+            ? openWindowsUpdateSession(runtime.host)
+            : openCommandSession(context, { startHost: false }),
         proveNoOwner: async () => {
           const control =
             runtime.platform === "win32"

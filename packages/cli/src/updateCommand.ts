@@ -31,6 +31,7 @@ import {
   resolveInstallation,
   resolveUpdateFeedBaseUrl,
   type HostRuntimePaths,
+  HostUpdateLockError,
 } from "@octant/host-runtime";
 import { Schema } from "effect";
 import {
@@ -410,6 +411,26 @@ async function confirmLocalUpdate(
 }
 
 export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): Promise<number> {
+  try {
+    return await executeUpdateCommand(options);
+  } catch (error) {
+    const { command, stdout, stderr } = options;
+    if (command.kind === "help") throw error;
+    if (error instanceof HostUpdateLockError)
+      return emitError(command.json, stdout, stderr, error.message, 1);
+    if (command.kind === "cleanup")
+      return emitError(
+        command.json,
+        stdout,
+        stderr,
+        "Octant could not safely complete cleanup. Check the update policy and storage.",
+        1,
+      );
+    throw error;
+  }
+}
+
+async function executeUpdateCommand(options: RunUpdateCliCommandOptions): Promise<number> {
   const { command, stdout, stderr } = options;
   const sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 
@@ -432,8 +453,23 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     path: hostUpdatePolicyPath({ configDirectory: options.paths.configDirectory }),
   });
 
+  const desktopServiceActive = await (
+    options.isDesktopServiceActive ??
+    (() =>
+      installedUserServiceIsDesktop({
+        home: options.home,
+        platform: options.platform,
+      }))
+  )();
+  const installation = await resolveInstallation({
+    installRoot: command.installRoot,
+    desktopServiceActive,
+  });
+
   if (command.kind === "cleanup") {
     const policy = await policyStore.read().catch(() => undefined);
+    if (!policy)
+      return emitError(command.json, stdout, stderr, "Could not read host update policy.", 1);
     const plan = await planUpdateStorageCleanup({
       installRoot: command.installRoot,
       cacheDirectory: join(options.paths.dataDirectory, "headless-builds"),
@@ -461,7 +497,9 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       }
       return 0;
     }
-    const applied = await applyUpdateStorageCleanup(plan);
+    const decision = evaluateInstallationAction(installation, "repair");
+    if (!decision.allowed) return emitError(command.json, stdout, stderr, decision.message, 1);
+    const applied = await applyUpdateStorageCleanup(plan, policyStore);
     if (command.json) {
       stdout.write(`${JSON.stringify({ ok: true, dryRun: false, ...applied, plan })}\n`);
     } else {
@@ -471,19 +509,6 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     }
     return 0;
   }
-
-  const desktopServiceActive = await (
-    options.isDesktopServiceActive ??
-    (() =>
-      installedUserServiceIsDesktop({
-        home: options.home,
-        platform: options.platform,
-      }))
-  )();
-  const installation = await resolveInstallation({
-    installRoot: command.installRoot,
-    desktopServiceActive,
-  });
 
   if (command.kind === "policy-show") {
     const policy = await policyStore
@@ -917,17 +942,15 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       runtime: { platform: options.platform, arch: options.arch, wireVersion: "1" },
       signature: { kind: "release-keys" },
       ports: offlinePorts,
+      onUpgraded: async (_report, operation) => {
+        await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: options.paths.dataDirectory,
+          keepFallbackCount: 1,
+          configDirectory: options.paths.configDirectory,
+        }).catch(() => undefined);
+      },
     });
-    if (report.outcome === "upgraded") {
-      await pruneUpdateStorageAfterUpgrade({
-        installRoot: command.installRoot,
-        dataDirectory: options.paths.dataDirectory,
-        keepFallbackCount: 1,
-        ...(latestPolicy?.pinnedVersion === undefined
-          ? {}
-          : { pinnedVersion: latestPolicy.pinnedVersion }),
-      }).catch(() => undefined);
-    }
     if (command.json) {
       stdout.write(`${JSON.stringify({ ok: report.outcome === "upgraded", report })}\n`);
     } else {

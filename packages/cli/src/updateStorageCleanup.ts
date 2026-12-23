@@ -1,10 +1,14 @@
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, readlink, rm } from "node:fs/promises";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import {
   decodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  hostUpdatePolicyPath,
+  HostUpdatePolicyStore,
   readInstallationRecord,
+  withInstallOperation,
+  type InstallOperation,
 } from "@octant/host-runtime";
 
 /**
@@ -60,19 +64,11 @@ export async function planUpdateStorageCleanup(
   const versionsDir = join(options.installRoot, "versions");
   const stagingDir = join(options.installRoot, "staging");
 
-  const activeTarget = await readlink(join(options.installRoot, "current")).catch(() => undefined);
-  const cleanedActiveTarget =
-    activeTarget !== undefined &&
-    activeTarget.startsWith("\\\\?\\") &&
-    /^[A-Za-z]:\\/.test(activeTarget.slice(4))
-      ? activeTarget.slice(4)
-      : activeTarget;
-  const resolvedActive =
-    cleanedActiveTarget === undefined
-      ? undefined
-      : isAbsolute(cleanedActiveTarget)
-        ? resolve(cleanedActiveTarget)
-        : resolve(options.installRoot, cleanedActiveTarget);
+  const link = join(options.installRoot, "current");
+  const current = await lstat(link).catch(() => undefined);
+  const resolvedActive = current?.isSymbolicLink()
+    ? await realpath(link).catch(() => undefined)
+    : undefined;
 
   const record = await readInstallationRecord(options.installRoot);
   const lastHealthyVersion = record.status === "ok" ? record.record.lastHealthyVersion : undefined;
@@ -106,7 +102,8 @@ export async function planUpdateStorageCleanup(
       continue;
     }
     const bytes = await measureDirectoryBytes(entryPath);
-    const resolvedEntry = resolve(entryPath);
+    const resolvedEntry = await realpath(entryPath).catch(() => undefined);
+    if (resolvedEntry === undefined) continue;
     const active =
       resolvedActive !== undefined &&
       (process.platform === "win32"
@@ -151,12 +148,19 @@ export async function planUpdateStorageCleanup(
     return right.modifiedMs - left.modifiedMs;
   });
 
+  // An absent, dangling or unrecognized selection is not proof that any
+  // version is disposable. Keep every possible source until it is repaired.
+  const activeKnown = retained.some((entry) => entry.active);
   nonActiveVersions.forEach((entry, index) => {
-    if (index < keepFallbackCount) {
+    if (!activeKnown || index < keepFallbackCount) {
       retained.push({
         ...entry,
         active: false,
-        keepReason: entry.version === lastHealthyVersion ? "last-healthy-fallback" : "fallback",
+        keepReason: !activeKnown
+          ? "selection-unknown"
+          : entry.version === lastHealthyVersion
+            ? "last-healthy-fallback"
+            : "fallback",
       });
     } else {
       removals.push({
@@ -185,6 +189,7 @@ export async function planUpdateStorageCleanup(
   }
 
   const keepVersionSet = new Set(retained.map((item) => item.version));
+  if (options.pinnedVersion !== undefined) keepVersionSet.add(options.pinnedVersion);
   const cacheEntries = await safeReadDir(options.cacheDirectory);
   for (const entry of cacheEntries) {
     if (!entry.isFile() || entry.isSymbolicLink()) continue;
@@ -215,7 +220,41 @@ export async function planUpdateStorageCleanup(
 
 export async function applyUpdateStorageCleanup(
   plan: UpdateStorageCleanupPlan,
+  policyStore: HostUpdatePolicyStore,
 ): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
+  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
+  return withInstallOperation(plan.installRoot, async () => {
+    // Never extend a reviewed cleanup to new paths or remove a selection or
+    // fallback which became protected while the command was awaiting consent.
+    const { pinnedVersion } = await policyStore.read();
+    const current = await planUpdateStorageCleanup({
+      installRoot: plan.installRoot,
+      cacheDirectory: plan.cacheDirectory,
+      ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
+    });
+    const reviewed = new Set(plan.removals.map((entry) => entry.path));
+    return removePlannedEntries(
+      {
+        ...current,
+        removals: current.removals.filter((entry) => reviewed.has(entry.path)),
+      },
+      policyStore,
+    );
+  });
+}
+
+async function removePlannedEntries(
+  plan: UpdateStorageCleanupPlan,
+  policyStore: HostUpdatePolicyStore,
+) {
+  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
+  return policyStore.withStablePin((pinnedVersion) => removeUnpinnedEntries(plan, pinnedVersion));
+}
+
+async function removeUnpinnedEntries(
+  plan: UpdateStorageCleanupPlan,
+  pinnedVersion: string | undefined,
+) {
   const allowedRoots = [
     resolve(plan.installRoot, "versions"),
     resolve(plan.installRoot, "staging"),
@@ -224,6 +263,13 @@ export async function applyUpdateStorageCleanup(
   let removedCount = 0;
   let reclaimedBytes = 0;
   for (const entry of plan.removals) {
+    if (
+      pinnedVersion !== undefined &&
+      ((entry.category === "version" && entry.label === pinnedVersion) ||
+        (entry.category === "cached-build" &&
+          CACHED_TARBALL.exec(entry.label)?.[1] === pinnedVersion))
+    )
+      continue;
     const resolved = resolve(entry.path);
     const confined = allowedRoots.some((root) => resolved.startsWith(`${root}${sep}`));
     if (!confined) continue;
@@ -242,19 +288,22 @@ export async function applyUpdateStorageCleanup(
  * `<dataDir>/headless-builds`; never touches backups or user data.
  */
 export async function pruneUpdateStorageAfterUpgrade(options: {
-  readonly installRoot: string;
+  readonly operation: InstallOperation;
   readonly dataDirectory: string;
-  readonly pinnedVersion?: string;
+  readonly configDirectory: string;
   readonly keepFallbackCount?: number;
 }): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
+  // A pin can be saved after the runner handoff or during health checks.
+  // An unreadable policy aborts this best-effort cleanup.
+  const policyStore = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(options) });
+  const { pinnedVersion } = await policyStore.read();
   const plan = await planUpdateStorageCleanup({
-    installRoot: options.installRoot,
+    installRoot: options.operation.installRoot,
     cacheDirectory: join(options.dataDirectory, "headless-builds"),
     keepFallbackCount: options.keepFallbackCount ?? 1,
-    ...(options.pinnedVersion === undefined ? {} : { pinnedVersion: options.pinnedVersion }),
+    ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
   });
-  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
-  return await applyUpdateStorageCleanup(plan);
+  return await removePlannedEntries(plan, policyStore);
 }
 
 async function safeReadDir(directory: string): Promise<ReadonlyArray<Dirent>> {

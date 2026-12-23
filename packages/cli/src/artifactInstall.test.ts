@@ -21,6 +21,8 @@ import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   signHeadlessArtifactManifest,
+  writeInstallationRecord,
+  HostUpdatePolicyStore,
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,6 +39,11 @@ import {
   type HeadlessUpgradePorts,
   type WindowsDeferredUninstallPlan,
 } from "./artifactInstall";
+import {
+  applyUpdateStorageCleanup,
+  planUpdateStorageCleanup,
+  type UpdateStorageCleanupPlan,
+} from "./updateStorageCleanup";
 
 const roots: string[] = [];
 
@@ -324,18 +331,21 @@ describe("upgradeHeadlessArtifact", () => {
     return installRoot;
   }
 
+  // Stand in for an older installer that does not participate in the operation lock.
+  async function selectExternally(installRoot: string, artifactRoot: string) {
+    const staged = await stageHeadlessArtifact({ artifactRoot, installRoot, runtime, signature });
+    const link = join(installRoot, "current");
+    rmSync(link, { force: true });
+    symlinkSync(staged.versionRoot, link, "junction");
+  }
+
   it.each(["before-staging", "during-staging", "already-stopped"])(
     "refuses an update when the reviewed source changed %s",
     async (when) => {
       const installRoot = await installedRoot("1.0.0", 1);
       const fixture = upgradeFixture();
       const changeSelection = () =>
-        installHeadlessArtifact({
-          artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 1 }),
-          installRoot,
-          runtime,
-          signature,
-        });
+        selectExternally(installRoot, writeArtifact({ version: "1.2.0", storeVersion: 1 }));
       if (when === "before-staging") await changeSelection();
       await expect(
         upgradeHeadlessArtifact({
@@ -375,12 +385,7 @@ describe("upgradeHeadlessArtifact", () => {
       const installRoot = await installedRoot("1.0.0", 1);
       const fixture = upgradeFixture({ candidateHealthy: false });
       const concurrentInstall = () =>
-        installHeadlessArtifact({
-          artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
-          installRoot,
-          runtime,
-          signature,
-        });
+        selectExternally(installRoot, writeArtifact({ version: "1.2.0", storeVersion: 2 }));
       let acquisitions = 0;
       await expect(
         upgradeHeadlessArtifact({
@@ -410,10 +415,25 @@ describe("upgradeHeadlessArtifact", () => {
     },
   );
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([true, false])(
-    "restores prior running state %s when a promoted build cannot switch current",
-    async (running) => {
-      const installRoot = await installedRoot("1.0.0", 1);
+  it
+    .skipIf(process.platform === "win32" || process.getuid?.() === 0)
+    .each(["running", "offline", "self-built", "tampered"])(
+    "respects the %s source when a promoted build cannot switch current",
+    async (state) => {
+      const running = state !== "offline";
+      const selfBuilt = state === "self-built" || state === "tampered";
+      const installRoot = join(temporaryRoot("octant-install-"), "install");
+      const sourceSignature = selfBuilt ? ({ kind: "self-built" } as const) : signature;
+      await installHeadlessArtifact({
+        artifactRoot: writeArtifact({
+          version: "1.0.0",
+          storeVersion: 1,
+          ...(selfBuilt ? { unsigned: true as const } : {}),
+        }),
+        installRoot,
+        runtime,
+        signature: sourceSignature,
+      });
       const fixture = upgradeFixture();
       // The versions and staging directories remain writable for promotion,
       // but the temporary link cannot be created at the install root.
@@ -424,16 +444,19 @@ describe("upgradeHeadlessArtifact", () => {
             installRoot,
             runtime,
             signature,
+            sourceSignature,
             ports: {
               ...fixture.ports,
               requestOwnerStop: async () => (running ? true : "already-stopped"),
               acquireMaintenanceOwner: async () => {
+                if (state === "tampered")
+                  writeFileSync(join(installRoot, "versions", "1.0.0", "bin", "octant"), "changed");
                 chmodSync(installRoot, 0o500);
                 return { release: async () => chmodSync(installRoot, 0o700) };
               },
             },
           }),
-        ).rejects.toMatchObject({ code: "EACCES" });
+        ).rejects.toMatchObject({ code: state === "tampered" ? "artifact-rejected" : "EACCES" });
       } finally {
         chmodSync(installRoot, 0o700);
       }
@@ -441,7 +464,7 @@ describe("upgradeHeadlessArtifact", () => {
         join(installRoot, "versions", "1.0.0"),
       );
       expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
-      expect(fixture.events.includes("service-started")).toBe(running);
+      expect(fixture.events.includes("service-started")).toBe(running && state !== "tampered");
     },
   );
 
@@ -487,12 +510,10 @@ describe("upgradeHeadlessArtifact", () => {
         ports: {
           ...fixture.ports,
           acquireMaintenanceOwner: async () => {
-            await installHeadlessArtifact({
-              artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+            await selectExternally(
               installRoot,
-              runtime,
-              signature,
-            });
+              writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+            );
             return fixture.ports.acquireMaintenanceOwner();
           },
         },
@@ -507,8 +528,7 @@ describe("upgradeHeadlessArtifact", () => {
       const installRoot = await installedRoot("1.0.0", 1);
       const candidate = writeArtifact({ version: "1.1.0", storeVersion: 1 });
       const active = join(installRoot, "versions", "1.1.0");
-      const concurrentInstall = () =>
-        installHeadlessArtifact({ artifactRoot: candidate, installRoot, runtime, signature });
+      const concurrentInstall = () => selectExternally(installRoot, candidate);
       const fixture = upgradeFixture();
       await expect(
         upgradeHeadlessArtifact({
@@ -537,6 +557,82 @@ describe("upgradeHeadlessArtifact", () => {
       expect(fixture.events).not.toContain("service-started");
     },
   );
+
+  it("protects the rollback source through health observation and excludes installs during restore", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    await installHeadlessArtifact({
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+      runtime,
+      signature,
+    });
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "cli-install",
+      installedAt: "2026-12-18T12:00:00.000Z",
+      updatedAt: "2026-12-18T12:00:00.000Z",
+      lastHealthyVersion: "1.0.0",
+    });
+    const fixture = upgradeFixture({ candidateHealthy: false });
+    const concurrent = {
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.3.0", storeVersion: 3 }),
+      runtime,
+      signature,
+    };
+    const policyStore = new HostUpdatePolicyStore({ path: join(installRoot, "policy.json") });
+    let stalePlan: UpdateStorageCleanupPlan | undefined;
+    let restored = false;
+    const report = await upgradeHeadlessArtifact({
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+      runtime,
+      signature,
+      ports: {
+        ...fixture.ports,
+        observeHealth: async () => {
+          stalePlan = await planUpdateStorageCleanup({
+            installRoot,
+            cacheDirectory: join(installRoot, "cache"),
+          });
+          expect(stalePlan.removals.map((item) => item.label)).toEqual(["1.1.0"]);
+          await expect(applyUpdateStorageCleanup(stalePlan, policyStore)).rejects.toMatchObject({
+            code: "operation-busy",
+          });
+          await expect(
+            rollbackHeadlessArtifact({
+              installRoot,
+              runtime,
+              signature,
+              targetVersion: "1.1.0",
+              ports: fixture.ports,
+            }),
+          ).rejects.toMatchObject({ code: "operation-busy" });
+          return "unready";
+        },
+        restoreStore: async () => {
+          await expect(installHeadlessArtifact(concurrent)).rejects.toMatchObject({
+            code: "operation-busy",
+          });
+          await expect(
+            upgradeHeadlessArtifact({ ...concurrent, ports: fixture.ports }),
+          ).rejects.toMatchObject({ code: "operation-busy" });
+          restored = true;
+        },
+      },
+    });
+    expect(restored).toBe(true);
+    expect(report).toMatchObject({ outcome: "rolled-back", storeRestored: true });
+    if (!stalePlan) throw new Error("Missing cleanup preview");
+    expect(await applyUpdateStorageCleanup(stalePlan, policyStore)).toEqual({
+      removedCount: 0,
+      reclaimedBytes: 0,
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.1.0"));
+    expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+    expect(existsSync(join(installRoot, "versions", "1.3.0"))).toBe(false);
+  });
 
   it("stages and verifies, backs up, stops, switches atomically, restarts, and reports upgraded", async () => {
     const installRoot = await installedRoot("1.0.0", 1);
