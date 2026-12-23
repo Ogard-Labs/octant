@@ -1089,6 +1089,7 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       capability,
+      this.#unchangedOfficeSource(context, entry, resolved),
     );
     if (reply.outcome.kind !== "deleted" || context.isCurrent?.() === false) return reply;
     await this.#removeCommittedSource(entry.format, resolved, context);
@@ -1222,6 +1223,7 @@ export class WorkMutationService {
       occurredAt,
       outcome,
       capability,
+      this.#unchangedOfficeSource(context, entry, resolved),
     );
   }
 
@@ -1418,6 +1420,38 @@ export class WorkMutationService {
     );
   }
 
+  // A version, identity transform, same-file export or delete can append without
+  // publishing bytes. The descriptor we read may no longer answer to that name.
+  #unchangedOfficeSource(
+    context: WorkMutationContext,
+    entry: WorkArtifactEntry,
+    resolved: Extract<WorkResolutionOutcome, { status: "resolved" }>,
+  ) {
+    if (!isOffice(entry.format)) return undefined;
+    const { absolutePath, sourceIdentity } = resolved;
+    return {
+      signal: context.signal,
+      isCurrent: () =>
+        context.isCurrent?.() !== false && this.#projection.lookup(entry.artifactId) === entry,
+      persist: async (): Promise<true | "stale"> => {
+        if (
+          absolutePath !== joinWorkPath(context.binding.canonicalRoot, entry.relativePath) ||
+          sourceIdentity.changedAt === undefined
+        )
+          return "stale";
+        const named = await this.#filesystem.stat(absolutePath).catch(() => undefined);
+        return named?.isFile &&
+          named.links === 1 &&
+          named.device === sourceIdentity.device &&
+          named.inode === sourceIdentity.inode &&
+          named.changedAt === sourceIdentity.changedAt
+          ? true
+          : "stale";
+      },
+      compensate: async () => {},
+    };
+  }
+
   /** Office conversions and exports retain the source guard even for a text destination. */
   #derivedFile(input: {
     readonly context: WorkMutationContext;
@@ -1432,7 +1466,14 @@ export class WorkMutationService {
     const { signal, isCurrent } = context;
     const filesystem = this.#filesystem;
     if (alreadyWritten)
-      return { signal, isCurrent, persist: async () => true, compensate: async () => {} };
+      return (
+        this.#unchangedOfficeSource(context, entry, resolved) ?? {
+          signal,
+          isCurrent,
+          persist: async () => true,
+          compensate: async () => {},
+        }
+      );
     if (target === undefined) {
       // Only a non-Office transformation can rewrite a file in place.
       const rewrite = (content: Uint8Array) =>

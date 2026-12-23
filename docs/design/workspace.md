@@ -2301,11 +2301,13 @@ existing positions and patches only the corresponding XML in memory.
   starting with `=` stays text. The host refuses edits to rich or phonetic
   strings, formulas, cached results or grid structure, and edits on a sheet
   with table definitions.
-  The host clears cached formula values across the workbook and requests
-  full recalculation on open. A cleared value is unknown. No formula runs
-  here. Manual calculation with formulas, array formulas and other unsupported
-  dependencies block the edit. Charts and pivot data are preserved without
-  refreshing their own caches.
+  The host clears cached formula values and nonnumeric result types on every
+  sheet and requests full recalculation on open. A cleared result is missing,
+  even when the old formula value was an error. Literal errors and cell styles
+  survive. No formula runs here. Manual calculation with formulas, array
+  formulas and unsupported dependencies block the edit. This includes formula
+  cells with metadata references whose cached data the host cannot invalidate.
+  Charts and pivot data are preserved without refreshing their own caches.
 - **PowerPoint** follows presentation order. Each changed paragraph in a
   title, centered title or body placeholder must have one unambiguous stretch
   of text that can account for the edit. Adjacent plain runs count as one
@@ -2358,7 +2360,10 @@ before appending the journal frame. The same checks apply to a new file
 produced by a legacy Work conversion or export from an Office source, even
 when the output is plain text. Matching bytes alone cannot prove an existing
 destination belongs to a previous attempt. A same-path export leaves the
-original bytes in place.
+original bytes in place. Before recording a version, identity transform,
+same-file export or deletion, the host rechecks that the same path still
+names the single-link file it read, with its original change time. An open
+descriptor alone can keep pointing at a file another writer replaced.
 
 Cancellation or a failed append can undo only that installation while its
 identity, content and authority still match. If the journal reports a commit
