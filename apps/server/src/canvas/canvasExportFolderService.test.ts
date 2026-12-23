@@ -178,6 +178,12 @@ describe("canvas export folders", () => {
     const restarted = serviceOver(open, home).service;
     expect(restarted.folderFor(projectId)).toBe(work);
     expect(restarted.folderFor(otherProjectId)).toBe(personal);
+    renameSync(work, work + "-offline");
+    expect(restarted.availabilityFor(projectId).kind).toBe("refused");
+    expect(restarted.availabilityFor(otherProjectId)).toMatchObject({
+      kind: "ready",
+      folder: personal,
+    });
     open.close();
   });
 
