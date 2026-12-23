@@ -54,8 +54,8 @@ describe("workXlsxAdapter", () => {
     expect(xlsxAdapter.decode(xlsxAdapter.encode(csv))).toBe(csv);
   });
 
-  it("round-trips quoted fields with an embedded comma and newline", () => {
-    const csv = '"hello, world","line\nbreak"';
+  it("round-trips quoted fields with an embedded comma and line breaks", () => {
+    const csv = '"hello, world","line\nbreak","a\rb\r\nc"';
     expect(xlsxAdapter.decode(xlsxAdapter.encode(csv))).toBe(csv);
   });
 
@@ -150,6 +150,14 @@ describe("workXlsxAdapter", () => {
     const bytes = xlsxFromWorksheetAndSharedStrings(xml, `<sst><si>${runs}</si></sst>`);
     expect(xlsxAdapter.decode(bytes)).toBe("A&B 値,A&B 値");
     expect(textDecoder.decode(xlsxAdapter.convertTo("csv", bytes))).toBe("A&B 値,A&B 値");
+  });
+
+  it("normalizes literal XML line breaks before expanding inline and shared character references", () => {
+    const runs = "<r><t>A\r\nB\rC</t></r><r><t>D&#13;\nE&#xD;F</t></r>";
+    const xml = `${WORKSHEET_HEADER}<row r="1"><c r="A1" t="inlineStr"><is>${runs}</is></c><c r="B1" t="s"><v>0</v></c></row>${WORKSHEET_FOOTER}`;
+    const bytes = xlsxFromWorksheetAndSharedStrings(xml, `<sst><si>${runs}</si></sst>`);
+    const field = '"A\nB\nCD\r\nE\rF"';
+    expect(xlsxAdapter.decode(bytes)).toBe(`${field},${field}`);
   });
 
   it('decodes t="s" cells to empty strings when the index is out of bounds', () => {

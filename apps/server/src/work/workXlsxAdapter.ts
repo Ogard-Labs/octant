@@ -3,7 +3,6 @@ import {
   ooxmlEachElement,
   ooxmlFirstElement,
   ooxmlText,
-  ooxmlTexts,
 } from "@octant/domain/canvas-ooxml-archive";
 import type { WorkArtifactFormat } from "@octant/contracts/work-artifacts";
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
@@ -172,7 +171,8 @@ function escapeXml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+    .replace(/'/g, "&apos;")
+    .replace(/\r/g, "&#13;");
 }
 
 /**
@@ -243,11 +243,19 @@ export function parseCellRef(ref: string): { row: number; col: number } | undefi
   return { row, col: col - 1 };
 }
 
+/** XML normalizes literal line endings before expanding references such as &#13;. */
+export function workbookText(xml: string): string {
+  return ooxmlText(xml.replace(/\r\n?/g, "\n"));
+}
+
 /** Inline and shared strings have the same content model. Phonetic runs
  * follow the visible text and annotate it without adding to its value. */
 function stringValue(xml: string): string {
   const phonetic = ooxmlFirstElement(xml, "rPh");
-  return ooxmlTexts(xml.slice(0, phonetic?.start), "t").join("");
+  let text = "";
+  for (const { inner } of ooxmlEachElement(xml.slice(0, phonetic?.start), "t"))
+    text += workbookText(inner);
+  return text;
 }
 
 function parseSharedStringsXml(xml: string): string[] {
@@ -284,7 +292,7 @@ function decodeWorksheetXml(xml: string, sharedStrings: readonly string[]): stri
       let value = "";
       if (inline) value = stringValue(inline.inner);
       else if (stored) {
-        const raw = ooxmlText(stored.inner).trim();
+        const raw = workbookText(stored.inner).trim();
         if (type === "s") value = sharedStrings[Number.parseInt(raw, 10)] ?? "";
         else if (type === "b") value = raw === "1" ? "TRUE" : "FALSE";
         else value = raw;
