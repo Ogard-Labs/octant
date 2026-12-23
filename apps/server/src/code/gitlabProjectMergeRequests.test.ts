@@ -774,6 +774,19 @@ describe("GitLab merge requests on the Pull requests views", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("keeps the watch disconnected when checkout validation times out", async () => {
+    const deadline = new AbortController();
+    const { service } = fixture({
+      validatedCodeRoot: async () => {
+        deadline.abort();
+        return undefined;
+      },
+    });
+    expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, deadline.signal)).toEqual({
+      status: "disconnected",
+    });
+  });
+
   it("refuses a previously resolved remote after credentials appear in the same sanitized URL", async () => {
     const url = "https://gitlab.com/acme/platform/app.git";
     const remotes = { "/repos/app": remote(url) };

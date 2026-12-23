@@ -1257,10 +1257,11 @@ export class CodeProjectPullRequestService {
     projectId: ProjectId,
     signal = AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
   ): Promise<GitlabProjectCandidate | "unavailable" | undefined> {
+    if (signal.aborted) return "unavailable";
     const { active, availability } = await this.#projects.bootstrap(windowId);
+    if (signal.aborted) return "unavailable";
     const project = active.find((entry) => String(entry.id) === String(projectId));
     if (
-      signal.aborted ||
       availability?.some(
         (entry) => entry.projectId === projectId && entry.status !== "available",
       ) ||
@@ -1273,7 +1274,8 @@ export class CodeProjectPullRequestService {
     // The bootstrap can predate a checkout replacement. Even identical
     // remotes cannot authorize a different root at the same path.
     const root = await this.#projects.validatedCodeRoot?.(project.id, signal);
-    if (signal.aborted || root !== project.binding.canonicalRoot) return undefined;
+    if (signal.aborted) return "unavailable";
+    if (root !== project.binding.canonicalRoot) return undefined;
     const remotes = await this.#remotes.remotes(root, signal).catch(() => undefined);
     if (signal.aborted || !remotes) return "unavailable";
     if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length) return undefined;
