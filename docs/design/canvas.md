@@ -5252,6 +5252,15 @@ with the Canvas client, not with the window
 ([Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets)).
 This changes loading only, not Canvas authority or validation.
 
+## Choosing a visual reply
+
+Use a chart or diagram to explain a result inline. For a comparison with
+controls, a calculator or a mockup, preview and render self-contained HTML
+with `octant_html` when available. An interactive connector app stays with
+its tool result and uses the [connector rules](connectors.md). It has no
+implicit authority to call tools or save files. A document, design or other
+deliverable the person will revise belongs in a versioned Artifact.
+
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 
 At schema version 31 (and share schema version 19), user-facing surfaces unify

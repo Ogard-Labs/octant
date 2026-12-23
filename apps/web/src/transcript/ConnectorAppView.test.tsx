@@ -678,6 +678,25 @@ describe("a connector call's app in the thread", () => {
       clicked.mockRestore();
     });
 
+    it("lets the person expand a running app without restarting it or covering a request", async () => {
+      const { frame } = await framedApp();
+      const expand = screen.getByRole("button", { name: "Full screen" });
+      const ask = document.createElement("div");
+      ask.className = "ask-card";
+      document.body.append(ask);
+      try {
+        await userEvent.click(expand);
+        expect(screen.getByText(/Answer the pending request/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Exit full screen" })).toBeNull();
+      } finally {
+        ask.remove();
+      }
+      await userEvent.click(expand);
+      await userEvent.click(screen.getByRole("button", { name: "Exit full screen" }));
+      expect(screen.getByRole("button", { name: "Full screen" })).toHaveFocus();
+      expect(frame.isConnected).toBe(true);
+    });
+
     it("full screen is granted only right after a click and never while an approval waits", async () => {
       const { frame, send, answered } = await framedApp();
       const region = screen.getByRole("region", { name: "App from Weather" });

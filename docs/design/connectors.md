@@ -638,8 +638,11 @@ with the call and draws it under the tool row
     The desktop opens it in the default browser, the browser in a new tab with
     `noopener,noreferrer`, the phone with the system's link handling. It never
     asks.
-  - **Full screen.** Granted only right after a click, while no approval card
-    waits and no other app is full screen; otherwise the app stays inline.
+  - **Full screen.** On desktop and web the person can expand a running app
+    from its own toolbar and return to the same page without reloading.
+    A request from the app itself requires a recent click inside the frame.
+    Both paths leave the app inline while an approval waits or another app
+    fills the screen.
     Any card that appears, **Escape** (in a browser the app's page holds the
     keyboard, so the host's adapter in the page asks to return inline), focus
     leaving the app, **Stop** or the **Exit full screen** control returns it

@@ -340,8 +340,24 @@ export default function ConnectorAppView(props: {
   fullScreenNow.current = fullScreen;
   const owner = useRef({});
   const section = useRef<HTMLElement | null>(null);
+  const [displayNotice, setDisplayNotice] = useState<string>();
+  const enterFullScreen = useCallback((fromToolbar: boolean) => {
+    if (approvalWaits()) {
+      if (fromToolbar) setDisplayNotice("Answer the pending request before entering full screen.");
+      return false;
+    }
+    if (fullScreenApp !== undefined && fullScreenApp !== owner.current) {
+      if (fromToolbar) setDisplayNotice("Exit the other app’s full screen first.");
+      return false;
+    }
+    fullScreenApp = owner.current;
+    setDisplayNotice(undefined);
+    setFullScreen(true);
+    return true;
+  }, []);
   const leaveFullScreen = useCallback(() => {
     if (fullScreenApp === owner.current) fullScreenApp = undefined;
+    setDisplayNotice(undefined);
     setFullScreen(false);
   }, []);
   useEffect(() => leaveFullScreen, [leaveFullScreen]);
@@ -392,21 +408,12 @@ export default function ConnectorAppView(props: {
             return "inline";
           }
           if (fullScreenNow.current) return "fullscreen";
-          if (
-            mode !== "fullscreen" ||
-            !clicked.current() ||
-            approvalWaits() ||
-            (fullScreenApp !== undefined && fullScreenApp !== owner.current)
-          ) {
-            return "inline";
-          }
-          fullScreenApp = owner.current;
-          setFullScreen(true);
-          return "fullscreen";
+          if (mode !== "fullscreen" || !clicked.current()) return "inline";
+          return enterFullScreen(false) ? "fullscreen" : "inline";
         },
         save: saveFiles,
       }),
-    [toolCallId, leaveFullScreen],
+    [toolCallId, enterFullScreen, leaveFullScreen],
   );
 
   const stopButton = useRef<HTMLButtonElement | null>(null);
@@ -446,9 +453,14 @@ export default function ConnectorAppView(props: {
     >
       <div className="connector-app__bar">
         <p className="connector-app__label">{name} · outside content</p>
-        {fullScreen && state.kind === "running" ? (
-          <OctantButton onClick={leaveFullScreen} size="sm" type="button" variant="ghost">
-            Exit full screen
+        {state.kind === "running" ? (
+          <OctantButton
+            onClick={fullScreen ? leaveFullScreen : () => enterFullScreen(true)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {fullScreen ? "Exit full screen" : "Full screen"}
           </OctantButton>
         ) : null}
         {state.kind === "running" ? (
@@ -475,6 +487,11 @@ export default function ConnectorAppView(props: {
           </OctantButton>
         )}
       </div>
+      {state.kind === "running" && displayNotice ? (
+        <p className="connector-app__note" role="status">
+          {displayNotice}
+        </p>
+      ) : null}
       {app.strict && state.kind !== "running" ? (
         <p className="connector-app__note">
           Strict is on, so the app waits for Run and its page may name no domain. In a browser a
