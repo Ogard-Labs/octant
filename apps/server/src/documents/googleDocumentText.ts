@@ -113,7 +113,7 @@ export function validText(edit: NativeEdit, create: boolean) {
 }
 
 function newShape(objectId: string) {
-  const pageObjectId = objectId === "octant_page" ? "octant_slide" : "octant_page";
+  const pageObjectId = objectId === "octant-page-1" ? "octant-page-2" : "octant-page-1";
   return [
     {
       createSlide: { objectId: pageObjectId, slideLayoutReference: { predefinedLayout: "BLANK" } },

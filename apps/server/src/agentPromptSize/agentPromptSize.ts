@@ -94,6 +94,7 @@ import { THEME_TOOL_DEFINITION } from "../theme/themeAgentTools";
 import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
 import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
 import {
+  builtinSelectedDocumentToolPlugin,
   PLAYBOOKS_TOOL_DEFINITION,
   WORKFLOWS_TOOL_DEFINITION,
 } from "@octant/plugin-host/platform-tools";
@@ -288,6 +289,10 @@ function widestOf(
 
 const leadTools = (mode: OctantMode): ReadonlyArray<ProviderToolDefinition> => [
   agentsToolDefinition(mode),
+  ...(builtinSelectedDocumentToolPlugin.createTools({
+    turn: { mode, allowed: () => true, inPlan: () => false, fullAccess: () => true },
+    selectedDocument: { read: refused, replace: refused },
+  })?.definitions ?? []),
   widestOf(MAC_TOOL, DESKTOP_TOOL),
   projectMemoryDefinition,
   PAST_THREADS_TOOL_DEFINITION,
