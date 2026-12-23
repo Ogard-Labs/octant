@@ -2857,6 +2857,64 @@ describe("a person's check snooze on the shared observation pass", () => {
     );
   }
 
+  it.each(["admission", "authorization", "observation", "delivery"] as const)(
+    "releases a stalled %s when the check deadline expires and ignores its late result",
+    async (phase) => {
+      const f = checks("gitlab");
+      const thread = f.makeThread(threadId);
+      f.rows.set(threadId, thread);
+      if (phase !== "admission") await f.enroll();
+      const deadline = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+      const blocked = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      const stall = async () => {
+        blocked.resolve();
+        await resume.promise;
+      };
+      try {
+        f.read.mockImplementation(async () => {
+          if (phase === "observation") await stall();
+          return passed;
+        });
+        const allowed = f.authorize.getMockImplementation()!;
+        let authorizations = 0;
+        f.authorize.mockImplementation(async (...args) => {
+          authorizations++;
+          if (
+            phase === "admission" ||
+            phase === "authorization" ||
+            (phase === "delivery" && authorizations === 2)
+          )
+            await stall();
+          return allowed(...args);
+        });
+        const work =
+          phase === "admission"
+            ? f.session.admit(thread, f.chosen, signal)
+            : f.service.tick(signal);
+        await blocked.promise;
+        expect(timeout).toHaveBeenCalledWith(15_000);
+        const settled = vi.fn();
+        void work.then(settled);
+        deadline.abort();
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledWith(undefined));
+        expect(f.finish).not.toHaveBeenCalled();
+        timeout.mockRestore();
+        resume.resolve();
+        if (phase !== "admission") {
+          await f.service.tick(signal);
+          expect(f.finish).toHaveBeenCalledExactlyOnceWith(expect.anything(), "passed");
+        } else {
+          expect(f.read).not.toHaveBeenCalled();
+        }
+      } finally {
+        timeout.mockRestore();
+        resume.resolve();
+      }
+    },
+  );
+
   it("rotates the bounded batch across passes", async () => {
     const f = checks();
     const ids = Array.from({ length: 9 }, () => decodeCodeThreadId(randomUUID()));

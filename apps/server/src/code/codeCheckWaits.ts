@@ -22,6 +22,21 @@ const CHECK_READ_MS = 15_000;
 const MAX_CHECK_WAITS_PER_PASS = 8;
 export type CheckResult = Exclude<CodeCheckWaitRecorded["outcome"], "waiting">;
 
+// A Project read can outlive its caller, or join a forge read with a longer
+// deadline. Stop waiting even when that operation cannot itself be cancelled.
+// The signal is also checked at the point of delivery to ignore late replies.
+async function withinDeadline<T>(signal: AbortSignal, start: () => Promise<T> | undefined) {
+  if (signal.aborted) return;
+  const stop = Promise.withResolvers<undefined>();
+  const abort = () => stop.resolve(undefined);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([start(), stop.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 export interface CheckWaitHost {
   readonly journal: Pick<Journal, "latestAggregateEvent">;
   readonly read: (id: CodeThreadId) => CodeThread | undefined;
@@ -127,7 +142,10 @@ export class CodeCheckWaits {
     };
     return {
       follow,
-      admit: (thread, target, signal) => this.#admit(scope, thread, target, signal),
+      admit: (thread, target, parent) => {
+        const signal = AbortSignal.any([parent, AbortSignal.timeout(CHECK_READ_MS)]);
+        return withinDeadline(signal, () => this.#admit(scope, thread, target, signal));
+      },
       decorate: (value) => {
         if (!current()) return value;
         const threads = new Map(value.threads.map((thread) => [thread.id, thread]));
@@ -202,13 +220,14 @@ export class CodeCheckWaits {
 
   async observe(target: CodeCheckTarget, signal: AbortSignal) {
     const reads = { failures: false, activity: false, checkSnooze: true } as const;
-    return target.forge === "gitlab"
-      ? this.#gitlab?.observeSwitch?.(checkGitlabRequest(target), signal, reads)
-      : this.#forge.observe(checkRequest(target), signal, reads);
+    return withinDeadline(signal, () =>
+      target.forge === "gitlab"
+        ? this.#gitlab?.observeSwitch?.(checkGitlabRequest(target), signal, reads)
+        : this.#forge.observe(checkRequest(target), signal, reads),
+    );
   }
 
-  async #admit(scope: Scope, thread: CodeThread, target: CodeCheckTarget, parent: AbortSignal) {
-    const signal = AbortSignal.any([parent, AbortSignal.timeout(CHECK_READ_MS)]);
+  async #admit(scope: Scope, thread: CodeThread, target: CodeCheckTarget, signal: AbortSignal) {
     const before = await this.#link(scope, thread, target, signal);
     if (
       !before ||
@@ -334,7 +353,10 @@ export async function authorizeCheckReads(
 ) {
   if (!group?.length) return;
   const signal = AbortSignal.any([parent, AbortSignal.timeout(CHECK_READ_MS)]);
-  const allowed = await Promise.all(group.map((read) => read.authorize(signal).catch(() => false)));
+  const allowed = await withinDeadline(signal, () =>
+    Promise.all(group.map((read) => read.authorize(signal).catch(() => false))),
+  );
+  if (!allowed) return;
   const readers = group.filter((read, index) => allowed[index] && read.current());
   const first = readers[0];
   if (!first || signal.aborted) return;
@@ -342,8 +364,9 @@ export async function authorizeCheckReads(
     signal,
     target: first.target,
     deliver: async (observation: ForgePullRequestSwitchObservation) => {
-      if (!signal.aborted)
-        await Promise.allSettled(readers.map((read) => read.deliver(observation, signal)));
+      await withinDeadline(signal, () =>
+        Promise.allSettled(readers.map((read) => read.deliver(observation, signal))),
+      );
     },
   };
 }
