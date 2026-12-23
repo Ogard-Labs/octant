@@ -1800,16 +1800,8 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
-In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
-`.pdf` file in Files or following a citation the host places in the same
-authorized folders opens **Document** beside the conversation. **Open in tab**
-uses the same opaque target in a workspace preview. Each view is read-only
-and uses the existing bounded viewers, fidelity notices and permitted native
-handoffs. The host checks content independently of the file extension.
-Opening a file creates no output, Canvas, conversion or external request.
-
 In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
-**Document** also offers the connected accounts. Choosing one opens its files
+**Document** offers the connected accounts. Choosing one opens its files
 or primary mailbox. A search stays with that account and folder. Mail is plain
 text, attachments open read-only and a linked attachment requires separate
 Files access. The reader can open a Google paragraph, cell range or slide shape
@@ -1820,6 +1812,14 @@ destination that supports the displayed format. **Check result** checks an
 unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
+
+In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
+`.pdf` file in Files or following a citation the host places in the same
+authorized folders opens **Document** beside the conversation. **Open in tab**
+uses the same opaque target in a workspace preview. Each view is read-only
+and uses the existing bounded viewers, fidelity notices and permitted native
+handoffs. The host checks content independently of the file extension.
+Opening a file creates no output, Canvas, conversion or external request.
 
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
