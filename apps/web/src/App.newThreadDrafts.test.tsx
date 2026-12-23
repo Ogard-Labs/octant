@@ -1,3 +1,4 @@
+import * as firstSendStore from "./composer/firstSendStore";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -706,32 +707,119 @@ describe("New thread's drafts", () => {
     ).toBe(false);
   });
 
-  it("pauses before creating anything when the private first-send transaction fails", async () => {
+  it("recovers a queued Chat after closing behind a slow create without replaying it", async () => {
     const user = userEvent.setup();
-    const chatApi = chats();
-    render(
-      <App
-        chatClient={chatApi}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
-      />,
-    );
+    const base = chats();
+    const queuedId = crypto.randomUUID();
+    vi.mocked(firstSendStore.newFirstSendThreadId)
+      .mockReturnValueOnce(createdChatThreadId)
+      .mockReturnValueOnce(queuedId);
+    let finish: (() => void) | undefined;
+    const chatApi = {
+      ...base,
+      thread: vi.fn(async () => {
+        throw new Error("Computer unavailable");
+      }),
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind === "create-chat-thread") {
+          await new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+          throw new ChatClientFailure({ category: "unavailable", message: "Disconnected" }, 503);
+        }
+        return base.execute(command);
+      }),
+    };
+    const mount = () =>
+      render(
+        <App
+          chatClient={chatApi}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(chatDraftShellBootstrap())}
+        />,
+      );
+    const first = mount();
     await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
     const prompt = await screen.findByRole("textbox", { name: "First message" });
-    await user.type(prompt, "Keep this private");
-    await waitFor(() =>
-      expect([...disk.recovered.values()].at(0)?.draft.text).toBe("Keep this private"),
+    await user.type(prompt, "Slow start");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(finish).toBeDefined());
+    await user.type(prompt, "Waiting message");
+    const original = [...disk.recovered.values()].find(
+      ({ draft }) => draft.text === "Waiting message",
     );
-    vi.mocked(stashStorage.withFirstSendDrafts).mockRejectedValueOnce(new Error("quota"));
-    await user.keyboard("{Enter}");
-    expect((await screen.findAllByText(/Send paused/)).length).toBeGreaterThan(0);
-    expect(prompt).toHaveValue("Keep this private");
-    expect(chatApi.execute).not.toHaveBeenCalled();
+    expect(original?.revision).toBeDefined();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(prompt).toHaveValue(""));
+    expect(disk.recovered.get(`first-send:${queuedId}`)).toMatchObject({
+      firstSend: { mode: "chat", phase: "preparing", revision: original?.revision },
+      draft: { text: "Waiting message" },
+    });
+    expect(chatApi.execute).toHaveBeenCalledTimes(1);
+    await user.type(prompt, "Newer words");
+    await waitFor(() =>
+      expect(
+        [...disk.recovered.values()].some(
+          ({ draft, firstSend }) => !firstSend && draft.text === "Newer words",
+        ),
+      ).toBe(true),
+    );
+    first.unmount();
+    await act(async () => {
+      finish?.();
+    });
+    expect(disk.recovered.get(`first-send:${createdChatThreadId}`)?.firstSend?.phase).toBe(
+      "creating",
+    );
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Restore draft" }));
+    await waitFor(() =>
+      expect(
+        [...disk.saved.values()].filter(({ draft }) => draft.text === "Waiting message"),
+      ).toHaveLength(1),
+    );
+    expect(
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === "create-chat-thread"),
+    ).toHaveLength(1);
+    expect(
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+    ).toHaveLength(0);
+    expect(disk.recovered.has(`first-send:${queuedId}`)).toBe(false);
   });
+
+  it.each(["{Enter}", "{Meta>}{Enter}{/Meta}"])(
+    "pauses before creating anything when the private first-send transaction fails on %s",
+    async (keys) => {
+      const user = userEvent.setup();
+      const chatApi = chats();
+      render(
+        <App
+          chatClient={chatApi}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(chatDraftShellBootstrap())}
+        />,
+      );
+      await backFromLaunchHome(user);
+      await act(() => vi.dynamicImportSettled());
+      const prompt = await screen.findByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Keep this private");
+      await waitFor(() =>
+        expect([...disk.recovered.values()].at(0)?.draft.text).toBe("Keep this private"),
+      );
+      vi.mocked(stashStorage.withFirstSendDrafts).mockRejectedValueOnce(new Error("quota"));
+      await user.keyboard(keys);
+      expect((await screen.findAllByText(/Send paused/)).length).toBeGreaterThan(0);
+      expect(prompt).toHaveValue("Keep this private");
+      expect(chatApi.execute).not.toHaveBeenCalled();
+    },
+  );
 
   it("recognizes an accepted first Chat after reload by submission id and never sends it twice", async () => {
     const user = userEvent.setup();

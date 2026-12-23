@@ -1743,10 +1743,13 @@ does not open it, and the composer is the next draft at once, keeping its
 Project (and, in Work, its working folder; in Code, its workspace and base
 branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
 composer stays on run one after another, and each adds its outcome to the list
-above the composer, with **Open** once the window lists the thread. A start
-refused before the draft moves to recovery puts the prompt and files back
-if the next draft has not begun. An [interrupted first message](start-screen.md#interrupted-first-messages)
-keeps its own revision and any thread or worktree already created. A
+above the composer, with **Open** once the window lists the thread. Before
+clearing the composer or joining the queue, each start reserves its submitted
+text and files in [local recovery](start-screen.md#interrupted-first-messages).
+All models in a batch reserve together. If that write fails, the draft stays
+open. Closing the window while a start is waiting leaves it available to
+restore to Saved drafts. Reopening never runs the queue. Edits made during
+branch naming or mention resolution belong to the newer draft. A
 refused coordinator start does not open the thread either. Only the window's own
 Chat, Work and Code start screens offer this (and several models in Code,
 below), because only their create paths start a thread without opening it; the
@@ -1769,9 +1772,9 @@ same provider family, since both were made for the chosen model, and a model
 that cannot take the attached images is refused for itself by the host.
 Start and stay sends the plugin and connector chips and the **Create from**
 issue or terminal session with that start, to every model it starts on, and
-clears them from the next draft; a start that created nothing gives them back,
-the source only while the next draft has no prompt or source of its own. Several
-models need a chosen model to start beside. The host admits each one as it would any other, and the composer stays
+clears them from the next draft. If the local reservation fails, those
+choices stay in the composer with the message. Several models need a
+chosen model to start beside. The host admits each one as it would any other, and the composer stays
 on the draft and lists each model's outcome: a refused model shows its reason
 and leaves the threads that started running. A reviewed planner proposal is one
 exact thread and starts on one model.

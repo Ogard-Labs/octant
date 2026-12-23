@@ -1,16 +1,23 @@
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { lazyOr } from "../lib/lazyOr";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 import type { DraftStartResultsProps } from "./DraftStartResults";
 import {
+  captureDraftStartOutcome,
   draftStartModelLabel,
   startBatchCreatedNothing,
   type DraftStartResult,
 } from "./draftStartStay";
 import type { ComposerStashSource } from "./useNewTaskComposerStash";
-import type { NewTaskCreateFromSelection } from "./useNewTaskPrompt";
+import type { FirstSendIdentity } from "./firstSend";
+import type { QueuedFirstSends } from "./firstSendStore";
+import {
+  NewTaskDraftScopeContext,
+  NewTaskDraftsContext,
+  type NewTaskCreateFromSelection,
+} from "./useNewTaskPrompt";
 
 const LazyDraftStartResults = lazyOr<DraftStartResultsProps>(
   async () => (await import("./DraftStartResults")).DraftStartResults,
@@ -41,14 +48,48 @@ export interface UseDraftStayStartsOptions {
   readonly hasNextDraft?: (() => boolean) | undefined;
 }
 
+interface Submission {
+  readonly mode: FirstSendIdentity["mode"];
+  readonly projectId?: string | undefined;
+  readonly authorityHostId?: string | undefined;
+  readonly models?: ReadonlyArray<ModelPickerSelection | undefined>;
+  readonly prompt: string;
+  readonly images?: ReadonlyArray<File> | undefined;
+  readonly typedByPerson?: boolean | undefined;
+  readonly clear: () => void;
+}
+
+function newIdentity(submission: Submission): FirstSendIdentity {
+  const { mode } = submission;
+  switch (mode) {
+    case "code":
+      return { mode, operationId: crypto.randomUUID() };
+    case "chat":
+      return { mode, submissionId: crypto.randomUUID() };
+    case "work":
+      return {
+        mode,
+        requestId: crypto.randomUUID(),
+        turnId: crypto.randomUUID(),
+        authorityHostId: submission.authorityHostId ?? "local",
+      };
+  }
+}
+
+type RunBatch = (
+  capture: typeof captureDraftStartOutcome,
+) => Promise<ReadonlyArray<DraftStartResult>>;
+
 export interface DraftStayStartsController {
+  readonly reserving: boolean;
   /**
    * Queues one background start (or multi-model batch) to run after any
    * earlier start-and-stay calls finish, records each outcome, and invokes
    * `restoreWhenEmpty` only when nothing was created.
    */
   readonly enqueue: (
-    run: () => Promise<ReadonlyArray<DraftStartResult>>,
+    submission: Submission,
+    run: RunBatch,
     restoreWhenEmpty?: (state: DraftStayRestoreState) => void,
   ) => void;
   /** Notice card listing outcomes of background starts, or `undefined` when none. */
@@ -68,45 +109,142 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
   latestStashSource.current = options.stashSource;
   const latestHasNextDraft = useRef(options.hasNextDraft);
   latestHasNextDraft.current = options.hasNextDraft;
+  const drafts = useContext(NewTaskDraftsContext);
+  const draftScope = useContext(NewTaskDraftScopeContext);
   const mounted = useRef(true);
+  const waiting = useRef(new Set<() => void>());
+  const reserving = useRef(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      for (const finish of waiting.current) finish();
+      waiting.current.clear();
     };
   }, []);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [results, setResults] = useState<ReadonlyArray<DraftStartResult>>([]);
 
   const enqueue = useCallback(
-    (
-      run: () => Promise<ReadonlyArray<DraftStartResult>>,
+    async (
+      submission: Submission,
+      run: RunBatch,
       restoreWhenEmpty?: (state: DraftStayRestoreState) => void,
     ) => {
-      const step = async () => {
-        const batch = await run();
-        if (mounted.current && batch.length > 0) {
-          setResults((current) => [...current, ...batch]);
-        }
-        if (restoreWhenEmpty !== undefined && startBatchCreatedNothing(batch)) {
-          const nextDraftStarted =
-            latestPrompt.current !== "" ||
-            latestStashSource.current?.current !== undefined ||
-            latestHasNextDraft.current?.() === true;
-          restoreWhenEmpty({
-            mounted: mounted.current,
-            nextDraftStarted,
-            restoreSource: (source) => {
-              if (mounted.current && !nextDraftStarted) {
-                latestStashSource.current?.change(source);
-              }
-            },
+      if (reserving.current) return;
+      const selection = options.fallbackSelection;
+      const report = (reason: string) => {
+        if (mounted.current)
+          setResults((current) => [
+            ...current,
+            { selection, outcome: { status: "refused", reason } },
+          ]);
+      };
+      const scope = draftScope ?? submission.mode;
+      const generation = drafts?.generation(scope);
+      let reservation: QueuedFirstSends | undefined;
+      if (drafts?.firstSendHost && generation !== undefined) {
+        reserving.current = true;
+        setBusy(true);
+        try {
+          const store = await import("./firstSendStore");
+          const target = (model: ModelPickerSelection | undefined) => ({
+            identity: newIdentity(submission),
+            threadId: store.newFirstSendThreadId(submission.mode),
+            providerInstanceId: model?.providerInstanceId,
           });
+          const [first, ...others] = submission.models ?? [selection];
+          reservation = await store
+            .queueFirstSends(
+              {
+                source: {
+                  drafts,
+                  scope,
+                  generation,
+                  prompt: submission.prompt,
+                  images: submission.images,
+                  background: true,
+                  ...(submission.typedByPerson ? { typedByPerson: true } : {}),
+                },
+                projectId: submission.projectId,
+                host: drafts.firstSendHost,
+              },
+              [target(first), ...others.map(target)],
+            )
+            .catch((error) => {
+              report(
+                error instanceof store.FirstSendPaused
+                  ? error.message
+                  : store.FIRST_SEND_STORAGE_ERROR,
+              );
+              return undefined;
+            });
+          if (!reservation) return;
+          if (!mounted.current) {
+            reservation.finish();
+            return;
+          }
+          waiting.current.add(reservation.finish);
+        } catch {
+          report("Send paused. This device couldn’t save recovery details.");
+          return;
+        } finally {
+          reserving.current = false;
+          if (mounted.current) setBusy(false);
+        }
+      }
+      const finish = () => {
+        if (reservation && waiting.current.delete(reservation.finish)) reservation.finish();
+      };
+      try {
+        if (drafts?.generation(scope) === generation) submission.clear();
+      } catch {
+        finish();
+        report("The thread could not be started.");
+        return;
+      }
+      const step = async () => {
+        if (reservation && !waiting.current.has(reservation.finish)) return;
+        let index = 0;
+        try {
+          const batch = await run((invoke) =>
+            captureDraftStartOutcome((stay) => {
+              if (!reservation) return invoke(stay);
+              const queued = reservation.receipts[index++];
+              // Naming and mentions may have outlived the composer. Never
+              // fall through to a new start if this reservation was released.
+              if (!queued || !waiting.current.has(reservation.finish)) return false;
+              return invoke({ ...stay, queued });
+            }),
+          );
+          if (mounted.current && batch.length > 0) {
+            setResults((current) => [...current, ...batch]);
+          }
+          if (!reservation && restoreWhenEmpty !== undefined && startBatchCreatedNothing(batch)) {
+            const nextDraftStarted =
+              latestPrompt.current !== "" ||
+              latestStashSource.current?.current !== undefined ||
+              latestHasNextDraft.current?.() === true;
+            restoreWhenEmpty({
+              mounted: mounted.current,
+              nextDraftStarted,
+              restoreSource: (source) => {
+                if (mounted.current && !nextDraftStarted) {
+                  latestStashSource.current?.change(source);
+                }
+              },
+            });
+          }
+        } catch {
+          report("The thread could not be started.");
+        } finally {
+          finish();
         }
       };
-      queue.current = queue.current.then(step, step).catch(() => undefined);
+      queue.current = queue.current.then(step, step);
     },
-    [],
+    [drafts, draftScope, options.fallbackSelection],
   );
 
   const notice: ComposerNoticeItem | undefined =
@@ -136,5 +274,5 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
           ),
         };
 
-  return { enqueue, notice };
+  return { enqueue, notice, reserving: busy };
 }

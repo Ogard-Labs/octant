@@ -2817,7 +2817,8 @@ function renderNonCodeTab(
             ? {}
             : {
                 onCreateCodeThread: (input, projectId) => {
-                  const submittedGeneration = drafts?.generation(draftScope);
+                  const submittedGeneration =
+                    input.draftGeneration ?? drafts?.generation(draftScope);
                   const created = props.onDraftCreateCodeThread?.(input, projectId);
                   return input.stay === undefined
                     ? dropOnceCreated(created, submittedGeneration)

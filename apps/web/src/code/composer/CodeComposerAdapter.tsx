@@ -61,11 +61,7 @@ import {
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
-import {
-  captureDraftStartOutcome,
-  draftStartModelLabel,
-  type DraftStartStay,
-} from "../../composer/draftStartStay";
+import { draftStartModelLabel, type DraftStartStay } from "../../composer/draftStartStay";
 import { useDraftStayStarts } from "../../composer/useDraftStayStarts";
 import {
   MAX_FAN_OUT_MODELS,
@@ -311,6 +307,7 @@ export interface CodeComposerSuggestion {
 
 export interface CodeComposerSubmitInput {
   readonly draftScope?: string;
+  readonly draftGeneration?: number;
   /** Request a fresh folder for this thread instead of using a selected Project. */
   readonly scratch?: true;
   /** The person typed this prompt into the composer; the host believes it only on their own routes. */
@@ -797,6 +794,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.createDisabledReason === undefined &&
     !props.creating &&
     !submitting &&
+    !stayStarts.reserving &&
     !atMenu.resolving &&
     !worktreeUnavailable &&
     serverRefusal === undefined;
@@ -1206,6 +1204,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
       const sentPrompt = sent;
+      const draftGeneration = drafts?.generation(draftScope ?? "code");
       const resolveSemanticBranch = async (): Promise<string> => {
         if (
           (workspace !== "managed-worktree" && !fanningOut) ||
@@ -1255,6 +1254,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       ): CodeComposerSubmitInput => ({
         prompt: sentPrompt,
         ...(draftScope === undefined ? {} : { draftScope }),
+        ...(draftGeneration === undefined ? {} : { draftGeneration }),
         ...typedClaim,
         modelOptionValues,
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
@@ -1289,10 +1289,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         void Promise.all([threadMentions.resolveForSend(), resolveSemanticBranch()])
           .then(async ([threadMentionIds, branchIntent]) => {
             const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
-            if (created !== false) images.consume(staged);
-            // A refused creation may be because the name was taken meanwhile; the
-            // names are read again so the name shown is the one that would be tried.
-            else loadBranchNames();
+            // A refused creation may mean the branch name was taken meanwhile.
+            if (created === false) loadBranchNames();
+            else if (draftGeneration === drafts?.generation(draftScope ?? "code"))
+              images.consume(staged);
             return created;
           })
           .finally(() => {
@@ -1300,8 +1300,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           });
         return;
       }
-      // Start and stay: the prompt is handed over and the composer is the next
-      // draft at once, keeping its Project, workspace and base branch.
       const models: ReadonlyArray<ModelPickerSelection | undefined> = fanningOut
         ? [primaryModel, ...extraModels]
         : [primaryModel];
@@ -1309,17 +1307,27 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       const sentMentionChips = threadMentions.chips;
       const resolveMentions = threadMentions.resolveForSend;
       const sentSource = props.stashSource?.current;
-      setPrompt("");
-      images.clearAfterAccepted();
-      // Chips beside the prompt leave with it, or the next draft would carry
-      // a plugin or connector choice, or a Create from issue or terminal
-      // session, into threads it was never chosen for.
-      extensionDraft.clear();
-      threadMentions.clear();
-      if (sentSource !== undefined) props.stashSource?.change(undefined);
-      setShortId(newShortId());
       stayStarts.enqueue(
-        async () => {
+        {
+          mode: "code",
+          projectId: props.projectId,
+          prompt: sentPrompt,
+          images: staged,
+          models,
+          typedByPerson: typedClaim.typedByPerson,
+          clear: () => {
+            setPrompt("");
+            images.clearAfterAccepted();
+            // Chips beside the prompt leave with it, or the next draft would carry
+            // a plugin or connector choice, or a Create from issue or terminal
+            // session, into threads it was never chosen for.
+            extensionDraft.clear();
+            threadMentions.clear();
+            if (sentSource !== undefined) props.stashSource?.change(undefined);
+            setShortId(newShortId());
+          },
+        },
+        async (capture) => {
           const [threadMentionIds, resolvedBranch] = await Promise.all([
             resolveMentions(),
             resolveSemanticBranch(),
@@ -1335,7 +1343,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             selection: ModelPickerSelection | undefined,
             branch: string,
           ): Promise<CodeDraftStartOutcome> =>
-            captureDraftStartOutcome((stay) => {
+            capture((stay) => {
               // A model added beside the chosen one starts on its own default
               // options, and takes the plugin and connector choices only from
               // the same provider family: both were made for the chosen model.
@@ -1390,6 +1398,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     },
     [
       artifactRequest,
+      drafts,
       draftScope,
       extensionDraft,
       canSubmit,

@@ -7,6 +7,7 @@ import {
   beginFirstSend,
   discardFirstSend,
   pendingFirstSends,
+  queueFirstSends,
   restoreFirstSend,
   subscribeFirstSendRestore,
 } from "./firstSendStore";
@@ -159,6 +160,82 @@ describe("private first-send recovery", () => {
     expect(disk.get(composerStashRecoveryKey(origin))?.revision).toBe(newer.revision);
     expect(await pendingFirstSends()).toEqual([]);
   });
+  it("keeps a newer revision written before a delayed Code submission reaches storage", async () => {
+    const { input } = fixture();
+    const { drafts, scope } = input.source;
+    const newer = "Keep these edits";
+    drafts.write(scope, newer);
+    const next = fixture();
+    const originKey = composerStashRecoveryKey(origin);
+    const replacement = disk.get(originKey);
+    if (!replacement) throw new Error("missing source");
+    disk.set(originKey, { ...replacement, draft: { ...replacement.draft, text: newer } });
+    const attempt = await beginFirstSend(input);
+    const record = disk.get(`first-send:${threadId}`);
+    expect(record?.draft.text).toBe(input.source.prompt);
+    expect(record?.revision).not.toBe(next.revision);
+    await attempt.created(threadId, checkoutId);
+    await attempt.dispatch();
+    await attempt.accept();
+    attempt.finish();
+    expect(disk.get(originKey)).toMatchObject({ revision: next.revision, draft: { text: newer } });
+  });
+
+  it("keeps a queued Code attachment accessible if adoption fails after another edit", async () => {
+    const { input, revision } = fixture();
+    const source = { ...input.source, background: true };
+    const batch = await queueFirstSends({ ...input, source }, [input]);
+    const [queued] = batch.receipts;
+    expect(queued).toMatchObject({ revision, phase: "preparing", ...input.identity });
+    expect(await pendingFirstSends()).toEqual([]);
+    expect(disk.get(composerStashRecoveryKey(origin))?.draft).toMatchObject({
+      text: "",
+      files: [],
+    });
+    source.drafts.write(source.scope, "Another draft");
+    const next = fixture();
+    vi.mocked(withFirstSendDrafts).mockRejectedValueOnce(new Error("quota"));
+    const start = () => beginFirstSend({ ...input, source: { ...source, queued } });
+    await expect(start()).rejects.toThrow("quota");
+    batch.finish();
+    await expect(start()).rejects.toThrow("Send paused");
+    expect(await pendingFirstSends()).toEqual([queued]);
+    if (!queued) throw new Error("missing receipt");
+    expect(await restoreFirstSend(queued, undefined, () => true)).toBe(true);
+    expect([...saved.values()]).toMatchObject([
+      { draft: { text: source.prompt, files: source.images } },
+    ]);
+    expect(disk.get(composerStashRecoveryKey(origin))?.revision).toBe(next.revision);
+  });
+
+  it("reserves each model before queueing and adopts each operation only once", async () => {
+    const { input } = fixture();
+    const source = { ...input.source, background: true };
+    const other = {
+      ...input,
+      threadId: crypto.randomUUID(),
+      identity: { ...input.identity, operationId: crypto.randomUUID() },
+    };
+    const batch = await queueFirstSends({ ...input, source }, [input, other]);
+    const [first, second] = batch.receipts;
+    expect(first?.revision).not.toBe(second?.revision);
+    expect(disk.get(`first-send:${other.threadId}`)?.draft.files).toEqual(source.images);
+    const start = () =>
+      beginFirstSend({ ...input, source: { ...source, queued: first }, binding: checkoutId });
+    const attempt = await start();
+    await expect(start()).rejects.toThrow("Send paused");
+    batch.finish();
+    expect(await pendingFirstSends()).toEqual([second]);
+    await expect(
+      beginFirstSend({ ...other, source: { ...source, queued: second } }),
+    ).rejects.toThrow("Send paused");
+    await attempt.created(threadId, checkoutId);
+    await attempt.dispatch();
+    await attempt.accept();
+    attempt.finish();
+    expect(await pendingFirstSends()).toEqual([second]);
+  });
+
   it("pauses on a failed write and cannot dispatch after a purge or discard", async () => {
     const { input } = fixture();
     vi.mocked(withFirstSendDrafts).mockRejectedValueOnce(new Error("quota"));

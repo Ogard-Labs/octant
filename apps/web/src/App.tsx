@@ -1532,8 +1532,13 @@ function LaunchedShell(
   const [draftResetRevisions, setDraftResetRevisions] = useState<Readonly<Record<string, number>>>(
     {},
   );
+  const firstSendHostRef = useRef(readFirstSendHost);
+  firstSendHostRef.current = readFirstSendHost;
   const newTaskDrafts = useMemo(
-    () => createNewTaskDrafts(String(props.launch.windowId)),
+    () => ({
+      ...createNewTaskDrafts(String(props.launch.windowId)),
+      firstSendHost: () => firstSendHostRef.current(),
+    }),
     [props.launch.serverUrl, props.launch.windowId],
   );
   /**
@@ -11081,7 +11086,7 @@ function LaunchedShell(
             tone: "warning",
           }),
         scratch,
-        threadId: threadId ?? newFirstSendThreadId(identity.mode),
+        threadId: threadId ?? source.queued?.threadId ?? newFirstSendThreadId(identity.mode),
         ...(binding === undefined ? {} : { binding }),
       });
       // Once the receipt owns this revision, a navigation or a second Send
@@ -11316,13 +11321,16 @@ function LaunchedShell(
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,
-      generation: newTaskDrafts.generation(scope),
+      generation: input.draftGeneration ?? newTaskDrafts.generation(scope),
+      queued: stay?.queued,
       prompt: input.prompt,
       images: input.images,
       background: stay !== undefined,
       ...(input.typedByPerson ? { typedByPerson: true } : {}),
     };
-    const operationId = decodeCodeOperationId(crypto.randomUUID());
+    const operationId = decodeCodeOperationId(
+      stay?.queued?.mode === "code" ? stay.queued.operationId : crypto.randomUUID(),
+    );
     const identity = { mode: "code", operationId } as const;
     let attempt: FirstSendAttempt | undefined;
     let createdThreadId: string | undefined;
@@ -11487,7 +11495,7 @@ function LaunchedShell(
       // The Project's remembered habit — overridable for this one thread
       // in the composer — decides which journaled create command runs. Both
       // still go through the same server checkout and approval path.
-      const threadId = attempt?.threadId ?? crypto.randomUUID();
+      const threadId = attempt?.threadId ?? stay?.queued?.threadId ?? crypto.randomUUID();
       const plan = planCodeThreadCreate({
         composer: input,
         modelId,
@@ -11790,6 +11798,7 @@ function LaunchedShell(
       drafts: newTaskDrafts,
       scope,
       generation: newTaskDrafts.generation(scope),
+      queued: stay?.queued,
       prompt,
       images,
       ...typedClaim,
@@ -11832,7 +11841,9 @@ function LaunchedShell(
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
             : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
-        const submissionId = decodeChatSubmissionId(crypto.randomUUID());
+        const submissionId = decodeChatSubmissionId(
+          stay?.queued?.mode === "chat" ? stay.queued.submissionId : crypto.randomUUID(),
+        );
         attempt = await reserveFirstSend(
           source,
           { mode: "chat", submissionId },
@@ -12165,8 +12176,9 @@ function LaunchedShell(
           | undefined;
         let onServer = false;
         let scratchWarning: string | undefined;
-        const requestId = decodeWorkTurnRequestId(crypto.randomUUID());
-        const turnId = decodeWorkTurnId(crypto.randomUUID());
+        const queued = stay?.queued?.mode === "work" ? stay.queued : undefined;
+        const requestId = decodeWorkTurnRequestId(queued?.requestId ?? crypto.randomUUID());
+        const turnId = decodeWorkTurnId(queued?.turnId ?? crypto.randomUUID());
         const identity = {
           mode: "work",
           requestId,

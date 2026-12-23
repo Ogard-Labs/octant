@@ -1386,6 +1386,57 @@ describe("CodeComposerAdapter", () => {
       );
     });
 
+    it("captures the submitted generation before semantic naming while the next edits stay live", async () => {
+      const user = userEvent.setup();
+      const scope = "code:new-thread";
+      const drafts = createNewTaskDrafts();
+      let finish: (() => void) | undefined;
+      const execute = executeWith((command) =>
+        command.kind === "suggest-code-worktree-branch"
+          ? new Promise<void>((resolve) => {
+              finish = resolve;
+            })
+          : undefined,
+      );
+      const onCreateThread = vi.fn();
+      render(
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            <CodeComposerAdapter
+              {...defaultProps}
+              execute={execute as never}
+              newThreadWorkspace="managed-worktree"
+              onCreateThread={onCreateThread}
+              selectedModelId={model}
+              selectedProviderInstanceId={provider}
+              worktreeSettings={{ branchNaming: "semantic-model" }}
+            />
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>,
+      );
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Fix login timeout");
+      const generation = drafts.generation(scope);
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() => expect(finish).toBeDefined());
+      await user.clear(prompt);
+      await user.type(prompt, "Keep this edit");
+      expect(drafts.generation(scope)).toBeGreaterThan(generation);
+      await act(async () => {
+        finish?.();
+      });
+      await waitFor(() =>
+        expect(onCreateThread).toHaveBeenCalledWith(
+          expect.objectContaining({
+            prompt: "Fix login timeout",
+            draftScope: scope,
+            draftGeneration: generation,
+          }),
+        ),
+      );
+      expect(prompt).toHaveValue("Keep this edit");
+    });
+
     it("requests a semantic prefix from the model on submit when semantic-model naming is enabled, falling back locally on decline", async () => {
       const user = userEvent.setup();
       const execute = executeWith((command) =>

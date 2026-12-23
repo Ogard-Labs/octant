@@ -1,4 +1,5 @@
 import { findPickerModel, type ModelPickerSelection, type PickerGroup } from "@octant/domain";
+import type { FirstSendReceipt } from "./firstSend";
 
 /** What one start reached, as the create path reports it to a composer that stays. */
 export type DraftStartOutcome =
@@ -13,6 +14,7 @@ export type DraftStartOutcome =
 
 /** Callback passed to a create path when the start composer stays on the draft. */
 export interface DraftStartStay {
+  readonly queued?: FirstSendReceipt;
   readonly report: (outcome: DraftStartOutcome) => void;
 }
 

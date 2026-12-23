@@ -60,7 +60,7 @@ import {
   fitAttachmentImage,
 } from "../composer/attachmentImageFit";
 import { useComposerSendKeys } from "../composer/composerSendKey";
-import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface ChatWelcomeProps {
@@ -220,7 +220,8 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   });
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
-  const canSubmit = trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
+  const canSubmit =
+    !stayStarts.reserving && trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
   const statusMessage =
     props.errorMessage ??
     (props.status === "loading"
@@ -293,22 +294,28 @@ export function ChatWelcome(props: ChatWelcomeProps) {
         }
         return;
       }
-      // Start and stay: hand off the prompt and clear the composer for the next
-      // draft at once.
       const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
       const sentSelection = primaryModel;
-      setPrompt("");
-      setAttachmentNotice(undefined);
-      if (sentFiles.length > 0) {
-        stagedRef.current = [];
-        setStagedFiles([]);
-      }
-      if (sentReceipts.length > 0) extensionDraft.clear();
       stayStarts.enqueue(
-        async () => {
-          const outcome = await captureDraftStartOutcome((stay) =>
+        {
+          mode: "chat",
+          prompt: sentPrompt,
+          images: submitted,
+          typedByPerson,
+          clear: () => {
+            setPrompt("");
+            setAttachmentNotice(undefined);
+            if (sentFiles.length > 0) {
+              stagedRef.current = stagedRef.current.filter((file) => !sentFiles.includes(file));
+              setStagedFiles(stagedRef.current);
+            }
+            if (sentReceipts.length > 0) extensionDraft.clear();
+          },
+        },
+        async (capture) => {
+          const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
               props.onCreateChat(
                 sentPrompt,

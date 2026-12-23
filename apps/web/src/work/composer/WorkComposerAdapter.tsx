@@ -23,7 +23,7 @@ import {
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
-import { captureDraftStartOutcome, type DraftStartStay } from "../../composer/draftStartStay";
+import type { DraftStartStay } from "../../composer/draftStartStay";
 import { useDraftStayStarts } from "../../composer/useDraftStayStarts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
@@ -305,7 +305,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const [submitting, setSubmitting] = useState(false);
   // A send refused before the host saw it explains itself beside the composer,
   // since no thread exists to carry a reason.
-  const canSubmit = trimmed.length > 0 && !props.creating && !submitting && !atMenu.resolving;
+  const canSubmit =
+    !stayStarts.reserving &&
+    trimmed.length > 0 &&
+    !props.creating &&
+    !submitting &&
+    !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "work",
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -398,8 +403,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           });
         return;
       }
-      // Start and stay: hand off the prompt and clear the composer for the next
-      // draft at once, keeping its Project and working folder.
       const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
@@ -409,15 +412,25 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
-      setPrompt("");
-      images.clearAfterAccepted();
-      extensionDraft.clear();
-      threadMentions.clear();
-      if (sentSource !== undefined) props.stashSource?.change(undefined);
       stayStarts.enqueue(
-        async () => {
+        {
+          mode: "work",
+          projectId: props.projectId,
+          authorityHostId: props.fixedHostId ?? props.selectedHostId,
+          prompt: sentPrompt,
+          images: staged,
+          typedByPerson,
+          clear: () => {
+            setPrompt("");
+            images.clearAfterAccepted();
+            extensionDraft.clear();
+            threadMentions.clear();
+            if (sentSource !== undefined) props.stashSource?.change(undefined);
+          },
+        },
+        async (capture) => {
           const threadMentionIds = await resolveMentions();
-          const outcome = await captureDraftStartOutcome((stay) =>
+          const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
               props.onCreateThread(
                 sentPrompt,

@@ -163,7 +163,7 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
 import { useComposerSendKeys } from "../composer/composerSendKey";
-import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface DraftThreadWorkspaceProps {
@@ -1396,7 +1396,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   }, [promptRequest]);
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
-  const canSubmit = trimmed.length > 0 && !props.creating && !atMenu.resolving;
+  const canSubmit =
+    !stayStarts.reserving && trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "chat",
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -1486,8 +1487,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         );
         return;
       }
-      // Start and stay: hand off the prompt and clear the composer for the next
-      // draft at once, keeping its Project.
       const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
@@ -1496,12 +1495,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
-      setPrompt("");
-      extensionDraft.clear();
-      if (sentSource !== undefined) setCreateFromSelection(undefined);
       stayStarts.enqueue(
-        async () => {
-          const outcome = await captureDraftStartOutcome((stay) =>
+        {
+          mode: "chat",
+          projectId: sentProjectId,
+          prompt: sentPrompt,
+          typedByPerson,
+          clear: () => {
+            setPrompt("");
+            extensionDraft.clear();
+            if (sentSource !== undefined) setCreateFromSelection(undefined);
+          },
+        },
+        async (capture) => {
+          const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
               createThread(
                 sentPrompt,
