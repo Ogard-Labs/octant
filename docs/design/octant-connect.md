@@ -139,8 +139,8 @@ already in asks, in whatever window is open there, **Accept iPhone?** with the
 same code. One **Accept**, on any one of them, lets the new one in on all.
 
 - **The first computer to sign in starts the list.** Nobody is asked, since
-  nobody else is there. A phone that signs in first waits, and says to sign in on
-  a computer.
+  nobody else is there. A phone that signs in first says to sign in on a
+  computer, and looks for one every fifteen seconds while it is open.
 - **Who can accept.** A computer that is in: in its window, or with
   `octant connect accept` on one without a window. A phone, a paired browser and
   an agent cannot.
@@ -149,6 +149,9 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
   so it lets nobody in. A phone asks that only when the list it was on was
   started over, and keeps the computers it has until the person answers. The
   first time it does not ask, since nobody connects to a phone.
+- **A list has room for 150 accepted in all**, those taken off since included.
+  Taking someone off always fits. When it is full, the computer says to sign out
+  everywhere and sign in again, which begins a new one.
 - **Not mine** ends the request and that sign-in, and tells the person to check
   who can open their mail. Putting the question away leaves it in Settings.
 - **After that nobody is asked.** An accepted app has each computer add it by
@@ -162,7 +165,13 @@ same code. One **Accept**, on any one of them, lets the new one in on all.
 
 - Each entry adds or removes one key and names the entry before it. It is signed
   with the host identity key of a computer that was in at that point. A computer
-  is in by its host identity key, a phone by its Connect key.
+  is in by its host identity key, a phone by its Connect key. The one thing a
+  phone signs is that it is out itself.
+- **Which sign-in is which computer is shown, not said.** Before anything else a
+  computer signs, with its host identity key, that this sign-in is its own.
+  Anyone signed in to the account can write another computer's name and host id
+  on their entry. It is then shown as signed in and not accepted, asks and
+  declines for nobody, and signing it out leaves the computer it named alone.
 - Connect stores the list and passes it on. Every computer and phone checks all
   of it again, keeps what it has seen, and takes only a longer list that begins
   with that. So Connect can add nobody and cannot change or shorten the list
@@ -357,16 +366,34 @@ card.
 ## Signing out, losing a device and starting over
 
 - **Signing out a computer or device from a computer** takes it off the signed
-  list. Every computer then revokes what accepting gave it, a pairing with a code
-  that it had noted as that device's included, and closes its connections. One
-  that is offline does so when it is back. Signed out from a phone or from
-  Connect's own web page it leaves Connect's list only, since neither can sign,
-  and both say to finish on a computer.
+  list first, and then ends its sign-in. Every computer then revokes what
+  accepting gave it, a pairing with a code that it had noted as that device's
+  included, and closes its connections. If the list cannot be written, nothing is
+  signed out and the person is told, since a device that is signed out and still
+  accepted would go on reaching every computer directly.
+- **A computer that was signed out this way** ends its own sign-in when it hears
+  of it, revokes what accepting gave there, and asks nobody to let it back in.
+  One that was away finds only that its sign-in ended. It then asks Connect, with
+  its host identity key, how the list stood when it was taken off, and does the
+  same. It asks again every ten minutes while the person leaves it signed out.
+  It takes only a list that goes on from its own, so a service that answers
+  something else, or nothing, removes nobody.
+- **A sign-in that only ended**, because it was unused for long, the address left
+  the service's list or somebody ended it at the service, takes nobody off by
+  itself. Signing in again picks up where it was.
+- **Still accepted with no sign-in.** Such a one, and one signed out from a phone
+  or from Connect's own web page, stays on the signed list, since neither of
+  those can sign for another. A computer's **Computers and devices** shows it as
+  signed out but still accepted, by the name that computer knows it by, with
+  **Take off…**. The phone and the page say to finish on a computer.
 - **Signing out here** takes the computers that came through Connect off this
-  app. A computer also takes itself off the signed list. A phone cannot sign, so
-  it deletes its keys: what is left of it under Paired devices on a computer opens
-  nothing. What was paired with a code stays. Signing in again means being
-  accepted again.
+  app, and takes the app off the signed list, a phone too. What was paired with a
+  code stays, on both sides. Signing in again means being accepted again. A phone
+  that could not reach Connect deletes its keys all the same, so what is left of
+  it on a computer opens nothing.
+- **Signing out everywhere** takes everyone off the signed list in one step, this
+  computer last, and ends every sign-in. The next computer to sign in begins a
+  new list.
 - **A lost device** is signed out on any computer. That stops it everywhere,
   directly too.
 - **Losing every computer.** A phone cannot accept, so the next computer to sign
@@ -374,7 +401,12 @@ card.
   itself alone. Every other computer and device then has to be accepted again and
   loses what the old list gave it. Someone in the person's mail can start over
   too: they get a list with their own computer on it, and none of the person's
-  computers or phones follows it unasked.
+  computers or phones follows it unasked. The person's computers then show that
+  they wait to be accepted, and let nobody new in until the person starts over on
+  one of their own.
+- **When the last computer signs out**, nobody is left on the list to ask. The
+  next computer to sign in therefore starts a new one without a question. It gets
+  nothing on the others, which signed out and revoked what accepting gave.
 - **Removing an account** is done on the server, so a taken-over mailbox cannot
   do it. It deletes the account's keys, list, provider links and profile. A
   person can sign out every device and delete the profile themselves. What was
@@ -394,6 +426,7 @@ card.
 | The account's email address and linked provider's issuer and `sub` | The link or the account is removed      |
 | Each computer's and device's entry, as above                       | It is signed out or the account removed |
 | The signed list of who is in: public keys, roles, host ids, times  | The account removed or started over     |
+| Which computer an entry was shown to be, by its identity key       | That entry's end                        |
 | A request to be accepted, in memory                                | Answered, or thirty minutes             |
 | The pairing-key fingerprints of each computer's devices, in memory | That computer's contact ends            |
 | The profile                                                        | It is deleted or the account removed    |
@@ -408,14 +441,14 @@ told and answers for their data.
 
 ## Threats
 
-| Who                                            | Can                                                                                                                                                                                                                                                                                                                      | Cannot                                                                                                                                                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone in the person's mail or Google account | Sign in; read computer names, platforms and online status, and the profile; change the profile; sign devices out of Connect; start the signed list over; ask to be accepted, with a code the person's own device does not show                                                                                           | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account                                                                                         |
-| Someone who controls the Connect server        | All of that for every account; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, or leave a computer out of what an app is shown; read published links and profiles; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds, or read what a computer tells a device it adds |
-| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end provider sign-ins that are under way                                                                                                                                                                | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                 |
-| Someone with a stolen, unlocked phone          | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later                                                                                                                                                                                                   | Accept anyone else, or outlast being signed out on one of the computers                                                                                                                                  |
-| Someone at a stolen, unlocked computer         | What that computer's window could do on the others, and accept further devices                                                                                                                                                                                                                                           | Outlast being signed out on another computer                                                                                                                                                             |
-| Another account on the same service            | Use bandwidth                                                                                                                                                                                                                                                                                                            | See or reach anything of the person's                                                                                                                                                                    |
+| Who                                            | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Cannot                                                                                                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone in the person's mail or Google account | Sign in; read computer names, platforms and online status, and the profile; change the profile; sign devices out of Connect; start the signed list over; ask to be accepted, with a code the person's own device does not show                                                                                                                                                                                                                       | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account                                                                                         |
+| Someone who controls the Connect server        | All of that for every account; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person starts over, or leave a computer out of what an app is shown; read published links and profiles; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds, or read what a computer tells a device it adds |
+| Anyone on the internet                         | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end provider sign-ins that are under way                                                                                                                                                                                                                                                                                            | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                 |
+| Someone with a stolen, unlocked phone          | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later                                                                                                                                                                                                                                                                                                                               | Accept anyone else, or outlast being signed out on one of the computers                                                                                                                                  |
+| Someone at a stolen, unlocked computer         | What that computer's window could do on the others, and accept further devices                                                                                                                                                                                                                                                                                                                                                                       | Outlast being signed out on another computer                                                                                                                                                             |
+| Another account on the same service            | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                        | See or reach anything of the person's                                                                                                                                                                    |
 
 A phone that signs in for the first time takes the list it is accepted into on
 Connect's word that the person's computer did it. A false service could then show
@@ -476,6 +509,15 @@ forgets its key at once and says that the service may still list it.
   without the person's word, on a computer or a phone.
 - A service that swaps the key of a new device shows two different codes, and
   gets no second try at one.
+- A sign-in that names another computer's identity is not taken for it, and
+  signing it out does not take that computer off.
+- A phone that signs itself out comes off every computer. A computer that was
+  away while it was signed out takes off what accepting gave when it is back.
+  A list that is older or another one, or no answer, takes nothing off.
+- Signing out everywhere leaves nobody on the list and nothing that accepting
+  gave on any computer. While Connect is away it changes nothing.
+- Someone whose sign-in is gone and who is still accepted is shown, and can be
+  taken off.
 - A device taken off on one computer is not added there again by itself.
 - Signing out takes off what accepting gave, and leaves what was paired with a
   code.
