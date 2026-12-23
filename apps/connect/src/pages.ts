@@ -1,44 +1,73 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ConnectWayBack } from "@octant/contracts/octant-connect";
 import { PRIVATE_HEADERS } from "./answers.ts";
-import type { SignIn } from "./signIn.ts";
+import { type BackTo, backTo, loopbackOrigin } from "./passkeys.ts";
+import type { ProviderReturn, SignIn } from "./signIn.ts";
 
-const CONTENT_POLICY = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "connect-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
+const contentPolicy = (formAction: string) =>
+  [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    `form-action ${formAction}`,
+    "frame-ancestors 'none'",
+  ].join("; ");
 
+const HTML = "text/html; charset=utf-8";
+const SCRIPT = "text/javascript; charset=utf-8";
 const asset = (name: string) => readFileSync(join(import.meta.dirname, "page", name), "utf8");
+const PASSKEY_PAGE = asset("passkey.html");
 const ASSETS: ReadonlyMap<string, { readonly type: string; readonly text: string }> = new Map([
-  ["/", { type: "text/html; charset=utf-8", text: asset("index.html") }],
+  ["/", { type: HTML, text: asset("index.html") }],
   ["/page.css", { type: "text/css; charset=utf-8", text: asset("page.css") }],
-  ["/page.js", { type: "text/javascript; charset=utf-8", text: asset("page.js") }],
-  ["/request.js", { type: "text/javascript; charset=utf-8", text: asset("request.js") }],
+  ["/page.js", { type: SCRIPT, text: asset("page.js") }],
+  ["/request.js", { type: SCRIPT, text: asset("request.js") }],
+  ["/credentials.js", { type: SCRIPT, text: asset("credentials.js") }],
+  ["/passkey.js", { type: SCRIPT, text: asset("passkey.js") }],
+  ["/back.js", { type: SCRIPT, text: asset("back.js") }],
 ]);
 
-function page(text: string, type: string, status = 200): Response {
+interface PageOptions {
+  readonly status?: number;
+  /** The one app its form may be sent to; to nowhere without it. */
+  readonly back?: ConnectWayBack;
+}
+
+function page(text: string, type: string, { back, status = 200 }: PageOptions = {}): Response {
+  const formAction = back?.kind === "loopback" ? loopbackOrigin(back.port) : "'none'";
   return new Response(text, {
     status,
     headers: {
       ...PRIVATE_HEADERS,
-      "content-security-policy": CONTENT_POLICY,
+      "content-security-policy": contentPolicy(formAction),
       "content-type": type,
     },
   });
 }
 
-/** A page of fixed sentences. The code is this service's own digits, so nothing here needs escaping. */
-function message(title: string, body: string, status = 200): Response {
+/**
+ * A page of fixed sentences. Beside them it holds only a request id and a code,
+ * both this service's own, and the link that carries them back.
+ */
+function message(title: string, body: string, options: PageOptions = {}): Response {
   return page(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Octant Connect</title><link rel="stylesheet" href="/page.css"></head><body><main><h1>${title}</h1>${body}</main></body></html>`,
-    "text/html; charset=utf-8",
-    status,
+    HTML,
+    options,
   );
+}
+
+/** What `back.js` submits or follows by itself, and the person can press when it could not. */
+function backButton(to: BackTo): string {
+  const words = "Go back to Octant";
+  if (to.kind === "app") {
+    // The link holds the code, and somebody could be asked to copy it.
+    return `<a id="back" class="button" href="${Bun.escapeHTML(to.url)}">${words}</a><p>If someone sent you here, close this page and send its link to nobody.</p>`;
+  }
+  return `<form id="back" method="post" action="${to.action}"><input type="hidden" name="request" value="${to.requestId}"><input type="hidden" name="code" value="${to.code}"><button type="submit">${words}</button></form>`;
 }
 
 const REFUSED = {
@@ -46,13 +75,13 @@ const REFUSED = {
     message(
       "That account cannot sign in here",
       "<p>Go back to Octant and try again. Whoever runs this Octant Connect decides which email addresses may sign in, and the provider has to state yours as verified.</p>",
-      403,
+      { status: 403 },
     ),
   "provider-not-linked": () =>
     message(
       "This address already has an account here",
-      "<p>Sign in with an email code first. Then link this provider under Settings, Octant Connect, in an app that is signed in.</p>",
-      403,
+      "<p>Sign in with an email code first. Then link this provider under Settings, Octant Connect, on a computer that is signed in.</p>",
+      { status: 403 },
     ),
 } as const;
 
@@ -60,13 +89,32 @@ const ended = () =>
   message(
     "This sign-in ended",
     "<p>Go back to Octant and start again. A sign-in waits for ten minutes.</p>",
-    410,
+    { status: 410 },
   );
 
+function providerDone(returned: ProviderReturn): Response {
+  switch (returned.status) {
+    case "refused":
+      return REFUSED[returned.kind]();
+    case "code":
+      return message(
+        "Type this code in Octant",
+        `<p class="code">${returned.code.slice(0, 4)} ${returned.code.slice(4)}</p><p>It works once, in the app where you started. If someone sent you here, close this page and give the code to nobody.</p>`,
+      );
+    case "back":
+      // Nothing is linked before the app that asked comes back for it.
+      return message(
+        returned.adds ? "Almost done" : "You are signed in",
+        `<p>Go back to Octant${returned.adds ? " to finish" : ""}.</p>${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
+        { back: returned.to.back },
+      );
+  }
+}
+
 /**
- * What a browser opens: the account page, and the trip to a sign-in provider
- * and back. The trip is held to one browser by a cookie that lasts as long as
- * the sign-in waits.
+ * What a browser opens: the account page, the page that asks for a passkey, and
+ * the trip to a sign-in provider and back. That trip is held to one browser by
+ * a cookie that lasts as long as the sign-in waits.
  */
 export async function handlePages(
   request: Request,
@@ -78,6 +126,11 @@ export async function handlePages(
   const held = ASSETS.get(url.pathname);
   if (held !== undefined) return page(held.text, held.type);
 
+  if (url.pathname === "/sign-in/passkey") {
+    const back = signIn.passkeyTrip(url.searchParams.get("request") ?? "");
+    return back === undefined ? ended() : page(PASSKEY_PAGE, HTML, { back });
+  }
+
   const secure = address.startsWith("https:");
   const cookieName = secure ? "__Host-octant-connect-trip" : "octant-connect-trip";
   if (url.pathname === "/sign-in/provider") {
@@ -88,7 +141,7 @@ export async function handlePages(
       return message(
         "The provider did not answer",
         "<p>Try again in a moment. If it keeps failing, whoever runs this Octant Connect can check its sign-in provider.</p>",
-        502,
+        { status: 502 },
       );
     }
     if (trip === undefined) return ended();
@@ -112,13 +165,7 @@ export async function handlePages(
       code: url.searchParams.get("code"),
       cookie,
     });
-    const response =
-      back.status === "refused"
-        ? REFUSED[back.kind]()
-        : message(
-            "Type this code in Octant",
-            `<p class="code">${back.code.slice(0, 4)} ${back.code.slice(4)}</p><p>It works once, in the app where you started. If someone sent you here, close this page and give the code to nobody.</p>`,
-          );
+    const response = providerDone(back);
     response.headers.append(
       "set-cookie",
       `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`,

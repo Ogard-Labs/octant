@@ -1,6 +1,10 @@
+import { Schema, Struct } from "effect";
+import { decodeHostAnswer } from "./hostAnswer";
+import { ThreadSnooze } from "./threadRest";
+import { CodeNavigationRuntime } from "./code";
 import { describe, expect, it } from "vitest";
 import { decodeChatNavigationThread } from "./chat";
-import { decodeCodeNavigationRuntime } from "./code";
+import { decodeCodeNavigationRuntime, decodeCodeCommand } from "./code";
 import { decodeWorkThreadNavigationRuntime } from "./workThreads";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
@@ -60,5 +64,67 @@ describe("a navigation row's stopped turn", () => {
     expect(() =>
       decodeCodeNavigationRuntime({ threadId, executing: false, latestTurnFailed: false }),
     ).toThrow();
+  });
+});
+
+describe("a Code check snooze", () => {
+  const target = {
+    projectId: threadId,
+    forge: "gitlab",
+    host: "git.example.com:8443",
+    repositoryOwner: "org/group",
+    repositoryName: "repo",
+    number: 123,
+    headSha: "a".repeat(40),
+  };
+  const command = { kind: "snooze-code-thread-until-checks", threadId, expectedVersion: 1, target };
+
+  it("accepts an exact request and head but never a client generation, outcome or deadline", () => {
+    expect(decodeCodeCommand(command)).toEqual(command);
+    for (const extra of [{ generation: threadId }, { until: at }, { outcome: "passed" }]) {
+      expect(() => decodeCodeCommand({ ...command, ...extra })).toThrow();
+    }
+    for (const invalid of [
+      { forge: "github" },
+      { host: "user@host.com" },
+      { headSha: "aaa" },
+      { number: 0 },
+    ]) {
+      expect(() => decodeCodeCommand({ ...command, target: { ...target, ...invalid } })).toThrow();
+    }
+  });
+
+  it("lets a previous client read the ordinary snooze and Wake without knowing check waits", () => {
+    const previous = Schema.Struct({
+      snooze: Schema.Struct(Struct.omit(ThreadSnooze.fields, ["checkWaitGeneration"])),
+      runtime: Schema.Struct(
+        Struct.omit(CodeNavigationRuntime.fields, ["checkWait", "checkWaitSupported"]),
+      ),
+    });
+    const snooze = { at, until: "9999-12-31T23:59:59.999Z" };
+    const runtime = { threadId, executing: false };
+    expect(
+      decodeHostAnswer(previous)({
+        snooze: { ...snooze, checkWaitGeneration: threadId },
+        runtime: {
+          ...runtime,
+          checkWaitSupported: true,
+          checkWait: { generation: threadId, target, outcome: "waiting" },
+        },
+      }),
+    ).toEqual({ snooze, runtime });
+    const wake = { kind: "wake-code-thread", threadId, expectedVersion: 2 };
+    expect(decodeCodeCommand(wake)).toEqual(wake);
+  });
+
+  it("leaves support absent on older hosts and exposes only the display state", () => {
+    const legacy = { threadId, executing: false };
+    expect(decodeCodeNavigationRuntime(legacy)).toEqual(legacy);
+    const row = {
+      ...legacy,
+      checkWaitSupported: true,
+      checkWait: { generation: threadId, target, outcome: "head-changed" },
+    };
+    expect(decodeCodeNavigationRuntime(row)).toEqual(row);
   });
 });

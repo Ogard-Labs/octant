@@ -1231,6 +1231,10 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const sshHostSessions = new SshHostSessionService({
     servers: () => deps.shieldServerStore.servers(),
+    controllerPort: options.port,
+    ...(options.allowedRendererHttpOrigin === undefined
+      ? {}
+      : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     connection: deps.serverConnection,
     builds: headlessBuilds,
     keys: deps.serverSshKeys,
@@ -1240,6 +1244,9 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const memberInstallRoutes = createMemberInstallRouteHandler({
     windowAuthorityStore,
+    ...(options.allowedRendererHttpOrigin === undefined
+      ? {}
+      : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     service: memberInstalls,
     upkeep: memberUpkeep,
     sshSessions: sshHostSessions,
@@ -1803,6 +1810,18 @@ export function wireRemote(deps: RemoteDependencies) {
           by: "connect-accepted",
         });
         return String(deviceId);
+      },
+      announce: (deviceId) => {
+        const device = currentRemoteGateway
+          ?.localDeviceAdministration()
+          ?.listDevices()
+          .find((listed) => String(listed.deviceId) === deviceId);
+        if (device === undefined) return;
+        alertNewDevice({
+          deviceId,
+          name: device.deviceLabel,
+          deviceKeyFingerprint: device.deviceKeyFingerprint,
+        });
       },
       revoke: (deviceId) => {
         currentRemoteGateway?.localDeviceAdministration()?.revokeDevice({ deviceId });

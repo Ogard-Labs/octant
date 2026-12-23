@@ -363,6 +363,8 @@ export class PreviewService {
     readonly sourceVersion: PreviewSourceVersion;
     readonly afterSequence: number;
     readonly maxChunks?: number;
+    /** Only an opted-in local window can reconfirm access for PDF drawing. */
+    readonly confirmPdfRead?: () => Promise<boolean>;
     readonly signal?: AbortSignal;
   }): Promise<PreviewChunksReply> {
     if (authorizePreviewTarget(this.#authorityInput(input.authority, input.target)) === "deny") {
@@ -387,8 +389,20 @@ export class PreviewService {
 
     const controller = this.#registerInFlight(input.target.targetId, input.signal);
     try {
+      const localDocument =
+        input.authority.localWindowId !== undefined && input.target.kind === "file";
+      const includePdfSource =
+        localDocument &&
+        input.afterSequence === 0 &&
+        input.confirmPdfRead !== undefined &&
+        resolution.current !== undefined &&
+        ((input.authority.mode === "work" && input.target.boundCodeThreadId === undefined) ||
+          (input.authority.mode === "code" &&
+            input.target.boundCodeThreadId !== undefined &&
+            Buffer.isBuffer(resolution.confinedRead)));
       const reply = await this.#produceChunks({
-        localDocument: input.authority.localWindowId !== undefined && input.target.kind === "file",
+        localDocument,
+        includePdfSource,
         target: input.target,
         sourceVersion: input.sourceVersion,
         afterSequence: input.afterSequence,
@@ -398,6 +412,14 @@ export class PreviewService {
         displayName: resolution.displayName,
         controller,
       });
+      const first = reply.kind === "chunks" ? reply.chunks[0]?.payload : undefined;
+      if (
+        first?.kind === "pdf" &&
+        first.sourceBase64 !== undefined &&
+        (!(await input.confirmPdfRead?.()) || controller.signal.aborted)
+      ) {
+        return this.#unauthorizedChunks(input.target.targetId);
+      }
       return resolution.current?.() === false
         ? this.#unauthorizedChunks(input.target.targetId)
         : reply;
@@ -569,6 +591,7 @@ export class PreviewService {
 
   async #produceChunks(input: {
     readonly localDocument: boolean;
+    readonly includePdfSource: boolean;
     readonly target: PreviewTarget;
     readonly sourceVersion: PreviewSourceVersion;
     readonly afterSequence: number;
@@ -670,6 +693,7 @@ export class PreviewService {
 
     const generator = this.#chunkGenerator({
       localDocument: input.localDocument,
+      includePdfSource: input.includePdfSource,
       kind,
       bytes,
       absolutePath: input.absolutePath,
@@ -735,6 +759,7 @@ export class PreviewService {
 
   #chunkGenerator(input: {
     readonly localDocument: boolean;
+    readonly includePdfSource: boolean;
     readonly kind: PreviewKind;
     readonly bytes: Buffer;
     readonly absolutePath: string;
@@ -771,6 +796,7 @@ export class PreviewService {
         this.#storeCachedParse(cacheKey, { kind: "pdf", parsed });
       }
       return producePdfChunks({
+        ...(input.includePdfSource ? { verifiedSource: input.bytes } : {}),
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,

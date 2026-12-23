@@ -1,4 +1,5 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import { CANVAS_EXPORT_FOLDER_TARGET_ID } from "@octant/contracts/canvas-export";
 import type {
   CanvasExportApprovalCard,
   CanvasExportFormat,
@@ -10,14 +11,15 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 
-export const FOLDER_TARGET = "folder-on-this-mac";
+export const FOLDER_TARGET = CANVAS_EXPORT_FOLDER_TARGET_ID;
 export const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
   markdown: "Markdown",
   html: "HTML",
   "share-document": "Canvas page",
   png: "PNG images",
   pdf: "PDF",
-  pptx: "PowerPoint (slide pictures, not editable)",
+  // The existing journal records the file format, without a rendering choice.
+  pptx: "PowerPoint (.pptx)",
 };
 
 type ReadHistory = NonNullable<CanvasClient["exportHistory"]>;

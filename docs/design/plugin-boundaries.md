@@ -59,6 +59,51 @@ and the marketplace and plugin registry are no longer extraction candidates.
 | Provider drivers                                                                                                                                                                                                                               | Bundled vendor plugins through provider-sdk; generic ACP transport and honest-capability enforcement stay host-owned                                                                                                                                                                                                                                                      |
 | Image adapters (OpenAI, Gemini, BFL, Ideogram)                                                                                                                                                                                                 | All four extracted behind the provider-sdk image seam and bundled in-tree; image jobs stay host-owned                                                                                                                                                                                                                                                                     |
 
+**Selected document region (optional platform port).**
+[`PlatformToolHostPort.selectedDocument`](../../packages/plugin-api/src/platformTools.ts)
+in `@octant/plugin-api/platform-tools` is absent by default. The contract adds
+no tool, connection, provider permission or host operation. A plugin omits its
+document tools when the port is absent and omits replacement when only
+`read` is present.
+
+- `read(signal?)` accepts no target. It returns `refused` or one selected
+  paragraph, formula or shape with its text and two host-issued handles.
+  `opaqueRef` binds the item and native anchor. `revision` identifies the
+  observed version. Each handle is 1–256 ASCII letters, digits, underscores
+  or hyphens. Text in either direction is at most 65,536 UTF-16 code units.
+  Refuse oversized regions. Replacing a truncated selection could lose text.
+- `replace({ opaqueRef, revision, text }, signal?)` proposes one change using
+  the handles from that read. Plugins cannot choose accounts, locations,
+  anchors, credentials, endpoints or provider operations. There is no browsing,
+  mail, binary transfer, background work or general tool call through this port.
+
+Use `decodePlatformSelectedDocumentReplaceInput` for changes and
+`decodePlatformSelectedDocumentReadOutcome` and
+`decodePlatformSelectedDocumentReplaceOutcome` for results. These decoders
+reject extra fields. Keep raw errors out of responses and logs.
+
+The host supplies the capability only to the admitted tool on a current local
+Work or Code turn with an explicit selection. Keep it off ports shared with
+other plugins in the same registration call. Apply the
+[operation checks](connectors.md#operation-authority-and-handoff) on each call,
+after waits, before dispatch and before returning content. Recheck the live
+principal, Project, thread, Done, applicable folder or checkout, turn and tool
+constraints, selection, verified account, service, item and grant generation.
+Require the agent's own registration and grant. Enforce Agent access
+Off/Ask/Allow independently of the person's Save. Apply the ordinary
+[approval rules](approvals.md#approval-policies), transfer consent, Shield and
+outside-content labels. In Plan offer only separately approved reads under
+an existing eligible read-only grant.
+
+For replacement the host binds one approval and journal claim to the turn,
+account, service, item, anchor, observed revision and exact change digest.
+Withhold replacement without a provider-enforced condition at final commit.
+Follow the [save and recovery rules](connectors.md#one-save-and-its-outcome).
+Report `replaced` with a new revision only after verifying the same item and
+region by read-back. Refuse a changed selection or grant. Preserve proposed
+edits on `conflict` or `unconfirmed`. An ambiguous dispatch requires
+reconciliation. Never retry or replay it.
+
 **Public media tool port (built for built-in media tools and installed third-party packages).**
 `octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`, and
 `octant_create_video` compose through the public, provider-neutral

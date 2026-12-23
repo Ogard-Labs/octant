@@ -4,7 +4,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget, PreviewTextReply } from "@octant/contracts/previews";
-import { createEditorDraftStore } from "../editor/editorDraftStore";
+import { createEditorDraftStore, type EditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { RenderedTextFilePreview } from "./RenderedFilePreview";
@@ -22,6 +22,7 @@ type Source = Extract<PreviewTextReply, { kind: "ready" | "saved" }>;
 export function PreviewTextEditor(props: {
   readonly target: PreviewTarget;
   readonly client: PreviewClient;
+  readonly draftStore?: EditorDraftStore;
   readonly children: ReactNode;
 }) {
   const [view, setView] = useState<"preview" | "source" | "split">("preview");
@@ -42,8 +43,8 @@ export function PreviewTextEditor(props: {
     };
   }, []);
   const store = useMemo(
-    () => createEditorDraftStore(String(props.target.hostId)),
-    [props.target.hostId],
+    () => props.draftStore ?? createEditorDraftStore(String(props.target.hostId)),
+    [props.draftStore, props.target.hostId],
   );
   useEffect(() => {
     let shownError: string | undefined;
@@ -98,7 +99,8 @@ export function PreviewTextEditor(props: {
       if (recovered !== undefined && baseline !== undefined && baseline !== answer.revision)
         setConflict(answer);
       setView("source");
-      if (recovered !== undefined) setNotice("Recovered unsaved edits from this device.");
+      if (recovered !== undefined)
+        setNotice(store.error?.() ?? "Recovered unsaved edits from this device.");
     } catch {
       if (mounted.current) setNotice("The file could not be opened for editing. Try again.");
     } finally {

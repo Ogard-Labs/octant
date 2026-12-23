@@ -34,11 +34,15 @@ import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
   createCodeClient,
+  pendingCodeCheckTargets,
   type CodeClient,
 } from "@octant/client-runtime/code-client";
 import type {
   CodeBootstrap,
   CodeNavigation,
+  CodeNavigationRuntime,
+  CodeCheckWait,
+  CodeCheckTarget,
   CodeCommand,
   CodeCommandResult,
   CodeFailure,
@@ -166,6 +170,7 @@ import {
   setCodeThreadAutoSettle,
   setCodeThreadRestartContinuation,
   snoozeCodeThread,
+  snoozeCodeThreadUntilChecks,
   wakeCodeThread,
 } from "./codeThreadCommands";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
@@ -229,10 +234,10 @@ export type CodeProviderAnswer =
     };
 
 export interface CodeThreadNavigationItem {
-  readonly checkoutChip?: {
-    readonly checkoutKind: "existing-worktree" | "managed-worktree";
-    readonly label: string;
-  };
+  readonly codeVersion?: CodeThread["version"];
+  readonly checkWaitSupported?: true;
+  readonly checkWait?: CodeCheckWait;
+  readonly checkoutChip?: NonNullable<CodeNavigationRuntime["checkoutChip"]>;
   /** Exact linked pull requests joined by the host; absent when it has none. */
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
   /** The issues the thread's tool calls wrote to; absent when it has none. */
@@ -2874,10 +2879,9 @@ export function useCodeController(options: CodeControllerOptions) {
       {
         readonly executing: boolean;
         readonly awaitingKind?: "approval" | "user-input";
-        readonly checkoutChip?: {
-          readonly checkoutKind: "existing-worktree" | "managed-worktree";
-          readonly label: string;
-        };
+        readonly checkoutChip?: NonNullable<CodeNavigationRuntime["checkoutChip"]>;
+        readonly checkWaitSupported?: true;
+        readonly checkWait?: CodeCheckWait;
         readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
         readonly touchedIssues?: ThreadTouchedIssues;
         readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
@@ -2904,6 +2908,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
+        ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+        ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
         ...(entry.touchedIssues === undefined ? {} : { touchedIssues: entry.touchedIssues }),
         ...(entry.linkedIssues === undefined ? {} : { linkedIssues: entry.linkedIssues }),
@@ -2997,6 +3003,12 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
+            codeVersion: thread.version,
+            ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(runtime?.checkWait &&
+            runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
+              ? { checkWait: runtime.checkWait }
+              : {}),
             ...(runtime?.pullRequestSummaries === undefined
               ? {}
               : { pullRequestSummaries: runtime.pullRequestSummaries }),
@@ -3179,6 +3191,7 @@ export function useCodeController(options: CodeControllerOptions) {
       command: CodeCommand,
       signal?: AbortSignal,
       onWorktreeProgress?: (progress: CodeWorktreeCreationProgress) => void,
+      onDefiniteRefusal?: () => void,
     ): Promise<CodeCommandResult | undefined> => {
       // Branch-name reads and Settings › Worktrees helpers handle their own
       // fallback or inline message, so none of them shows a global failure
@@ -3203,8 +3216,8 @@ export function useCodeController(options: CodeControllerOptions) {
         // Update the ref immediately so a sequential command awaited right
         // after this one (such as saving bounds and done-when in one dialog
         // click) reads the committed thread version before React re-renders.
-        bootstrapRef.current = applyResult(bootstrapRef.current, result);
-        setBootstrap((current) => applyResult(current, result));
+        bootstrapRef.current = applyResult(bootstrapRef.current, result, command);
+        setBootstrap((current) => applyResult(current, result, command));
         setActiveView((current) => withUpdatedThread(current, result));
         const currentThreadId = activeThreadId.current;
         if (currentThreadId !== undefined && commandReloadsThread(command, currentThreadId)) {
@@ -3217,6 +3230,10 @@ export function useCodeController(options: CodeControllerOptions) {
         if (quietCommand) return undefined;
         const failure = codeFailure(error);
         lastExecuteError.current = failure;
+        // Capture this command's refusal before a conflict reload or another
+        // command changes lastExecuteError. A lost connection is ambiguous.
+        if (["invalid", "unsupported", "stale", "conflict"].includes(failure.category))
+          onDefiniteRefusal?.();
         if (failure.category === "stale" || failure.category === "conflict") {
           const loaded = await loadBootstrap("conflict");
           const currentThreadId = activeThreadId.current;
@@ -3230,9 +3247,15 @@ export function useCodeController(options: CodeControllerOptions) {
     [activateThread, clearFailure, client, failCommand, loadBootstrap],
   );
 
+  interface FirstSendOperation {
+    readonly operationId: CodeOperationId;
+    readonly dispatch: () => Promise<void>;
+    readonly refused: () => Promise<void>;
+  }
   const beginProviderTurn = useCallback(
     async (input: {
       readonly contextInputPolicy?: ConversationInputPolicy;
+      readonly firstSend?: FirstSendOperation;
       readonly threadId: CodeThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly prompt: string;
@@ -3270,8 +3293,12 @@ export function useCodeController(options: CodeControllerOptions) {
       if (input.signal?.aborted === true) {
         throw new DOMException("Provider turn was interrupted.", "AbortError");
       }
-      const operationId = decodeCodeOperationId(globalThis.crypto.randomUUID());
+      const operationId =
+        input.firstSend?.operationId ?? decodeCodeOperationId(globalThis.crypto.randomUUID());
       const sessionId = decodeProviderSessionId(globalThis.crypto.randomUUID());
+      // Evidence is only staging. Persist the uncertain phase at the last
+      // boundary before the host can actually admit a provider turn.
+      await input.firstSend?.dispatch();
       const started = await client.executeOperation({
         kind: "start-provider-turn",
         ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
@@ -3321,6 +3348,7 @@ export function useCodeController(options: CodeControllerOptions) {
 
   const startThreadTurn = useCallback(
     async (input: {
+      readonly firstSend?: FirstSendOperation;
       readonly threadId: CodeThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly prompt: string;
@@ -3344,11 +3372,13 @@ export function useCodeController(options: CodeControllerOptions) {
       setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const failFirstTurn = (message: string) => {
-        firstTurnFailures.current.set(String(input.threadId), { prompt, message });
         lastStartRefusal.current = message;
         activeTurnOperations.current.delete(String(input.threadId));
         setTurnStatus("failed");
         setTurnError(message);
+        // An unresolved first send stays private until its outcome is known.
+        if (input.firstSend) return;
+        firstTurnFailures.current.set(String(input.threadId), { prompt, message });
         // Activation is what usually restores this prompt, but a first turn can
         // fail on a thread that is already open — the New Code composer opens
         // the thread before starting — so put it back now or the composer stays
@@ -3366,6 +3396,17 @@ export function useCodeController(options: CodeControllerOptions) {
           ...input,
           prompt,
         });
+        if (input.firstSend) {
+          if (started.operationId !== operationId) {
+            failFirstTurn("The computer returned a different operation.");
+            return false;
+          }
+          if (
+            (started.kind === "operation-failed" || started.kind === "provider-turn-state") &&
+            started.admission === "refused"
+          )
+            await input.firstSend.refused();
+        }
         if (started.kind === "operation-failed") {
           failFirstTurn(started.failure.message);
           if (started.failure.usageLimit !== undefined) {
@@ -3552,6 +3593,14 @@ export function useCodeController(options: CodeControllerOptions) {
         request.kind === "reopen-code-thread" ||
         request.kind === "mark-code-thread-done";
       const result = await execute(request);
+      if (
+        (request.kind === "snooze-code-thread" ||
+          request.kind === "snooze-code-thread-until-checks" ||
+          request.kind === "wake-code-thread") &&
+        result?.kind === "thread-updated"
+      ) {
+        return { status: "ok", version: result.thread.version };
+      }
       if (tracksPin && result?.kind === "thread-updated") {
         return {
           status: "ok",
@@ -3640,13 +3689,48 @@ export function useCodeController(options: CodeControllerOptions) {
     ) => restCommand(threadId, (thread) => unlinkCodeThreadPullRequest(thread, pullRequest)),
     [restCommand],
   );
+  // Read only for an open chooser. The Board summary can omit GitLab, the
+  // current revision and requests beyond the first three.
+  const loadPendingChecks = useCallback(
+    async (id: string) => {
+      const threadId = decodeCodeThreadId(id);
+      const current = bootstrapRef.current;
+      const thread = findCodeThread(current?.threads, threadId);
+      if (
+        !thread ||
+        !current?.runtime?.some(
+          (entry) => entry.threadId === threadId && entry.checkWaitSupported === true,
+        )
+      )
+        return [];
+      const view = await client.queryProjectPullRequests({
+        version: 1,
+        threadId,
+        forges: ["gitlab"],
+      });
+      return pendingCodeCheckTargets(view, thread).map((target) => ({
+        target,
+        expectedVersion: thread.version,
+      }));
+    },
+    [client],
+  );
   const snoozeThread = useCallback(
-    (threadId: CodeThreadId, until: string) =>
-      restCommand(threadId, (thread) => snoozeCodeThread(thread, decodeUtcTimestamp(until))),
+    (
+      threadId: CodeThreadId,
+      until: string | CodeCheckTarget,
+      expectedVersion?: CodeThread["version"],
+    ) =>
+      restCommand(threadId, (thread) =>
+        typeof until === "string"
+          ? snoozeCodeThread(thread, decodeUtcTimestamp(until), expectedVersion)
+          : snoozeCodeThreadUntilChecks(thread, until, expectedVersion),
+      ),
     [restCommand],
   );
   const wakeThread = useCallback(
-    (threadId: CodeThreadId) => restCommand(threadId, wakeCodeThread),
+    (threadId: CodeThreadId, expectedVersion?: CodeThread["version"]) =>
+      restCommand(threadId, (thread) => wakeCodeThread(thread, expectedVersion)),
     [restCommand],
   );
   /** A list pin from a sidebar row, which has nowhere else to show a refusal. */
@@ -4837,6 +4921,7 @@ export function useCodeController(options: CodeControllerOptions) {
     markThreadDone,
     unlinkPullRequest,
     snoozeThread,
+    loadPendingChecks,
     wakeThread,
     moveThread,
     sendBackTurn,

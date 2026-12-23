@@ -34,6 +34,7 @@ export function HostNoticeToasts(props: {
   readonly restartThreads: ReadonlyArray<RestartNoticeThread>;
   readonly onOpenThread: (thread: RestartNoticeThread) => void;
   readonly onOpenHost: () => void;
+  readonly onOpenConnect: () => void;
   readonly onContinueFromPhone?: ((location: DesktopContinuation) => void) | undefined;
   readonly bridge?: OctantHostBridge | undefined;
 }) {
@@ -120,6 +121,7 @@ export function HostNoticeToasts(props: {
             <ConnectInWindow
               addComputerThroughConnect={props.bridge?.addComputerThroughConnect}
               hub={connectHub}
+              onOpenSettings={props.onOpenConnect}
               stack={stack}
             />
           </Suspense>

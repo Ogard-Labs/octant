@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { GuidString } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -10,6 +11,8 @@ import { UtcTimestamp } from "./events";
  */
 export const ThreadSnooze = Schema.Struct({
   until: UtcTimestamp,
+  /** Code alone sets this opaque pointer. Replacing the snooze drops it even at the same clock tick. */
+  checkWaitGeneration: Schema.optional(GuidString),
   at: UtcTimestamp,
   /** Most recent conversation activity when snoozed. Older and empty threads may have none. */
   lastActivityAt: Schema.optional(UtcTimestamp),

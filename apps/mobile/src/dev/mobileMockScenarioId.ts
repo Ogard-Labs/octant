@@ -1,5 +1,6 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
+import type { HostUpdateRequestStore } from "../hosts/hostUpdateRequestStore";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 
 // Kept apart from the fixtures so production code can resolve the scenario id
@@ -14,6 +15,14 @@ export interface MobileMockScenario {
   readonly hosts: ReadonlyArray<MobileHostRegistration>;
   readonly health: ReadonlyArray<MobileHostHealth>;
   readonly transports: ReadonlyArray<MobileRemoteTransport>;
+  /** Only a simulated update transport can supply its own in-memory request store. */
+  readonly updateRequests?: ReadonlyMap<MobileRemoteTransport, HostUpdateRequestStore>;
+  /** Optional in-memory connection changes in the packaged acceptance scenario. */
+  readonly connection?: {
+    readonly subscribe: (notify: () => void) => () => void;
+    readonly health: () => ReadonlyArray<MobileHostHealth>;
+    readonly resume: (origin: string) => void;
+  };
 }
 
 export function resolveMobileMockScenario(

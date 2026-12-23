@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  CANVAS_EXPORT_FOLDER_TARGET_ID,
   decodeCanvasExportContribution,
   decodeCanvasExportDelivery,
   decodeCanvasExportReceipt,
@@ -12,7 +13,7 @@ import type { CanvasExportTarget, CanvasExportDestination } from "@octant/plugin
 import type { CanvasExportFilePort } from "./canvasExportFilePort";
 
 // The id is stored with every export, so it keeps the name it was first given.
-export const FOLDER_EXPORT_TARGET_ID = "folder-on-this-mac";
+export const FOLDER_EXPORT_TARGET_ID = CANVAS_EXPORT_FOLDER_TARGET_ID;
 // A signed-in paired device lists destinations, and the host's platform is
 // disclosed only to its own window, so the label is neutral on every host.
 export const FOLDER_EXPORT_TARGET_LABEL = "A folder on this computer";

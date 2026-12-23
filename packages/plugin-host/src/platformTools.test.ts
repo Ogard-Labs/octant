@@ -1,5 +1,6 @@
 import { decodeThreadFolderProposalId } from "@octant/contracts/thread-folders";
 import {
+  decodePlatformSelectedDocumentReplaceInput,
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformToolHostPort,
   type PlatformToolPluginDefinition,
@@ -927,6 +928,137 @@ describe("workflows tool", () => {
 
   it("reserves octant_workflows so a contributed tool cannot take the name", () => {
     expect(isReservedBuiltinPlatformToolName("octant_workflows")).toBe(true);
+  });
+});
+
+describe("selected document platform port", () => {
+  const region = {
+    status: "read",
+    kind: "paragraph",
+    opaqueRef: "selection",
+    revision: "rev-1",
+    text: "before",
+  } as const;
+  const plugin: PlatformToolPluginDefinition = {
+    kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+    id: "region",
+    modes: ["work", "code"],
+    createTools({ selectedDocument }) {
+      if (!selectedDocument) return undefined;
+      const operations = selectedDocument.replace ? ["read", "replace"] : ["read"];
+      return {
+        definitions: operations.map((name) => ({
+          name,
+          description: name,
+          inputSchema:
+            name === "read"
+              ? { type: "object", properties: {}, additionalProperties: false }
+              : { type: "object" },
+        })),
+        close: () => undefined,
+        execute: async ({ name, inputJson, signal }) => {
+          const refused = { result: { status: "refused" } };
+          let input: unknown;
+          try {
+            input = JSON.parse(inputJson);
+          } catch {
+            return refused;
+          }
+          if (name === "read") {
+            if (
+              typeof input !== "object" ||
+              input === null ||
+              Array.isArray(input) ||
+              Object.keys(input).length !== 0
+            ) {
+              return refused;
+            }
+            return { result: await selectedDocument.read(signal) };
+          }
+          const change = decodePlatformSelectedDocumentReplaceInput(input);
+          if (change._tag === "Failure" || !selectedDocument.replace) return refused;
+          return { result: await selectedDocument.replace(change.success, signal) };
+        },
+      };
+    },
+  };
+  const register = (port: PlatformToolHostPort, contribution = plugin) =>
+    createContributedPlatformTool({
+      packageId: PACKAGE_ID,
+      componentId: contribution.id,
+      plugin: contribution,
+      facts: { installed: true, trusted: true, enabled: true },
+      port,
+    });
+
+  it("offers nothing by default or in Chat, and only a host-supplied read on a Work Plan turn", async () => {
+    const read = vi.fn(async () => region);
+    expect(register(basePort())).toBeUndefined();
+    const turn = { ...basePort().turn, inPlan: () => true, fullAccess: () => false };
+    expect(
+      register({ turn: { ...turn, mode: "chat" }, selectedDocument: { read } }),
+    ).toBeUndefined();
+    const tools = register({ turn: { ...turn, mode: "work" }, selectedDocument: { read } });
+    const name = contributedPlatformToolName(PACKAGE_ID, plugin.id);
+    expect(tools?.definitions.map((d) => d.name)).toEqual([name]);
+    const signal = new AbortController().signal;
+    expect(await tools?.execute({ name, inputJson: "{}", signal })).toEqual({ result: region });
+    expect(read).toHaveBeenCalledWith(signal);
+    expect(platformToolResultTaintsThread({ name, inputJson: "{}" })).toBe(true);
+  });
+
+  it("refuses read arguments, including a clean help call, before reading any content", async () => {
+    const read = vi.fn(async () => region);
+    const tools = register(basePort({ selectedDocument: { read } }));
+    const name = contributedPlatformToolName(PACKAGE_ID, plugin.id);
+    const help = JSON.stringify({ operation: "help" });
+    expect(platformToolResultTaintsThread({ name, inputJson: help })).toBe(false);
+    for (const inputJson of [help, '{"anchor":"other"}', "[]", "null", "{"]) {
+      expect(await tools?.execute({ name, inputJson })).toEqual({ result: { status: "refused" } });
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selected region off the port received by a separately registered plugin", () => {
+    const shared = basePort();
+    const admitted = register({ ...shared, selectedDocument: { read: async () => region } });
+    expect(admitted?.definitions).toHaveLength(1);
+    const createTools = vi.fn((_port: PlatformToolHostPort) => undefined);
+    register(shared, { ...plugin, id: "unrelated", createTools });
+    expect(createTools).toHaveBeenCalledOnce();
+    expect(createTools.mock.calls[0]?.[0]).not.toHaveProperty("selectedDocument");
+  });
+
+  it.each(["refused", "conflict", "unconfirmed"] as const)(
+    "passes one conditional change to the host without retrying a %s result",
+    async (status) => {
+      const replace = vi.fn(async () => ({ status }));
+      const port = basePort({ selectedDocument: { read: async () => region, replace } });
+      const tools = register(port);
+      const name = contributedPlatformToolName(PACKAGE_ID, plugin.id, 1);
+      const change = { opaqueRef: region.opaqueRef, revision: region.revision, text: "after" };
+      const signal = new AbortController().signal;
+      const result = await tools?.execute({ name, inputJson: JSON.stringify(change), signal });
+      expect(result).toEqual({ result: { status } });
+      expect(replace).toHaveBeenCalledExactlyOnceWith(change, signal);
+    },
+  );
+
+  it("withholds a late read after authority is lost and refuses further calls", async () => {
+    let allowed = true;
+    const read = vi.fn(async () => {
+      allowed = false;
+      return region;
+    });
+    const tools = register({
+      turn: { ...basePort().turn, allowed: () => allowed },
+      selectedDocument: { read },
+    });
+    const call = { name: contributedPlatformToolName(PACKAGE_ID, plugin.id), inputJson: "{}" };
+    const refused = { hostRefused: true, isError: true, result: { error: "tool-unavailable" } };
+    expect(await tools?.execute(call)).toEqual(refused);
+    expect(await tools?.execute(call)).toEqual(refused);
+    expect(read).toHaveBeenCalledOnce();
   });
 });
 

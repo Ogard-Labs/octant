@@ -99,6 +99,7 @@ async function setUp() {
             by: "connect-accepted",
           }).deviceId,
         ),
+      announce: () => undefined,
       revoke: (id) => void host.administration.revokeDevice({ deviceId: id }),
     },
     listener: {

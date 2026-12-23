@@ -16,6 +16,7 @@ import { defaultShellSettings } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { RemoteHostSettings } from "./RemoteHostSettings";
 // These sections render through Suspense. Load their modules during test
 // collection so a cold transform cannot outlast the first query.
@@ -192,7 +193,7 @@ describe("RemoteHostSettings", () => {
     expect(screen.queryByRole("checkbox", { name: "Chat Notes" })).not.toBeInTheDocument();
   });
 
-  it("lets a Full person-paired browser toggle Claude artifacts in Providers and Browser downloads in Permissions", async () => {
+  function pairedProviderSettings() {
     let claude = decodeProviderInstance({
       id: claudeId,
       driverKind: "claude",
@@ -289,10 +290,10 @@ describe("RemoteHostSettings", () => {
       return Response.json({ entries: [], version: 1 });
     });
 
-    const user = userEvent.setup();
-    render(
+    const settings = (
       <RemoteHostSettings
         agentGrants={{} as never}
+        computerName="Linden"
         diagnosticsClient={{} as never}
         extensionClient={{} as never}
         origin="https://192.168.1.20:8443"
@@ -320,8 +321,41 @@ describe("RemoteHostSettings", () => {
         providerKeys={{} as never}
         providerOAuth={vi.fn(async () => undefined)}
         reachable={new Set(["provider-setup"])}
-      />,
+      />
     );
+    return { settings, executeProvider };
+  }
+
+  it("masks the paired computer in the heading and the accessible name of an open account dialog", async () => {
+    const user = userEvent.setup();
+    const { settings, executeProvider } = pairedProviderSettings();
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>{settings}</SettingsDisplayMaskContext>
+    );
+    const view = render(pane(false));
+    expect(screen.getByRole("heading", { name: "Computer settings · Linden" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Providers" }));
+    await user.click(await screen.findByRole("button", { name: /Claude personal/i }));
+    await user.click(screen.getByRole("button", { name: "More actions for Claude personal" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change account…" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Change account for Claude personal on Linden?",
+    });
+    view.rerender(pane(true));
+    expect(document.body.innerHTML).not.toContain("Linden");
+    expect(dialog).toHaveAccessibleName("Change account for Claude personal on Paired computer?");
+    view.rerender(pane(false));
+    expect(dialog).toHaveAccessibleName("Change account for Claude personal on Linden?");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(executeProvider).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "begin-provider-authentication" }),
+    );
+  });
+
+  it("lets a Full person-paired browser toggle Claude artifacts in Providers and Browser downloads in Permissions", async () => {
+    const user = userEvent.setup();
+    const { settings, executeProvider } = pairedProviderSettings();
+    render(settings);
 
     await user.click(screen.getByRole("button", { name: "Providers" }));
     await user.click(await screen.findByRole("button", { name: /Claude personal/i }));

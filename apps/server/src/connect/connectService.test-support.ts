@@ -1,11 +1,11 @@
 // The real Octant Connect service, in a process of its own on loopback, for
-// the tests that hold a host to it. `apps/connect` runs under Bun and no app
-// imports another, so it is started the way its own container starts it.
+// the tests that hold a host to it. `apps/connect` runs under Bun, so it is
+// started the way its own container starts it.
 
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,19 +22,54 @@ export interface ConnectServiceProcess {
   readonly admin: (...args: ReadonlyArray<string>) => string;
   /** A one-use code the server prints, typed where the app asks for one. */
   readonly code: (email: string) => string;
+  /** The codes that were mailed, the newest last; none unless it was started with `mail`. */
+  readonly mailed: ReadonlyArray<string>;
   readonly stop: () => Promise<void>;
   readonly start: () => Promise<void>;
   /** Empties every circle, as a data folder restored from before there was one. */
   readonly forgetCircles: () => void;
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
+async function listen(server: Server): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
   if (address === null || typeof address === "string") throw new Error("No free port.");
   return address.port;
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  const port = await listen(server);
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+/** A mail server on loopback that keeps the codes it is handed and delivers nothing. */
+function mailServer(codes: string[]): Server {
+  return createServer((socket) => {
+    let text = "";
+    let inMail = false;
+    const say = (line: string) => socket.write(`${line}\r\n`);
+    say("220 mail");
+    socket.on("error", () => undefined);
+    socket.on("data", (chunk) => {
+      text += chunk.toString();
+      for (;;) {
+        const ending = inMail ? "\r\n.\r\n" : "\r\n";
+        const end = text.indexOf(ending);
+        if (end < 0) return;
+        const said = text.slice(0, end);
+        text = text.slice(end + ending.length);
+        if (inMail) {
+          const words = Buffer.from(said.split("\r\n\r\n")[1] ?? "", "base64").toString();
+          const code = /^Your code is (\d{4} \d{4})/.exec(words)?.[1];
+          if (code !== undefined) codes.push(code);
+        }
+        inMail = !inMail && said === "DATA";
+        say(inMail ? "354 go on" : "250 ok");
+      }
+    });
+  });
 }
 
 export async function startConnectService(
@@ -44,11 +79,17 @@ export async function startConnectService(
     readonly environment?: Readonly<Record<string, string>>;
     /** Puts a front before the service; its port is the one the address names. */
     readonly front?: (port: number) => Promise<number>;
+    /** What the address calls this computer. A browser makes no passkey for a number. */
+    readonly host?: "localhost";
+    readonly mail?: true;
   },
 ): Promise<ConnectServiceProcess> {
   const dataDir = mkdtempSync(join(tmpdir(), "octant-connect-host-"));
   const port = await freePort();
-  const address = `http://127.0.0.1:${String((await options.front?.(port)) ?? port)}`;
+  const address = `http://${options.host ?? "127.0.0.1"}:${String((await options.front?.(port)) ?? port)}`;
+  const mailed: string[] = [];
+  const mail = options.mail === true ? mailServer(mailed) : undefined;
+  if (mail !== undefined) cleanups.push(() => void mail.close());
   const [first = "", ...others] = options.emails;
   const env = {
     PATH: process.env.PATH ?? "",
@@ -59,6 +100,14 @@ export async function startConnectService(
     OCTANT_CONNECT_PORT: String(port),
     OCTANT_CONNECT_SERVER_CODES: "1",
     OCTANT_CONNECT_FIRST_EMAIL: first,
+    ...(mail === undefined
+      ? {}
+      : {
+          OCTANT_CONNECT_SMTP_HOST: "127.0.0.1",
+          OCTANT_CONNECT_SMTP_PORT: String(await listen(mail)),
+          OCTANT_CONNECT_SMTP_SECURITY: "none",
+          OCTANT_CONNECT_SMTP_FROM: "octant@example.com",
+        }),
     ...options.environment,
   };
   let child: ChildProcess | undefined;
@@ -99,6 +148,7 @@ export async function startConnectService(
     address,
     admin,
     code: (email) => admin("code", email).split("\n")[0] ?? "",
+    mailed,
     stop,
     start,
     forgetCircles: () => {

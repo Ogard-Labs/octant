@@ -174,6 +174,47 @@ describe("the person's computers in one app", () => {
     expect(one.asked).toHaveLength(3);
   });
 
+  it("never puts another computer in the place of one paired with a code, unless the person says so", async () => {
+    const studio = computer("Studio");
+    const keyId = await one.pair(studio.hostId);
+    const first = one.pairings.get(studio.hostId);
+    if (first === undefined) throw new Error("Nothing was paired.");
+    one.world.listed = [studio];
+    await one.computers.sync();
+    expect(one.asked).toHaveLength(1);
+    const other = { ...studio, identityFingerprint: "b".repeat(64) };
+    one.world.listed = [other];
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Studio: { here: "changed" } });
+    expect(one.here()["Studio"]?.refusal).toBeUndefined();
+    // Nor when the one it was paired with no longer takes this app.
+    one.pairings.set(studio.hostId, { ...first, refused: true });
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Studio: { here: "changed" } });
+    expect(one.asked).toHaveLength(1);
+    expect(one.pairings.get(studio.hostId)?.keyId).toBe(keyId);
+
+    // The word was for the computer as it was shown, not for one that took its place since.
+    one.world.listed = [{ ...studio, identityFingerprint: "c".repeat(64) }];
+    await one.computers.replace(studio.hostId);
+    expect(one.here()).toMatchObject({ Studio: { here: "changed" } });
+    expect(one.asked).toHaveLength(1);
+
+    one.world.listed = [studio];
+    await one.keys.updateMetadata(keyId, {
+      deviceId: randomUUID(),
+      credentialGeneration: 1,
+      hostKeyFingerprint: "d".repeat(64),
+      listenerTrust: { current: { kind: "pinned", pin: PIN } },
+    });
+    await one.computers.sync();
+    await one.computers.replace(studio.hostId);
+    expect(one.here()).toMatchObject({ Studio: { here: "on" } });
+    expect(one.asked).toHaveLength(2);
+    expect(one.pairings.get(studio.hostId)?.keyId).not.toBe(keyId);
+    expect(await one.keys.get(keyId)).toBeUndefined();
+  });
+
   it("says why a computer did not add this app, and leaves a code's pairing as it was", async () => {
     const studio = computer("Studio");
     const laptop = computer("Laptop");

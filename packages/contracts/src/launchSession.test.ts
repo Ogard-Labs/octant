@@ -1,4 +1,6 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { decodeMemberInstallCommand, MemberInstallResult } from "./shieldServers";
 import {
   decodeLaunchSessionExchange,
   decodeLaunchSessionExchangeRequest,
@@ -12,6 +14,32 @@ import {
 const windowId = "11111111-1111-4111-8111-111111111111";
 const token = `${"A".repeat(42)}A`;
 const decodeToken = LaunchSessionToken.make(token);
+
+describe("SSH browser launch", () => {
+  it("requires a confirmed attachment and accepts no caller-selected destination", () => {
+    const command = {
+      kind: "launch-ssh-host-session",
+      sshSessionId: "22222222-2222-4222-8222-222222222222",
+      attachmentId: "33333333-3333-4333-8333-333333333333",
+      confirmLaunch: true,
+    };
+    expect(decodeMemberInstallCommand(command)).toEqual(command);
+    for (const extra of [
+      { confirmLaunch: false },
+      { attachmentId: undefined },
+      { origin: "http://127.0.0.1:4444" },
+      { serverId: windowId },
+    ]) {
+      expect(() => decodeMemberInstallCommand({ ...command, ...extra })).toThrow();
+    }
+  });
+
+  it("uses the same canonical launch token as a local launch", () => {
+    const accepts = Schema.is(MemberInstallResult);
+    expect(accepts({ kind: "ssh-host-launch", launchToken: token })).toBe(true);
+    expect(accepts({ kind: "ssh-host-launch", launchToken: token + "?url=other" })).toBe(false);
+  });
+});
 
 describe("isCanonicalLaunchSessionToken", () => {
   it("accepts a canonical 256-bit base64url token", () => {

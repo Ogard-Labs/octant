@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { Minus, Plus } from "../ui/icons";
+import { PdfZoom } from "./PdfZoom";
 import { openPdf, type PdfPages } from "./pdfDocument";
 
 /**
@@ -143,7 +142,7 @@ export default function PdfAttachmentViewer(props: {
 
   useEffect(() => {
     if (tooLarge) return;
-    let cancelled = false;
+    const controller = new AbortController();
     let opened: PdfPages | undefined;
     void (async () => {
       let data: Uint8Array;
@@ -151,20 +150,22 @@ export default function PdfAttachmentViewer(props: {
         const blob = await read();
         // The recorded size is a claim; the bytes are what is decoded.
         if (blob.size > MAX_PDF_ATTACHMENT_BYTES) {
-          if (!cancelled) setOpening({ status: "failed", reason: "too-large" });
+          if (!controller.signal.aborted) setOpening({ status: "failed", reason: "too-large" });
           return;
         }
         data = new Uint8Array(await blob.arrayBuffer());
       } catch {
-        if (!cancelled) setOpening({ status: "failed", reason: "unreadable" });
+        if (!controller.signal.aborted) setOpening({ status: "failed", reason: "unreadable" });
         return;
       }
-      const outcome = await openPdf(data).catch(() => ({ status: "unreadable" as const }));
+      const outcome = await openPdf(data, controller.signal).catch(() => ({
+        status: "unreadable" as const,
+      }));
       if (outcome.status !== "open") {
-        if (!cancelled) setOpening({ status: "failed", reason: outcome.status });
+        if (!controller.signal.aborted) setOpening({ status: "failed", reason: outcome.status });
         return;
       }
-      if (cancelled) {
+      if (controller.signal.aborted) {
         outcome.pages.close();
         return;
       }
@@ -172,7 +173,7 @@ export default function PdfAttachmentViewer(props: {
       setOpening({ status: "open", pages: outcome.pages });
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
       opened?.close();
     };
   }, [read, tooLarge]);
@@ -297,33 +298,7 @@ function PdfPageControls({
         Page {current} of {total}
         {shown < total ? `, showing the first ${shown}` : ""}
       </span>
-      <div role="group" aria-label="PDF zoom">
-        <OctantIconButton
-          label="Zoom out"
-          disabled={zoom <= 50}
-          onClick={() => resize(zoom - 25)}
-          type="button"
-        >
-          <Minus aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantButton
-          aria-label="Fit to width"
-          title="Fit to width"
-          onClick={() => resize(100)}
-          variant="ghost"
-          type="button"
-        >
-          {zoom}%
-        </OctantButton>
-        <OctantIconButton
-          label="Zoom in"
-          disabled={zoom >= 200}
-          onClick={() => resize(zoom + 25)}
-          type="button"
-        >
-          <Plus aria-hidden="true" size={16} />
-        </OctantIconButton>
-      </div>
+      <PdfZoom zoom={zoom} resize={resize} />
     </div>
   );
 }

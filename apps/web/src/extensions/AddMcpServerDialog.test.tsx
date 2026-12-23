@@ -11,7 +11,9 @@ import { AddMcpServerDialog } from "./AddMcpServerDialog";
 describe("Add MCP server", () => {
   it("keeps environment and header drafts separate and never writes a projected value", async () => {
     const user = userEvent.setup();
-    const addUserMcpServer = vi.fn();
+    const addUserMcpServer = vi
+      .fn()
+      .mockRejectedValue(new Error("Server failed for user-alias on private.outpost."));
     const client = { addUserMcpServer };
     const preview = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
@@ -26,6 +28,7 @@ describe("Add MCP server", () => {
     );
     const mounted = render(preview(false));
     const form = screen.getByRole("form", { name: "Add an MCP server" });
+    await user.type(within(form).getByLabelText("Name"), "user-alias");
     await user.type(within(form).getByLabelText("Command"), "/home/ada/tool");
     await user.click(within(form).getByRole("button", { name: "Add variable" }));
     await user.type(within(form).getByLabelText("Value"), "sample-env");
@@ -34,13 +37,28 @@ describe("Add MCP server", () => {
     mounted.rerender(preview(false));
     expect(within(form).getByLabelText("Value")).toHaveValue("sample-env");
     await user.click(within(form).getByText("Address"));
+    await user.type(within(form).getByLabelText("Address"), "https://private.outpost/mcp");
     await user.click(within(form).getByRole("button", { name: "Add header" }));
+    await user.type(within(form).getByLabelText("Header name"), "X-Test");
     await user.type(within(form).getByLabelText("Value"), "sample-header");
     mounted.rerender(preview(true));
-    expect(form.innerHTML).not.toContain("sample-header");
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+    await user.click(within(form).getByRole("button", { name: "Add server" }));
+    expect(await within(form).findByRole("alert")).not.toHaveTextContent("private.outpost");
+    expect(form.innerHTML).not.toMatch(/sample-header|user-alias|private\.outpost/);
+    expect(addUserMcpServer).toHaveBeenCalledWith({
+      name: "user-alias",
+      server: {
+        type: "streamable-http",
+        url: "https://private.outpost/mcp",
+        headers: [{ name: "X-Test", value: "sample-header", secret: false }],
+      },
+    });
     mounted.rerender(preview(false));
     expect(within(form).getByLabelText("Value")).toHaveValue("sample-header");
-    expect(addUserMcpServer).not.toHaveBeenCalled();
+    expect(within(form).getByRole("alert")).toHaveTextContent(
+      "Server failed for user-alias on private.outpost.",
+    );
   });
 
   it("sends a command server with its arguments and a secret variable, then reports it added", async () => {
@@ -127,7 +145,7 @@ describe("Add MCP server", () => {
       })),
       execute: vi.fn(),
     };
-    render(
+    const dialog = (
       <SecretStoresClientContext.Provider value={secretStores as never}>
         <AddMcpServerDialog
           client={{ addUserMcpServer }}
@@ -136,8 +154,12 @@ describe("Add MCP server", () => {
           open
           secretsAvailable
         />
-      </SecretStoresClientContext.Provider>,
+      </SecretStoresClientContext.Provider>
     );
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>{dialog}</SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(false));
     const form = screen.getByRole("form", { name: "Add an MCP server" });
     await user.type(within(form).getByLabelText("Name"), "Docs search");
     await user.type(within(form).getByLabelText("Command"), "npx");
@@ -146,6 +168,9 @@ describe("Add MCP server", () => {
     await user.click(within(form).getByRole("checkbox", { name: "Secret" }));
     await user.click(await within(form).findByRole("checkbox", { name: "From 1Password" }));
     await user.type(within(form).getByLabelText("Item reference"), "op://Private/Docs/credential");
+    mounted.rerender(pane(true));
+    expect(within(form).getByRole("checkbox", { name: "From ••••" })).toBeChecked();
+    expect(form.innerHTML).not.toMatch(/1Password|op:\/\/|Private\/Docs/);
     await user.click(within(form).getByRole("button", { name: "Add server" }));
 
     await waitFor(() => expect(onAdded).toHaveBeenCalled());

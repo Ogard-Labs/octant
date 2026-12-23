@@ -79,6 +79,11 @@ export function mintServerCode(): string {
   return connectServerCode(randomBytes(16));
 }
 
+/** What a browser carries back to the app that asked; `CONNECT_RETURN_CODE` reads it. */
+export function mintReturnCode(): string {
+  return randomBytes(24).toString("base64url");
+}
+
 export function mintToken(): string {
   return randomBytes(32).toString("base64url");
 }

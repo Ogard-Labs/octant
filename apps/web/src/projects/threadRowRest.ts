@@ -1,3 +1,4 @@
+import type { ThreadRowActions } from "./ThreadRowMenu";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 
 /**
@@ -23,4 +24,14 @@ export function threadRowRestState(
     // The host keeps an ended snooze until the person opens the returned row.
     snoozed: thread.shelf === "snoozed",
   };
+}
+
+export function snoozeRow(
+  thread: Pick<ChatThreadNavigationItem, "threadId" | "navigationId" | "codeVersion">,
+  actions: Pick<ThreadRowActions, "onSnoozeThread">,
+  until: string,
+) {
+  const id = thread.navigationId ?? thread.threadId;
+  if (thread.codeVersion === undefined) actions.onSnoozeThread?.(id, until);
+  else actions.onSnoozeThread?.(id, until, thread.codeVersion);
 }

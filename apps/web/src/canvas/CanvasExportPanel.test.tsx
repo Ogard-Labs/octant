@@ -1,14 +1,17 @@
 import {
   decodeCanvasExportOfferList,
   decodeCanvasExportHistory,
+  decodeCanvasExportPrepareResult,
   type CanvasExportOfferList,
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel } from "./CanvasExportPanel";
+import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
+import { folderCopyFixture } from "./folderCopyFixture";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
 const versionId = "22222222-2222-4222-8222-222222222222";
@@ -791,6 +794,24 @@ describe("CanvasExportPanel", () => {
       { targetId: folderTarget, label: folderLabel, formats: ["markdown"], status: "ready" },
     ],
   });
+  const nextFolderOffers = decodeCanvasExportOfferList({
+    ...folderOffers,
+    versionId: "77777777-7777-4777-8777-777777777777",
+    sequence: 2,
+  });
+  const reviewedCopy = {
+    canvasId,
+    versionId,
+    sequence: 1,
+    targetId: folderTarget,
+    destinationLabel: folderLabel,
+    approvalId,
+    format: "markdown",
+    title: "Report",
+    destinationPath: savedPath,
+    byteLength: 8,
+    payload: "# Report",
+  };
   const recorded = {
     exportId: "33333333-3333-4333-8333-333333333333",
     approvalId,
@@ -811,6 +832,437 @@ describe("CanvasExportPanel", () => {
       currentSequence: 3,
       entries,
     });
+
+  const unsupported =
+    "Slide 2 cannot be made editable. Use Print / Save PDF for a fixed copy of this Canvas.";
+  const editableOffers = decodeCanvasExportOfferList({
+    ...folderOffers,
+    targets: [
+      {
+        ...folderOffers.targets[0],
+        formats: ["markdown", "pdf", "pptx"],
+        editableDecks: [
+          { blockId: "mixed", title: "Review", unavailable: unsupported },
+          { blockId: "review", title: "Review" },
+        ],
+      },
+    ],
+  });
+  const editablePath = "/Users/me/Delivery/Report (2).pptx";
+  const editableCard = {
+    ...reviewedCopy,
+    schemaVersion: 1,
+    kind: "canvas-export-approval",
+    format: "pptx",
+    destinationPath: editablePath,
+    payload: undefined,
+    files: [{ name: "Report (2).pptx", byteLength: 8 }],
+    payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    expiresAt: "2026-08-01T21:10:00.000Z",
+    editableDeck: {
+      blockId: "review",
+      title: "Review",
+      slideCount: 2,
+      preview: "Sales\n[redacted]\n\nGrowth\n45%",
+    },
+  };
+
+  it("keeps the selected deck while checking a new folder and prepares it only after refresh", async () => {
+    const user = userEvent.setup();
+    const fixture = folderCopyFixture();
+    const refresh = Promise.withResolvers<CanvasExportOfferList>();
+    const loadOffers = vi
+      .fn()
+      .mockResolvedValueOnce(editableOffers)
+      .mockReturnValueOnce(refresh.promise);
+    const onPrepare = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    const onDecide = vi.fn();
+    render(
+      <CanvasSaveCopyPanel
+        canvasId={editableOffers.canvasId}
+        versionId={editableOffers.versionId}
+        sequence={editableOffers.sequence}
+        folder={{
+          view: await fixture.exportFolder(),
+          browse: fixture.browseFolders,
+          choose: async () => true,
+          busy: false,
+          message: undefined,
+        }}
+        loadOffers={loadOffers}
+        onPrepare={onPrepare}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(await screen.findByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    await user.click(screen.getByRole("combobox", { name: "Deck" }));
+    await user.click(await screen.findByRole("option", { name: "2. Review" }));
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    expect(loadOffers).toHaveBeenCalledTimes(2);
+    const review = screen.getByRole("button", { name: "Review copy" });
+    expect(review).toBeDisabled();
+    const form = review.closest("form");
+    if (!form) throw new Error("Missing copy form");
+    fireEvent.submit(form);
+    expect(onPrepare).not.toHaveBeenCalled();
+    await act(async () => refresh.resolve(editableOffers));
+    expect(screen.getByRole("combobox", { name: "Format" })).toHaveTextContent(
+      "PowerPoint (editable)",
+    );
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("2. Review");
+    await user.click(review);
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        versionId,
+        format: "pptx",
+        editableDeck: { blockId: "review" },
+      }),
+    );
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("prepares the original block ID even when it matches the picker's empty value", async () => {
+    const user = userEvent.setup();
+    const blockId = "octant-select:empty";
+    const offers = decodeCanvasExportOfferList({
+      ...editableOffers,
+      targets: [
+        {
+          ...editableOffers.targets[0],
+          editableDecks: [
+            { blockId: "first", title: "First" },
+            { blockId, title: "Second" },
+          ],
+        },
+      ],
+    });
+    const onPrepare = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    render(
+      <CanvasExportPanel folderOnly offers={offers} onPrepare={onPrepare} onDecide={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    await user.click(screen.getByRole("combobox", { name: "Deck" }));
+    await user.click(await screen.findByRole("option", { name: "2. Second" }));
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("2. Second");
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ format: "pptx", editableDeck: { blockId } }),
+    );
+  });
+
+  it("requires a new choice if a refreshed folder drops the shown deck or editable format", async () => {
+    const user = userEvent.setup();
+    const props = { folderOnly: true, onPrepare: vi.fn(), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={editableOffers} />);
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("1. Review");
+    const remaining = decodeCanvasExportOfferList({
+      ...editableOffers,
+      targets: [
+        { ...editableOffers.targets[0], editableDecks: [{ blockId: "review", title: "Review" }] },
+      ],
+    });
+    rerender(<CanvasExportPanel {...props} offers={remaining} />);
+    expect(screen.getByText("Choose a deck from this version.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    rerender(<CanvasExportPanel {...props} offers={folderOffers} />);
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "Markdown" }));
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeEnabled();
+    expect(props.onPrepare).not.toHaveBeenCalled();
+    expect(props.onDecide).not.toHaveBeenCalled();
+  });
+
+  it("requires a supported deck, previews only the selected editable copy and confirms its path", async () => {
+    const user = userEvent.setup();
+    const onPrepare = vi.fn(async () =>
+      decodeCanvasExportPrepareResult({ kind: "approval", card: editableCard }),
+    );
+    const onDecide = vi.fn().mockResolvedValue({
+      kind: "exported",
+      record: {
+        ...recorded,
+        format: "pptx",
+        canvasId,
+        outcome: { kind: "receipt", receipt: { kind: "path", path: editablePath } },
+      },
+    });
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={editableOffers}
+        onPrepare={onPrepare}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    expect(await screen.findByRole("option", { name: "PDF" })).toBeVisible();
+    expect(
+      screen.getByRole("option", { name: "PowerPoint (slide pictures, not editable)" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByText(unsupported)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(onPrepare).not.toHaveBeenCalled();
+    const deck = screen.getByRole("combobox", { name: "Deck" });
+    expect(deck).toHaveTextContent("1. Review");
+    deck.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "2. Review" });
+    await user.keyboard("{End}{Enter}");
+    expect(deck).toHaveTextContent("2. Review");
+    expect(screen.queryByText(unsupported)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: folderTarget,
+        versionId,
+        expectedSequence: 1,
+        format: "pptx",
+        editableDeck: { blockId: "review" },
+      }),
+    );
+    expect(await screen.findByRole("region", { name: "PowerPoint preview" })).toHaveTextContent(
+      "Sales [redacted] Growth 45%",
+    );
+    expect(screen.getByText("Review · 2 editable slides")).toBeVisible();
+    expect(screen.queryByTestId("canvas-export-pptx-pictures")).toBeNull();
+    expect(screen.getByTestId("canvas-export-destination")).toHaveTextContent(editablePath);
+    expect(onDecide).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save a copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      `Saved locally. Version 1 · PowerPoint (editable) · ${editablePath}`,
+    );
+    expect(onDecide).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["PDF", "pdf"],
+    ["PowerPoint (slide pictures, not editable)", "pptx"],
+  ])("clears the editable selection when the person chooses %s", async (label, format) => {
+    const user = userEvent.setup();
+    const onPrepare = vi
+      .fn()
+      .mockResolvedValue({ kind: "refused", code: "unavailable", message: "Unavailable" });
+    const loadHistory = vi.fn().mockResolvedValue(
+      history({
+        ...recorded,
+        format: "pptx",
+        outcome: { kind: "saved", path: editablePath },
+      }),
+    );
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={editableOffers}
+        loadHistory={loadHistory}
+        onPrepare={onPrepare}
+        onDecide={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/Last saved locally/)).toHaveTextContent("PowerPoint (.pptx)");
+    const picker = screen.getByRole("combobox", { name: "Format" });
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: label }));
+    expect(screen.queryByRole("combobox", { name: "Deck" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith({
+      schemaVersion: 1,
+      kind: "canvas-export-prepare",
+      canvasId,
+      versionId,
+      expectedSequence: 1,
+      targetId: folderTarget,
+      format,
+    });
+  });
+
+  it.each([undefined, { ...editableCard.editableDeck, blockId: "other" }])(
+    "rejects a substituted deck or picture approval even without a picture renderer (%j)",
+    async (editableDeck) => {
+      const user = userEvent.setup();
+      const onPrepare = vi.fn(async () =>
+        decodeCanvasExportPrepareResult({
+          kind: "approval",
+          card: { ...editableCard, editableDeck },
+        }),
+      );
+      const onDecide = vi.fn();
+      const offered = decodeCanvasExportOfferList({
+        ...folderOffers,
+        targets: [
+          { ...folderOffers.targets[0], editableDecks: [{ blockId: "review", title: "Review" }] },
+        ],
+      });
+      render(
+        <CanvasExportPanel folderOnly offers={offered} onPrepare={onPrepare} onDecide={onDecide} />,
+      );
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      const option = await screen.findByRole("option", { name: "PowerPoint (editable)" });
+      expect(screen.queryByRole("option", { name: /slide pictures/ })).toBeNull();
+      await user.click(option);
+      await user.click(screen.getByRole("button", { name: "Review copy" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Review the copy again");
+      expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+      expect(onDecide).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["confirmed", "lost"])(
+    "keeps the original copy receipt when the version changes during a save (%s reply)",
+    async (reply) => {
+      const user = userEvent.setup();
+      const decision = Promise.withResolvers<unknown>();
+      const onDecide = vi.fn().mockReturnValue(decision.promise);
+      const onPrepare = vi.fn().mockResolvedValue({ kind: "approval", card: reviewedCopy });
+      const loadHistory = vi.fn().mockResolvedValue({ ...history(), scope: "all" });
+      const props = { onPrepare, onDecide, loadHistory };
+      const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+      await user.click(screen.getByRole("button", { name: "Review export" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      expect(onDecide).toHaveBeenCalledWith(
+        expect.objectContaining({ approvalId, decision: "approved" }),
+      );
+
+      rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+      await act(async () => {
+        if (reply === "lost") {
+          loadHistory.mockResolvedValue({ ...history(recorded), scope: "all" });
+          decision.reject(new Error("Lost reply"));
+        } else {
+          decision.resolve({
+            kind: "exported",
+            record: {
+              ...recorded,
+              canvasId,
+              outcome: { kind: "receipt", receipt: { kind: "path", path: savedPath } },
+            },
+          });
+        }
+      });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        /Saved locally.*Version 1.*Markdown/,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(savedPath);
+      await user.click(screen.getByRole("button", { name: "Copy path" }));
+      expect(await navigator.clipboard.readText()).toBe(savedPath);
+      expect(onPrepare).toHaveBeenCalledOnce();
+      expect(onDecide).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("discards an unapproved copy prepared after the version changed", async () => {
+    const user = userEvent.setup();
+    const preparation = Promise.withResolvers<unknown>();
+    const props = { onPrepare: vi.fn().mockReturnValue(preparation.promise), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(props.onPrepare).toHaveBeenCalledOnce();
+
+    rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+    await act(async () => preparation.resolve({ kind: "approval", card: reviewedCopy }));
+    expect(screen.queryByRole("group", { name: "Approve export" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review export" })).toBeEnabled();
+    expect(props.onDecide).not.toHaveBeenCalled();
+  });
+
+  it("keeps the folder picker in its open directory across a version change", async () => {
+    const user = userEvent.setup();
+    const fixture = folderCopyFixture();
+    const choose = vi.fn(async () => true);
+    const folder = {
+      view: await fixture.exportFolder(),
+      browse: fixture.browseFolders,
+      busy: false,
+      message: undefined,
+      choose,
+    };
+    const props = { folder, onPrepare: vi.fn(), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={folderOffers} />);
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Studio sync" }));
+    expect(await screen.findByRole("button", { name: "Reports" })).toBeVisible();
+
+    rerender(<CanvasExportPanel {...props} offers={nextFolderOffers} />);
+    expect(screen.getByRole("button", { name: "Reports" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    expect(choose).toHaveBeenCalledWith("77777777-7777-4777-8777-777777777777");
+  });
+
+  it("asks for a new folder choice if the host prepared a different directory", async () => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn();
+    render(
+      <CanvasExportPanel
+        folderOnly
+        folder={{
+          view: decodeCanvasExportFolderView({
+            kind: "canvas-export-folder-view",
+            settings: {
+              kind: "canvas-export-folder-settings",
+              overrides: [],
+              version: 1,
+              updatedAt: recorded.recordedAt,
+            },
+            folder: "/Users/me/Delivery",
+            scope: "project",
+            hostId: "local",
+            mode: "work",
+          }),
+          busy: false,
+          message: undefined,
+          browse: vi.fn(),
+          choose: vi.fn(),
+        }}
+        offers={folderOffers}
+        onDecide={onDecide}
+        onPrepare={vi.fn().mockResolvedValue({
+          kind: "approval",
+          card: { ...reviewedCopy, destinationPath: "/Users/me/Delivery/Other/Report.md" },
+        })}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Choose the folder again");
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { kind: "receipt", receipt: { kind: "remote-id", remoteId: "remote-copy" } },
+    { kind: "receipt", receipt: { kind: "path", path: "/Users/me/Personal/Report.md" } },
+    { kind: "unconfirmed", message: "Delivery interrupted." },
+  ])("checks history for a folder result without the reviewed path (%j)", async (outcome) => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn().mockResolvedValue({
+      kind: "exported",
+      record: { ...recorded, canvasId, outcome },
+    });
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={folderOffers}
+        loadHistory={async () => history()}
+        onPrepare={vi.fn().mockResolvedValue({ kind: "approval", card: reviewedCopy })}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Check the folder");
+    expect(screen.queryByText(/remote-copy|Personal|Saved locally/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review copy" })).toBeNull();
+    expect(onDecide).toHaveBeenCalledOnce();
+  });
 
   it("distinguishes the last confirmed copy from a newer uncertain attempt and the selected older version", async () => {
     const user = userEvent.setup();
@@ -902,19 +1354,7 @@ describe("CanvasExportPanel", () => {
     const user = userEvent.setup();
     const onPrepare = vi.fn().mockResolvedValue({
       kind: "approval",
-      card: {
-        canvasId,
-        versionId,
-        sequence: 1,
-        targetId: folderTarget,
-        destinationLabel: folderLabel,
-        approvalId,
-        format: "markdown",
-        title: "Report",
-        destinationPath: savedPath,
-        byteLength: 10,
-        payload: "# Report",
-      },
+      card: reviewedCopy,
     });
     const onDecide = vi.fn().mockRejectedValue(new Error("Disconnected"));
     const loadHistory = vi
@@ -1022,10 +1462,10 @@ describe("CanvasExportPanel", () => {
     expect(screen.queryByText(/Reading copy/)).toBeNull();
   });
 
-  it("shows the chosen folder and sends back the candidate the host listed", async () => {
+  it("requires another choice after a refused pick even when a publisher is ready", async () => {
     const user = userEvent.setup();
     const candidateId = "88888888-8888-4888-8888-888888888888";
-    const choose = vi.fn(async () => true);
+    const choose = vi.fn(async () => true).mockResolvedValueOnce(false);
     const onExportFolderChosen = vi.fn();
     render(
       <CanvasExportPanel
@@ -1060,7 +1500,7 @@ describe("CanvasExportPanel", () => {
             }),
           choose,
         }}
-        offers={offers()}
+        offers={{ ...offers(), targets: [...offers().targets, ...folderOffers.targets] }}
         onDecide={vi.fn()}
         onExportFolderChosen={onExportFolderChosen}
         onPrepare={vi.fn()}
@@ -1084,7 +1524,11 @@ describe("CanvasExportPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Select" }));
 
     expect(choose).toHaveBeenCalledWith(candidateId);
-    expect(onExportFolderChosen).toHaveBeenCalled();
+    expect(onExportFolderChosen).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Review export" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    expect(onExportFolderChosen).toHaveBeenCalledOnce();
   });
 
   it("shows the account and the public note, and sends the audience the person chose", async () => {

@@ -44,6 +44,7 @@ export interface PreviewClient {
     sourceVersion: PreviewSourceVersion,
     afterSequence: number,
     signal?: AbortSignal,
+    includePdfSource?: true,
   ): Promise<PreviewChunksReply>;
   cancel(target: PreviewTarget): Promise<PreviewCancelReply>;
   /**
@@ -103,12 +104,13 @@ export function createPreviewClient(options: PreviewClientOptions): PreviewClien
       const body = decodePreviewRefreshRequest({ target, knownVersion });
       return postJson(resolved, "/api/preview/refresh", body, decodeHostAnswer(PreviewOutcome));
     },
-    async readChunks(target, sourceVersion, afterSequence, signal) {
+    async readChunks(target, sourceVersion, afterSequence, signal, includePdfSource) {
       const body = decodePreviewChunksRequest({
         target,
         sourceVersion,
         afterSequence,
         maxChunks: maxChunksPerPage,
+        ...(includePdfSource && afterSequence === 0 ? { includePdfSource } : {}),
       });
       return postJson(
         resolved,

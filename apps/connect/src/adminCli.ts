@@ -55,7 +55,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     return restored.status === "refused"
       ? failed(restored.reason)
       : done(
-          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again.`,
+          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first. If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Octant Connect.`,
         );
   }
   let email: string;
@@ -70,7 +70,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "remove":
       return store.removeAddress(email)
         ? done(
-            `${email} may no longer sign in, and its apps and computers are signed out. Its account is kept until you run delete-account.`,
+            `${email} may no longer sign in, and its apps and computers are signed out. Its passkeys are gone, and its account is kept until you run delete-account.`,
           )
         : failed(`${email} was not on the list.`);
     case "code": {
@@ -86,7 +86,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "delete-account":
       return store.deleteAccount(email)
         ? done(
-            `Deleted the account of ${email}: its list, provider links, profile and thread settings. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
+            `Deleted the account of ${email}: its list, passkeys, provider links, profile and thread settings. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
           )
         : failed(`${email} has no account.`);
     default:

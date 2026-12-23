@@ -166,6 +166,19 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: '[data-setting-id^="connect-entry-00000003"]',
   },
   { id: "octant-connect-question", waitFor: ".toast" },
+  // The question's first answer: the code is typed, since this computer is never told it.
+  {
+    id: "octant-connect-accept",
+    open: ".toast__actions button",
+    waitFor: ".octant-dialog__popup",
+  },
+  // A computer that signed in and shows its own code, with nothing of the account yet.
+  {
+    id: "settings-octant-connect-waiting",
+    narrow: true,
+    waitFor: '[data-setting-id="connect-accept"] code',
+  },
+  { id: "octant-connect-started-over", waitFor: ".toast" },
   // Signing in again: the address is known, so Continue asks what the service offers.
   {
     id: "settings-octant-connect-sign-in",

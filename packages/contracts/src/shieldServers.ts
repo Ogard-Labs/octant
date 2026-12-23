@@ -14,6 +14,7 @@ import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
+import { LaunchSessionToken } from "./launchSessionToken";
 
 export const SHIELD_SERVERS_AGGREGATE = "shield-servers";
 /** The account list's aggregate id; a Project's own list lives under the Project's id. */
@@ -741,6 +742,8 @@ export type SshHostSessionPlan = typeof SshHostSessionPlan.Type;
 
 export const SshHostSessionView = Schema.Struct({
   sessionId: AggregateId,
+  /** Returned only to the client opening or renewing its own attachment. */
+  attachmentId: Schema.optional(AggregateId),
   serverId: AggregateId,
   alias: ShieldServerAlias,
   ownership: SshHostSessionOwnership,
@@ -813,6 +816,7 @@ export const MemberInstallCommand = Schema.Union([
     kind: Schema.Literal("open-ssh-host-session"),
     planId: AggregateId,
     mode: SshHostSessionMode,
+    renewableAttachment: Schema.optional(Schema.Literal(true)),
     expectedHostId: Schema.optional(
       Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
     ),
@@ -824,10 +828,18 @@ export const MemberInstallCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("read-ssh-host-session"),
     sshSessionId: AggregateId,
+    attachmentId: Schema.optional(AggregateId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("launch-ssh-host-session"),
+    sshSessionId: AggregateId,
+    attachmentId: AggregateId,
+    confirmLaunch: Schema.Literal(true),
   }),
   Schema.Struct({
     kind: Schema.Literal("disconnect-ssh-host-session"),
     sshSessionId: AggregateId,
+    attachmentId: Schema.optional(AggregateId),
   }),
   Schema.Struct({
     kind: Schema.Literal("adopt-ssh-host-session"),
@@ -907,6 +919,10 @@ export const MemberInstallResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ssh-host-session"),
     session: SshHostSessionView,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ssh-host-launch"),
+    launchToken: LaunchSessionToken,
   }),
   Schema.Struct({
     kind: Schema.Literal("member-install-refused"),

@@ -5,15 +5,21 @@ import {
   type ConnectAbout,
   type ConnectAccount,
   type ConnectEmailSignInStarted,
+  type ConnectPasskeys,
+  type ConnectPasskeysOffered,
   type ConnectProfileCopy,
   type ConnectProviderStarted,
   type ConnectRefusalKind,
   type ConnectSharePass,
   type ConnectSignedIn,
+  type ConnectSignOutRequest,
+  decodeConnectBrowserAddRequest,
+  decodeConnectBrowserSignInRequest,
   type ConnectThreadGroup,
   decodeConnectCompleteRequest,
   decodeConnectEmailSignInRequest,
   decodeConnectOwnEntryUpdate,
+  decodeConnectPasskeyRemoveRequest,
   decodeConnectProfileCopy,
   decodeConnectProfileWrite,
   decodeConnectThreadGroups,
@@ -26,6 +32,7 @@ import {
 } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_ROUTES,
+  type ConnectIntroductionAnswer,
   decodeConnectCircleLastRequest,
   decodeConnectCircleWrite,
   decodeConnectComputerClaim,
@@ -38,6 +45,7 @@ import {
   connectRoleMay,
   connectThreadSettingsText,
   connectSharePassPayload,
+  connectSignInMay,
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
 import { answer, refusal } from "./answers.ts";
@@ -45,6 +53,7 @@ import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
 import { hmacBase64Url, isP256PublicKey, signatureHolds } from "./keys.ts";
 import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
+import { passkeyHost } from "./passkeys.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectRelay } from "./relay.ts";
 import type { SignIn } from "./signIn.ts";
@@ -75,9 +84,10 @@ const DONE = { status: "done" } as const;
 const BUCKETS: Readonly<Record<string, NetworkBucket>> = {
   [CONNECT_ROUTES.signInEmail]: "sign-in",
   [CONNECT_ROUTES.signInProvider]: "sign-in",
-  [CONNECT_ROUTES.providerLink]: "sign-in",
+  [CONNECT_ROUTES.signInBrowser]: "sign-in",
+  [CONNECT_ROUTES.addBrowser]: "sign-in",
   [CONNECT_ROUTES.signInComplete]: "code",
-  [CONNECT_ROUTES.providerLinkComplete]: "code",
+  [CONNECT_ROUTES.addBrowserComplete]: "code",
 };
 
 const iso = (at: number) => new Date(at).toISOString();
@@ -151,12 +161,20 @@ async function route(
   url: URL,
   context: ApiContext,
 ): Promise<Response | undefined> {
-  const { store, signIn } = context;
+  const { circles, signIn, store } = context;
   const { method } = request;
   const path = `${url.pathname}${url.search}`;
   const body = method === "GET" || method === "DELETE" ? "" : await request.text();
   const at = `${method} ${url.pathname}`;
 
+  /** How it stands to the person's list is worked out anew for each request. */
+  const may = (entry: StoredEntry, act: ConnectAct) =>
+    connectSignInMay({
+      role: entry.role,
+      standing: circles.standing(entry),
+      proven: signIn.proves(entry.entryId),
+      act,
+    });
   /** The entry whose key signed this request, once it may do `act`. */
   const signedBy = (act?: ConnectAct): StoredEntry => {
     const checked = context.proofs.check(
@@ -166,9 +184,19 @@ async function route(
     if (checked.status === "refused") throw new Refused(checked.kind);
     const entry = store.entryByKey(checked.keyFingerprint);
     if (entry === undefined) throw new Refused("not-signed-in");
-    if (act !== undefined && !connectRoleMay(entry.role, act)) throw new Refused("not-allowed");
+    if (act !== undefined && !may(entry, act)) throw new Refused("not-allowed");
     store.used(entry);
     return entry;
+  };
+  const offered = (way: "passkey" | "provider") => {
+    const held = way === "provider" ? signIn.providerName : passkeyHost(context.address);
+    if (held === undefined) throw new Refused("not-offered");
+  };
+  /** The list as this sign-in may see it once its request is done. */
+  const listFor = ({ entryId }: StoredEntry): Response => {
+    const state = circles.state(entryId);
+    if (state === undefined) throw new Refused("not-signed-in");
+    return answer(state);
   };
 
   switch (at) {
@@ -190,10 +218,21 @@ async function route(
     }
 
     case `POST ${CONNECT_ROUTES.signInProvider}`: {
-      const asked = read(decodeConnectProviderSignInRequest, body);
-      if (signIn.providerName === undefined) throw new Refused("not-offered");
+      // A code to type is for the command line alone. Older windows and phones still ask for one.
+      const { registration } = read(decodeConnectProviderSignInRequest, body);
+      if (registration.role !== "computer") throw new Refused("not-offered");
+      offered("provider");
+      if (!isP256PublicKey(registration.publicKey)) throw new Refused("invalid");
+      return answer(browserStarted(signIn.startProvider(registration)));
+    }
+
+    case `POST ${CONNECT_ROUTES.signInBrowser}`: {
+      const asked = read(decodeConnectBrowserSignInRequest, body);
+      offered(asked.with);
       if (!isP256PublicKey(asked.registration.publicKey)) throw new Refused("invalid");
-      return answer(providerStarted(signIn.startProvider(asked.registration)));
+      return answer(
+        browserStarted(signIn.startBrowser(asked.registration, asked.with, asked.back)),
+      );
     }
 
     case `POST ${CONNECT_ROUTES.signInComplete}`: {
@@ -235,84 +274,111 @@ async function route(
       const entry = signedBy();
       const asked = read(decodeConnectSignOutRequest, body);
       const itself = asked.kind === "one" && asked.entryId === entry.entryId;
-      if (!itself && !connectRoleMay(entry.role, "sign-others-out")) {
+      if (!itself && (!may(entry, "sign-others-out") || !phoneMayEnd(context, entry, asked))) {
         throw new Refused("not-allowed");
       }
-      if (asked.kind === "all") store.signOutAccount(entry.accountId);
+      if (asked.kind === "all") store.signOutAccount(entry);
       else if (!store.signOut(entry.accountId, asked.entryId)) throw new Refused("not-found");
       context.relay.sweep();
       return answer(DONE);
     }
 
     case `GET ${CONNECT_CIRCLE_ROUTES.circle}`:
-      return answer(context.circles.state(signedBy().accountId));
+      return listFor(signedBy());
 
     case `POST ${CONNECT_CIRCLE_ROUTES.circle}`: {
       // Who may write what is the circle's own rule: a device only takes itself out.
       const entry = signedBy();
-      const refused = await context.circles.write(entry, read(decodeConnectCircleWrite, body));
+      const refused = await circles.write(entry, read(decodeConnectCircleWrite, body));
       if (refused !== undefined) throw new Refused(refused);
-      return answer(context.circles.state(entry.accountId));
+      // Putting a list back can unlink a provider, and with it end what signed in through it.
+      context.relay.sweep();
+      return listFor(entry);
     }
 
     case `PUT ${CONNECT_CIRCLE_ROUTES.computer}`: {
       const entry = signedBy("be-listed");
-      const refused = context.circles.prove(entry, read(decodeConnectComputerClaim, body));
+      const refused = circles.prove(entry, read(decodeConnectComputerClaim, body));
       if (refused !== undefined) throw new Refused(refused);
-      return answer(context.circles.state(entry.accountId));
+      return listFor(entry);
     }
 
     case `POST ${CONNECT_CIRCLE_ROUTES.last}`: {
       const asked = read(decodeConnectCircleLastRequest, body);
-      const last = context.circles.last(asked, context.address);
+      const last = circles.last(asked, context.address);
       if (last.status === "refused") throw new Refused(last.kind);
       return answer(last);
     }
 
     case `POST ${CONNECT_CIRCLE_ROUTES.join}`: {
       const entry = signedBy();
-      const refused = await context.circles.step(entry, read(decodeConnectJoinStep, body));
+      const refused = await circles.step(entry, read(decodeConnectJoinStep, body));
       if (refused !== undefined) throw new Refused(refused);
       context.relay.sweep();
-      return answer(context.circles.state(entry.accountId));
+      return listFor(entry);
     }
 
     case `POST ${CONNECT_CIRCLE_ROUTES.introduction}`: {
       const entry = signedBy("open-connection");
       const asked = read(decodeConnectIntroductionRequest, body);
+      // The computer would answer the same, so it is not asked.
+      if (circles.standing(entry) === "waiting") {
+        return answer({
+          status: "refused",
+          kind: "not-accepted",
+        } satisfies ConnectIntroductionAnswer);
+      }
       return answer(await context.relay.introduce(entry.accountId, asked));
     }
 
-    case `POST ${CONNECT_ROUTES.providerLink}`: {
-      const entry = signedBy("change-provider");
-      if (signIn.providerName === undefined) throw new Refused("not-offered");
-      const { name, platform, publicKey, role } = entry;
-      return answer(
-        providerStarted(
-          signIn.startProvider(
-            { name, platform, publicKey, role },
-            { entryId: entry.entryId, accountId: entry.accountId },
-          ),
-        ),
-      );
+    case `POST ${CONNECT_ROUTES.addBrowser}`: {
+      const entry = signedBy("change-ways-in");
+      const asked = read(decodeConnectBrowserAddRequest, body);
+      offered(asked.add);
+      return answer(browserStarted(signIn.startAdd(entry, asked.add, asked.back)));
     }
 
-    case `POST ${CONNECT_ROUTES.providerLinkComplete}`: {
-      const entry = signedBy("change-provider");
+    case `POST ${CONNECT_ROUTES.addBrowserComplete}`: {
+      const entry = signedBy("change-ways-in");
       const asked = read(decodeConnectCompleteRequest, body);
-      if (!signIn.completeLink(asked.requestId, asked.code, entry)) {
+      if (!signIn.completeAdd(asked.requestId, asked.code, entry)) {
         throw new Refused("code-refused");
       }
       return answer(DONE);
     }
 
+    case `POST ${CONNECT_ROUTES.providerLink}`:
+      // Its page showed a code to type. Older apps still ask for it.
+      throw new Refused("not-offered");
+
     case `POST ${CONNECT_ROUTES.providerUnlink}`: {
-      const entry = signedBy("change-provider");
+      const entry = signedBy("change-ways-in");
       const asked = read(decodeConnectProviderUnlinkRequest, body);
       if (!store.unlinkProvider(entry.accountId, asked.linkId)) throw new Refused("not-found");
+      signIn.tellWaysIn(entry.email, "provider-unlinked");
       context.relay.sweep();
       return answer(DONE);
     }
+
+    case `GET ${CONNECT_ROUTES.passkeys}`: {
+      const entry = signedBy("change-ways-in");
+      offered("passkey");
+      return answer(passkeysOf(store, entry));
+    }
+
+    case `POST ${CONNECT_ROUTES.passkeyRemove}`: {
+      const entry = signedBy("change-ways-in");
+      const asked = read(decodeConnectPasskeyRemoveRequest, body);
+      if (!store.removePasskey(entry.accountId, asked.passkeyId)) throw new Refused("not-found");
+      signIn.tellWaysIn(entry.email, "passkey-removed");
+      return answer(DONE);
+    }
+
+    case `GET ${CONNECT_ROUTES.passkeysOffered}`:
+      return answer({
+        status: "ok",
+        signIn: passkeyHost(context.address) !== undefined && store.anyPasskey(),
+      } satisfies ConnectPasskeysOffered);
 
     case `GET ${CONNECT_ROUTES.profile}`:
       return answer(profileOf(store, signedBy("sync-profile")));
@@ -423,7 +489,25 @@ async function route(
   }
 }
 
-function providerStarted(started: {
+/**
+ * A phone cannot take a computer off the list, so once it is on one it ends no
+ * sign-in of a computer there either: that would only cut the computer off
+ * from the person's own devices. A stolen phone could do that to all of them.
+ */
+function phoneMayEnd(
+  { circles, store }: ApiContext,
+  asking: StoredEntry,
+  asked: ConnectSignOutRequest,
+): boolean {
+  if (asking.role !== "device" || circles.standing(asking) !== "in") return true;
+  if (asked.kind === "all") return false;
+  const other = store
+    .entries(asking.accountId)
+    .find(({ entryId }) => entryId === (asked.entryId as string));
+  return other === undefined || other.role === "device" || circles.standing(other) !== "in";
+}
+
+function browserStarted(started: {
   readonly requestId: string;
   readonly expiresAt: number;
   readonly openUrl: string;
@@ -459,6 +543,24 @@ function accountOf(context: ApiContext, asking: StoredEntry): ConnectAccount {
       name: link.name,
       linkedAt: iso(link.linkedAt) as ConnectAccount["providerLinks"][number]["linkedAt"],
     })),
+  };
+}
+
+function passkeysOf(store: ConnectStore, { accountId }: StoredEntry): ConnectPasskeys {
+  type Passkey = ConnectPasskeys["passkeys"][number];
+  return {
+    status: "ok",
+    passkeys: store
+      .passkeys(accountId)
+      .map(({ addedAt, addedBy, addedOn, lastUsedAt, passkeyId }) => ({
+        passkeyId,
+        addedOn,
+        addedBy,
+        addedAt: iso(addedAt) as Passkey["addedAt"],
+        ...(lastUsedAt === undefined
+          ? {}
+          : { lastUsedAt: iso(lastUsedAt) as NonNullable<Passkey["lastUsedAt"]> }),
+      })),
   };
 }
 

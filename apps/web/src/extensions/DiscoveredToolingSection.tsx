@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -81,6 +82,11 @@ function originDetail(
  */
 export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
   const [listing, setListing] = useState<DiscoveredAgentToolingListing>();
+  const display = useSettingsDisplay();
+  const serverName = useNumberedNames(
+    listing?.servers.map((server) => server.id) ?? [],
+    (number) => `Discovered server ${number}`,
+  );
   // The scan reads the host's files, so the host names its computer.
   const computer = thisComputerName(useHostPlatform());
   const [busyId, setBusyId] = useState<string>();
@@ -183,23 +189,28 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
             {listing.servers.map((server) => (
               <li className="discovered-tooling__row" key={server.id}>
                 <span className="discovered-tooling__text">
-                  <span className="discovered-tooling__name">{server.name}</span>
+                  <span className="discovered-tooling__name">
+                    {serverName(server.id, server.name)}
+                  </span>
                   <span className="discovered-tooling__detail">
-                    {sourceLabel(server)} · {server.summary}
+                    {sourceLabel(server)} · {display.text(server.summary, "host")}
                   </span>
                   {server.secretNames.length > 0 ? (
                     <span className="discovered-tooling__detail">
-                      Kept in the credential store: {server.secretNames.join(", ")}
+                      Kept in the credential store:{" "}
+                      {display.text(server.secretNames.join(", "), "secret")}
                     </span>
                   ) : null}
                   {blockedReason(server) === undefined ? null : (
                     <span className="discovered-tooling__detail" role="note">
-                      {blockedReason(server)}
+                      {display.enabled
+                        ? "Add this server by hand and enter its settings there."
+                        : blockedReason(server)}
                     </span>
                   )}
                   {failure?.id === server.id ? (
                     <OctantAlert className="provider-settings__alert" tone="warning">
-                      {failure.failure.message}
+                      {display.enabled ? "Could not add this server." : failure.failure.message}
                     </OctantAlert>
                   ) : null}
                 </span>
@@ -251,7 +262,7 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
         {listing.notes.length === 0 ? null : (
           <ul aria-label="Left out" className="discovered-tooling__notes">
             {listing.notes.map((note) => (
-              <li key={note}>{note}</li>
+              <li key={note}>{display.text(note, "host")}</li>
             ))}
           </ul>
         )}

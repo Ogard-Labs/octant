@@ -161,6 +161,15 @@ handoffs. The viewer and its fidelity notice stay visible. The document or
 grid scrolls within the available pane below its controls. See
 [Panes and content navigation](workspace.md#panes-and-content-navigation).
 
+In Document and its full tab, a PDF page fits the reading area's width.
+Select text on the page for ordinary copying. **Quote page** still uses
+the current page's extracted text. Keep the page controls above the scroll
+area. Previous and Next or the arrow keys on a focused page change pages.
+Zoom steps by 25 percentage points from 50% to 200%. Press the percentage
+to fit again. On the focused page, **+**, **−** and **0** zoom in, zoom
+out and fit. Keep the fidelity notice visible and omit zoom in the text
+fallback. Scanned pages can have no selectable text.
+
 In Document and its full tab, Word headings retain their levels. Show numbers
 or bullets and nest list items under their parents. Show simple tables in
 reading order, with column headers only where the file marks them. Wrap cell
@@ -2162,6 +2171,11 @@ the toolbar rather than leaving it; a chosen status in it is a filled chip
 and one left out is its outline. Its chips, selects and Reset filters are all
 28px, so Reset's words sit on the selects' line. The search is 20rem wide, as
 on the page tables.
+
+[Branch conflicts](workspace.md#boards-and-integrations) share one warning
+row below the controls, with each pair shown once. Thread names and paths
+wrap at narrow widths. Each pair has a **Preview branches** action and
+closing the dialog returns focus to that action while it remains visible.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
 lane's card there (project and age, title, one line of status, the footer).

@@ -214,7 +214,8 @@ import {
 } from "../serverProjects/serverWorktrees";
 
 export function createExistingWorktreeCodeFileRootAuthority(options: {
-  readonly projects: Pick<ProjectService, "bootstrap">;
+  readonly projects: Pick<ProjectService, "bootstrap"> &
+    Partial<Pick<ProjectService, "validatedCodeRoot">>;
   readonly readProject: PersistenceService["readProject"];
   readonly repository: ManagedWorktreeRepositoryPort;
   readonly managedReceipts?: Pick<ManagedWorktreeReceiptStore, "load">;
@@ -228,24 +229,33 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
   readonly statIdentity: (
     path: string,
   ) => Promise<{ readonly device: string; readonly inode: string }>;
-}): CodeFileRootAuthorityPort {
-  return {
-    resolve: async (windowId, thread, checkout, relativePath, signal) => {
+}): CodeFileRootAuthorityPort & { readonly resolveForBoard: CodeFileRootAuthorityPort["resolve"] } {
+  const resolver =
+    (singleProject: boolean): CodeFileRootAuthorityPort["resolve"] =>
+    async (windowId, thread, checkout, relativePath, signal) => {
       // An abandoned probe stops between reads: a filesystem read cannot be
       // interrupted, but nothing after it starts once the signal is aborted.
       const abandoned = () => signal?.aborted === true;
-      const bootstrap = await options.projects.bootstrap(windowId);
-      const summary = bootstrap.active.find(
-        (project) => project.id === thread.projectId && project.type === "code",
-      );
+      if (abandoned()) return undefined;
+      let canonicalRoot: string | undefined;
+      if (singleProject) {
+        if (!signal || thread.checkoutId !== checkout.id) return undefined;
+        canonicalRoot = await options.projects.validatedCodeRoot?.(thread.projectId, signal);
+      } else {
+        const bootstrap = await options.projects.bootstrap(windowId);
+        const summary = bootstrap.active.find(
+          (project) => project.id === thread.projectId && project.type === "code",
+        );
+        if (summary?.type === "code") canonicalRoot = summary.binding.canonicalRoot;
+      }
+      if (abandoned() || canonicalRoot === undefined) return undefined;
       const project = options.readProject(thread.projectId);
       const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
       if (
-        summary?.type !== "code" ||
         project?.type !== "code" ||
         project.lifecycle !== "active" ||
         revision?.revisionId !== thread.bindingRevisionId ||
-        summary.binding.canonicalRoot !== project.binding.canonicalRoot ||
+        canonicalRoot !== project.binding.canonicalRoot ||
         revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
       ) {
         return undefined;
@@ -514,8 +524,8 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
                 );
               },
       };
-    },
-  };
+    };
+  return { resolve: resolver(false), resolveForBoard: resolver(true) };
 }
 
 /**

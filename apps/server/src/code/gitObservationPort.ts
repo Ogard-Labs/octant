@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
-import { folderContainsPath } from "@octant/domain";
+import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
@@ -1191,7 +1191,13 @@ export class GitObservationPort {
           signal,
           { localOnly: true },
         );
-        if (result.exitCode !== 0 || result.utf8Valid === false) throw new Error("Git read failed");
+        if (
+          result.exitCode !== 0 ||
+          result.utf8Valid === false ||
+          result.truncatedStdout !== undefined ||
+          (args.includes("-z") && result.stdout !== "" && !result.stdout.endsWith("\0"))
+        )
+          throw new Error("Git read failed");
         return result.stdout;
       };
       const [top, common] = (
@@ -1267,6 +1273,45 @@ export class GitObservationPort {
     }
   }
 
+  /** Names alone narrow the pairs worth simulating. Never run a diff driver or fetch a blob. */
+  async branchChangePaths(root: string, base: string, commit: string, signal: AbortSignal) {
+    if (
+      this.#onServer ||
+      signal.aborted ||
+      ![base, commit].every((oid) => OBJECT_ID_PATTERN.test(oid))
+    )
+      return undefined;
+    const result = await this.#run(
+      [
+        "-C",
+        root,
+        "--no-replace-objects",
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--ignore-submodules=all",
+        "--merge-base",
+        base,
+        commit,
+        "--",
+      ],
+      signal,
+      { localOnly: true },
+    );
+    if (
+      result.exitCode !== 0 ||
+      result.utf8Valid === false ||
+      Buffer.byteLength(result.stdout) > 64 * 1024
+    )
+      return undefined;
+    const paths = result.stdout.split("\0");
+    if (paths.pop() !== "" || paths.length > 512) return undefined;
+    return paths;
+  }
+
   /** Simulate each step against its predecessors. Only the quarantine receives objects.
    * No refs, index, worktree or real commits are created or changed. */
   async previewBranchOrder(
@@ -1274,8 +1319,10 @@ export class GitObservationPort {
     base: string,
     commits: ReadonlyArray<string>,
     signal: AbortSignal,
+    mode: "ordered" | "pair" = "ordered",
   ) {
     if (
+      (mode === "pair" && commits.length !== 2) ||
       commits.length < 2 ||
       commits.length > 6 ||
       ![base, ...commits].every((oid) => OBJECT_ID_PATTERN.test(oid))
@@ -1287,10 +1334,7 @@ export class GitObservationPort {
           quarantine,
           localOnly: true,
         });
-      const steps: Array<{
-        readonly state: "clean" | "included";
-        readonly dependsOn: ReadonlyArray<number>;
-      }> = [];
+      const steps: BranchIntegrationStep[] = [];
       const mergeBase = async (a: string, b: string) => {
         const result = await run("merge-base", a, b);
         const oid = result.stdout.trim();
@@ -1329,15 +1373,43 @@ export class GitObservationPort {
                 commit === source || dependencies[prior]?.has(commits.indexOf(source) + 1),
             );
         if (included) {
-          steps.push({ state: "included", dependsOn });
+          steps.push({ state: "included", commit: source, dependsOn });
           continue;
         }
-        const merged = await run("merge-tree", "--write-tree", "--end-of-options", tip, source);
-        const tree = merged.stdout.split("\n")[0];
+        // Step one already checks the first source alone. Step two can only
+        // implicate the pair if the other source also fits the original base.
+        const pair = mode === "pair";
+        const merge = (onto: string) =>
+          run(
+            "merge-tree",
+            "--write-tree",
+            ...(pair ? ["--name-only", "-z", "--no-messages"] : []),
+            "--end-of-options",
+            onto,
+            source,
+          );
+        if (pair && step === 2) {
+          const alone = await merge(base);
+          if (alone.exitCode !== 0 || !OBJECT_ID_PATTERN.test(alone.stdout.split("\0")[0] ?? ""))
+            return undefined;
+        }
+        const merged = await merge(tip);
+        const [tree, ...names] = merged.stdout.split(pair ? "\0" : "\n");
         if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
-        if (merged.exitCode === 1) return { kind: "conflict" as const, step };
+        if (merged.exitCode === 1) {
+          if (!pair) return { kind: "conflict" as const, step };
+          if (
+            step !== 2 ||
+            signal.aborted ||
+            merged.truncatedStdout !== undefined ||
+            merged.utf8Valid === false ||
+            names.pop() !== ""
+          )
+            return undefined;
+          return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
+        }
         if (merged.exitCode !== 0) return undefined;
-        steps.push({ state: "clean", dependsOn });
+        steps.push({ state: "clean", commit: source, tree, dependsOn });
         if (step === commits.length) continue;
         // Preserve both parents for the next merge-base calculation, including stacked branches.
         const parent = await run(

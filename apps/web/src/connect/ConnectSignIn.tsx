@@ -1,22 +1,24 @@
-import { connectAddressName, connectCodeWords } from "@octant/client-runtime/connect-words";
 import {
-  isConnectHostCommand,
-  type ConnectAbout,
-  type ConnectHostSignIn,
-} from "@octant/contracts/octant-connect";
+  connectAddressName,
+  connectCodeRefusalWords,
+  connectCodeWords,
+  connectRefusalWords,
+} from "@octant/client-runtime/connect-words";
+import { isConnectHostCommand, type ConnectHostSignIn } from "@octant/contracts/octant-connect";
 import { connectAddressFromTyped } from "@octant/domain";
 import { useId, useState, type ReactNode } from "react";
-import { SettingRow, SettingsAddField } from "../settings/primitives";
+import { SettingRow, SettingsAddField, SettingsState } from "../settings/primitives";
 import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import type { ConnectHost } from "./useConnectHost";
+import { useBrowserAnswer } from "./useBrowserAnswer";
+import type { ConnectHost, ConnectLook } from "./useConnectHost";
 
 /**
  * Signing this computer in to an Octant Connect: the address, then a way to
- * sign in, then the code. Rows for a Settings group and for first run's
- * Optional setup alike. Nothing is contacted before Continue.
+ * sign in, then the code or the browser. Rows for a Settings group and for
+ * first run's Optional setup alike. Nothing is contacted before Continue.
  */
 export function ConnectSignIn(props: {
   readonly connect: ConnectHost;
@@ -29,12 +31,35 @@ export function ConnectSignIn(props: {
   const [address, setAddress] = useState(
     props.startAddress === undefined ? "" : connectAddressName(props.startAddress),
   );
-  const [about, setAbout] = useState<ConnectAbout>();
+  const [found, setFound] = useState<ConnectLook>();
   const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<string>();
-  const waiting = connect.status?.signIn;
+  /** Why the browser did not sign the person in: it is about no field here. */
+  const [browserProblem, setBrowserProblem] = useState<string>();
+  const signIn = connect.status?.signIn;
+  /** The sign-in here had ended, and the new one was for someone else. Said until the next try. */
+  const anothers = connect.status?.notDone === "another-account";
+  const waiting = signIn?.linking === true ? undefined : signIn;
+  // Once it worked, these rows are gone for the ones of a signed-in computer.
+  const stopBrowser = useBrowserAnswer(waiting, (over) =>
+    setBrowserProblem(connectCodeRefusalWords("code-refused", over)),
+  );
+  const told = anothers ? connectRefusalWords("another-account") : browserProblem;
+  const browserError =
+    told === undefined ? null : <SettingsState kind="error">{told}</SettingsState>;
 
-  if (waiting !== undefined && waiting.linking !== true) {
+  if (waiting?.returns === true) {
+    return (
+      <ConnectBrowserRow
+        connect={connect}
+        externalUrlHost={props.externalUrlHost}
+        onStop={stopBrowser}
+        signIn={waiting}
+      />
+    );
+  }
+
+  if (waiting !== undefined) {
     return (
       <ConnectCodeRow
         connect={connect}
@@ -47,7 +72,7 @@ export function ConnectSignIn(props: {
     );
   }
 
-  if (about === undefined) {
+  if (found === undefined) {
     const next = async () => {
       const origin = connectAddressFromTyped(address);
       if (origin === undefined) {
@@ -55,31 +80,36 @@ export function ConnectSignIn(props: {
         return;
       }
       setProblem(undefined);
-      const found = await connect.look(origin);
-      if (typeof found === "string") setProblem(found);
-      else setAbout(found);
+      setBrowserProblem(undefined);
+      const answer = await connect.look(origin);
+      if (typeof answer === "string") setProblem(answer);
+      else setFound(answer);
     };
     return (
-      <ConnectFieldRow
-        autoComplete="off"
-        busy={connect.busy}
-        description="Your own Octant Connect, or that of someone you trust."
-        focused={props.focused === true}
-        label="Address"
-        more="Nothing is contacted until you press Continue. Signing in also turns on remote access on this computer, for the devices you accept. Ogard Labs runs no Octant Connect."
-        onSubmit={next}
-        placeholder="octant.example.com"
-        problem={problem}
-        settingId="connect-address"
-        setValue={(value) => {
-          setAddress(value);
-          setProblem(undefined);
-        }}
-        submitLabel="Continue"
-        value={address}
-      />
+      <>
+        <ConnectFieldRow
+          autoComplete="off"
+          busy={connect.busy}
+          description="Your own Octant Connect, or that of someone you trust."
+          focused={props.focused === true}
+          label="Address"
+          more="Nothing is contacted until you press Continue. Signing in also turns on remote access on this computer, for the devices you accept. Ogard Labs runs no Octant Connect."
+          onSubmit={next}
+          placeholder="octant.example.com"
+          problem={problem}
+          settingId="connect-address"
+          setValue={(value) => {
+            setAddress(value);
+            setProblem(undefined);
+          }}
+          submitLabel="Continue"
+          value={address}
+        />
+        {browserError}
+      </>
     );
   }
+  const { about } = found;
 
   const askForCode = async () => {
     const command = {
@@ -87,16 +117,15 @@ export function ConnectSignIn(props: {
       address: about.address,
       email: email.trim(),
     } as const;
+    setBrowserProblem(undefined);
     if (!isConnectHostCommand(command)) setProblem("That is not an email address.");
     else setProblem((await connect.run(command)).refused);
   };
-  const askProvider = async () => {
-    const { refused, status } = await connect.run({
-      kind: "ask-provider",
-      address: about.address,
-    });
-    setProblem(refused);
-    openProviderPage(props.externalUrlHost, status?.signIn);
+  const askBrowser = async (kind: "ask-passkey" | "ask-provider") => {
+    const { refused, status } = await connect.run({ kind, address: about.address });
+    setProblem(undefined);
+    setBrowserProblem(refused);
+    if (refused === undefined) openSignInPage(props.externalUrlHost, status?.signIn);
   };
   return (
     <>
@@ -109,8 +138,9 @@ export function ConnectSignIn(props: {
         <OctantButton
           disabled={connect.busy}
           onClick={() => {
-            setAbout(undefined);
+            setFound(undefined);
             setProblem(undefined);
+            setBrowserProblem(undefined);
           }}
           size="sm"
           type="button"
@@ -140,16 +170,34 @@ export function ConnectSignIn(props: {
         type="email"
         value={email}
       />
+      {found.passkeys !== true ? null : (
+        <SettingRow
+          description="Sign in with your fingerprint, face or screen lock, if you added a passkey in Octant before."
+          label="Passkey"
+          scope="host"
+          settingId="connect-passkey"
+        >
+          <OctantButton
+            disabled={connect.busy}
+            onClick={() => void askBrowser("ask-passkey")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Use a passkey
+          </OctantButton>
+        </SettingRow>
+      )}
       {about.provider === undefined ? null : (
         <SettingRow
-          description="Opens in your browser, which then shows a code to type here."
+          description="Opens in your browser."
           label={about.provider.name}
           scope="host"
           settingId="connect-provider"
         >
           <OctantButton
             disabled={connect.busy}
-            onClick={() => void askProvider()}
+            onClick={() => void askBrowser("ask-provider")}
             size="sm"
             type="button"
             variant="secondary"
@@ -158,12 +206,58 @@ export function ConnectSignIn(props: {
           </OctantButton>
         </SettingRow>
       )}
+      {browserError}
     </>
   );
 }
 
-/** Where the code is typed, whichever way it reached the person. */
-export function ConnectCodeRow(props: {
+/** Stands while the browser has it: its answer comes back by itself, so there is nothing to type. */
+export function ConnectBrowserRow(props: {
+  readonly connect: ConnectHost;
+  readonly externalUrlHost: ExternalUrlHost | undefined;
+  readonly signIn: ConnectHostSignIn;
+  /** The person stops it here, before the host is told. */
+  readonly onStop: () => void;
+}) {
+  const { connect, signIn } = props;
+  return (
+    <SettingRow
+      description={connectCodeWords(signIn)}
+      label="Finish in your browser"
+      scope="host"
+      settingId="connect-code"
+    >
+      <div className="row">
+        <OctantButton
+          onClick={() => openSignInPage(props.externalUrlHost, signIn)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Open it again
+        </OctantButton>
+        <OctantButton
+          disabled={connect.busy}
+          onClick={() => {
+            props.onStop();
+            void connect.run({ kind: "stop-sign-in" });
+          }}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Cancel
+        </OctantButton>
+      </div>
+    </SettingRow>
+  );
+}
+
+/**
+ * Where the code is typed, from a mail, from the server, or from the
+ * provider's page when the sign-in was asked for from the command line.
+ */
+function ConnectCodeRow(props: {
   readonly connect: ConnectHost;
   readonly externalUrlHost: ExternalUrlHost | undefined;
   readonly signIn: ConnectHostSignIn;
@@ -175,9 +269,10 @@ export function ConnectCodeRow(props: {
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
   const enter = async () => {
-    const { refused } = await connect.run({ kind: "enter-code", code: code.trim() });
+    const { kind, refused } = await connect.run({ kind: "enter-code", code: code.trim() });
     // This row is gone if the request ended with the refusal; the step before says why.
-    props.onEnded(refused);
+    // Another account is no fault of a field there, and is said by itself.
+    props.onEnded(kind === "another-account" ? undefined : refused);
     setProblem(refused);
   };
   return (
@@ -185,7 +280,9 @@ export function ConnectCodeRow(props: {
       autoComplete="one-time-code"
       busy={connect.busy}
       description={connectCodeWords(signIn)}
-      label="Code"
+      label={
+        via.kind === "email" && via.delivery === "mail" ? "Type the code from the mail" : "Code"
+      }
       onSubmit={enter}
       placeholder="Code"
       problem={
@@ -197,7 +294,7 @@ export function ConnectCodeRow(props: {
         <>
           {via.kind !== "provider" ? null : (
             <OctantButton
-              onClick={() => openProviderPage(props.externalUrlHost, signIn)}
+              onClick={() => openSignInPage(props.externalUrlHost, signIn)}
               size="sm"
               type="button"
               variant="secondary"
@@ -224,18 +321,23 @@ export function ConnectCodeRow(props: {
         setProblem(undefined);
       }}
       settingId="connect-code"
-      submitLabel={signIn.linking === true ? "Link" : "Sign in"}
+      submitLabel="Sign in"
       value={code}
     />
   );
 }
 
-/** The provider's page belongs in the person's own browser, where they are signed in to it. */
-export function openProviderPage(
+/**
+ * A provider's page and a passkey's belong in the person's own browser, where
+ * they are signed in to the one and have the other.
+ */
+export function openSignInPage(
   host: ExternalUrlHost | undefined,
   signIn: ConnectHostSignIn | undefined,
 ): void {
-  if (signIn?.via.kind === "provider") openExternalUrl(host, signIn.via.openUrl);
+  if (signIn !== undefined && signIn.via.kind !== "email") {
+    openExternalUrl(host, signIn.via.openUrl);
+  }
 }
 
 function ConnectFieldRow(props: {

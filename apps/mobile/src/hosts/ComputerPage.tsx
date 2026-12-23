@@ -72,8 +72,18 @@ export function ComputerPage(props: ComputerPageProps) {
     onReconnect: () => resumeHost(host.origin),
     onPairAgain: props.onPairAgain,
   };
+  const sampleStore =
+    environment.kind === "mock" && environment.offlineDemo && known
+      ? environment.updateRequests?.get(known)
+      : undefined;
   if (environment.kind === "mock") {
-    return <SampleComputer host={host} kind={status?.kind ?? "idle"} />;
+    if (sampleStore && section === undefined) {
+      return <SectionRows {...props} kind={status?.kind} ready={ready} />;
+    }
+    // A sample never opens another panel or falls through to the device's request store.
+    if (!sampleStore || section !== "updates") {
+      return <SampleComputer host={host} kind={status?.kind ?? "idle"} />;
+    }
   }
   switch (section) {
     case undefined:
@@ -136,6 +146,7 @@ export function ComputerPage(props: ComputerPageProps) {
           ) : null}
           <Gutter>
             <HostUpdatesPanel
+              {...(sampleStore && { requestStore: sampleStore })}
               connectionState={status?.kind ?? "idle"}
               hostId={host.hostId}
               hostKeyFingerprint={host.hostKeyFingerprint}
@@ -198,6 +209,7 @@ function SectionRows(
   },
 ) {
   const { host, kind, onOpenSection, ready, refreshKey } = props;
+  const sample = useMobileSession().environment.kind === "mock";
   const { colors } = useTheme();
   // Read from the session, so a phone paired for less is not led to pages it
   // may not use, not even until the answer is there.
@@ -219,7 +231,7 @@ function SectionRows(
   }, [ready]);
   const [notified, setNotified] = useState<boolean>();
   useEffect(() => {
-    if (!mobileNotificationPort.available) return;
+    if (sample || !mobileNotificationPort.available) return;
     let live = true;
     void mobilePushRegistrationBook()
       .list()
@@ -233,7 +245,7 @@ function SectionRows(
     return () => {
       live = false;
     };
-  }, [host.hostId, refreshKey]);
+  }, [host.hostId, refreshKey, sample]);
 
   const own = ready !== undefined && person;
   const all: ReadonlyArray<{
@@ -266,7 +278,7 @@ function SectionRows(
       shown: ready !== undefined || kind === "stale",
     },
   ];
-  const rows = all.filter(({ shown }) => shown);
+  const rows = all.filter(({ shown, section }) => shown && (!sample || section === "updates"));
   if (rows.length === 0 || onOpenSection === undefined) return null;
   return (
     <ListSection>

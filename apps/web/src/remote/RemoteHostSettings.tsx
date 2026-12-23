@@ -17,6 +17,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { HostNetworkNameContext, HostPlatformContext } from "../platform";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { ProviderComputerNameContext } from "../providers/AccountSignIn";
 import type {
   ProviderOAuthCommand,
@@ -176,6 +177,8 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
 }
 
 function ComputerSettingsSections(props: RemoteHostSettingsProps) {
+  const computerName =
+    useSettingsDisplay().enabled && props.computerName ? "Paired computer" : props.computerName;
   const canAdminister = props.personPort !== undefined && props.readOnly !== true;
   const canManageSync =
     canAdminister &&
@@ -212,7 +215,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
   return (
     <section aria-label="Computer settings" className="remote-shell__device-panel min-w-0">
       <h2 className="remote-shell__section-title">
-        Computer settings{props.computerName ? ` · ${props.computerName}` : ""}
+        Computer settings{computerName ? ` · ${computerName}` : ""}
       </h2>
       <div className="flex flex-wrap gap-1">
         {sections.map((section) => (
@@ -333,7 +336,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
         <SecretStoresClientContext.Provider value={undefined}>
           <HostPlatformContext.Provider value={undefined}>
             <HostNetworkNameContext.Provider value={undefined}>
-              <ProviderComputerNameContext.Provider value={props.computerName}>
+              <ProviderComputerNameContext.Provider value={computerName}>
                 <div className="flex min-w-0 flex-col gap-3">
                   <Suspense fallback={null}>
                     <RemoteProviderSettings
