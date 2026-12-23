@@ -5289,10 +5289,25 @@ and the existing persistent private-listener workflow is preserved unchanged).
   interrupted bootstrap. On disconnect:
   - Remaining attached clients keep the session connected.
   - A `pre-existing` host is **never** stopped; only the local forward closes.
-  - A `temporary-ssh` runtime is **never** killed while `activeAgentCount > 0`;
-    once turns drain to zero, it waits for the configured idle timeout
-    (default 5 minutes, 1–60 minutes; cancelled by reconnect) before stopping
-    only the recorded PID and removing only `<state>/ssh-sessions/<sessionId>`.
+  - A `temporary-ssh` runtime needs a successful Octant `/health` response
+    reporting `activeAgentCount: 0` both to start the idle timeout (default
+    5 minutes, 1–60 minutes) and to stop at expiry. Active work or an
+    unavailable, incomplete or invalid response clears the deadline. The
+    controller checks again every 15 seconds and starts a full idle interval
+    after it confirms zero. The session view keeps the last observed count
+    (initially zero) and omits `idleShutdownAt` while waiting for confirmation.
+    Reconnection cancels pending checks and the deadline. Shutdown stops only
+    the recorded PID and removes only `<state>/ssh-sessions/<sessionId>`.
+  - Each check and stop requires the same registered destination and host key.
+    Reconnect waits for an in-progress stop, then rechecks registration and
+    controller availability. If SSH never started the stop, the same session
+    remains available. If the outcome is unknown, the controller keeps the
+    session and refuses to open a duplicate to protect the person's work.
+    It checks the session and PID records again before allowing reuse. After
+    confirming process exit, it may remove a remaining directory only if
+    both records match. A new runtime waits until both process and folder
+    are gone. If registration or the pin changes, checks stop until a
+    reconnect with the original binding resumes them.
 - **Explicit adoption:** `adopt-ssh-host-session` requires literal
   `confirmAdopt: true` and delegates directly to `MemberInstallService.prepare`
   for persistent installation and separate pairing authority.
