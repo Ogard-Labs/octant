@@ -25,7 +25,7 @@ export type CheckResult = Exclude<CodeCheckWaitRecorded["outcome"], "waiting">;
 // A Project read can outlive its caller, or join a forge read with a longer
 // deadline. Stop waiting even when that operation cannot itself be cancelled.
 // The signal is also checked at the point of delivery to ignore late replies.
-async function withinDeadline<T>(signal: AbortSignal, start: () => Promise<T> | undefined) {
+export async function withinDeadline<T>(signal: AbortSignal, start: () => Promise<T> | undefined) {
   if (signal.aborted) return;
   const stop = Promise.withResolvers<undefined>();
   const abort = () => stop.resolve(undefined);

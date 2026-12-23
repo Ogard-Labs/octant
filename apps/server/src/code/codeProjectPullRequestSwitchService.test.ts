@@ -2662,6 +2662,19 @@ describe("a person's check snooze on the shared observation pass", () => {
   const requestId = "1234";
   const pending = observed({ headSha, pullRequestNodeId: requestId, checkSnooze: "pending" });
   const passed = observed({ headSha, pullRequestNodeId: requestId, checkSnooze: "passed" });
+  const activity = {
+    checks: "passed",
+    failedChecks: [],
+    conflicting: false,
+    reviews: [],
+    comments: [],
+  } as const;
+  const watched = observed({
+    headSha,
+    pullRequestNodeId: requestId,
+    activity,
+    checkSnooze: "passed",
+  });
 
   function checks(forge: "github" | "gitlab" = "github") {
     const journal = openJournal();
@@ -2915,6 +2928,74 @@ describe("a person's check snooze on the shared observation pass", () => {
     },
   );
 
+  it.each(["github", "gitlab", "workflow", "shutdown"] as const)(
+    "releases a stalled shared %s read before retrying and drops its late answer",
+    async (path) => {
+      const f = checks(path === "gitlab" ? "gitlab" : "github");
+      await f.enroll();
+      const onObservation = vi.fn();
+      f.read.mockResolvedValue(watched);
+      if (path === "workflow") {
+        f.service.demand({
+          key: "workflow",
+          target: { host: "github.com", owner: "octant", name: "octant", number: 12 },
+          authorize: async () => true,
+          onObservation,
+        });
+      } else {
+        expect(
+          await f.service.watch({ windowId, threadId, providerInstanceId: randomUUID(), signal }),
+        ).toMatchObject({ status: "watching" });
+      }
+      f.read.mockClear();
+      const entered = Promise.withResolvers<void>();
+      const stalled = Promise.withResolvers<ForgePullRequestSwitchObservation>();
+      f.read.mockImplementationOnce(() => {
+        entered.resolve();
+        return stalled.promise;
+      });
+      const shutdown = new AbortController();
+      const deadline = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+      // GitLab reauthorizes the watch first. Expire only the snooze's deadline,
+      // leaving the adapter's later timeout untouched.
+      if (path === "gitlab") timeout.mockReturnValueOnce(signal);
+      timeout.mockReturnValueOnce(deadline.signal);
+      try {
+        const done = vi.fn();
+        void f.service.tick(shutdown.signal).then(done);
+        await entered.promise;
+        expect(f.read.mock.calls[0]?.[2]).toMatchObject({ activity: true, checkSnooze: true });
+        expect(timeout).toHaveBeenCalledWith(15_000);
+        (path === "shutdown" ? shutdown : deadline).abort();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(done).toHaveBeenCalledOnce();
+        expect(f.read.mock.calls[0]?.[1].aborted).toBe(true);
+        expect(f.finish).not.toHaveBeenCalled();
+        expect(onObservation).not.toHaveBeenCalled();
+
+        await f.service.tick(signal);
+        expect(f.read).toHaveBeenCalledTimes(2);
+        expect(f.finish).toHaveBeenCalledExactlyOnceWith(expect.anything(), "passed");
+        stalled.resolve(
+          observed({ headSha, pullRequestNodeId: requestId, state: "merged", activity }),
+        );
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(f.finish).toHaveBeenCalledOnce();
+        expect(f.threads.startTurn).not.toHaveBeenCalled();
+        if (path === "workflow")
+          expect(onObservation).toHaveBeenCalledExactlyOnceWith(watched, expect.any(String));
+        else
+          expect(f.service.threadWaits(threadId)).toEqual([
+            expect.objectContaining({ kind: "watch" }),
+          ]);
+      } finally {
+        timeout.mockRestore();
+        stalled.resolve({ status: "unavailable" });
+      }
+    },
+  );
+
   it("rotates the bounded batch across passes", async () => {
     const f = checks();
     const ids = Array.from({ length: 9 }, () => decodeCodeThreadId(randomUUID()));
@@ -3007,16 +3088,7 @@ describe("a person's check snooze on the shared observation pass", () => {
     async (forge) => {
       const f = checks(forge);
       await f.enroll();
-      const activity = {
-        checks: "passed",
-        failedChecks: [],
-        conflicting: false,
-        reviews: [],
-        comments: [],
-      } as const;
-      f.read.mockResolvedValue(
-        observed({ headSha, pullRequestNodeId: requestId, activity, checkSnooze: "passed" }),
-      );
+      f.read.mockResolvedValue(watched);
       expect(
         await f.service.watch({ windowId, threadId, providerInstanceId: randomUUID(), signal }),
       ).toMatchObject({ status: "watching" });

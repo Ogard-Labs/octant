@@ -1501,7 +1501,8 @@ It rotates through at most eight check snoozes per pass. Waits for the
 same forge, host, repository and number in the batch share one observation,
 including a watch or workflow read already planned for that request.
 Admission and each group's check observation have a 15-second deadline.
-A shared read keeps the independent switch's own deadline. Recheck the
+A shared read must finish within the snooze's remaining time. A timeout
+leaves the snooze pending and frees the next pass to retry. Recheck the
 owner session, Code access, Project and binding, current link, generation
 and request identity before reading and again before waking. Replay makes
 no forge calls. A new Code navigation or bootstrap from an authorized
