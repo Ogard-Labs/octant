@@ -187,6 +187,7 @@ export interface ReaderPagesContainerProps {
   readonly threadBoardAvailable: boolean;
   readonly boardProjects: WorkspaceRailLayersProps["boardProjects"];
   readonly codeNavigationRows: CodeController["navigation"];
+  readonly boardCheckouts?: CodeBootstrap["checkouts"] | undefined;
   /** The Show workers choice, so the board lists workers only where it was asked to. */
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
   readonly codePullRequestsOpen: boolean;
@@ -1045,24 +1046,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             ? {
                 projectId: activeProject.id,
                 read: codeClient.branchConflicts,
-                revision: JSON.stringify([
-                  activeProject.version,
-                  codeNavigationRows
-                    .filter(
-                      (row) =>
-                        row.projectId === activeProject.id &&
-                        row.lifecycle === "active" &&
-                        !row.executing &&
-                        !row.awaitingInput &&
-                        !row.runningSubagentCount &&
-                        !row.runningTerminalCount &&
-                        !row.completedAt &&
-                        !row.markedDone &&
-                        !row.snooze,
-                    )
-                    .map((row) => [row.threadId, row.updatedAt])
-                    .sort(),
-                ]),
+                revision: String(activeProject.version),
+                current: {
+                  navigation: codeNavigationRows,
+                  threads: codeThreads ?? [],
+                  checkouts: props.boardCheckouts ?? [],
+                },
               }
             : undefined
         }

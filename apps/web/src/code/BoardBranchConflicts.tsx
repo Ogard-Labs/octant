@@ -1,3 +1,5 @@
+import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import type { CodeThreadNavigationItem } from "./useCodeController";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { useEffect, useState } from "react";
@@ -8,7 +10,88 @@ import type { Choice } from "./BoardBranchPreview";
 export interface ConflictScope {
   readonly projectId: Choice["projectId"];
   readonly revision: string;
+  readonly current?: {
+    readonly navigation: ReadonlyArray<
+      Pick<
+        CodeThreadNavigationItem,
+        | "threadId"
+        | "projectId"
+        | "checkoutChip"
+        | "executing"
+        | "awaitingInput"
+        | "runningSubagentCount"
+        | "runningTerminalCount"
+      >
+    >;
+    readonly threads: ReadonlyArray<
+      Pick<
+        CodeThread,
+        | "id"
+        | "projectId"
+        | "checkoutId"
+        | "version"
+        | "lifecycle"
+        | "snooze"
+        | "completedAt"
+        | "markedDoneAt"
+      >
+    >;
+    readonly checkouts: ReadonlyArray<
+      Pick<CodeCheckoutIdentity, "id" | "kind" | "availability" | "head">
+    >;
+  };
   readonly read: NonNullable<CodeClient["branchConflicts"]>;
+}
+
+/** Navigation observes starts and stops without another Board bootstrap. A
+ * checkout switch is independent of the thread version. The branch chip can
+ * already reflect it while the last checkout snapshot still has the old head. */
+export function boardBranchActivity(scope?: ConflictScope) {
+  if (!scope?.current) return undefined;
+  const { navigation, threads, checkouts } = scope.current;
+  const listed = new Map(threads.map((thread) => [thread.id, thread]));
+  const byCheckout = new Map(checkouts.map((checkout) => [checkout.id, checkout]));
+  const activity = new Map<
+    Choice["threadId"],
+    {
+      checkoutId: Choice["checkoutId"];
+      kind: Choice["kind"];
+      branch: string;
+      checkoutRevision: string;
+      version: number;
+      idle: boolean;
+    }
+  >();
+  for (const row of navigation) {
+    if (row.projectId !== scope.projectId) continue;
+    const thread = listed.get(row.threadId);
+    if (!thread || thread.projectId !== scope.projectId || thread.lifecycle !== "active") continue;
+    const checkout = byCheckout.get(thread.checkoutId);
+    if (checkout && checkout.availability !== "available") continue;
+    const branch =
+      row.checkoutChip?.label ??
+      (checkout?.head.kind === "branch" ? checkout.head.name : undefined);
+    const kind = row.checkoutChip?.checkoutKind ?? checkout?.kind;
+    if (!branch || !kind) continue;
+    activity.set(row.threadId, {
+      checkoutId: thread.checkoutId,
+      kind,
+      branch,
+      // Keep both observations in the invalidation key. Either may change
+      // first, and neither can replace the Board's own pinned source.
+      checkoutRevision: JSON.stringify([checkout?.kind, checkout?.head, row.checkoutChip]),
+      version: thread.version,
+      idle:
+        !row.executing &&
+        !row.awaitingInput &&
+        !row.runningSubagentCount &&
+        !row.runningTerminalCount &&
+        !thread.completedAt &&
+        !thread.markedDoneAt &&
+        !thread.snooze,
+    });
+  }
+  return activity;
 }
 
 export interface ConflictPair {
@@ -19,6 +102,7 @@ export interface ConflictPair {
 interface Props {
   readonly scope: ConflictScope;
   readonly rows: ReadonlyArray<Choice>;
+  readonly manualCheck?: number;
   readonly onPreview: (pair: ConflictPair, trigger: HTMLButtonElement) => void;
 }
 
@@ -38,7 +122,11 @@ export function BoardBranchConflicts(props: Props) {
   return <Warnings {...props} rows={rows} key={JSON.stringify([props.scope.revision, rows])} />;
 }
 
-function Warnings({ scope, rows, onPreview }: Props) {
+function Warnings({ scope, rows, onPreview, manualCheck }: Props) {
+  // A manual check is newer evidence than this automatic pass, even if
+  // access was refused. Wait for the next selection or refresh to run again.
+  const [atStart] = useState(manualCheck);
+  const superseded = manualCheck !== atStart;
   const [warnings, setWarnings] = useState<CodeBranchConflicts>([]);
   const { read, projectId } = scope;
   // The owner keys this component by the complete visible selection. Ordinary
@@ -51,6 +139,7 @@ function Warnings({ scope, rows, onPreview }: Props) {
     })),
   );
   useEffect(() => {
+    if (superseded) return;
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function stop() {
@@ -80,7 +169,8 @@ function Warnings({ scope, rows, onPreview }: Props) {
       stop();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [projectId, read, sources]);
+  }, [projectId, read, sources, superseded]);
+  if (superseded) return null;
 
   const pairs = new Map<string, ConflictPair & { readonly paths: Set<string> }>();
   for (const { threads, paths, baseBranch } of warnings) {

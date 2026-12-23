@@ -248,7 +248,7 @@ import {
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
-import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
+import { boardMembers, boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   joinCodeThreadBoardPullRequests,
@@ -1878,6 +1878,43 @@ export class CodeService {
     };
   }
 
+  /** A conflict pass must not load the navigation snapshot, which observes other Projects. */
+  async idleBoardBranches(
+    windowId: WindowId,
+    projectId: ProjectId,
+    signal: AbortSignal,
+  ): Promise<ReadonlyArray<CodeThread>> {
+    if (
+      signal.aborted ||
+      !this.#access.canBrowseProject(projectId) ||
+      !(await this.#access.canAccessProject(windowId, projectId)) ||
+      signal.aborted
+    )
+      return [];
+    const threads = this.#persistence
+      .readListedCodeThreads("navigation")
+      .filter((thread) => thread.projectId === projectId);
+    const works = this.#persistence.readCodeRuntimeWorksForThreads(
+      threads.map((thread) => thread.id),
+    );
+    const subagents = this.#runningSubagentCounts?.();
+    const terminals = this.#runningTerminalCounts?.();
+    const busy = new Set<CodeThread["checkoutId"]>();
+    // A coordinator or another non-card thread can still use a card's checkout.
+    for (const thread of threads) {
+      const id = String(thread.id);
+      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
+        this.#boardActivity(thread.id, works.get(id) ?? [], subagents, terminals);
+      if (executing || awaitingKind !== undefined || runningTerminalCount || runningSubagentCount) {
+        busy.add(thread.checkoutId);
+        for (const linked of thread.linkedCheckouts ?? []) busy.add(linked.checkoutId);
+      }
+    }
+    return boardMembers({ threads, ...this.#visiblePlanners(threads) })
+      .filter((thread) => !busy.has(thread.checkoutId))
+      .map((thread) => this.#sessionAuthority.effectiveThread(windowId, thread));
+  }
+
   /**
    * Running Code threads for lightweight fleet/status polling without fetching
    * PR snapshots, linked/touched issues, checkouts, planners, or conversations.
@@ -2546,6 +2583,20 @@ export class CodeService {
     return { executing: executing && awaitingKind === undefined, awaitingKind };
   }
 
+  #boardActivity(
+    threadId: CodeThreadId,
+    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+    runningSubagents: ReadonlyMap<string, number> | undefined,
+    liveTerminals: ReadonlyMap<string, number> | undefined,
+  ) {
+    const runningTerminalCount =
+      liveTerminals !== undefined
+        ? (liveTerminals.get(String(threadId)) ?? 0)
+        : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
+    const runningSubagentCount = runningSubagents?.get(String(threadId)) ?? 0;
+    return { ...this.#turnActivity(threadId, works), runningTerminalCount, runningSubagentCount };
+  }
+
   #visibleRuntime(
     threads: ReadonlyArray<CodeThread>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
@@ -2578,12 +2629,8 @@ export class CodeService {
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     return threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
-      const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
-      const runningTerminalCount =
-        liveTerminals !== undefined
-          ? (liveTerminals.get(String(thread.id)) ?? 0)
-          : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
-      const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
+      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
+        this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
       const checkout = checkoutsById.get(String(thread.checkoutId));
       const checkoutChip = codeNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,

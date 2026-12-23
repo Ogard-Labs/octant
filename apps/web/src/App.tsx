@@ -13213,6 +13213,9 @@ function LaunchedShell(
                           threadBoardAvailable={threadBoardAvailable}
                           boardProjects={boardProjects}
                           codeNavigationRows={codeController.navigation}
+                          boardCheckouts={
+                            threadBoardOpen ? codeController.bootstrap?.checkouts : undefined
+                          }
                           {...(codeController.bootstrap?.settings === undefined
                             ? {}
                             : { codeWorkerListingSettings: codeController.bootstrap.settings })}

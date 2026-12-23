@@ -18,6 +18,7 @@ function sameSource(left: Choice, right: Choice) {
     left.kind === right.kind &&
     left.branch === right.branch &&
     left.worktree === right.worktree &&
+    left.checkoutRevision === right.checkoutRevision &&
     left.head === right.head
   );
 }
@@ -105,7 +106,10 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         },
         request.signal,
       );
-      if (!request.signal.aborted) setResult(answer);
+      if (!request.signal.aborted) {
+        props.onChecked(projectId);
+        setResult(answer);
+      }
     } catch {
       if (!request.signal.aborted)
         setResult({

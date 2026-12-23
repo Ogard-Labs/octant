@@ -5178,15 +5178,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ),
       canAccessProject: () => canAccessCodeProject(windowId, projectId),
       listed: async () => {
+        if (automatic) return hostCodeService?.idleBoardBranches(windowId, projectId, signal) ?? [];
         const navigation = await baseRouteCodeService.navigation(windowId);
         const busy = new Set(
           navigation.runtime
-            .filter(
-              (row) =>
-                row.executing ||
-                row.awaitingInput ||
-                (automatic && (row.runningSubagentCount || row.runningTerminalCount)),
-            )
+            .filter((row) => row.executing || row.awaitingInput)
             .map((row) => row.threadId),
         );
         return boardMembers(navigation).filter(
@@ -5212,7 +5208,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
       resolve: async (thread, checkout) =>
-        roots.resolve(windowId, thread, checkout, checkoutProbePath, signal),
+        (automatic ? roots.resolveForBoard : roots.resolve)(
+          windowId,
+          thread,
+          checkout,
+          checkoutProbePath,
+          signal,
+        ),
     });
     // An automatic pass never queues behind another window or delays a manual preview.
     let checkingConflicts = false;

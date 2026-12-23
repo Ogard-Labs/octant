@@ -1140,6 +1140,69 @@ describe("CodeService reads", () => {
     expect(approval.runtime[0]).toMatchObject({ awaitingInput: true, awaitingKind: "approval" });
   });
 
+  it("rechecks shared and linked Board checkouts without observing other Projects", async () => {
+    const primary = thread();
+    const linked = thread({
+      id: decodeCodeThreadId(testUuid(31)),
+      checkoutId: testUuid(32) as never,
+    });
+    const sibling = thread({
+      id: decodeCodeThreadId(testUuid(33)),
+      coordinator: true,
+      linkedCheckouts: [
+        { label: "second", checkoutId: linked.checkoutId, repositoryId: linked.repositoryId },
+      ],
+    });
+    const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
+    const snapshot = vi.fn();
+    const running = new Map<string, number>();
+    const fixture = serviceFixture({
+      threads: [primary, linked, sibling, other],
+      runningSubagentCounts: () => running,
+      pullRequests: { snapshot },
+    });
+    const controller = new AbortController();
+    const listed = async () =>
+      (await fixture.service.idleBoardBranches(ids.window, ids.project, controller.signal)).map(
+        (candidate) => candidate.id,
+      );
+
+    expect(await listed()).toEqual([primary.id, linked.id]);
+    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledWith([
+      primary.id,
+      linked.id,
+      sibling.id,
+    ]);
+    running.set(sibling.id, 1);
+    expect(await listed()).toEqual([]);
+    running.clear();
+    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) =>
+      threadId === primary.id
+        ? [
+            {
+              work: decodeCodeRuntimeWork({
+                id: testUuid(34),
+                threadId,
+                kind: "terminal",
+                state: "running",
+                updatedAt: now,
+              }),
+              firstSequence: 1,
+            },
+          ]
+        : [],
+    );
+    expect(await listed()).toEqual([linked.id]);
+    fixture.access.canAccessProject.mockReturnValueOnce(false);
+    expect(await listed()).toEqual([]);
+    controller.abort();
+    expect(await listed()).toEqual([]);
+    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(3);
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(fixture.checkouts.observe).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it("reports running terminal and subagent counts only when positive", async () => {
     const busy = thread();
     const idle = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });

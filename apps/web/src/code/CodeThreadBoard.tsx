@@ -229,13 +229,9 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     [filters, debouncedText],
   );
   const combined = props.work !== undefined;
-  const queryKey = JSON.stringify([
-    query,
-    filters.pendingRequest,
-    combined,
-    props.conflicts?.projectId,
-    props.conflicts?.revision,
-  ]);
+  // Idle and checkout changes invalidate only the automatic read. Reloading
+  // the whole Board also runs checkout recovery, which can write observations.
+  const queryKey = JSON.stringify([query, filters.pendingRequest, combined]);
   const pending = useBoardPendingRequests(
     props.pendingRequests,
     combined ? "combined" : "code",
