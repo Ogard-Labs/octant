@@ -42,6 +42,8 @@ export type CanvasExportPanelFrames = CanvasExportChosenFrames & { readonly labe
 
 export interface CanvasExportPanelProps {
   readonly offers: CanvasExportOfferList;
+  readonly refreshing?: boolean;
+  readonly onRetryOffers?: () => void;
   /** Save a copy stays on the folder even when only a publisher is ready. */
   readonly folderOnly?: boolean;
   readonly loadHistory?: CanvasClient["exportHistory"];
@@ -117,16 +119,40 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   const targets = props.folderOnly
     ? props.offers.targets.filter((target) => target.targetId === FOLDER_TARGET)
     : props.offers.targets;
-  const ready = targets.filter(takes);
+  // A version change invalidates approvals, but must never turn a folder
+  // choice into a publisher when the refreshed folder is unavailable.
+  const [targetId, setTargetId] = useState<string>(() =>
+    props.folderOnly
+      ? FOLDER_TARGET
+      : (props.initialTargetId ?? targets.find(takes)?.targetId ?? ""),
+  );
+  return (
+    <VersionExportPanel
+      key={String(props.offers.versionId)}
+      {...props}
+      targets={targets}
+      takes={takes}
+      targetId={targetId}
+      setTargetId={setTargetId}
+    />
+  );
+}
+
+function VersionExportPanel(
+  props: CanvasExportPanelProps & {
+    readonly targets: readonly CanvasExportTargetOffer[];
+    readonly takes: (target: CanvasExportTargetOffer) => boolean;
+    readonly targetId: string;
+    readonly setTargetId: (value: string) => void;
+  },
+) {
+  const { frames, targets, takes, targetId, setTargetId } = props;
   const historyProps = {
     canvasId: props.offers.canvasId,
     scope: props.folderOnly ? ("folder" as const) : ("all" as const),
     loadHistory: props.loadHistory,
   };
   const [lost, setLost] = useState<LostExport>();
-  const [targetId, setTargetId] = useState(
-    props.folderOnly ? FOLDER_TARGET : (props.initialTargetId ?? ready[0]?.targetId ?? ""),
-  );
   const selected = targets.find((target) => String(target.targetId) === targetId);
   const formats = (selected !== undefined && takes(selected) ? selected.formats : []).filter(
     (item) => frames === undefined || picturesOfFrames(item),
@@ -181,8 +207,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   // refresh must keep the person in the folder they navigated into.
   const pickerClient = useMemo(() => (browse === undefined ? undefined : { browse }), [browse]);
 
+  const loading = props.refreshing === true || folder?.busy === true;
   async function prepare() {
-    if (selected === undefined || !takes(selected) || chosenFormat === undefined || folder?.busy)
+    if (busy || loading || selected === undefined || !takes(selected) || chosenFormat === undefined)
       return;
     setSavedPath(undefined);
     setBusy(true);
@@ -393,6 +420,14 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
           : "Send a rendered copy to a destination. Nothing leaves until you approve the payload and the destination."}
       </p>
+      {props.onRetryOffers === undefined ? null : (
+        <p className="canvas-export__note" role="status">
+          Couldn’t refresh export destinations.{" "}
+          <OctantButton size="sm" type="button" variant="ghost" onClick={props.onRetryOffers}>
+            Try again
+          </OctantButton>
+        </p>
+      )}
       {frames === undefined ? null : (
         <p className="canvas-export__note" data-testid="canvas-export-frames">
           {formats.length === 0
@@ -407,7 +442,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
             {folderView.folder ?? "No folder chosen yet"}
           </span>
           <OctantButton
-            disabled={busy || folder.busy || pickerClient === undefined}
+            disabled={busy || loading || pickerClient === undefined}
             onClick={() => setPickingFolder(true)}
             size="sm"
             type="button"
@@ -441,9 +476,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         </ul>
       ) : null}
       {targets.length === 0 ? (
-        <p className="canvas-export__note" data-testid="canvas-export-empty">
-          No export destination is installed yet.
-        </p>
+        props.onRetryOffers !== undefined || props.refreshing ? null : (
+          <p className="canvas-export__note" data-testid="canvas-export-empty">
+            No export destination is installed yet.
+          </p>
+        )
       ) : card === undefined ? (
         <form
           className="canvas-export__form"
@@ -465,7 +502,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 <span>Destination</span>
                 <OctantSelectField
                   aria-label="Destination"
-                  disabled={busy || folder?.busy === true}
+                  disabled={busy || loading}
                   id="canvas-export-destination"
                   placeholder="Choose a destination"
                   onValueChange={(value) => {
@@ -513,7 +550,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               <span>Format</span>
               <OctantSelectField
                 aria-label="Format"
-                disabled={busy || folder?.busy === true}
+                disabled={busy || loading}
                 id="canvas-export-format"
                 onValueChange={(value) => {
                   const next = formats.find((item) => item === value);
@@ -536,7 +573,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
             <OctantButton
               disabled={
                 busy ||
-                folder?.busy ||
+                loading ||
                 selected === undefined ||
                 !takes(selected) ||
                 chosenFormat === undefined

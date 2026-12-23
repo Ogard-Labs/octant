@@ -1,15 +1,16 @@
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import type { CanvasTagCommandResult } from "@octant/contracts/canvas-tags";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
-import { folderCopyFixture } from "../canvas/folderCopyFixture";
+import { copyPath, folderCopyFixture } from "../canvas/folderCopyFixture";
 
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
 
 const prepareExport = vi.fn();
+const decideExport = vi.fn();
 const exportHistory = vi.fn();
 
 const changeTag = vi.fn<(command: unknown) => Promise<CanvasTagCommandResult>>();
@@ -22,7 +23,7 @@ vi.mock("@octant/client-runtime/canvas-client", () => ({
     exportOffers,
     exportHistory,
     prepareExport,
-    decideExport: vi.fn(),
+    decideExport,
   }),
 }));
 
@@ -143,6 +144,7 @@ describe("ArtifactLibrarySurface export", () => {
       entries: [],
     }));
     prepareExport.mockReset();
+    decideExport.mockReset();
   });
 
   it("sends the workspace theme when a picture export of an artifact is reviewed", async () => {
@@ -172,14 +174,16 @@ describe("ArtifactLibrarySurface export", () => {
     });
   });
 
-  it("keeps a selected folder when it becomes unavailable and a publisher is ready", async () => {
+  async function chooseFolderWithPendingOffers(status: "ready" | "not-connected") {
     const publisher = offersFor(firstCanvasId, "Publisher");
     const folder = (await folderCopyFixture().exportOffers()).targets[0];
     if (!folder) throw new Error("Expected a folder offer.");
     const refreshed = Promise.withResolvers<CanvasExportOfferList>();
-    exportOffers
-      .mockResolvedValueOnce({ ...publisher, targets: [...publisher.targets, folder] })
-      .mockReturnValueOnce(refreshed.promise);
+    const offers = {
+      ...publisher,
+      targets: [...publisher.targets, { ...folder, status }],
+    };
+    exportOffers.mockResolvedValueOnce(offers).mockReturnValueOnce(refreshed.promise);
     const user = userEvent.setup();
     render(
       <ArtifactLibrarySurface
@@ -195,6 +199,11 @@ describe("ArtifactLibrarySurface export", () => {
     await user.click(await screen.findByRole("button", { name: "Studio sync" }));
     await user.click(await screen.findByRole("button", { name: "Select" }));
     await waitFor(() => expect(exportOffers).toHaveBeenCalledTimes(2));
+    return { user, publisher, folder, offers, refreshed };
+  }
+
+  it("keeps a selected folder when it becomes unavailable and a publisher is ready", async () => {
+    const { publisher, folder, refreshed } = await chooseFolderWithPendingOffers("not-connected");
     await act(async () => {
       refreshed.resolve({
         ...publisher,
@@ -207,6 +216,37 @@ describe("ArtifactLibrarySurface export", () => {
     expect(await screen.findByText("Folder unavailable.", { selector: "li > span" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
     expect(prepareExport).not.toHaveBeenCalled();
+  });
+
+  it("blocks form submission against stale offers when the folder refresh fails", async () => {
+    const { refreshed } = await chooseFolderWithPendingOffers("ready");
+    const form = screen.getByRole("button", { name: "Review export" }).closest("form");
+    if (!form) throw new Error("Expected the export form.");
+    fireEvent.submit(form);
+    await act(async () => refreshed.reject(new Error("Offline")));
+    expect(prepareExport).not.toHaveBeenCalled();
+    expect(decideExport).not.toHaveBeenCalled();
+  });
+
+  it("waits for refreshed destinations before reviewing a copy and showing its saved path", async () => {
+    const { user, refreshed, offers } = await chooseFolderWithPendingOffers("ready");
+    const approval = await folderCopyFixture().prepareExport();
+    if (approval.kind !== "approval") throw new Error("Expected a folder approval.");
+    const card = { ...approval.card, canvasId: offers.canvasId, versionId: offers.versionId };
+    prepareExport.mockResolvedValue({ kind: "approval", card });
+    decideExport.mockResolvedValue({
+      kind: "exported",
+      record: { ...card, outcome: { kind: "receipt", receipt: { kind: "path", path: copyPath } } },
+    });
+
+    // The old offers still list the folder as ready until the new request settles.
+    expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
+    expect(prepareExport).not.toHaveBeenCalled();
+    await act(async () => refreshed.resolve(offers));
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+    expect(await screen.findByText(/Saved locally/)).toHaveTextContent(copyPath);
+    expect(screen.getByRole("button", { name: "Copy path" })).toBeVisible();
   });
 
   it("shows the destinations of the artifact asked about last when an older answer arrives late", async () => {

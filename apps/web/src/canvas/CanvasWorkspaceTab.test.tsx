@@ -1779,6 +1779,76 @@ describe("CanvasWorkspaceTab", () => {
     }
   });
 
+  it.each([false, true])(
+    "keeps an explicit folder destination when a new version only offers a public link (retry %s)",
+    async (retry) => {
+      const user = userEvent.setup();
+      const offers = await folderCopyFixture().exportOffers();
+      const [folder, publisher] = offers.targets;
+      if (!folder || !publisher) throw new Error("Expected a folder and a publisher.");
+      const nextVersionId = decodeCanvasVersionId("99999999-9999-4999-8999-999999999999");
+      const nextSequence = readyVersion.version.sequence + 1;
+      const nextOffers: typeof offers = {
+        ...offers,
+        versionId: nextVersionId,
+        sequence: nextSequence,
+        targets: [publisher, { ...folder, status: "refused", message: "Folder unavailable." }],
+      };
+      const prepareExport = vi.fn();
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi
+          .fn<CanvasClient["get"]>()
+          .mockResolvedValueOnce(readyVersion)
+          .mockResolvedValue({
+            ...readyVersion,
+            version: { ...readyVersion.version, versionId: nextVersionId, sequence: nextSequence },
+          }),
+        exportOffers: vi
+          .fn()
+          .mockResolvedValueOnce({
+            ...offers,
+            versionId: readyVersion.version.versionId,
+            sequence: readyVersion.version.sequence,
+            targets: [publisher, { ...folder, status: "ready" }],
+          })
+          .mockImplementationOnce(async () => {
+            if (retry) throw new Error("Offline");
+            return nextOffers;
+          })
+          .mockResolvedValue(nextOffers),
+        prepareExport,
+        decideExport: vi.fn(),
+      });
+      const { rerender } = render(
+        <CanvasWorkspaceTab
+          tab={canvasTab}
+          client={client}
+          revisionKey={readyVersion.version.versionId}
+        />,
+      );
+      await openCanvasTool("Export…");
+      await user.click(await screen.findByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /A folder on this computer/ }));
+      expect(screen.getByRole("button", { name: "Review export" })).toBeEnabled();
+
+      rerender(<CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={nextVersionId} />);
+      if (retry) {
+        const again = await screen.findByRole("button", { name: "Try again" });
+        expect(screen.queryByRole("button", { name: "Review export" })).not.toBeInTheDocument();
+        expect(
+          screen.queryByText("No export destination is installed yet."),
+        ).not.toBeInTheDocument();
+        await user.click(again);
+      }
+      expect(
+        await screen.findByText("Folder unavailable.", { selector: "li > span" }),
+      ).toBeVisible();
+      expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(folder.label);
+      expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
+      expect(prepareExport).not.toHaveBeenCalled();
+    },
+  );
+
   it("resets an open export review when the canvas advances to a new version", async () => {
     const nextVersionId = "99999999-9999-4999-8999-999999999999";
     const offerFor = (versionId: string, sequence: number) => ({
@@ -4917,9 +4987,13 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     const choose = async (field: HTMLElement, key: "Home" | "End", name: RegExp) => {
       await waitFor(() => expect(field).toHaveFocus());
       await user.keyboard("{Enter}");
-      await screen.findByRole("option", { name });
+      const option = await screen.findByRole("option", { name });
       expect(screen.queryByRole("option", { name: /Old budget/ })).toBeNull();
-      await user.keyboard(`{${key}}{Enter}`);
+      // The portal mounts before the select moves keyboard focus into it.
+      await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveFocus());
+      await user.keyboard(`{${key}}`);
+      await waitFor(() => expect(option).toHaveFocus());
+      await user.keyboard("{Enter}");
       expect(field).toHaveTextContent(name);
       await waitFor(() => expect(field).toHaveFocus());
     };
