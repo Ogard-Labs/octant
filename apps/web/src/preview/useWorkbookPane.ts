@@ -100,12 +100,27 @@ export function useWorkbookPane(
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = layout;
-    // Only a changed pane can cover an existing focus here. In particular,
-    // never pull a reader back when scrolling mounts another set of rows.
-    if (before.rows === layout.rows && before.left.length === layout.left.length) return;
+    // Auto-sized columns can widen without changing the number pinned.
+    // Only an advancing edge can newly cover a focused cell.
+    if (layout.paddingTop <= before.paddingTop && layout.paddingLeft <= before.paddingLeft) return;
     const panel = panelRef.current;
     const cell = panel?.querySelector<HTMLElement>("[data-cell-coord]:focus");
-    if (panel && cell) revealWorkbookCell(panel, cell, layout);
+    if (!panel || !cell) return;
+    const bounds = panel.getBoundingClientRect();
+    const rect = cell.getBoundingClientRect();
+    const top = rect.top - bounds.top;
+    const left = rect.left - bounds.left;
+    const movingRow = !cell.hasAttribute("data-frozen-row");
+    const movingColumn = !cell.hasAttribute("data-frozen-column");
+    // Virtualized cells can retain focus offscreen. Compensate only when a
+    // previously visible cell is covered, and only along the affected axis.
+    if (movingRow && (top + rect.height <= before.paddingTop || top >= panel.clientHeight)) return;
+    if (movingColumn && (left + rect.width <= before.paddingLeft || left >= panel.clientWidth))
+      return;
+    if (movingRow && layout.paddingTop > before.paddingTop && top < layout.paddingTop)
+      panel.scrollTop += top - layout.paddingTop;
+    if (movingColumn && layout.paddingLeft > before.paddingLeft && left < layout.paddingLeft)
+      panel.scrollLeft += left - layout.paddingLeft;
   }, [layout, panelRef]);
   return layout;
 }

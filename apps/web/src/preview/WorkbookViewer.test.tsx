@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WorkbookFrozenPane } from "@octant/contracts/previews";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,7 +52,55 @@ function size(width: number, height = 32) {
 }
 
 describe("Workbook frozen panes", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the reading position when wider rows release a column during scrolling", async () => {
+    size(300, 35);
+    let resizeHeader: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          if (target.tagName === "TH") resizeHeader = () => this.callback([], this);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    render(workbook({ rows: 0, columns: 1 }));
+    const panel = screen.getByRole("tabpanel");
+    const cell = screen.getByRole("gridcell", { name: "A1" });
+    cell.getBoundingClientRect = () => new DOMRect(48, 35 - panel.scrollTop, 80, 35);
+    await userEvent.setup().click(cell);
+    expect(cell).toHaveAttribute("data-frozen-column");
+    fireEvent.scroll(panel, { target: { scrollTop: 498 * 35 } });
+    const header = screen.getByRole("columnheader", { name: "A" });
+    header.getBoundingClientRect = () => new DOMRect(48, 0, 270, 35);
+    act(() => resizeHeader?.());
+    expect(cell).not.toHaveAttribute("data-frozen-column");
+    expect(cell).toHaveFocus();
+    expect(panel.scrollTop).toBe(498 * 35);
+  });
+
+  it("keeps focus visible when a refreshed frozen column widens without changing the count", async () => {
+    size(390);
+    const { rerender } = render(workbook({ rows: 0, columns: 1 }));
+    const panel = screen.getByRole("tabpanel");
+    const cell = screen.getByRole("gridcell", { name: "C1" });
+    // A grows from 80 to 160 while B shrinks by the same amount.
+    panel.scrollLeft = 160;
+    cell.getBoundingClientRect = () => new DOMRect(288 - panel.scrollLeft, 32, 80, 32);
+    await userEvent.setup().click(cell);
+    const header = screen.getByRole("columnheader", { name: "A" });
+    header.getBoundingClientRect = () => new DOMRect(48, 0, 160, 32);
+    rerender(workbook({ rows: 0, columns: 1 }));
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().left).toBe(208);
+  });
 
   it("reveals a focused cell covered by a refreshed pane without following ordinary scrolls", async () => {
     size(390, 35);
@@ -66,9 +114,11 @@ describe("Workbook frozen panes", () => {
     expect(cell).toHaveFocus();
     expect(cell.getBoundingClientRect().top).toBe(105);
     fireEvent.scroll(panel, { target: { scrollTop: 700 * 35 } });
+    rerender(workbook({ rows: 3, columns: 0 }));
+    expect(cell).toHaveFocus();
     expect(panel.scrollTop).toBe(700 * 35);
     cell.blur();
-    rerender(workbook({ rows: 3, columns: 0 }));
+    rerender(workbook({ rows: 4, columns: 0 }));
     expect(cell).not.toHaveFocus();
     expect(panel.scrollTop).toBe(700 * 35);
   });
