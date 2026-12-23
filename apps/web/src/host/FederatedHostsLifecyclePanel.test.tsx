@@ -6,6 +6,7 @@ import type {
   HostFederationLifecycle,
 } from "@octant/client-runtime/host-federation-lifecycle";
 import { ListenerUnreachable } from "@octant/client-runtime/remote-listener-trust";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import {
   FederatedHostsLifecyclePanel,
   FederatedHostsLifecycleStrip,
@@ -188,6 +189,33 @@ describe("FederatedHostsLifecyclePanel", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(lifecycle.removeLocal).toHaveBeenLastCalledWith(LAPTOP.hostId);
+    });
+  });
+
+  it("asks about a masked computer by its row's label and still acts on that computer", async () => {
+    const lifecycle = createLifecycle([
+      LOCAL,
+      { ...OFFICE, actions: { canReconnect: true, canRevoke: true, canRemove: true } },
+    ]);
+    render(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <FederatedHostsLifecyclePanel lifecycle={lifecycle} />
+      </SettingsDisplayMaskContext>,
+    );
+    expect(await screen.findByText("Computer 2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const revoke = screen.getByRole("dialog", { name: "Revoke access to Computer 2?" });
+    expect(document.body.textContent).not.toMatch(/office/i);
+    fireEvent.click(within(revoke).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const remove = screen.getByRole("dialog", { name: "Remove Computer 2?" });
+    expect(document.body.textContent).not.toMatch(/office/i);
+    fireEvent.click(within(remove).getByRole("button", { name: "Remove computer" }));
+    await waitFor(() => {
+      expect(lifecycle.removeLocal).toHaveBeenCalledExactlyOnceWith(OFFICE.hostId);
     });
   });
 

@@ -51,6 +51,7 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
+import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
@@ -1436,6 +1437,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  useDocumentComposer({
+    mode: "code",
+    threadId: String(props.threadId),
+    typedScope,
+    input: textareaRef,
+    projectId: view?.thread.projectId,
+    checkoutId: view?.checkout.id,
+    enabled:
+      !readOnly &&
+      !connectionLost &&
+      !anotherComputer &&
+      !serverCheckout &&
+      view?.thread.lifecycle === "active" &&
+      view.thread.completedAt === undefined,
+    setDraft: (next, caret) => {
+      draftRevisionRef.current += 1;
+      setDraft(next);
+      props.controller.setPendingDraft?.(next, caret);
+    },
+  });
   const harnessAsk = useThreadHarnessAsk();
   if (connectionLost && view === undefined) {
     return (

@@ -44,6 +44,7 @@ import { ProjectMark } from "../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
+import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -3855,6 +3856,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  useDocumentComposer({
+    mode: "work",
+    threadId: String(props.threadId),
+    typedScope,
+    input: textareaRef,
+    projectId: thread?.projectId,
+    checkoutId: undefined,
+    enabled:
+      !readOnly &&
+      !completionLocked &&
+      !connectionLost &&
+      !anotherComputer &&
+      !serverWorkProject &&
+      thread?.id === props.threadId &&
+      thread.lifecycle === "active" &&
+      thread.completedAt === undefined,
+    setDraft: composerDraft.setDraft,
+  });
 
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>

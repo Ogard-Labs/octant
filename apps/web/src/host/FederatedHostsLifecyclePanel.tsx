@@ -1,3 +1,4 @@
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   useCallback,
   useEffect,
@@ -78,7 +79,14 @@ function keyMayStillWork(snapshot: FederatedHostLifecycleSnapshot): boolean {
   );
 }
 
-export function DisconnectComputer({ host }: { readonly host: FederatedHostLifecycleSnapshot }) {
+export function DisconnectComputer({
+  host,
+  label,
+}: {
+  readonly host: FederatedHostLifecycleSnapshot;
+  readonly label?: string;
+}) {
+  const display = useSettingsDisplay();
   const stack = useHostFederationStack();
   if (!stack || host.kind !== "remote" || host.state !== "ready") return null;
   return (
@@ -86,7 +94,7 @@ export function DisconnectComputer({ host }: { readonly host: FederatedHostLifec
       type="button"
       size="sm"
       variant="secondary"
-      aria-label={`Disconnect from ${host.displayName} in this window`}
+      aria-label={`Disconnect from ${label ?? display.text(host.displayName, "host")} in this window`}
       title="Keep the pairing and leave work running on the other computer."
       onClick={() => {
         // Retain the registered transport. Dropping it would reconnect on the next registry refresh.
@@ -117,11 +125,16 @@ const THIS_COMPUTER = "This computer";
  * What the computer is to this browser and where it is, after its name; the
  * host id is the row's key, not a word to read.
  */
-function identityFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
+function identityFacts(
+  snapshot: FederatedHostLifecycleSnapshot,
+  display: ReturnType<typeof useSettingsDisplay>,
+): ReadonlyArray<string> {
   const here = snapshot.hostId === LOCAL_HOST_ID;
+  // Under a display mask the row is named by number, so it still has to say it is this computer.
+  const saidByName = snapshot.displayName === THIS_COMPUTER && !display.enabled;
   return [
-    ...(here ? (snapshot.displayName === THIS_COMPUTER ? [] : [THIS_COMPUTER]) : ["Paired"]),
-    ...(snapshot.origin === undefined ? [] : [snapshot.origin]),
+    ...(here ? (saidByName ? [] : [THIS_COMPUTER]) : ["Paired"]),
+    ...(snapshot.origin === undefined ? [] : [display.text(snapshot.origin, "host")]),
     ...hubFacts(snapshot),
   ];
 }
@@ -142,7 +155,12 @@ export function FederatedHostsLifecyclePanel(
     readonly children?: ReactNode;
   },
 ) {
+  const display = useSettingsDisplay();
   const snapshots = useLifecycleSnapshots(props.lifecycle);
+  const hostName = useHostNames(
+    snapshots.map((item) => item.hostId),
+    "Computer",
+  );
   const [busyHostId, setBusyHostId] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [asking, setAsking] = useState<{
@@ -151,6 +169,7 @@ export function FederatedHostsLifecyclePanel(
     readonly displayName: string;
   }>();
   const askOpener = useRef<HTMLElement | null>(null);
+  const askingName = asking === undefined ? "" : hostName(asking.hostId, asking.displayName);
 
   useEffect(() => {
     void props.lifecycle.sync().catch((error: unknown) => {
@@ -227,7 +246,7 @@ export function FederatedHostsLifecyclePanel(
           const guidance = hostConnectionGuidance(snapshot);
           const busy = busyHostId === snapshot.hostId;
           const isLocal = snapshot.hostId === LOCAL_HOST_ID;
-          const facts = identityFacts(snapshot);
+          const facts = identityFacts(snapshot, display);
           return (
             <li
               className="setrow federated-hosts-lifecycle__item"
@@ -235,7 +254,9 @@ export function FederatedHostsLifecyclePanel(
               data-host-state={snapshot.state}
               key={snapshot.hostId}
             >
-              <span className="setrow-label">{snapshot.displayName}</span>
+              <span className="setrow-label">
+                {hostName(snapshot.hostId, snapshot.displayName)}
+              </span>
               <p className="setrow-hint">
                 {facts.length === 0 ? null : (
                   <>
@@ -249,7 +270,9 @@ export function FederatedHostsLifecyclePanel(
                 {guidance !== undefined ? (
                   <span className="federated-hosts-lifecycle__guidance">{guidance}</span>
                 ) : snapshot.reason !== undefined ? (
-                  <span className="federated-hosts-lifecycle__guidance">{snapshot.reason}</span>
+                  <span className="federated-hosts-lifecycle__guidance">
+                    {display.text(snapshot.reason)}
+                  </span>
                 ) : null}
               </p>
               {snapshot.failedConnection !== undefined &&
@@ -344,19 +367,19 @@ export function FederatedHostsLifecyclePanel(
             restoreFocus={askOpener}
             title={
               asking.action === "revoke"
-                ? `Revoke access to ${asking.displayName}?`
-                : `Remove ${asking.displayName}?`
+                ? `Revoke access to ${askingName}?`
+                : `Remove ${askingName}?`
             }
           >
             {asking.action === "revoke"
-              ? `This device loses access to ${asking.displayName} immediately and must pair again to return. Other devices paired with ${asking.displayName} keep their access.`
-              : `This device forgets its key for ${asking.displayName} and must pair again to return. ${asking.displayName} keeps listing this device until you revoke it there.`}
+              ? `This device loses access to ${askingName} immediately and must pair again to return. Other devices paired with ${askingName} keep their access.`
+              : `This device forgets its key for ${askingName} and must pair again to return. ${askingName} keeps listing this device until you revoke it there.`}
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
       {message !== undefined ? (
         <p className="settings-section-line" role="status">
-          {message}
+          {display.text(message)}
         </p>
       ) : null}
     </SettingsSection>
@@ -383,6 +406,10 @@ function reasonWords(code: string | undefined): string {
 /** Compact shell strip summarizing non-ready federated hosts. */
 export function FederatedHostsLifecycleStrip(props: FederatedHostsLifecyclePanelProps) {
   const snapshots = useLifecycleSnapshots(props.lifecycle);
+  const hostName = useHostNames(
+    snapshots.map((item) => item.hostId),
+    "Computer",
+  );
   const attention = snapshots.filter(
     (entry) => entry.hostId !== LOCAL_HOST_ID && entry.state !== "ready",
   );
@@ -395,7 +422,7 @@ export function FederatedHostsLifecycleStrip(props: FederatedHostsLifecyclePanel
     >
       {attention.map((entry) => (
         <span data-host-id={entry.hostId} key={entry.hostId}>
-          {entry.displayName}: {STATE_LABELS[entry.state]}
+          {hostName(entry.hostId, entry.displayName)}: {STATE_LABELS[entry.state]}
           {reasonWords(entry.reasonCode)}
         </span>
       ))}

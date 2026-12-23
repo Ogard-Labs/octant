@@ -6,6 +6,7 @@ import { TableViewer } from "./TableViewer";
 import { WorkbookViewer } from "./WorkbookViewer";
 import { DocumentViewer } from "./DocumentViewer";
 import { SlidesViewer } from "./SlidesViewer";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { renderPreviewViewer } from "./PreviewRegistry";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
@@ -791,6 +792,24 @@ describe("renderPreviewViewer", () => {
     const manifest = buildManifest({ kind: "unsupported", displayName: "blob.bin" });
     const { container } = render(<>{renderPreviewViewer({ manifest, chunks: [] })}</>);
     expect(container.querySelector(".preview-empty")).toBeInTheDocument();
+  });
+
+  it("projects a sensitive filename even when the first-party viewer is disabled", () => {
+    const manifest = buildManifest({ kind: "document", displayName: "Ada@example.com.docx" });
+    const preview = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>
+        {renderPreviewViewer({
+          manifest,
+          chunks: [],
+          effectivePlugins: new Map([["preview-viewers", false]]),
+        })}
+      </FileDisplayMaskContext>
+    );
+    const mounted = render(preview(true));
+    expect(screen.getByRole("heading")).toHaveTextContent("••••");
+    expect(mounted.container.innerHTML).not.toContain("Ada");
+    mounted.rerender(preview(false));
+    expect(screen.getByRole("heading")).toHaveTextContent("Ada@example.com.docx");
   });
 
   it("renders structured formats as unsupported when the preview-viewers plugin is not effective", () => {

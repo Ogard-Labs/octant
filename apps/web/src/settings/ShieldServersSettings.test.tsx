@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import type {
   ShieldServer,
   ShieldServersCommand,
@@ -90,6 +91,37 @@ function setup(options: {
 }
 
 describe("ShieldServersSettings", () => {
+  it("masks registered and discovered SSH names, logins and runbook paths without editing the registry", async () => {
+    const privateServer = {
+      ...WEB,
+      alias: "Lighthouse",
+      user: "Sailor",
+      runbookPath: "/Users/Sailor/notes/plan.md",
+    };
+    const snapshot = view({
+      servers: [privateServer],
+      discoveredHosts: [{ alias: "Cottage", hostName: "internal.test", user: "Guest" }],
+    });
+    const client = { read: vi.fn(async () => snapshot), command: vi.fn() };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ShieldServersSettings client={client} projectNames={PROJECTS} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    const edit = await screen.findByRole("button", { name: "Change Lighthouse" });
+    await userEvent.setup().click(edit);
+    expect(screen.getByLabelText("Login user")).toHaveValue("Sailor");
+    mounted.rerender(preview(true));
+    expect(mounted.container.innerHTML).not.toMatch(
+      /Lighthouse|Sailor|Cottage|internal\.test|Guest/,
+    );
+    expect(screen.getByLabelText("Login user")).toHaveValue("••••");
+    mounted.rerender(preview(false));
+    expect(screen.getByLabelText("Login user")).toHaveValue("Sailor");
+    expect(client.command).not.toHaveBeenCalled();
+  });
+
   it("gives each registered server a row with its login, profile and deploy count, and its runbook behind More", async () => {
     const { user } = setup({});
 

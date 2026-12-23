@@ -109,6 +109,7 @@ import type {
   CanvasContextSelectionId,
 } from "@octant/contracts/canvasContext";
 import { OctantButton } from "../ui/base/OctantButton";
+import { DocumentPaneActive } from "../preview/documentComposer";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
@@ -1294,17 +1295,24 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                           : undefined
                                       }
                                     >
-                                      {onWelcomeGround(
-                                        surface,
-                                        props.welcomeGround === true,
-                                        renderTab(
+                                      <DocumentPaneActive
+                                        value={
+                                          paneIsActive(props, paneId) &&
+                                          offersThreadComposer(surface)
+                                        }
+                                      >
+                                        {onWelcomeGround(
                                           surface,
-                                          props,
-                                          paneId,
-                                          canvasContext,
-                                          newTaskDrafts,
-                                        ),
-                                      )}
+                                          props.welcomeGround === true,
+                                          renderTab(
+                                            surface,
+                                            props,
+                                            paneId,
+                                            canvasContext,
+                                            newTaskDrafts,
+                                          ),
+                                        )}
+                                      </DocumentPaneActive>
                                     </TerminalTabCloseContext>
                                   </OutsideContentProvider>
                                 </TaskAccessContext>

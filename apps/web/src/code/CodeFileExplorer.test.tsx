@@ -1,3 +1,4 @@
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import type { CodeFileMetadata } from "@octant/contracts/code";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,6 +19,34 @@ const codeStylesheet = readFileSync(
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
 
 describe("CodeFileExplorer", () => {
+  it("keeps navigation and file actions distinct for two identical masked paths", async () => {
+    const onOpenFile = vi.fn();
+    const files = [file("one@example.org"), file("two@example.org")];
+    const preview = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>
+        <CodeFileExplorer entries={files} onOpenFile={onOpenFile} />
+      </FileDisplayMaskContext>
+    );
+    const user = userEvent.setup();
+    const mounted = render(preview(true));
+    const [first, second] = screen.getAllByRole("treeitem", { name: "••••" });
+    if (!first || !second) throw new Error("Missing file");
+    expect(mounted.container.innerHTML).not.toContain("example.org");
+    first.focus();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(second).toHaveFocus();
+    expect(onOpenFile).toHaveBeenCalledWith(files[1]);
+    mounted.rerender(preview(false));
+    expect(screen.getByRole("treeitem", { name: "two@example.org" })).toBe(second);
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "two@example.org");
+    mounted.rerender(preview(true));
+    expect(search).toHaveValue("••••");
+    expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+    mounted.rerender(preview(false));
+    expect(search).toHaveValue("two@example.org");
+  });
+
   it("hands Refresh up to its tile's bar and keeps only the filter in its own row", async () => {
     const onRefresh = vi.fn();
     const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];

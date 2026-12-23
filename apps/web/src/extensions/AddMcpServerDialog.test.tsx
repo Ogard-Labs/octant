@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -8,6 +9,40 @@ import { SecretStoresClientContext } from "../settings/SecretStoresClientContext
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 
 describe("Add MCP server", () => {
+  it("keeps environment and header drafts separate and never writes a projected value", async () => {
+    const user = userEvent.setup();
+    const addUserMcpServer = vi.fn();
+    const client = { addUserMcpServer };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <AddMcpServerDialog
+          client={client}
+          onAdded={vi.fn()}
+          onClose={vi.fn()}
+          open
+          secretsAvailable
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    const form = screen.getByRole("form", { name: "Add an MCP server" });
+    await user.type(within(form).getByLabelText("Command"), "/home/ada/tool");
+    await user.click(within(form).getByRole("button", { name: "Add variable" }));
+    await user.type(within(form).getByLabelText("Value"), "sample-env");
+    mounted.rerender(preview(true));
+    expect(form.innerHTML).not.toMatch(/sample-env|\/ada\//);
+    mounted.rerender(preview(false));
+    expect(within(form).getByLabelText("Value")).toHaveValue("sample-env");
+    await user.click(within(form).getByText("Address"));
+    await user.click(within(form).getByRole("button", { name: "Add header" }));
+    await user.type(within(form).getByLabelText("Value"), "sample-header");
+    mounted.rerender(preview(true));
+    expect(form.innerHTML).not.toContain("sample-header");
+    mounted.rerender(preview(false));
+    expect(within(form).getByLabelText("Value")).toHaveValue("sample-header");
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+  });
+
   it("sends a command server with its arguments and a secret variable, then reports it added", async () => {
     const user = userEvent.setup();
     const addUserMcpServer = vi.fn(async () => ({ kind: "extension-state-updated" }) as never);

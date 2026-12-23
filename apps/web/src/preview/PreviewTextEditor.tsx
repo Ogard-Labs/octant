@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/preview.css";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -58,6 +59,7 @@ export function PreviewTextEditor(props: {
     });
   }, [store]);
   const key = `${props.target.projectId}:${source?.fileKey ?? props.target.opaqueRef}`;
+  const display = useFileDisplay();
   const previewKind =
     previewableTextFileKind(props.target.displayName) ??
     (/\.mdx$/i.test(props.target.displayName) ? "markdown" : undefined);
@@ -154,7 +156,10 @@ export function PreviewTextEditor(props: {
     }
   };
   return (
-    <section className="code-editor-pane" aria-label={`File ${props.target.displayName}`}>
+    <section
+      className="code-editor-pane"
+      aria-label={`File ${display.text(props.target.displayName)}`}
+    >
       <div className="editor-tools">
         <OctantToggleGroup<"preview" | "source" | "split">
           aria-label="File view"
@@ -243,7 +248,7 @@ export function PreviewTextEditor(props: {
           <div hidden={view === "preview"} className="code-editor-pane">
             <Suspense fallback={<p>Loading editor…</p>}>
               <Editor
-                ariaLabel={`Editor for ${props.target.displayName}`}
+                ariaLabel={`Editor for ${display.text(props.target.displayName)}`}
                 language={language}
                 modelUri={`octant-text:/${props.target.hostId}/${props.target.projectId}/${source.fileKey}`}
                 value={draft}

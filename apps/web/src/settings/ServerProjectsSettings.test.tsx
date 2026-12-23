@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import type {
   ServerProject,
   ServerProjectsCommand,
@@ -535,6 +536,100 @@ describe("machines in the person's cloud account", () => {
     );
     return { cloudMachinesRead, cloudMachinesCommand, user };
   }
+
+  it("masks the login, folder, machine and hourly rate without changing the refresh target", async () => {
+    const cloudMachinesCommand = vi.fn(
+      async (): Promise<CloudMachinesCommandResult> => ({
+        kind: "cloud-machines-updated",
+        view: { targets: [TARGET], machines: [MACHINE] },
+      }),
+    );
+    const client = {
+      read: vi.fn(async () => ({ projects: [{ ...SITE, folder: "/home/private/work" }] })),
+      command: vi.fn(),
+      cloudMachinesRead: vi.fn(async () => ({ targets: [TARGET], machines: [MACHINE] })),
+      cloudMachinesCommand,
+    };
+    const servers = {
+      read: vi.fn(async () => ({ servers: [WEB], sshAgent: "available" as const })),
+    };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ServerProjectsSettings client={client} servers={servers} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    const row = await screen.findByRole("list", { name: "Cloud machines" });
+    expect(row).toHaveTextContent("Build box");
+    mounted.rerender(preview(true));
+    expect(mounted.container.innerHTML).not.toMatch(
+      /Build box|Example Cloud|0\.0179|m-1\.machines|deploy|web-1|private/,
+    );
+    expect(row).toHaveTextContent("Running");
+    expect(row).toHaveTextContent("•••• per hour");
+    expect(screen.getByRole("list", { name: "Server Projects" })).toHaveTextContent(
+      "Server 1:/home/••••/work",
+    );
+    expect(client.cloudMachinesRead).toHaveBeenCalledTimes(1);
+    await userEvent.setup().click(within(row).getByRole("button", { name: "Refresh Machine 1" }));
+    expect(cloudMachinesCommand).toHaveBeenCalledWith({
+      kind: "refresh-cloud-machine",
+      machineId: MACHINE.id,
+    });
+    mounted.rerender(preview(false));
+    expect(row).toHaveTextContent("0.0179 USD per hour");
+  });
+
+  it("keeps machine aliases distinct and bound to the same IDs through refresh and confirmation", async () => {
+    const second = {
+      ...MACHINE,
+      id: "c1000000-0000-4000-8000-000000000002" as CloudMachine["id"],
+      name: "Second computer",
+    };
+    const cloudMachinesCommand = vi.fn(
+      async (sent: CloudMachinesCommand): Promise<CloudMachinesCommandResult> =>
+        sent.kind === "request-cloud-machine-destroy"
+          ? {
+              kind: "cloud-machine-destroy-confirmation",
+              machineId: second.id,
+              name: second.name,
+              confirmation: "single-use",
+              expiresAt: MACHINE.requestedAt,
+            }
+          : {
+              kind: "cloud-machines-updated",
+              view: { targets: [TARGET], machines: [second, MACHINE] },
+            },
+    );
+    const client = {
+      read: vi.fn(async () => ({ projects: [] })),
+      command: vi.fn(),
+      cloudMachinesRead: vi.fn(async () => ({ targets: [TARGET], machines: [MACHINE, second] })),
+      cloudMachinesCommand,
+    };
+    const user = userEvent.setup();
+    render(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <ServerProjectsSettings client={client} servers={undefined} />
+      </SettingsDisplayMaskContext>,
+    );
+    const list = await screen.findByRole("list", { name: "Cloud machines" });
+    await user.click(within(list).getByRole("button", { name: "Refresh Machine 1" }));
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Machine 2");
+    await user.click(within(list).getByRole("button", { name: "Destroy Machine 2" }));
+    expect(cloudMachinesCommand).toHaveBeenLastCalledWith({
+      kind: "request-cloud-machine-destroy",
+      machineId: second.id,
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Destroy Machine 2?" });
+    expect(document.body.innerHTML).not.toMatch(/Second computer|Build box|single-use/);
+    await user.click(within(dialog).getByRole("button", { name: "Destroy machine" }));
+    expect(cloudMachinesCommand).toHaveBeenLastCalledWith({
+      kind: "destroy-cloud-machine",
+      machineId: second.id,
+      confirmation: "single-use",
+    });
+  });
 
   it("hides provisioning by default even when a cloud machine plugin is available", async () => {
     const { cloudMachinesRead } = cloudSetup({ cloud: { targets: [TARGET], machines: [] } });
