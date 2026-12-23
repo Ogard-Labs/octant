@@ -104,6 +104,20 @@ export function bindingKey(access: CloudDocumentAccess) {
   ]);
 }
 
+/** A renewed connection can identify a retained proposal but cannot authorize a new write. */
+export function recoveryIdentity(access: CloudDocumentAccess) {
+  return JSON.stringify([
+    sourceKey(access.source),
+    access.source.item === "new",
+    access.registration ?? access.connectionId,
+    access.permission,
+    access.condition,
+    access.plan,
+    access.exclusiveCreate,
+    access.sharePointHost,
+  ]);
+}
+
 export type DocumentAction = Parameters<CloudDocumentOptions["authorize"]>[2];
 
 /** All references come from the host. Caller-provided IDs and names cannot establish access. */

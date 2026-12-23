@@ -2043,6 +2043,15 @@ Do not expose unrestricted MCP calls under a document grant.
    until that same source is authorized again. Reconcile with an authorized
    read and provider evidence before any new attempt. If the
    outcome cannot be established, keep it unresolved. Never replay a write.
+   After **Back**, reopening **New document** at the same authorized
+   destination restores **Check result**. Return only a pending creation ID
+   for that grant and thread. Keep unsent form text separate by destination
+   and discard it when the form closes or that grant retires.
+   For a copy, require both the original and the destination. After reconnect,
+   use only uniquely matching, independently authorized selections in this
+   window under the same accounts, app registrations and permissions. Bind
+   the verified receipt to the current selections so either side can recover
+   a lost confirmation.
 
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version

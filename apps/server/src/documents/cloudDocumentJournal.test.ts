@@ -84,6 +84,7 @@ it("blocks another creation in My Drive through a different grant after a lost r
     actor: "person",
   };
   const write = vi.fn<CloudDocumentAdapter["write"]>(async () => ({ outcome: "unconfirmed" }));
+  const operationId = randomUUID();
   for (const item of ["new", "root"]) {
     const access: CloudDocumentAccess = {
       source: { route: "personal", service: "drive", account: "owner", kind: "folder", item },
@@ -102,12 +103,21 @@ it("blocks another creation in My Drive through a different grant after a lost r
       });
       const answer = await service.create(scope, {
         destinationRef: "chosen",
-        operationId: randomUUID(),
+        operationId: item === "new" ? operationId : randomUUID(),
         name: "Outline",
         format: "docs",
         edit: { kind: "paragraph", anchor: "1", text: "Heading" },
       });
       expect(answer.outcome).toBe(item === "new" ? "unconfirmed" : "refused");
+      expect(service.pendingCreation(scope, "chosen")).toBe(
+        item === "new" ? operationId : undefined,
+      );
+      expect(
+        service.pendingCreation({ ...scope, threadId: randomUUID() }, "chosen"),
+      ).toBeUndefined();
+      expect(await service.reconcile(scope, { opaqueRef: "chosen", operationId })).toEqual({
+        outcome: item === "new" ? "unconfirmed" : "refused",
+      });
     });
   }
   expect(write).toHaveBeenCalledTimes(1);
@@ -371,9 +381,13 @@ it("recovers a verified save only for the authorized source and returns status a
   });
 });
 
-it.each(["create", "copy"] as const)(
-  "recovers a %s through its original authorized selection without issuing another write",
-  async (operation) => {
+it.each([
+  ["create", "destination"],
+  ["copy", "original"],
+  ["copy", "destination"],
+] as const)(
+  "recovers a %s through its authorized %s without issuing another write",
+  async (operation, side) => {
     const directory = await mkdtemp(join(tmpdir(), "octant-document-created-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const scope: CloudDocumentScope = {
@@ -385,6 +399,7 @@ it.each(["create", "copy"] as const)(
       bindingId: randomUUID(),
     };
     const folder: CloudDocumentAccess = {
+      registration: "picker-client",
       source: {
         route: "personal",
         service: "drive",
@@ -421,8 +436,8 @@ it.each(["create", "copy"] as const)(
       format: "sheets",
       edit,
     } as const;
-    const request = { operationId: input.operationId, opaqueRef: "destination" };
-    const sourceRequest = { ...request, opaqueRef: "original" };
+    let request = { operationId: input.operationId, opaqueRef: "destination" };
+    let sourceRequest = { ...request, opaqueRef: "original" };
     const write = vi.fn<CloudDocumentAdapter["write"]>(async () => ({
       outcome: "committed",
       source: child.source,
@@ -443,7 +458,10 @@ it.each(["create", "copy"] as const)(
     }));
     const options = {
       authorize: (_scope: CloudDocumentScope, ref: string, action: string) =>
-        ref === "destination" && action !== "create" ? undefined : grants.get(ref),
+        grants.get(ref)?.source.kind === "folder" && action !== "create"
+          ? undefined
+          : grants.get(ref),
+      copyRefs: () => grants,
       issueRef: () => "created",
       adapter: { read, write },
     };
@@ -451,6 +469,13 @@ it.each(["create", "copy"] as const)(
       const service = createCloudDocumentOperations({ ...options, journal });
       const opened = await service.open(scope, sourceRequest);
       if (opened.outcome !== "opened") throw new Error("Expected original.");
+      if (operation === "copy")
+        read.mockResolvedValueOnce({
+          source: original.source,
+          version: "previous-version",
+          content: edit,
+        });
+      read.mockResolvedValueOnce(undefined);
       const saved =
         operation === "create"
           ? await service.create(scope, input)
@@ -459,13 +484,77 @@ it.each(["create", "copy"] as const)(
               ...sourceRequest,
               revision: opened.revision,
             });
-      expect(saved).toMatchObject({ outcome: "saved", opaqueRef: "created" });
-      expect(await service.reconcile(scope, request)).toEqual(saved);
+      expect(saved.outcome).toBe("unconfirmed");
+      expect(service.pendingCreation(scope, "destination")).toBe(
+        operation === "create" ? input.operationId : undefined,
+      );
+      if (operation === "create") {
+        grants.set("destination", { ...folder, generation: 2 });
+        expect(service.pendingCreation(scope, "destination")).toBeUndefined();
+        expect(await service.reconcile(scope, request)).toEqual({ outcome: "refused" });
+        grants.set("destination", folder);
+      } else {
+        // An unrelated registration is still barred from writing the same
+        // source. It cannot inspect this operation, even after a host restart.
+        grants.set("other", { ...original, connectionId: randomUUID(), registration: "other" });
+        const other = { ...sourceRequest, opaqueRef: "other" };
+        for (const host of [service, createCloudDocumentOperations({ ...options, journal })]) {
+          const viewed = await host.open(scope, other);
+          expect(viewed).toMatchObject({ outcome: "opened", canCopy: false });
+          expect(viewed).not.toHaveProperty("draft");
+          expect(viewed).not.toHaveProperty("pendingOperationId");
+          expect(await host.reconcile(scope, other)).toEqual({ outcome: "refused" });
+        }
+        // Reconnecting retires every handle of this Picker connection.
+        grants.clear();
+        request = { ...request, opaqueRef: "fresh-destination" };
+        sourceRequest = { ...sourceRequest, opaqueRef: "fresh-original" };
+        const renewal = { generation: 2, connectionId: randomUUID() };
+        const target = { ...folder, ...renewal };
+        grants.set(sourceRequest.opaqueRef, { ...original, ...renewal });
+        expect(await service.open(scope, sourceRequest)).toMatchObject({
+          pendingOperationId: input.operationId,
+          draft: { operationId: input.operationId, outcome: "unconfirmed" },
+        });
+        read.mockClear();
+        expect(await service.reconcile(scope, sourceRequest)).toEqual({ outcome: "refused" });
+        for (const wrong of [
+          { ...target, generation: 1 },
+          { ...target, connectionId: randomUUID() },
+          { ...target, registration: "other" },
+          { ...target, permission: "read-only" as const },
+          { ...target, source: { ...folder.source, account: "another" } },
+          { ...target, source: { ...folder.source, item: "root" } },
+        ]) {
+          grants.set(request.opaqueRef, wrong);
+          expect(await service.reconcile(scope, sourceRequest)).toEqual({ outcome: "refused" });
+          expect(await service.reconcile(scope, request)).toEqual({ outcome: "refused" });
+        }
+        grants.set(request.opaqueRef, target);
+        grants.set("ambiguous", target);
+        expect(await service.reconcile(scope, sourceRequest)).toEqual({ outcome: "refused" });
+        grants.delete("ambiguous");
+        grants.set("created", { ...child, ...renewal });
+        expect(await service.reconcile({ ...scope, threadId: randomUUID() }, request)).toEqual({
+          outcome: "refused",
+        });
+        expect(read).not.toHaveBeenCalled();
+      }
+      read.mockClear();
+      const recovered = await service.reconcile(
+        scope,
+        side === "original" ? sourceRequest : request,
+      );
+      expect(recovered).toMatchObject({ outcome: "saved", opaqueRef: "created" });
+      expect(service.pendingCreation(scope, "destination")).toBeUndefined();
+      expect(await service.reconcile(scope, request)).toEqual(recovered);
       expect(await service.reconcile(scope, sourceRequest)).toEqual(
-        operation === "copy" ? saved : { outcome: "refused" },
+        operation === "copy" ? recovered : { outcome: "refused" },
       );
       grants.delete("created");
       expect(await service.reconcile(scope, request)).toEqual({ outcome: "confirmed", operation });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0]?.[0].source).toEqual(child.source);
     });
     read.mockClear();
     await withJournal(directory, async (journal) => {
@@ -476,7 +565,9 @@ it.each(["create", "copy"] as const)(
           outcome: "confirmed",
           operation,
         });
-      grants.set("destination", { ...folder, generation: 2 });
+      const current = grants.get(request.opaqueRef);
+      if (!current) throw new Error("Expected the active destination.");
+      grants.set(request.opaqueRef, { ...current, generation: current.generation + 1 });
       expect(await service.reconcile(scope, request)).toEqual({ outcome: "refused" });
       expect(read).not.toHaveBeenCalled();
       expect(write).toHaveBeenCalledTimes(1);

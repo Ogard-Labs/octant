@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeCloudDocumentRequest, CloudDocumentOpenResult } from "./cloudDocuments";
+import {
+  decodeCloudDocumentRequest,
+  CloudDocumentOpenResult,
+  CloudDocumentRoots,
+} from "./cloudDocuments";
 import { decodeHostAnswer } from "./hostAnswer";
 
 const projectId = "655c083c-de98-4c8d-a150-121c19e99d81";
@@ -14,6 +18,17 @@ const save = {
 };
 
 describe("cloud document requests", () => {
+  it("decodes only the creation operation ID for destination recovery", () => {
+    const location = { opaqueRef: "place", label: "Drive", account: "A", formats: ["docs"] };
+    const answer = (pendingCreationId: string) => ({
+      roots: [],
+      destinations: [{ ...location, pendingCreationId }],
+    });
+    const decode = decodeHostAnswer(CloudDocumentRoots);
+    expect(decode(answer(save.operationId))).toEqual(answer(save.operationId));
+    expect(() => decode(answer("other"))).toThrow();
+    expect(decode({ roots: [], destinations: [location] }).destinations).toEqual([location]);
+  });
   it("limits edits to scoped references and leaves the acting account and current access to the host", () => {
     const request = { context, command: save };
     expect(decodeCloudDocumentRequest(request)).toEqual(request);

@@ -9,7 +9,7 @@ import { Cloud, Mail, Plus } from "../ui/icons";
 import { CloudPane } from "./CloudPane";
 import { CloudDocumentReader } from "./CloudDocumentReader";
 import { CloudFolder } from "./CloudFolder";
-import { CloudDocumentCreate, canCreateDocument } from "./CloudDocumentDestination";
+import { CloudDocumentCreate, useCloudCreations } from "./CloudDocumentDestination";
 import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
 
 interface BrowseLocation {
@@ -28,9 +28,11 @@ export function CloudDocumentsView(props: {
   const [showCloud, setShowCloud] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const creations = useCloudCreations(documents);
   const root = documents.roots.find((item) => item.opaqueRef === selected);
   // A later host refresh must not reopen a retired account on its own.
   if (selected !== undefined && !root) setSelected(undefined);
+  if (creating && !creations.available.length) setCreating(false);
   const local = localKey !== undefined && showCloud !== localKey;
 
   return (
@@ -55,8 +57,12 @@ export function CloudDocumentsView(props: {
             root={root}
             onBack={() => setSelected(undefined)}
           />
-        ) : creating ? (
-          <CloudDocumentCreate documents={documents} onBack={() => setCreating(false)} />
+        ) : creating && creations.available.length ? (
+          <CloudDocumentCreate
+            documents={documents}
+            creations={creations}
+            onBack={() => setCreating(false)}
+          />
         ) : (
           <section className="dock-document-tool cloud-document" aria-label="Cloud documents">
             <PaneBar title="Cloud documents">
@@ -90,7 +96,7 @@ export function CloudDocumentsView(props: {
                   {hiding && <MaskedIdentity kind="account" value={location.account} />}
                 </div>
               ))}
-              {canCreateDocument(documents) && (
+              {creations.available.length > 0 && (
                 <div>
                   <OctantButton variant="outline" onClick={() => setCreating(true)}>
                     <Plus size={16} aria-hidden="true" />

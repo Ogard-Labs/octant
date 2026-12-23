@@ -137,7 +137,13 @@ export const CloudDocumentRoots = Schema.Struct({
       access: Permission,
     }),
   ),
-  destinations: Schema.Array(Schema.Struct({ ...Place, formats: Schema.Array(Format) })),
+  destinations: Schema.Array(
+    Schema.Struct({
+      ...Place,
+      formats: Schema.Array(Format),
+      pendingCreationId: Schema.optional(GuidString),
+    }),
+  ),
 });
 export type CloudDocumentRoots = typeof CloudDocumentRoots.Type;
 

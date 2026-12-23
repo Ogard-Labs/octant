@@ -499,6 +499,8 @@ describe("cloud documents in the Document tool", () => {
       render(dock(documents));
       await user.click(button("New document"));
       expect(button("Create document")).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Initial content" })).toBeDisabled();
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
       await user.type(screen.getByRole("textbox", { name: "Name" }), "Brief");
@@ -508,6 +510,11 @@ describe("cloud documents in the Document tool", () => {
       expect(client.create).not.toHaveBeenCalled();
       await user.click(button("Create document"));
       if (lostReply) {
+        await screen.findByRole("button", { name: "Check result" });
+        await user.click(button("Back"));
+        await user.click(button("New document"));
+        expect(screen.queryByRole("button", { name: "Create document" })).toBeNull();
+        expect(client.reconcile).not.toHaveBeenCalled();
         await user.click(await screen.findByRole("button", { name: "Check result" }));
         expect(client.reconcile.mock.calls[0]?.[0]).toEqual({
           opaqueRef: "folder-1",
@@ -524,6 +531,106 @@ describe("cloud documents in the Document tool", () => {
         edit: { kind: "paragraph", anchor: "1", text: "New paragraph" },
       });
       expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks a journaled creation only at its chosen destination, without resending the write", async () => {
+    const { user, client, dock, documents } = setup();
+    const destination = documents.destinations[0];
+    if (!destination) throw new Error("Expected a destination");
+    const pending = { ...destination, pendingCreationId: next };
+    const other = { ...destination, opaqueRef: "other", label: "Archive" };
+    client.reconcile
+      .mockResolvedValueOnce({ outcome: "unconfirmed" })
+      .mockResolvedValueOnce({ outcome: "refused" })
+      .mockResolvedValueOnce(saved);
+    render(dock({ ...documents, destinations: [other, pending] }, "code"));
+    await user.click(button("New document"));
+    const choose = async (name: RegExp) => {
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    await choose(/Archive/);
+    expect(button("Create document")).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Archive only");
+    await user.type(screen.getByRole("textbox", { name: "Initial content" }), "Draft");
+    await choose(/Reports/);
+    expect(screen.queryByDisplayValue("Archive only")).toBeNull();
+    expect(screen.queryByDisplayValue("Draft")).toBeNull();
+    await choose(/Archive/);
+    expect(screen.getByDisplayValue("Archive only")).toBeVisible();
+    expect(screen.getByDisplayValue("Draft")).toBeVisible();
+    await choose(/Reports/);
+    expect(client.reconcile).not.toHaveBeenCalled();
+    await user.click(button("Check result"));
+    await user.click(button("Back"));
+    await user.click(button("New document"));
+    await choose(/Reports/);
+    await user.click(button("Check result"));
+    await user.click(button("Check result"));
+    expect(await screen.findByText("Document created")).toBeVisible();
+    expect(client.reconcile.mock.calls.map(([input]) => input)).toEqual(
+      Array(3).fill({ opaqueRef: destination.opaqueRef, operationId: next }),
+    );
+    await user.click(button("Back"));
+    await user.click(button("New document"));
+    await choose(/Reports/);
+    expect(button("Create document")).toBeDisabled();
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
+  it("follows the latest journal entry without replacing an unsent proposal", async () => {
+    const { user, client, dock, documents } = setup();
+    const destination = documents.destinations[0];
+    if (!destination) throw new Error("Expected a destination");
+    const pending = (pendingCreationId: string) =>
+      dock({ ...documents, destinations: [{ ...destination, pendingCreationId }] });
+    client.reconcile.mockResolvedValueOnce({ outcome: "unconfirmed" }).mockResolvedValueOnce(saved);
+    const view = render(dock(documents));
+    await user.click(button("New document"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Unsent");
+    view.rerender(pending(revision));
+    expect(screen.queryByDisplayValue("Unsent")).toBeNull();
+    await user.click(button("Check result"));
+    view.rerender(pending(next));
+    await user.click(button("Check result"));
+    expect(await screen.findByDisplayValue("Unsent")).toBeVisible();
+    expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([
+      revision,
+      next,
+    ]);
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
+  it.each(["thread", "grant", "revocation"])(
+    "retires local creation recovery after a change of %s",
+    async (change) => {
+      const { user, client, dock, documents } = setup();
+      client.create.mockRejectedValueOnce(new Error("lost reply"));
+      const view = render(dock(documents));
+      await user.click(button("New document"));
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Private");
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      await user.click(await screen.findByRole("option", { name: "Google Docs" }));
+      await user.click(button("Create document"));
+      await screen.findByRole("button", { name: "Check result" });
+      await user.click(button("Back"));
+      if (change === "thread") view.rerender(dock(documents, "code"));
+      else if (change === "grant") view.rerender(dock({ ...documents, scopeKey: "grant-2" }));
+      else view.rerender(dock({ ...documents, destinations: [] }));
+      view.rerender(dock(documents));
+      await user.click(button("New document"));
+      expect(button("Create document")).toBeDisabled();
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports/ }));
+      expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      expect(screen.queryByDisplayValue("Private")).toBeNull();
+      expect(client.reconcile).not.toHaveBeenCalled();
+      expect(client.create).toHaveBeenCalledTimes(1);
     },
   );
 

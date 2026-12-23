@@ -79,11 +79,17 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
     });
   }
   return {
-    pending(sourceKey, scopeDigest) {
+    pending(sourceKey, scopeDigest, target) {
       const head = sourceHead(sourceKey);
-      return scopeDigest === undefined || head.record?.scopeDigest === scopeDigest
-        ? head.pending
-        : undefined;
+      if (scopeDigest !== undefined && head.record?.scopeDigest !== scopeDigest) return;
+      if (target) {
+        const { record } = head;
+        if (!record || (target.kind !== undefined && record.kind !== target.kind)) return;
+        const binding =
+          sourceKey === record.originalKey ? record.originalBindingDigest : record.bindingDigest;
+        if (binding !== target.bindingDigest) return;
+      }
+      return head.pending;
     },
     completed(operationId, scopeDigest, bindingDigest) {
       const { record } = latest("cloud-receipt:" + operationId);
@@ -120,14 +126,18 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
         return true;
       });
     },
-    finish(sourceKey, operationId, outcome, verifiedRevision) {
+    finish(sourceKey, operationId, outcome, verifiedRevision, verifiedBindings) {
       journal.transaction(() => {
         const head = sourceHead(sourceKey);
         if (
           !head.receipt ||
           head.pending !== operationId ||
           head.record?.sourceKey !== sourceKey ||
-          (outcome === "saved") !== (verifiedRevision !== undefined)
+          (outcome === "saved") !== (verifiedRevision !== undefined) ||
+          (verifiedBindings &&
+            (outcome !== "saved" ||
+              (head.record.kind === "copy") !==
+                (verifiedBindings.originalBindingDigest !== undefined)))
         )
           throw new Error("Invalid cloud document operation transition.");
         if (head.receipt.record?.outcome === outcome) return;
@@ -135,6 +145,9 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
           head.receipt,
           {
             ...head.record,
+            // Dispatch retains the initial bindings. Replay must match the live
+            // grants that verified the result, including after reconnect.
+            ...verifiedBindings,
             outcome,
             ...(verifiedRevision === undefined ? {} : { verifiedRevision }),
           },

@@ -182,6 +182,13 @@ export function createCloudDocumentService(options: Options) {
       if (handle.access.source.item === "new" && action !== "create") return;
       return handle.access;
     },
+    owner: () => requests.getStore()?.owner,
+    *copyRefs() {
+      const owner = requests.getStore()?.owner;
+      for (const [ref, handle] of handles) {
+        if (handle.owner === owner) yield [ref, handle.access] as const;
+      }
+    },
     issueRef(_scope, parentRef, child) {
       const parent = handleFor(parentRef);
       if (!parent) return;
@@ -241,8 +248,11 @@ export function createCloudDocumentService(options: Options) {
         const destination = picker
           ? make({ ...access, source: { ...access.source, item: "new" }, exclusiveCreate: true })
           : opaqueRef;
+        const pendingCreationId =
+          service === "drive" && operations.pendingCreation(request.scope, destination);
         destinations.push({
           opaqueRef: destination,
+          ...(pendingCreationId && { pendingCreationId }),
           account,
           label: picker ? "My Drive (selected files)" : label,
           formats: service === "drive" ? ["docs", "sheets", "slides"] : ["docx", "xlsx", "pptx"],

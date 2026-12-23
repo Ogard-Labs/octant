@@ -37,6 +37,8 @@ export interface CloudDocumentAccess {
   readonly source: CloudDocumentSource;
   readonly connectionId: string;
   readonly generation: number;
+  /** Stable host-only registration and consent route, never authority on its own. */
+  readonly registration?: string;
   readonly plan: boolean;
   readonly permission: "read-only" | "read-write";
   readonly condition: "none" | "session-start" | "final-etag" | "required-revision";
@@ -157,6 +159,11 @@ export interface CloudDocumentAdapter {
   >;
 }
 
+export interface CloudDocumentBindings {
+  readonly bindingDigest: string;
+  readonly originalBindingDigest?: string;
+}
+
 /** Atomic claim rejects duplicate operation IDs and outstanding dispatches for the source. */
 export interface CloudDocumentJournal {
   readonly claim: (input: {
@@ -170,7 +177,11 @@ export interface CloudDocumentJournal {
     readonly expectedRevision?: string;
     readonly kind: CloudDocumentMutation["kind"];
   }) => boolean;
-  readonly pending: (sourceKey: string, scopeDigest?: string) => string | undefined;
+  readonly pending: (
+    sourceKey: string,
+    scopeDigest?: string,
+    target?: { readonly bindingDigest: string; readonly kind?: CloudDocumentMutation["kind"] },
+  ) => string | undefined;
   readonly completed?: (
     operationId: string,
     scopeDigest: string,
@@ -183,6 +194,7 @@ export interface CloudDocumentJournal {
     operationId: string,
     outcome: CloudDocumentResult["outcome"],
     verifiedRevision?: string,
+    verifiedBindings?: CloudDocumentBindings,
   ) => void;
 }
 
@@ -198,6 +210,10 @@ export interface CloudDocumentOptions {
     parentRef: string,
     child: CloudDocumentChild,
   ) => string | undefined;
+  /** In-memory selections and drafts are private to the window that opened them. */
+  readonly owner?: () => string | undefined;
+  /** Candidates only. Both references still require live, operation-specific authority. */
+  readonly copyRefs?: () => Iterable<readonly [string, CloudDocumentAccess]>;
   readonly adapter: CloudDocumentAdapter;
   readonly journal: CloudDocumentJournal;
 }

@@ -33,6 +33,12 @@ export function rootAccess({ grant, binding }: Selection, plan: boolean): CloudD
   return {
     connectionId,
     generation,
+    registration: JSON.stringify([
+      grant.clientId,
+      grant.picker,
+      grant.offline,
+      [...grant.scopes].sort(),
+    ]),
     permission,
     plan,
     condition: "none",

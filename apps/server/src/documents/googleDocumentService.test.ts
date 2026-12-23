@@ -66,6 +66,17 @@ it("reopens a Picker selection, binds only the chosen file and reads back one gu
       const editor = "https://docs.googleapis.com/v1/documents/" + id;
       if (path === "https://www.googleapis.com/drive/v3/about")
         return Response.json({ user: { permissionId: account } });
+      if (path === "https://www.googleapis.com/drive/v3/files/root")
+        return Response.json({
+          id: "my-drive",
+          name: "Drive",
+          mimeType: "application/vnd.google-apps.folder",
+          version: "1",
+          trashed: false,
+          capabilities: { canAddChildren: true },
+        });
+      if (path === "https://www.googleapis.com/drive/v3/files" && init?.method === "POST")
+        throw new Error("Creation reply lost");
       if (path === "https://www.googleapis.com/drive/v3/files/" + id)
         return Response.json({
           id,
@@ -110,9 +121,9 @@ it("reopens a Picker selection, binds only the chosen file and reads back one gu
         const { journal } = yield* Persistence;
         const start = () => {
           const host = createCloudDocumentService({ journal, broker, fetch, resolve: () => scope });
-          return (command: unknown) =>
+          return (command: unknown, windowId = "window") =>
             host.request(
-              "window",
+              windowId,
               decodeCloudDocumentRequest({ context, command }),
               new AbortController().signal,
             );
@@ -169,6 +180,45 @@ it("reopens a Picker selection, binds only the chosen file and reads back one gu
           expect(
             fetch.mock.calls.some(([url]) => new URL(String(url)).pathname === "/drive/v3/files"),
           ).toBe(false);
+          const operationId = randomUUID();
+          const creation = {
+            kind: "create",
+            operationId,
+            destinationRef: destinations[0]?.opaqueRef,
+            name: "Private draft",
+            format: "docs",
+            edit: save.edit,
+          };
+          expect(await request(creation)).toEqual({ outcome: "unconfirmed" });
+          fetch.mockClear();
+          const another = decodeHostAnswer(CloudDocumentRoots)(
+            await request({ kind: "roots" }, "other"),
+          );
+          expect(another.destinations[0]).not.toHaveProperty("pendingCreationId");
+          expect(
+            await request(
+              { kind: "reconcile", opaqueRef: another.destinations[0]?.opaqueRef, operationId },
+              "other",
+            ),
+          ).toEqual({ outcome: "refused" });
+          const restarted = start();
+          const restored = decodeHostAnswer(CloudDocumentRoots)(await restarted({ kind: "roots" }));
+          const destination = restored.destinations[0];
+          expect(destination?.pendingCreationId).toBe(operationId);
+          expect(destination?.opaqueRef).not.toBe(creation.destinationRef);
+          expect(JSON.stringify(restored.roots)).not.toContain(operationId);
+          expect(JSON.stringify(restored)).not.toContain(creation.name);
+          expect(
+            await restarted({ kind: "reconcile", opaqueRef: destination?.opaqueRef, operationId }),
+          ).toEqual({ outcome: "unconfirmed" });
+          expect(
+            await restarted({
+              ...creation,
+              destinationRef: destination?.opaqueRef,
+              operationId: randomUUID(),
+            }),
+          ).toEqual({ outcome: "refused" });
+          expect(fetch).not.toHaveBeenCalled();
         });
       }).pipe(
         Effect.provide(
