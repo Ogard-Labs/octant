@@ -6,11 +6,7 @@ import {
   type GlobalEntityReference,
   type HostId,
 } from "@octant/contracts/host";
-import {
-  createRemoteSessionBridge,
-  type RemoteSessionBridge,
-  type RemoteSessionBridgeState,
-} from "./remoteSessionBridge";
+import type { RemoteSessionBridge, RemoteSessionBridgeState } from "./remoteSessionBridge";
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { AuthenticatedRequestInput, RemoteConnection } from "./remoteConnection";
 import type {
@@ -97,11 +93,12 @@ export interface HostFederationTransports {
 
 const DEFAULT_WEB_BUILD_VERSION = "0.1.0";
 
-function defaultFactory(input: {
+async function defaultFactory(input: {
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly fetch: typeof globalThis.fetch;
   readonly webBuildVersion: string;
-}): HostFederationTransportFactory {
+}): Promise<HostFederationTransportFactory> {
+  const { createRemoteSessionBridge } = await import("./remoteSessionBridge");
   return {
     createRemoteBridge: () =>
       createRemoteSessionBridge({
@@ -196,13 +193,8 @@ export function createHostFederationTransports(
   options: HostFederationTransportsOptions,
 ): HostFederationTransports {
   const webBuildVersion = options.webBuildVersion ?? DEFAULT_WEB_BUILD_VERSION;
-  const factory =
-    options.factory ??
-    defaultFactory({
-      deviceKeyStore: options.deviceKeyStore,
-      fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
-      webBuildVersion,
-    });
+  let factory = options.factory;
+  let pendingDisconnects: Set<string> | undefined;
 
   const bridges = new Map<string, RemoteSessionBridge>();
   const unsubscribers = new Map<string, () => void>();
@@ -228,7 +220,10 @@ export function createHostFederationTransports(
     registrations.delete(hostId);
   };
 
-  const ensureRemote = (registration: ClientHostRegistration): RemoteSessionBridge => {
+  const ensureRemote = (
+    registration: ClientHostRegistration,
+    factory: HostFederationTransportFactory,
+  ): RemoteSessionBridge => {
     const hostId = registration.hostId;
     const existing = bridges.get(hostId);
     if (existing !== undefined) {
@@ -272,11 +267,27 @@ export function createHostFederationTransports(
 
   return {
     async syncEnabledHosts() {
+      // A superseding sync replaces this set. Disconnecting just one host
+      // during a read must not suppress unrelated pairings in that read.
+      const disconnected = new Set<string>();
+      pendingDisconnects = disconnected;
       const listed = await options.registry.list();
-      const enabled = listed.filter((host) => host.enabled);
+      if (pendingDisconnects !== disconnected) return;
+      const enabled = listed.filter((host) => host.enabled && !disconnected.has(host.hostId));
       const nextRemoteIds = new Set(
         enabled.filter((host) => host.kind === "remote").map((host) => host.hostId as string),
       );
+
+      // A local-only window needs no session bridge. A pairing can be
+      // removed while the first remote connection is loading.
+      if (nextRemoteIds.size > 0 && !factory) {
+        factory = await defaultFactory({
+          deviceKeyStore: options.deviceKeyStore,
+          fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
+          webBuildVersion,
+        });
+        if (pendingDisconnects !== disconnected) return;
+      }
 
       for (const hostId of Array.from(bridges.keys())) {
         if (!nextRemoteIds.has(hostId)) {
@@ -287,9 +298,12 @@ export function createHostFederationTransports(
       localRegistration = enabled.find((host) => host.kind === "local");
 
       for (const registration of enabled) {
-        if (registration.kind !== "remote") continue;
-        ensureRemote(registration);
+        if (pendingDisconnects !== disconnected) return;
+        if (registration.kind === "remote" && factory && !disconnected.has(registration.hostId)) {
+          ensureRemote(registration, factory);
+        }
       }
+      if (pendingDisconnects === disconnected) pendingDisconnects = undefined;
       emit();
     },
 
@@ -323,6 +337,7 @@ export function createHostFederationTransports(
           "Cannot disconnect the local host transport via revoke; update the registry instead.",
         );
       }
+      pendingDisconnects?.add(id);
       dropRemote(id);
       emit();
     },
@@ -351,6 +366,7 @@ export function createHostFederationTransports(
     },
 
     disconnectAll() {
+      pendingDisconnects = undefined;
       for (const hostId of Array.from(bridges.keys())) {
         dropRemote(hostId);
       }
