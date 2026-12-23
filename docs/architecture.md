@@ -662,6 +662,11 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   verifies the installed host against its private listener. The resulting
   identity supports maintenance. The local owner can also verify and
   enable SSH as a path to that computer's existing pinned private listener.
+  [SSH-only sessions](design/hub-and-spokes.md#ssh-only-devbox-sessions)
+  can instead reuse a verified loopback host or start a temporary one.
+  From the local desktop the person can explicitly open an isolated
+  browser as the verified remote user. The single-use handoff requires
+  matching loopback ports and grants no pairing or installation rights.
   Client and worker access require their own explicit decisions.
   Independent permissions cover requests to sign in locally and offers
   of configuration to a named computer. The receiving computer keeps

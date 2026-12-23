@@ -9,8 +9,17 @@ import {
   type ClientPrincipal,
 } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
+import {
+  authenticateRoutePrincipal,
+  retainRouteAdmissionCurrent,
+  type PrincipalRouteContext,
+} from "../principalRouteContext";
+import {
+  isAllowedRendererOrigin,
+  isLocalRendererOrigin,
+  isLoopbackHostname,
+  loopbackCorsHeaders,
+} from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { MemberInstallRequester, MemberInstallService } from "./memberInstall";
 import type { MemberUpkeepService } from "./memberUpkeep";
@@ -23,6 +32,7 @@ const BODY_LIMIT = 4_096;
 
 export interface MemberInstallRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
+  readonly allowedRendererHttpOrigin?: string | null;
   readonly service: Pick<
     MemberInstallService,
     "prepare" | "confirm" | "progress" | "downloadProgress" | "leaveDownload"
@@ -37,7 +47,10 @@ export interface MemberInstallRouteDependencies {
     | "confirmRemoval"
     | "removalProgress"
   >;
-  readonly sshSessions?: Pick<SshHostSessionService, "inspect" | "open" | "read" | "disconnect">;
+  readonly sshSessions?: Pick<
+    SshHostSessionService,
+    "inspect" | "open" | "read" | "launch" | "disconnect"
+  >;
   readonly now?: () => number;
 }
 
@@ -48,7 +61,11 @@ function corsHeaders(origin: string | null): Record<string, string> {
 function json(data: unknown, status: number, origin: string | null): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json", ...corsHeaders(origin) },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...corsHeaders(origin),
+    },
   });
 }
 
@@ -68,10 +85,13 @@ function memberInstallRequesterFor(principal: ClientPrincipal): MemberInstallReq
 async function answer(
   dependencies: MemberInstallRouteDependencies,
   command: MemberInstallCommand,
-  requester: MemberInstallRequester,
-  signal: AbortSignal,
+  context: PrincipalRouteContext,
+  request: Request,
+  now: () => number,
 ): Promise<MemberInstallResult> {
   const { service, upkeep } = dependencies;
+  const { signal } = request;
+  const requester = memberInstallRequesterFor(context.principal);
   switch (command.kind) {
     case "prepare-member-install":
       return await service.prepare(String(command.serverId), requester, signal);
@@ -125,6 +145,10 @@ async function answer(
             {
               planId: String(command.planId),
               mode: command.mode,
+              ...(context.principal.kind === "local-window" ? { windowId: context.scopeId } : {}),
+              ...(command.renewableAttachment === undefined
+                ? {}
+                : { renewableAttachment: command.renewableAttachment }),
               ...(command.expectedHostId === undefined
                 ? {}
                 : { expectedHostId: command.expectedHostId }),
@@ -138,6 +162,33 @@ async function answer(
             requester,
             signal,
           );
+    case "launch-ssh-host-session": {
+      if (context.principal.kind !== "local-window") {
+        return {
+          kind: "member-install-refused",
+          reason: "not-the-person",
+          message: "Only a local window can open Octant over SSH.",
+        };
+      }
+      if (dependencies.sshSessions === undefined) {
+        return {
+          kind: "member-install-refused",
+          reason: "unavailable",
+          message: "SSH-only devbox sessions are not enabled on this host.",
+        };
+      }
+      const current = retainRouteAdmissionCurrent({
+        request,
+        context,
+        store: dependencies.windowAuthorityStore,
+        now,
+      });
+      return await dependencies.sshSessions.launch(command, {
+        windowId: context.scopeId,
+        current,
+        signal,
+      });
+    }
     case "read-ssh-host-session":
       return dependencies.sshSessions === undefined
         ? {
@@ -145,7 +196,11 @@ async function answer(
             reason: "unavailable",
             message: "SSH-only devbox sessions are not enabled on this host.",
           }
-        : dependencies.sshSessions.read(String(command.sshSessionId), requester);
+        : dependencies.sshSessions.read(
+            String(command.sshSessionId),
+            requester,
+            command.attachmentId,
+          );
     case "disconnect-ssh-host-session":
       return dependencies.sshSessions === undefined
         ? {
@@ -153,7 +208,11 @@ async function answer(
             reason: "unavailable",
             message: "SSH-only devbox sessions are not enabled on this host.",
           }
-        : await dependencies.sshSessions.disconnect(String(command.sshSessionId), requester);
+        : await dependencies.sshSessions.disconnect(
+            String(command.sshSessionId),
+            requester,
+            command.attachmentId,
+          );
     case "adopt-ssh-host-session":
       // Explicit consent verified by schema literal `confirmAdopt: true`;
       // delegate directly to the persistent private-listener install flow.
@@ -192,15 +251,14 @@ export function createMemberInstallRouteHandler(dependencies: MemberInstallRoute
     } catch {
       return json({ error: "Server body must be valid JSON." }, 400, origin);
     }
-    let requester: MemberInstallRequester;
+    let context: PrincipalRouteContext;
     try {
-      const context = authenticateRoutePrincipal({
+      context = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
         body,
       });
-      requester = memberInstallRequesterFor(context.principal);
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return json({ error: "Server request is unauthorized." }, 401, origin);
@@ -213,7 +271,15 @@ export function createMemberInstallRouteHandler(dependencies: MemberInstallRoute
     } catch {
       return json({ error: "Server command is invalid." }, 400, origin);
     }
-    const result = await answer(dependencies, command, requester, request.signal);
+    if (
+      command.kind === "launch-ssh-host-session" &&
+      (url.search !== "" ||
+        (origin !== null &&
+          !isLocalRendererOrigin(origin, url, dependencies.allowedRendererHttpOrigin)))
+    ) {
+      return json({ error: "Invalid local SSH launch request." }, 400, null);
+    }
+    const result = await answer(dependencies, command, context, request, now);
     return json(
       result,
       result.kind !== "member-install-refused"

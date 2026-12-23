@@ -167,6 +167,7 @@ import {
   type CredentialStore,
   type HostRuntimePaths,
 } from "@octant/host-runtime";
+import { createSshHostSessionBrowsers } from "./sshHostSessionBrowser";
 import { resolveDesktopHostRole } from "@octant/host-runtime/desktop-identity";
 import {
   decodePreviewHandoffRequest,
@@ -5312,6 +5313,13 @@ function installIpcHandlers(): void {
       writeFile: options.writeFile,
     });
   });
+  const sshBrowsers = createSshHostSessionBrowsers();
+  ipcMain.handle(IPC_CHANNELS.sshHostSessionBrowserOpen, (event, value: unknown) =>
+    sshBrowsers.open(ownedTopLevelWindowContext(event).window, value),
+  );
+  ipcMain.handle(IPC_CHANNELS.sshHostSessionBrowserClose, (event, attachmentId: unknown) =>
+    sshBrowsers.close(ownedTopLevelWindowContext(event).window, attachmentId),
+  );
   ipcMain.handle(IPC_CHANNELS.remoteServerPreview, (event, id: unknown, command: unknown) =>
     remoteServerPreviews.update(ownedTopLevelWindowContext(event).window, id, command),
   );
