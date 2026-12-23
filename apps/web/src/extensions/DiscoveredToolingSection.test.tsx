@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { DiscoveredAgentToolingListing } from "@octant/contracts/extension-rpc";
 import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 
 const listing: DiscoveredAgentToolingListing = {
@@ -87,6 +88,53 @@ describe("Found on the host's computer", () => {
       kind: "add-server",
       id: "claude-00000000000000000000000000000001",
     });
+  });
+
+  it("masks discovered server details through refresh and refusal without changing the add target", async () => {
+    const user = userEvent.setup();
+    const message = "Could not read the settings on private.outpost.";
+    const client = {
+      listDiscoveredTooling: vi
+        .fn()
+        .mockResolvedValueOnce(listing)
+        .mockResolvedValue({ ...listing, servers: [...listing.servers].reverse() }),
+      applyDiscoveredTooling: vi.fn().mockResolvedValue({
+        kind: "extension-command-failed",
+        failure: { category: "unavailable", message },
+      }),
+    };
+    const pane = (enabled: boolean, revision: number) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DiscoveredToolingSection
+          client={client}
+          disabled={false}
+          onPluginInspected={vi.fn()}
+          onServerAdded={vi.fn()}
+          revision={revision}
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(true, 0));
+    const servers = await screen.findByRole("list", { name: "Servers found on this computer" });
+    expect(servers).toHaveTextContent(/Server 1.*Server 2/);
+    mounted.rerender(pane(true, 1));
+    await waitFor(() => expect(servers).toHaveTextContent(/Server 2.*Server 1/));
+    const buttons = within(servers).getAllByRole("button", { name: "Add to Octant" });
+    expect(buttons[0]).toBeDisabled();
+    await user.click(buttons[1] as HTMLElement);
+    expect(client.applyDiscoveredTooling).toHaveBeenCalledWith({
+      kind: "add-server",
+      id: listing.servers[0]?.id,
+    });
+    expect(await within(servers).findByRole("alert")).toBeVisible();
+    expect(mounted.container.innerHTML).not.toMatch(
+      /docs|remote|npx|mcp\.example|DOCS_TOKEN|API_HOST|MCP_TOKEN|legacy|outpost/i,
+    );
+    mounted.rerender(pane(false, 1));
+    expect(within(servers).getByRole("alert")).toHaveTextContent(message);
+    expect(servers).toHaveTextContent("npx -y docs-mcp");
+    expect(servers).toHaveTextContent("DOCS_TOKEN");
+    expect(screen.getByRole("list", { name: "Left out" })).toHaveTextContent("legacy");
   });
 
   it("hands a found plugin's preview to the page, and shows a refusal in its own words beside it", async () => {

@@ -65,11 +65,12 @@ function checkedLabel(checkedAt: string | undefined): string | undefined {
   return `Last checked ${at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
-function serverKey(server: McpServerConnection) {
+export function serverKey(server: Pick<McpServerConnection, "extensionId" | "componentId">) {
   return `${server.extensionId}:${server.componentId}`;
 }
 
 export interface ServerConnectionsProps {
+  readonly serverName?: ReturnType<typeof useHostNames>;
   readonly servers: ReadonlyArray<McpServerConnection> | undefined;
   readonly client: Pick<ExtensionClient, "mcpServerSignIn" | "reconnectMcpServer">;
   /** Whether this is the Octant window on the host: only it may sign in or reconnect. */
@@ -93,7 +94,8 @@ export function ServerConnections(props: ServerConnectionsProps) {
   const [busy, setBusy] = useState<string>();
   const [refusal, setRefusal] = useState<string>();
   const servers = props.servers ?? [];
-  const serverName = useHostNames(servers.map(serverKey), "Server");
+  const localName = useHostNames(props.serverName ? [] : servers.map(serverKey), "Server");
+  const serverName = props.serverName ?? localName;
 
   const reconnect = async (server: McpServerConnection) => {
     setBusy(serverKey(server));

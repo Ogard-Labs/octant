@@ -453,6 +453,15 @@ preference, reveals, clipboard actions, host commands or saved data.
   number in the selected heading, connection and access notices, and provider
   sign-in prompts. A paired browser managing a single host shows “Paired
   computer”. Changing the display never changes which host receives an action.
+- In [MCP sign-in](../../apps/web/src/extensions/McpServerSignInControl.tsx),
+  mask issuer addresses, account identifiers, requested scopes, codes and
+  client or redirect drafts. Keep private sign-in links out of the DOM.
+  Explicit open and copy actions use the original values. Hide host failure
+  details and discovered server commands. Number private servers within each
+  view, including accessible labels. In Installed, use the same number in
+  the connection row, package, component and uninstall confirmation, even
+  if the two lists arrive in different orders. Public catalog instructions
+  and published setup addresses remain visible.
 - In [GitLab connection settings](../../apps/web/src/settings/GitLabConnectionSettings.tsx),
   give each address a stable server number, including in the Copy button's
   accessible name. Mask the entire sign-in command and status sentence,
