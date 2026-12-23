@@ -347,9 +347,7 @@ export async function beginFirstSend(
     creating: (projectId: string, binding?: string) => advance("creating", projectId, binding),
     created: async (id: string, binding?: string) => {
       if (id !== threadId || (receipt.binding !== undefined && receipt.binding !== binding))
-        throw new Error(
-          "The host returned a different thread or folder. The message was not sent.",
-        );
+        throw new Error("Your message wasn’t sent because the thread or folder didn’t match.");
       await advance("created", receipt.projectId, binding);
     },
     dispatch: async () => {

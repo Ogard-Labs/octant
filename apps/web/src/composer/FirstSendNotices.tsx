@@ -161,7 +161,7 @@ function FirstSendNotice({
           }}
         >
           This removes the private draft and recovery details from this device. It cannot cancel a
-          message the host received.
+          message Octant already received.
         </OctantConfirmDialog>
       ) : null}
     </>
