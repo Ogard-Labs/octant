@@ -292,7 +292,8 @@ silently across boundaries:
   and shares the same guardrail, tool, coordinator, and routine authority model
   as Code without requiring Git.
 - **Code** binds a Git checkout (single-repository or multi-repository worktree
-  set) with Git observation, diffs, managed worktrees, language services,
+  set), or a plain folder without Git features unless **Require a Git
+  repository** is on, with Git observation, diffs, managed worktrees, language services,
   debugger (`launch` and `attach`), pull-request creation/review/merge, Ship
   `git-branch` delivery, and Work/Code coordinator threads. Multi-repository
   Projects list committed submodules read-only; committing, pushing, and file
