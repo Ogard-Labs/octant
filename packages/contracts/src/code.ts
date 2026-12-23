@@ -20,6 +20,7 @@ import {
 } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { ForgeRepositoryPath, ChangeRequestForgeId } from "./forgeIdentity";
 import { GithubRepositoryHost } from "./githubOnboarding";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
@@ -76,6 +77,47 @@ const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 export const CodeThreadId = brandedUuid("CodeThreadId");
 export type CodeThreadId = typeof CodeThreadId.Type;
+/** A person's check snooze names the exact head shown when they chose it. */
+export const CodeCheckTarget = Schema.Struct({
+  projectId: ProjectId,
+  forge: Schema.Literals(["github", "gitlab"]),
+  host: GithubRepositoryHost,
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
+  number: PositiveInt,
+  headSha: Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)),
+}).check(
+  Schema.makeFilter(({ forge, repositoryOwner, repositoryName }) =>
+    forge === "github"
+      ? Schema.is(GithubRepositoryOwner)(repositoryOwner) &&
+        Schema.is(GithubRepositoryName)(repositoryName)
+      : !repositoryName.includes("/") &&
+        Schema.is(ForgeRepositoryPath)(repositoryOwner + "/" + repositoryName),
+  ),
+);
+export type CodeCheckTarget = typeof CodeCheckTarget.Type;
+export const isCodeCheckTarget = Schema.is(CodeCheckTarget);
+
+const checkWaitFields = {
+  target: CodeCheckTarget,
+  outcome: Schema.Literals(["waiting", "passed", "failed", "head-changed", "closed", "link-lost"]),
+} as const;
+export const CodeCheckWait = Schema.Struct(checkWaitFields);
+export type CodeCheckWait = typeof CodeCheckWait.Type;
+
+/** Private companion to the ordinary Code snooze. Owned and purged by threadId. */
+export const CodeCheckWaitRecorded = Schema.Struct({
+  threadId: CodeThreadId,
+  generation: GuidString,
+  requestId: ChangeRequestForgeId,
+  ...checkWaitFields,
+});
+export type CodeCheckWaitRecorded = typeof CodeCheckWaitRecorded.Type;
+export const decodeCodeCheckWaitRecorded = Schema.decodeUnknownSync(
+  CodeCheckWaitRecorded,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const CodeCheckoutId = brandedUuid("CodeCheckoutId");
 export type CodeCheckoutId = typeof CodeCheckoutId.Type;
 export const CodeFileId = brandedUuid("CodeFileId");
@@ -1571,6 +1613,11 @@ export const CodeCommand = Schema.Union([
     until: UtcTimestamp,
   }),
   Schema.Struct({
+    kind: Schema.Literal("snooze-code-thread-until-checks"),
+    ...CodeThreadCommandFields,
+    target: CodeCheckTarget,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("wake-code-thread"),
     ...CodeThreadCommandFields,
   }) /**
@@ -2532,6 +2579,9 @@ export type CodeThreadActivity = typeof CodeThreadActivity.Type;
  * with nothing to show costs nothing on the wire.
  */
 export const CodeNavigationRuntime = Schema.Struct({
+  /** Only a supporting host reports these to its own person's window. */
+  checkWaitSupported: Schema.optional(Schema.Literal(true)),
+  checkWait: Schema.optional(CodeCheckWait),
   threadId: CodeThreadId,
   executing: Schema.Boolean,
   /**

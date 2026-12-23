@@ -71,6 +71,8 @@ import {
   type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestSwitchesView,
   CodeBootstrap,
+  type CodeCheckTarget,
+  isCodeCheckTarget,
   CodeArchivedThreads,
   CodeNavigation,
   type CodeCheckoutId,
@@ -202,6 +204,41 @@ export interface CodeFileSave {
   readonly expectedIdentity: CodeFileIdentity;
   readonly expectedDigest: string;
   readonly text: string;
+}
+
+/** Choices from the thread's cached, authorized list. Admission rechecks the head on the host. */
+export function pendingCodeCheckTargets(
+  view: CodeProjectPullRequestView,
+  thread: Pick<CodeThread, "id" | "projectId">,
+): ReadonlyArray<CodeCheckTarget> {
+  const project = view.projects.find((entry) => entry.projectId === thread.projectId);
+  const freshness =
+    view.projectFreshness === undefined
+      ? view.freshness
+      : view.projectFreshness.find((entry) => entry.projectId === thread.projectId)?.freshness;
+  if (project?.kind !== "connected" || freshness?.status !== "fresh") return [];
+  return view.rows.flatMap((row) => {
+    if (
+      row.projectId !== thread.projectId ||
+      row.forge !== project.forge ||
+      row.state !== "open" ||
+      row.repositoryOwner.toLowerCase() !== project.repositoryOwner.toLowerCase() ||
+      row.repositoryName.toLowerCase() !== project.repositoryName.toLowerCase() ||
+      !row.linkedThreads.some((link) => link.threadId === thread.id) ||
+      (row.checks !== "pending" && !row.checkRuns?.some((run) => run.state === "pending"))
+    )
+      return [];
+    const target = {
+      projectId: row.projectId,
+      forge: row.forge ?? "github",
+      host: project.host ?? "github.com",
+      repositoryOwner: row.repositoryOwner,
+      repositoryName: row.repositoryName,
+      number: row.number,
+      headSha: row.headSha,
+    };
+    return isCodeCheckTarget(target) ? [target] : [];
+  });
 }
 
 export interface CodeClient extends Partial<ProjectHookClient> {

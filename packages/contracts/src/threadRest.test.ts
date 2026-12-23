@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeChatNavigationThread } from "./chat";
-import { decodeCodeNavigationRuntime } from "./code";
+import { decodeCodeNavigationRuntime, decodeCodeCommand } from "./code";
 import { decodeWorkThreadNavigationRuntime } from "./workThreads";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
@@ -60,5 +60,44 @@ describe("a navigation row's stopped turn", () => {
     expect(() =>
       decodeCodeNavigationRuntime({ threadId, executing: false, latestTurnFailed: false }),
     ).toThrow();
+  });
+});
+
+describe("a Code check snooze", () => {
+  const target = {
+    projectId: threadId,
+    forge: "gitlab",
+    host: "git.example.com:8443",
+    repositoryOwner: "org/group",
+    repositoryName: "repo",
+    number: 123,
+    headSha: "a".repeat(40),
+  };
+  const command = { kind: "snooze-code-thread-until-checks", threadId, expectedVersion: 1, target };
+
+  it("accepts an exact request and head but never a client generation, outcome or deadline", () => {
+    expect(decodeCodeCommand(command)).toEqual(command);
+    for (const extra of [{ generation: threadId }, { until: at }, { outcome: "passed" }]) {
+      expect(() => decodeCodeCommand({ ...command, ...extra })).toThrow();
+    }
+    for (const invalid of [
+      { forge: "github" },
+      { host: "user@host.com" },
+      { headSha: "aaa" },
+      { number: 0 },
+    ]) {
+      expect(() => decodeCodeCommand({ ...command, target: { ...target, ...invalid } })).toThrow();
+    }
+  });
+
+  it("leaves support absent on older hosts and exposes only the display state", () => {
+    const legacy = { threadId, executing: false };
+    expect(decodeCodeNavigationRuntime(legacy)).toEqual(legacy);
+    const row = {
+      ...legacy,
+      checkWaitSupported: true,
+      checkWait: { target, outcome: "head-changed" },
+    };
+    expect(decodeCodeNavigationRuntime(row)).toEqual(row);
   });
 });

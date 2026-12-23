@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   decodeCodeLanguageDocumentRequest,
   decodeCodeLanguageReadRequest,
@@ -17,6 +18,7 @@ import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
   createCodeClient,
+  pendingCodeCheckTargets,
   MAX_CODE_NDJSON_LINE_BYTES,
   PullRequestControlsUnavailableError,
 } from "./codeClient";
@@ -2078,4 +2080,71 @@ it("reads local branches with work to push from /api/code/branches-to-push", asy
       headers: expect.objectContaining({ "x-octant-window-capability": capability }),
     }),
   );
+});
+
+describe("pending Code check targets", () => {
+  const projectId = decodeProjectId(ids.project);
+  const current = { id: decodeCodeThreadId(ids.thread), projectId };
+  const headSha = "b".repeat(40);
+  const project = {
+    projectId,
+    projectName: "Project",
+    repositoryOwner: "org",
+    repositoryName: "repo",
+  };
+  const row = {
+    ...project,
+    number: 1,
+    headSha,
+    checks: "pending",
+    title: "Build",
+    state: "open",
+    draft: false,
+    mergeability: "unknown",
+    author: "owner",
+    baseBranch: "main",
+    headBranch: "branch",
+    updatedAt: now,
+    review: "none",
+    linkedThreads: [{ threadId: current.id, title: "Review" }],
+  } as const;
+  const view = {
+    version: 1,
+    query: { version: 1, threadId: current.id },
+    projects: [{ ...project, kind: "connected" }],
+    repositoriesTruncated: false,
+    pullRequestsTruncated: false,
+    freshness: { status: "fresh", lastSuccessfulRefreshAt: decodeUtcTimestamp(now) },
+    generatedAt: decodeUtcTimestamp(now),
+    rows: [
+      row,
+      { ...row, number: 2, checks: "failing", checkRuns: [{ name: "build", state: "pending" }] },
+      { ...row, number: 3, checks: "passing" },
+      { ...row, number: 4, state: "closed" },
+      { ...row, number: 5, linkedThreads: [] },
+      { ...row, number: 6, headSha: "" },
+    ],
+  } as const;
+
+  it("includes a failed request still running checks and excludes stale, closed or unbound rows", () => {
+    expect(pendingCodeCheckTargets(view, current).map((target) => target.number)).toEqual([1, 2]);
+    expect(
+      pendingCodeCheckTargets(
+        { ...view, projectFreshness: [{ projectId, freshness: { status: "stale" } }] },
+        current,
+      ),
+    ).toEqual([]);
+  });
+
+  it("matches the full namespace, host and Project on GitLab", () => {
+    const gitlab = { forge: "gitlab", repositoryOwner: "org/sub" } as const;
+    const projects = [
+      { ...project, ...gitlab, kind: "connected", host: "git.example.org" },
+    ] as const;
+    expect(
+      pendingCodeCheckTargets({ ...view, projects, rows: [{ ...row, ...gitlab }, row] }, current),
+    ).toEqual([
+      { ...gitlab, host: "git.example.org", projectId, repositoryName: "repo", number: 1, headSha },
+    ]);
+  });
 });
