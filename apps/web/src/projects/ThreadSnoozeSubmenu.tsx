@@ -1,4 +1,5 @@
 import "../styles/thread-snooze.css";
+import { useState } from "react";
 import { useSnoozeChoices } from "./useSnoozeChoices";
 import {
   OctantContextMenuItem,
@@ -9,6 +10,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { Clock } from "../ui/icons";
 import { useSnoozeDialog, type SnoozeTarget } from "./ThreadSnooze";
+import { ThreadSnoozeChecks } from "./ThreadSnoozeChecks";
 
 export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
   return (
@@ -27,7 +29,9 @@ export function ThreadSnoozeSubmenu(props: SnoozeTarget) {
 }
 
 // The parent can stay mounted for hours. Resolve the labels on submenu open.
-function SnoozeMenuItems(props: SnoozeTarget) {
+function SnoozeMenuItems(current: SnoozeTarget) {
+  // Preserve the row versions visible on open through timed and custom choices.
+  const [props] = useState(current);
   const open = useSnoozeDialog();
   const choices = useSnoozeChoices(props.onSnooze);
   return (
@@ -54,6 +58,9 @@ function SnoozeMenuItems(props: SnoozeTarget) {
       >
         Custom…
       </OctantContextMenuItem>
+      {props.checkChoices && (
+        <ThreadSnoozeChecks key={props.checkChoices.threadId} choices={props.checkChoices} menu />
+      )}
     </>
   );
 }

@@ -339,7 +339,25 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
         threads: created ? [createdThread, oldThread] : [oldThread],
       }),
     ),
-    execute: vi.fn(async () => {
+    execute: vi.fn<ChatClient["execute"]>(async (command) => {
+      if (command.kind === "send-chat-turn")
+        return decodeChatCommandResult({
+          kind: "turn-created",
+          turn: {
+            id: crypto.randomUUID(),
+            threadId: command.threadId,
+            submissionId: command.submissionId,
+            sequence: 1,
+            userMessageRef: {
+              contentId: crypto.randomUUID(),
+              digest: "a".repeat(64),
+              byteLength: 5,
+            },
+            attachmentIds: command.attachmentIds ?? [],
+            attempts: [],
+            createdAt: now,
+          },
+        });
       created = true;
       return decodeChatCommandResult({ kind: "thread-created", thread: createdThread });
     }),

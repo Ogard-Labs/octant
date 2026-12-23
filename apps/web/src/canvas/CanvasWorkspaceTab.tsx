@@ -440,6 +440,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [expectedSequence, setExpectedSequence] = useState(1);
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
+  const exportOffersToken = useRef(0);
+  const [exportRefresh, setExportRefresh] = useState<"idle" | "loading" | "failed">("idle");
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
   // Where this Canvas exports to. The host owns the folder; the panel shows it
   // and sends back a candidate the host listed.
@@ -709,10 +711,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadExportOffers = useCallback(async () => {
     const exportOffersLoader = props.client?.exportOffers;
     if (exportOffersLoader === undefined) return;
+    const current = (exportOffersToken.current += 1);
+    setExportRefresh("loading");
     try {
-      setExportOffers(await exportOffersLoader(props.tab.canvasId));
+      const offers = await exportOffersLoader(props.tab.canvasId);
+      if (exportOffersToken.current !== current) return;
+      setExportOffers(offers);
+      setExportRefresh("idle");
     } catch {
-      setExportOffers(undefined);
+      if (exportOffersToken.current !== current) return;
+      // Keep the mounted selection and any receipt, never stale ready targets.
+      setExportOffers((previous) => previous && { ...previous, targets: [] });
+      setExportRefresh("failed");
     }
   }, [props.client, props.tab.canvasId]);
 
@@ -801,6 +811,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       alive = false;
       loadToken.current += 1;
       historyToken.current += 1;
+      exportOffersToken.current += 1;
     };
   }, [
     props.client,
@@ -3274,6 +3285,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ]
       : []),
     ...(exportOffers !== undefined &&
+    exportRefresh !== "failed" &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
       ? [
@@ -4660,11 +4672,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               props.client?.prepareExport !== undefined &&
               props.client.decideExport !== undefined ? (
               <CanvasExportPanel
-                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
+                key={`${String(exportOffers.canvasId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
+                refreshing={exportRefresh === "loading"}
+                {...(exportRefresh === "failed"
+                  ? { onRetryOffers: () => void loadExportOffers() }
+                  : {})}
                 onClose={() => setDialog(undefined)}
                 loadHistory={props.client.exportHistory}
                 onDecide={props.client.decideExport}
@@ -4674,7 +4690,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onExportFolderChosen={() => void loadExportOffers()}
                 onPrepare={prepareExportInTheme}
               />
-            ) : null}
+            ) : (
+              <div className="canvas-export">
+                <h2 id="canvas-export-title" className="canvas-export__title">
+                  Export
+                </h2>
+                <p id="canvas-export-description" className="canvas-export__note" role="status">
+                  {exportRefresh === "loading"
+                    ? "Checking destinations…"
+                    : "Export is unavailable."}
+                </p>
+              </div>
+            )}
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

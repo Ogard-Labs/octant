@@ -16,7 +16,7 @@ import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
 import type { IconComponent } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { threadRowAwaitsWord } from "./threadRowAsk";
-import { threadRowShortAge } from "./threadRowShortAge";
+import { checkRequestReference, threadRowShortAge } from "./threadRowShortAge";
 
 /**
  * Each status as the renderer names it. The policy calls a thread that waits
@@ -35,9 +35,23 @@ export const THREAD_STATUS_NAME: Readonly<Record<SidebarThreadStatus, string>> =
  */
 export const THREAD_FINISHED_WORD = SIDEBAR_THREAD_STATUS_LABEL.unread;
 
-/** A status as a row names it, alone or among the thread's other states. */
-function rowStatusName(status: SidebarThreadStatus): string {
-  return SIDEBAR_THREAD_STATUS_LABEL[status];
+/** Keep the usual marker for a timed snooze or an early wake for attention. */
+export function snoozeEndedLabel(wait: ChatThreadNavigationItem["checkWait"]): string {
+  const ended = SIDEBAR_THREAD_STATUS_LABEL.woke;
+  if (wait === undefined || wait.outcome === "waiting") return ended;
+  const request = checkRequestReference(wait.target);
+  switch (wait.outcome) {
+    case "passed":
+      return `${ended} · Checks passed on ${request}`;
+    case "failed":
+      return `${ended} · Checks failed on ${request}`;
+    case "head-changed":
+      return `${ended} · ${request} now points to a different commit`;
+    case "closed":
+      return `${ended} · ${request} closed`;
+    case "link-lost":
+      return `${ended} · ${request} is no longer linked`;
+  }
 }
 
 /**
@@ -152,6 +166,7 @@ export function threadRowState(props: {
   readonly activity: ThreadRowActivity;
   readonly unread: boolean;
   readonly woke: boolean;
+  readonly checkWait?: ChatThreadNavigationItem["checkWait"];
   readonly followUp?: boolean;
   /** The host says the latest turn failed; the row says so until a later turn replaces it. */
   readonly failed?: boolean | undefined;
@@ -174,6 +189,8 @@ export function threadRowState(props: {
   const facts = sidebarThreadStatusInput({ ...props, now });
   const status = resolveSidebarThreadStatus(facts);
   if (status === undefined) return {};
+  const rowStatusName = (state: SidebarThreadStatus) =>
+    state === "woke" ? snoozeEndedLabel(props.checkWait) : SIDEBAR_THREAD_STATUS_LABEL[state];
   const statuses = sidebarThreadStatuses(facts).map(rowStatusName);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
   const named = rowStatusName(status);
@@ -221,7 +238,7 @@ export function threadRowState(props: {
   return {
     state: {
       status,
-      text,
+      text: status === "woke" ? named : text,
       word,
       ...(age === undefined ? {} : { age }),
       tone: THREAD_STATUS_PRESENTATION[status].tone,

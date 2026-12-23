@@ -1,3 +1,4 @@
+import * as stashStorage from "../composer/composerStashStore";
 import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
@@ -2989,7 +2990,8 @@ describe("useChatController", () => {
     remounted.unmount();
   });
 
-  it("removes a Chat draft when the thread is deleted", async () => {
+  it("removes a Chat draft and first-send recovery when the thread is deleted", async () => {
+    const purge = vi.spyOn(stashStorage, "removePurgedComposerDrafts").mockResolvedValue(undefined);
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
@@ -3022,6 +3024,8 @@ describe("useChatController", () => {
     });
     expect(result.current.pendingDraft).toBe("");
     expect(store.read("chat", String(threadId))).toBeUndefined();
+    await waitFor(() => expect(purge).toHaveBeenCalledWith("local", [{ mode: "chat", threadId }]));
+    purge.mockRestore();
   });
 
   it("purges a Chat draft when bootstrap no longer lists the thread", async () => {

@@ -49,6 +49,75 @@ function client(): PreviewClient & Required<Pick<PreviewClient, "text">> {
   };
 }
 describe("Work source editing", () => {
+  it("keeps memory-only edits through reauthorization for the same physical file only", async () => {
+    localStorage.clear();
+    const api = client();
+    const manifest = buildManifest({ kind: "markdown", displayName: target.displayName });
+    vi.mocked(api.open).mockResolvedValue({
+      kind: "limited-fidelity",
+      manifest: {
+        ...manifest,
+        target,
+        capabilities: { ...manifest.capabilities, canEditInMonaco: true },
+      },
+    });
+    vi.mocked(api.readChunks).mockResolvedValue({ kind: "chunks", chunks: [] });
+    const view = (bindingKey: string) => (
+      <PreviewWorkspaceTab
+        client={api}
+        bindingKey={bindingKey}
+        tab={{
+          ...target,
+          kind: "preview",
+          targetKind: target.kind,
+          mode: "work",
+          title: target.displayName,
+          id: decodeWorkspaceTabId("00000000-0000-4000-8000-000000000901"),
+        }}
+      />
+    );
+    const { rerender } = render(view("original"));
+    const open = async () => fireEvent.click(await screen.findByRole("button", { name: "Source" }));
+    await open();
+    const editor = await screen.findByLabelText("Source text");
+    const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage full");
+    });
+    try {
+      fireEvent.change(editor, { target: { value: "private edit" } });
+      expect(screen.getByText(/held in this window only/)).toBeVisible();
+    } finally {
+      writes.mockRestore();
+    }
+    expect(localStorage.length).toBe(0);
+
+    vi.mocked(api.open).mockResolvedValueOnce({ kind: "unauthorized", targetId: target.targetId });
+    rerender(view("removed"));
+    expect(editor).not.toBeInTheDocument();
+    await screen.findByText(/do not have access/);
+    expect(api.text).toHaveBeenCalledOnce();
+
+    vi.mocked(api.text).mockResolvedValueOnce({
+      ...ready,
+      fileKey: "d".repeat(64),
+      text: "other folder",
+    });
+    rerender(view("replacement"));
+    await open();
+    expect(await screen.findByLabelText("Source text")).toHaveValue("other folder");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    const pending = Promise.withResolvers<typeof ready>();
+    vi.mocked(api.text).mockReturnValueOnce(pending.promise);
+    rerender(view("restored"));
+    await open();
+    expect(screen.queryByLabelText("Source text")).toBeNull();
+    await act(async () => pending.resolve(ready));
+    expect(await screen.findByLabelText("Source text")).toHaveValue("private edit");
+    expect(screen.getByText(/held in this window only/)).toBeVisible();
+    expect(api.text).toHaveBeenCalledTimes(3);
+  });
+
   it("leaves a draft and its selection alone when an earlier preview refresh completes", async () => {
     localStorage.clear();
     const api = client();

@@ -163,7 +163,7 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
 import { useComposerSendKeys } from "../composer/composerSendKey";
-import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface DraftThreadWorkspaceProps {
@@ -232,6 +232,7 @@ export interface DraftThreadWorkspaceProps {
     terminalSession?: TerminalSessionImportRequest,
     workingFolder?: ThreadWorkingFolderChoice,
     stay?: DraftStartStay,
+    draftGeneration?: number,
   ) => boolean | void | Promise<boolean | void>;
   /**
    * `onCreateThread` honours a start that stays on the draft, so the Chat and
@@ -601,7 +602,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     if (workingFolder !== undefined && !workingFolderValid) return false;
     // A start that stays on the draft brings the Create from source captured
     // when it was submitted, because the draft's own was already cleared.
-    if (args[14] !== undefined) {
+    if (args[14] !== undefined || args[15] !== undefined) {
       return props.onCreateThread(
         args[0],
         args[1],
@@ -618,6 +619,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         args[12],
         args[13] ?? workingFolder,
         args[14],
+        ...(args[15] === undefined ? ([] as const) : ([args[15]] as const)),
       );
     }
     if (workingFolder === undefined && terminalSession === undefined)
@@ -1242,28 +1244,27 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             extensionSelections,
             modelOptionValues,
             stay,
+            draftGeneration,
           ) => {
-            if (stay !== undefined) {
-              const stayIssue = stay.source?.kind === "github" ? stay.source.request : undefined;
-              const stayLinear = stay.source?.kind === "linear" ? stay.source.request : undefined;
-              const stayTerminal =
-                stay.source?.kind === "terminal" ? stay.source.request : undefined;
+            if (stay !== undefined || draftGeneration !== undefined) {
+              const source = stay === undefined ? createFromSelection : stay.source;
               return createThread(
                 prompt,
                 selectedProjectId,
                 undefined,
                 images,
                 threadMentionIds,
-                stayIssue,
-                stayLinear,
+                source?.kind === "github" ? source.request : undefined,
+                source?.kind === "linear" ? source.request : undefined,
                 computerUseSelection,
                 extensionSelections,
                 undefined,
                 undefined,
                 modelOptionValues,
-                stayTerminal,
+                source?.kind === "terminal" ? source.request : undefined,
                 workingFolder,
                 stay,
+                ...(draftGeneration === undefined ? ([] as const) : ([draftGeneration] as const)),
               );
             }
             return modelOptionValues !== undefined
@@ -1396,7 +1397,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   }, [promptRequest]);
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
-  const canSubmit = trimmed.length > 0 && !props.creating && !atMenu.resolving;
+  const canSubmit =
+    !stayStarts.reserving && trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "chat",
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -1486,8 +1488,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         );
         return;
       }
-      // Start and stay: hand off the prompt and clear the composer for the next
-      // draft at once, keeping its Project.
       const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
@@ -1496,12 +1496,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
-      setPrompt("");
-      extensionDraft.clear();
-      if (sentSource !== undefined) setCreateFromSelection(undefined);
       stayStarts.enqueue(
-        async () => {
-          const outcome = await captureDraftStartOutcome((stay) =>
+        {
+          mode: "chat",
+          projectId: sentProjectId,
+          prompt: sentPrompt,
+          typedByPerson,
+          clear: () => {
+            setPrompt("");
+            extensionDraft.clear();
+            if (sentSource !== undefined) setCreateFromSelection(undefined);
+          },
+        },
+        async (capture) => {
+          const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
               createThread(
                 sentPrompt,

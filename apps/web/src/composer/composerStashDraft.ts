@@ -94,6 +94,8 @@ export function composerStashLocationKey(location: ComposerStashLocation): strin
 }
 
 export function composerStashRecoveryKey(location: ComposerStashLocation): string {
+  if (location.composerId === "first-send" && location.threadId !== null)
+    return `first-send:${location.threadId}`;
   if (location.threadId !== null) return composerStashLocationKey(location);
   // A new-task pane retains its prompt and files when its target Project changes.
   return JSON.stringify([

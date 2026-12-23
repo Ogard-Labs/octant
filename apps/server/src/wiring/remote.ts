@@ -1231,6 +1231,10 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const sshHostSessions = new SshHostSessionService({
     servers: () => deps.shieldServerStore.servers(),
+    controllerPort: options.port,
+    ...(options.allowedRendererHttpOrigin === undefined
+      ? {}
+      : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     connection: deps.serverConnection,
     builds: headlessBuilds,
     keys: deps.serverSshKeys,
@@ -1240,6 +1244,9 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const memberInstallRoutes = createMemberInstallRouteHandler({
     windowAuthorityStore,
+    ...(options.allowedRendererHttpOrigin === undefined
+      ? {}
+      : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     service: memberInstalls,
     upkeep: memberUpkeep,
     sshSessions: sshHostSessions,

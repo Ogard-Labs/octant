@@ -817,6 +817,37 @@ describe("ProjectService", () => {
     expect(fixture.status).not.toHaveBeenCalled();
   });
 
+  it("validates only the requested Code root and drops changed or abandoned bindings", async () => {
+    const selected = codeProject();
+    const other = { ...codeProject(), id: chatId, binding: { canonicalRoot: "/other" } };
+    const validate = vi.fn(async (_type: "work" | "code", path: string) => ({
+      canonicalRoot: path,
+    }));
+    const observeCodeProjectRepository = vi.fn();
+    const fixture = fixtureService({
+      projects: [selected, other],
+      validate,
+      observeCodeProjectRepository,
+    });
+    const controller = new AbortController();
+    const read = () => fixture.service.validatedCodeRoot(selected.id, controller.signal);
+    await expect(read()).resolves.toBe(selected.binding.canonicalRoot);
+    expect(validate).toHaveBeenCalledExactlyOnceWith(
+      "code",
+      selected.binding.canonicalRoot,
+      controller.signal,
+    );
+    validate.mockResolvedValueOnce({ canonicalRoot: "/moved" });
+    await expect(read()).resolves.toBeUndefined();
+    const pending = read();
+    controller.abort();
+    await expect(pending).resolves.toBeUndefined();
+    await expect(read()).resolves.toBeUndefined();
+    expect(validate).toHaveBeenCalledTimes(3);
+    expect(observeCodeProjectRepository).not.toHaveBeenCalled();
+    expect(fixture.append).not.toHaveBeenCalled();
+  });
+
   it("bootstraps empty state and never journals availability observations", async () => {
     const fixture = fixtureService();
     await expect(fixture.service.bootstrap(windowId)).resolves.toEqual({

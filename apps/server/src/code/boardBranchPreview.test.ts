@@ -1,6 +1,8 @@
 import {
   decodeCodeRelativePath,
   decodeCodeCheckoutIdentity,
+  decodeCodeCheckoutId,
+  decodeWorktreeReceiptId,
   decodeCodeThread,
   decodeWindowId,
 } from "@octant/contracts";
@@ -8,7 +10,9 @@ import {
   decodeCodeBranchPreview,
   decodeCodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
+import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
+import { boardBranchConflicts } from "./boardBranchConflicts";
 import { previewBoardBranches } from "./boardBranchPreview";
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
@@ -54,6 +58,10 @@ function fixture() {
   const current = vi.fn(() => true);
   const resolve = vi.fn(async (thread: (typeof threads)[number]) => ({
     rootPath: `/workspace/${thread.title}`,
+    rootIdentity: {
+      device: "1",
+      inode: String(threads.findIndex((item) => item.id === thread.id) + 1),
+    },
     current,
   }));
   const observeIntegrationSource = vi.fn(async (_root: string, _base: string, branch: string) => {
@@ -126,6 +134,144 @@ describe("Board branch preview", () => {
     ).toMatchObject({ kind: "refused" });
     expect(previewBranchOrder).toHaveBeenCalledTimes(2);
   });
+  it("invalidates the reviewed selection if a worktree is replaced between requests", async () => {
+    const { access, resolve, previewBranchOrder } = fixture();
+    const managed = (receipt: number) => ({
+      ...access,
+      checkout: (thread: (typeof threads)[number]) =>
+        decodeCodeCheckoutIdentity({
+          ...access.checkout(thread),
+          kind: "managed-worktree",
+          ownershipReceiptId: id(receipt + 10 * threads.indexOf(thread)),
+        }),
+    });
+    const result = await previewBoardBranches(query, managed(50));
+    if (result.kind !== "preview") throw new Error(result.message);
+    const recheck = { ...query, expectedRevision: result.revision };
+    for (const replacement of [
+      access,
+      managed(51),
+      {
+        ...managed(50),
+        git: {
+          ...access.git,
+          observeIntegrationSource: async (
+            ...args: Parameters<typeof access.git.observeIntegrationSource>
+          ) => {
+            const result = await access.git.observeIntegrationSource(...args);
+            return result && { ...result, commonDirectory: "/other/.git" };
+          },
+        },
+      },
+      {
+        ...managed(50),
+        resolve: async (thread: (typeof threads)[number]) => ({
+          ...(await resolve(thread)),
+          rootPath: `/moved/${thread.title}`,
+        }),
+      },
+      ...[{ device: "2" }, { inode: "99" }].map((change) => ({
+        ...managed(50),
+        resolve: async (thread: (typeof threads)[number]) => {
+          const original = await resolve(thread);
+          return thread.title === "formatter"
+            ? { ...original, rootIdentity: { ...original.rootIdentity, ...change } }
+            : original;
+        },
+      })),
+    ]) {
+      expect(await previewBoardBranches(recheck, replacement)).toMatchObject({
+        kind: "refused",
+        message: expect.stringContaining("reviewed selection"),
+      });
+    }
+    expect(previewBranchOrder).toHaveBeenCalledOnce();
+  });
+
+  it("rejects separate paths to the same physical worktree before reading Git", async () => {
+    const { access, resolve, observeIntegrationSource } = fixture();
+    const result = await previewBoardBranches(query, {
+      ...access,
+      resolve: async (thread) => ({
+        ...(await resolve(thread)),
+        rootIdentity: { device: "1", inode: "42" },
+      }),
+    });
+    expect(result).toMatchObject({ kind: "refused", step: 2 });
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
+  });
+
+  it("rebuilds the next step from a restarted host only after it rechecks all reviewed inputs", async () => {
+    const reviewed = await previewBoardBranches(query, fixture().access);
+    if (reviewed.kind !== "preview") throw new Error(reviewed.message);
+    const first = reviewed.sources[0];
+    if (!first) throw new Error("Missing fixture source");
+    const destination = {
+      checkoutId: decodeCodeCheckoutId(id(70)),
+      receiptId: decodeWorktreeReceiptId(id(71)),
+      branch: "integration",
+    };
+    const commit = "e".repeat(40);
+    const tree = "1".repeat(40);
+    const progress: BranchIntegrationProgress = {
+      revision: reviewed.revision,
+      destination,
+      checkout: decodeCodeCheckoutIdentity({
+        id: destination.checkoutId,
+        repositoryId: reviewed.repositoryId,
+        kind: "managed-worktree",
+        availability: "available",
+        head: { kind: "branch", name: destination.branch, oid: commit },
+        ownershipReceiptId: destination.receiptId,
+        observedAt: now,
+      }),
+      clean: true,
+      control: "active",
+      steps: [
+        {
+          kind: "merged",
+          threadId: first.threadId,
+          commit,
+          parents: [reviewed.base.commit, first.commit],
+          tree,
+          reviewedTree: tree,
+          attempt: 1,
+          check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
+        },
+      ],
+    };
+    const recheck = { ...query, expectedRevision: reviewed.revision };
+    const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
+      assessBranchIntegrationProgress(
+        await previewBoardBranches(recheck, access),
+        structuredClone(progress),
+      );
+    expect(await recover(fixture().access)).toEqual({ kind: "remaining", step: 2, head: commit });
+    const { access, observeIntegrationSource } = fixture();
+    const moved = {
+      ...access,
+      git: {
+        ...access.git,
+        observeIntegrationSource: async (root: string, branch: string, name: string) => {
+          const read = await observeIntegrationSource(root, branch, name);
+          return name === "examples"
+            ? {
+                ...read,
+                commit: "2".repeat(40),
+                worktree: {
+                  ...read.worktree,
+                  head: { ...read.worktree.head, oid: "2".repeat(40) },
+                },
+              }
+            : read;
+        },
+      },
+    };
+    for (const lost of [moved, { ...access, current: () => false }]) {
+      expect(await recover(lost)).toEqual({ kind: "refused", reason: "selection" });
+    }
+  });
+
   it("refuses missing, closed, mixed or duplicate choices before resolving any root", async () => {
     const { access, resolve } = fixture();
     for (const changes of [
@@ -273,5 +419,173 @@ describe("Board branch preview", () => {
     expect(await previewBoardBranches(query, { ...access, git })).toMatchObject({
       kind: "refused",
     });
+  });
+});
+
+describe("Board branch conflicts", () => {
+  const selection = { projectId: query.projectId, sources: query.sources };
+  const shared = "src/shared.ts";
+  function scanFixture() {
+    const { access, current, observeIntegrationSource, resolve } = fixture();
+    const branchChangePaths = vi.fn(async (path: string) =>
+      path.endsWith("examples")
+        ? ["other"]
+        : [shared, "compatible", "../escape", "C:/private", "control\nname"],
+    );
+    const previewBranchOrder = vi.fn(async () => ({
+      kind: "conflict" as const,
+      step: 2,
+      paths: [shared, "private/unrelated", shared, "../escape", "C:/private", "control\nname"],
+    }));
+    const scope = {
+      ...access,
+      resolve: async (thread: (typeof threads)[number]) => ({
+        ...(await resolve(thread)),
+        rootIdentity: { device: "1", inode: String(threads.indexOf(thread)) },
+      }),
+      git: { observeIntegrationSource, branchChangePaths, previewBranchOrder },
+    };
+    return {
+      scope,
+      current,
+      resolve,
+      previewBranchOrder,
+      branchChangePaths,
+      observeIntegrationSource,
+    };
+  }
+
+  it("checks only overlapping pairs, reports confirmed shared paths once and rechecks both pins", async () => {
+    const { scope, previewBranchOrder, observeIntegrationSource } = scanFixture();
+    expect(await boardBranchConflicts(selection, scope)).toEqual([
+      {
+        baseBranch: "main",
+        threads: query.sources.slice(0, 2).map((row) => row.threadId),
+        paths: [shared],
+      },
+    ]);
+    expect(previewBranchOrder).toHaveBeenCalledExactlyOnceWith(
+      "/workspace/parser",
+      base,
+      ["b".repeat(40), "c".repeat(40)],
+      scope.signal,
+      "pair",
+    );
+    expect(observeIntegrationSource).toHaveBeenCalledTimes(5);
+  });
+
+  it("skips duplicate physical roots and caps a fully overlapping pass at three pairs", async () => {
+    const { scope, previewBranchOrder, branchChangePaths } = scanFixture();
+    branchChangePaths.mockResolvedValue([shared]);
+    expect(
+      await boardBranchConflicts(selection, {
+        ...scope,
+        resolve: async (thread) => ({
+          ...(await scope.resolve(thread)),
+          rootIdentity: { device: "1", inode: "1" },
+        }),
+      }),
+    ).toEqual([]);
+    expect(previewBranchOrder).not.toHaveBeenCalled();
+    const extra = decodeCodeThread({
+      ...threads[0],
+      title: "extra",
+      id: id(70),
+      checkoutId: id(71),
+    });
+    const sources = [
+      ...selection.sources,
+      { threadId: extra.id, checkoutId: extra.checkoutId, branch: extra.title },
+    ];
+    const warnings = await boardBranchConflicts(
+      { ...selection, sources },
+      {
+        ...scope,
+        listed: async () => [...threads, extra],
+      },
+    );
+    expect(previewBranchOrder).toHaveBeenCalledTimes(3);
+    expect(warnings).toHaveLength(3);
+  });
+
+  it("never probes closed, missing or mixed scopes, or sources with different delivery bases", async () => {
+    const { scope, resolve } = scanFixture();
+    for (const changes of [
+      { canAccessProject: () => false },
+      { currentThread: () => false },
+      { listed: async () => threads.slice(0, 1) },
+      ...[
+        { repositoryId: `repo_${"d".repeat(64)}` },
+        { deliveryTarget: { ...threads[1]?.deliveryTarget, proposedBaseBranch: "release" } },
+        { markedDoneAt: now },
+      ].map((change) => ({
+        listed: async () =>
+          threads
+            .slice(0, 2)
+            .map((thread, index) =>
+              index === 0 ? thread : decodeCodeThread({ ...thread, ...change }),
+            ),
+      })),
+    ]) {
+      expect(await boardBranchConflicts(selection, { ...scope, ...changes })).toEqual([]);
+    }
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("drops dirty, moved and revoked evidence, including changes after the simulation", async () => {
+    for (const state of [
+      "dirty",
+      "dirtied",
+      "moved",
+      "base",
+      "revoked",
+      "busy",
+      "root",
+      "directory",
+    ]) {
+      const { scope, current, observeIntegrationSource, previewBranchOrder } = scanFixture();
+      const simulated = () => previewBranchOrder.mock.calls.length !== 0;
+      const read = async (path: string, name: string, branch: string) => {
+        const observed = await observeIntegrationSource(path, name, branch);
+        if (branch !== "formatter") return observed;
+        if (state === "dirty" || (state === "dirtied" && simulated())) {
+          return {
+            ...observed,
+            worktree: {
+              ...observed.worktree,
+              status: [{ path: decodeCodeRelativePath("untracked"), index: "?", worktree: "?" }],
+            },
+          };
+        }
+        if (state === "directory") return { ...observed, commonDirectory: "/other/.git" };
+        if (!simulated()) return observed;
+        if (state === "base") return { ...observed, base: "e".repeat(40) };
+        if (state === "moved") {
+          const commit = "e".repeat(40);
+          return {
+            ...observed,
+            commit,
+            worktree: { ...observed.worktree, head: { ...observed.worktree.head, oid: commit } },
+          };
+        }
+        if (state === "revoked") current.mockReturnValue(false);
+        return observed;
+      };
+      expect(
+        await boardBranchConflicts(selection, {
+          ...scope,
+          listed: async () => (state === "busy" && simulated() ? threads.slice(1) : threads),
+          resolve: async (thread) => ({
+            ...(await scope.resolve(thread)),
+            current: () => state !== "root" || !simulated(),
+          }),
+          git: { ...scope.git, observeIntegrationSource: read },
+        }),
+        state,
+      ).toEqual([]);
+      expect(previewBranchOrder).toHaveBeenCalledTimes(
+        ["dirty", "directory"].includes(state) ? 0 : 1,
+      );
+    }
   });
 });

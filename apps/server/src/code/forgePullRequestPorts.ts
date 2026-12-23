@@ -469,6 +469,8 @@ export interface ForgePullRequestSwitchReads {
   readonly additionalBabysit?: ReadonlyArray<PullRequestBabysitRules>;
   /** Keep the timestamps and coverage needed for a Workflow wait. */
   readonly waitEvidence?: true;
+  /** The head rollup alone, without opening a discussion, fetching logs or running a watch. */
+  readonly checkSnooze?: true;
   /** An authorized switch also needs activity when a workflow asks for evidence. */
   readonly switchActivity?: true;
 }
@@ -509,6 +511,8 @@ type ForgePullRequestSwitchSnapshot = Readonly<{
   /** Present only when the observation was asked for activity. */
   activity?: ForgePullRequestActivity;
   evidence?: ForgePullRequestObservationEvidence;
+  /** Absent for a missing, partial or inconclusive rollup. */
+  checkSnooze?: "pending" | "passed" | "failed";
   /** Only a confirmed train read can establish a transition out of a queue. */
   train?: {
     readonly queued: boolean;

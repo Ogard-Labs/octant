@@ -405,6 +405,24 @@ title bar and rows) stood here before, and the column jumped when the composer
 replaced it. The words stay for assistive technology, which cannot see the
 shape.
 
+### Interrupted first messages
+
+New thread and Project starts pause if the
+computer cannot save the [private recovery receipt](thread-data.md#drafts-and-accepted-messages).
+After an interruption the window checks the original computer again. It
+never sends a message automatically.
+
+- **Open thread** takes you to the exact accepted message's thread.
+- **Restore draft** is available after a definite refusal or a stop before
+  dispatch. Reuse the same thread and worktree, even if the thread is empty.
+  If creation never began or was refused, restore to Saved drafts. If a
+  Chat thread was created but switching to the selected account stopped
+  before dispatch, name that thread and restore only to Saved drafts.
+  Keep newer edits and attachments intact.
+- **Check again** repeats the read when delivery is uncertain or the host
+  is unavailable. Dismissing the notice leaves the draft on this device.
+  **Discard** asks before removing the draft and cannot cancel a turn.
+
 ## Home
 
 Home is a page of its own: what needs the person, what is working, what to

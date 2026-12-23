@@ -1308,6 +1308,24 @@ An alternate working folder, linked repository set, remote root or plain
 folder cannot stand in for a source. Even with Strict off, an ambiguous
 root or missing status cannot establish which work a preview covers.
 
+[Board conflict warnings](workspace.md#boards-and-integrations) use this
+same authority through a separate read. A pass takes up to six distinct
+visible idle branches in one Project, with one repository and binding.
+Use the matching local base named by their delivery targets. Compare
+each clean source with its merge base by path only, skipping incomplete
+lists and those over 512 paths or 64 KiB. Check up to three overlapping
+pairs in sequence, with one automatic pass at a time on the host and a
+15-second deadline. Changes to the same file alone prove nothing.
+
+For each pair, require each commit to combine cleanly with the same pinned
+base on its own before attributing a combined conflict to the pair. Use
+the preview's quarantined first step and test the second source against
+both the original base and that step. Show up to five safe relative paths
+Git reports as conflicted that both sources changed. Verify the common
+directory, distinct physical worktrees, base, heads, status and caller's
+idle listing again before returning any warning. Discard uncertain or
+stale evidence. No pass changes refs, worktrees or journal state.
+
 Resolve exact local branch refs independently of each worktree's HEAD.
 Include staged, unstaged and untracked changes. Refuse a dirty source,
 detached head or mismatched ref. Refuse index flags that hide edits and
@@ -1319,8 +1337,12 @@ and synthetic parents. This preserves ancestry across steps without
 writing to the repository. Mark a commit already reachable from the base
 or earlier steps as included. Show selected ancestors in either order,
 excluding commits already in the base. Recheck eligibility and pins before
-reporting success or the first conflicting step. An unavailable Git answer
-never counts as a clean result.
+reporting success or the first conflicting step. The review digest includes
+the local Git common directory, resolved worktree paths, devices and inodes,
+checkout kinds and managed ownership receipts. Two paths to the same physical
+worktree cannot count as distinct sources. Only the digest crosses the
+boundary for these facts. An unavailable Git answer never counts as a clean
+result.
 
 ## Host reads of a bound root
 

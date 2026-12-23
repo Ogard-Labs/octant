@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   completedThreadArchiveDue,
+  codeCheckOutcome,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -617,5 +618,30 @@ describe("an Undo of a Settle", () => {
     expect(
       settleUndoActivityTime({ updatedAt: now, completedAt: now }, { undoesSettle: true }),
     ).toBeUndefined();
+  });
+});
+
+describe("a Code snooze waiting for checks", () => {
+  const sha = "a".repeat(40);
+  it("requires an observed completion on the chosen head and request", () => {
+    const wait = { requestId: "PR_1", headSha: sha };
+    const read = { state: "open", headSha: sha, requestId: "PR_1" } as const;
+    expect(codeCheckOutcome(wait, read)).toBeUndefined();
+    expect(codeCheckOutcome(wait, { ...read, checks: "pending" })).toBeUndefined();
+    expect(
+      codeCheckOutcome(wait, { ...read, checks: "passed", requestId: undefined }),
+    ).toBeUndefined();
+    expect(codeCheckOutcome(wait, { ...read, checks: "passed", headSha: "" })).toBeUndefined();
+    expect(codeCheckOutcome(wait, { ...read, checks: "passed" })).toBe("passed");
+    expect(codeCheckOutcome(wait, { ...read, checks: "failed" })).toBe("failed");
+    expect(codeCheckOutcome(wait, { ...read, checks: "passed", headSha: "b".repeat(40) })).toBe(
+      "head-changed",
+    );
+    expect(codeCheckOutcome(wait, { ...read, checks: "passed", requestId: "PR_2" })).toBe(
+      "link-lost",
+    );
+    for (const state of ["merged", "closed"] as const) {
+      expect(codeCheckOutcome(wait, { ...read, state, checks: "passed" })).toBe("closed");
+    }
   });
 });

@@ -98,8 +98,23 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
       target,
       sourceVersion: opened.manifest.sourceVersion,
       afterSequence: 0,
+      confirmPdfRead: async () => true,
     };
-    expect(JSON.stringify(await service.readChunks(request))).toContain("Local report");
+    expect(await service.readChunks(request)).toMatchObject({
+      kind: "chunks",
+      chunks: [
+        {
+          payload: {
+            pageText: "Local report",
+            sourceBase64: Buffer.from(buildPdfFixture([["Local report"]])).toString("base64"),
+          },
+        },
+      ],
+    });
+    expect(await service.readChunks({ ...request, confirmPdfRead: async () => false })).toEqual({
+      kind: "unauthorized",
+      targetId: target.targetId,
+    });
     write("Changed");
     expect(await service.readChunks(request)).toMatchObject({ kind: "stale" });
     writeFileSync(join(root, choice.relativePath), Buffer.alloc(1024 * 1024 + 1));

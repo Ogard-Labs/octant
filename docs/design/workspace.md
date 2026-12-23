@@ -1146,8 +1146,11 @@ person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
 both in collapsed shelves below the Project groups and derives snooze
-visibility from the clock; no host timer wakes a snooze. The Work and Code
-boards leave out completed threads until they are reopened. A person sending a
+visibility from the clock. A timed snooze needs no host timer. For
+[Until checks finish](pull-requests.md#git-and-pull-requests), the host
+ends an indefinite Code snooze by setting its wake time to the time of the
+confirmed outcome. The Work and Code boards leave out completed threads
+until they are reopened. A person sending a
 thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
@@ -1321,8 +1324,9 @@ supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
-`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
-journals and paired clients can keep their required timestamp. Show
+`9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
+existing journals and paired clients. Check waits use the same time with
+a separate record identifying the request. For an ordinary snooze, show
 **Indefinitely** in place of a countdown. Usage-limit resets keep their
 own rules.
 
@@ -1343,6 +1347,23 @@ target and focuses **Custom…**, even when opened directly. Keep both fields
 until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
+
+**Until checks finish.** On a supporting computer, opening the snooze
+choices for one Code thread reads its linked requests. The row menu,
+compact chooser, Review and the palette’s **Snooze…** action use the same
+choices. Show one action per open request with fresh evidence of pending
+checks and a known head. Identify the forge, number, repository and any
+self-managed site. With unavailable or stale results the time choices
+still work. A selection of threads offers time choices only.
+
+While a request is pending, the Snoozed shelf says **Checks**. The row
+names the request and explains a return after checks pass or fail, a new
+commit replaces the chosen head, the request closes or its link is lost.
+Opening the returned thread clears the explanation. **Wake** ends the
+wait. Undoing Wake asks the computer to revalidate that same request and
+commit. If it cannot do so, leave the thread awake. A change in another
+window takes precedence over Undo. A check snooze does not start an agent,
+retry checks, merge a request or change a watch.
 
 **Selecting threads on the phone.** In Threads, Inbox, a counted list or
 Activity, **Select** offers only what every checked row allows. The choices
@@ -1810,6 +1831,22 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
+only after the page list is complete. Verify the file length, digest and
+page count. Before drawing, match the page's object number and generation
+to the host's page in quote order. If the two readers disagree, keep the
+extracted text on screen so **Quote page** matches it. Use the attachment
+reader's lazy PDF.js worker with no scripts, forms, interactive links or
+external reads.
+Draw the current page only. Limit the selectable text layer to 256 KiB
+and 10,000 runs per page. Keep the authorized text view when the source
+is absent, the file is masked, a limit is reached or drawing fails.
+Cancel work and release the canvas and text layer when the view changes.
+During a redraw keep the page size and show progress. Restore a selection
+on the same page only if the text at both offsets still matches and the
+person has not changed focus or selection in the meantime.
+An access refusal clears both views.
+
 In Document beside an editable local Work or Code thread, **Quote** copies
 one nonempty paragraph, cell, slide body or page of extracted PDF text to
 that thread's current draft. Include the target ID, content digest and
@@ -1897,7 +1934,7 @@ chunk sequence. Closing the view, switching scope or losing access clears
 the preview and its reading position. No preview text or position is saved.
 
 The replacement appears in one update so an incomplete page list or grid
-cannot reset the reader's place. Keep scroll, PDF page, slide, worksheet by
+cannot reset the reader's place. Keep scroll, PDF page and zoom, slide, worksheet by
 name and active cell where possible. Clamp positions that fall outside the
 new bounds. If the sheet disappeared, start at the first sheet's first cell.
 Keep a native text selection only when the same text remains at its endpoints.
@@ -2945,6 +2982,17 @@ the layout without changing a card's status. The card keeps its original
 Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
+
+While the Board is visible, idle Code branches in the active, open Project
+get a [local conflict check](code-worktrees.md#previewing-branches). A
+warning groups the results below the controls. It names both threads and
+shows the conflicting paths Git could confirm. **Preview branches** in a
+warning opens the same dialog with that pair and its common local base
+selected. Their order is the one checked, with no recommendation. Enter
+acceptance criteria to check the current branches. The Board forgets
+warnings on refresh, a change of selection or access, or when hidden.
+A warning expires after one minute. Refresh to check again. Silence
+provides no assurance that all branches fit together.
 
 **Preview branches** appears when the visible Code cards offer at least
 two different local branches in one Project. Choose a Project, enter its
@@ -4226,6 +4274,35 @@ OS user can read for the moment that process runs, and the token is valid until
 the browser exchanges it. The renderer holds the matching
 line before its first request: a launch address that is plain HTTP to a
 non-loopback host is refused with an explanation and never used.
+
+**Open Octant over SSH** (maintainer decision, 2026-12-23). Each launch
+requires the person to choose the reviewed remote account's Octant
+permissions again from the local window holding that live
+[SSH attachment](hub-and-spokes.md#ssh-only-devbox-sessions). The controller
+must still own the forward on the target's exact `127.0.0.1` port. Its own
+listener and configured renderer origin are reserved. The controller checks
+the window capability, attachment, registration, host-key binding and
+forward again before returning a result. A changed or busy port leaves
+ordinary SSH use available.
+
+The fixed SSH operation uses the target's existing Linux `/usr/bin/python3`
+in isolated mode. It checks the login, installation owner, private host and
+owner receipts, instance, control endpoint, process start and loopback health.
+For a temporary runtime it also checks the session ID and supervisor PID.
+Linux `/proc` must show that the recorded process owns both the listener and
+the accepted connection. Only then can the operation send the target's
+owner-only bridge secret on that same connection to
+`/api/desktop/launch-sessions`. It follows no redirects, checks the owner
+and health again, and returns only a fresh, single-use token. Missing proof
+or an unsupported target refuses the launch. No pairing or adoption follows.
+
+The desktop opens the exact loopback address with the token in the fragment
+in a fresh, in-memory browser partition. A previous visitor to the same
+port could have left a service worker or stored state in an ordinary browser
+profile. The handoff never falls back to such a profile or adds credentials
+to the copied address. The usual launch exchange, fragment removal and
+origin checks apply. Detaching closes this attachment's browsers.
+
 Requests that send the window capability set
 `redirect: "error"` so a later hop cannot carry the header to an address the
 parser never judged.

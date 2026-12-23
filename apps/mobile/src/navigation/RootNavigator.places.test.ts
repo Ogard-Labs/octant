@@ -1352,18 +1352,21 @@ describe("the phone's navigation", () => {
   });
 
   it("offers the way back from a search that finds nothing, and a wider one with its words", async () => {
+    const slow = Promise.withResolvers<MobileTranscriptSearch>();
+    transcriptSearch.mockReturnValueOnce(slow.promise);
     livePlaceListState.threads.keep({ search: "nothing like it" });
     try {
       await render();
+      await act(async () => {
+        await vi.waitFor(() => expect(transcriptSearch).toHaveBeenCalledTimes(2));
+      });
       expect(seen("mobile-home-thread-row-code-code")).toBeUndefined();
       await press("mobile-threads-search-everywhere");
       expect(seen("mobile-go-to-input")).toHaveProperty("value", "nothing like it");
       await press("mobile-go-to-filter");
-      // Not until the computers have searched their messages for it too.
+      expect(seen("mobile-search-progress")?.textContent).toContain("1 of 2");
       expect(seen("mobile-threads-clear-search")).toBeUndefined();
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-      });
+      await act(async () => slow.resolve({ status: "ready", hits: [], truncated: false }));
       await press("mobile-threads-clear-search");
       expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
     } finally {
