@@ -278,7 +278,9 @@ These rules hold for every phase and are not reopened by any slice:
   opens again after a lock while no computer is there yet. When the code kept
   changing it stops showing new ones until the person presses Try again. When a
   computer is signed in and its Octant is too old to accept anyone, the page
-  names it and says to update it. Until the phone is accepted, its row in
+  names it and says to update it. When nobody's computer is left on the list, it
+  says to open Octant on one, and names none. A look that fails leaves the code
+  on the screen for as long as it can be typed. Until the phone is accepted, its row in
   Settings says so. Accepted, the phone adds the person's computers by itself.
   The steps end on those computers, and say which of them accepted the phone,
   with **That was not you? Sign out**. One tap there turns notifications on for
@@ -288,8 +290,8 @@ These rules hold for every phase and are not reopened by any slice:
   is done on a computer, since a phone cannot take one off the list. Other
   devices, and computers not accepted yet, are signed out here too. A computer
   paired with a code that is another one now says so and is asked for nothing
-  until the person chooses Replace. When the list was started over, the phone
-  keeps the computers it has and asks its person first. The phone follows the
+  until the person chooses Replace. When another list took the place of its own,
+  the phone keeps the computers it has and asks its person first. The phone follows the
   list while the app is open: every three seconds while it waits, every minute
   after that. The demo has no Octant Connect.
 - **Changing layout.** When a window crosses 640 points, keep the open
