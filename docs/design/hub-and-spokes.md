@@ -1225,8 +1225,7 @@ same way.
    checked there, and only then renamed to its release name. A build that
    fails any step is deleted, so nothing unverified is ever kept or found.
 
-A computer following Octant Nightly's preview ring asks nothing, because
-Nightly releases carry no headless build. When the ring cannot be reached,
+Nightly headless builds use the preview ring. When the ring cannot be reached,
 lists no build for the target, or refuses one, the sheet keeps the sentence
 it shows when no build is on this computer and says where to place a build
 by hand. A build that is unsigned, signed by a key not trusted for its ring,

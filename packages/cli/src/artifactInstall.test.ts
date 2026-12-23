@@ -323,6 +323,144 @@ describe("upgradeHeadlessArtifact", () => {
     return installRoot;
   }
 
+  it.each(["before-staging", "during-staging", "already-stopped"])(
+    "refuses an update when the reviewed source changed %s",
+    async (when) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const fixture = upgradeFixture();
+      const changeSelection = () =>
+        installHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 1 }),
+          installRoot,
+          runtime,
+          signature,
+        });
+      if (when === "before-staging") await changeSelection();
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+          expectedFromVersion: "1.0.0",
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            ...(when === "already-stopped"
+              ? { requestOwnerStop: async () => "already-stopped" as const }
+              : {}),
+            acquireMaintenanceOwner: async () => {
+              await changeSelection();
+              return fixture.ports.acquireMaintenanceOwner();
+            },
+          },
+        }),
+      ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.2.0"),
+      );
+      expect(fixture.events).toEqual(
+        when === "before-staging"
+          ? []
+          : when === "already-stopped"
+            ? ["maintenance-acquired", "maintenance-released"]
+            : ["stop-requested", "maintenance-acquired", "maintenance-released", "service-started"],
+      );
+    },
+  );
+
+  it("restarts the previously running version after a pre-switch promotion conflict", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const fixture = upgradeFixture();
+    const target = join(installRoot, "versions", "1.1.0");
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+        installRoot,
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => {
+            mkdirSync(target);
+            writeFileSync(join(target, "other-install"), "preserve");
+            return fixture.ports.acquireMaintenanceOwner();
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "version-already-installed" });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(readFileSync(join(target, "other-install"), "utf8")).toBe("preserve");
+    expect(fixture.events).toEqual([
+      "stop-requested",
+      "maintenance-acquired",
+      "maintenance-released",
+      "service-started",
+    ]);
+  });
+
+  it("keeps a different store schema stopped after the selected version changes", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const fixture = upgradeFixture();
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+        installRoot,
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => {
+            await installHeadlessArtifact({
+              artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+              installRoot,
+              runtime,
+              signature,
+            });
+            return fixture.ports.acquireMaintenanceOwner();
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+    expect(fixture.events).not.toContain("service-started");
+  });
+
+  it.each(["stop", "lock"])(
+    "preserves a concurrently activated candidate on %s refusal",
+    async (refusal) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const candidate = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+      const active = join(installRoot, "versions", "1.1.0");
+      const concurrentInstall = () =>
+        installHeadlessArtifact({ artifactRoot: candidate, installRoot, runtime, signature });
+      const fixture = upgradeFixture();
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: candidate,
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            requestOwnerStop: async () => {
+              if (refusal === "lock") return true;
+              await concurrentInstall();
+              return false;
+            },
+            acquireMaintenanceOwner: async () => {
+              await concurrentInstall();
+              throw new Error("busy");
+            },
+          },
+        }),
+      ).rejects.toMatchObject(
+        refusal === "lock" ? { message: "busy" } : { code: "owner-stop-refused" },
+      );
+      expect(readlinkSync(join(installRoot, "current"))).toBe(active);
+      expect(existsSync(join(active, HEADLESS_ARTIFACT_MANIFEST_FILENAME))).toBe(true);
+      expect(fixture.events).not.toContain("service-started");
+    },
+  );
+
   it("stages and verifies, backs up, stops, switches atomically, restarts, and reports upgraded", async () => {
     const installRoot = await installedRoot("1.0.0", 1);
     const candidate = writeArtifact({ version: "1.1.0", storeVersion: 2 });

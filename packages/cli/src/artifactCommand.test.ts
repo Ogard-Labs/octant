@@ -629,7 +629,9 @@ describe("createLocalHeadlessUpgradePorts", () => {
   });
 
   it("treats a missing owner as already stopped and a refusal as refused", async () => {
-    await expect(localPorts({ responses: {} }).ports.requestOwnerStop()).resolves.toBe(true);
+    await expect(localPorts({ responses: {} }).ports.requestOwnerStop()).resolves.toBe(
+      "already-stopped",
+    );
     await expect(
       localPorts({ responses: { stop: { ok: true } } }).ports.requestOwnerStop(),
     ).resolves.toBe(true);

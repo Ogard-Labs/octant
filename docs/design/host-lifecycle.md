@@ -1164,18 +1164,27 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   again before handing off installation after the work drain. An explicit
   version must respect the pin. A pin without a named version holds the
   running version. If the policy cannot be read, the host refuses installation.
+  A stopped host also checks the persisted pin before fetching an update and
+  before installing it. An explicit check remains available while pinned.
 - **Unattended safety:** `HostAutoUpdateScheduler` runs on the host without
   requiring connected clients. Before handing off to the out-of-service runner,
-  it rechecks active turns and pending approvals; draining with
-  `deferOnTimeout: true` lifts the drain and transitions to `deferred` instead
-  of interrupting work. Disposal mid-drain always aborts before swapping.
-  Versions that roll back, require recovery, or fail three consecutive times are
-  quarantined until cleared explicitly.
+  the host rechecks the installation owner, quarantine, policy, channel,
+  maintenance window, drain, active turns and pending approvals. A missed
+  window waits for the next one. A drain timeout or new work lifts the drain
+  and defers the update. Disposal mid-drain always aborts before swapping.
+  The initial check and re-staging a missing archive share the same persisted
+  retry backoff. Between checks the host can use the last verified offer.
+  At the next check it refreshes the signed listing and reuses a cached
+  archive only if its digest matches. A successful download leaves the
+  installation failure count for that version intact across restarts.
+  Rollback, a required recovery or three consecutive installation failures
+  quarantine the version until someone explicitly clears it.
 - **Channel transitions and rollback:** Switching to a slower channel never
   silently downgrades and refuses older store schemas; it waits until a newer
-  compatible release publishes. `octant update --channel <c> --allow-downgrade`
-  (or `--version <v>`) permits fetching an older signed build on the same
-  `storeVersion` only. Explicit `octant rollback` / remote `rollback`
+  compatible release publishes. On a stopped host, use
+  `octant update --channel <c> --allow-downgrade` to request an older signed
+  build. A running host requires an explicit `--version <v>` instead. Both
+  paths require the same `storeVersion` for an older release. Explicit `octant rollback` / remote `rollback`
   re-verifies the retained target under `versions/<version>` and requires an
   exact `storeVersion` match (otherwise an offline backup restore is required).
   When a later upgrade targets a non-active version already retained under
@@ -1187,6 +1196,22 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   tampered, mismatched, or symlinked directories). To stay on an explicitly
   rolled-back version while automatic updates are enabled, pin it
   (`octant update --pin`) or switch policy to `manual`.
+- **Local update review:** Before installation, `octant update` shows the
+  running or selected version, the intended version, the channel and the
+  restart. A terminal accepts `y` or `yes` to continue. Any other reply or
+  end of input cancels with exit 2. Scripts and JSON installs require
+  `--yes`. A live host may prepare and verify a download before this review.
+  A stopped host checks the signed listing before review and downloads the
+  archive afterwards. It verifies that the selected source still matches the
+  review before staging and again under the maintenance lock. A new copy
+  stays in its own staging directory until that lock is held. If the source
+  changed, Octant keeps the new selection. If this update stopped the
+  service, Octant resumes it after a pre-switch promotion conflict or a
+  verified replacement on the same schema. A changed store schema requires
+  review before restart. A changed source, missing download or changed
+  prepared archive requires a fresh review. The CLI rejects unknown, repeated and conflicting options. Use
+  `--check` to preview an update. Run `--pin [<v>]` or `--unpin` separately
+  from an installation so cancellation leaves the policy unchanged.
 - **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
   healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
   automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping

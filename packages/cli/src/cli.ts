@@ -188,8 +188,13 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg === undefined) continue;
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
+      if (name === "__proto__") return undefined;
       // A second selector must never silently redirect a confirmed action.
-      if (command === "host" && Object.hasOwn(flags, name)) return undefined;
+      if (
+        (command === "host" || command === "update" || command === "rollback") &&
+        Object.hasOwn(flags, name)
+      )
+        return undefined;
       const next = rest[i + 1];
       if (next !== undefined && !next.startsWith("--") && !switches.includes(name)) {
         flags[name] = next;
@@ -930,6 +935,7 @@ export async function runCli(
         currentVersion: context.version,
         environment: context.environment,
         interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+        ask: terminalQuestion(),
         stdout: process.stdout,
         stderr: process.stderr,
         isDesktopServiceActive: () => isDesktopServiceActiveForPlatform(context),
@@ -1604,10 +1610,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     nightly: null,
   },
   {
-    octant:
-      "update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>] [--pin [<v>]] [--unpin]",
+    octant: "update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>]",
     nightly: null,
   },
+  { octant: "update (--pin [<v>] | --unpin) [--json]", nightly: null },
   { octant: "update policy [show | set --mode <mode> ...]", nightly: null },
   { octant: "update cleanup [--dry-run] [--yes] [--json]", nightly: null },
   { octant: "rollback [--to <v>] [--dry-run] [--yes] [--json]", nightly: null },

@@ -501,7 +501,7 @@ describe("Windows headless install root and upgrade ports", () => {
       },
     });
 
-    await expect(ports.requestOwnerStop()).resolves.toBe(true);
+    await expect(ports.requestOwnerStop()).resolves.toBe("already-stopped");
     const maintenance = await ports.acquireMaintenanceOwner();
     await maintenance.release();
     await ports.startService();

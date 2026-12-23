@@ -306,6 +306,9 @@ export async function runHeadlessArtifactCliCommand(
         updateContext !== undefined ? { kind: "release-keys" } : signaturePolicy(command.selfBuilt);
       try {
         const report = await upgradeHeadlessArtifact({
+          ...(updateContext === undefined
+            ? {}
+            : { expectedFromVersion: updateContext.fromVersion }),
           artifactRoot: command.artifactRoot,
           installRoot: command.installRoot,
           runtime: options.runtime,
@@ -584,6 +587,8 @@ function mapUpgradeErrorToResult(error: unknown): {
 } {
   if (error instanceof HeadlessInstallError) {
     switch (error.code) {
+      case "confirmation-mismatch":
+        return { step: "verify", failureReason: "version-mismatch" };
       case "artifact-unsigned":
         return { step: "verify", failureReason: "untrusted-signature" };
       case "artifact-rejected":
@@ -647,8 +652,7 @@ export function createLocalHeadlessUpgradePorts(
     },
     requestOwnerStop: async () => {
       const response = await options.control.request({ type: "stop", principal: "local" });
-      // No listening owner means the host is already stopped.
-      if (response === undefined) return true;
+      if (response === undefined) return "already-stopped";
       return response.ok === true;
     },
     acquireMaintenanceOwner: async () => {

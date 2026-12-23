@@ -78,8 +78,8 @@ export interface HeadlessMaintenanceOwner {
 export interface HeadlessUpgradePorts {
   /** Verified online backup through the owner. `undefined` means unavailable. */
   readonly requestOwnerBackup: (label: string) => Promise<HeadlessBackupReceipt | undefined>;
-  /** Graceful stop through the owner. `false` means the owner refused. */
-  readonly requestOwnerStop: () => Promise<boolean>;
+  /** Distinguish a stop we requested from a host that was already offline. */
+  readonly requestOwnerStop: () => Promise<boolean | "already-stopped">;
   /** Exclusive maintenance ownership held across the atomic switch. */
   readonly acquireMaintenanceOwner: () => Promise<HeadlessMaintenanceOwner>;
   readonly startService: () => Promise<void>;
@@ -117,6 +117,8 @@ export interface HeadlessInstallReport {
 }
 
 export interface UpgradeHeadlessArtifactOptions extends StageHeadlessArtifactOptions {
+  /** Source version shown when the local operator reviewed this update. */
+  readonly expectedFromVersion?: string;
   readonly ports: HeadlessUpgradePorts;
 }
 
@@ -218,6 +220,29 @@ export function isManagedInstallRootEntry(name: string): boolean {
 export async function stageHeadlessArtifact(
   options: StageHeadlessArtifactOptions,
 ): Promise<StagedHeadlessArtifact> {
+  const copy = await prepareArtifactCopy(options);
+  try {
+    await promoteArtifactCopy(copy.stagingRoot, copy.versionRoot);
+    return { manifest: copy.manifest, versionRoot: copy.versionRoot };
+  } finally {
+    await discardArtifactCopy(copy.stagingRoot);
+  }
+}
+
+async function discardArtifactCopy(stagingRoot: string): Promise<void> {
+  await rm(stagingRoot, { force: true, recursive: true }).catch(() => undefined);
+  // Another upgrade may have a sibling copy in progress.
+  await rmdir(dirname(stagingRoot)).catch(() => undefined);
+}
+
+async function promoteArtifactCopy(stagingRoot: string, versionRoot: string): Promise<void> {
+  await mkdir(dirname(versionRoot), { recursive: true });
+  await rename(stagingRoot, versionRoot);
+}
+
+async function prepareArtifactCopy(
+  options: StageHeadlessArtifactOptions,
+): Promise<StagedHeadlessArtifact & { readonly stagingRoot: string }> {
   const manifest = await inspectOrReject(options.artifactRoot, options.runtime, options.signature);
   const versionRoot = join(options.installRoot, VERSIONS_DIRECTORY, manifest.artifactVersion);
   if (await pathExists(versionRoot)) {
@@ -255,13 +280,11 @@ export async function stageHeadlessArtifact(
     // Re-verify the staged copy so a mid-copy mutation of the source cannot
     // promote unverified bytes.
     await inspectOrReject(stagingRoot, options.runtime, options.signature);
-    await mkdir(dirname(versionRoot), { recursive: true });
-    await rename(stagingRoot, versionRoot);
-  } finally {
-    await rm(stagingRoot, { force: true, recursive: true });
-    await rm(join(options.installRoot, STAGING_DIRECTORY), { force: true, recursive: true });
+    return { manifest, versionRoot, stagingRoot };
+  } catch (error) {
+    await discardArtifactCopy(stagingRoot);
+    throw error;
   }
-  return { manifest, versionRoot };
 }
 
 /** Stages the artifact and atomically points the `current` link at it. */
@@ -287,6 +310,17 @@ export async function upgradeHeadlessArtifact(
 ): Promise<HeadlessUpgradeReport> {
   const { ports } = options;
   const current = await readCurrentInstallation(options.installRoot);
+  const selectionChanged = () =>
+    new HeadlessInstallError(
+      "confirmation-mismatch",
+      "The selected Octant version changed. Review the update again before installing.",
+    );
+  if (
+    options.expectedFromVersion !== undefined &&
+    current.manifest.artifactVersion !== options.expectedFromVersion
+  ) {
+    throw selectionChanged();
+  }
   const candidateManifest = await inspectOrReject(
     options.artifactRoot,
     options.runtime,
@@ -301,19 +335,12 @@ export async function upgradeHeadlessArtifact(
       `Octant ${toVersion} targets store version ${candidateManifest.storeVersion}, older than the installed store version ${current.manifest.storeVersion}; downgrade would corrupt the store.`,
     );
   }
-  const { staged, reusedRetained } = await resolveUpgradeTarget(
-    options,
-    candidateManifest,
-    fromVersion,
-  );
-  const cleanupStaged = async () => {
-    if (reusedRetained) return;
-    await rm(staged.versionRoot, { force: true, recursive: true }).catch(() => undefined);
-  };
+  // Keep new bytes private until the switch. A refused stop or a failed
+  // lock acquisition must never clean up another owner's selected version.
+  const staged = await resolveUpgradeTarget(options, candidateManifest, fromVersion);
   const storeMigration = staged.manifest.storeVersion > current.manifest.storeVersion;
 
   let backup: HeadlessBackupReceipt | undefined;
-  let switched = false;
   try {
     if (storeMigration) {
       backup = await ports.requestOwnerBackup("pre-upgrade");
@@ -333,13 +360,47 @@ export async function upgradeHeadlessArtifact(
       );
     }
 
-    await withMaintenanceOwner(ports, async () => {
+    const refusal = await withMaintenanceOwner(ports, async () => {
+      const selected = await readCurrentInstallation(options.installRoot);
+      if (
+        selected.versionRoot !== current.versionRoot ||
+        selected.manifest.artifactVersion !== fromVersion ||
+        selected.manifest.storeVersion !== current.manifest.storeVersion
+      ) {
+        // A changed selection may have migrated the store. Only a verified
+        // replacement on the same schema can safely resume the stopped owner.
+        if (selected.manifest.storeVersion !== current.manifest.storeVersion)
+          throw selectionChanged();
+        if (stopped === true) {
+          await inspectOrReject(selected.versionRoot, options.runtime, options.signature);
+        }
+        return { error: selectionChanged() };
+      }
+      if (staged.stagingRoot !== undefined) {
+        try {
+          if (await pathExists(staged.versionRoot)) {
+            throw new HeadlessInstallError(
+              "version-already-installed",
+              "The target version appeared during the update. Review it again before installing.",
+            );
+          }
+          await promoteArtifactCopy(staged.stagingRoot, staged.versionRoot);
+        } catch (error) {
+          // The selected link and store are still untouched.
+          return { error };
+        }
+      }
       await switchCurrentLink(options.installRoot, staged.versionRoot);
-      switched = true;
+      return undefined;
     });
-  } catch (error) {
-    if (!switched) await cleanupStaged();
-    throw error;
+    if (refusal) {
+      // Release maintenance ownership before restarting the selected service.
+      // Never start a service that was already stopped when we arrived.
+      if (stopped === true) await ports.startService();
+      throw refusal.error;
+    }
+  } finally {
+    if (staged.stagingRoot !== undefined) await discardArtifactCopy(staged.stagingRoot);
   }
   await ports.startService();
   const health = await ports.observeHealth(toVersion);
@@ -363,6 +424,11 @@ export async function upgradeHeadlessArtifact(
       }
     }
     await switchCurrentLink(options.installRoot, current.versionRoot);
+    // Remove only our newly promoted candidate while the lock still protects
+    // the restored selection. Retained fallback directories remain intact.
+    if (staged.stagingRoot !== undefined) {
+      await rm(staged.versionRoot, { force: true, recursive: true }).catch(() => undefined);
+    }
   });
   if (rollbackFailed && backup !== undefined) {
     return {
@@ -376,9 +442,6 @@ export async function upgradeHeadlessArtifact(
         `Before restarting, recover offline with a verified backup for this host and Octant ${fromVersion}.`,
     };
   }
-  // Remove the rolled-back candidate once `current` points back to the previous
-  // build so a retry to the same version is not blocked by `version-already-installed`.
-  await cleanupStaged();
   await ports.startService();
   return { outcome: "rolled-back", fromVersion, toVersion, storeRestored: backup !== undefined };
 }
@@ -1079,13 +1142,13 @@ async function readCurrentInstallation(
   return { manifest, versionRoot: resolvedRoot };
 }
 
-async function withMaintenanceOwner(
+async function withMaintenanceOwner<T>(
   ports: HeadlessUpgradePorts,
-  action: () => Promise<void>,
-): Promise<void> {
+  action: () => Promise<T>,
+): Promise<T> {
   const maintenance = await ports.acquireMaintenanceOwner();
   try {
-    await action();
+    return await action();
   } finally {
     await maintenance.release();
   }
@@ -1161,7 +1224,7 @@ async function resolveUpgradeTarget(
   options: StageHeadlessArtifactOptions,
   candidateManifest: HeadlessArtifactManifest,
   fromVersion: string,
-): Promise<{ readonly staged: StagedHeadlessArtifact; readonly reusedRetained: boolean }> {
+): Promise<StagedHeadlessArtifact & { readonly stagingRoot?: string }> {
   const toVersion = candidateManifest.artifactVersion;
   if (toVersion !== fromVersion) {
     const versionsRoot = resolve(options.installRoot, VERSIONS_DIRECTORY);
@@ -1220,11 +1283,8 @@ async function resolveUpgradeTarget(
           `Retained directory ${toVersion} holds manifest version ${retainedParsed.artifactVersion}.`,
         );
       }
-      return {
-        staged: { manifest: retainedParsed, versionRoot: existingRoot },
-        reusedRetained: true,
-      };
+      return { manifest: retainedParsed, versionRoot: existingRoot };
     }
   }
-  return { staged: await stageHeadlessArtifact(options), reusedRetained: false };
+  return prepareArtifactCopy(options);
 }

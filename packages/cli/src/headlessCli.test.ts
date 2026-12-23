@@ -15,12 +15,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeHostUpdateContextFile,
   desktopIdentity,
   encodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HostUpdatePolicyStore,
   hostUpdatePolicyPath,
+  readHostUpdateResultFile,
   resolveHostRuntimePaths,
+  writeHostUpdateContextFile,
   writeInstallationRecord,
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
@@ -41,8 +44,9 @@ import {
 import { decodeHostUpdateRequest } from "@octant/contracts/host-update";
 import { HostLifecycleAction } from "@octant/contracts/host-control";
 import { Schema } from "effect";
-import { runCli } from "./cli";
+import { parseArgs, runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
+import { runHeadlessArtifactCliCommand } from "./artifactCommand";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
 import { pairedHostSnapshot } from "./fixtures/pairedHostSnapshot";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
@@ -418,6 +422,29 @@ describe("headless CLI commands", () => {
     return { options, out, paths, installRoot };
   }
 
+  it.each([
+    ["--version=0.2.0", "--yes"],
+    ["--version", "0.2.0", "--version", "0.3.0", "--yes"],
+    ["--dry-run", "--yes"],
+    ["--wait", "1", "--stop-now"],
+    ["--check", "--unpin"],
+    ["--pin", "--channel", "nightly"],
+    ["--unpin", "--version", "0.2.0", "--yes"],
+    ["--check", "--stop-now"],
+    ["--install-root", "--yes"],
+    ["--mode", "manual", "--yes"],
+    ["policy", "set", "--channel", "stable", "--dry-run"],
+    ["policy", "set", "--pin", "0.2.0", "--unpin"],
+    ["policy", "set", "--mode", "pinned", "--unpin"],
+    ["policy", "show", "--mode", "pinned"],
+    ["cleanup", "--version", "0.2.0", "--yes"],
+  ])("rejects an unsupported update invocation beginning with %s", (...argv) => {
+    const args = parseArgs(["update", ...argv]);
+    expect(
+      args && resolveUpdateCliCommand("update", args.positional, args.flags, "/unused"),
+    ).toBeUndefined();
+  });
+
   it("reads and writes update policy offline and rejects invalid windows", async () => {
     const { options, paths, installRoot } = await localUpdate();
     expect(
@@ -447,6 +474,107 @@ describe("headless CLI commands", () => {
     expect(saved.mode).toBe("scheduled");
     expect(saved.ring).toBe("preview");
     expect(saved.maintenanceWindow?.startHour).toBe(3);
+  });
+
+  it("clears pinned mode when an explicit policy unpin names no replacement mode", async () => {
+    const { options, paths, installRoot } = await localUpdate();
+    const store = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(paths) });
+    await store.update({ mode: "pinned", pinnedVersion: "0.1.0" });
+    const command = resolveUpdateCliCommand(
+      "update",
+      ["policy", "set"],
+      { unpin: true },
+      installRoot,
+    );
+    if (!command) throw new Error("Missing policy command");
+    expect(await runUpdateCliCommand({ ...options, command })).toBe(0);
+    expect((await store.read()).mode).toBe("manual");
+    expect((await store.read()).pinnedVersion).toBeUndefined();
+    expect(
+      resolveUpdateCliCommand(
+        "update",
+        ["policy", "set"],
+        { unpin: true, mode: "notify" },
+        installRoot,
+      ),
+    ).toMatchObject({
+      patch: { mode: "notify", pinnedVersion: null },
+    });
+  });
+
+  it("rejects a stale detached upgrade before inspecting the candidate or stopping its owner", async () => {
+    const { options, paths, installRoot } = await localUpdate();
+    const selected = writeVersion(installRoot, "0.3.0", 1);
+    symlinkSync(selected, join(installRoot, "current"));
+    const updateContextPath = join(paths.stateDirectory, "update-context.json");
+    const resultPath = join(paths.stateDirectory, "result.json");
+    await writeHostUpdateContextFile(
+      updateContextPath,
+      decodeHostUpdateContextFile({
+        schemaVersion: 1,
+        requestId: randomUUID(),
+        actor: { kind: "local-user", actorId: randomUUID() },
+        hostKind: "headless",
+        fromVersion: "0.1.0",
+        toVersion: "0.2.0",
+        ring: "stable",
+        drain: { kind: "wait", minutes: 1 },
+        storeMigration: false,
+        resultPath,
+      }),
+    );
+    const requestOwnerStop = vi.fn(options.ports.requestOwnerStop);
+    const code = await runHeadlessArtifactCliCommand({
+      command: {
+        action: "upgrade",
+        artifactRoot: join(paths.stateDirectory, "candidate"),
+        installRoot,
+        selfBuilt: false,
+        updateContextPath,
+      },
+      stateDirectory: paths.stateDirectory,
+      dataDirectory: paths.dataDirectory,
+      runtime: { platform: "linux", arch: "x64", wireVersion: "1" },
+      ports: { ...options.ports, requestOwnerStop },
+      stdout: options.stdout,
+      stderr: options.stderr,
+    });
+    expect(code).toBe(1);
+    expect(await readHostUpdateResultFile(resultPath)).toMatchObject({
+      outcome: "failed",
+      step: "verify",
+      failureReason: "version-mismatch",
+    });
+    expect(requestOwnerStop).not.toHaveBeenCalled();
+    expect(readlinkSync(join(installRoot, "current"))).toBe(selected);
+  });
+
+  it("refuses the stopped-host downgrade option on a live connection before any update", async () => {
+    const { options, installRoot } = await localUpdate();
+    const command = resolveUpdateCliCommand(
+      "update",
+      [],
+      { channel: "stable", "allow-downgrade": true, yes: true },
+      installRoot,
+    );
+    if (!command) throw new Error("Missing update");
+    const send = vi.fn(async () => ({ status: 500, body: {} }));
+    const stderr = bufferWriter();
+    expect(
+      await runUpdateCliCommand({
+        ...options,
+        command,
+        stderr: stderr.writer,
+        openSession: async () => ({
+          kind: "opened",
+          windowId: "fixture",
+          send,
+          close: async () => undefined,
+        }),
+      }),
+    ).toBe(2);
+    expect(stderr.read()).toContain("--version");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("waits through slow preparation when checking the running local host", async () => {
@@ -482,6 +610,90 @@ describe("headless CLI commands", () => {
     });
     expect(code).toBe(0);
     expect(JSON.parse(out.read()).status.state).toBe("update-available");
+  });
+
+  it.each([
+    { answer: "yes", json: false, expected: 0 },
+    { answer: "no", json: false, expected: 2 },
+    { answer: undefined, json: false, expected: 2 },
+    { answer: "yes", json: true, expected: 2 },
+  ])(
+    "reviews the actual local offer before installing with %j",
+    async ({ answer, json, expected }) => {
+      const { options, out, installRoot } = await localUpdate();
+      const command = resolveUpdateCliCommand(
+        "update",
+        [],
+        { channel: "nightly", json },
+        installRoot,
+      );
+      if (!command) throw new Error("Missing command");
+      const actions: string[] = [];
+      const ask = vi.fn(async (question: string) => {
+        expect(actions).toEqual(["prepare"]);
+        expect(out.read() + question).toContain("0.1.0 -> 0.2.0-preview.20261218.1");
+        expect(out.read() + question).toContain("nightly");
+        expect(out.read() + question).toMatch(/restart/i);
+        return answer;
+      });
+      const code = await runUpdateCliCommand({
+        ...options,
+        command,
+        interactive: true,
+        ask,
+        openSession: async () => ({
+          kind: "opened",
+          windowId: "test",
+          close: async () => undefined,
+          send: async ({ body }) => {
+            const request = decodeHostUpdateRequest(body);
+            actions.push(request.action);
+            if (request.action !== "prepare" && request.action !== "start")
+              throw new Error("Unexpected action");
+            if (request.action === "start")
+              expect(request.targetVersion).toBe("0.2.0-preview.20261218.1");
+            return {
+              status: 200,
+              body: {
+                requestId: request.requestId,
+                hostKind: "headless",
+                state: request.action === "prepare" ? "update-available" : "updated",
+                ring: "preview",
+                fromVersion: "0.1.0",
+                toVersion: "0.2.0-preview.20261218.1",
+              },
+            };
+          },
+        }),
+      });
+      expect(code).toBe(expected);
+      expect(ask).toHaveBeenCalledTimes(json ? 0 : 1);
+      expect(actions).toEqual(expected === 0 ? ["prepare", "start"] : ["prepare"]);
+    },
+  );
+
+  it("holds a stopped host at its pin across CLI invocations until explicit unpin", async () => {
+    const { options, installRoot, paths } = await localUpdate();
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }));
+    const invoke = (flags: Record<string, string | boolean>) => {
+      const command = resolveUpdateCliCommand("update", [], flags, installRoot);
+      if (!command) throw new Error("Missing command");
+      return runUpdateCliCommand({
+        ...options,
+        command,
+        fetchImpl: Object.assign(fetchImpl, { preconnect: globalThis.fetch.preconnect }),
+      });
+    };
+    expect(await invoke({ pin: true })).toBe(0);
+    expect(await invoke({ channel: "nightly" })).toBe(1);
+    expect(await invoke({ version: "0.2.0" })).toBe(1);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const store = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(paths) });
+    expect(await store.read()).toMatchObject({ mode: "pinned", pinnedVersion: "0.1.0" });
+    expect(await invoke({ unpin: true })).toBe(0);
+    expect(await invoke({ channel: "nightly" })).toBe(1);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect((await store.read()).pinnedVersion).toBeUndefined();
   });
 
   function pairedHosts(columns = 80, ask?: (question: string) => Promise<string | undefined>) {
